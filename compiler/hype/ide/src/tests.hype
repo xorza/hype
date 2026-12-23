@@ -17,6 +17,12 @@ use target.platform.Target
 
 /// A program for an editor, checked, of the modules `main` and `shapes`.
 fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
+    mut program = unchecked(heap, main, shapes)
+    program.check()
+    program
+}
+
+pub fn unchecked(heap: Heap, main: &Str, shapes: &Str) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.for_editor(heap, target, None)
     let place = PackagePlace(
@@ -28,7 +34,6 @@ fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
     let package = program.add_package(file(heap, "package.hype", "name = \"a.b\""), place)
     program.add_module(package, &["main"], file(heap, "main", main)).drop()
     program.add_module(package, &["shapes"], file(heap, "shapes", shapes)).drop()
-    program.check()
     program
 }
 
@@ -39,7 +44,7 @@ fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
 }
 
 /// The file of the module `main`: the manifest's is before it.
-comptime MAIN: FileId = FileId.new(1)
+pub comptime MAIN: FileId = FileId.new(1)
 
 fn append_places(program: &Program, places: &[Location], out: &mut String) {
     for place in places {

@@ -20,7 +20,8 @@ pub fn format(heap: Heap, ast: &Ast, text: &Str) -> Option[TextEdit] {
     difference(heap, text, formatted.as_str())
 }
 
-fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
+/// The lines of `old` that `new` has others for. `None` where they are the same.
+pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
     if old == new {
         return None
     }

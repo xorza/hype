@@ -4,6 +4,7 @@ use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
 use check.closure.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.fit.{held_to, known}
+use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
@@ -373,6 +374,9 @@ pub fn field(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
+    if checker.names.is_cursor(name) {
+        return after_dot(checker, base, name, node)
+    }
     match reflected(&mut checker.names, node) {
         Some(Ok(reflected)) => return reflected_value(checker, reflected, node),
         Some(Err(_)) => return checker.error_expr(node),

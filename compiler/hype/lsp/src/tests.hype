@@ -5,7 +5,7 @@ use ide.file_kind.FileKind
 use json.{Json, Value}
 use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
-use server.{Next, QUESTION_COUNT_MAX, Server, Work}
+use server.{Next, QUESTION_COUNT_MAX, Reason, Server, Work}
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
@@ -69,9 +69,9 @@ fn done(heap: Heap, server: &mut Server, disk: &Disk, work: Work, out: &mut Stri
             )
             server.housed(name.as_str(), homed.move(), out)
         },
-        .Read(folder:, ..) => {
-            let program = program(heap, disk, &server.texts())
-            server.read(folder.as_str(), Ok(program.move()), out)
+        .Read(folder:, texts:, reason:, ..) => {
+            let program = program(heap, disk, &texts)
+            server.read(folder.as_str(), reason.move(), Ok(program.move()), out)
         },
         .Check => server.check(|| false, out),
     }
@@ -436,7 +436,7 @@ fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
         path: String.from(heap, "/w/package.hype"),
         message: String.from(heap, "no such folder"),
     )
-    server.read("/w", Err(why.move()), &mut out)
+    server.read("/w", Reason.Check, Err(why.move()), &mut out)
     let said = told(heap, messages(heap, out.as_str()).as_str())
     // The syntax of an open file is told still.
     assert(
@@ -497,7 +497,7 @@ fn question(
 
 @test
 fn a_question_is_answered_of_the_checked_file(heap: Heap) {
-    let a = "use b.S\\nfn a(s: S) { s.drop() }"
+    let a = "use b.S\\nfn a(s: S) { s.drop() }\\nfn b(n: u8) { b(n) }"
     let disk = disk_of(
         heap,
         &[
@@ -529,12 +529,75 @@ fn a_question_is_answered_of_the_checked_file(heap: Heap) {
                 "{\"contents\":{\"kind\":\"markdown\",\"value\":\"```hype\\npub struct S { }\\n```\\n\\n\\\"One\\\".\"},\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}}}",
         ),
         (method: "hover", line: 1, character: 0, result: "null"),
+        // `s.drop(` takes nothing that is declared.
+        (method: "signatureHelp", line: 1, character: 20, result: "null"),
+        (
+            method: "signatureHelp",
+            line: 2,
+            character: 16,
+            result:
+                "{\"signatures\":[{\"label\":\"b(n: u8)\",\"parameters\":[{\"label\":[2,7]}]}],\"activeParameter\":0}",
+        ),
     ]
     for one in &cases {
         let asked = question(heap, 7, one.method, "/w/src/a.hype", one.line, one.character)
         let said = said_of(heap, &mut server, &disk, asked.as_str())
         let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
         assert(said == expected)
+    }
+}
+
+comptime START_SNIPPETS: &Str =
+    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"completion\":{\"completionItem\":{\"snippetSupport\":true}}}}}}"
+
+@test
+fn what_may_be_written_is_answered_of_another_text(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (
+                path: "/w/src/b.hype",
+                text:
+                    "/// One.\npub struct S { pub n: u8 }\npub trait Go { fn go(self: &Self, by: u8) }\nimpl Go for S { fn go(self: &Self, by: u8) { } }\n",
+            ),
+        ],
+    )
+    let field =
+        "{\"label\":\"n\",\"kind\":5,\"detail\":\"u8\",\"sortText\":\"0n\",\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"n\"}}"
+    let used =
+        "\"additionalTextEdits\":[{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":1,\"character\":0}},\"newText\":\"use b.{Go, S}\\n\"}]"
+    // Where the editor knows no snippets, the name alone is written.
+    for (start:, format:, call:) in &[
+        (start: START, format: "", call: "go"),
+        (start: START_SNIPPETS, format: "\"insertTextFormat\":2,", call: "go($0)"),
+    ] {
+        mut server = started(heap, *start)
+        let text = "use b.S\\nfn a(s: S) { s.g }"
+        // The rest of the text has an error, which is told of the text as it is.
+        let errors = String.from(heap, "file:///w/src/a.hype 1: 1-1 `S` has no field `g`;\n")
+        assert(told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text) == errors)
+        let asked = question(heap, 7, "completion", "/w/src/a.hype", 1, 16)
+        let method = String.from(
+            heap,
+            "{\"label\":\"go\",\"labelDetails\":{\"description\":\"b.Go\"},\"kind\":2,\"detail\":\"fn go(self: &Self, by: u8)\",\"sortText\":\"3go\",${*format}\"textEdit\":{\"range\":{\"start\":{\"line\":1,\"character\":15},\"end\":{\"line\":1,\"character\":16}},\"newText\":\"${*call}\"},${used}}",
+        )
+        let expected = String.from(
+            heap,
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"isIncomplete\":false,\"items\":[${field},${method}]}}",
+        )
+        let said = said_of(heap, &mut server, &disk, asked.as_str())
+        assert(said.as_str() == expected.as_str())
+        // The program is of the text as it is again.
+        let after = question(heap, 7, "hover", "/w/src/a.hype", 1, 8)
+        let said = said_of(heap, &mut server, &disk, after.as_str())
+        assert(said.as_str().contains("One."))
+        // Before the text's first line, and in a file that no program has.
+        let nothing = question(heap, 7, "completion", "/w/package.hype", 0, 0)
+        told_of(heap, &mut server, &disk, "didOpen", "/w/package.hype", 1, "").drop()
+        let said = said_of(heap, &mut server, &disk, nothing.as_str())
+        assert(said.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":null}")
     }
 }
 

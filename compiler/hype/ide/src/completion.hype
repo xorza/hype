@@ -1,0 +1,480 @@
+//! What may be written where the cursor is.
+
+use hover.{declaration, docs_of, docs_text}
+use sema.program.{Program, builtin}
+use sema.program.adt.variants
+use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense, Slot}
+use sema.program.def.{DefId, DefKind}
+use sema.program.member_key.NodeKey
+use sema.program.module.{Entity, ModuleId}
+use sema.program.names.ty_name
+use sema.program.package.{PackageId, PathId, Symbol}
+use source.source_file.FileId
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.node.{Node, Visibility}
+use syntax.token.TokenKind
+use text_edit.TextEdit
+use used_lines.{UsedLines, path_before}
+
+/// A text with a name of the server's own in the place of the word the cursor is in, or before nothing.
+pub struct AskedText {
+    pub text: String,
+    /// The word in the text as it was.
+    pub word: Span,
+    /// Where the cursor was, in the word or at an end of it.
+    pub cursor: usize,
+}
+
+/// The name that stands where the cursor is. A program that has it too is answered as if the cursor were there.
+pub comptime CURSOR_NAME: &Str = "name_under_the_cursor"
+
+impl AskedText {
+    /// `None` where a number is written.
+    pub fn new(heap: Heap, text: &Str, cursor: usize) -> Option[AskedText] {
+        let bytes = text.as_bytes()
+        mut start = cursor
+        while start > 0 && is_of_word(bytes[start - 1]) {
+            start -= 1
+        }
+        mut end = cursor
+        while end < bytes.len() && is_of_word(bytes[end]) {
+            end += 1
+        }
+        if start < end && is_digit(bytes[start]) {
+            return None
+        }
+        let asked = String.from(heap, "${&text[..start]}${CURSOR_NAME}${&text[end..]}")
+        Some(AskedText(text: asked.move(), word: Span(start:, end:), cursor:))
+    }
+}
+
+/// A name is letters, digits and `_`, all of them ASCII.
+fn is_of_word(byte: u8) -> bool {
+    is_digit(byte) || byte == 0x5f || lower(byte) >= 0x61 && lower(byte) <= 0x7a
+}
+
+fn is_digit(byte: u8) -> bool {
+    byte >= 0x30 && byte <= 0x39
+}
+
+pub struct Completion {
+    /// What an item takes the place of.
+    pub at: Span,
+    pub items: Vec[Item],
+    /// Whether more letters may bring items that are not here.
+    pub is_incomplete: bool,
+}
+
+pub struct Item {
+    pub name: String,
+    pub kind: ItemKind,
+    pub form: Form,
+    pub rank: Rank,
+    /// A type, or a function's head.
+    pub detail: String,
+    /// The path of the module it is brought in from, where it is.
+    pub from: Option[String],
+    /// Markdown.
+    pub docs: String,
+    /// The line that brings it in.
+    pub used: Option[TextEdit],
+}
+
+@derive(Copy, Eq, Show)
+pub enum ItemKind {
+    Function,
+    Method,
+    Field,
+    Variable,
+    TypeParam,
+    Struct,
+    Enum,
+    Trait,
+    Effect,
+    TypeName,
+    Constant,
+    Variant,
+    Module,
+    Keyword,
+}
+
+/// What is written after the name.
+@derive(Copy, Eq)
+pub enum Form {
+    Nothing,
+    /// Parentheses, with nothing to write in them.
+    Empty,
+    /// Parentheses, and the cursor in them.
+    Call,
+    /// `:`
+    Label,
+}
+
+/// Which come first.
+@derive(Copy, Eq)
+pub enum Rank {
+    /// What the body or the value itself declares.
+    Near,
+    /// What the module declares or brings in.
+    Module,
+    Language,
+    /// What a `use` has to bring in.
+    Away,
+}
+
+/// How many names of other modules are offered at most.
+comptime AWAY_COUNT_MAX: usize = 100
+
+/// What may stand in the place of the word in `file`, whose text is `asked`'s: of `program`, whose check met the name.
+/// `text` is the one that was before.
+pub fn completion(
+    program: &Program,
+    file: FileId,
+    asked: &AskedText,
+    text: &Str,
+) -> Option[Completion] {
+    let slot = program.cursor.as_ref()?.slot.as_ref()?
+    let module = program.file_modules[file]?
+    let typed = &text[asked.word.start..asked.cursor]
+    let after = &text[asked.word.end..]
+    mut offers = Offers(
+        program:,
+        module:,
+        typed:,
+        has_parens: after.starts_with('('),
+        has_colon: after.starts_with(':'),
+        lines: UsedLines.new(
+            program.heap,
+            program.ast(file),
+            asked.text.as_str(),
+            asked.word.start,
+        ),
+        items: Vec.new(program.heap),
+        away_count: 0,
+    )
+    match slot {
+        .Member(fields:, functions:, variants_of:) => {
+            for field in fields {
+                offers.field(*field, Form.Nothing)
+            }
+            if *variants_of is Some(def) {
+                offers.variants(def)
+            }
+            for function in functions {
+                offers.function(*function)
+            }
+        },
+        .Module(of) => offers.items_of(*of, Rank.Module, Form.Call),
+        .Used(package:, path:) => offers.used(*package, *path),
+        .Field(fields) => {
+            for field in fields {
+                offers.field(*field, Form.Label)
+            }
+        },
+        .Variant(def) => offers.variants(*def),
+        .Name(locals:, sense:) => offers.names(locals.as_slice(), *sense),
+    }
+    let is_incomplete = slot is .Name(..) &&
+        (typed.is_empty() || offers.away_count >= AWAY_COUNT_MAX)
+    Some(Completion(at: asked.word, items: offers.items.move(), is_incomplete:))
+}
+
+struct Offers {
+    program: &Program,
+    module: ModuleId,
+    typed: &Str,
+    has_parens: bool,
+    has_colon: bool,
+    lines: Option[UsedLines],
+    items: Vec[Item],
+    away_count: usize,
+}
+
+impl Offers {
+    fn plain(self: &mut Self, name: &Str, kind: ItemKind, rank: Rank) {
+        let heap = self.program.heap
+        self.items.push(
+            Item(
+                name: String.from(heap, name),
+                kind:,
+                form: Form.Nothing,
+                rank:,
+                detail: String.new(heap),
+                from: None,
+                docs: String.new(heap),
+                used: None,
+            ),
+        )
+    }
+
+    /// The one added last.
+    fn last(self: &mut Self) -> &mut Item {
+        let at = self.items.len() - 1
+        &mut self.items[at]
+    }
+
+    fn document(self: &mut Self, node: NodeKey) {
+        let docs = docs_of(self.program.ast(node.file).node(node.node))
+        let docs = docs_text(self.program, node.file, docs)
+        self.last().docs = docs.move()
+    }
+
+    fn field(self: &mut Self, field: OfferedField, form: Form) {
+        let program = self.program
+        self.plain(program.text(field.name), ItemKind.Field, Rank.Near)
+        self.last().detail = String.from(program.heap, ty_name(program, field.ty))
+        if !self.has_colon {
+            self.last().form = form
+        }
+        if field.node is Some(node) {
+            self.document(node)
+        }
+    }
+
+    fn variants(self: &mut Self, def: DefId) {
+        let program = self.program
+        if !(program.enum_variants[def] is .Done(Ok(_))) {
+            return
+        }
+        for variant in variants(program, def) {
+            self.plain(program.text(variant.name), ItemKind.Variant, Rank.Near)
+            if variant.fields.len() > 0 && !self.has_parens {
+                self.last().form = Form.Call
+            }
+            let node = NodeKey(file: program.def_file(def), node: variant.node)
+            self.declaration(node)
+            self.document(node)
+        }
+    }
+
+    fn function(self: &mut Self, function: OfferedFunction) {
+        if function.is_in_scope {
+            self.item(function.def, Rank.Module, Form.Call)
+            self.method(function)
+            return
+        }
+        // It is called once its trait is brought in.
+        let trait_def = match self.program.defs[function.def].parent {
+            .Trait(def) => def,
+            _ => { panic("a function of a type is in the scope of each module") },
+        }
+        let name = self.program.name(trait_def)
+        if self.program.defs[trait_def].visibility == Visibility.Private {
+            return
+        }
+        if self.bring_in(function.def, self.program.defs[trait_def].module, name) {
+            self.method(function)
+        }
+    }
+
+    /// Has the one added last be the function of a type.
+    fn method(self: &mut Self, function: OfferedFunction) {
+        self.last().kind = ItemKind.Method
+        if function.is_alone && !self.has_parens {
+            self.last().form = Form.Empty
+        }
+    }
+
+    /// An item, which where it is a function takes `form` after its name.
+    fn item(self: &mut Self, def: DefId, rank: Rank, form: Form) {
+        let program = self.program
+        let of = program.defs[def]
+        let kind = match of.kind {
+            .Fn | .ExternFn => ItemKind.Function,
+            .Struct => ItemKind.Struct,
+            .Enum => ItemKind.Enum,
+            .Trait => ItemKind.Trait,
+            .Effect => ItemKind.Effect,
+            .Comptime => ItemKind.Constant,
+            .TypeName | .AssocType => ItemKind.TypeName,
+            .Closure => panic("a closure has no name"),
+        }
+        self.plain(program.name(def), kind, rank)
+        let node = NodeKey(file: program.def_file(def), node: of.node)
+        let ast = program.ast(node.file)
+        if ast.node(of.node) is .Fn(params:, ..) {
+            if form == Form.Call && !self.has_parens {
+                self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
+            }
+            self.declaration(node)
+        } else if ast.node(of.node) is .ComptimeLet(..) {
+            self.declaration(node)
+        }
+        self.document(node)
+    }
+
+    /// Has the one added last be told by its declaration.
+    fn declaration(self: &mut Self, node: NodeKey) {
+        let program = self.program
+        let text = program.files()[node.file].text()
+        mut detail = String.new(program.heap)
+        declaration(program.heap, program.ast(node.file), text, node.node, &mut detail)
+        self.last().detail = in_one_line(program.heap, detail.as_str())
+    }
+
+    /// The items of a module that this one may name.
+    fn items_of(self: &mut Self, module: ModuleId, rank: Rank, form: Form) {
+        let program = self.program
+        for (value: def, ..) in &program.module(module).items {
+            if program.defs[*def].visibility == Visibility.Public || module == self.module {
+                self.item(*def, rank, form)
+            }
+        }
+    }
+
+    /// What a `use` may name after `path`, of the package `package`.
+    fn used(self: &mut Self, package: PackageId, path: PathId) {
+        let program = self.program
+        let own = program.module(self.module).package
+        let imports = &program.module(self.module).imports
+        let before = program.paths.get(path)
+        mut seen: Map[Symbol, ()] = Map.new(program.heap)
+        if package == own && before.is_empty() {
+            for (key: name, ..) in &program.package(own).dependencies {
+                seen.insert(*name, ()).drop()
+                self.plain(program.text(*name), ItemKind.Module, Rank.Module)
+            }
+        }
+        for (key: one, value: module) in &program.package(package).modules {
+            let names = program.paths.get(*one)
+            if *module != self.module && names.len() > before.len() && names.starts_with(before) {
+                let next = names[before.len()]
+                if seen.insert(next, ()) is None {
+                    self.plain(program.text(next), ItemKind.Module, Rank.Module)
+                }
+            }
+        }
+        if program.package(package).modules.get(&path) is Some(module) {
+            for (key: name, value: def) in &program.module(*module).items {
+                if program.defs[*def].visibility == Visibility.Public && !imports.contains(name) {
+                    self.item(*def, Rank.Near, Form.Nothing)
+                }
+            }
+        }
+    }
+
+    /// What a name alone may stand for.
+    fn names(self: &mut Self, locals: &[OfferedLocal], sense: Sense) {
+        let program = self.program
+        mut seen: Map[Symbol, ()] = Map.new(program.heap)
+        for local in locals {
+            seen.insert(local.name, ()).drop()
+            if sense == Sense.NoValue && local.binding is Some(_) {
+                continue
+            }
+            let kind = if local.binding is Some(_) { ItemKind.Variable } else { ItemKind.TypeParam }
+            self.plain(program.text(local.name), kind, Rank.Near)
+            if local.holds is Some(holds) {
+                self.last().detail = String.from(program.heap, ty_name(program, holds.ty))
+            }
+        }
+        let module = program.module(self.module)
+        for (key: name, value: def) in &module.items {
+            if seen.insert(*name, ()) is None && self.may_be(*def, sense) {
+                self.item(*def, Rank.Module, Form.Call)
+            }
+        }
+        for (key: name, value: import) in &module.imports {
+            if seen.insert(*name, ()) is Some(_) {
+                continue
+            }
+            match import.target {
+                Ok(.Def(def)) => if self.may_be(def, sense) {
+                    self.item(def, Rank.Module, Form.Call)
+                },
+                Ok(.Module(_)) => { self.plain(program.text(*name), ItemKind.Module, Rank.Module) },
+                Err(_) => { },
+            }
+        }
+        for name in &builtin.NAMES {
+            self.plain(*name, ItemKind.TypeName, Rank.Language)
+        }
+        if sense == Sense.Any {
+            for word in &TokenKind.keywords(program.heap) {
+                self.plain(*word, ItemKind.Keyword, Rank.Language)
+            }
+        }
+        if self.typed.is_empty() {
+            return
+        }
+        let own = module.package
+        self.away_items(own, &seen, sense)
+        for (value: package, ..) in &program.package(own).dependencies {
+            self.away_items(*package, &seen, sense)
+        }
+    }
+
+    fn may_be(self: &Self, def: DefId, sense: Sense) -> bool {
+        sense == Sense.Any || !(self.program.defs[def].kind is .Fn | .ExternFn | .Comptime)
+    }
+
+    /// The items of a package that a `use` may bring in, whose names the typed letters are in.
+    fn away_items(self: &mut Self, package: PackageId, seen: &Map[Symbol, ()], sense: Sense) {
+        let program = self.program
+        for (value: module, ..) in &program.package(package).modules {
+            for (key: name, value: def) in &program.module(*module).items {
+                if self.away_count >= AWAY_COUNT_MAX {
+                    return
+                }
+                let text = program.text(*name)
+                if program.defs[*def].visibility == Visibility.Public &&
+                        !seen.contains(name) &&
+                        self.may_be(*def, sense) &&
+                        has_letters(text, self.typed) {
+                    self.bring_in(*def, *module, text).drop()
+                }
+            }
+        }
+    }
+
+    /// Offers `def` with the line that brings in `name` of `module`, and gives whether a line may.
+    fn bring_in(self: &mut Self, def: DefId, module: ModuleId, name: &Str) -> bool {
+        let heap = self.program.heap
+        let lines = self.lines.as_ref() else { return false }
+        mut path = path_before(self.program, self.module, module) else { return false }
+        path.append(name)
+        let edit = lines.adding(heap, path.as_str())
+        self.item(def, Rank.Away, Form.Call)
+        self.last().used = Some(edit.move())
+        self.last().from = Some(path.move())
+        self.away_count += 1
+        true
+    }
+}
+
+/// Whether the letters are in the name, in their order, the case of each aside.
+fn has_letters(name: &Str, letters: &Str) -> bool {
+    let wanted = letters.as_bytes()
+    mut found = 0_usize
+    for byte in name.as_bytes() {
+        if found < wanted.len() && lower(*byte) == lower(wanted[found]) {
+            found += 1
+        }
+    }
+    found == wanted.len()
+}
+
+fn lower(byte: u8) -> u8 {
+    if byte >= 0x41 && byte < 0x5b { byte + 0x20 } else { byte }
+}
+
+/// `text` with one space for each run of them and of line ends.
+pub fn in_one_line(heap: Heap, text: &Str) -> String {
+    mut line = String.new(heap)
+    for word in text.split_whitespace() {
+        if !line.is_empty() {
+            line.append(" ")
+        }
+        line.append(word)
+    }
+    line
+}

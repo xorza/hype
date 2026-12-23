@@ -3,11 +3,12 @@ use hir.{Binding, BindingId}
 use program.Program
 use program.adt.variants
 use program.builtin.Builtin
+use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
 use program.error.{ArgOf, LangUse, SemaError}
 use program.field.Field
-use program.generic_param.{GenericKind, GenericParam}
+use program.generic_param.{GenericKind, GenericParam, ParamOrigin}
 use program.impl_block.{ImplBlock, ImplId, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -70,6 +71,9 @@ pub struct Resolver {
     /// The generic parameters whose names a type written here may name: a run of the
     /// program's.
     pub generic_scope: Run,
+    /// Whether the names of the body being checked are what the cursor is offered, whose types are known
+    /// at its end.
+    pub has_offered: bool,
     /// What those parameters stand for in the body of one instance, where one is being read: a
     /// type written there is read by its parameters, and then has these put in.
     pub instance_args: Option[ArgsId],
@@ -228,6 +232,7 @@ impl Resolver {
             variants: Vec.new(heap),
             tuple_fields: Vec.new(heap),
             generic_scope: Run.new(0, 0),
+            has_offered: false,
             instance_args: None,
             given: None,
             args: Vec.new(heap),
@@ -626,6 +631,41 @@ impl Resolver {
         true
     }
 
+    /// Whether the name at `token` is the one an editor asks about.
+    pub fn is_cursor(self: &mut Self, token: TokenId) -> bool {
+        let name = match &self.program.cursor {
+            Some(cursor) => cursor.name,
+            None => return false,
+        }
+        self.symbol(token) == name
+    }
+
+    /// Says which names are declared here, by the body and by the item around it.
+    fn offer_names(self: &mut Self, sense: Sense) {
+        mut locals: Vec[OfferedLocal] = Vec.new(self.program.heap)
+        for back in 1..=self.hidden.len() {
+            let name = self.hidden[self.hidden.len() - back].name
+            if locals.iter().any(|one| one.name == name) {
+                continue
+            }
+            let binding = match self.local(name) {
+                Some(.Binding(binding)) => Some(binding),
+                _ => None,
+            }
+            locals.push(OfferedLocal(name:, binding:, holds: None))
+        }
+        for param in items_of(self.program.generic_params.as_slice(), self.generic_scope) {
+            if param.origin == ParamOrigin.Written &&
+                    locals.iter().all(|one| one.name != param.name) {
+                locals.push(OfferedLocal(name: param.name, binding: None, holds: None))
+            }
+        }
+        // It may be asked again, as a name of an item is looked up as any other then.
+        if self.program.offer(Slot.Name(locals: locals.move(), sense:)) {
+            self.has_offered = true
+        }
+    }
+
     /// Keeps what the name at `token` stands for, where the program is an editor's.
     pub fn note(self: &mut Self, token: TokenId, meaning: Meaning) {
         if self.program.record is Some(_) {
@@ -703,6 +743,9 @@ impl Resolver {
     /// `Some` stays the language's name, with its enum not read, as a field of that enum may be
     /// what names it.
     pub fn name_of_item(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
+        if self.is_cursor(token) {
+            self.offer_names(Sense.NoValue)
+        }
         match Builtin.from_name(self.token_text(token)) {
             Some(.LangVariant(item)) => { Ok(Named.Builtin(Builtin.LangVariant(item))) },
             _ => self.name(token),
@@ -766,7 +809,12 @@ impl Resolver {
                 }
             },
             Some(builtin) => Ok(Named.Builtin(builtin)),
-            None => fail self.error(SemaError.Unresolved(at)),
+            None => {
+                if self.is_cursor(token) {
+                    self.offer_names(Sense.Any)
+                }
+                fail self.error(SemaError.Unresolved(at))
+            },
         }
     }
 
@@ -783,6 +831,9 @@ impl Resolver {
         let name = self.symbol(token)
         let at = self.at_token(token)
         let def = self.program.modules[module].items.get(&name) else {
+            if self.is_cursor(token) {
+                self.program.offer(Slot.Module(module)).drop()
+            }
             fail self.error(SemaError.Unresolved(at))
         }
         if self.program.defs[*def].visibility == Visibility.Private && module != self.module {

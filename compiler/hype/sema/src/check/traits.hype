@@ -81,9 +81,38 @@ pub fn trait_method(
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
 pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
+    traits_of(checker, ty, Sought.Method(symbol))
+}
+
+/// Which traits of a type are asked for.
+@derive(Copy, Eq)
+pub enum Sought {
+    /// Those in the module's scope that have a function of this name.
+    Method(name: Symbol),
+    /// Each, also where a module has to bring it in first.
+    All,
+}
+
+impl Sought {
+    fn is_met_by(self: Self, program: &Program, def: DefId) -> bool {
+        match self {
+            .Method(name) => has_function(program, def, name),
+            .All => true,
+        }
+    }
+
+    fn is_reached(self: Self, program: &Program, module: ModuleId, def: DefId) -> bool {
+        self == Sought.All || is_in_scope(program, module, def)
+    }
+}
+
+pub fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
     let module_id = checker.names.module()
     mut found: Vec[Candidate] = Vec.new(checker.heap)
-    let is_bound = has_bound_method(checker, ty, symbol)
+    let is_bound = match sought {
+        .Method(name) => has_bound_method(checker, ty, name),
+        .All => false,
+    }
     let bounds = bounds_on(checker, ty)
     let program = &mut *checker.names.program
     // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
@@ -102,7 +131,7 @@ pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[
             if seen > SOLVE_DEPTH_MAX {
                 break
             }
-            if has_function(program, next.def, symbol) {
+            if sought.is_met_by(program, next.def) {
                 let candidate = Candidate(def: next.def, args: Some(next.args))
                 if !found.contains(&candidate) {
                     found.push(candidate)
@@ -114,10 +143,10 @@ pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[
         for (def:, block:) in &program.trait_impls {
             // An effect's operations are called through its name alone.
             if !is_effect(program, *def) &&
-                    has_function(program, *def, symbol) &&
+                    sought.is_met_by(program, *def) &&
                     !found.iter().any(|candidate| candidate.def == *def) &&
                     fits_impl_self(program, *block, ty) &&
-                    is_in_scope(program, module_id, *def) {
+                    sought.is_reached(program, module_id, *def) {
                 found.push(Candidate(def: *def, args: None))
             }
         }
@@ -126,9 +155,9 @@ pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[
         for item in &LANG_ITEMS {
             let def = program.lang.get(*item) else { continue }
             if is_builtin(program, *item, ty) &&
-                    has_function(program, def, symbol) &&
+                    sought.is_met_by(program, def) &&
                     !found.iter().any(|candidate| candidate.def == def) &&
-                    is_in_scope(program, module_id, def) {
+                    sought.is_reached(program, module_id, def) {
                 found.push(Candidate(def:, args: None))
             }
         }
@@ -408,7 +437,7 @@ fn has_function(program: &Program, def: DefId, name: Symbol) -> bool {
 }
 
 /// Whether the module `module` declares or imports `def`.
-fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
+pub fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
     if program.defs[def].module == module {
         return true
     }

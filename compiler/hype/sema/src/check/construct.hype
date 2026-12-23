@@ -3,6 +3,7 @@
 use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.comptime_value.picked
+use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, sees_private}
 use collections.list_pool.{IdList, no_ids}
@@ -572,6 +573,7 @@ fn init_list(
     set_mark: usize,
     list: NodeList,
 ) -> Result[(), Reported] {
+    among_fields(checker, of, list)
     mut result = Ok(())
     for nth in 0..list.len() {
         let node = checker.names.nth(list, nth)

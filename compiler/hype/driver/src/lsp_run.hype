@@ -73,10 +73,9 @@ fn do_work(heap: Heap, server: &mut Server, work: Work, out: &mut String)
             let home = editor.home(heap, path.as_str(), &texts)
             server.housed(name.as_str(), home.move(), out)
         },
-        .Read(folder:, before:) => {
-            let texts = server.texts()
+        .Read(folder:, before:, texts:, reason:) => {
             let given = editor.program(heap, folder.as_str(), before.move(), &texts)
-            server.read(folder.as_str(), given.move(), out)
+            server.read(folder.as_str(), reason.move(), given.move(), out)
         },
         .Check => server.check(|| is_waited_for(), out),
     }

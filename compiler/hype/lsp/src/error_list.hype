@@ -17,6 +17,8 @@ pub struct Style {
     pub encoding: Encoding,
     /// Whether it takes the places an error is related to beside it, and not in its text.
     pub has_related: bool,
+    /// Whether it takes a text that says where the cursor goes.
+    pub has_snippets: bool,
 }
 
 /// The errors of one file as a JSON list, that is being written.

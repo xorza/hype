@@ -1,6 +1,7 @@
 //! The numbers and the words of the
 //! [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 
+use ide.completion.ItemKind
 use ide.folding.FoldKind
 use ide.outline.SymbolKind
 use std.marker.Copy
@@ -67,6 +68,24 @@ pub fn symbol_kind(kind: SymbolKind) -> u8 {
         .Variant => 22,
         .Struct => 23,
         .AssocType => 26,
+    }
+}
+
+/// `CompletionItemKind`, whose words are those of `SymbolKind` with other numbers.
+pub fn item_kind(kind: ItemKind) -> u8 {
+    match kind {
+        .Method => 2,
+        .Function => 3,
+        .Field => 5,
+        .Variable => 6,
+        .Trait | .Effect => 8,
+        .Module => 9,
+        .Enum => 13,
+        .Keyword => 14,
+        .Variant => 20,
+        .Constant => 21,
+        .Struct | .TypeName => 22,
+        .TypeParam => 25,
     }
 }
 

@@ -50,6 +50,26 @@ pub fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool)
     true
 }
 
+/// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
+pub fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
+    // A library that is not what the compiler asks for has no body to check.
+    let end = match program.progress {
+        .Bodies(end:, ..) => end,
+        _ => return,
+    }
+    let module = program.file_modules[file] else { return }
+    mut checker = Checker.new(program, module)
+    for index in 0..end {
+        let def = checker.names.program.defs[DefId.new(index)]
+        if def.module == module {
+            let at = checker.names.program.node_location(file, def.node).span
+            if at.start <= offset && offset < at.end {
+                checker.definition(DefId.new(index))
+            }
+        }
+    }
+}
+
 /// Goes on with the check, in the order the program is written in, until all is checked or `pause` says
 /// to stop, asked before each body, each default, and each instance. Gives whether it is through.
 pub fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {

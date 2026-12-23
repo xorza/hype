@@ -71,6 +71,15 @@ pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut J
     json.close_object()
 }
 
+/// How much a text counts for.
+pub fn units(text: &Str, encoding: Encoding) -> usize {
+    mut units = 0_usize
+    for c in text.chars() {
+        units += units_of(c, encoding)
+    }
+    units
+}
+
 fn bytes_of(c: char) -> usize {
     let number = u32.from(c)
     if number < 0x80 { 1 } else if number < 0x800 { 2 } else if number < 0x10000 { 3 } else { 4 }

@@ -1,0 +1,253 @@
+//! What is answered where a text is being written: a `|` in it is the cursor.
+
+use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
+use parameters.parameters
+use sema.program.RUN
+use sema.program.progress.check_cursor
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.panic.{assert, panic}
+use std.string.String
+use tests.{MAIN, unchecked}
+
+comptime SHAPES: &Str = """
+    /// A place.
+    pub struct Point {
+        /// Across.
+        pub x: u8,
+        hidden: u8,
+    }
+    impl Point {
+        pub fn new() -> Point { Point(x: 1, hidden: 1) }
+        /// Adds.
+        pub fn sum(self: &Self) -> u8 { self.x }
+        pub fn go(self: &mut Self, by: u8,
+            to: u8) { }
+        fn secret(self: &Self) { }
+    }
+    pub enum Shape { Dot, Line(from: u8, to: u8) }
+    pub trait Area { fn area(self: &Self) -> u8 }
+    impl Area for Point { fn area(self: &Self) -> u8 { 1 } }
+    trait Mine { fn mine(self: &Self) }
+    impl Mine for Point { fn mine(self: &Self) { } }
+    pub fn free(a: u8) { }
+    fn own() { }
+    pub comptime SIDE = 4_u8
+    """
+
+/// The text with no mark, and where it was.
+fn unmarked(heap: Heap, text: &Str) -> (text: String, cursor: usize) {
+    let (before:, after:) = text.split_once("|") else { panic("a cursor") }
+    (text: String.from(heap, "${before}${after}"), cursor: before.len())
+}
+
+fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
+    let (text:, cursor:) = unmarked(heap, marked)
+    let asked = AskedText.new(heap, text.as_str(), cursor)?
+    mut program = unchecked(heap, asked.text.as_str(), SHAPES)
+    program.complete_at(CURSOR_NAME)
+    program.read_program(RUN)
+    check_cursor(&mut program, MAIN, asked.word.start)
+    completion(&program, MAIN, &asked, text.as_str())
+}
+
+/// The items but for the language's: what is written of each, and the module it is brought in from.
+fn listed(heap: Heap, completion: &Completion) -> String {
+    mut out = String.new(heap)
+    for item in &completion.items {
+        let mark = match item.rank {
+            .Near => "",
+            .Module => "'",
+            .Language => { continue },
+            .Away => "<",
+        }
+        let form = match item.form {
+            .Nothing => "",
+            .Empty => "()",
+            .Call => "(|)",
+            .Label => ":",
+        }
+        if !out.is_empty() {
+            out.append(" ")
+        }
+        out.append("${mark}${item.name}${form}")
+    }
+    out
+}
+
+@test
+fn what_may_be_written_is_offered(heap: Heap) {
+    let of_point = "x 'sum() 'go(|) <area()"
+    let cases = [
+        // Of a value, through a reference: nothing that is private to its module, and `area` with its trait.
+        (text: "use shapes.Point\nfn f(p: &Point) {\n    p.|\n}\n", items: of_point),
+        // The parentheses are written, and the trait is brought in.
+        (
+            text: "use shapes.{Area, Point}\nfn f(p: &Point) {\n    let a = p.s|u(1)\n    a\n}\n",
+            items: "x 'sum 'go 'area",
+        ),
+        (
+            text: "use shapes.Point\nstruct Q { p: Point }\nfn f(q: Q) {\n q.p.|\n q.p\n}\n",
+            items: of_point,
+        ),
+        (text: "use shapes.Point\nfn f(p: &Point) { p.sum().| }\n", items: ""),
+        (text: "fn f() { let at = (a: 1_u8, b: true)\n    at.| }\n", items: "a b"),
+        // The rest of the text is not written yet.
+        (
+            text: "use shapes.Point\nfn f(p: &Point) { g(p.|\n let x = 1\n}\nfn g() { }\n",
+            items: of_point,
+        ),
+        (text: "use shapes.Point\nfn f(p: &Point) { if p.|\n let x = 1\n}\n", items: of_point),
+        (text: "use shapes.Point\nfn f(p: &Point) { let x = [1, p.|\n}\n", items: of_point),
+        // Of what is known by its traits.
+        (text: "use shapes.Area\nfn f[T: Area](a: T) { a.| }\n", items: "'area()"),
+        (text: "use shapes.Area\nfn f(a: &dyn Area) { a.| }\n", items: "'area()"),
+        // Of a type, which `self` is not written before.
+        (text: "use shapes.Area\nfn f[T: Area](a: T) { T.| }\n", items: "'area(|)"),
+        (text: "use shapes.Point\nfn f() { Point.| }\n", items: "'new() 'sum(|) 'go(|) <area(|)"),
+        (text: "use shapes.Shape\nfn f() { Shape.| }\n", items: "Dot Line(|)"),
+        (
+            text: "effect Log { fn add(self: &mut Self, n: u8) }\nfn f() uses Log { Log.| }\n",
+            items: "'add(|)",
+        ),
+        // Of a module.
+        (text: "use shapes\nfn f() { shapes.| }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),
+        (text: "use shapes\nfn f(a: shapes.|) { }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),
+        (text: "use |\n", items: "'shapes"),
+        (text: "use shapes.|\n", items: "Point Shape Area free SIDE"),
+        (text: "use shapes.{Point, |}\n", items: "Shape Area free SIDE"),
+        // A pattern's variants, and the fields that are not written yet.
+        (text: "use shapes.Shape\nfn f(s: Shape) { match s { .| => 1, } }\n", items: "Dot Line(|)"),
+        (text: "use shapes.Shape\nfn f(s: Shape) { match s {\n .|\n } }\n", items: "Dot Line(|)"),
+        (
+            text: "use shapes.Shape\nfn f(s: Shape) { if s is .Line(from: 1, |) { } }\n",
+            items: "to:",
+        ),
+        (text: "use shapes.Shape\nfn f() { Shape.Line(from: 1, t|: 2) }\n", items: "to"),
+        (text: "use shapes.Point\nfn f() { Point(|) }\n", items: "x:"),
+        // What is in scope, the innermost first, and `e` is not yet. A value stands for no type.
+        (
+            text:
+                "use shapes.Point\ncomptime S = 1_u8\nfn f[T](mut a: u8, b: T) {\n if true { let c = a }\n for d in 0..1 { |\n }\n let e = 1\n}\n",
+            items: "d b a T 'S 'f(|) 'Point",
+        ),
+        (text: "use shapes.Point\ncomptime S = 1_u8\nfn f[T](a: |) { }\n", items: "T 'Point"),
+        (
+            text: "use shapes.Point\nfn f[T](a: Point) { free(a|) }\n",
+            items: "a T 'f(|) 'Point <Shape <Area",
+        ),
+        // With letters, what a `use` may bring in too, but for what is private.
+        (text: "use shapes.Area\nfn f() { let at = P| }\n", items: "'f() 'Area <Point <Shape"),
+        (text: "use shapes.Area\nstruct Q { a: poi| }\n", items: "'Q 'Area <Point"),
+        (text: "fn f() { ow| }\n", items: "'f()"),
+    ]
+    for case in &cases {
+        let completion = completed(heap, case.text) else { panic("${case.text}") }
+        let listed = listed(heap, &completion)
+        assert(listed.as_str() == case.items)
+    }
+    // In a number, a comment and a text nothing is a name, and no body is checked where the library is not
+    // what the compiler asks for.
+    for text in &[
+        "fn f() { let a = 1| }\n",
+        "fn f() { } // a|\n",
+        "fn f() { \"b|\" }\n",
+        "@lang(iterator)\ntrait Iterator { type Item\n fn last(self: &mut Self) }\nfn f(b: u8) { for a in b { a.| } }\n",
+    ] {
+        assert(completed(heap, *text) is None)
+    }
+}
+
+@test
+fn an_item_tells_what_it_is(heap: Heap) {
+    let text = "use shapes.Point\nfn f(p: &Point) {\n    p.ar|e\n}\n"
+    let completion = completed(heap, text) else { panic("a value's") }
+    assert(completion.at == Span(start: 41, end: 44))
+    assert(!completion.is_incomplete)
+    let field = &completion.items[0]
+    assert(field.kind == ItemKind.Field)
+    assert(field.detail.as_str() == "u8")
+    assert(field.docs.as_str() == "Across.")
+    let method = &completion.items[2]
+    assert(method.kind == ItemKind.Method)
+    assert(method.detail.as_str() == "pub fn go(self: &mut Self, by: u8, to: u8)")
+    let away = &completion.items[3]
+    assert(away.from == Some(String.from(heap, "shapes.Area")))
+    let used = away.used.as_ref() else { panic("its trait is not in scope") }
+    assert(used.at == Span(start: 0, end: 17))
+    assert(used.text.as_str() == "use shapes.{Area, Point}\n")
+
+    // Another letter may bring in what no letter asks for.
+    let completion = completed(heap, "comptime S = 1_u8\nfn f() { | }\n") else { panic("a name") }
+    assert(completion.is_incomplete)
+    assert(completion.items[0].detail.as_str() == "comptime S = 1_u8")
+    // The body of a value that is computed on the way has bindings of its own.
+    let nested =
+        "comptime S = {\n let b = true\n 1_u8\n}\nfn f(i: u8, j: char) {\n |\n let t = S\n}\n"
+    let nested = completed(heap, nested) else { panic("a name") }
+    assert(nested.items[0].detail.as_str() == "char")
+    assert(nested.items[1].detail.as_str() == "u8")
+    let word = completion.items.as_slice().last() else { panic("a keyword") }
+    assert(word.kind == ItemKind.Keyword)
+    assert(word.name.as_str() == "with")
+}
+
+@test
+fn a_call_tells_what_it_takes(heap: Heap) {
+    let cases = [
+        (text: "free(|)", head: "free([a: u8])"),
+        // `self` is before the dot, or written.
+        (text: "p.go(|)", head: "go([by: u8], to: u8)"),
+        (text: "p.go(1, (1, 2)|)", head: "go(by: u8, [to: u8])"),
+        (text: "p.go(1, free(2), |", head: "go(by: u8, to: u8)"),
+        (text: "p.go(1, free(2|))", head: "free([a: u8])"),
+        (text: "p.go([1, 2, |])", head: "go([by: u8], to: u8)"),
+        (text: "Point.go(p, |)", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.sum(|)", head: "sum() -> u8"),
+        // Fields go by their names.
+        (text: "Shape.Line(|)", head: "Line(from: u8, to: u8)"),
+        (text: "Shape.Line(to: |)", head: "Line(from: u8, [to: u8])"),
+        (text: "Shape.Line(to: 1, from: |)", head: "Line([from: u8], to: u8)"),
+        (text: "g[u8](|)", head: "g([a: &T], b: fn(T) -> T) -> &T"),
+        (text: "(1, |)", head: ""),
+        (text: "free({ | })", head: ""),
+        (text: "p.go(1, 2)|", head: ""),
+        (text: "missing(|)", head: ""),
+    ]
+    for case in &cases {
+        let marked = String.from(
+            heap,
+            "use shapes.{Point, Shape, free}\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+        )
+        let (text:, cursor:) = unmarked(heap, marked.as_str())
+        mut program = unchecked(heap, text.as_str(), SHAPES)
+        program.check()
+        mut said = String.new(heap)
+        if parameters(&program, MAIN, cursor) is Some(parameters) {
+            for nth in 0..parameters.all.len() {
+                let at = parameters.all[nth]
+                let before = if nth == 0 { 0 } else { parameters.all[nth - 1].end }
+                said.append(&parameters.head.as_str()[before..at.start])
+                let param = &parameters.head.as_str()[at.start..at.end]
+                if parameters.active == Some(nth) {
+                    said.append("[${param}]")
+                } else {
+                    said.append(param)
+                }
+            }
+            let end = match parameters.all.last() {
+                Some(last) => last.end,
+                None => 0,
+            }
+            said.append(&parameters.head.as_str()[end..])
+        }
+        assert(said.as_str() == case.head)
+    }
+    // The text ends at the parenthesis.
+    let text = "fn f(a: u8) { f("
+    mut program = unchecked(heap, text, SHAPES)
+    program.check()
+    let parameters = parameters(&program, MAIN, text.len()) else { panic("a call") }
+    assert(parameters.head.as_str() == "f(a: u8)")
+}

@@ -1,6 +1,7 @@
 use program.lang.LangItem
 use std.cmp.Eq
 use std.marker.Copy
+use std.panic.assert
 use syntax.number_type.NumberType
 
 /// A name the language declares: a file sees it without `use`, and no program declares it.
@@ -22,6 +23,42 @@ pub enum Builtin {
     LangVariant(item: LangItem),
     /// One the compiler does not check yet.
     Unchecked,
+}
+
+/// The names a program may write anywhere, but for the integers of an odd size.
+pub comptime NAMES: Array[&Str, 25] = [
+    "Array",
+    "Err",
+    "Fmt",
+    "None",
+    "Never",
+    "Ok",
+    "Option",
+    "Result",
+    "Self",
+    "Some",
+    "Str",
+    "bool",
+    "char",
+    "f32",
+    "f64",
+    "i16",
+    "i32",
+    "i64",
+    "i8",
+    "isize",
+    "u16",
+    "u32",
+    "u64",
+    "u8",
+    "usize",
+]
+
+@test
+fn each_listed_name_is_the_languages() {
+    for name in &NAMES {
+        assert(Builtin.from_name(*name) is Some(_))
+    }
 }
 
 impl Builtin {

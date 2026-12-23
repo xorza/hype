@@ -11,6 +11,7 @@ use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
 use program.comptime_value.{Comptime, Constant, Global, GlobalId, GlobalLink}
+use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
 use program.entry.Tests
@@ -273,6 +274,8 @@ pub struct Program {
     pub trees: Trees,
     /// What each name of its files stands for, where an editor asks.
     pub record: Option[Record],
+    /// The name an editor asks about, where it asks.
+    pub cursor: Option[Cursor],
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
@@ -424,6 +427,7 @@ impl Program {
             progress: Progress.Unread,
             trees: Trees.new(heap, Unreadable.Kept),
             record: None,
+            cursor: None,
         )
     }
 
@@ -789,6 +793,23 @@ impl Program {
         let type_name = self.type_names.push(Lazy.Pending)
         assert(type_name == id)
         id
+    }
+
+    /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
+    pub fn complete_at(self: &mut Self, name: &Str) {
+        assert(self.progress is .Unread)
+        self.cursor = Some(Cursor(name: self.symbols.intern(name), slot: None))
+    }
+
+    /// Keeps what may stand at the cursor, the first time, and gives whether it is that.
+    pub fn offer(self: &mut Self, slot: Slot) -> bool {
+        if &mut self.cursor is Some(cursor) {
+            if cursor.slot is None {
+                cursor.slot = Some(slot.move())
+                return true
+            }
+        }
+        false
     }
 
     /// Keeps what the name that starts at `start` stands for, where the program is an editor's.

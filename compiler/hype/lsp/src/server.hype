@@ -4,16 +4,19 @@ use document.{Document, Home, Homed, Place}
 use documents.Documents
 use error_list.Style
 use framing.write_message
+use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.file_kind.FileKind
 use ide.folding.folds
 use ide.outline.{Symbol, outline}
 use ide.text_edit.format
 use json.{Json, Value}
 use json_writer.JsonWriter
+use offers.{write_completion, write_edit}
 use position.{Encoding, write_range}
 use protocol.{Failure, fold_kind, symbol_kind}
 use question.{Question, QuestionKind, position_of}
-use sema.program.Program
+use sema.program.{Program, RUN}
+use sema.program.progress.check_cursor
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
@@ -26,7 +29,7 @@ use std.string.String
 use std.vec.Vec
 use told.Told
 use uri
-use workspaces.{Listener, Unread, Workspaces}
+use workspaces.{Listener, Standing, Unread, Workspaces, file_at}
 
 pub struct Server {
     heap: Heap,
@@ -52,10 +55,17 @@ pub enum Work {
     /// Say which folder the file at `path` is checked with, given to [`housed`](Server::housed).
     House(name: String, path: String),
     /// Read the packages of a folder, given to [`read`](Server::read): in the place of `before`, where
-    /// they were read once.
-    Read(folder: String, before: Option[Program]),
+    /// they were read once, and with `texts` for the files that have one there.
+    Read(folder: String, before: Option[Program], texts: Map[String, String], reason: Reason),
     /// Call [`check`](Server::check).
     Check,
+}
+
+/// What a program is read for.
+pub enum Reason {
+    Check,
+    /// To answer `question`: the text of its document is `asked`'s.
+    Completion(question: Question, asked: AskedText),
 }
 
 @derive(Copy, Eq)
@@ -74,7 +84,7 @@ impl Server {
         Server(
             heap:,
             stage: Stage.New,
-            style: Style(encoding: Encoding.Utf16, has_related: false),
+            style: Style(encoding: Encoding.Utf16, has_related: false, has_snippets: false),
             tells_files: false,
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
@@ -107,10 +117,53 @@ impl Server {
                 }
             }
         }
+        // One is waited for as a person writes, and the program after it takes its trees.
+        let completion = self.completion_to_read()
+        if completion is Some(_) {
+            return completion
+        }
         if self.workspaces.to_read() is Some((folder:, before:)) {
-            return Some(Work.Read(folder: folder.move(), before: before.move()))
+            return Some(
+                Work.Read(
+                    folder: folder.move(),
+                    before: before.move(),
+                    texts: self.texts(),
+                    reason: Reason.Check,
+                ),
+            )
         }
         self.workspaces.is_to_check().then(|| Work.Check)
+    }
+
+    /// What the first question of what may be written takes.
+    fn completion_to_read(self: &mut Self) -> Option[Work] {
+        let heap = self.heap
+        mut first: Option[Question] = None
+        for question in replace(&mut self.questions, Vec.new(heap)) {
+            if first is None && question.kind == QuestionKind.Completion {
+                first = Some(question.move())
+            } else {
+                self.questions.push(question.move())
+            }
+        }
+        let question = first.move()?
+        let document = self.documents.get(question.name.as_str())?
+        let asked = question.asked_text(heap, document, self.style.encoding)?
+        let (uri:, folder:) = match &document.place, &document.home {
+            .Known(uri:, ..), .Folder(folder) => (uri: uri.as_str(), folder: folder.as_str()),
+            _, _ => return None,
+        }
+        mut texts = self.documents.texts()
+        let text = String.from(heap, asked.text.as_str())
+        texts.insert(String.from(heap, uri), text.move()).drop()
+        Some(
+            Work.Read(
+                folder: String.from(heap, folder),
+                before: self.workspaces.lend(folder),
+                texts: texts.move(),
+                reason: Reason.Completion(question: question.move(), asked: asked.move()),
+            ),
+        )
     }
 
     /// Takes the one path of a document, or that it has none.
@@ -135,8 +188,17 @@ impl Server {
         self.answer_questions(out)
     }
 
-    /// Takes the program of a folder, or why there is none.
-    pub fn read(self: &mut Self, folder: &Str, given: Result[Program, Unread], out: &mut String) {
+    /// Takes the program of a folder, read for `reason`, or why there is none.
+    pub fn read(
+        self: &mut Self,
+        folder: &Str,
+        reason: Reason,
+        given: Result[Program, Unread],
+        out: &mut String,
+    ) {
+        if reason.move() is .Completion(question:, asked:) {
+            return self.complete(folder, &question, &asked, given.move(), out)
+        }
         mut listener = Listener(
             documents: &self.documents,
             style: self.style,
@@ -145,6 +207,34 @@ impl Server {
         )
         self.workspaces.read(folder, given.move(), &mut listener)
         self.answer_questions(out)
+    }
+
+    /// Answers what may be written, from the program whose text is `asked`'s.
+    fn complete(
+        self: &mut Self,
+        folder: &Str,
+        question: &Question,
+        asked: &AskedText,
+        given: Result[Program, Unread],
+        out: &mut String,
+    ) {
+        mut json = self.answer(question.id.as_str())
+        json.name("result")
+        let document = self.documents.get(question.name.as_str())
+        mut is_answered = false
+        if (document:, program: given.move()) is
+                (document: Some(document), program: Ok(mut program)) {
+            if completion_in(&mut program, document, asked) is Some(completion) {
+                write_completion(self.heap, &document.source, &completion, self.style, &mut json)
+                is_answered = true
+            }
+            self.workspaces.take_back(folder, program.move())
+        }
+        if !is_answered {
+            json.plain("null")
+        }
+        json.close_object()
+        write_message(json.out.as_str(), out)
     }
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
@@ -294,7 +384,12 @@ impl Server {
             let document = self.documents.get(question.name.as_str()) else {
                 panic("the questions of a document end with it")
             }
-            match self.workspaces.checked(document) {
+            let standing = if question.kind == QuestionKind.Completion {
+                self.standing_of_text(&question, document)
+            } else {
+                self.workspaces.checked(document)
+            }
+            match standing {
                 .Waits => {
                     self.questions.push(question.move())
                     continue
@@ -306,6 +401,16 @@ impl Server {
             }
             json.close_object()
             write_message(json.out.as_str(), out)
+        }
+    }
+
+    /// Whether a question of what may be written has a program to be read for it.
+    fn standing_of_text(self: &Self, question: &Question, document: &Document) -> Standing {
+        let asked = question.asked_text(self.heap, document, self.style.encoding)
+        if document.home is .Alone || document.kind == FileKind.Manifest || asked is None {
+            Standing.Alone
+        } else {
+            Standing.Waits
         }
     }
 
@@ -350,6 +455,7 @@ impl Server {
             self.style.encoding = Encoding.Utf8
         }
         self.style.has_related = takes_related(params) is Some(_)
+        self.style.has_snippets = takes_snippets(params) is Some(_)
         self.tells_files = tells_files(params) is Some(_)
         json.open_object()
         json.name("capabilities")
@@ -381,6 +487,21 @@ impl Server {
             json.name(*name)
             json.plain(true)
         }
+        json.name("completionProvider")
+        json.open_object()
+        json.name("triggerCharacters")
+        json.open_list()
+        json.text(".")
+        json.close_list()
+        json.close_object()
+        json.name("signatureHelpProvider")
+        json.open_object()
+        json.name("triggerCharacters")
+        json.open_list()
+        json.text("(")
+        json.text(",")
+        json.close_list()
+        json.close_object()
         json.close_object()
         json.name("serverInfo")
         json.open_object()
@@ -514,12 +635,7 @@ impl Server {
         }
         json.open_list()
         if format(self.heap, &ast, text) is Some(edit) {
-            json.open_object()
-            json.name("range")
-            write_range(&document.source, edit.at, self.style.encoding, json)
-            json.name("newText")
-            json.text(edit.text.as_str())
-            json.close_object()
+            write_edit(&document.source, &edit, self.style.encoding, json)
         }
         json.close_list()
         Ok(())
@@ -586,6 +702,23 @@ impl Server {
     }
 }
 
+/// What may be written in the document, of a program that has the text of `asked` for it.
+fn completion_in(
+    program: &mut Program,
+    document: &Document,
+    asked: &AskedText,
+) -> Option[Completion] {
+    let path = match &document.place {
+        .Known(path:, ..) => path.as_str(),
+        _ => return None,
+    }
+    let file = file_at(program, path)?
+    program.complete_at(CURSOR_NAME)
+    program.read_program(RUN)
+    check_cursor(program, file, asked.word.start)
+    completion(program, file, asked, document.source.text())
+}
+
 /// The number or the text of a request, as JSON has it.
 fn id_text(heap: Heap, id: Option[Value]) -> String {
     mut json = JsonWriter.new(heap)
@@ -621,6 +754,11 @@ comptime FILE_CHANGED: &Str = "2"
 fn takes_related(params: Option[Value]) -> Option[()] {
     let document = params?.get("capabilities")?.get("textDocument")?
     document.get("publishDiagnostics")?.get("relatedInformation")?.is_true().then(|| ())
+}
+
+fn takes_snippets(params: Option[Value]) -> Option[()] {
+    let document = params?.get("capabilities")?.get("textDocument")?
+    document.get("completion")?.get("completionItem")?.get("snippetSupport")?.is_true().then(|| ())
 }
 
 fn tells_files(params: Option[Value]) -> Option[()] {

@@ -118,14 +118,19 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option[TyId] {
     if field is Some(_) {
         return field
     }
+    let def = def_of(program, node)?
+    match program.signatures[def], program.defs[def].kind {
+        .Done(Ok(signature)), .Fn | .ExternFn => Some(signature.ret),
+        // Its declaration has something wrong, or it is no function.
+        _, _ => None,
+    }
+}
+
+/// The item that a node declares, or the first of its instances.
+pub fn def_of(program: &Program, node: NodeKey) -> Option[DefId] {
     for def in program.defs.ids() {
-        let Def(kind:, node: declared, ..) = program.defs[def]
-        if declared == node.node && kind is .Fn | .ExternFn && program.def_file(def) == node.file {
-            // Its declaration has something wrong where it states none.
-            return match program.signatures[def] {
-                .Done(Ok(signature)) => Some(signature.ret),
-                _ => None,
-            }
+        if program.defs[def].node == node.node && program.def_file(def) == node.file {
+            return Some(def)
         }
     }
     None

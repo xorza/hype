@@ -1,17 +1,23 @@
 //! The requests that take a checked file to answer.
 
+use document.Document
 use documents.Documents
+use ide.completion.AskedText
 use ide.hover.hover
 use ide.names.{definitions, type_definitions, uses_in_file}
+use ide.parameters.parameters
 use json.Value
 use json_writer.JsonWriter
+use offers.{write_markdown, write_parameters}
 use position.{Encoding, Position, offset, write_range}
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Location
+use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
 use std.number.Parse
+use std.panic.panic
 use std.string.String
 use workspaces.name_of
 
@@ -26,7 +32,15 @@ pub struct Question {
 }
 
 @derive(Copy, Eq)
-pub enum QuestionKind { Hover, Definition, TypeDefinition, Uses }
+pub enum QuestionKind {
+    Hover,
+    Definition,
+    TypeDefinition,
+    Uses,
+    Parameters,
+    /// Of what may be written, which takes a program of its own: the text with a name at the place.
+    Completion,
+}
 
 /// The file a question is about, whose bodies are checked.
 @derive(Copy)
@@ -39,13 +53,26 @@ impl QuestionKind {
             "textDocument/definition" => QuestionKind.Definition,
             "textDocument/typeDefinition" => QuestionKind.TypeDefinition,
             "textDocument/documentHighlight" => QuestionKind.Uses,
+            "textDocument/signatureHelp" => QuestionKind.Parameters,
+            "textDocument/completion" => QuestionKind.Completion,
             _ => return None,
         })
     }
 }
 
 impl Question {
-    /// Writes the answer, `null` where there is nothing to say.
+    /// The document's text with a name at the place.
+    pub fn asked_text(
+        self: &Self,
+        heap: Heap,
+        document: &Document,
+        encoding: Encoding,
+    ) -> Option[AskedText] {
+        let at = offset(&document.source, self.at, encoding)
+        AskedText.new(heap, document.source.text(), at)
+    }
+
+    /// Writes the answer of a kind that reads what is written, `null` where there is nothing to say.
     pub fn write_answer(
         self: &Self,
         checked: Checked,
@@ -64,12 +91,7 @@ impl Question {
                 }
                 json.open_object()
                 json.name("contents")
-                json.open_object()
-                json.name("kind")
-                json.text("markdown")
-                json.name("value")
-                json.text(hover.text.as_str())
-                json.close_object()
+                write_markdown(hover.text.as_str(), json)
                 json.name("range")
                 write_range(source, hover.at, encoding, json)
                 json.close_object()
@@ -92,6 +114,14 @@ impl Question {
                 }
                 json.close_list()
             },
+            .Parameters => {
+                if parameters(program, file, at) is Some(parameters) {
+                    write_parameters(&parameters, json)
+                } else {
+                    json.plain("null")
+                }
+            },
+            .Completion => panic("it is answered of a program of its own"),
         }
     }
 }

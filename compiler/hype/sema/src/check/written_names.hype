@@ -2,8 +2,10 @@
 
 use check.Checker
 use hir.{Binding, Expr, Role}
+use program.cursor.{Cursor, Slot}
 use program.record.{Holds, TokenKey}
 use std.cmp.Eq
+use std.mem.replace
 use syntax.node.Node
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no
@@ -21,6 +23,16 @@ pub fn note_bindings(checker: &mut Checker) {
             checker.names.note_binding(token, token)
             if &mut checker.names.program.record is Some(record) {
                 record.hold(place, Some(Holds(ty:, mutability:)))
+            }
+        }
+    }
+    if replace(&mut checker.names.has_offered, false) {
+        if &mut checker.names.program.cursor is Some(Cursor(slot: Some(.Name(locals:, ..)), ..)) {
+            for local in locals {
+                if local.binding is Some(binding) {
+                    let Binding(ty:, mutability:, ..) = checker.bindings[binding]
+                    local.holds = Some(Holds(ty:, mutability:))
+                }
             }
         }
     }

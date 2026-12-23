@@ -1,5 +1,6 @@
 //! What each `use` of a module names.
 
+use program.cursor.Slot
 use program.error.SemaError
 use program.module.{Entity, Import, Module, ModuleId}
 use program.package.Symbol
@@ -126,6 +127,10 @@ fn import_one(resolver: &mut Resolver, at: Location) {
                 resolver.note(resolver.path_tokens[end - 1], meaning)
             }
         }
+    }
+    if resolver.is_cursor(last) {
+        let path = resolver.program.paths.intern(&resolver.path[start..resolver.path.len() - 1])
+        resolver.program.offer(Slot.Used(package:, path:)).drop()
     }
     let modules = &resolver.program.packages[package].modules
     let whole = resolver.program.paths.intern(&resolver.path[start..])

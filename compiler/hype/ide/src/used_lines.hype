@@ -1,0 +1,139 @@
+//! The line that brings in a name of another module.
+
+use fmt.format_tree
+use hover.docs_of
+use sema.program.Program
+use sema.program.module.ModuleId
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.Node
+use text_edit.{TextEdit, difference}
+
+/// The `use` lines at the top of a file, whole lines, or the place where they would be.
+pub struct UsedLines { at: Span, text: String }
+
+impl UsedLines {
+    /// Those of `text`, before `end`. `None` where that is no place for them.
+    pub fn new(heap: Heap, ast: &Ast, text: &Str, end: usize) -> Option[UsedLines] {
+        let items = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items),
+            _ => return None,
+        }
+        mut used: Option[Span] = None
+        for item in items {
+            let at = ast.span(text, *item)
+            if ast.node(*item) is .Use(..) {
+                let start = match used {
+                    Some(used) => used.start,
+                    None => at.start,
+                }
+                // A comment after the last is on its line.
+                let after = match text[at.end..].find('\n') {
+                    Some(len) => at.end + len + 1,
+                    None => text.len(),
+                }
+                used = Some(Span(start:, end: after))
+            } else if used is Some(_) {
+                break
+            }
+        }
+        let at = match used {
+            Some(used) => used,
+            None => {
+                let first = *items.first()?
+                let start = match ast.list(docs_of(ast.node(first))).first() {
+                    Some(doc) => ast.span(text, *doc).start,
+                    None => ast.span(text, first).start,
+                }
+                Span(start:, end: start)
+            },
+        }
+        let lines = &text[at.start..at.end]
+        let is_right = at.end <= end && Ast.parse(heap, lines).errors().is_empty()
+        is_right.then(|| UsedLines(at:, text: String.from(heap, lines)))
+    }
+
+    /// What adds `path` to them, in the one style.
+    pub fn adding(self: &Self, heap: Heap, path: &Str) -> TextEdit {
+        if self.text.is_empty() {
+            return TextEdit(at: self.at, text: String.from(heap, "use ${path}\n\n"))
+        }
+        let end = if self.text.as_str().ends_with('\n') { "" } else { "\n" }
+        let more = String.from(heap, "${self.text}${end}use ${path}\n")
+        let lines = format_tree.format(heap, &Ast.parse(heap, more.as_str()), more.as_str())
+        let edit = difference(heap, self.text.as_str(), lines.as_str()) else {
+            panic("a name that is brought in is not offered")
+        }
+        let at = Span(start: self.at.start + edit.at.start, end: self.at.start + edit.at.end)
+        TextEdit(at:, text: edit.text.move())
+    }
+}
+
+/// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
+/// its package does not depend on.
+pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option[String] {
+    let own = program.module(from).package
+    let to = program.module(module).package
+    mut path = String.new(program.heap)
+    if own != to {
+        for (key: name, value: package) in &program.package(own).dependencies {
+            if *package == to {
+                path.append(program.text(*name))
+                path.append(".")
+                break
+            }
+        }
+        if path.is_empty() {
+            return None
+        }
+    }
+    for name in program.paths.get(program.module(module).path) {
+        path.append(program.text(*name))
+        path.append(".")
+    }
+    Some(path.move())
+}
+
+@test
+fn a_name_is_brought_in_where_it_stands(heap: Heap) {
+    let cases = [
+        (
+            text: "//! A file.\n\nuse a\nuse c.D\n\nfn f() { }\n",
+            path: "b.C",
+            // Between the two: the first line ends at 19.
+            start: 19_usize,
+            end: 19_usize,
+            added: "use b.C\n",
+        ),
+        (text: "use a.C // c\nfn f() { }\n", path: "b.C", start: 13, end: 13, added: "use b.C\n"),
+        // Beside one of its module.
+        (text: "use b.D\nfn f() { }\n", path: "b.C", start: 0, end: 8, added: "use b.{C, D}\n"),
+        // There is none yet: before the documentation of the first item.
+        (
+            text: "//! A file.\n\n/// It.\nfn f() { }\n",
+            path: "b.C",
+            start: 13,
+            end: 13,
+            added: "use b.C\n\n",
+        ),
+    ]
+    for case in &cases {
+        let ast = Ast.parse(heap, case.text)
+        let lines = UsedLines.new(heap, &ast, case.text, case.text.len()) else {
+            panic("it has a place")
+        }
+        let edit = lines.adding(heap, case.path)
+        assert(edit.text.as_str() == case.added)
+        assert(edit.at == Span(start: case.start, end: case.end))
+    }
+    // The cursor is before the end of the lines, so their places are others than the tree's.
+    let text = "use a\nuse c.D\n"
+    assert(UsedLines.new(heap, &Ast.parse(heap, text), text, 13) is None)
+    assert(UsedLines.new(heap, &Ast.parse(heap, text), text, 14) is Some(_))
+}

@@ -1,0 +1,151 @@
+//! What is told of a text that is being written.
+
+use error_list.Style
+use ide.completion.{Completion, Form, Item, Rank}
+use ide.parameters.Parameters
+use ide.text_edit.TextEdit
+use json_writer.JsonWriter
+use position.{Encoding, units, write_range}
+use protocol.item_kind
+use source.source_file.SourceFile
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.string.String
+
+/// Writes a `CompletionList` for the text of `source`.
+pub fn write_completion(
+    heap: Heap,
+    source: &SourceFile,
+    completion: &Completion,
+    style: Style,
+    json: &mut JsonWriter,
+) {
+    json.open_object()
+    json.name("isIncomplete")
+    json.plain(completion.is_incomplete)
+    json.name("items")
+    json.open_list()
+    for item in &completion.items {
+        write_item(heap, source, completion.at, item, style, json)
+    }
+    json.close_list()
+    json.close_object()
+}
+
+fn write_item(
+    heap: Heap,
+    source: &SourceFile,
+    at: Span,
+    item: &Item,
+    style: Style,
+    json: &mut JsonWriter,
+) {
+    let name = item.name.as_str()
+    json.open_object()
+    json.name("label")
+    json.text(name)
+    if &item.from is Some(from) {
+        json.name("labelDetails")
+        json.open_object()
+        json.name("description")
+        json.text(from.as_str())
+        json.close_object()
+    }
+    json.name("kind")
+    json.plain(item_kind(item.kind))
+    if !item.detail.is_empty() {
+        json.name("detail")
+        json.text(item.detail.as_str())
+    }
+    if !item.docs.is_empty() {
+        json.name("documentation")
+        write_markdown(item.docs.as_str(), json)
+    }
+    let rank = match item.rank {
+        .Near => 0_u8,
+        .Module => 1,
+        .Language => 2,
+        .Away => 3,
+    }
+    json.name("sortText")
+    json.text(String.from(heap, "${rank}${name}").as_str())
+    let end = match item.form {
+        .Nothing => "",
+        .Empty => "()",
+        .Call => if style.has_snippets { "($0)" } else { "" },
+        .Label => ":",
+    }
+    if item.form == Form.Call && style.has_snippets {
+        json.name("insertTextFormat")
+        json.plain(SNIPPET)
+    }
+    json.name("textEdit")
+    let text = String.from(heap, "${name}${end}")
+    write_edit(source, &TextEdit(at:, text: text.move()), style.encoding, json)
+    if &item.used is Some(used) {
+        json.name("additionalTextEdits")
+        json.open_list()
+        write_edit(source, used, style.encoding, json)
+        json.close_list()
+    }
+    json.close_object()
+}
+
+/// `InsertTextFormat.Snippet`
+comptime SNIPPET = 2_u8
+
+/// Writes a `TextEdit`.
+pub fn write_edit(source: &SourceFile, edit: &TextEdit, encoding: Encoding, json: &mut JsonWriter) {
+    json.open_object()
+    json.name("range")
+    write_range(source, edit.at, encoding, json)
+    json.name("newText")
+    json.text(edit.text.as_str())
+    json.close_object()
+}
+
+/// Writes a `SignatureHelp`.
+pub fn write_parameters(parameters: &Parameters, json: &mut JsonWriter) {
+    let head = parameters.head.as_str()
+    json.open_object()
+    json.name("signatures")
+    json.open_list()
+    json.open_object()
+    json.name("label")
+    json.text(head)
+    if !parameters.docs.is_empty() {
+        json.name("documentation")
+        write_markdown(parameters.docs.as_str(), json)
+    }
+    json.name("parameters")
+    json.open_list()
+    for at in &parameters.all {
+        json.open_object()
+        json.name("label")
+        json.open_list()
+        // The protocol counts these in units of UTF-16 whatever its places are counted in.
+        json.plain(units(&head[..at.start], Encoding.Utf16))
+        json.plain(units(&head[..at.end], Encoding.Utf16))
+        json.close_list()
+        json.close_object()
+    }
+    json.close_list()
+    json.close_object()
+    json.close_list()
+    if parameters.active is Some(active) {
+        json.name("activeParameter")
+        json.plain(active)
+    }
+    json.close_object()
+}
+
+/// Writes a `MarkupContent`.
+pub fn write_markdown(text: &Str, json: &mut JsonWriter) {
+    json.open_object()
+    json.name("kind")
+    json.text("markdown")
+    json.name("value")
+    json.text(text)
+    json.close_object()
+}

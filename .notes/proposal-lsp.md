@@ -99,15 +99,26 @@ Taken while the batches were done:
   of a binding its type. A field written short, `Point(x:)`, is shown as both things it is.
 - **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it. Refused:
   what an `Option` holds, as the enum is a type to read too.
-- **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone.
+- **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone. So
+  nothing is offered in one.
+- **What may be written is found where the check would report the name as unknown**: there it says what it knows of the place,
+  a value's type, a module or the names in scope. Refused: a search of the tree in `ide`, which would name each thing by a
+  second set of rules.
+- **It takes a program of its own, read before the one of the text as it is**, which then takes its trees. So it costs one
+  more reading of the declarations, and none where the next letter only filters the list. Refused: the name put in the one
+  program, whose errors would tell of it.
+- **A name of another module is offered once a letter is written**, 100 of them at most, after all others, with the `use` it
+  takes as the formatter writes it. So is a method whose trait is not in scope.
+- **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server
+  would keep the program of a text that is gone.
+- **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
+  active one by its name.
 
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **6. Completion**: fields and methods, items of a module, names in scope, `use` paths, with the `use` line added for a
-  name of another module; the parameters while a call is written.
 - [ ] **7. References and renaming**, over the workspace.
 - [ ] **8. Colors and hints**: semantic tokens, and the types of bindings that state none.
 

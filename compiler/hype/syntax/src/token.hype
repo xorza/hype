@@ -1,10 +1,12 @@
 //! The pieces a text is made of.
 
+use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.Show
 use std.hash.Hash
 use std.marker.Copy
 use std.panic.assert
+use std.vec.Vec
 
 /// What a token is. A keyword and a mark each have a kind of their own, so no later stage reads a
 /// token's text to tell them apart.
@@ -192,6 +194,18 @@ impl TokenKind {
                 v(_) => v.name.starts_with("Kw"),
             }
         }
+    }
+
+    /// The words that are keywords.
+    pub fn keywords(heap: Heap) -> Vec[&Str] {
+        mut words = Vec.new(heap)
+        comptime for v in Self.variants {
+            if v.name.starts_with("Kw") {
+                let quoted = v().describe()
+                words.push(&quoted[1..quoted.len() - 1])
+            }
+        }
+        words
     }
 
     /// The token as an error message names it.

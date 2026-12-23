@@ -155,6 +155,30 @@ impl Workspaces {
         }
     }
 
+    /// Gives away the program of a folder, or the one it had, to be read as another.
+    pub fn lend(self: &mut Self, folder: &Str) -> Option[Program] {
+        for workspace in &mut self.all {
+            if workspace.folder.as_str() == folder {
+                return match replace(&mut workspace.state, State.Changed(None)) {
+                    .Changed(before) => before.move(),
+                    .Unread => None,
+                    .Read(program:, ..) => Some(program.move()),
+                }
+            }
+        }
+        None
+    }
+
+    /// Takes back what [`lend`](Self::lend) gave, of another text now.
+    pub fn take_back(self: &mut Self, folder: &Str, program: Program) {
+        for workspace in &mut self.all {
+            if workspace.folder.as_str() == folder {
+                workspace.state = State.Changed(Some(program.move()))
+                return
+            }
+        }
+    }
+
     /// Checks the bodies of a document's file, whatever waits, as the editor waits for the answer.
     pub fn checked(self: &mut Self, document: &Document) -> Standing {
         let folder = match &document.home {
@@ -330,7 +354,7 @@ pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
 }
 
 /// The file at the real path `path`.
-fn file_at(program: &Program, path: &Str) -> Option[FileId] {
+pub fn file_at(program: &Program, path: &Str) -> Option[FileId] {
     let files = program.files()
     for file in files.ids() {
         if files[file].name() == path {

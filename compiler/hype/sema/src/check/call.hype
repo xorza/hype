@@ -10,6 +10,7 @@ use check.fit.{ask, known, taken}
 use check.literal.marks
 use check.marker.marker_read
 use check.number.{conversion, is_integer, wrapping, wrapping_op}
+use check.offered.after_dot
 use check.place.{
     box_get, boxed, changeable, fn_field, place, reach, taken_in_guard, through_references,
 }
@@ -346,6 +347,10 @@ pub fn call(
     }
     let named = match checker.names.node(callee) {
         .Field(base:, name:) => {
+            if checker.names.is_cursor(name) {
+                arguments_alone(checker, args)
+                return after_dot(checker, base, name, node)
+            }
             if marker_read(checker, base, name, args, node) is Some(read) {
                 return read
             }
@@ -532,7 +537,7 @@ pub fn arguments_alone(checker: &mut Checker, args: NodeList) {
 /// does and no value, with the generic arguments written after it: a name that is no
 /// binding, or a member of a module. Anything else such a name stands for has no
 /// function to call, and is reported.
-fn type_before_dot(
+pub fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
     callee: NodeId,
@@ -598,7 +603,7 @@ fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol)
 }
 
 /// Whether the module being checked may name the function `def`.
-fn may_call(checker: &Checker, def: DefId) -> bool {
+pub fn may_call(checker: &Checker, def: DefId) -> bool {
     let named = checker.names.program.defs[def]
     named.visibility != Visibility.Private || named.module == checker.names.module()
 }
@@ -799,6 +804,28 @@ fn signature_with_receiver(
     Ok(signature)
 }
 
+/// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their parameters:
+/// `None` of one that has functions of traits alone.
+pub fn owner_of(checker: &mut Checker, ty: TyId) -> Option[(owner: Owner, args: ArgsId)] {
+    Some(match checker.kind(ty) {
+        .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
+        .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
+        .ArrayTy(elem:, len:) => {
+            let args = [Arg.Ty(elem), Arg.Value(len)]
+            (owner: Owner.ArrayTy, args: checker.names.program.args.intern(&args))
+        },
+        .Slice(elem) => {
+            (owner: Owner.Slice, args: checker.names.program.args.intern(&[Arg.Ty(elem)]))
+        },
+        .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
+        .Ptr(mutability:, pointee:) => {
+            let args = checker.names.program.args.intern(&[Arg.Ty(pointee)])
+            (owner: Owner.Ptr(mutability), args:)
+        },
+        _ => return None,
+    })
+}
+
 /// The function `name` a value of the type `ty` has, the type's own first, then a
 /// trait's, with its generic arguments: `None` where it has none.
 fn method_of(
@@ -807,26 +834,12 @@ fn method_of(
     name: TokenId,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
-    let (owner:, args:, of:) = match checker.kind(ty) {
-        .Adt(def:, args:) => (owner: Owner.Adt(def), args:, of: FieldsOwner.Def(def)),
-        .Bool | .Char | .Int(..) | .Float(..) => {
-            (owner: Owner.Builtin(ty), args: NO_ARGS, of: FieldsOwner.Ty(ty))
-        },
-        .ArrayTy(elem:, len:) => {
-            let args = [Arg.Ty(elem), Arg.Value(len)]
-            let args = checker.names.program.args.intern(&args)
-            (owner: Owner.ArrayTy, args:, of: FieldsOwner.Ty(ty))
-        },
-        .Slice(elem) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(elem)])
-            (owner: Owner.Slice, args:, of: FieldsOwner.Ty(ty))
-        },
-        .StrTy => (owner: Owner.StrTy, args: NO_ARGS, of: FieldsOwner.Ty(ty)),
-        .Ptr(mutability:, pointee:) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(pointee)])
-            (owner: Owner.Ptr(mutability), args:, of: FieldsOwner.Ty(ty))
-        },
-        _ => return trait_method(checker, ty, name, node),
+    let (owner:, args:) = owner_of(checker, ty) else {
+        return trait_method(checker, ty, name, node)
+    }
+    let of = match owner {
+        .Adt(def) => FieldsOwner.Def(def),
+        _ => FieldsOwner.Ty(ty),
     }
     let symbol = checker.names.symbol(name)
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {

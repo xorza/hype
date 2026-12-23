@@ -9,6 +9,7 @@ use check.construct.{
 }
 use check.fit.{ask, fits, is_same, known}
 use check.literal.{character, constant, literal, string}
+use check.offered.among_fields
 use check.overload.lang_method
 use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
@@ -16,6 +17,7 @@ use check.traits.oblige
 use collections.list_pool.no_ids
 use hir.{Binding, BindingId, Expr, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants_of}
+use program.cursor.Slot
 use program.def
 use program.def.{Def, DefId, DefKind}
 use program.error.{Expected, FieldsOwner, LangUse, OrDiffers, SemaError}
@@ -476,6 +478,9 @@ pub fn variant_named(checker: &mut Checker, def: DefId, name: TokenId) -> Result
         checker.names.used_variant(def, variant, at)
         return variant
     }
+    if checker.names.is_cursor(name) {
+        checker.names.program.offer(Slot.Variant(def)).drop()
+    }
     fail checker.names.error(SemaError.NoVariant(def:, at:))
 }
 
@@ -605,6 +610,7 @@ fn fields_pattern(
         let fields = checker.pat_lists.push(&[pat])
         return push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
     }
+    among_fields(checker, of, fields)
     let count = fields_len(checker, of)
     let slots = checker.pat_slots.len()
     checker.pat_slots.resize(slots + (count else 0), None)

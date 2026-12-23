@@ -301,7 +301,14 @@ fn a_module_named_as_a_manifest_is_a_module() {
 fn no_text_of_a_file_ends_the_server() {
     const MUTANTS_PER_CASE: usize = 2;
     const QUESTIONS_PER_MUTANT: usize = 40;
-    const KINDS: [&str; 4] = ["hover", "definition", "typeDefinition", "documentHighlight"];
+    const KINDS: [&str; 6] = [
+        "hover",
+        "definition",
+        "typeDefinition",
+        "documentHighlight",
+        "completion",
+        "signatureHelp",
+    ];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]

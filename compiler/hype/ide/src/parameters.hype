@@ -1,0 +1,206 @@
+//! What a call that is written takes.
+
+use completion.in_one_line
+use hover.{docs_of, docs_text}
+use names.{def_of, definitions, named}
+use sema.program.Program
+use sema.program.builtin.Builtin
+use sema.program.def.DefKind
+use sema.program.member_key.NodeKey
+use sema.program.record.Meaning
+use source.source_file.FileId
+use source.span.Span
+use std.cmp.Eq
+use std.iter.Iterator
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId, NodeList}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// The head of a function, a struct or a variant, as `sum(a: u8, b: u8) -> u8`.
+pub struct Parameters {
+    pub head: String,
+    /// Where each parameter is in `head`.
+    pub all: Vec[Span],
+    /// The place among `all` of the one the cursor is at.
+    pub active: Option[usize],
+    /// Markdown.
+    pub docs: String,
+}
+
+/// The parentheses that `offset` is in, and where in them.
+struct Written {
+    /// The name before them.
+    name: TokenId,
+    /// The count of commas before the place.
+    comma_count: usize,
+    /// The first token after the last of these, or after the parenthesis.
+    part: TokenId,
+}
+
+/// What the innermost call around `offset` takes.
+pub fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Parameters] {
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let tokens = ast.tokens()
+    let written = written_around(ast, offset)?
+    let at = tokens.get(written.name).start
+    let node = match named(program, file, at)?.meanings.as_slice()[0] {
+        .Declared(node) => node,
+        .Binding(_) | .Module(_) => return None,
+    }
+    // Where it is declared, nothing calls it.
+    let place = definitions(program, file, at)[0]
+    if place.file == file && place.span.start == at {
+        return None
+    }
+    let of = program.ast(node.file)
+    let source = &program.files()[node.file]
+    let of_text = source.text()
+    let (params:, ret:) = match of.node(node.node) {
+        .Fn(params:, ret:, ..) => (params:, ret:),
+        .Struct(members:, ..) => (params: members, ret: None),
+        .Variant(fields:, ..) => (params: fields, ret: None),
+        _ => return None,
+    }
+    let heap = program.heap
+    mut head = String.from(heap, "${token_text(tokens, text, written.name)}(")
+    mut all: Vec[Span] = Vec.new(heap)
+    mut active: Option[usize] = None
+    let after = written.part.index() + 1
+    let label = (after < tokens.count() && tokens.kind_at(after) == TokenKind.Colon).then(
+        || token_text(tokens, text, written.part),
+    )
+    for param in of.list(params) {
+        let (name:, said:) = match of.node(*param) {
+            .Param(name:, ..) => {
+                let name = token_text(of.tokens(), of_text, name)
+                if name == "self" && !is_named_through_type(program, file, written.name) {
+                    continue
+                }
+                (name:, said: String.from(heap, source.slice(of.span(of_text, *param))))
+            },
+            .FieldDecl(name:, ty:, ..) => {
+                let name = source.slice(of.span(of_text, name))
+                (name:, said: String.from(heap, "${name}: ${source.slice(of.span(of_text, ty))}"))
+            },
+            // One that a `comptime` block writes has no name yet.
+            _ => continue,
+        }
+        if !all.is_empty() {
+            head.append(", ")
+        }
+        let is_active = match label {
+            Some(label) => name == label,
+            None => of.node(node.node) is .Fn(..) && all.len() == written.comma_count,
+        }
+        if is_active {
+            active = Some(all.len())
+        }
+        let start = head.len()
+        head.append(in_one_line(heap, said.as_str()).as_str())
+        all.push(Span(start:, end: head.len()))
+    }
+    head.append(")")
+    if ret is Some(ret) {
+        head.append(" -> ")
+        head.append(in_one_line(heap, source.slice(of.span(of_text, ret))).as_str())
+    }
+    let docs = docs_text(program, node.file, docs_of(of.node(node.node)))
+    Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))
+}
+
+fn written_around(ast: &Ast, offset: usize) -> Option[Written] {
+    let tokens = ast.tokens()
+    // The first that starts at the place or after is not before it.
+    mut at = tokens.at(offset).index()
+    if tokens.get(TokenId.new(at)).start < offset {
+        at += 1
+    }
+    mut depth = 0_usize
+    mut comma_count = 0_usize
+    mut part = at
+    while at > 0 {
+        at -= 1
+        match tokens.kind_at(at) {
+            .RParen | .RBracket | .RBrace | .SubstClose => depth += 1,
+            .LParen | .LBracket | .LBrace | .SubstOpen if depth > 0 => depth -= 1,
+            // Of the list, not of the call around it.
+            .LBracket => {
+                comma_count = 0
+                part = at
+            },
+            .LBrace | .SubstOpen => return None,
+            .LParen => {
+                let name = name_before(ast, at)
+                if name is Some(name) {
+                    let part = if comma_count == 0 { at + 1 } else { part }
+                    return Some(Written(name:, comma_count:, part: TokenId.new(part)))
+                }
+                // Of a tuple, or parentheses alone.
+                comma_count = 0
+                part = at
+            },
+            .Comma if depth == 0 => {
+                if comma_count == 0 {
+                    part = at + 1
+                }
+                comma_count += 1
+            },
+            _ => { },
+        }
+    }
+    None
+}
+
+/// The name that ends before the token at `at`, with generic arguments after it or not.
+fn name_before(ast: &Ast, at: usize) -> Option[TokenId] {
+    let tokens = ast.tokens()
+    mut at = at
+    if at > 0 && tokens.kind_at(at - 1) == TokenKind.RBracket {
+        mut depth = 0_usize
+        while at > 0 {
+            at -= 1
+            match tokens.kind_at(at) {
+                .RBracket => depth += 1,
+                .LBracket => {
+                    depth -= 1
+                    if depth == 0 {
+                        break
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+    (at > 0 && tokens.kind_at(at - 1) == TokenKind.Ident).then(|| TokenId.new(at - 1))
+}
+
+/// Whether the function at `name` is written after a type, `Point.sum`, and so takes its `self` in the
+/// parentheses.
+fn is_named_through_type(program: &Program, file: FileId, name: TokenId) -> bool {
+    let ast = program.ast(file)
+    let tokens = ast.tokens()
+    if name.index() == 0 || tokens.kind_at(name.index() - 1) != TokenKind.Dot {
+        return false
+    }
+    let base = name_before(ast, name.index() - 1) else { return false }
+    let named = named(program, file, tokens.get(base).start) else {
+        let text = token_text(tokens, program.files()[file].text(), base)
+        return Builtin.from_name(text) is Some(_)
+    }
+    match named.meanings.as_slice()[0] {
+        .Binding(_) | .Module(_) => false,
+        .Declared(node) => match program.ast(node.file).node(node.node) {
+            .TypeParam(..) => true,
+            _ => match def_of(program, node) {
+                Some(def) => {
+                    program.defs[def].kind is .Struct | .Enum | .Trait | .TypeName | .AssocType
+                },
+                None => false,
+            },
+        },
+    }
+}
