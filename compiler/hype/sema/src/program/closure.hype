@@ -1,5 +1,5 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
-//! which regions of a `fn`'s result are given.
+//! which regions of a `fn`'s result and of its parameters are given.
 
 use core.iter.Iterator
 use core.panic.panic
@@ -45,11 +45,13 @@ pub(parent) fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> Tys
 /// A `fn` type with the arguments `args` put in.
 pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
     let ret = subst(program, fn_ty.ret, args)
+    let params = subst_tys(program, fn_ty.params, args)
     FnTy(
-        params: subst_tys(program, fn_ty.params, args),
+        params:,
         ret:,
         result_from: fn_ty.result_from,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
+        given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params),
         threads: fn_ty.threads,
     )
 }
@@ -76,28 +78,80 @@ pub(parent) fn given_in(
     given: PositionsId,
     ret: TyId,
 ) -> Vec[usize] {
-    let before = program.positions.get(given)
-    mut given = Vec.new(program.heap)
-    // The positions among the regions of the result as declared, and as it is.
-    mut declared_next = 0_usize
-    mut next = 0_usize
-    declared_regions(program, declared, ret, |region, count| {
-        match region {
-            .Written(..) => {
-                for nth in 0..count {
-                    if before.contains(&(declared_next + nth)) {
-                        given.push(next + nth)
+    mut found = GivenRegions.new(program, given)
+    found.read(program, declared, ret)
+    found.given.move()
+}
+
+/// The given regions of a `fn`'s parameters, `params`, which are `declared`, whose given ones
+/// are `given`, with types put in for some of their parts.
+pub fn given_params_through(
+    program: &mut Program,
+    declared: TysId,
+    given: PositionsId,
+    params: TysId,
+) -> PositionsId {
+    if declared == params {
+        return given
+    }
+    let found = given_params_in(program, declared, given, params)
+    program.positions.intern(found.as_slice())
+}
+
+/// What [`Self::given_params_through`] finds, before it is kept.
+pub(parent) fn given_params_in(
+    program: &Program,
+    declared: TysId,
+    given: PositionsId,
+    params: TysId,
+) -> Vec[usize] {
+    let declared = program.ty_lists.get(declared)
+    let params = program.ty_lists.get(params)
+    mut found = GivenRegions.new(program, given)
+    for nth in 0..params.len() {
+        found.read(program, declared[nth], params[nth])
+    }
+    found.given.move()
+}
+
+/// The given regions of types read one after another, each as declared and as it is.
+struct GivenRegions {
+    /// Those of the types as declared.
+    before: &[usize],
+    given: Vec[usize],
+    /// How many regions the types read have, as declared and as they are.
+    declared_count: usize,
+    count: usize,
+}
+
+impl GivenRegions {
+    fn new(program: &Program, before: PositionsId) -> Self {
+        GivenRegions(
+            before: program.positions.get(before),
+            given: Vec.new(program.heap),
+            declared_count: 0,
+            count: 0,
+        )
+    }
+
+    fn read(self: &mut Self, program: &Program, declared: TyId, ty: TyId) {
+        declared_regions(program, declared, ty, |region, count| {
+            match region {
+                .Written(..) => {
+                    for nth in 0..count {
+                        if self.before.contains(&(self.declared_count + nth)) {
+                            self.given.push(self.count + nth)
+                        }
                     }
-                }
-                declared_next += count
-            },
-            _ => {
-                for item in next..next + count {
-                    given.push(item)
-                }
-            },
-        }
-        next += count
-    })
-    given
+                    self.declared_count += count
+                },
+                _ => {
+                    for item in self.count..self.count + count {
+                        self.given.push(item)
+                    }
+                },
+            }
+            self.count += count
+        })
+    }
 }

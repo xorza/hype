@@ -142,3 +142,51 @@ src/main.hype:159:19: error: a reference from `far` is stored in what `a` reache
 src/main.hype:165:17: error: a reference from `near` is stored in what `last` reaches, which no `fn` type can show: the closure returns a new value instead
     run(move || last = &near)
                 ^^^^^^^^^^^^
+src/main.hype:179:13: error: `near` ends while a reference to it is still used
+        set(&near)
+            ^^^^^
+src/main.hype:180:5: note: it ends here
+    })
+    ^
+src/main.hype:182:16: error: `near` ends while a reference to it is still used
+    (sink.put)(&near)
+               ^^^^^
+src/main.hype:183:1: note: it ends here
+}
+^
+src/main.hype:187:20: error: `near` ends while a reference to it is still used
+    give(sink.put, &near)
+                   ^^^^^
+src/main.hype:188:1: note: it ends here
+}
+^
+src/main.hype:212:16: error: `near` ends while a reference to it is still used
+    send(sink, &near)
+               ^^^^^
+src/main.hype:213:1: note: it ends here
+}
+^
+src/main.hype:217:11: error: `near` ends while a reference to it is still used
+    (d.f)(&near)
+          ^^^^^
+src/main.hype:218:1: note: it ends here
+}
+^
+src/main.hype:224:28: error: `near` ends while a reference to it is still used
+        let fill = fill_of(&near)
+                           ^^^^^
+src/main.hype:226:5: note: it ends here
+    }
+    ^
+src/main.hype:236:11: error: `near` ends while a reference to it is still used
+        f(&near)
+          ^^^^^
+src/main.hype:237:5: note: it ends here
+    }
+    ^
+src/main.hype:248:22: error: `near` ends while a reference to it is still used
+    send_named(sink, &near)
+                     ^^^^^
+src/main.hype:249:1: note: it ends here
+}
+^

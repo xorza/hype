@@ -507,7 +507,7 @@ fn adt_ty(
             Some(given), _ => types.arg(resolver, def, param, given, audience),
             _, .Ty(default: Some(_), marks:) => {
                 let default = default_ty(resolver, def, nth)
-                // Which regions of what a `fn` gives its argument brings is not known while
+                // Which regions of what a `fn` gives and takes its argument brings is not known while
                 // the fields that hold them are read.
                 if !resolver.program.are_structs_read && gives_param(resolver.program, default) {
                     result = Err(resolver.unsupported(node))
@@ -798,7 +798,18 @@ fn fn_ty(
     }
     reports_several(resolver, params, returned, result_from).drop()
     let params = resolver.program.ty_lists.intern(tys.as_slice())
-    resolver.intern(TyKind.Fn(FnTy(params:, ret:, result_from:, given: NO_POSITIONS, threads:)))
+    resolver.intern(
+        TyKind.Fn(
+            FnTy(
+                params:,
+                ret:,
+                result_from:,
+                given: NO_POSITIONS,
+                given_params: NO_POSITIONS,
+                threads:,
+            ),
+        ),
+    )
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.

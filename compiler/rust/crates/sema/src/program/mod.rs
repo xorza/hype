@@ -184,7 +184,7 @@ pub struct Program {
     pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub(crate) result_sources: SliceInterner<ResultSource>,
-    /// Each list of regions of a `fn`'s result that `FnTy` names.
+    /// Each list of regions of a `fn`'s result, or of its parameters, that `FnTy` names.
     pub(crate) positions: SliceInterner<u32>,
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub(crate) fields: Vec<Field>,

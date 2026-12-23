@@ -9,6 +9,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
+use core::ops::Range;
 
 use collections::{BitSet, Id, IndexMap, Table, index};
 use source::{FileId, Location};
@@ -291,10 +292,27 @@ impl<'a> Borrowck<'a> {
                 };
                 let (_, dest) = self.place(place);
                 match value {
+                    Rvalue::Use(operand) => {
+                        if let Some((ty, value)) = self.operand(operand) {
+                            let to = mir.place_ty(program, place);
+                            let taken = |ty| program.given_param_regions(ty).len();
+                            if taken(ty) == taken(to) {
+                                self.regions.relate(
+                                    program,
+                                    ty,
+                                    value,
+                                    dest,
+                                    Variance::Covariant,
+                                    at,
+                                );
+                            } else {
+                                self.relate_narrowed((ty, value), (to, dest), at);
+                            }
+                        }
+                    }
                     // A slice of an array has the regions the array has, and a pointer moved
                     // those it had.
-                    Rvalue::Use(operand)
-                    | Rvalue::Unsize(operand)
+                    Rvalue::Unsize(operand)
                     | Rvalue::Offset {
                         pointer: operand, ..
                     } => {
@@ -311,7 +329,8 @@ impl<'a> Borrowck<'a> {
                     // with the reference.
                     Rvalue::Erase { operand, ty: to } => {
                         if let Some((ty, value)) = self.operand(operand) {
-                            self.hide(ty, dest, at);
+                            let taken = program.given_param_regions(mir.place_ty(program, place));
+                            self.hide(ty, dest, &taken, at);
                             let from = program.pointee(ty);
                             if let Some(same) = self.same.of_erased(Erased { from, to }) {
                                 // A reference has a region of its own before.
@@ -328,7 +347,7 @@ impl<'a> Borrowck<'a> {
                             for nth in 0..value.len() {
                                 let long = self.regions.nth(value, nth);
                                 let shorts = if nth == 0 { given } else { dest.len() };
-                                for short in 0..shorts {
+                                for short in (0..shorts).filter(|nth| !taken.contains(nth)) {
                                     let short = self.regions.nth(dest, short);
                                     self.regions.outlives(long, short, at);
                                 }
@@ -356,10 +375,11 @@ impl<'a> Borrowck<'a> {
                     // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
                     Rvalue::Own { place: lent, .. } => {
                         let (ty, captured) = self.lend(Borrow::Mutable, lent, place, dest, at);
-                        self.hide(ty, dest, at);
+                        let taken = program.given_param_regions(mir.place_ty(program, place));
+                        self.hide(ty, dest, &taken, at);
                         // What it gives, past its own region, it captured by reference.
                         for long in 0..captured.len() {
-                            for short in 1..dest.len() {
+                            for short in (1..dest.len()).filter(|nth| !taken.contains(nth)) {
                                 let long = self.regions.nth(captured, long);
                                 let short = self.regions.nth(dest, short);
                                 self.regions.outlives(long, short, at);
@@ -549,13 +569,51 @@ impl<'a> Borrowck<'a> {
         (ty, inner)
     }
 
-    /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`.
-    fn hide(&mut self, ty: TyId, dest: PlaceRegions, at: Point) {
+    /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`, of
+    /// which those of `taken` are of what a `fn` takes and none of what it holds.
+    fn hide(&mut self, ty: TyId, dest: PlaceRegions, taken: &Range<u32>, at: Point) {
         for long in self.lent_in(ty) {
-            for nth in 0..dest.len() {
+            for nth in (0..dest.len()).filter(|nth| !taken.contains(nth)) {
                 let short = self.regions.nth(dest, nth);
                 self.regions.outlives(long, short, at);
             }
+        }
+    }
+
+    /// A value of the type `ty`, a `fn` that takes any reference, or what holds one, goes to a
+    /// place of the type `to`, whose `fn` takes in some of their places those of a type
+    /// parameter's argument alone: `dest` has a region for each, which the value has none for.
+    fn relate_narrowed(
+        &mut self,
+        (ty, value): (TyId, PlaceRegions),
+        (to, dest): (TyId, PlaceRegions),
+        at: Point,
+    ) {
+        let program = self.program;
+        let wide = program.fn_regions(ty).expect("a `fn` alone takes more");
+        let narrow = program.fn_regions(to).expect("it is taken as a `fn`");
+        let before = &program.positions[wide.fn_ty.given_params];
+        let after = &program.positions[narrow.fn_ty.given_params];
+        let taken = program.given_param_regions(to);
+        let mut shorts = Vec::new();
+        for short in 0..dest.len() {
+            let is_new = taken.contains(&short)
+                && !before.contains(&after[index::to_usize(short - taken.start)]);
+            if !is_new {
+                shorts.push(self.regions.nth(dest, short));
+            } else if wide.start > 0 {
+                // What a reference refers to outlives it.
+                let long = self.regions.nth(dest, short);
+                let reference = self.regions.nth(dest, 0);
+                self.regions.outlives(long, reference, at);
+            }
+        }
+        assert_eq!(shorts.len(), index::to_usize(value.len()));
+        let mut variances = Vec::new();
+        program.region_variances(ty, Variance::Covariant, &mut |each| variances.push(each));
+        for ((nth, short), variance) in (0..).zip(shorts).zip(variances) {
+            let long = self.regions.nth(value, nth);
+            self.regions.relate_one(long, short, variance, at);
         }
     }
 
@@ -626,7 +684,8 @@ impl<'a> Borrowck<'a> {
     }
 
     /// Relates each region of a `fn`'s result that is the same at each call, `results` those of
-    /// the call's, to the `fn`'s: the type of what is called has them after its own.
+    /// the call's, to the `fn`'s, and each such one of what the call gives: the type of what is
+    /// called has them after its own.
     fn relate_given(&mut self, fn_ty: FnTy, args: OperandsId, results: PlaceRegions, at: Point) {
         let program = self.program;
         let Some((ty, called)) = self.operand(self.mir.operands(args)[0]) else {
@@ -641,9 +700,33 @@ impl<'a> Borrowck<'a> {
         for ((nth, &position), variance) in (first..).zip(given).zip(variances) {
             let long = self.regions.nth(called, nth);
             let short = self.regions.nth(results, position);
-            self.regions.outlives(long, short, at);
-            if variance == Variance::Invariant {
-                self.regions.outlives(short, long, at);
+            self.regions.relate_one(long, short, variance, at);
+        }
+        let first = first + index::from_usize(given.len());
+        let given = &program.positions[fn_ty.given_params];
+        if given.is_empty() {
+            return;
+        }
+        // What is called stands before what it is given.
+        let params = program.ty_lists[fn_ty.params].iter();
+        let mut next = 0;
+        for (&param, &arg) in params.zip(&self.mir.operands(args)[1..]) {
+            let own = next..next + program.region_count(param);
+            next = own.end;
+            let Some((_, arg)) = self.operand(arg) else {
+                continue;
+            };
+            let mut variances = Vec::new();
+            program.region_variances(param, Variance::Covariant, &mut |each| variances.push(each));
+            for (nth, position) in (first..).zip(given) {
+                if !own.contains(position) {
+                    continue;
+                }
+                let position = position - own.start;
+                let long = self.regions.nth(arg, position);
+                let short = self.regions.nth(called, nth);
+                let variance = variances[index::to_usize(position)];
+                self.regions.relate_one(long, short, variance, at);
             }
         }
     }

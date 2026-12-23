@@ -73,13 +73,13 @@ src/main.hype:91:14: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:96:15: error: the compiler does not check this yet
     each_unit(&f)
               ^^
-src/main.hype:125:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a result written as a reference may hold the arguments of a call, and one a type parameter stands for holds none of them
+src/main.hype:125:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     let a = apply(5_i32, f)
                          ^
 src/main.hype:126:26: error: the result of `same` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments
     let b = apply(5_i32, same)
                          ^^^^
-src/main.hype:127:22: error: expected `&fn() -> &i32`, found one that reads the same, of another `fn`: a result written as a reference may hold the arguments of a call, and one a type parameter stands for holds none of them
+src/main.hype:127:22: error: expected `&fn() -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     let c = Later(f: g)
                      ^
 src/main.hype:130:52: error: `Later` has no method `name`
@@ -121,3 +121,6 @@ src/main.hype:152:41: error: `x` ends while a reference to it is still used
 src/main.hype:154:5: note: it ends here
     }
     ^
+src/main.hype:168:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+    take_any(g)
+             ^

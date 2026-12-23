@@ -1,6 +1,7 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use collections::index;
 use syntax::Mutability;
@@ -8,7 +9,17 @@ use syntax::Mutability;
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
 use crate::program::generic_param::Held;
-use crate::program::ty::{Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TyKind, TysId};
+use crate::program::ty::{
+    Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
+};
+
+/// The `fn` that a type is, refers to or holds in a `Box`, and where the `fn`'s regions start
+/// among the type's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FnRegions {
+    pub(crate) start: u32,
+    pub(crate) fn_ty: FnTy,
+}
 
 impl Program {
     /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -122,13 +133,22 @@ impl Program {
                 }
                 is_changed
             }
-            // The regions of what a `fn` gives are the type's beside the `fn`'s own.
-            TyKind::Fn(FnTy { ret, .. }) => {
-                let held = Held {
+            // The regions of what a `fn` gives, and of what it may keep of what it is given, are
+            // the type's beside the `fn`'s own.
+            TyKind::Fn(FnTy { params, ret, .. }) => {
+                let given = Held {
                     by_value: false,
                     ..held
                 };
-                self.hold_params(start, ret, held)
+                let kept = Held {
+                    invariant: true,
+                    ..given
+                };
+                let mut is_changed = self.hold_params(start, ret, given);
+                for nth in 0..self.ty_lists[params].len() {
+                    is_changed |= self.hold_params(start, self.ty_lists[params][nth], kept);
+                }
+                is_changed
             }
             _ => false,
         }
@@ -167,12 +187,15 @@ impl Program {
         self.params_at(ty, false, &mut |param, _| each(param));
     }
 
-    /// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
+    /// Whether a `fn` that has a generic parameter in its result or in a parameter of its own
+    /// stands anywhere in the type.
     pub(crate) fn gives_param(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Fn(FnTy { params, ret, .. }) => {
                 let mut is_found = false;
-                self.params_in(ret, &mut |_| is_found = true);
+                for &ty in self.ty_lists[params].iter().chain([&ret]) {
+                    self.params_in(ty, &mut |_| is_found = true);
+                }
                 is_found
                     || self.gives_param(ret)
                     || self.ty_lists[params].iter().any(|&ty| self.gives_param(ty))
@@ -252,7 +275,8 @@ impl Program {
     /// to; a struct's or an enum's own, one for every reference its declaration writes, then
     /// those of each type argument, which are invariant where the parameter stands behind a
     /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
-    /// at each call. A parameter has none in the body it is declared for:
+    /// at each call, then those of its parameters that are, which are invariant, as those of
+    /// Rust's `dyn Fn(T)`. A parameter has none in the body it is declared for:
     /// what a call gives it is held to the call.
     pub(crate) fn region_variances(
         &self,
@@ -293,6 +317,9 @@ impl Program {
                 let given = self.given_variances(fn_ty);
                 for inner in given {
                     each(outer.max(inner));
+                }
+                for _ in &self.positions[fn_ty.given_params] {
+                    each(Variance::Invariant);
                 }
             }
             TyKind::Closure(_) => self.region_variances(self.captures(ty), outer, each),
@@ -408,13 +435,61 @@ impl Program {
         }
     }
 
-    /// What each region of a `fn`'s result that is the same at each call is, by the `fn` type as
-    /// a declaration writes it.
+    /// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions
+    /// among its own, and the `fn`.
+    pub(crate) fn fn_regions(&self, ty: TyId) -> Option<FnRegions> {
+        let (start, of) = match self.types[ty] {
+            TyKind::Fn(_) => (0, ty),
+            TyKind::Ref { pointee, .. } => (1, pointee),
+            TyKind::Ptr { pointee, .. } => (0, pointee),
+            TyKind::Adt { args, .. } => match self.args[args].first() {
+                Some(&Arg::Ty(of)) => (self.arg_regions(ty, 0), of),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        match self.types[of] {
+            TyKind::Fn(fn_ty) => Some(FnRegions { start, fn_ty }),
+            _ => None,
+        }
+    }
+
+    /// Where [`fn_regions`](Self::fn_regions) has those of the `fn`'s parameters that are the
+    /// same at each call: they say nothing of what the closure holds.
+    pub(crate) fn given_param_regions(&self, ty: TyId) -> Range<u32> {
+        let Some(FnRegions { start, fn_ty }) = self.fn_regions(ty) else {
+            return 0..0;
+        };
+        let count = |given: PositionsId| index::from_usize(self.positions[given].len());
+        let first = start + 1 + count(fn_ty.given);
+        first..first + count(fn_ty.given_params)
+    }
+
+    /// What each region of a `fn`'s result and of its parameters that is the same at each call
+    /// is, by the `fn` type as a declaration writes it.
     fn declared_given(&self, declared: FnTy, fn_ty: FnTy) -> Vec<(DeclaredRegion, u32)> {
-        let before = &self.positions[declared.given];
         let mut found = Vec::new();
+        let of_result = &self.positions[declared.given];
+        self.push_given((declared.ret, fn_ty.ret), of_result, 0, &mut found);
+        let of_params = &self.positions[declared.given_params];
         let mut next = 0;
-        self.declared_regions(declared.ret, fn_ty.ret, &mut |region, count| {
+        let params = &self.ty_lists[fn_ty.params];
+        for (&declared, &param) in self.ty_lists[declared.params].iter().zip(params) {
+            next = self.push_given((declared, param), of_params, next, &mut found);
+        }
+        found
+    }
+
+    /// Adds the given regions of `ty`, which is `declared`, whose own are given where `before`,
+    /// which counts the first as `next`, has them. Returns the position after its last.
+    fn push_given(
+        &self,
+        (declared, ty): (TyId, TyId),
+        before: &[u32],
+        mut next: u32,
+        found: &mut Vec<(DeclaredRegion, u32)>,
+    ) -> u32 {
+        self.declared_regions(declared, ty, &mut |region, count| {
             if let DeclaredRegion::Written { .. } = region {
                 let given = (next..next + count).filter(|position| before.contains(position));
                 found.extend(given.map(|_| (region, 1)));
@@ -423,7 +498,7 @@ impl Program {
                 found.push((region, count));
             }
         });
-        found
+        next
     }
 
     /// The regions of the field of the type `part` at a position of a tuple, or of the run of a

@@ -1739,10 +1739,11 @@ impl SemaError {
                 let expected = mismatched(program, expected, is_same)
                 let found = mismatched(program, found, is_same)
                 let text = if expected == found {
-                    // What parts them is not written: whose the regions of a `fn`'s result are.
+                    // What parts them is not written: whose the regions of a `fn`'s result and of
+                    // its parameters are.
                     String.from(
                         program.heap,
-                        "expected ${expected}, found one that reads the same, of another `fn`: a result written as a reference may hold the arguments of a call, and one a type parameter stands for holds none of them",
+                        "expected ${expected}, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
                     )
                 } else {
                     String.from(program.heap, "expected ${expected}, found ${found}")

@@ -1,5 +1,5 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
-//! which regions of a `fn`'s result are given.
+//! which regions of a `fn`'s result and of its parameters are given.
 
 use alloc::vec::Vec;
 
@@ -45,11 +45,13 @@ impl Program {
     /// A `fn` type with the arguments `args` put in.
     pub(crate) fn subst_fn(&mut self, fn_ty: FnTy, args: ArgsId) -> FnTy {
         let ret = self.subst(fn_ty.ret, args);
+        let params = self.subst_tys(fn_ty.params, args);
         FnTy {
-            params: self.subst_tys(fn_ty.params, args),
+            params,
             ret,
             result_from: fn_ty.result_from,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
+            given_params: self.given_params_through(fn_ty.params, fn_ty.given_params, params),
             threads: fn_ty.threads,
         }
     }
@@ -71,20 +73,72 @@ impl Program {
 
     /// What [`Self::given_through`] finds, before it is kept.
     pub(crate) fn given_in(&self, declared: TyId, given: PositionsId, ret: TyId) -> Vec<u32> {
-        let before = &self.positions[given];
-        let mut given = Vec::new();
-        // The positions among the regions of the result as declared, and as it is.
-        let (mut declared_next, mut next) = (0, 0);
-        self.declared_regions(declared, ret, &mut |region, count| {
+        let mut found = GivenRegions::new(&self.positions[given]);
+        found.read(self, declared, ret);
+        found.given
+    }
+
+    /// The given regions of a `fn`'s parameters, `params`, which are `declared`, whose given ones
+    /// are `given`, with types put in for some of their parts.
+    pub(crate) fn given_params_through(
+        &mut self,
+        declared: TysId,
+        given: PositionsId,
+        params: TysId,
+    ) -> PositionsId {
+        if declared == params {
+            return given;
+        }
+        let found = self.given_params_in(declared, given, params);
+        self.positions.intern(&found)
+    }
+
+    /// What [`Self::given_params_through`] finds, before it is kept.
+    pub(crate) fn given_params_in(
+        &self,
+        declared: TysId,
+        given: PositionsId,
+        params: TysId,
+    ) -> Vec<u32> {
+        let mut found = GivenRegions::new(&self.positions[given]);
+        for (&declared, &param) in self.ty_lists[declared].iter().zip(&self.ty_lists[params]) {
+            found.read(self, declared, param);
+        }
+        found.given
+    }
+}
+
+/// The given regions of types read one after another, each as declared and as it is.
+struct GivenRegions<'a> {
+    /// Those of the types as declared.
+    before: &'a [u32],
+    given: Vec<u32>,
+    /// How many regions the types read have, as declared and as they are.
+    declared_count: u32,
+    count: u32,
+}
+
+impl<'a> GivenRegions<'a> {
+    const fn new(before: &'a [u32]) -> Self {
+        Self {
+            before,
+            given: Vec::new(),
+            declared_count: 0,
+            count: 0,
+        }
+    }
+
+    fn read(&mut self, program: &Program, declared: TyId, ty: TyId) {
+        program.declared_regions(declared, ty, &mut |region, count| {
             if let DeclaredRegion::Written { .. } = region {
-                let kept = (0..count).filter(|nth| before.contains(&(declared_next + nth)));
-                given.extend(kept.map(|nth| next + nth));
-                declared_next += count;
+                let is_given = |nth: &u32| self.before.contains(&(self.declared_count + nth));
+                let kept = (0..count).filter(is_given);
+                self.given.extend(kept.map(|nth| self.count + nth));
+                self.declared_count += count;
             } else {
-                given.extend(next..next + count);
+                self.given.extend(self.count..self.count + count);
             }
-            next += count;
+            self.count += count;
         });
-        given
     }
 }

@@ -56,8 +56,8 @@ pub(crate) struct Held {
     /// A field holds a value of it, by itself or in a struct, an enum or a tuple: a type that
     /// holds itself through it holds itself by value.
     pub(crate) by_value: bool,
-    /// It stands behind a `&mut`, so a region it has is one with the type's, as a `&mut T`'s
-    /// is with `T`'s.
+    /// It stands behind a `&mut`, or a `fn` takes it, so a region it has is one with the type's,
+    /// as a `&mut T`'s is with `T`'s.
     pub(crate) invariant: bool,
     /// It stands behind a reference, which every region it has outlives.
     pub(crate) lent: bool,

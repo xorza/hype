@@ -164,3 +164,86 @@ fn moved_in(far: &i64) {
     let near = 1_i64
     run(move || last = &near)
 }
+
+// What a `fn` takes for a type parameter it may keep, so a call gives it what lives as long: in a
+// closure, in a struct, and through a function that is lent the `fn`.
+struct Sink[X] { put: &fn(X) }
+
+fn with_setter[X](slot: &mut Slot[X], each: &fn(&mut fn(X))) { each(|x| slot.set(x.move())) }
+
+fn give[X](f: &fn(X), x: X) { f(x.move()) }
+
+fn kept_by_fn(slot: &mut Slot[&i64], sink: &Sink[&i64]) {
+    with_setter(slot, |set| {
+        let near = 1_i64
+        set(&near)
+    })
+    let near = 1_i64
+    (sink.put)(&near)
+}
+
+fn kept_through(sink: &Sink[&i64]) {
+    let near = 1_i64
+    give(sink.put, &near)
+}
+
+// One that takes any reference keeps none, and is taken where a type parameter's is.
+fn kept_by_none(f: &fn(&i64), far: &i64) {
+    let near = 1_i64
+    f(&near)
+    give(f, &near)
+    give(f, far)
+    let sink = Sink(put: f)
+    (sink.put)(&near)
+}
+
+// A struct that holds one of these is as exact, and one whose default is one, and a `&mut X` that the
+// `fn` changes holds after the call what the `fn` may hold.
+struct Fill[X] { put: &fn(&mut X) }
+
+struct Defaulted[X, F = &fn(X)] { f: F, x: X }
+
+fn fill_of[X](like: X) -> Fill[X] { loop { } }
+
+fn send[X](sink: &Sink[X], x: X) { (sink.put)(x.move()) }
+
+fn sent(sink: &Sink[&i64]) {
+    let near = 1_i64
+    send(sink, &near)
+}
+
+fn by_default(d: &Defaulted[&i64]) {
+    let near = 1_i64
+    (d.f)(&near)
+}
+
+fn filled(far: &i64) {
+    mut place = far
+    {
+        let near = 1_i64
+        let fill = fill_of(&near)
+        (fill.put)(&mut place)
+    }
+    show(place)
+}
+
+// An impl that writes the trait's argument itself is given the trait's `fn` still.
+trait Each[X] { fn each(self: &Self, f: &fn(X)) }
+
+impl Each[&i64] for Buf {
+    fn each(self: &Self, f: &fn(&i64)) {
+        let near = 1_i64
+        f(&near)
+    }
+}
+
+// A body checked for each type it is called with holds the two of one parameter together.
+fn send_named[X](sink: &Sink[X], x: X) {
+    let name = X.name
+    (sink.put)(x.move())
+}
+
+fn sent_named(sink: &Sink[&i64], far: &i64) {
+    let near = 1_i64
+    send_named(sink, &near)
+}

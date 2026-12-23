@@ -783,32 +783,21 @@ impl Program {
                     && dyn_ty.threads == to.threads
                     && self.match_args(&self.args[dyn_ty.args], &self.args[to.args], bindings)
             }
-            (
-                TyKind::Fn(FnTy {
-                    params,
-                    ret,
-                    result_from,
-                    given: declared,
-                    threads,
-                }),
-                TyKind::Fn(FnTy {
-                    params: to,
-                    ret: to_ret,
-                    result_from: to_from,
-                    given,
-                    threads: to_threads,
-                }),
-            ) => {
+            (TyKind::Fn(declared), TyKind::Fn(fn_ty)) => {
+                let (params, to) = (declared.params, fn_ty.params);
                 let count = self.ty_lists[params].len();
-                threads == to_threads
-                    && result_from == to_from
+                declared.threads == fn_ty.threads
+                    && declared.result_from == fn_ty.result_from
                     && count == self.ty_lists[to].len()
                     && (0..count).all(|nth| {
                         let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
                         self.match_ty(param, to, bindings)
                     })
-                    && self.match_ty(ret, to_ret, bindings)
-                    && *self.given_in(ret, declared, to_ret) == self.positions[given]
+                    && self.match_ty(declared.ret, fn_ty.ret, bindings)
+                    && *self.given_in(declared.ret, declared.given, fn_ty.ret)
+                        == self.positions[fn_ty.given]
+                    && *self.given_params_in(params, declared.given_params, to)
+                        == self.positions[fn_ty.given_params]
             }
             (
                 TyKind::Ref {
@@ -864,7 +853,7 @@ impl Program {
     }
 
     /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
-    /// alike: they differ at most in which regions of a `fn`'s result are given, as a type
+    /// alike: they differ at most in which regions of a `fn` are given, as a type
     /// where an argument is put in for a parameter does from one that writes the argument.
     pub(crate) fn is_written_alike(&self, a: TyId, b: TyId, count: u32) -> bool {
         let holes = || vec![None; index::to_usize(count)];

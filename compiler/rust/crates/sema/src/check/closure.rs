@@ -15,6 +15,7 @@ use crate::check::{Called, Checker, Expect, LoopFrame, Question, Reach, StatedAr
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
+use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{CaptureWhy, EffectCallee, Expected, SemaError};
@@ -245,6 +246,7 @@ impl Checker<'_> {
             ret: signature.ret,
             result_from: program.result_sources.intern(&sources),
             given: signature.given,
+            given_params: Program::NO_POSITIONS,
             threads,
         }
     }

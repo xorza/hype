@@ -37,8 +37,8 @@ use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredB
 use program.generic_param.ParamOrigin
 use program.package.Symbol
 use program.regions.{
-    declared_regions, given_variances, handed_params, nested_regions, params_in, region_count,
-    region_variances,
+    declared_regions, fn_regions, given_param_regions, given_variances, handed_params,
+    nested_regions, params_in, region_count, region_variances,
 }
 use program.result_source.{NO_SOURCES, ResultOf, ResultSource, is_by_rule, past_captures, result_of}
 use program.signature.Signature
@@ -296,9 +296,27 @@ impl Borrowck {
                 }
                 let (regions: dest, ..) = self.place(place)
                 match value {
+                    .Use(operand) => {
+                        if self.operand(operand) is Some((ty:, regions: value)) {
+                            let to = mir.place_ty(program, place)
+                            if given_param_regions(program, ty).len() ==
+                                    given_param_regions(program, to).len() {
+                                self.regions.relate(
+                                    program,
+                                    ty,
+                                    value,
+                                    dest,
+                                    Variance.Covariant,
+                                    at,
+                                )
+                            } else {
+                                self.relate_narrowed(ty, value, to, dest, at)
+                            }
+                        }
+                    },
                     // A slice of an array has the regions the array has, and a pointer moved
                     // those it had.
-                    .Use(operand) | .Unsize(operand) | .Offset(pointer: operand, ..) => {
+                    .Unsize(operand) | .Offset(pointer: operand, ..) => {
                         if self.operand(operand) is Some((ty:, regions: value)) {
                             self.regions.relate(program, ty, value, dest, Variance.Covariant, at)
                         }
@@ -311,7 +329,8 @@ impl Borrowck {
                     // with the reference.
                     .Erase(operand:, ty: to) => {
                         if self.operand(operand) is Some((ty:, regions: value)) {
-                            self.hide(heap, ty, dest, at)
+                            let taken = given_param_regions(program, mir.place_ty(program, place))
+                            self.hide(heap, ty, dest, taken, at)
                             let from = program.pointee(ty)
                             if self.same.of_erased(Erased(from:, to:)) is Some(same) {
                                 mut regions = Vec.new(heap)
@@ -329,8 +348,10 @@ impl Borrowck {
                                 let long = self.regions.nth(value, nth)
                                 let shorts = if nth == 0 { given } else { dest.len() }
                                 for short in 0..shorts {
-                                    let short = self.regions.nth(dest, short)
-                                    self.regions.outlives(long, short, at)
+                                    if !taken.contains(short) {
+                                        let short = self.regions.nth(dest, short)
+                                        self.regions.outlives(long, short, at)
+                                    }
                                 }
                             }
                             for nth in given..dest.len() {
@@ -358,13 +379,16 @@ impl Borrowck {
                             dest,
                             at,
                         )
-                        self.hide(heap, ty, dest, at)
+                        let taken = given_param_regions(program, mir.place_ty(program, place))
+                        self.hide(heap, ty, dest, taken, at)
                         // What it gives, past its own region, it captured by reference.
                         for long in 0..captured.len() {
                             for short in 1..dest.len() {
-                                let long = self.regions.nth(captured, long)
-                                let short = self.regions.nth(dest, short)
-                                self.regions.outlives(long, short, at)
+                                if !taken.contains(short) {
+                                    let long = self.regions.nth(captured, long)
+                                    let short = self.regions.nth(dest, short)
+                                    self.regions.outlives(long, short, at)
+                                }
                             }
                         }
                     },
@@ -518,14 +542,59 @@ impl Borrowck {
         (ty:, regions: inner)
     }
 
-    /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`.
-    fn hide(self: &mut Self, heap: Heap, ty: TyId, dest: PlaceRegions, at: Point) {
+    /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`, of
+    /// which those of `taken` are of what a `fn` takes and none of what it holds.
+    fn hide(self: &mut Self, heap: Heap, ty: TyId, dest: PlaceRegions, taken: Run, at: Point) {
         for long in self.lent_in(heap, ty) {
             for nth in 0..dest.len() {
-                let short = self.regions.nth(dest, nth)
-                self.regions.outlives(long, short, at)
+                if !taken.contains(nth) {
+                    let short = self.regions.nth(dest, nth)
+                    self.regions.outlives(long, short, at)
+                }
             }
         }
+    }
+
+    /// A value of the type `ty`, a `fn` that takes any reference, or what holds one, goes to a
+    /// place of the type `to`, whose `fn` takes in some of their places those of a type parameter's
+    /// argument alone: `dest` has a region for each, which the value has none for.
+    fn relate_narrowed(
+        self: &mut Self,
+        ty: TyId,
+        value: PlaceRegions,
+        to: TyId,
+        dest: PlaceRegions,
+        at: Point,
+    ) {
+        let program = self.program
+        let (start:, fn_ty:) = fn_regions(program, ty) else { panic("a `fn` takes more alone") }
+        let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
+        let before = program.positions.get(fn_ty.given_params)
+        let after = program.positions.get(narrow.given_params)
+        let taken = given_param_regions(program, to)
+        mut nth = 0_usize
+        mut pairs: Vec[(long: usize, short: usize)] = Vec.new(program.heap)
+        for short in 0..dest.len() {
+            if taken.contains(short) && !before.contains(&after[short - taken.start()]) {
+                // What a reference refers to outlives it.
+                if start > 0 {
+                    let long = self.regions.nth(dest, short)
+                    self.regions.outlives(long, self.regions.nth(dest, 0), at)
+                }
+                continue
+            }
+            pairs.push((long: nth, short:))
+            nth += 1
+        }
+        assert(nth == value.len())
+        nth = 0
+        region_variances(program, ty, Variance.Covariant, |variance| {
+            let (long:, short:) = pairs[nth]
+            let long = self.regions.nth(value, long)
+            let short = self.regions.nth(dest, short)
+            self.regions.relate_one(long, short, variance, at)
+            nth += 1
+        })
     }
 
     /// A call's result lives no longer than what the signature says it depends on.
@@ -584,7 +653,8 @@ impl Borrowck {
     }
 
     /// Relates each region of a `fn`'s result that is the same at each call, `results` those of
-    /// the call's, to the `fn`'s: the type of what is called has them after its own.
+    /// the call's, to the `fn`'s, and each such one of what the call gives: the type of what is
+    /// called has them after its own.
     fn relate_given(
         self: &mut Self,
         fn_ty: FnTy,
@@ -608,9 +678,30 @@ impl Borrowck {
             let variance = others.next() else { break }
             let long = self.regions.nth(called, nth)
             let short = self.regions.nth(results, *position)
-            self.regions.outlives(long, short, at)
-            if variance == &Variance.Invariant {
-                self.regions.outlives(short, long, at)
+            self.regions.relate_one(long, short, *variance, at)
+        }
+        let given = program.positions.get(fn_ty.given_params)
+        if given.is_empty() {
+            return
+        }
+        let params = program.ty_lists.get(fn_ty.params)
+        mut next = 0_usize
+        for nth in 0..params.len() {
+            let start = next
+            next += region_count(program, params[nth])
+            // What is called stands before what it is given.
+            let arg = self.operand(self.mir.operands(args)[nth + 1])
+            let (regions: arg, ..) = arg else { continue }
+            mut variances = Vec.new(program.heap)
+            region_variances(program, params[nth], Variance.Covariant, |each| variances.push(each))
+            for at_given in 0..given.len() {
+                let position = given[at_given]
+                if position < start || position >= next {
+                    continue
+                }
+                let long = self.regions.nth(arg, position - start)
+                let short = self.regions.nth(called, nth_next + at_given)
+                self.regions.relate_one(long, short, variances[position - start], at)
             }
         }
     }

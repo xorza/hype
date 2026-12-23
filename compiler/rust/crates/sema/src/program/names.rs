@@ -552,6 +552,7 @@ impl fmt::Display for TyName<'_> {
                 result_from,
                 given,
                 threads,
+                ..
             }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));

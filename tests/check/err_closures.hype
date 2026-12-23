@@ -160,3 +160,14 @@ fn outlived() -> i32 {
 }
 
 fn pass_on[T](f: &fn() -> T) -> &fn() -> T { f }
+
+fn taken_on[T](f: &fn(T)) -> &fn(T) { f }
+
+fn take_any(f: &fn(&i32)) { }
+
+// One that takes any reference is one that takes a type parameter's, and not the other way.
+fn narrowed(f: &fn(&i32)) {
+    take_any(f)
+    let g = taken_on(f)
+    take_any(g)
+}

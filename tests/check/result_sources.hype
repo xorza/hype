@@ -9,15 +9,13 @@ struct Held[T] { f: &fn(&i64, T) -> &i64 }
 
 fn first(a: &i64, b: &i64) -> &i64 from a { a }
 
-fn only(f: &fn(a: &i64, &i64) -> &i64 from a) { }
-
-fn free_after(held: Held[&i64]) {
+fn free_after(f: &fn(a: &i64, &i64) -> &i64 from a) {
     let kept = 1_i64
     mut other = 2_i64
     let by_closure = apply(|a, t| a, &kept, &other)
     let by_function = apply(first, &kept, &other)
+    let held: Held[&i64] = Held(f:)
     let by_field = (held.f)(&kept, &other)
-    only(held.f)
     other = *by_closure + *by_function + *by_field
 }
 

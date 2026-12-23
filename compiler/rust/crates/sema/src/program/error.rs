@@ -2441,11 +2441,12 @@ impl SemaError {
                 }
                 let [expected, found] = phrases;
                 let text = if expected == found {
-                    // What parts them is not written: whose the regions of a `fn`'s result are.
+                    // What parts them is not written: whose the regions of a `fn`'s result and of
+                    // its parameters are.
                     format!(
                         "expected {expected}, found one that reads the same, of another `fn`: a \
-                         result written as a reference may hold the arguments of a call, and one \
-                         a type parameter stands for holds none of them",
+                         reference that a `fn` type writes is of each call alone, and one that a \
+                         type parameter stands for is the same at every call",
                     )
                 } else {
                     format!("expected {expected}, found {found}")

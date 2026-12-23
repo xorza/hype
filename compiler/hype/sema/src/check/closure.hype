@@ -16,6 +16,7 @@ use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
+use program.NO_POSITIONS
 use program.audience.Audience
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{CaptureWhy, EffectCallee, Expected, SemaError}
@@ -233,7 +234,14 @@ fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> F
     sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
     let params = program.ty_lists.intern(params.as_slice())
     let result_from = program.result_sources.intern(sources.as_slice())
-    FnTy(params:, ret: signature.ret, result_from:, given: signature.given, threads:)
+    FnTy(
+        params:,
+        ret: signature.ret,
+        result_from:,
+        given: signature.given,
+        given_params: NO_POSITIONS,
+        threads:,
+    )
 }
 
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
@@ -293,6 +301,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
         ret: fn_ty.ret,
         result_from: fn_ty.result_from,
         given: fn_ty.given,
+        given_params: fn_ty.given_params,
         threads: fn_ty.threads,
     )
 }

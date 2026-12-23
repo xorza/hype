@@ -10,7 +10,7 @@ use core.path.name
 use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
-use program.closure.{captures, fill_closure, given_in}
+use program.closure.{captures, fill_closure, given_in, given_params_in}
 use program.def.DefId
 use program.impl_block.ImplId
 use program.instance.Instance
@@ -799,18 +799,17 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
                     bindings,
                 )
         },
-        .Fn(FnTy(params:, ret:, result_from:, given: declared, threads:)),
-        .Fn(FnTy(params: to, ret: to_ret, result_from: to_from, given:, threads: to_threads)) => {
-            let count = program.ty_lists.get(params).len()
-            threads == to_threads &&
-                result_from == to_from &&
-                count == program.ty_lists.get(to).len() &&
+        .Fn(declared), .Fn(fn_ty) => {
+            let count = program.ty_lists.get(declared.params).len()
+            declared.threads == fn_ty.threads &&
+                declared.result_from == fn_ty.result_from &&
+                count == program.ty_lists.get(fn_ty.params).len() &&
                 {
                     mut is_every = true
                     for nth in 0..count {
                         if !({
-                            let param = program.ty_lists.get(params)[nth]
-                            let to = program.ty_lists.get(to)[nth]
+                            let param = program.ty_lists.get(declared.params)[nth]
+                            let to = program.ty_lists.get(fn_ty.params)[nth]
                             match_ty(program, param, to, bindings)
                         }) {
                             is_every = false
@@ -819,8 +818,16 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
                     }
                     is_every
                 } &&
-                match_ty(program, ret, to_ret, bindings) &&
-                given_in(program, ret, declared, to_ret).as_slice() == program.positions.get(given)
+                match_ty(program, declared.ret, fn_ty.ret, bindings) &&
+                given_in(program, declared.ret, declared.given, fn_ty.ret).as_slice() ==
+                    program.positions.get(fn_ty.given) &&
+                given_params_in(
+                    program,
+                    declared.params,
+                    declared.given_params,
+                    fn_ty.params,
+                ).as_slice() ==
+                    program.positions.get(fn_ty.given_params)
         },
         .Ref(mutability:, pointee:), .Ref(mutability: to, pointee: to_pointee) => mutability ==
             to &&
@@ -878,7 +885,7 @@ pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count
 }
 
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
-/// alike: they differ at most in which regions of a `fn`'s result are given, as a type
+/// alike: they differ at most in which regions of a `fn` are given, as a type
 /// where an argument is put in for a parameter does from one that writes the argument.
 pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bool {
     mut holes = Holes.new(program.heap, count, count)

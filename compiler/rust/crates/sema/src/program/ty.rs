@@ -121,6 +121,11 @@ pub struct FnTy {
     /// declaration writes, so it is of the call's arguments, as Rust's
     /// `for<'a> Fn(&'a A) -> &'a B` parts them.
     pub(crate) given: PositionsId,
+    /// The regions of the parameters that such an argument brought, counted among those of all of
+    /// them in their order. What a call gives there the closure may keep, so it lives as long as
+    /// the type says. Each other one is of a reference the declaration writes, which stands for
+    /// any and may end with the call.
+    pub(crate) given_params: PositionsId,
     pub(crate) threads: ThreadMarks,
 }
 

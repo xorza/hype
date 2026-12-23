@@ -277,6 +277,20 @@ impl Regions {
         }
     }
 
+    /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
+    pub(crate) fn relate_one(
+        &mut self,
+        long: RegionId,
+        short: RegionId,
+        variance: Variance,
+        at: Point,
+    ) {
+        self.outlives(long, short, at);
+        if variance == Variance::Invariant {
+            self.outlives(short, long, at);
+        }
+    }
+
     /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
     /// the regions `place`, as a subtype under `outer`.
     pub(crate) fn relate(
@@ -290,11 +304,7 @@ impl Regions {
     ) {
         let mut nth = 0;
         program.region_variances(ty, outer, &mut |variance| {
-            let (long, short) = (self.nth(value, nth), self.nth(place, nth));
-            self.outlives(long, short, at);
-            if variance == Variance::Invariant {
-                self.outlives(short, long, at);
-            }
+            self.relate_one(self.nth(value, nth), self.nth(place, nth), variance, at);
             nth += 1;
         });
         debug_assert_eq!(nth, value.len);

@@ -1124,6 +1124,7 @@ impl<'p> Checker<'p> {
                 ret,
                 result_from,
                 given,
+                given_params,
                 threads,
             }) => {
                 let count = self.names.program.ty_lists[params].len();
@@ -1137,12 +1138,16 @@ impl<'p> Checker<'p> {
                 if resolved.contains(&self.error) || ret == self.error {
                     return self.error;
                 }
-                let params = self.names.program.ty_lists.intern(&resolved);
+                let program = &mut *self.names.program;
+                let declared = params;
+                let params = program.ty_lists.intern(&resolved);
+                let given_params = program.given_params_through(declared, given_params, params);
                 self.names.intern(TyKind::Fn(FnTy {
                     params,
                     ret,
                     result_from,
                     given,
+                    given_params,
                     threads,
                 }))
             }

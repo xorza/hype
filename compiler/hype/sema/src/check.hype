@@ -42,6 +42,7 @@ use mir.elaborate.Elaborator
 use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
+use program.closure.given_params_through
 use program.def.{Def, DefId, DefKind}
 use program.error.{CaptureWhy, Expected, SemaError, Through}
 use program.impl_block.Owner
@@ -1097,7 +1098,7 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            .Fn(FnTy(params:, ret:, result_from:, given:, threads:)) => {
+            .Fn(FnTy(params:, ret:, result_from:, given:, given_params:, threads:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1109,8 +1110,13 @@ impl Checker {
                 if (resolved.contains(&self.error) || ret == self.error) {
                     return self.error
                 }
+                let declared = params
                 let params = self.names.program.ty_lists.intern(resolved.as_slice())
-                self.names.intern(TyKind.Fn(FnTy(params:, ret:, result_from:, given:, threads:)))
+                let program = &mut *self.names.program
+                let given_params = given_params_through(program, declared, given_params, params)
+                self.names.intern(
+                    TyKind.Fn(FnTy(params:, ret:, result_from:, given:, given_params:, threads:)),
+                )
             },
             .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)

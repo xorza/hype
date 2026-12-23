@@ -4,6 +4,10 @@ struct Deferred[T, F = &fn() -> T] { f: F }
 
 struct Defers { d: Deferred[i32] }
 
+struct Given[T, F = &fn(T)] { f: F }
+
+struct Gives { d: Given[i32] }
+
 fn main() {
     let a = 1_i32
     let b = *"text"

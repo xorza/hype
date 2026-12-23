@@ -7,11 +7,13 @@ dependencies = (std: (path: "../library/std"))
 // plain function where a `fn` is taken, a `fn` passed on, a closure of a generic function,
 // one instance a type, and what one gives for a type parameter: a reference it captured, which
 // outlives the closure. A `_` takes an argument that is not used. And closures inside closures,
-// each of which holds what the ones inside it use.
+// each of which holds what the ones inside it use. And a `fn` that takes any reference, passed on
+// where one takes a type parameter's.
 use core.alloc.Heap
 use core.box.Box
 use core.ops.Destroy
 use core.string.String
+use core.vec.Vec
 use std.out.Out
 
 fn say(x: i64)
@@ -228,6 +230,46 @@ fn nested(heap: Heap, players: &[Player])
     say(sums(players, |p| p.hp))
 }
 
+fn give[T](f: &mut fn(T), x: T) {
+    f(x.move())
+}
+
+fn change[T](f: &fn(&mut T), x: &mut T) {
+    f(x)
+}
+
+fn given_on(f: &mut fn(&i64), x: &i64) {
+    give(f, x)
+    f(x)
+}
+
+fn each_text(texts: &Vec[&Str], f: &fn(&&Str)) {
+    texts.each(f)
+}
+
+fn taken_references(heap: Heap)
+        uses Out {
+    mut sum = 0_i64
+    {
+        let near = 7_i64
+        give(|x: &i64| sum += *x, &near)
+        given_on(|x| sum += *x, &near)
+    }
+    // 7 * 3 = 21
+    say(sum)
+    mut texts = Vec.from(heap, ["a", "bc"])
+    mut len = 0_usize
+    texts.for_each(|text| len += text.len())
+    for text in texts.iter_mut() {
+        change(|at| *at = "def", text)
+    }
+    // def def
+    each_text(&texts, |text| Out.print(*text))
+    texts.for_each(|text| len += text.len())
+    // 1 + 2 + 3 + 3 = 9
+    say(i64.from(len))
+}
+
 fn main(heap: Heap)
         uses Out {
     let players = [Player(hp: 3), Player(hp: 5)]
@@ -263,4 +305,5 @@ fn main(heap: Heap)
     say(total(&[Pair(a: 1, b: 2), Pair(a: 3, b: 4)], |p| p.a + p.b))
     captured(heap)
     nested(heap, &players)
+    taken_references(heap)
 }

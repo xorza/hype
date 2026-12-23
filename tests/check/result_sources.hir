@@ -8,9 +8,7 @@ main.apply(f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64
 main.first(a: &i64, b: &i64) -> &i64
   Block: &i64
     value: Binding a: &i64
-main.only(f: &fn(p0: &i64, &i64) -> &i64 from p0) -> ()
-  Block: ()
-main.free_after(held: Held[&i64]) -> ()
+main.free_after(f: &fn(p0: &i64, &i64) -> &i64 from p0) -> ()
   Block: ()
     Let kept: i64
       Literal 1: i64
@@ -34,6 +32,10 @@ main.free_after(held: Held[&i64]) -> ()
           Binding kept: i64
         Ref: &i64
           Binding other: i64
+    Let held: Held[&i64]
+      Struct: Held[&i64]
+        f: Unmark: &fn(p0: &i64, &i64) -> &i64 from p0
+          Binding f: &fn(p0: &i64, &i64) -> &i64 from p0
     Let by_field: &i64
       CallFn: &i64
         Ref: &i64
@@ -42,9 +44,6 @@ main.free_after(held: Held[&i64]) -> ()
           Binding other: i64
         Field f: &fn(p0: &i64, &i64) -> &i64 from p0
           Binding held: Held[&i64]
-    Call only: ()
-      Field f: &fn(p0: &i64, &i64) -> &i64 from p0
-        Binding held: Held[&i64]
     value: Assign: ()
       Binding other: i64
       Add: i64

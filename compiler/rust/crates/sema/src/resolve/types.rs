@@ -510,8 +510,8 @@ impl Resolver<'_> {
                     },
                 ) => {
                     let default = self.default_ty(def, nth);
-                    // Which regions of what a `fn` gives its argument brings is not known while
-                    // the fields that hold them are read.
+                    // Which regions of what a `fn` gives and takes its argument brings is not known
+                    // while the fields that hold them are read.
                     if !self.program.are_structs_read && self.program.gives_param(default) {
                         result = Err(self.unsupported(node));
                         break;
@@ -805,6 +805,7 @@ impl Resolver<'_> {
             ret,
             result_from,
             given: Program::NO_POSITIONS,
+            given_params: Program::NO_POSITIONS,
             threads,
         }))
     }

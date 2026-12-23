@@ -1,5 +1,7 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
+use alloc::vec::Vec;
+
 use source::Location;
 use syntax::{Mutability, NodeId};
 
@@ -319,8 +321,9 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether `found` is `expected` but for more marks of threads at the end of the `fn` or the
-    /// `dyn` that it refers to, or a `Box` of it holds, or, a `fn`, it is.
+    /// Whether `found` is `expected` but for what the `fn` or the `dyn` that it refers to, or a
+    /// `Box` of it holds, or, a `fn`, it is, says more: more marks of threads at its end, or that
+    /// it takes any reference where `expected` takes those of a type parameter's argument.
     fn is_unmarked_to(&mut self, found: TyId, expected: TyId) -> bool {
         let (from, to) = match (self.kind(found), self.kind(expected)) {
             (
@@ -356,11 +359,20 @@ impl Checker<'_> {
             _ => return false,
         };
         let (from, to) = (self.resolved(from), self.resolved(to));
-        // `from` with the marks of `to` is `to`.
+        // `from` with the marks of `to`, and taking the references that `to` does, is `to`.
         let from = match (self.kind(from), self.kind(to)) {
             (TyKind::Fn(from), TyKind::Fn(to)) if from.threads.cover(to.threads) => {
+                let positions = &self.names.program.positions;
+                let given = &positions[to.given_params];
+                let mut before = positions[from.given_params].iter();
+                let takes_more = before.all(|at| given.contains(at));
                 TyKind::Fn(FnTy {
                     threads: to.threads,
+                    given_params: if takes_more {
+                        to.given_params
+                    } else {
+                        from.given_params
+                    },
                     ..from
                 })
             }
@@ -527,6 +539,7 @@ impl Checker<'_> {
                     && found.result_from == expected.result_from
                     && self.settled_given(found.ret, found.given)
                         == self.settled_given(expected.ret, expected.given)
+                    && self.settled_given_params(found) == self.settled_given_params(expected)
             }
             (
                 TyKind::Array {
@@ -543,8 +556,8 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether two `fn` types take the same types and return the same, whatever each says of the
-    /// regions of the result.
+    /// Whether two `fn` types take the same types and return the same, whatever each says of
+    /// their regions.
     pub(super) fn takes_and_returns(&mut self, found: FnTy, expected: FnTy) -> bool {
         let count = self.names.program.ty_lists[found.params].len();
         count == self.names.program.ty_lists[expected.params].len()
@@ -563,6 +576,18 @@ impl Checker<'_> {
     pub(super) fn settled_given(&mut self, ret: TyId, given: PositionsId) -> PositionsId {
         let found = self.resolved(ret);
         self.names.program.given_through(ret, given, found)
+    }
+
+    /// The regions of a `fn`'s parameters that are given, as far as their types are known now.
+    fn settled_given_params(&mut self, fn_ty: FnTy) -> PositionsId {
+        let mut resolved = Vec::new();
+        for nth in 0..self.names.program.ty_lists[fn_ty.params].len() {
+            let param = self.names.program.ty_lists[fn_ty.params][nth];
+            resolved.push(self.resolved(param));
+        }
+        let program = &mut *self.names.program;
+        let params = program.ty_lists.intern(&resolved);
+        program.given_params_through(fn_ty.params, fn_ty.given_params, params)
     }
 
     /// Whether the arguments of one definition's parameters are one, each binding what it

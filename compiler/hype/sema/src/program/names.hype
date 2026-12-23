@@ -416,7 +416,7 @@ impl Show for TyName {
                     threads.show(out)
                 }
             },
-            .Fn(FnTy(params:, ret:, result_from:, given:, threads:)) => {
+            .Fn(FnTy(params:, ret:, result_from:, given:, threads:, ..)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)

@@ -120,10 +120,18 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
             }
             is_changed
         },
-        // The regions of what a `fn` gives are the type's beside the `fn`'s own.
-        .Fn(FnTy(ret:, ..)) => {
-            let held = Held(by_value: false, invariant: held.invariant, lent: held.lent)
-            hold_params(program, start, ret, held)
+        // The regions of what a `fn` gives, and of what it may keep of what it is given, are the
+        // type's beside the `fn`'s own.
+        .Fn(FnTy(params:, ret:, ..)) => {
+            let given = Held(by_value: false, invariant: held.invariant, lent: held.lent)
+            mut is_changed = hold_params(program, start, ret, given)
+            let kept = Held(by_value: false, invariant: true, lent: held.lent)
+            for nth in 0..program.ty_lists.get(params).len() {
+                if hold_params(program, start, program.ty_lists.get(params)[nth], kept) {
+                    is_changed = true
+                }
+            }
+            is_changed
         },
         _ => false,
     }
@@ -165,12 +173,16 @@ pub fn params_in(program: &Program, ty: TyId, each: &mut fn(usize)) {
     params_at(program, ty, false, |param, _| each(param))
 }
 
-/// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
+/// Whether a `fn` that has a generic parameter in its result or in a parameter of its own
+/// stands anywhere in the type.
 pub fn gives_param(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Fn(FnTy(params:, ret:, ..)) => {
             mut is_found = false
             params_in(program, ret, |_| is_found = true)
+            for param in program.ty_lists.get(params) {
+                params_in(program, *param, |_| is_found = true)
+            }
             is_found ||
                 gives_param(program, ret) ||
                 program.ty_lists.get(params).iter().any(|ty| gives_param(program, *ty))
@@ -255,7 +267,8 @@ fn hides(program: &Program, ty: TyId) -> bool {
 /// to; a struct's or an enum's own, one for every reference its declaration writes, then
 /// those of each type argument, which are invariant where the parameter stands behind a
 /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
-/// at each call. A parameter has none in the body it is declared for:
+/// at each call, then those of its parameters that are, which are invariant, as those of Rust's
+/// `dyn Fn(T)`. A parameter has none in the body it is declared for:
 /// what a call gives it is held to the call.
 pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut fn(Variance)) {
     match program.types[ty] {
@@ -286,6 +299,9 @@ pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut
             let given = given_variances(program, fn_ty)
             for inner in given.move() {
                 each(outer.or(inner))
+            }
+            for _ in program.positions.get(fn_ty.given_params) {
+                each(Variance.Invariant)
             }
         },
         .Closure(..) => region_variances(program, captures(program, ty), outer, each),
@@ -408,17 +424,64 @@ pub fn declared_regions(
     }
 }
 
-/// What each region of a `fn`'s result that is the same at each call is, by the `fn` type as
-/// a declaration writes it.
+/// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions among
+/// its own, and the `fn`.
+pub fn fn_regions(program: &Program, ty: TyId) -> Option[(start: usize, fn_ty: FnTy)] {
+    let (start:, of:) = match program.types[ty] {
+        .Fn(..) => (start: 0_usize, of: ty),
+        .Ref(pointee:, ..) => (start: 1, of: pointee),
+        .Ptr(pointee:, ..) => (start: 0, of: pointee),
+        .Adt(args:, ..) => match program.args.get(args).first() {
+            Some(.Ty(of)) => (start: arg_regions(program, ty, 0), of: *of),
+            _ => { return None },
+        },
+        _ => return None,
+    }
+    match program.types[of] {
+        .Fn(fn_ty) => Some((start:, fn_ty:)),
+        _ => None,
+    }
+}
+
+/// Where [`fn_regions`] has those of the `fn`'s parameters that are the same at each call: they
+/// say nothing of what the closure holds.
+pub fn given_param_regions(program: &Program, ty: TyId) -> Run {
+    let (start:, fn_ty:) = fn_regions(program, ty) else { return Run.new(0, 0) }
+    let first = start + 1 + program.positions.get(fn_ty.given).len()
+    Run.new(first, first + program.positions.get(fn_ty.given_params).len())
+}
+
+/// What each region of a `fn`'s result and of its parameters that is the same at each call is,
+/// by the `fn` type as a declaration writes it.
 fn declared_given(
     program: &Program,
     declared: FnTy,
     fn_ty: FnTy,
 ) -> Vec[(region: DeclaredRegion, nth: usize)] {
-    let before = program.positions.get(declared.given)
     mut found: Vec[(region: DeclaredRegion, nth: usize)] = Vec.new(program.heap)
+    let of_result = program.positions.get(declared.given)
+    push_given(program, declared.ret, fn_ty.ret, of_result, 0, &mut found).drop()
+    let of_params = program.positions.get(declared.given_params)
+    let params = program.ty_lists.get(fn_ty.params)
     mut next = 0_usize
-    declared_regions(program, declared.ret, fn_ty.ret, |region, count| {
+    for nth in 0..params.len() {
+        let declared = program.ty_lists.get(declared.params)[nth]
+        next = push_given(program, declared, params[nth], of_params, next, &mut found)
+    }
+    found
+}
+
+/// Adds the given regions of `ty`, which is `declared`, whose own are given where `before`, which
+/// counts the first as `next`, has them. Returns the position after its last.
+fn push_given(
+    program: &Program,
+    declared: TyId,
+    ty: TyId,
+    before: &[usize],
+    mut next: usize,
+    found: &mut Vec[(region: DeclaredRegion, nth: usize)],
+) -> usize {
+    declared_regions(program, declared, ty, |region, count| {
         match region {
             .Written(..) => {
                 for position in next..next + count {
@@ -431,7 +494,7 @@ fn declared_given(
             _ => { found.push((region:, nth: count)) },
         }
     })
-    found
+    next
 }
 
 /// The regions of the field of the type `part` at a position of a tuple, or of the run of a
