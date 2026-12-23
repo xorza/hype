@@ -17,6 +17,10 @@ impl<'b> ByteReader<'b> {
         self.bytes.is_empty()
     }
 
+    pub(crate) const fn len(&self) -> usize {
+        self.bytes.len()
+    }
+
     pub(crate) fn bytes(&mut self, len: u64) -> &'b [u8] {
         let (bytes, rest) = self.bytes.split_at(usize::try_from(len).unwrap());
         self.bytes = rest;

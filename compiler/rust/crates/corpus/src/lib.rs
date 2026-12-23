@@ -17,12 +17,12 @@ mod side_by_side;
 mod suite;
 
 pub use crate::corpus::{Corpus, Mode, Outcome};
-pub use crate::debug_info::{DebugFunction, DebugInfo, DebugRow};
+pub use crate::debug_info::{DebugCall, DebugFunction, DebugInfo, DebugRow};
 pub use crate::executable::{Executable, Section};
 pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
 pub use crate::mismatch::{Mismatch, MismatchKind};
 pub use crate::mutator::Mutator;
-pub use crate::pdb::{Pdb, PdbFunction};
+pub use crate::pdb::{Pdb, PdbCall, PdbFunction};
 pub use crate::repository::{hype_files, is_manifest_path, repository};
 pub use crate::scratch::Scratch;
 pub use crate::side_by_side::side_by_side;

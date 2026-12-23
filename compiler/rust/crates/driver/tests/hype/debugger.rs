@@ -26,13 +26,17 @@ const MAIN: &str = "\
     sum
 }
 
+fn scaled(of: i64) -> i64 {
+    of * 3
+}
+
 fn main() {
-    total(3).drop()
+    scaled(total(3)).drop()
 }
 ";
 
 /// The function and the line of each stop, then of each caller at the last one.
-const STOPS: [(&str, u32); 8] = [
+const STOPS: [(&str, u32); 10] = [
     // At the function, past what makes its frame and once, before the loop that no other step is
     // ahead of. Then by line.
     ("main.total", 8),
@@ -44,7 +48,10 @@ const STOPS: [(&str, u32); 8] = [
     // On to a stop at a line, whose callers are two.
     ("main.add", 2),
     ("main.total", 9),
-    ("main.main", 16),
+    ("main.main", 20),
+    // One whose code stands in the place of its call, and its caller, which are one frame.
+    ("main.scaled", 16),
+    ("main.main", 20),
 ];
 
 const GDB: &str = "\
@@ -67,6 +74,11 @@ continue
 frame
 up
 up
+delete
+break main.scaled
+continue
+frame
+up
 ";
 
 const LLDB: &str = "\
@@ -86,6 +98,11 @@ continue
 frame info
 up
 up
+breakpoint delete --force
+breakpoint set --name main.scaled
+continue
+frame info
+up
 ";
 
 /// What `debugger/lines.ps1` answers: the lines each function's code goes through, in the
@@ -93,6 +110,8 @@ up
 const LINES: &str = "\
 main.add main.hype:1 main.hype:2 main.hype:3 main.hype:2
 main.total main.hype:5 main.hype:8 main.hype:13 main.hype:9 main.hype:10
+main.main main.hype:19 main.hype:20 main.scaled>main.hype:16,main.hype:20 main.hype:21 \
+main.scaled>main.hype:16,main.hype:20
 ";
 
 #[test]
@@ -133,7 +152,7 @@ fn check_lines(package: &Path) {
     let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/hype/debugger/lines.ps1");
     let run = Command::new("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
-        .args(["pong.exe", "main.add", "main.total"])
+        .args(["pong.exe", "main.add", "main.total", "main.main"])
         .current_dir(package)
         .output()
         .unwrap();
@@ -145,14 +164,18 @@ fn check_lines(package: &Path) {
 /// The function and the line of a frame, as a command that shows one alone prints it: gdb's
 /// `#1  0x40017d in main.main () at ./src/main.hype:16`, and LLDB's
 /// `` frame #1: 0x100000618 pong`main.main + 16 at main.hype:16:5 ``. A line that starts otherwise
-/// tells of a stop, and is no answer.
+/// tells of a stop, and is no answer. LLDB has `main.main [inlined] main.scaled` for a function in the
+/// place of a call.
 fn stop(line: &str) -> Option<(&str, u32)> {
     if !(line.starts_with('#') || line.starts_with("frame #")) {
         return None;
     }
     let (function, place) = line.split_once(" at ")?;
     let function = match function.split_once('`') {
-        Some((_, function)) => function.split(' ').next(),
+        Some((_, function)) => match function.split_once(" [inlined] ") {
+            Some((_, inlined)) => inlined.split(' ').next(),
+            None => function.split(' ').next(),
+        },
         None => function.strip_suffix(" ()")?.split(' ').next_back(),
     };
     let (_, line) = place.split_once("main.hype:")?;

@@ -21,6 +21,20 @@ pub fn hash(name: &[u8]) -> u32 {
     hash ^ hash >> 16
 }
 
+/// The hash of a type's or an id's record, its length and kind too: LLVM's
+/// [`hashBufferV8`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp),
+/// the CRC-32 that starts at zero and ends as it is.
+pub fn record_hash(record: &[u8]) -> u32 {
+    mut hash = 0_u32
+    for byte in record {
+        hash ^= u32.from(*byte)
+        for _ in 0..8_u32 {
+            hash = if hash & 1 == 1 { hash >> 1 ^ 0xedb8_8320 } else { hash >> 1 }
+        }
+    }
+    hash
+}
+
 fn of(name: &Str) -> u32 {
     hash(name.as_bytes())
 }
@@ -35,4 +49,13 @@ fn a_name_is_hashed_by_its_words() {
     assert(of("mainmainab") == of("ab"))
     assert(of("mainmainabc") != of("ab"))
     assert(of("") == of(" "))
+}
+
+@test
+fn a_record_is_hashed_by_its_bytes() {
+    // The check value of CRC-32/JAMCRC is of a start at 0xffff_ffff, which the first four bytes
+    // changed as `1234` ^ 0xffff_ffff are from here on.
+    let digits = [!0x31_u8, !0x32, !0x33, !0x34, 0x35, 0x36, 0x37, 0x38, 0x39]
+    assert(record_hash(&digits) == 0x340b_c6d9)
+    assert(record_hash(&[]) == 0)
 }

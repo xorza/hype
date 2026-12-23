@@ -1,4 +1,4 @@
-use draft.graph
+use ir.dominators.graph
 use ir.function.{BlockId, Function}
 use ir.preds.Preds
 use std.alloc.Heap

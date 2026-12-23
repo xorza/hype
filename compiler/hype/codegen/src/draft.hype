@@ -5,7 +5,6 @@ use ir.function.{BlockId, End, Function, Origin}
 use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use std.alloc.Heap
-use std.panic.panic
 use syntax.node.NodeId
 use syntax.number_type.IntType
 
@@ -16,7 +15,7 @@ impl Draft {
     pub fn new(heap: Heap) -> Self {
         mut function = Function.new(heap)
         let origin = function.origins.push(
-            Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+            Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
         )
         Draft(function: function.move(), origin:)
     }
@@ -63,24 +62,4 @@ impl Draft {
         let args = self.function.push_list(args)
         self.give(Class.Nothing, Op.Call(callee: Callee.Function(Id.new(0)), args:))
     }
-}
-
-/// A function of blocks that each lead to those told, at most two.
-pub fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
-    mut draft = Draft.new(heap)
-    draft.block(&[Class.Word]).drop()
-    let first = ValueId.new(0)
-    for nth in 0..ways.len() {
-        if nth > 0 {
-            draft.block(&[]).drop()
-        }
-        let ways = ways[nth]
-        match ways.len() {
-            0 => draft.end(End.Stop),
-            1 => draft.jump(ways[0], &[]),
-            2 => draft.branch(Cond.Eq, first, first, (yes: ways[0], no: ways[1])),
-            _ => panic("a block leads to two at most"),
-        }
-    }
-    draft.function.move()
 }

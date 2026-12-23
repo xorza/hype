@@ -124,7 +124,7 @@ impl[M: Machine + Send] Compiler[M] {
             fail error
         }
         let from = if place.index == 0 {
-            Ends(names: 0, code: 0, links: 0, lines: 0, symbols: 0)
+            Ends(names: 0, code: 0, links: 0, lines: 0, calls: 0, symbols: 0)
         } else {
             writer.functions[place.index - 1].ends
         }
@@ -139,8 +139,8 @@ impl[M: Machine + Send] Compiler[M] {
             program,
             &writer.symbols.as_str()[from.symbols..to.symbols],
             &writer.code[from.code..to.code],
-            written.file,
             &writer.lines[from.lines..to.lines],
+            &writer.calls[from.calls..to.calls],
         )
         for link in &writer.links[from.links..to.links] {
             let target = self.resolved[link.target.index() - from.names]

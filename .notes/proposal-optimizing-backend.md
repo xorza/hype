@@ -170,9 +170,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **5. Debug info of what was put in.** `Row` carries its origin; the DWARF and the PDB have the tree of calls. The
-  debuggers of `gate-debug` name each function of a stack that is one frame, and `debug_info.rs` reads the tree on every
-  target.
 - [ ] **6. The compiler by itself.** The gate builds the second and the third and compares them, and runs the rest with
   the second. The entry on the suite's 40 s in the issue log is measured again. The manual says how a user builds the one
   to keep.
@@ -192,6 +189,8 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
 - **3, how registers are given.** One walk in place of a pass that spills and one that assigns, as decided above now.
 - **3, selection stands beside the form.** `Selected` says which instructions are left and what each asks of the
   registers, and `Plan` where each value is. So the form knows no machine, and `ir` holds it to one set of rules.
+- **5, what it costs.** The compiler builds itself in 3.1 s in place of 2.9, and is 11.5 MB in place of 6.7. `--strip` leaves
+  that out.
 - **4, a pass of its own.** Callees go in by a plain copy, which the one walk then simplifies, in place of that walk itself:
   it would have had to keep two functions' state at once.
 - **4, what it gained.** The compiler checks itself in 2.3 s, where it took 4.9, and is 6.7 MB, where it was 5.7.

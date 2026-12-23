@@ -23,11 +23,25 @@ pub struct PdbFunction {
     /// The file, and the line each run of the code is of, by where the run starts in the
     /// function: `None` for a function no file holds.
     pub lines: Option<(String, Vec<(u32, u32)>)>,
+    pub calls: Vec<PdbCall>,
+}
+
+/// A call that what it calls stands in the place of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdbCall {
+    /// What it calls, and the file and the line that declare it.
+    pub name: String,
+    pub declared: (String, u32),
+    /// The code of each line that runs for it, where it starts and where it ends in the program's.
+    pub lines: Vec<(u32, u32, u32)>,
+    /// The calls in what it calls.
+    pub calls: Vec<Self>,
 }
 
 /// The streams with a number of their own, and what the others are found from.
 const INFO: usize = 1;
 const PROGRAM: usize = 3;
+const IDS: usize = 4;
 
 const S_END: u16 = 0x0006;
 const S_OBJNAME: u16 = 0x1101;
@@ -35,8 +49,12 @@ const S_PUB32: u16 = 0x110e;
 const S_GPROC32: u16 = 0x1110;
 const S_PROCREF: u16 = 0x1125;
 const S_COMPILE3: u16 = 0x113c;
+const S_INLINESITE: u16 = 0x114d;
+const S_INLINESITE_END: u16 = 0x114e;
+const LF_FUNC_ID: u16 = 0x1601;
 const DEBUG_S_LINES: u32 = 0xf2;
 const DEBUG_S_FILECHKSMS: u32 = 0xf4;
+const DEBUG_S_INLINEELINES: u32 = 0xf6;
 
 impl Pdb {
     /// The PDB of a program of one module. What it states and this does not know of is a
@@ -278,14 +296,49 @@ impl Pdb {
         let mut at = 4;
         let mut functions: Vec<PdbFunction> = Vec::new();
         let mut open_until = None;
+        // Each call that is open, by where its symbol starts and ends, and its id.
+        let mut open: Vec<(u64, u64, PdbCall)> = Vec::new();
+        let mut function_at = 0;
+        let ids = self.ids();
+        let inlinees = self.inlinees(symbols_len, lines_len);
         while at < symbols_len {
             let mut record = ByteReader::at(stream, at);
             let len = u64::from(record.u16());
             assert_eq!((len + 2) % 4, 0);
             match record.u16() {
                 S_OBJNAME | S_COMPILE3 => assert_eq!(open_until, None),
-                S_END => assert_eq!(open_until.take(), Some(at)),
+                S_END => {
+                    assert!(open.is_empty());
+                    assert_eq!(open_until.take(), Some(at));
+                }
+                S_INLINESITE => {
+                    let function = functions.last().unwrap();
+                    assert!(open_until.is_some());
+                    let above = open.last().map_or(function_at, |call| call.0);
+                    assert_eq!(u64::from(record.u32()), above);
+                    let end = u64::from(record.u32());
+                    let id = record.u32() as usize - 0x1000;
+                    let declared = inlinees[id].clone();
+                    let code = record.bytes(len - 14);
+                    let call = PdbCall {
+                        name: ids[id].clone(),
+                        lines: Self::lines_of_call(code, function.offset, declared.1),
+                        declared,
+                        calls: Vec::new(),
+                    };
+                    open.push((at, end, call));
+                }
+                S_INLINESITE_END => {
+                    let (_, end, call) = open.pop().expect("a call is open");
+                    assert_eq!(end, at);
+                    let calls = match open.last_mut() {
+                        Some((_, _, above)) => &mut above.calls,
+                        None => &mut functions.last_mut().unwrap().calls,
+                    };
+                    calls.push(call);
+                }
                 S_GPROC32 => {
+                    function_at = at;
                     assert_eq!(record.u32(), 0);
                     assert_eq!(open_until.replace(u64::from(record.u32())), None);
                     assert_eq!(record.u32(), 0);
@@ -300,6 +353,7 @@ impl Pdb {
                         len,
                         body,
                         lines: None,
+                        calls: Vec::new(),
                     });
                 }
                 kind => panic!("the symbol {kind:#x}"),
@@ -308,19 +362,14 @@ impl Pdb {
         }
         assert_eq!((at, open_until), (symbols_len, None));
 
-        let mut files = Vec::new();
+        let files = self.files(symbols_len, lines_len);
         while at < symbols_len + lines_len {
             let mut part = ByteReader::at(stream, at);
             let kind = part.u32();
             let len = part.u32();
             let mut part = ByteReader::at(part.bytes(u64::from(len)), 0);
             match kind {
-                DEBUG_S_FILECHKSMS => {
-                    for _ in 0..len / 8 {
-                        files.push(self.string(part.u32()));
-                        assert_eq!(part.u32(), 0, "no checksum");
-                    }
-                }
+                DEBUG_S_FILECHKSMS | DEBUG_S_INLINEELINES => {}
                 DEBUG_S_LINES => {
                     let offset = part.u32();
                     let mut functions = functions.iter_mut();
@@ -346,6 +395,154 @@ impl Pdb {
         }
         functions
     }
+
+    /// The one part of the lines of a kind.
+    fn part(&self, kind: u32, symbols_len: u64, lines_len: u64) -> ByteReader<'_> {
+        let stream = &self.streams[self.module_stream()];
+        let mut lines = ByteReader::at(ByteReader::at(stream, symbols_len).bytes(lines_len), 0);
+        while !lines.is_empty() {
+            let found = lines.u32();
+            let len = u64::from(lines.u32());
+            let part = lines.bytes(len);
+            if found == kind {
+                return ByteReader::at(part, 0);
+            }
+        }
+        panic!("no lines of the kind {kind:#x}");
+    }
+
+    fn files(&self, symbols_len: u64, lines_len: u64) -> Vec<String> {
+        let mut part = self.part(DEBUG_S_FILECHKSMS, symbols_len, lines_len);
+        let mut files = Vec::new();
+        while !part.is_empty() {
+            files.push(self.string(part.u32()));
+            assert_eq!(part.u32(), 0, "no checksum");
+        }
+        files
+    }
+
+    /// The file and the line that declare each function in the place of a call, by its id.
+    fn inlinees(&self, symbols_len: u64, lines_len: u64) -> Vec<(String, u32)> {
+        let files = self.files(symbols_len, lines_len);
+        let mut part = self.part(DEBUG_S_INLINEELINES, symbols_len, lines_len);
+        assert_eq!(part.u32(), 0, "each has one file");
+        let mut inlinees = Vec::new();
+        while !part.is_empty() {
+            assert_eq!(part.u32() as usize, 0x1000 + inlinees.len());
+            inlinees.push((files[part.u32() as usize / 8].clone(), part.u32()));
+        }
+        inlinees
+    }
+
+    /// The name of each id, each a function's, which its hash and its place are stated of.
+    fn ids(&self) -> Vec<String> {
+        let mut reader = ByteReader::at(&self.streams[IDS], 0);
+        assert_eq!(
+            [(); 3].map(|()| reader.u32()),
+            [20_040_203, 56, 0x1000],
+            "the header"
+        );
+        let count = reader.u32() - 0x1000;
+        let len = u64::from(reader.u32());
+        let hashes = &self.streams[usize::from(reader.u16())];
+        assert_eq!((reader.u16(), reader.u32()), (0xffff, 4));
+        let buckets = reader.u32();
+        let places = [(); 6].map(|()| reader.u32());
+        let offsets_len = u32::try_from(hashes.len()).unwrap() - 4 * count;
+        let expected = [0, 4 * count, 4 * count, offsets_len];
+        assert_eq!(places[..4], expected);
+        assert_eq!(places[5], 0, "no changes");
+        let mut offsets = ByteReader::at(hashes, u64::from(4 * count));
+        let mut hashes = ByteReader::at(hashes, 0);
+
+        let records = reader.bytes(len);
+        assert!(reader.is_empty());
+        let mut at = 0;
+        let mut names = Vec::new();
+        let mut stated = None;
+        while at < len {
+            // The first record that starts 8 KiB or more past the one stated last.
+            if stated.is_none_or(|stated| at - stated >= 8192) {
+                let number = 0x1000 + u32::try_from(names.len()).unwrap();
+                assert_eq!((offsets.u32(), u64::from(offsets.u32())), (number, at));
+                stated = Some(at);
+            }
+            let mut record = ByteReader::at(records, at);
+            let record_len = u64::from(record.u16()) + 2;
+            assert_eq!(record_len % 4, 0);
+            assert_eq!((record.u16(), record.u64()), (LF_FUNC_ID, 0));
+            names.push(String::from(record.text()));
+            let hash = record_hash(ByteReader::at(records, at).bytes(record_len));
+            assert_eq!(hashes.u32(), hash % buckets);
+            at += record_len;
+        }
+        assert_eq!((names.len(), offsets.is_empty()), (count as usize, true));
+        names
+    }
+
+    /// The code of a call by its annotations, for a function that starts at `offset`.
+    fn lines_of_call(code: &[u8], mut offset: u32, mut line: u32) -> Vec<(u32, u32, u32)> {
+        let mut reader = ByteReader::at(code, 0);
+        let mut number = move || {
+            if reader.is_empty() {
+                return 0;
+            }
+            let first = u32::from(reader.u8());
+            let count = match first {
+                0..0x80 => 0,
+                0x80..0xc0 => 1,
+                _ => 3,
+            };
+            let kept = if count == 3 { 0x1f } else { 0x7f >> count };
+            (0..count).fold(first & kept, |all, _| (all << 8) | u32::from(reader.u8()))
+        };
+        let signed = |number: u32| {
+            let value = (number >> 1).cast_signed();
+            if number & 1 == 1 { -value } else { value }
+        };
+        let mut lines: Vec<(u32, u32, u32)> = Vec::new();
+        let mut is_open = false;
+        loop {
+            let kind = number();
+            if kind == 0 {
+                assert!(!is_open, "the last line has an end");
+                return lines;
+            }
+            let value = number();
+            match kind {
+                4 => {
+                    offset += value;
+                    lines.last_mut().unwrap().1 = offset;
+                    is_open = false;
+                    continue;
+                }
+                6 => {
+                    line = line.checked_add_signed(signed(value)).unwrap();
+                    continue;
+                }
+                3 => offset += value,
+                11 => {
+                    offset += value & 0xf;
+                    line = line.checked_add_signed(signed(value >> 4)).unwrap();
+                }
+                _ => panic!("the annotation {kind}"),
+            }
+            if is_open {
+                lines.last_mut().unwrap().1 = offset;
+            }
+            lines.push((offset, offset, line));
+            is_open = true;
+        }
+    }
+}
+
+/// The hash of a record of a type or an id: CRC-32 from zero, its bits as they end.
+fn record_hash(record: &[u8]) -> u32 {
+    record.iter().fold(0, |hash, &byte| {
+        (0..8).fold(hash ^ u32::from(byte), |hash, _| {
+            (hash >> 1) ^ (0xedb8_8320 * (hash & 1))
+        })
+    })
 }
 
 /// The hash of a name every table of a PDB takes.

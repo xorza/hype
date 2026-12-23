@@ -1,7 +1,7 @@
 use collections.id.Id
 use link.relocation.RelocationKind
 use names.Named
-use rows.Rows
+use rows.{CodePlace, Rows}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
@@ -47,12 +47,12 @@ impl Code {
         self.bytes.clear()
         self.labels.clear()
         self.links.clear()
-        self.rows.list.clear()
+        self.rows.clear()
     }
 
     /// The instructions written next are those of `source`, a place in the function's file.
-    pub fn row(self: &mut Self, source: usize) {
-        self.rows.push(self.bytes.len(), source)
+    pub fn row(self: &mut Self, place: CodePlace) {
+        self.rows.push(self.bytes.len(), place)
     }
 
     /// Where the next instruction is written.

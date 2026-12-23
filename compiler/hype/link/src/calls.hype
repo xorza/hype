@@ -1,0 +1,220 @@
+//! The calls of a function that what they call stands in the place of, as the tree that debug info
+//! has them in, whatever its form.
+
+use collections.id.Id
+use object.{Function, Object}
+use row.{InlinedCall, Row, Source, SourcePlace}
+use std.alloc.Heap
+use std.cmp.{Eq, Ord}
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// Those of one function, filled anew for each.
+pub struct CallTree {
+    /// A walk down the tree and back up.
+    pub steps: Vec[Step],
+    /// By their calls, and then by where they are.
+    runs: Vec[CallRun],
+    /// Where the runs of each call start, and past the last one.
+    starts: Vec[usize],
+    /// The run of each call that is the last so far.
+    lasts: Vec[Option[usize]],
+    /// The first call inside each one, and the next in the same one.
+    inside: Vec[Option[usize]],
+    next: Vec[Option[usize]],
+    open: Vec[usize],
+}
+
+@derive(Copy, Eq)
+pub enum Step { Open(call: Id[InlinedCall], has_calls: bool), Close }
+
+/// Code that runs for a call, that of the calls inside it too.
+@derive(Copy)
+pub struct CallRun {
+    /// Its place among the function's calls.
+    call: usize,
+    /// The rows of the function whose code it is.
+    pub rows: (from: usize, to: usize),
+    /// In the object's code.
+    pub start: usize,
+    pub end: usize,
+}
+
+impl CallTree {
+    pub fn new(heap: Heap) -> Self {
+        CallTree(
+            steps: Vec.new(heap),
+            runs: Vec.new(heap),
+            starts: Vec.new(heap),
+            lasts: Vec.new(heap),
+            inside: Vec.new(heap),
+            next: Vec.new(heap),
+            open: Vec.new(heap),
+        )
+    }
+
+    /// Of a function by its rows. A call with no code left is in none of it.
+    pub fn fill(self: &mut Self, object: &Object, function: &Function, rows: &[Row]) {
+        let count = function.calls.len()
+        let first = function.calls.start()
+        self.runs.clear()
+        self.lasts.clear()
+        self.lasts.resize(count, None)
+        for nth in 0..rows.len() {
+            let start = rows[nth].offset
+            let end = if nth + 1 == rows.len() { function.code.end() } else { rows[nth + 1].offset }
+            mut at = rows[nth].call
+            // A call is added after the one it is in, so this ends.
+            while at is Some(id) {
+                self.extend(id.index() - first, nth, start, end)
+                at = object.calls[id].above
+            }
+        }
+        self.runs.as_mut_slice().sort_by(|a, b| {
+            match a.call.cmp(&b.call) {
+                .Equal => a.start.cmp(&b.start),
+                order => order,
+            }
+        })
+        self.starts.clear()
+        mut run = 0_usize
+        for call in 0..count {
+            self.starts.push(run)
+            while run < self.runs.len() && self.runs[run].call == call {
+                run += 1
+            }
+        }
+        self.starts.push(run)
+        self.walk(object, function)
+    }
+
+    fn extend(self: &mut Self, call: usize, row: usize, start: usize, end: usize) {
+        if self.lasts[call] is Some(last) && self.runs[last].end == start {
+            self.runs[last].end = end
+            self.runs[last].rows.to = row + 1
+        } else {
+            self.lasts[call] = Some(self.runs.len())
+            self.runs.push(CallRun(call:, rows: (from: row, to: row + 1), start:, end:))
+        }
+    }
+
+    fn walk(self: &mut Self, object: &Object, function: &Function) {
+        let first = function.calls.start()
+        let count = function.calls.len()
+        self.inside.clear()
+        self.inside.resize(count, None)
+        self.next.clear()
+        self.next.resize(count, None)
+        mut at: Option[usize] = None
+        // From the last on, so each is put before those after it.
+        for back in 0..count {
+            let call = count - 1 - back
+            if self.lasts[call] is None {
+                continue
+            }
+            if object.calls[Id[InlinedCall].new(first + call)].above is Some(above) {
+                let above = above.index() - first
+                let after = self.inside[above]
+                self.next[call] = after
+                self.inside[above] = Some(call)
+            } else {
+                self.next[call] = at
+                at = Some(call)
+            }
+        }
+        self.steps.clear()
+        // Each call is opened once and closed once.
+        loop {
+            if at is Some(call) {
+                let inside = self.inside[call]
+                self.steps.push(
+                    Step.Open(
+                        call: Id[InlinedCall].new(first + call),
+                        has_calls: inside is Some(_),
+                    ),
+                )
+                self.open.push(call)
+                at = inside
+            } else if self.open.pop() is Some(call) {
+                self.steps.push(Step.Close)
+                at = self.next[call]
+            } else {
+                break
+            }
+        }
+    }
+
+    /// The code of a call of the function, in order.
+    pub fn runs_of(self: &Self, function: &Function, call: Id[InlinedCall]) -> &[CallRun] {
+        let call = call.index() - function.calls.start()
+        &self.runs[self.starts[call]..self.starts[call + 1]]
+    }
+}
+
+fn at(source: Id[Source], line: usize) -> SourcePlace {
+    SourcePlace(source:, line:, col: 1)
+}
+
+@test
+fn a_call_has_the_code_of_those_inside_it(heap: Heap) {
+    mut object = Object.new(heap)
+    let source = object.add_source("src/main.hype")
+    // A function before it, with a call of its own.
+    let callee = object.add_inlinee("main.callee", at(source, 20))
+    let other = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 1)))
+    object.add_row(
+        Row(offset: 0, place: Some(at(source, 20)), call: Some(other), is_prologue_end: false),
+    )
+    object.add_function("first", &[0, 0]).drop()
+
+    // `a` holds `b`, `c` has no code, and `d` is after `a`.
+    let a = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 3)))
+    let b = object.add_call(InlinedCall(function: callee, above: Some(a), place: at(source, 21)))
+    let c = object.add_call(InlinedCall(function: callee, above: Some(a), place: at(source, 22)))
+    let d = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 4)))
+    let calls = [None, Some(a), Some(b), Some(a), Some(d), None, Some(b)]
+    for nth in 0..calls.len() {
+        let row = Row(
+            offset: 2 + nth * 2,
+            place: Some(at(source, 30 + nth)),
+            call: calls[nth],
+            is_prologue_end: false,
+        )
+        object.add_row(row)
+    }
+    object.add_function("second", &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).drop()
+
+    mut tree = CallTree.new(heap)
+    for (function:, rows:) in object.functions_with_rows() {
+        tree.fill(&object, function, rows)
+        if function.code.start() == 0 {
+            assert(tree.steps.len() == 2)
+            assert(tree.runs_of(function, other).len() == 1)
+            continue
+        }
+        let steps = [
+            Step.Open(call: a, has_calls: true),
+            Step.Open(call: b, has_calls: false),
+            Step.Close,
+            Step.Close,
+            Step.Open(call: d, has_calls: false),
+            Step.Close,
+        ]
+        assert(tree.steps.as_slice() == steps.as_slice())
+        // The rows 1 to 3 and 6, of two bytes each, from 2 on.
+        let of_a = tree.runs_of(function, a)
+        assert(of_a.len() == 2)
+        assert(of_a[0].start == 4 && of_a[0].end == 10)
+        assert(of_a[0].rows.from == 1 && of_a[0].rows.to == 4)
+        assert(of_a[1].start == 14 && of_a[1].end == 16)
+        let of_b = tree.runs_of(function, b)
+        assert(of_b.len() == 2)
+        assert(of_b[0].start == 6 && of_b[0].end == 8)
+        assert(tree.runs_of(function, c).is_empty())
+        // The code of `b` is of its own line, in `a` at the call of `b`, and outside at that of `a`.
+        assert(object.place_in(rows[2], Some(b)) == Some(at(source, 32)))
+        assert(object.place_in(rows[2], Some(a)) == Some(at(source, 21)))
+        assert(object.place_in(rows[2], None) == Some(at(source, 3)))
+    }
+}

@@ -118,7 +118,7 @@ impl Dominators {
 pub fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
     mut function = Function.new(heap)
     let origin = function.origins.push(
-        Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+        Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
     )
     for ways in ways {
         function.start_block(&[], origin).drop()

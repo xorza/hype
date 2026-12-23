@@ -5,13 +5,37 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use corpus::{DebugInfo, Executable, Pdb, side_by_side};
+use corpus::{DebugCall, DebugInfo, DebugRow, Executable, Pdb, PdbCall, side_by_side};
 
 use crate::self_hosted::{COMPILER, PACKAGE, hype};
 use crate::{SCRATCH, TARGETS, WINDOWS, executable, printed};
 
 /// The line a PDB has for code that no source line wrote.
 const HIDDEN_LINE: u32 = 0xfe_efee;
+
+/// The innermost call whose code is at `addr`.
+fn call_at(calls: &[DebugCall], addr: u64) -> Option<&DebugCall> {
+    let has_addr = |call: &&DebugCall| call.runs.iter().any(|run| (run.0..run.1).contains(&addr));
+    let call = calls.iter().find(has_addr)?;
+    Some(call_at(&call.calls, addr).unwrap_or(call))
+}
+
+/// Each call has code, in runs apart from each other, and those in it are inside one of them.
+fn check_calls(calls: &[DebugCall], around: &[(u64, u64)], case: &str) {
+    for call in calls {
+        assert!(!call.runs.is_empty(), "{case}: {call:?}");
+        assert!(
+            call.runs.iter().all(|run| run.0 < run.1),
+            "{case}: {call:?}"
+        );
+        assert!(call.runs.is_sorted_by(|a, b| a.1 < b.0), "{case}: {call:?}");
+        for run in &call.runs {
+            let is_inside = |around: &(u64, u64)| around.0 <= run.0 && run.1 <= around.1;
+            assert!(around.iter().any(is_inside), "{case}: {call:?}");
+        }
+        check_calls(&call.calls, &call.runs, case);
+    }
+}
 
 /// The debug info of an executable is of its whole code, a function after another, and each
 /// row at a place a file of the program has: one of `package`, or of another where the
@@ -36,9 +60,15 @@ fn check_debug_info(file: &[u8], package: &Path, root: &Path, case: &str) {
     };
     let mut functions = info.functions.iter().peekable();
     let mut row_of_function = 0;
+    let mut calls: &[DebugCall] = &[];
+    let mut own_file = None;
     for row in &info.rows {
         if let Some(function) = functions.next_if(|function| function.addr == row.addr) {
             row_of_function = 0;
+            calls = &function.calls;
+            own_file = function.declared.as_ref().map(|(path, _)| path);
+            let end = function.addr + u64::from(function.len);
+            check_calls(calls, &[(function.addr, end)], case);
             let place = row.place.as_ref();
             let declared = place.map(|(path, line, _)| (path.clone(), *line));
             assert_eq!(function.declared, declared, "{case}: {}", function.name);
@@ -47,6 +77,14 @@ fn check_debug_info(file: &[u8], package: &Path, root: &Path, case: &str) {
         let is_prologue_end = row_of_function == 1;
         assert_eq!(row.is_prologue_end, is_prologue_end, "{case}: {row:?}");
         row_of_function += 1;
+        // A row is in the file of the function whose code it is.
+        let call = call_at(calls, row.addr);
+        let file = call.map_or(own_file, |call| Some(&call.declared.0));
+        assert_eq!(
+            row.place.as_ref().map(|place| &place.0),
+            file,
+            "{case}: {row:?}"
+        );
         let Some((path, line, col)) = &row.place else {
             continue;
         };
@@ -62,6 +100,51 @@ fn check_debug_info(file: &[u8], package: &Path, root: &Path, case: &str) {
         assert!((1..=len).contains(col), "{case}: {row:?}");
     }
     assert_eq!(functions.next(), None, "{case}: a function with no row");
+}
+
+/// The line of a row in a function with `calls` in it: that of a call, for the code of one.
+fn line_in(calls: &[DebugCall], row: &DebugRow) -> Option<u32> {
+    let has_row = |call: &&DebugCall| {
+        let mut runs = call.runs.iter();
+        runs.any(|run| (run.0..run.1).contains(&row.addr))
+    };
+    match calls.iter().find(has_row) {
+        Some(call) => Some(call.place.1),
+        None => row.place.as_ref().map(|(_, line, _)| *line),
+    }
+}
+
+/// The calls of a function in a PDB are those of the DWARF, by their names, their code and its lines.
+fn check_pdb_calls(
+    given: &[PdbCall],
+    expected: &[DebugCall],
+    rows: &[DebugRow],
+    start: u64,
+    case: &str,
+) {
+    assert_eq!(given.len(), expected.len(), "{case}");
+    for (call, expected) in given.iter().zip(expected) {
+        assert_eq!(call.name, expected.name, "{case}");
+        assert_eq!(call.declared, expected.declared, "{case}");
+        let mut lines: Vec<(u32, u32, u32)> = Vec::new();
+        let offset = |addr: u64| u32::try_from(addr - start).unwrap();
+        for run in &expected.runs {
+            let first = rows.partition_point(|row| row.addr < run.0);
+            let count = rows[first..].partition_point(|row| row.addr < run.1);
+            for (nth, row) in rows[first..first + count].iter().enumerate() {
+                let line = line_in(&expected.calls, row).unwrap();
+                if nth != 0 && lines.last().unwrap().2 == line {
+                    continue;
+                }
+                if nth != 0 {
+                    lines.last_mut().unwrap().1 = offset(row.addr);
+                }
+                lines.push((offset(row.addr), offset(run.1), line));
+            }
+        }
+        assert_eq!(call.lines, lines, "{case}: {}", call.name);
+        check_pdb_calls(&call.calls, &expected.calls, rows, start, case);
+    }
 }
 
 /// The PDB of an executable says of its functions what the DWARF does, by their names and by
@@ -86,12 +169,14 @@ fn check_pdb(file: &[u8], path: &Path, case: &str) {
         assert_eq!(function.name, expected.name, "{case}");
         let addr = start + u64::from(function.offset);
         assert_eq!(addr, expected.addr, "{case}: {}", function.name);
-        // A line for each row, but for one on the line of the row before it.
+        check_pdb_calls(&function.calls, &expected.calls, &info.rows, start, case);
+        // A line for each row, but for one on the line of the row before it. The code of a call is of
+        // the line of the outermost one.
         let mut lines: Vec<(u32, u32)> = Vec::new();
         let end = addr + u64::from(function.len);
         let mut file = None;
         while let Some(row) = rows.next_if(|row| row.addr < end) {
-            let line = row.place.as_ref().map_or(HIDDEN_LINE, |(_, line, _)| *line);
+            let line = line_in(&expected.calls, row).unwrap_or(HIDDEN_LINE);
             file = file.or_else(|| row.place.as_ref().map(|(path, _, _)| path.clone()));
             if lines.len() < 2 || lines.last().is_some_and(|last| last.1 != line) {
                 lines.push(((row.addr - addr).try_into().unwrap(), line));
@@ -354,5 +439,84 @@ fn a_program_stripped_of_its_debug_info_runs_the_same_code() {
         // Where the code stands is not compared: the headers of the debug info stand before it.
         let code = |executable: &Executable| executable.section("text").unwrap().bytes.clone();
         assert_eq!(code(&whole), code(&stripped), "{target}");
+    }
+}
+
+/// A line for each call: how deep it is, the name, what declares it and where the call is.
+fn told(calls: &[DebugCall], depth: usize, out: &mut Vec<String>) {
+    for call in calls {
+        let ((file, line), (from, at, col)) = (&call.declared, &call.place);
+        let name = &call.name;
+        out.push(format!("{depth} {name} {file}:{line} at {from}:{at}:{col}"));
+        told(&call.calls, depth + 1, out);
+    }
+}
+
+/// A function in the place of a call keeps its name, its lines and the place of the call, in a tree
+/// where one is in another. Two of one function are two calls.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_function_in_the_place_of_a_call_is_told_of() {
+    let main = "\
+use shapes.twice
+
+fn halved(of: i64) -> i64 {
+    of / 2
+}
+
+@cold fn both(of: i64) -> i64 {
+    halved(of) + twice(of)
+}
+
+fn main() {
+    both(3).drop()
+}
+";
+    let shapes = "\
+fn sum(a: i64, b: i64) -> i64 {
+    a + b
+}
+
+pub fn twice(of: i64) -> i64 {
+    sum(sum(of, 1), of)
+}
+";
+    let package = SCRATCH.folder(
+        "debug_info/calls",
+        &[
+            ("package.hype", b"name = \"mona.calls\"\n"),
+            ("src/main.hype", main.as_bytes()),
+            ("src/shapes.hype", shapes.as_bytes()),
+        ],
+    );
+    for (target, mark) in TARGETS {
+        let args = ["build", "--target", target, "--output", "a.exe"];
+        assert_eq!(hype(&package, &args), printed(""));
+        let file = executable(&package.join("a.exe"), mark);
+        check_debug_info(&file, &package, &package, target);
+        if target == WINDOWS {
+            check_pdb(&file, &package.join("a.pdb"), target);
+        }
+        let info = DebugInfo::read(&Executable::read(&file)).unwrap();
+        let function = info.functions.iter().find(|it| it.name == "main.both");
+        let function = function.unwrap();
+        let mut calls = Vec::new();
+        told(&function.calls, 0, &mut calls);
+        assert_eq!(
+            calls,
+            [
+                "0 main.halved src/main.hype:3 at src/main.hype:8:5",
+                "0 shapes.twice src/shapes.hype:5 at src/main.hype:8:18",
+                "1 shapes.sum src/shapes.hype:1 at src/shapes.hype:6:9",
+                "1 shapes.sum src/shapes.hype:1 at src/shapes.hype:6:5",
+            ],
+            "{target}"
+        );
+        let names: Vec<&str> = info.functions.iter().map(|it| it.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["_start", "main.main", "main.both", "panic"],
+            "{target}"
+        );
     }
 }

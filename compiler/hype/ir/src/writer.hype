@@ -354,7 +354,9 @@ fn eval(function: &Function, value: ValueId, word: u64) -> Result[u64, PanicKind
 /// Starts a function that takes a word, and gives that.
 fn started(writer: &mut Writer) -> ValueId {
     writer.clear(0)
-    writer.out.origins.push(Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None)).drop()
+    writer.out.origins
+        .push(Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None))
+        .drop()
     ValueId.new(writer.start(&[Class.Word]))
 }
 

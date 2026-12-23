@@ -2,24 +2,24 @@ use collections.id.Id
 use link.file.File
 use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
-use link.row.{Row, Source, SourcePlace}
+use link.row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
 use names.{Item, LineKey, Named, Names, SLOT_SIZE, TABLE_SLOTS}
+use rows.CodeCall
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
-use sema.program.names.run_file
+use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
 use sema.program.vtable.{VTableId, vtable_instances, vtable_ty}
 use source.source_file.FileId
 use std.alloc.Heap
 use std.map.Map
-use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
-use writer.CodeLine
+use writer.{CalledAt, CodeLine, LinePlace}
 
 /// What the program's code names: its functions, each with the id the object gives it, in
 /// the order they were first named, which is the order they are written in; the lines its
@@ -49,7 +49,8 @@ pub struct Symbols {
     imports: Map[String, ImportId],
     /// The files the functions are written in.
     sources: Map[FileId, Id[Source]],
-    /// A buffer for the name of a source file.
+    inlinees: Map[InstanceId, Id[Inlinee]],
+    /// A buffer for a name.
     text: String,
 }
 
@@ -69,6 +70,7 @@ impl Symbols {
             start_data: None,
             imports: Map.new(heap),
             sources: Map.new(heap),
+            inlinees: Map.new(heap),
             text: String.new(heap),
         )
     }
@@ -118,35 +120,62 @@ impl Symbols {
     }
 
     /// Adds the next function named: its code, under the name it has in the executable's symbols,
-    /// and where that was written, in `file`, which a function of no file has none of.
+    /// and where that was written, which a function of no file has none of, with the calls in it that
+    /// what they call stands in the place of.
     pub fn add(
         self: &mut Self,
         program: &Program,
         name: &Str,
         code: &[u8],
-        file: Option[FileId],
         lines: &[CodeLine],
+        calls: &[CalledAt],
     ) {
         let start = self.object.code_len()
-        if file is Some(file) {
-            let source = self.source(program, file)
-            for nth in 0..lines.len() {
-                let CodeLine(at:, line:, col:) = lines[nth]
-                self.object.add_row(
-                    Row(
-                        offset: start + at,
-                        place: Some(SourcePlace(source:, line:, col:)),
-                        is_prologue_end: nth == 1,
-                    ),
-                )
-            }
-        } else {
-            assert(lines.is_empty())
-            self.object.add_row(Row(offset: start, place: None, is_prologue_end: false))
+        if lines.is_empty() {
+            let row = Row(offset: start, place: None, call: None, is_prologue_end: false)
+            self.object.add_row(row)
+        }
+        let first = self.object.calls.len()
+        for nth in 0..lines.len() {
+            let CodeLine(at:, place:) = lines[nth]
+            let row = Row(
+                offset: start + at,
+                place: Some(self.place(program, place)),
+                call: in_object(first, place.call),
+                is_prologue_end: nth == 1,
+            )
+            self.object.add_row(row)
+        }
+        for call in calls {
+            let function = self.inlinee(program, call.instance)
+            let place = self.place(program, call.place)
+            let above = in_object(first, call.place.call)
+            self.object.add_call(InlinedCall(function:, above:, place:)).drop()
         }
         let id = self.object.add_function(name, code)
         assert(id.index() == self.written)
         self.written += 1
+    }
+
+    fn place(self: &mut Self, program: &Program, at: LinePlace) -> SourcePlace {
+        SourcePlace(source: self.source(program, at.file), line: at.line, col: at.col)
+    }
+
+    /// A function that stands in the place of a call: one, however many calls that is.
+    fn inlinee(self: &mut Self, program: &Program, instance: InstanceId) -> Id[Inlinee] {
+        if self.inlinees.get(&instance) is Some(inlinee) {
+            return *inlinee
+        }
+        let at = program.def_location(program.instances[instance].def)
+        let start = program.files[at.file].line_col(at.span.start)
+        let source = self.source(program, at.file)
+        let declared = SourcePlace(source:, line: start.line + 1, col: start.col + 1)
+        let name = instance_path(program, program.instances[instance])
+        self.text.clear()
+        self.text.append(name)
+        let inlinee = self.object.add_inlinee(self.text.as_str(), declared)
+        self.inlinees.insert(instance, inlinee).drop()
+        inlinee
     }
 
     fn source(self: &mut Self, program: &Program, file: FileId) -> Id[Source] {
@@ -262,4 +291,9 @@ impl Symbols {
         let zeros = Vec.filled(self.heap, size, 0_u8)
         self.object.add_datum(zeros.as_slice(), align, DatumKind.Writable)
     }
+}
+
+/// The call a function's own number is of in an object that holds `first` calls before its.
+fn in_object(first: usize, call: Option[Id[CodeCall]]) -> Option[Id[InlinedCall]] {
+    Some(Id.new(first + call?.index()))
 }

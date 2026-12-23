@@ -8,10 +8,14 @@ use machine.{BranchStep, Machine, Place, Places, Step}
 use names.{Item, Names, SLOT_SIZE, TABLE_SLOTS}
 use plan.{Action, Plan, Reads}
 use registers.{Need, Needs, Registers}
+use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
-use sema.program.instance.Instance
+use sema.program.instance.{Instance, InstanceId}
 use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.map.Map
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec
@@ -23,7 +27,14 @@ pub struct Buffers {
     labels: Vec[Label],
     /// The ways on whose moves stand after the blocks.
     aside: Vec[Aside],
+    /// The calls of the function's rows.
+    calls: Map[CallKey, Id[CodeCall]],
 }
+
+/// A call that what it calls stands in the place of. Several share an origin: what a block drops as
+/// it ends.
+@derive(Copy, Eq, Hash)
+struct CallKey { at: Id[Origin], instance: InstanceId }
 
 /// A way on that is written apart: where it is branched to, what it moves, and the block after it.
 @derive(Copy)
@@ -44,7 +55,12 @@ pub struct Emitter[M] {
 
 impl Buffers {
     pub fn new(heap: Heap) -> Self {
-        Buffers(checks: Checks.new(heap), labels: Vec.new(heap), aside: Vec.new(heap))
+        Buffers(
+            checks: Checks.new(heap),
+            labels: Vec.new(heap),
+            aside: Vec.new(heap),
+            calls: Map.new(heap),
+        )
     }
 }
 
@@ -54,12 +70,14 @@ impl[M: Machine] Emitter[M] {
         self.buffers.checks.list.clear()
         self.buffers.labels.clear()
         self.buffers.aside.clear()
+        self.buffers.calls.clear()
         for _ in function.blocks.ids() {
             let label = self.asm.code_mut().label()
             self.buffers.labels.push(label)
         }
-        let declared = self.program.def_location(function.origins[OWN].def).span.start
-        self.asm.code_mut().row(declared)
+        let own = self.program.instances[function.origins[OWN].instance].def
+        let source = self.program.def_location(own).span.start
+        self.asm.code_mut().row(CodePlace(call: None, source:))
         self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
         for block in function.blocks.ids() {
             self.block(block)
@@ -112,12 +130,27 @@ impl[M: Machine] Emitter[M] {
         self.row(self.function.blocks[block].origin)
     }
 
-    /// The code written next is that of a step of the function: of a call, where what it calls stands
-    /// in its place.
+    /// The code written next is that of a step of the program.
     fn row(self: &mut Self, origin: Id[Origin]) {
-        let Origin(def:, node:, ..) = self.function.outermost(origin)
-        let at = self.program.step_location(def, node)
-        self.asm.code_mut().row(at.span.start)
+        let place = self.place(origin)
+        self.asm.code_mut().row(place)
+    }
+
+    /// Where a step is written. It calls itself for each call that this was put in the place of, one
+    /// in another.
+    fn place(self: &mut Self, origin: Id[Origin]) -> CodePlace {
+        let program = self.program
+        let Origin(instance:, node:, inlined_at:) = self.function.origins[origin]
+        let source = program.step_location(program.instances[instance].def, node).span.start
+        let at = inlined_at else { return CodePlace(call: None, source:) }
+        let key = CallKey(at:, instance:)
+        if self.buffers.calls.get(&key) is Some(call) {
+            return CodePlace(call: Some(*call), source:)
+        }
+        let call = CodeCall(instance:, place: self.place(at))
+        let call = self.asm.code_mut().rows.calls.push(call)
+        self.buffers.calls.insert(key, call).drop()
+        CodePlace(call: Some(call), source:)
     }
 
     fn act(self: &mut Self, action: Action) {
@@ -291,8 +324,8 @@ impl[M: Machine] Emitter[M] {
         for nth in 0..self.buffers.checks.list.len() {
             let check = self.buffers.checks.list[nth]
             self.asm.code_mut().bind(check.label)
-            let Origin(def:, node:, ..) = self.function.origins[check.origin]
-            let at = self.program.location(def, node)
+            let Origin(instance:, node:, ..) = self.function.origins[check.origin]
+            let at = self.program.location(self.program.instances[instance].def, node)
             self.row(check.origin)
             let line = self.names.line(self.program, check.kind, at)
             let integers = &self.registers.hype.integers

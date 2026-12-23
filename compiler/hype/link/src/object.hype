@@ -7,7 +7,7 @@ use linked.Linked
 use macho
 use pe
 use relocation.{DataRelocation, Relocation, distance}
-use row.{Row, Source}
+use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
 use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.iter.Iterator
@@ -36,13 +36,21 @@ pub struct Object {
     pub sources: Table[Source],
     /// By their offsets. Where there are any, each function starts with one.
     pub rows: Vec[Row],
-    /// The names of the functions, the imports and the sources, one after another.
+    /// Those of each function in a row, each after the one it is in.
+    pub calls: Table[InlinedCall],
+    pub inlinees: Table[Inlinee],
+    /// The names of all of these, one after another.
     pub names: String,
 }
 
 /// A run of an object's code, which a symbol of the executable names.
 @derive(Copy, Eq)
-pub struct Function { pub code: Run, pub name: Run }
+pub struct Function {
+    pub code: Run,
+    pub name: Run,
+    /// The calls that what they call stands in the place of.
+    pub calls: Run,
+}
 
 /// A run of an object's data.
 @derive(Copy, Eq)
@@ -162,6 +170,8 @@ impl Object {
             data_relocations: Vec.new(heap),
             sources: Table.new(heap),
             rows: Vec.new(heap),
+            calls: Table.new(heap),
+            inlinees: Table.new(heap),
             names: String.new(heap),
         )
     }
@@ -172,7 +182,12 @@ impl Object {
     pub fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> FunctionId {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
-        self.functions.push(Function(code:, name:))
+        let first = match self.functions.len() {
+            0 => 0,
+            count => self.functions[FunctionId.new(count - 1)].calls.end(),
+        }
+        let calls = Run.new(first, self.calls.len())
+        self.functions.push(Function(code:, name:, calls:))
     }
 
     /// Adds a function of the system's library, by the name C has it under: one no import
@@ -198,6 +213,17 @@ impl Object {
             assert(last.offset < row.offset)
         }
         self.rows.push(row)
+    }
+
+    /// Adds a function that stands in the place of a call.
+    pub fn add_inlinee(self: &mut Self, name: &Str, declared: SourcePlace) -> Id[Inlinee] {
+        let name = self.add_name(name)
+        self.inlinees.push(Inlinee(name:, declared:))
+    }
+
+    /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
+    pub fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
+        self.calls.push(call)
     }
 
     /// Forgets where the code was written, and with it an executable's debug info. The names
@@ -247,6 +273,20 @@ impl Object {
         }
         assert(relocation.offset + relocation.target.size() <= datum.bytes.len())
         self.data_relocations.push(relocation)
+    }
+
+    /// Where a row is in the function that was called by `within`, or where that is `None` in the
+    /// one whose code it is: the call there, for the code of a call inside it.
+    pub fn place_in(self: &Self, row: Row, within: Option[Id[InlinedCall]]) -> Option[SourcePlace] {
+        mut place = row.place
+        mut at = row.call
+        // A call is added after the one it is in, so this ends.
+        while at != within {
+            let call = self.calls[at else { panic("the row is of the call") }]
+            place = Some(call.place)
+            at = call.above
+        }
+        place
     }
 
     /// How many bytes of code the functions added so far have: where the next one starts.

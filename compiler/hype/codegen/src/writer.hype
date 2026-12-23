@@ -1,6 +1,7 @@
 use allocate.Allocator
 use check_plan.check
 use code.Link
+use collections.id.Id
 use emit.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame
@@ -11,6 +12,7 @@ use machine.{Machine, Start, Status}
 use names.{Item, Names}
 use plan.Plan
 use registers.Registers
+use rows.{CodeCall, CodePlace, Rows}
 use select.{Selected, Target}
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
@@ -41,14 +43,28 @@ pub struct Writer[M] {
     pub code: Vec[u8],
     pub links: Vec[Link],
     pub lines: Vec[CodeLine],
+    pub calls: Vec[CalledAt],
     /// The name each function has in the executable's symbols.
     pub symbols: String,
 }
 
-/// Where the instructions from `at` on, in bytes from the function's start, were written in its
-/// file, both counted from one.
+/// Where the instructions from `at` on, in bytes from the function's start, were written.
 @derive(Copy)
-pub struct CodeLine { pub at: usize, pub line: usize, pub col: usize }
+pub struct CodeLine { pub at: usize, pub place: LinePlace }
+
+/// A call that what it calls stands in the place of.
+@derive(Copy)
+pub struct CalledAt { pub instance: InstanceId, pub place: LinePlace }
+
+/// A place in a file, the line and the column counted from one, and the call among the function's it
+/// is in.
+@derive(Copy)
+pub struct LinePlace {
+    pub call: Option[Id[CodeCall]],
+    pub file: FileId,
+    pub line: usize,
+    pub col: usize,
+}
 
 /// A function that is written: where in the writer's lists each part of it ends, and the next
 /// one's starts.
@@ -57,8 +73,6 @@ pub struct Written {
     /// Which of the functions of the round it is.
     pub nth: usize,
     pub ends: Ends,
-    /// The file it is written in, where it is one of the program's.
-    pub file: Option[FileId],
     /// Why there is no code.
     pub error: Option[CodegenError],
 }
@@ -69,6 +83,7 @@ pub struct Ends {
     pub code: usize,
     pub links: usize,
     pub lines: usize,
+    pub calls: usize,
     pub symbols: usize,
 }
 
@@ -106,6 +121,7 @@ impl[M: Machine] Writer[M] {
             code: Vec.new(heap),
             links: Vec.new(heap),
             lines: Vec.new(heap),
+            calls: Vec.new(heap),
             symbols: String.new(heap),
         )
     }
@@ -117,6 +133,7 @@ impl[M: Machine] Writer[M] {
         self.code.clear()
         self.links.clear()
         self.lines.clear()
+        self.calls.clear()
         self.symbols.clear()
     }
 
@@ -135,32 +152,29 @@ impl[M: Machine] Writer[M] {
             let code = self.asm.code()
             self.code.push_all(code.bytes.as_slice())
             self.links.push_all(code.links.as_slice())
-            let file = match items[nth] {
-                .Instance(value) => {
-                    let program = job.program
-                    let file = program.def_location(program.instances[value].def).file
-                    for row in &code.rows.list {
-                        let place = program.files[file].line_col(row.source)
-                        self.lines.push(
-                            CodeLine(at: row.at, line: place.line + 1, col: place.col + 1),
-                        )
-                    }
-                    Some(file)
-                },
-                _ => {
-                    assert(code.rows.list.is_empty())
-                    None
-                },
+            let program = job.program
+            if items[nth] is .Instance(instance) {
+                for call in &code.rows.calls {
+                    let place = line_place(program, &code.rows, instance, call.place)
+                    self.calls.push(CalledAt(instance: call.instance, place:))
+                }
+                for row in &code.rows.list {
+                    let place = line_place(program, &code.rows, instance, row.place)
+                    self.lines.push(CodeLine(at: row.at, place:))
+                }
+            } else {
+                assert(code.rows.list.is_empty())
             }
-            push_symbol(&mut self.symbols, job.program, items[nth])
+            push_symbol(&mut self.symbols, program, items[nth])
             let ends = Ends(
                 names: self.names.list.len(),
                 code: self.code.len(),
                 links: self.links.len(),
                 lines: self.lines.len(),
+                calls: self.calls.len(),
                 symbols: self.symbols.len(),
             )
-            self.functions.push(Written(nth:, ends:, file:, error:))
+            self.functions.push(Written(nth:, ends:, error:))
         }
     }
 
@@ -240,6 +254,17 @@ impl[M: Machine] Writer[M] {
         }
         Ok(())
     }
+}
+
+/// The line of a place in the code of `instance`.
+fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodePlace) -> LinePlace {
+    let instance = match place.call {
+        Some(call) => rows.calls[call].instance,
+        None => instance,
+    }
+    let file = program.def_file(program.instances[instance].def)
+    let at = program.files[file].line_col(place.source)
+    LinePlace(call: place.call, file:, line: at.line + 1, col: at.col + 1)
 }
 
 /// Appends the name a function has in the executable's symbols.

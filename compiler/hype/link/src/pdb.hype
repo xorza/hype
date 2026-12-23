@@ -1,23 +1,24 @@
 //! The debug info of a PE executable as a PDB, the one form Microsoft's debuggers read: a file
 //! of streams beside the executable, which names it and shares an id with it.
 //!
-//! The program is one module. Its stream holds a symbol a function and the lines, and beside
-//! it stand the tables a debugger finds a function in by its name and by its address. No
-//! stream has a type yet. The layouts are those LLVM
+//! The program is one module. Its stream holds a symbol a function, with one for each call that a
+//! function stands in the place of, and the lines, and beside it stand the tables a debugger finds a
+//! function in by its name and by its address. No stream has a type yet. The layouts are those LLVM
 //! [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
 
+use calls.CallTree
 use collections.id.Id
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
-use object.{FunctionId, Object}
-use pdb.hash.hash
+use object.{Function, FunctionId, Object}
+use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.{Row, Source, SourcePlace}
+use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
 use std.alloc.Heap
 use std.cmp.{Ord, min}
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// How often the PDB was written since its id was made, which the executable states too.
@@ -39,6 +40,8 @@ comptime MODULE: usize = 10
 comptime LINK_INFO: usize = 5
 
 comptime NAMES: usize = 11
+
+comptime ID_HASHES: usize = 12
 
 comptime NO_STREAM: usize = 0xffff
 
@@ -64,12 +67,31 @@ comptime S_PROCREF: usize = 0x1125
 
 comptime S_COMPILE3: usize = 0x113c
 
+comptime S_INLINESITE: usize = 0x114d
+
+comptime S_INLINESITE_END: usize = 0x114e
+
+comptime LF_FUNC_ID: usize = 0x1601
+
+/// What a call's symbol tells of its code by, each with a number after it: a step to the next line of
+/// it, how long the code of the last one is, and a step of the line.
+comptime CHANGE_CODE_OFFSET: usize = 3
+
+comptime CHANGE_CODE_LENGTH: usize = 4
+
+comptime CHANGE_LINE_OFFSET: usize = 6
+
+/// Both steps in one number, the code's in its low four bits and the line's in three above.
+comptime CHANGE_CODE_AND_LINE_OFFSET: usize = 11
+
 /// The most bytes a record takes, as Microsoft's linker holds one to.
 comptime RECORD_LEN_MAX: usize = 0xff00
 
 comptime DEBUG_S_LINES: usize = 0xf2
 
 comptime DEBUG_S_FILECHKSMS: usize = 0xf4
+
+comptime DEBUG_S_INLINEELINES: usize = 0xf6
 
 /// The bytes of a file among the checksums, of which it has none.
 comptime FILE_LEN: usize = 8
@@ -121,9 +143,10 @@ impl Pdb {
         // The directory of the file before this one, of which there is none.
         streams.push(Vec.new(heap))
         streams.push(Vec.new(heap))
-        streams.push(no_types(heap))
+        streams.push(record_stream(heap, &Records.new(heap), NO_STREAM))
         streams.push(program.bytes.move())
-        streams.push(no_types(heap))
+        let ids = function_ids(heap, object)
+        streams.push(record_stream(heap, &ids, ID_HASHES))
         // `/LinkInfo`, which every linker leaves empty.
         streams.push(Vec.new(heap))
         streams.push(symbols.globals.bytes.move())
@@ -132,6 +155,7 @@ impl Pdb {
         streams.push(Vec.from_slice(heap, section_headers))
         streams.push(module_stream.bytes.move())
         streams.push(string_table(heap, names).bytes.move())
+        streams.push(ids.hashes.bytes.move())
         Ok(Pdb(streams: streams.move()))
     }
 
@@ -200,22 +224,74 @@ comptime NO_NAME: Option[NamedStream] = None
 /// What the numbers of a program's own types start at.
 comptime FIRST_TYPE: usize = 0x1000
 
-/// A stream of types, or of ids, with none in it.
-fn no_types(heap: Heap) -> Vec[u8] {
-    mut file = File.new(heap)
-    // `V80`, the length of this header, the first type and the one past the last, and the
-    // bytes of the records.
-    for word in &[20_040_203_usize, 56, FIRST_TYPE, FIRST_TYPE, 0] {
-        file.put_u32(*word)
+/// How many buckets the hashes of records are in, as LLVM's linker has it.
+comptime HASH_BUCKETS: usize = 0x3_ffff
+
+/// The bytes of records from one whose offset is stated to the next.
+comptime RECORDS_PER_OFFSET: usize = 8192
+
+/// The records of types or of ids, numbered from `FIRST_TYPE` on, and what finds one of them.
+struct Records {
+    count: usize,
+    records: File,
+    /// The hash of each, then the number and the offset of a few.
+    hashes: File,
+}
+
+impl Records {
+    fn new(heap: Heap) -> Self {
+        Records(count: 0, records: File.new(heap), hashes: File.new(heap))
     }
-    // No stream of hashes, each of which would take 4 bytes, and how many buckets it would
-    // have, as LLVM's linker states it.
+}
+
+/// An id for each function that stands in the place of a call, by its name.
+fn function_ids(heap: Heap, object: &Object) -> Records {
+    mut ids = Records.new(heap)
+    mut offsets = File.new(heap)
+    mut stated = 0_usize
+    for inlinee in &object.inlinees {
+        let start = begin_record(&mut ids.records, LF_FUNC_ID)
+        if ids.count == 0 || start - stated >= RECORDS_PER_OFFSET {
+            offsets.put_u32(FIRST_TYPE + ids.count)
+            offsets.put_u32(start)
+            stated = start
+        }
+        // In no scope, as its name is the whole path, and of no type.
+        ids.records.put_u32(0)
+        ids.records.put_u32(0)
+        end_record(&mut ids.records, start, object.text(inlinee.name).as_bytes())
+        let hash = record_hash(&ids.records.bytes[start..])
+        ids.hashes.put_u32(usize.from(hash) % HASH_BUCKETS)
+        ids.count += 1
+    }
+    ids.hashes.put_bytes(offsets.bytes.as_slice())
+    ids
+}
+
+/// A stream of records, whose hashes are the stream `hashes`.
+fn record_stream(heap: Heap, records: &Records, hashes: usize) -> Vec[u8] {
+    mut file = File.new(heap)
+    // `V80`, the length of this header, the first record and the one past the last, and their bytes.
+    file.put_u32(20_040_203)
+    file.put_u32(56)
+    file.put_u32(FIRST_TYPE)
+    file.put_u32(FIRST_TYPE + records.count)
+    file.put_u32(records.records.len())
+    file.put_u16(hashes)
     file.put_u16(NO_STREAM)
-    file.put_u16(NO_STREAM)
+    // The bytes of a hash.
     file.put_u32(4)
-    file.put_u32(0x3_ffff)
-    // The places of three tables in that stream.
-    file.pad_to(56)
+    file.put_u32(HASH_BUCKETS)
+    // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
+    let hashes_len = 4 * records.count
+    file.put_u32(0)
+    file.put_u32(hashes_len)
+    file.put_u32(hashes_len)
+    file.put_u32(records.hashes.len() - hashes_len)
+    file.put_u32(records.hashes.len())
+    file.put_u32(0)
+    assert(file.len() == 56)
+    file.put_bytes(records.records.bytes.as_slice())
     file.bytes.move()
 }
 
@@ -296,6 +372,7 @@ impl Module {
         end_record(&mut symbols, start, "hype".as_bytes())
 
         mut functions = Vec.new(heap)
+        mut calls = CallTree.new(heap)
         for (function:, rows:) in object.functions_with_rows() {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
@@ -315,6 +392,8 @@ impl Module {
             symbols.put_u16(TEXT)
             symbols.put_u8(0)
             end_record(&mut symbols, start, object.text(function.name).as_bytes())
+            calls.fill(object, function, rows)
+            put_calls(heap, object, function, rows, &calls, start, &mut symbols)
             let end = u32.from(symbols.len())
             put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
             symbols.put_u16(2)
@@ -325,9 +404,116 @@ impl Module {
     }
 }
 
+/// A symbol for each call of a function that what it calls stands in the place of, inside that of the
+/// call it is in, or in the function's at `outside`.
+fn put_calls(
+    heap: Heap,
+    object: &Object,
+    function: &Function,
+    rows: &[Row],
+    calls: &CallTree,
+    outside: usize,
+    symbols: &mut File,
+) {
+    // Where the symbol of each call that is open starts.
+    mut open: Vec[usize] = Vec.new(heap)
+    for step in &calls.steps {
+        match *step {
+            .Open(call:, ..) => {
+                let start = begin_record(symbols, S_INLINESITE)
+                symbols.put_u32(*(open.last() else { &outside }))
+                // Where it ends, filled in below.
+                symbols.put_u32(0)
+                symbols.put_u32(id_of(object.calls[call].function))
+                put_code_of_call(object, function, rows, calls, call, symbols)
+                // The record ends in zeros, where one is no annotation.
+                end_record(symbols, start, &[])
+                open.push(start)
+            },
+            .Close => {
+                let start = open.pop() else { panic("a call is open") }
+                let end = u32.from(symbols.len())
+                put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
+                symbols.put_u16(2)
+                symbols.put_u16(S_INLINESITE_END)
+            },
+        }
+    }
+}
+
+/// The number of an inlined function among the ids.
+fn id_of(function: Id[Inlinee]) -> usize {
+    FIRST_TYPE + function.index()
+}
+
+/// The code of a call and its lines, each by its distance from the one before: from the start of the
+/// function, and from the line that declares what is called. As LLVM
+/// [encodes them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/MC/MCCodeView.cpp).
+fn put_code_of_call(
+    object: &Object,
+    function: &Function,
+    rows: &[Row],
+    calls: &CallTree,
+    call: Id[InlinedCall],
+    symbols: &mut File,
+) {
+    let start = symbols.len()
+    mut offset = function.code.start()
+    mut line = i64.from(object.inlinees[object.calls[call].function].declared.line)
+    for run in calls.runs_of(function, call) {
+        // A record holds so many bytes: what is past it is of the function around.
+        if symbols.len() - start > RECORD_LEN_MAX / 2 {
+            break
+        }
+        for nth in run.rows.from..run.rows.to {
+            let place = object.place_in(rows[nth], Some(call)) else { panic("a call has a file") }
+            let lines = i64.from(place.line) - line
+            if nth != run.rows.from && lines == 0 {
+                continue
+            }
+            if symbols.len() - start > RECORD_LEN_MAX / 2 {
+                break
+            }
+            // The sign is the lowest bit.
+            let lines = if lines < 0 { usize.from(-lines) << 1 | 1 } else { usize.from(lines) << 1 }
+            let bytes = rows[nth].offset - offset
+            if lines < 8 && bytes < 16 {
+                put_compressed(symbols, CHANGE_CODE_AND_LINE_OFFSET)
+                put_compressed(symbols, lines << 4 | bytes)
+            } else {
+                if lines != 0 {
+                    put_compressed(symbols, CHANGE_LINE_OFFSET)
+                    put_compressed(symbols, lines)
+                }
+                put_compressed(symbols, CHANGE_CODE_OFFSET)
+                put_compressed(symbols, bytes)
+            }
+            offset = rows[nth].offset
+            line = i64.from(place.line)
+        }
+        put_compressed(symbols, CHANGE_CODE_LENGTH)
+        put_compressed(symbols, run.end - offset)
+        offset = run.end
+    }
+}
+
+/// A number in one, two or four bytes, the highest first, whose first bits say how many.
+fn put_compressed(file: &mut File, value: usize) {
+    if value < 0x80 {
+        file.put_u8(u8.from(value))
+    } else if value < 0x4000 {
+        file.put_u8(u8.from(value >> 8) | 0x80)
+        file.put_u8(u8.wrapping_from(value))
+    } else {
+        // The code of a function and the lines of a file are far fewer.
+        assert(value < 0x2000_0000)
+        file.put_u32_be(value | 0xc000_0000)
+    }
+}
+
 /// The line a row states, or the one that is of no source line.
-fn line_of(row: Row) -> usize {
-    match row.place {
+fn line_of(place: Option[SourcePlace]) -> usize {
+    match place {
         Some(place) => if place.line < LINE_SPECIAL_MIN { place.line } else { LINE_HIDDEN },
         None => LINE_HIDDEN,
     }
@@ -360,6 +546,16 @@ fn lines(heap: Heap, object: &Object) -> File {
         name += source.name.len() + 1
     }
     end_part(&mut file, start)
+    let start = begin_part(&mut file, DEBUG_S_INLINEELINES)
+    // Each has one file.
+    file.put_u32(0)
+    for id in object.inlinees.ids() {
+        let declared = object.inlinees[id].declared
+        file.put_u32(id_of(id))
+        file.put_u32(declared.source.index() * FILE_LEN)
+        file.put_u32(declared.line)
+    }
+    end_part(&mut file, start)
     for (function:, rows:) in object.functions_with_rows() {
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
@@ -369,7 +565,7 @@ fn lines(heap: Heap, object: &Object) -> File {
         // No columns.
         file.put_u16(0)
         file.put_u32(function.code.len())
-        // One run of lines, of one file, as a function is in one.
+        // One run of lines, of one file, as a function and the calls in it are in one.
         file.put_u32(place.source.index() * FILE_LEN)
         let counts = file.len()
         file.put_u32(0)
@@ -378,31 +574,24 @@ fn lines(heap: Heap, object: &Object) -> File {
         // it ends too, which Microsoft's debuggers ask for and no row knows, so LLVM leaves
         // them out as well.
         mut count = 0_u32
+        mut last = 0_usize
         for nth in 0..rows.len() {
+            // What stands in the place of a call is of the call's line: its own are in the symbols.
+            let line = line_of(object.place_in(rows[nth], None))
             // The second row stays even so: it is where the body begins.
-            if nth >= 2 && is_same_line(rows[nth], rows[nth - 1]) {
+            if nth >= 2 && line == last {
                 continue
             }
             file.put_u32(rows[nth].offset - function.code.start())
-            file.put_u32(line_of(rows[nth]) | LINE_IS_STATEMENT)
+            file.put_u32(line | LINE_IS_STATEMENT)
             count += 1
+            last = line
         }
         put_u32_at(file.bytes.as_mut_slice(), counts, count)
         put_u32_at(file.bytes.as_mut_slice(), counts + 4, 12 + 8 * count)
         end_part(&mut file, start)
     }
     file
-}
-
-/// Whether two rows are of one line, or both of no file.
-fn is_same_line(row: Row, other: Row) -> bool {
-    match row.place {
-        Some(place) => match other.place {
-            Some(other) => place.line == other.line,
-            None => false,
-        },
-        None => other.place is None,
-    }
 }
 
 impl SymbolStreams {
@@ -619,12 +808,24 @@ fn files(heap: Heap, names: &[&[u8]]) -> File {
 }
 
 /// Whether an executable's debug info fits the 32 bits a PDB has for a size, before one is
-/// written: what a function and a row take at most, and each name, which stands six times.
+/// written: what a function, a row and a call take at most, a row once more in each call it is in,
+/// and each name, which stands six times.
 pub fn fits(object: &Object) -> bool {
     let functions = 256 * object.functions.len()
     let sources = 64 * object.sources.len()
     let rows = 8 * object.rows.len()
-    functions + sources + rows + 6 * object.names.len() < 1 << 31
+    let calls = 64 * (object.calls.len() + object.inlinees.len())
+    mut rows_of_calls = 0_usize
+    for row in &object.rows {
+        mut at = row.call
+        // A call is added after the one it is in, so this ends.
+        while at is Some(call) {
+            // Three numbers and what each is.
+            rows_of_calls += 15
+            at = object.calls[call].above
+        }
+    }
+    functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31
 }
 
 @test
@@ -635,10 +836,9 @@ fn a_line_past_what_the_format_counts_is_of_no_source() {
         (line: LINE_SPECIAL_MIN, expected: LINE_HIDDEN),
     ] {
         let place = SourcePlace(source: Id[Source].new(0), line: *line, col: 1)
-        let row = Row(offset: 0, place: Some(place), is_prologue_end: false)
-        assert(line_of(row) == *expected)
+        assert(line_of(Some(place)) == *expected)
     }
-    assert(line_of(Row(offset: 0, place: None, is_prologue_end: false)) == LINE_HIDDEN)
+    assert(line_of(None) == LINE_HIDDEN)
 }
 
 @test

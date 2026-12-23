@@ -259,7 +259,7 @@ fn b(nth: usize) -> BlockId {
 fn a_loop(heap: Heap) -> Function {
     mut function = Function.new(heap)
     let origin = function.origins.push(
-        Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+        Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
     )
     function.start_block(&[Class.Word], origin).drop()
     function.insts.push(Inst(op: Op.Const(1), class: Class.Word, origin:)).drop()

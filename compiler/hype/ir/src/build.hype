@@ -103,8 +103,9 @@ impl Builder {
         self.values.clear()
         self.lay_out_blocks(program, mir)
         mut out = Function.new(self.heap)
-        let def = program.instances[instance].def
-        let origin = out.origins.push(Origin(def:, node: mir.blocks[FIRST].node, inlined_at: None))
+        let origin = out.origins.push(
+            Origin(instance:, node: mir.blocks[FIRST].node, inlined_at: None),
+        )
         mut building = Building(
             program:,
             instance:,
@@ -373,7 +374,9 @@ impl Building {
     fn written_at(self: &mut Self, node: NodeId) {
         let last = self.out.origins[self.origin]
         if last.node != node {
-            self.origin = self.out.origins.push(Origin(def: last.def, node:, inlined_at: None))
+            self.origin = self.out.origins.push(
+                Origin(instance: last.instance, node:, inlined_at: None),
+            )
         }
     }
 
