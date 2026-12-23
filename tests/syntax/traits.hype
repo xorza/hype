@@ -54,3 +54,10 @@ pub unsafe trait Alloc: Copy {
 unsafe impl[T] Sync for Shared[T] {
     fn get(self: &Self) -> &T { self.value }
 }
+
+trait Index[Idx] {
+    @unsized
+    type Output: Eq + Show
+    /// What it is told by.
+    @unsized type Key
+}

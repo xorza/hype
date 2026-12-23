@@ -258,7 +258,7 @@ pub fn take_args(
     inference: Inference,
     node: NodeId,
 ) -> ArgsId {
-    let args = checker.names.program.args.intern(&checker.arg_stack.as_slice()[mark..])
+    let args = checker.names.program.args.intern(&checker.arg_stack[mark..])
     checker.arg_stack.truncate(mark)
     if inference == Inference.SomeLeft {
         checker.inferred.push(Inferred(def:, args:, node:))

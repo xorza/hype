@@ -7,6 +7,7 @@ use marker.{Copy, Send, Sync}
 use mem.{align_of, size_of}
 use ops.{Destroy, Index, IndexMut}
 use ptr
+use range.{Range, RangeFrom, RangeInclusive}
 use slice
 use slice.{Iter, IterMut}
 
@@ -213,6 +214,48 @@ impl[T, A: Alloc] Index[usize] for Vec[T, A] {
 impl[T, A: Alloc] IndexMut[usize] for Vec[T, A] {
     fn index_mut(self: &mut Self, index: usize) -> &mut T {
         &mut self.as_mut_slice()[index]
+    }
+}
+
+impl[T, A: Alloc] Index[Range[usize]] for Vec[T, A] {
+    type Output = [T]
+
+    fn index(self: &Self, index: Range[usize]) -> &[T] {
+        &self.as_slice()[index.start..index.end]
+    }
+}
+
+impl[T, A: Alloc] IndexMut[Range[usize]] for Vec[T, A] {
+    fn index_mut(self: &mut Self, index: Range[usize]) -> &mut [T] {
+        &mut self.as_mut_slice()[index.start..index.end]
+    }
+}
+
+impl[T, A: Alloc] Index[RangeInclusive[usize]] for Vec[T, A] {
+    type Output = [T]
+
+    fn index(self: &Self, index: RangeInclusive[usize]) -> &[T] {
+        &self.as_slice()[index.start..=index.end]
+    }
+}
+
+impl[T, A: Alloc] IndexMut[RangeInclusive[usize]] for Vec[T, A] {
+    fn index_mut(self: &mut Self, index: RangeInclusive[usize]) -> &mut [T] {
+        &mut self.as_mut_slice()[index.start..=index.end]
+    }
+}
+
+impl[T, A: Alloc] Index[RangeFrom[usize]] for Vec[T, A] {
+    type Output = [T]
+
+    fn index(self: &Self, index: RangeFrom[usize]) -> &[T] {
+        &self.as_slice()[index.start..]
+    }
+}
+
+impl[T, A: Alloc] IndexMut[RangeFrom[usize]] for Vec[T, A] {
+    fn index_mut(self: &mut Self, index: RangeFrom[usize]) -> &mut [T] {
+        &mut self.as_mut_slice()[index.start..]
     }
 }
 

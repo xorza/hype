@@ -16,6 +16,9 @@ pub let y = 2
 err_unmarkable.hype:6:8: error: an attribute or `pub` cannot stand before this
 @a pub mut z = 3
        ^^^
+err_unmarkable.hype:7:15: error: an attribute or `pub` cannot stand before this
+trait T { pub type D }
+              ^^^^
 
 File
   items:
@@ -34,3 +37,6 @@ File
     Let
       pattern: MutBind name=z
       value: Int 3
+    Trait visibility=Private safety=Safe name=T
+      items:
+        AssocType name=D

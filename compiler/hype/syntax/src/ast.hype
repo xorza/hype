@@ -93,11 +93,11 @@ impl Ast {
         let at = id.index()
         let start = usize.from(self.word_starts[at])
         let end = usize.from(self.word_starts[at + 1])
-        Node.read(self.kinds[at], &self.words.as_slice()[start..end])
+        Node.read(self.kinds[at], &self.words[start..end])
     }
 
     pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
-        &self.list_nodes.as_slice()[list.start()..list.end()]
+        &self.list_nodes[list.start()..list.end()]
     }
 
     pub fn first_token(self: &Self, id: NodeId) -> TokenId {

@@ -221,6 +221,11 @@ impl Program {
         {
             return found;
         }
+        if item == Some(LangItem::IntoIterator)
+            && let Some(found) = self.solve_iterator(goal, depth, search)
+        {
+            return found;
+        }
         if self.has_builtin(goal) {
             // What the library's trait bounds its `Self` by holds of a number too.
             for nth in self.bounds[goal.def].clone() {
@@ -242,6 +247,41 @@ impl Program {
             return Ok(Source::Bound);
         }
         self.solve_impl(goal, depth, search)
+    }
+
+    /// Whether the type `goal` asks `IntoIterator` of has it as an `Iterator`, which is made one by
+    /// itself: `None` where the type is no iterator.
+    fn solve_iterator(
+        &mut self,
+        goal: TraitRef,
+        depth: u32,
+        search: &Search,
+    ) -> Option<Result<Source, Unmet>> {
+        let def = self.lang.get(LangItem::Iterator)?;
+        let ty = self.self_arg(goal);
+        let is_open = matches!(self.types[ty], TyKind::Param(_) | TyKind::Assoc(_));
+        if !is_open && !self.is_iterator(ty) {
+            return None;
+        }
+        // One of its own, as `search` goes on where this one fails.
+        let mut own = Search {
+            env: search.env.clone(),
+            chain: search.chain.clone(),
+            asked: IndexMap::new(),
+        };
+        let args = goal.args;
+        match self.solve_at(TraitRef { def, args }, depth + 1, &mut own) {
+            Ok(_) => Some(Ok(Source::Builtin)),
+            Err(_) if is_open => None,
+            Err(unmet) => Some(Err(unmet)),
+        }
+    }
+
+    /// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
+    pub(crate) fn is_iterator(&self, ty: TyId) -> bool {
+        self.lang
+            .get(LangItem::Iterator)
+            .is_some_and(|def| self.match_impl(def, &[Arg::Ty(ty)]).is_some())
     }
 
     /// The impl that gives `goal`, whose every bound is met.
@@ -403,7 +443,10 @@ impl Program {
     }
 
     /// The impls of the trait `trait_def`, each with its header.
-    fn impls_of(&self, trait_def: DefId) -> impl Iterator<Item = (ImplId, TraitRef)> + '_ {
+    pub(crate) fn impls_of(
+        &self,
+        trait_def: DefId,
+    ) -> impl Iterator<Item = (ImplId, TraitRef)> + '_ {
         let first = self
             .trait_impls
             .partition_point(|&(def, _)| def < trait_def);
@@ -442,14 +485,19 @@ impl Program {
     }
 
     /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
-    /// operator it has, of two operands of the one type.
+    /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
     pub(crate) fn has_builtin(&self, goal: TraitRef) -> bool {
         let Some(item) = self.lang.item_of(goal.def) else {
             return false;
         };
         let args = &self.args[goal.args];
-        args.iter().all(|&arg| arg == args[0])
-            && LangOperator::is_builtin(item, self.types[self.self_arg(goal)])
+        args.iter().all(|&arg| arg == args[0]) && self.is_builtin(item, self.self_arg(goal))
+    }
+
+    /// Whether the compiler gives the type `ty` the trait `item`, with every argument the type.
+    pub(crate) fn is_builtin(&self, item: LangItem, ty: TyId) -> bool {
+        LangOperator::is_builtin(item, self.types[ty])
+            || item == LangItem::IntoIterator && self.is_iterator(ty)
     }
 
     /// The operator that `def`, a function of a trait, is of.
@@ -529,6 +577,9 @@ impl Program {
             .iter()
             .map(|bound| bound.trait_ref)
             .collect();
+        if let TyKind::Assoc(assoc) = self.types[self.self_arg(goal)] {
+            self.assoc_bounds(assoc, &mut open);
+        }
         let mut seen = 0;
         while let Some(held) = open.pop() {
             if held == goal {
@@ -542,6 +593,32 @@ impl Program {
             self.supertraits(held, &mut open);
         }
         false
+    }
+
+    /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
+    /// Nothing before the trait's bounds are read.
+    pub(crate) fn assoc_bounds(&mut self, assoc: AssocTy, out: &mut Vec<TraitRef>) {
+        for nth in self.own_assoc_bounds(assoc.item) {
+            let bound = self.predicates[index::to_usize(nth)].trait_ref;
+            let args = self.subst_args(bound.args, assoc.args);
+            out.push(TraitRef {
+                def: bound.def,
+                args,
+            });
+        }
+    }
+
+    /// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
+    /// trait's own.
+    pub(crate) fn own_assoc_bounds(&self, item: DefId) -> Range<u32> {
+        let Parent::Trait(owner) = self.defs[item].parent else {
+            unreachable!("an associated type is a trait's");
+        };
+        if item.index() >= self.bounds.len() {
+            return 0..0;
+        }
+        let run = self.bounds[item].clone();
+        run.start + index::from_usize(self.bounds[owner].len()) + 1..run.end
     }
 
     /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.

@@ -1,7 +1,7 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
-use syntax::{Mutability, NodeId};
+use syntax::{Mutability, Node, NodeId};
 
 use crate::check::{Change, Checker, Expect};
 use crate::hir::{Borrow, Expr, ExprId};
@@ -51,7 +51,7 @@ impl Checker<'_> {
             let operands = [self.borrowed(left), self.borrowed(right)];
             return self.lang_call(def, &[Arg::Ty(left_ty)], &operands, node);
         }
-        let hint = self.rhs_hint(def, left_ty);
+        let hint = self.rhs_hint(def, left_ty, |_| true);
         let right = self.place(rhs, hint);
         self.binary_call(def, left, right, node)
     }
@@ -131,7 +131,7 @@ impl Checker<'_> {
             self.place(rhs, Expect::None);
             return self.error_expr(node);
         };
-        let hint = self.rhs_hint(def, ty);
+        let hint = self.rhs_hint(def, ty, |_| true);
         let value = self.argument(rhs, hint);
         self.assign_call(def, place, value, node)
     }
@@ -165,12 +165,14 @@ impl Checker<'_> {
     /// where the place is changed.
     pub(super) fn index_trait(&mut self, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
         let Ok(def) = self.lang_method(LangItem::Index, "index", LangUse::Operator, node) else {
-            self.place(arg, Expect::None);
+            // An end of a range may be left out here, and it is no value without its `Index`.
+            if !matches!(self.names.node(arg), Node::Range { .. }) {
+                self.place(arg, Expect::None);
+            }
             return self.error_expr(node);
         };
         let ty = self.ty(base);
-        let hint = self.rhs_hint(def, ty);
-        let index = self.argument(arg, hint);
+        let index = self.index_value(def, ty, arg);
         let args = [Arg::Ty(ty), Arg::Ty(self.ty(index))];
         let lent = self.borrowed(base);
         let call = self.lang_call(def, &args, &[lent, index], node);
@@ -179,6 +181,26 @@ impl Checker<'_> {
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(call), pointee, node),
             // What is wrong with the library's `Index` is reported.
             _ => self.error_expr(node),
+        }
+    }
+
+    /// What stands in the brackets after a value of `ty`, whose `Index.index` is `method`: a range
+    /// of the library's, or any other value.
+    fn index_value(&mut self, method: DefId, ty: TyId, arg: NodeId) -> ExprId {
+        if let Node::Range { start, end, limits } = self.names.node(arg) {
+            let item = Self::range_item(end.map(|_| limits));
+            let hint = self.rhs_hint(method, ty, |found| found == Some(item));
+            return self.range_index(start, end, limits, arg, hint);
+        }
+        let hint = self.rhs_hint(method, ty, |found| found.is_none());
+        let index = self.infer_expr(arg, hint);
+        let index = self.given(index, hint, Borrow::TwoPhase);
+        // A range that has a name is one still.
+        let found = self.ty(index);
+        if self.range_of(found).is_some() {
+            index
+        } else {
+            self.held_to(index, hint)
         }
     }
 
@@ -232,10 +254,10 @@ impl Checker<'_> {
     }
 
     /// What the operand after `Self` takes where the program has one impl for `ty` of the
-    /// trait of `method`, and it states that parameter: so `grid[0]` indexes by the `usize`
-    /// of `Index[usize]`, as Rust infers a trait's parameter from its one impl. Else
-    /// nothing, and a literal is an `i32`.
-    fn rhs_hint(&self, method: DefId, ty: TyId) -> Expect {
+    /// trait of `method` that states that parameter as a type `fits`, by which of the library's
+    /// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
+    /// a trait's parameter from its one impl. Else nothing, and a literal is an `i32`.
+    fn rhs_hint(&self, method: DefId, ty: TyId, fits: impl Fn(Option<LangItem>) -> bool) -> Expect {
         let program = &*self.names.program;
         let Parent::Trait(trait_def) = program.defs[method].parent else {
             unreachable!("an operator calls a trait's function");
@@ -244,17 +266,17 @@ impl Checker<'_> {
             return Expect::None;
         }
         let mut found = program
-            .trait_impls
-            .iter()
-            .filter(|&&(def, block)| def == trait_def && program.fits_impl_self(block, ty));
-        let (Some(&(_, block)), None) = (found.next(), found.next()) else {
-            return Expect::None;
-        };
-        let header = program.impls[block]
-            .header()
-            .expect("a trait impl is coherent");
-        match program.args[header.args].get(1) {
-            Some(&Arg::Ty(stated)) if program.is_concrete(stated) => Expect::Type(stated),
+            .impls_of(trait_def)
+            .filter(|&(block, _)| program.fits_impl_self(block, ty))
+            .map(|(_, header)| program.args[header.args].get(1).copied())
+            .filter(|&stated| match stated {
+                Some(Arg::Ty(stated)) => fits(self.range_of(stated)),
+                _ => true,
+            });
+        match (found.next(), found.next()) {
+            (Some(Some(Arg::Ty(stated))), None) if program.is_concrete(stated) => {
+                Expect::Type(stated)
+            }
             _ => Expect::None,
         }
     }

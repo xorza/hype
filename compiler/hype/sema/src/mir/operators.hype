@@ -84,7 +84,9 @@ impl Operators {
                 } else {
                     operators.binary(heap, operator, lhs, rhs, written)
                 },
-                None => {
+                None => if operator == LangOperator.IntoIter {
+                    operators.assign(dest, Rvalue.Use(lhs), written)
+                } else {
                     assert(operator == LangOperator.Neg)
                     operators.assign(dest, Rvalue.Unary(op: UnOp.Neg, operand: lhs), written)
                 },
@@ -118,7 +120,7 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Show | .Parse => { panic("it is no binary operator") },
+            .Neg | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
         }
     }
 

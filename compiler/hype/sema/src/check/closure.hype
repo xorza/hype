@@ -707,7 +707,7 @@ pub fn settle_closures(checker: &mut Checker) {
         }
         program.closure_captures.insert(def, captures).drop()
         program.closure_effects.insert(def, held.move()).drop()
-        let own = program.ty_lists.intern(&tys.as_slice()[1..])
+        let own = program.ty_lists.intern(&tys[1..])
         let fn_ty = FnTy(params: own, ret:, from:, given:, threads: NO_THREADS)
         let result_from = function_result_from(program, fn_ty, 1)
         let params = program.ty_lists.intern(tys.as_slice())

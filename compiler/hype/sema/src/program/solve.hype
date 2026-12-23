@@ -1,4 +1,4 @@
-use collections.id.Run
+use collections.id.{NO_RUN, Run}
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in}
@@ -224,6 +224,11 @@ fn solve_at(
             return found.move()
         }
     }
+    if item == Some(LangItem.IntoIterator) {
+        if solve_iterator(program, goal, depth, search) is Some(found) {
+            return found.move()
+        }
+    }
     if has_builtin(program, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.bounds[goal.def] {
@@ -245,6 +250,36 @@ fn solve_at(
         return Source.Bound
     }
     solve_impl(program, goal, depth, search)
+}
+
+/// Whether the type `goal` asks `IntoIterator` of has it as an `Iterator`, which is made one by
+/// itself: `None` where the type is no iterator.
+fn solve_iterator(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &Search,
+) -> Option[Result[Source, Unmet]] {
+    let def = program.lang.get(LangItem.Iterator)?
+    let ty = self_arg(program, goal)
+    let is_open = program.types[ty] is .Param(..) | .Assoc(..)
+    if !is_open && !is_iterator(program, ty) {
+        return None
+    }
+    // One of its own, as `search` goes on where this one fails.
+    let heap = program.heap
+    let chain = Vec.from_slice(heap, search.chain.as_slice())
+    mut own = Search(env: search.env, chain: chain.move(), asked: Map.new(heap))
+    match solve_at(program, TraitRef(def:, args: goal.args), depth + 1, &mut own) {
+        Ok(_) => Some(Ok(Source.Builtin)),
+        Err(unmet) => if is_open { None } else { Some(Err(unmet.move())) },
+    }
+}
+
+/// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
+pub fn is_iterator(program: &Program, ty: TyId) -> bool {
+    let def = program.lang.get(LangItem.Iterator) else { return false }
+    match_impl(program, def, &[Arg.Ty(ty)]) is Some(_)
 }
 
 /// The impl that gives `goal`, whose every bound is met.
@@ -458,12 +493,17 @@ pub fn match_impl(
 }
 
 /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
-/// operator it has, of two operands of the one type.
+/// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
 pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
     let item = program.lang.item_of(goal.def) else { return false }
     let args = program.args.get(goal.args)
-    args.iter().all(|arg| *arg == args[0]) &&
-        LangOperator.is_builtin(item, program.types[self_arg(program, goal)])
+    args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
+}
+
+/// Whether the compiler gives the type `ty` the trait `item`, with every argument the type.
+pub fn is_builtin(program: &Program, item: LangItem, ty: TyId) -> bool {
+    LangOperator.is_builtin(item, program.types[ty]) ||
+        item == LangItem.IntoIterator && is_iterator(program, ty)
 }
 
 /// The operator that `def`, a function of a trait, is of.
@@ -543,8 +583,11 @@ fn builtin_copy(
 /// Whether a bound of `env`, or a trait one of them is bounded by in turn, is `goal`.
 fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
     mut open: Vec[TraitRef] = Vec.new(program.heap)
-    for bound in &program.predicates.as_slice()[env.start()..env.end()] {
+    for bound in &program.predicates[env.start()..env.end()] {
         open.push(bound.trait_ref)
+    }
+    if program.types[self_arg(program, goal)] is .Assoc(assoc) {
+        assoc_bounds(program, assoc, &mut open)
     }
     mut seen = 0_usize
     loop {
@@ -560,6 +603,30 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
         supertraits(program, held, &mut open)
     }
     false
+}
+
+/// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
+/// Nothing before the trait's bounds are read.
+pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec[TraitRef]) {
+    for nth in own_assoc_bounds(program, assoc.item) {
+        let bound = program.predicates[nth].trait_ref
+        let args = subst_args(program, bound.args, assoc.args)
+        out.push(TraitRef(def: bound.def, args:))
+    }
+}
+
+/// What a trait bounds its associated type `item` by, after `Self`'s bound by the trait and the
+/// trait's own.
+pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
+    let owner = match program.defs[item].parent {
+        .Trait(owner) => owner,
+        _ => panic("an associated type is a trait's"),
+    }
+    if item.index() >= program.bounds.len() {
+        return NO_RUN
+    }
+    let run = program.bounds[item]
+    Run.new(run.start() + program.bounds[owner].len() + 1, run.end())
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.

@@ -46,6 +46,7 @@ pub enum LangItem {
     From,
     Range,
     RangeInclusive,
+    RangeFrom,
     Iterator,
     IntoIterator,
     Target,
@@ -81,7 +82,7 @@ pub enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 57] = [
+pub comptime LANG_ITEMS: Array[LangItem, 58] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -107,6 +108,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 57] = [
     LangItem.From,
     LangItem.Range,
     LangItem.RangeInclusive,
+    LangItem.RangeFrom,
     LangItem.Iterator,
     LangItem.IntoIterator,
     LangItem.Target,

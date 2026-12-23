@@ -9,8 +9,8 @@
 
 - `editors/check_grammars.py` fails 8 files: the grammars of a `.hir` and a `.mir` do not read a function's full name,
   `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
-- An `IntoIterator` impl with `IntoIter = i32` checks until used in a loop. A type that implements both iteration
-  traits can give [different sequences](research/2026-12-23-language-cases.md#iteration) in a loop and through `into_iter()`.
+- In a function generic over `I: Iterator`, `I.IntoIter` is not taken for `I`: what a call of a function generic over
+  `J: IntoIterator` gives of `J.IntoIter` stays a type of its own there.
 - Adding an inherent method can [change an existing call](research/2026-12-23-language-cases.md#method-lookup) to a
   trait method into a call to the new method without a diagnostic.
 - `proposal-packages.md` says both that two repositories declaring the same package name fail the build and that

@@ -998,7 +998,7 @@ impl Checker {
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
     pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
-        let list = self.lists.push(&self.stack.as_slice()[mark..])
+        let list = self.lists.push(&self.stack[mark..])
         self.stack.truncate(mark)
         list
     }
@@ -1035,7 +1035,7 @@ impl Checker {
                 }
                 let ty = if is_changed {
                     let count = self.tuple_fields.len()
-                    let fields = &mut self.tuple_fields.as_mut_slice()[mark..count]
+                    let fields = &mut self.tuple_fields[mark..count]
                     self.names.program.tuple(fields)
                 } else {
                     ty
@@ -1138,7 +1138,7 @@ impl Checker {
             self.arg_stack.push(arg)
         }
         let resolved = match result {
-            Ok(()) => Ok(self.names.program.args.intern(&self.arg_stack.as_slice()[mark..])),
+            Ok(()) => Ok(self.names.program.args.intern(&self.arg_stack[mark..])),
             Err(reported) => Err(reported),
         }
         self.arg_stack.truncate(mark)

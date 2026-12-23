@@ -36,13 +36,13 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
     mut errors = Vec.new(program.heap)
     for nth in 0..built.len() {
         let file = listing_file(program, built[nth])
-        if built.as_slice()[..nth].iter().any(|id| listing_file(program, *id) == file) {
+        if built[..nth].iter().any(|id| listing_file(program, *id) == file) {
             continue
         }
         // A file that is wrong states nothing, so nothing is refused by it.
         if unsafe_list(program, built[nth]) is Ok(allowed) {
             mut roots = Vec.new(program.heap)
-            for id in &built.as_slice()[nth..] {
+            for id in &built[nth..] {
                 if listing_file(program, *id) == file {
                     roots.push(*id)
                 }

@@ -225,3 +225,20 @@ File
             statements:
               Field name=value
                 base: Name self
+    Trait visibility=Private safety=Safe name=Index
+      generics:
+        TypeParam name=Idx
+      items:
+        AssocType name=Output
+          attributes:
+            Attribute
+              value: Name unsized
+          bounds: Binary op=Add
+            lhs: Name Eq
+            rhs: Name Show
+        AssocType name=Key
+          docs:
+            Doc /// What it is told by.
+          attributes:
+            Attribute
+              value: Name unsized

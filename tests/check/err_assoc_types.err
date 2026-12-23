@@ -1,0 +1,75 @@
+src/main.hype:43:10: error: `i32` does not implement `Iterator`
+    type IntoIter = i32
+         ^^^^^^^^
+src/main.hype:15:20: note: required by this bound
+    type IntoIter: Iterator
+                   ^^^^^^^^
+src/main.hype:50:10: error: `Str` has no size of its own, and `Item` is no such type: one that may be is declared `@unsized type`
+    type Item = Str
+         ^^^^
+src/main.hype:9:10: note: declared here
+    type Item
+         ^^^^
+src/main.hype:51:40: error: `Str` has no size of its own, and `T` of `Option` takes no such type: a parameter marked `@unsized` does
+    fn next(self: &mut Self) -> Option[Str] { None }
+                                       ^^^
+src/main.hype:51:47: error: `Str` has no size of its own, and `T` of `Option` takes no such type: a parameter marked `@unsized` does
+    fn next(self: &mut Self) -> Option[Str] { None }
+                                              ^^^^
+src/main.hype:54:6: error: this impl of `IntoIterator` fits an iterator, which is made one by itself: another way through its values is a method with a name
+impl IntoIterator for Down {
+     ^^^^^^^^^^^^
+src/main.hype:49:6: note: it is an iterator by this
+impl Iterator for Down {
+     ^^^^^^^^
+src/main.hype:66:9: error: this impl of `IntoIterator` fits an iterator, which is made one by itself: another way through its values is a method with a name
+impl[I] IntoIterator for Wrapped[I] {
+        ^^^^^^^^^^^^
+src/main.hype:61:19: note: it is an iterator by this
+impl[I: Iterator] Iterator for Wrapped[I] {
+                  ^^^^^^^^
+src/main.hype:72:10: error: each impl states the type `Kind` is, and the trait none
+    type Kind = i32
+         ^^^^
+src/main.hype:73:5: error: the compiler does not check this yet
+    @must_close
+    ^^^^^^^^^^^
+src/main.hype:75:17: error: `Missing` is not declared
+    type Other: Missing
+                ^^^^^^^
+src/main.hype:82:10: error: `Output` is bounded and marked where its trait declares it, and an impl states its type alone: `type Output = ...`
+    type Output = [i32]
+         ^^^^^^
+src/main.hype:87:10: error: `Output` is bounded and marked where its trait declares it, and an impl states its type alone: `type Output = ...`
+    type Output: Iterator = i32
+         ^^^^^^
+src/main.hype:92:22: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let whole = &row[0..=3]
+                     ^
+src/main.hype:93:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let from = &row[1..]
+                    ^
+src/main.hype:94:17: error: a slice is reached through a reference alone, as `&a[i..j]`
+    let value = row[0..1]
+                ^^^^^^^^^
+src/main.hype:95:21: error: expected `usize`, found `i32`
+    let wide = &row[0_i32..1]
+                    ^^^^^
+src/main.hype:96:24: error: `row` is not declared `mut`
+    let changed = &mut row[0..1]
+                       ^^^^^^^^^
+src/main.hype:91:11: note: declared here
+fn ranges(row: Row) {
+          ^^^
+src/main.hype:96:24: error: `Row` does not implement `IndexMut[Range[usize]]`
+    let changed = &mut row[0..1]
+                       ^^^^^^^^^
+src/main.hype:101:27: error: this is behind a reference, and what is not copyable is not moved out of one
+    let value: C.Output = from[0_usize]
+                          ^^^^^^^^^^^^^
+src/main.hype:105:30: error: `I.IntoIter` has no associated type `Missing` of its bounds
+    let a: Option[I.IntoIter.Missing] = Option.None
+                             ^^^^^^^
+src/main.hype:105:41: error: nothing here states the argument of `T`: write it in `[]`
+    let a: Option[I.IntoIter.Missing] = Option.None
+                                        ^^^^^^^^^^^

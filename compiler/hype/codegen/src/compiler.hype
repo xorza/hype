@@ -88,7 +88,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
         let items = self.symbols.waiting()
         let job = Job(program:, entry:, system: self.system, parts: &self.parts)
         let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
-        let writers = &mut self.writers.as_mut_slice()[..count]
+        let writers = &mut self.writers[..count]
         let next = Atomic.new(0_usize)
         each(writers, |writer| {
             writer.clear()
@@ -126,11 +126,11 @@ impl[M: MacroAssembler + Send] Compiler[M] {
         self.symbols.add(
             program,
             &writer.symbols.as_str()[from.symbols..to.symbols],
-            &writer.code.as_slice()[from.code..to.code],
+            &writer.code[from.code..to.code],
             written.file,
-            &writer.lines.as_slice()[from.lines..to.lines],
+            &writer.lines[from.lines..to.lines],
         )
-        for link in &writer.links.as_slice()[from.links..to.links] {
+        for link in &writer.links[from.links..to.links] {
             let target = self.resolved[link.target.index() - from.names]
             self.symbols.object.add_relocation(
                 Relocation(offset: start + link.at, kind: link.kind, target:),

@@ -460,10 +460,7 @@ pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) 
             return checker.error_expr(node)
         },
         .Error => return checker.error_expr(node),
-        // A range is no value yet.
-        _ => if !is_builtin_operand(checker, ty) && is_range {
-            return checker.unsupported(node)
-        } else if !is_builtin_operand(checker, ty) {
+        _ => if !is_builtin_operand(checker, ty) {
             return index_trait(checker, base, arg, node)
         } else {
             checker.names.error(SemaError.NotIndexable(ty:, at:)).drop()

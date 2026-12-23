@@ -354,7 +354,7 @@ pub fn variant(
         let field_symbol = resolver.symbol(token)
         let first = match {
             mut found = None
-            for field in &resolver.fields.as_slice()[start..] {
+            for field in &resolver.fields[start..] {
                 if field.name == field_symbol {
                     found = Some(field)
                     break

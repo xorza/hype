@@ -4,6 +4,7 @@
 use check.{Change, Checker, Expect}
 use check.call.declared
 use check.fit.{given, held_to}
+use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.traits.oblige
 use hir.{Borrow, Expr, ExprId}
@@ -57,7 +58,7 @@ pub fn binary_trait(
         let operands = [borrowed(checker, left), borrowed(checker, right)]
         return lang_call(checker, def, &[Arg.Ty(left_ty)], &operands, node)
     }
-    let hint = rhs_hint(checker, def, left_ty)
+    let hint = rhs_hint(checker, def, left_ty, |_| true)
     let right = place(checker, rhs, hint)
     binary_call(checker, def, left, right, node)
 }
@@ -138,7 +139,7 @@ pub fn assign_trait(
         place(checker, rhs, Expect.Anything).drop()
         return checker.error_expr(node)
     }
-    let hint = rhs_hint(checker, def, ty)
+    let hint = rhs_hint(checker, def, ty, |_| true)
     let value = checker.argument(rhs, hint)
     assign_call(checker, def, target, value, node)
 }
@@ -165,12 +166,14 @@ pub fn assign_call(
 /// where the place is changed.
 pub fn index_trait(checker: &mut Checker, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
     let def = lang_method(checker, LangItem.Index, "index", LangUse.Operator, node) catch _ {
-        place(checker, arg, Expect.Anything).drop()
+        // An end of a range may be left out here, and it is no value without its `Index`.
+        if !(checker.names.node(arg) is .Range(..)) {
+            place(checker, arg, Expect.Anything).drop()
+        }
         return checker.error_expr(node)
     }
     let ty = checker.ty(base)
-    let hint = rhs_hint(checker, def, ty)
-    let index = checker.argument(arg, hint)
+    let index = index_value(checker, def, ty, arg)
     let args = [Arg.Ty(ty), Arg.Ty(checker.ty(index))]
     let lent = borrowed(checker, base)
     let call = lang_call(checker, def, &args, &[lent, index], node)
@@ -180,6 +183,22 @@ pub fn index_trait(checker: &mut Checker, base: ExprId, arg: NodeId, node: NodeI
         // What is wrong with the library's `Index` is reported.
         _ => checker.error_expr(node),
     }
+}
+
+/// What stands in the brackets after a value of `ty`, whose `Index.index` is `method`: a range
+/// of the library's, or any other value.
+fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> ExprId {
+    if checker.names.node(arg) is .Range(start:, end:, limits:) {
+        let item = range_item(if end is Some(_) { Some(limits) } else { None })
+        let hint = rhs_hint(checker, method, ty, |found| found == Some(item))
+        return range_index(checker, start, end, limits, arg, hint)
+    }
+    let hint = rhs_hint(checker, method, ty, |found| found is None)
+    let index = checker.infer_expr(arg, hint)
+    let index = given(checker, index, hint, Borrow.TwoPhase)
+    // A range that has a name is one still.
+    let found = checker.ty(index)
+    if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint) }
 }
 
 /// Turns the call of `Index.index` or `box_get` that `call` is into one of
@@ -220,10 +239,15 @@ pub fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
 }
 
 /// What the operand after `Self` takes where the program has one impl for `ty` of the
-/// trait of `method`, and it states that parameter: so `grid[0]` indexes by the `usize`
-/// of `Index[usize]`, as Rust infers a trait's parameter from its one impl. Else
-/// nothing, and a literal is an `i32`.
-fn rhs_hint(checker: &Checker, method: DefId, ty: TyId) -> Expect {
+/// trait of `method` that states that parameter as a type `fits`, by which of the library's
+/// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
+/// a trait's parameter from its one impl. Else nothing, and a literal is an `i32`.
+fn rhs_hint(
+    checker: &Checker,
+    method: DefId,
+    ty: TyId,
+    fits: &fn(Option[LangItem]) -> bool,
+) -> Expect {
     let program = &*checker.names.program
     let trait_def = match program.defs[method].parent {
         .Trait(trait_def) => trait_def,
@@ -232,20 +256,27 @@ fn rhs_hint(checker: &Checker, method: DefId, ty: TyId) -> Expect {
     if checker.kind(ty) is .Param(..) | .Assoc(..) {
         return Expect.Anything
     }
-    mut stated: Option[TraitRef] = None
+    mut hint: Option[Expect] = None
     for (block:, header:) in impls_of(program, trait_def) {
-        if fits_impl_self(program, block, ty) {
-            if stated is Some(_) {
-                return Expect.Anything
-            }
-            stated = Some(header)
+        if !fits_impl_self(program, block, ty) {
+            continue
         }
+        let own = match program.args.get(header.args).get(1) {
+            Some(.Ty(stated)) => if !fits(range_of(checker, *stated)) {
+                continue
+            } else if is_concrete(program, *stated) {
+                Expect.Ty(*stated)
+            } else {
+                Expect.Anything
+            },
+            _ => Expect.Anything,
+        }
+        if hint is Some(_) {
+            return Expect.Anything
+        }
+        hint = Some(own)
     }
-    let header = stated else { return Expect.Anything }
-    match program.args.get(header.args).get(1) {
-        Some(.Ty(stated)) if is_concrete(program, *stated) => { Expect.Ty(*stated) },
-        _ => Expect.Anything,
-    }
+    hint else Expect.Anything
 }
 
 /// `&place`, as an operator lends it.

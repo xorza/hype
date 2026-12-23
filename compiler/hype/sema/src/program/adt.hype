@@ -178,7 +178,7 @@ pub fn is_option_of(program: &Program, ty: TyId, inner: TyId) -> bool {
 
 /// The fields of a struct whose fields are read.
 pub fn fields(program: &Program, fields: Run) -> &[Field] {
-    &program.fields.as_slice()[fields.start()..fields.end()]
+    &program.fields[fields.start()..fields.end()]
 }
 
 /// The field at a position in a struct, `ty`, whose fields are read.

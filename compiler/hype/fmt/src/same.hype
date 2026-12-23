@@ -64,7 +64,7 @@ fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
 
 fn sort_from(parts: &mut Vec[String], start: usize) {
     let end = parts.len()
-    parts.as_mut_slice()[start..end].sort()
+    parts[start..end].sort()
 }
 
 fn dumped(heap: Heap, ast: &Ast, text: &Str, id: NodeId) -> String {

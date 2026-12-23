@@ -301,7 +301,7 @@ impl Parser {
 
     /// The list of the nodes kept since `mark`.
     pub fn list_finish(self: &mut Self, mark: usize) -> NodeList {
-        let list = self.ast.push_list(&self.scratch.as_slice()[mark..])
+        let list = self.ast.push_list(&self.scratch[mark..])
         self.scratch.truncate(mark)
         list
     }
@@ -585,10 +585,10 @@ impl Parser {
             self.at(TokenKind.KwLet) ||
             self.at(TokenKind.KwMut)
         // An item that takes no attribute, and one that takes no `pub` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) {
+        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item {
             visibility == Visibility.Public
         } else {
-            (is_statement || is_type_item) && self.pos > start
+            is_statement && self.pos > start
         }
         if is_unmarkable {
             self.error(SyntaxErrorKind.Unmarkable)
@@ -606,7 +606,7 @@ impl Parser {
             return self.error_line(start)
         }
         if is_type_item {
-            return self.assoc_type(start, docs)
+            return self.assoc_type(start, marks)
         }
         match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
@@ -674,11 +674,13 @@ impl Parser {
         self.eat(mark).then(|| expression.ty(self))
     }
 
-    fn assoc_type(self: &mut Self, start: usize, docs: NodeList) -> NodeId {
+    fn assoc_type(self: &mut Self, start: usize, marks: Marks) -> NodeId {
         self.skip()
         let name = self.name() else { return self.error_line(start) }
+        let bounds = self.ty_after(TokenKind.Colon)
         let ty = self.ty_after(TokenKind.Eq)
-        self.finish(start, Node.AssocType(docs:, name:, ty:))
+        let Marks(docs:, attributes:) = marks
+        self.finish(start, Node.AssocType(docs:, attributes:, name:, bounds:, ty:))
     }
 
     fn function(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {

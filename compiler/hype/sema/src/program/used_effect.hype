@@ -141,7 +141,7 @@ pub fn written_count(program: &Program, signature: Signature) -> usize {
 /// `None` where that is one its declaration writes.
 pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Option[DefId] {
     let written = written_count(program, signature)
-    (nth >= written).then(|| passed_effects(program, signature.effects).as_slice()[nth - written])
+    (nth >= written).then(|| passed_effects(program, signature.effects)[nth - written])
 }
 
 /// The effects of a list that a function is passed an implementation of, in the order of the
@@ -160,7 +160,7 @@ pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
     let run = program.generics[def]
-    let params = &program.generic_params.as_slice()[run.start()..run.end()]
+    let params = &program.generic_params[run.start()..run.end()]
     mut count = params.len()
     while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
         count -= 1

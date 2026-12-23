@@ -394,9 +394,16 @@ pub enum Node {
         bounds: Option[NodeId],
         items: NodeList,
     ),
-    /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
-    /// keyword: a name, before another.
-    AssocType(docs: NodeList, name: TokenId, ty: Option[NodeId]),
+    /// `type Output` or `@unsized type Output: Eq + Show` in a trait, where `bounds` is what follows
+    /// the colon, and `type Output = Vec2` in an `impl` of one. `type` is no keyword: a name, before
+    /// another.
+    AssocType(
+        docs: NodeList,
+        attributes: NodeList,
+        name: TokenId,
+        bounds: Option[NodeId],
+        ty: Option[NodeId],
+    ),
     Effect(
         docs: NodeList,
         attributes: NodeList,

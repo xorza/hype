@@ -392,6 +392,7 @@ module.exports = grammar({
         optional($._above),
         "type",
         field("name", $.name),
+        optional(seq(":", field("bounds", $._operand))),
         optional(seq("=", field("ty", $._operand))),
       ),
 

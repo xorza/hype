@@ -685,7 +685,7 @@ fn fields_pattern(
         }
     }
     checker.pat_slots.truncate(slots)
-    let list = checker.pat_lists.push(&checker.pat_stack.as_slice()[mark..])
+    let list = checker.pat_lists.push(&checker.pat_stack[mark..])
     checker.pat_stack.truncate(mark)
     if !is_whole {
         return push_pat(checker, Pat.Wild, checker.error, node)
@@ -767,7 +767,7 @@ fn payload_pattern(
         let of = fields
         checker.names.declare_local(name, Local.Payload(of:, first:))
     }
-    let fields = checker.pat_lists.push(&checker.pat_stack.as_slice()[mark..])
+    let fields = checker.pat_lists.push(&checker.pat_stack[mark..])
     checker.pat_stack.truncate(mark)
     push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
 }
@@ -844,7 +844,7 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     sides += 1
     let nodes_start = checker.side_nodes.len() - sides
     let nodes_end = checker.side_nodes.len()
-    checker.side_nodes.as_mut_slice()[nodes_start..nodes_end].reverse()
+    checker.side_nodes[nodes_start..nodes_end].reverse()
     let first = checker.or_names.len()
     checker.or_frames.push(OrFrame(first:, first_end: None))
     for nth in 0..sides {
@@ -886,9 +886,8 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     if !is_kept {
         checker.or_names.truncate(first)
     }
-    let list = checker.pat_lists.push(&checker.pat_stack.as_slice()[mark..])
-    let is_whole = checker.pat_stack
-        .as_slice()[mark..checker.pat_stack.as_slice().len()]
+    let list = checker.pat_lists.push(&checker.pat_stack[mark..])
+    let is_whole = checker.pat_stack[mark..checker.pat_stack.as_slice().len()]
         .iter()
         .all(|side| checker.kind(checker.pat_tys[*side]) != TyKind.Error)
     checker.pat_stack.truncate(mark)
@@ -1003,7 +1002,7 @@ pub fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId {
             let field = push_pat(checker, Pat.Wild, field, node)
             checker.pat_stack.push(field)
         }
-        let fields = checker.pat_lists.push(&checker.pat_stack.as_slice()[first..])
+        let fields = checker.pat_lists.push(&checker.pat_stack[first..])
         checker.pat_stack.truncate(first)
         let side = push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
         checker.pat_stack.push(side)
@@ -1012,7 +1011,7 @@ pub fn rest_of(checker: &mut Checker, pat: PatId, node: NodeId) -> PatId {
         0 => push_pat(checker, Pat.Wild, ty, node),
         1 => checker.pat_stack[sides],
         _ => {
-            let list = checker.pat_lists.push(&checker.pat_stack.as_slice()[sides..])
+            let list = checker.pat_lists.push(&checker.pat_stack[sides..])
             push_pat(checker, Pat.Or(list), ty, node)
         },
     }

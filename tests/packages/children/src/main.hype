@@ -86,8 +86,8 @@ fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
     mut room = Vec.filled(heap, room, 0_u8)
     loop {
         match child.read(room.as_mut_slice(), None) {
-            Ok(ChildRead.Output(count)) => output.push_all(&room.as_slice()[..count]),
-            Ok(ChildRead.Error(count)) => error.push_all(&room.as_slice()[..count]),
+            Ok(ChildRead.Output(count)) => output.push_all(&room[..count]),
+            Ok(ChildRead.Error(count)) => error.push_all(&room[..count]),
             Ok(ChildRead.Ended) => break,
             Ok(ChildRead.Late) => panic("late with no time given"),
             Err(why) => panic("${why}"),

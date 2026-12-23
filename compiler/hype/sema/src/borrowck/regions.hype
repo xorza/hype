@@ -171,7 +171,7 @@ impl Regions {
     }
 
     pub fn listed(self: &Self, regions: PlaceRegions) -> &[RegionId] {
-        &self.lists.as_slice()[regions.start..regions.start + regions.len]
+        &self.lists[regions.start..regions.start + regions.len]
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the

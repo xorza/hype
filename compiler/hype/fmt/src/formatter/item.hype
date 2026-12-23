@@ -151,10 +151,12 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             value(f, ty)
             item_body(f, items)
         },
-        .AssocType(docs:, ty:, ..) => {
+        .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
+            write_attributes(f, attributes)
             f.word(TokenKind.Ident)
             f.take(TokenKind.Ident)
+            annotation(f, bounds)
             if ty is Some(ty) {
                 f.space()
                 f.word(TokenKind.Eq)

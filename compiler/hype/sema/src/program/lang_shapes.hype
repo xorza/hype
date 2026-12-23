@@ -448,6 +448,7 @@ impl LangShapes {
         self.structure(LangItem.Range, "range", "Range", &["T"], &fields)
         let item = LangItem.RangeInclusive
         self.structure(item, "range_inclusive", "RangeInclusive", &["T"], &fields)
+        self.structure(LangItem.RangeFrom, "range_from", "RangeFrom", &["T"], &fields[..1])
         self.begin(LangItem.Iterator, DefKind.Trait, "iterator", "Iterator")
         self.assoc("Item")
         let params = [self.field("self", by_mut)]

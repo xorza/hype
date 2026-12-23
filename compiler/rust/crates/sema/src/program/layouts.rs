@@ -161,9 +161,8 @@ impl Program {
             }
             TyKind::Fn(_) => Some(Layout::WIDE_POINTER),
             TyKind::Closure(_) => self.layout(self.captures(ty)),
-            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => {
-                unreachable!("a `Str`, a slice and a `dyn` are reached through an address alone")
-            }
+            // One held as a value, `Option[Str]`, is reported where it is written.
+            TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => None,
             TyKind::Infer(_) | TyKind::Error => None,
         }
     }
@@ -335,12 +334,16 @@ impl Program {
         Ok(layout)
     }
 
-    /// Whether a type with no layout has none for what is reported: an error, or a struct or
-    /// an enum with none, each of which reports why. A tuple of them has none as its fields
-    /// do, or as it is too large.
+    /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
+    /// or a struct or an enum with none, each of which reports why. A tuple of them has none as its
+    /// fields do, or as it is too large.
     fn has_reported(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Error | TyKind::Adt { .. } => true,
+            TyKind::Error
+            | TyKind::Adt { .. }
+            | TyKind::Str
+            | TyKind::Slice(_)
+            | TyKind::Dyn(_) => true,
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.layout(field.ty).is_none() && self.has_reported(field.ty)),

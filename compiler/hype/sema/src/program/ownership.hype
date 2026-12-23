@@ -43,12 +43,13 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
 }
 
 /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
-/// closure as the `fn` that hides it, or a parameter marked `@unsized`, whose argument
-/// may be one. A `fn` held by value is no such value: it is two words that lend one.
+/// closure as the `fn` that hides it, or a parameter or an associated type marked `@unsized`,
+/// which may stand for one. A `fn` held by value is no such value: it is two words that lend one.
 pub fn is_unsized(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) => true,
         .Param(param) => param.marks.sizing == Sizing.Unsized,
+        .Assoc(assoc) => program.unsized_assocs.contains(&assoc.item),
         _ => false,
     }
 }

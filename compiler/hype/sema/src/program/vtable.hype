@@ -223,7 +223,7 @@ pub fn vtable_slot(program: &Program, table: VTableId, slot: usize) -> InstanceI
 /// The instances a table calls, in the order of its slots.
 pub fn vtable_instances(program: &Program, table: VTableId) -> &[InstanceId] {
     let run = &program.vtable_runs[table.index()]
-    &program.vtable_slots.as_slice()[run.start()..run.end()]
+    &program.vtable_slots[run.start()..run.end()]
 }
 
 /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure

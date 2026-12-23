@@ -9,15 +9,17 @@ use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.lang.LANG_ITEMS
-use program.lang_operator.LangOperator
 use program.member_key.MemberKey
 use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
-use program.solve.{SOLVE_DEPTH_MAX, fits_impl_self, self_arg, solve, supertraits, thread_goal}
+use program.solve.{
+    SOLVE_DEPTH_MAX, assoc_bounds, fits_impl_self, is_builtin, self_arg, solve, supertraits,
+    thread_goal,
+}
 use program.subst.subst_args
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, NO_THREADS, ThreadMarks, ThreadTrait, TyId}
+use program.ty.{Arg, ArgsId, AssocTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId}
 use program.used_effect.is_effect
 use program.vtable.dyn_trait_ref
 use resolve.traits
@@ -87,10 +89,11 @@ pub fn trait_method(
                 found.push(Candidate(def: *def, args: None))
             }
         }
-        // The traits of the operators a number has are the compiler's to give.
+        // The traits of the operators a number has are the compiler's to give, and an
+        // iterator's `IntoIterator`.
         for item in &LANG_ITEMS {
             let def = program.lang.get(*item) else { continue }
-            if LangOperator.is_builtin(*item, program.types[ty]) &&
+            if is_builtin(program, *item, ty) &&
                     has_function(program, def, symbol) &&
                     !found.iter().any(|candidate| candidate.def == def) &&
                     is_in_scope(program, module_id, def) {
@@ -146,11 +149,17 @@ pub fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
     false
 }
 
-/// The bounds the function being checked states of `ty`, as a generic function sees them:
-/// in the body of one instance, those of each parameter that stands for `ty`.
+/// The bounds the function being checked states of `ty`, as a generic function sees them, and those
+/// of its trait where `ty` is an associated type: in the body of one instance, those of each
+/// parameter, and of each associated type of one, that stands for `ty`.
 fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
     let env = checker.names.env()
     mut bounds = Vec.new(checker.heap)
+    if checker.kind(ty) is .Assoc(assoc) {
+        assoc_bounds(checker.names.program, assoc, &mut bounds)
+    } else if checker.names.is_in_instance() {
+        assoc_bounds_on(checker, ty, &mut bounds)
+    }
     for nth in env {
         mut bound = checker.names.program.predicates[nth].trait_ref
         if self_arg(checker.names.program, bound) != ty {
@@ -161,6 +170,39 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
         }
     }
     bounds
+}
+
+/// Pushes to `out` the bounds of each associated type that stands for `ty` in the body of one
+/// instance: those of the traits its function's parameters are bounded by, and of the traits
+/// these associated types are bounded by in turn.
+fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
+    mut open = Vec.new(checker.heap)
+    for nth in checker.names.env() {
+        open.push(checker.names.program.predicates[nth].trait_ref)
+    }
+    for _ in 0..SOLVE_DEPTH_MAX {
+        let next = open.pop() else { return }
+        let program = &mut *checker.names.program
+        supertraits(program, next, &mut open)
+        mut items: Vec[DefId] = Vec.new(checker.heap)
+        for (key:, value: item) in &program.trait_items {
+            if key.def == next.def && program.defs[*item].kind == DefKind.AssocType {
+                items.push(*item)
+            }
+        }
+        for item in items.move() {
+            mut bounds = Vec.new(checker.heap)
+            let assoc = AssocTy(item:, args: next.args)
+            assoc_bounds(checker.names.program, assoc, &mut bounds)
+            for bound in bounds.move() {
+                let args = checker.names.args_in_instance(bound.args)
+                if checker.names.program.args.get(args)[0] == Arg.Ty(ty) {
+                    out.push(TraitRef(def: bound.def, args:))
+                }
+                open.push(bound)
+            }
+        }
+    }
 }
 
 /// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's

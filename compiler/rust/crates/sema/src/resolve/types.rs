@@ -434,6 +434,10 @@ impl Resolver<'_> {
     /// Whether `node` is a name of a type parameter, or `Self` where it stands for one, before
     /// a dot that names an associated type.
     fn is_type_name(&mut self, node: NodeId) -> bool {
+        // `I.IntoIter`, before the dot of `I.IntoIter.Item`.
+        if let Node::Field { base, .. } = self.node(node) {
+            return self.is_type_name(base);
+        }
         if self.node(node) != Node::Name {
             return false;
         }

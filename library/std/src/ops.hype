@@ -78,9 +78,11 @@ pub trait RemAssign[Rhs] {
     fn rem_assign(self: &mut Self, rhs: Rhs)
 }
 
-/// `a[i]` where the place is read or borrowed.
+/// `a[i]` where the place is read or borrowed. By a range, `a[b..c]`, it is most often a slice, so
+/// `Output` may have no size of its own.
 @lang(index)
 pub trait Index[Idx] {
+    @unsized
     type Output
 
     fn index(self: &Self, index: Idx) -> &Self.Output

@@ -184,7 +184,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     // An operation's result refers to what its other parameters do, and to nothing of the
     // implementation, which the next operation may change.
     let by_rule = if operation_of is Some(_) && has_receiver {
-        let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..])
+        let others = resolver.program.ty_lists.intern(&tys[1..])
         let others = FnTy(
             params: others,
             ret:,
@@ -300,7 +300,7 @@ pub fn intrinsic(
     }
     let program = &*resolver.program
     let generics = program.generics[def]
-    let generics = &program.generic_params.as_slice()[generics.start()..generics.end()]
+    let generics = &program.generic_params[generics.start()..generics.end()]
     let params = program.ty_lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
     let is_shape = match intrinsic, self_ty {

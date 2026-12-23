@@ -262,7 +262,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     mut names = File.new(heap)
     let prologue = PROLOGUE
     for function in &object.functions {
-        assert((&code.as_slice()[function.code.start()..]).starts_with(prologue.as_slice()))
+        assert((&code[function.code.start()..]).starts_with(prologue.as_slice()))
         pdata.put_u32(text_addr + function.code.start())
         pdata.put_u32(text_addr + function.code.end())
         pdata.put_u32(unwind_addr)
@@ -460,7 +460,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         return Ok(Linked(executable: file.bytes.move(), pdb: None))
     }
     put_u32_at(file.bytes.as_mut_slice(), record_at - 4, u32.from(record_at))
-    mut pdb = Pdb.new(heap, object, &file.bytes.as_slice()[headers_at..headers_len])?
+    mut pdb = Pdb.new(heap, object, &file.bytes[headers_at..headers_len])?
     // The id is of what both files hold, so two builds of one program are one.
     let file_len = file.len()
     for stream in &pdb.streams {
@@ -469,7 +469,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     mut hash = Vec.new(heap)
     digest(heap, file.bytes.as_slice(), &mut hash)
     file.bytes.truncate(file_len)
-    let id = &hash.as_slice()[..ID_LEN]
+    let id = &hash[..ID_LEN]
     for nth in 0..ID_LEN {
         file.bytes[record_at + PDB_MARK.len() + nth] = id[nth]
     }

@@ -85,7 +85,8 @@ enum Kind {
   A,
   @Skip B(a: i32) }
 
-pub trait Ord : Eq+Show { type Output
+pub trait Ord : Eq+Show { @unsized type Key :Eq+Show
+ type Output
   fn cmp(self:&Self,other:&Self)->Ordering
 
   fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less } }

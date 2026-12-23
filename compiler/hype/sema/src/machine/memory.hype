@@ -399,14 +399,14 @@ impl Memory {
             fail Undefined.PointerRead
         }
         let allocation = self.allocation(at.base)
-        Ok(&allocation.bytes.as_slice()[range.start()..range.end()])
+        Ok(&allocation.bytes[range.start()..range.end()])
     }
 
     /// The bytes of an allocation from `at` on, `size` of them, each of them set.
     fn set_range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         let range = self.range(at, size)?
         let allocation = self.allocation(at.base)
-        if !allocation.is_set.as_slice()[range.start()..range.end()].iter().all(|is_set| *is_set) {
+        if !allocation.is_set[range.start()..range.end()].iter().all(|is_set| *is_set) {
             fail Undefined.Unset
         }
         Ok(range)

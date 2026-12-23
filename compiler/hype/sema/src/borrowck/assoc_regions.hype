@@ -150,7 +150,7 @@ fn through_impl(
         mut next = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             let end = next + count
-            let run = &given.regions.as_slice()[next..end]
+            let run = &given.regions[next..end]
             match region {
                 .Param(param) => {
                     let slot = &mut args[param].regions

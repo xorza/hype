@@ -423,8 +423,6 @@ impl Checker<'_> {
                 self.names.error(SemaError::NotIndexable { ty, at });
                 return self.error_expr(node);
             }
-            // A range is no value yet.
-            _ if !self.is_builtin_operand(ty) && is_range => return self.unsupported(node),
             _ if !self.is_builtin_operand(ty) => return self.index_trait(base, arg, node),
             _ => {
                 self.names.error(SemaError::NotIndexable { ty, at });

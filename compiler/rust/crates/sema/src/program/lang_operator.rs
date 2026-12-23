@@ -23,10 +23,12 @@ pub(crate) enum LangOperator {
     /// `Parse.parse`, which no operator writes: a number's text read, as the library's
     /// `parse_number` does.
     Parse,
+    /// `IntoIterator.into_iter` of what is an `Iterator`: itself.
+    IntoIter,
 }
 
 impl LangOperator {
-    const ALL: [Self; 20] = [
+    const ALL: [Self; 21] = [
         Self::Binary(BinOp::Add),
         Self::Binary(BinOp::Sub),
         Self::Binary(BinOp::Mul),
@@ -47,6 +49,7 @@ impl LangOperator {
         Self::Cmp,
         Self::Show,
         Self::Parse,
+        Self::IntoIter,
     ];
 
     /// The trait and the name of its function, where the operator has one.
@@ -72,6 +75,7 @@ impl LangOperator {
             Self::Cmp => (LangItem::Ord, "cmp"),
             Self::Show => (LangItem::Show, "show"),
             Self::Parse => (LangItem::Parse, "parse"),
+            Self::IntoIter => (LangItem::IntoIterator, "into_iter"),
             Self::Binary(
                 BinOp::Shl
                 | BinOp::Shr
@@ -93,7 +97,8 @@ impl LangOperator {
             .find(|operator| operator.method() == Some((item, name)))
     }
 
-    /// Whether `item` is the trait of an operator, which a number has with no impl.
+    /// Whether `item` is the trait of an operator, which a number has with no impl, or
+    /// `IntoIterator`, which an iterator has so.
     pub(crate) fn is_trait(item: LangItem) -> bool {
         Self::ALL.into_iter().any(|operator| operator.is_of(item))
     }
@@ -116,6 +121,8 @@ impl LangOperator {
             (Self::Show, _) => PieceKind::of(ty).is_some(),
             (Self::Cmp, _) => matches!(ty, TyKind::Int(_) | TyKind::Char),
             (Self::Parse, _) => matches!(ty, TyKind::Int(_) | TyKind::Float(_)),
+            // Which types are iterators, impls say: `Program::is_iterator`.
+            (Self::IntoIter, _) => false,
             (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
             (Self::Binary(op), TyKind::Float(_)) if self.is_of(LangItem::Ord) => {

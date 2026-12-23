@@ -16,6 +16,7 @@ use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
 use program.error.{LangUse, SemaError}
 use program.lang.LangItem
+use program.reported.Reported
 use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
@@ -53,32 +54,89 @@ pub fn range_value(
     expect: Expect,
 ) -> ExprId {
     let at = checker.names.at(node)
-    let item = match limits {
-        .HalfOpen => LangItem.Range,
-        .Closed => LangItem.RangeInclusive,
-    }
-    let range = lang_def(&mut checker.names, item, LangUse.Range, at)
-    // The bound of a range the place states.
-    let hint = match expect.ty() {
-        Some(ty) => match checker.kind(ty) {
-            .Adt(def:, args:) if range == Ok(def) => { range_bound(checker, args) },
-            _ => None,
-        },
-        None => None,
-    }
-    let start = checker.expr(start, match hint {
-        Some(each) => Expect.Ty(each),
-        None => Expect.Anything,
-    })
+    let range = lang_def(&mut checker.names, range_item(Some(limits)), LangUse.Range, at)
+    let hint = bound_hint(checker, range, expect)
+    let start = checker.expr(start, hint)
     let bound = checker.ty(start)
     let end = checker.expr(end, Expect.Ty(bound))
+    range_struct(checker, range, bound, &[start, end], node)
+}
+
+/// The range written at `node` in the brackets after a value, for its `Index`: `a..b`, `a..=b`,
+/// `a..`, a `RangeFrom`, and `..b` and `..=b`, which start at the `usize` 0.
+pub fn range_index(
+    checker: &mut Checker,
+    start: Option[NodeId],
+    end: Option[NodeId],
+    limits: RangeLimits,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
+    if start is Some(start) && end is Some(end) {
+        return range_value(checker, start, end, limits, node, expect)
+    }
+    let at = checker.names.at(node)
+    let item = range_item(if end is Some(_) { Some(limits) } else { None })
+    let range = lang_def(&mut checker.names, item, LangUse.Range, at)
+    if start is Some(start) {
+        let hint = bound_hint(checker, range, expect)
+        let start = checker.expr(start, hint)
+        let bound = checker.ty(start)
+        return range_struct(checker, range, bound, &[start], node)
+    }
+    let end = end else { panic("a range in brackets has a start or an end") }
+    let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
+    let zero = int_value(IntType.Usize, 0, false) else { panic("a `usize` holds 0") }
+    let zero = constant(checker, zero, usize_ty, node)
+    let end = checker.expr(end, Expect.Ty(usize_ty))
+    range_struct(checker, range, usize_ty, &[zero, end], node)
+}
+
+/// The library's range of an end within `limits`, or of none.
+pub fn range_item(end: Option[RangeLimits]) -> LangItem {
+    match end {
+        Some(.HalfOpen) => LangItem.Range,
+        Some(.Closed) => LangItem.RangeInclusive,
+        None => LangItem.RangeFrom,
+    }
+}
+
+/// Which of the library's ranges the type `ty` is.
+pub fn range_of(checker: &Checker, ty: TyId) -> Option[LangItem] {
+    let def = match checker.kind(ty) {
+        .Adt(def:, ..) => def,
+        _ => return None,
+    }
+    let item = checker.names.program.lang.item_of(def)?
+    (item is .Range | .RangeInclusive | .RangeFrom).then(|| item)
+}
+
+/// What a bound of the range `range` takes where `expect` states one.
+fn bound_hint(checker: &Checker, range: Result[DefId, Reported], expect: Expect) -> Expect {
+    let ty = expect.ty() else { return Expect.Anything }
+    match checker.kind(ty) {
+        .Adt(def:, args:) if range == Ok(def) => match range_bound(checker, args) {
+            Some(bound) => Expect.Ty(bound),
+            None => Expect.Anything,
+        },
+        _ => Expect.Anything,
+    }
+}
+
+/// The value of the range `range` of `bounds`, each of the type `bound`, in its fields' order.
+fn range_struct(
+    checker: &mut Checker,
+    range: Result[DefId, Reported],
+    bound: TyId,
+    bounds: &[ExprId],
+    node: NodeId,
+) -> ExprId {
     let range = range catch _ { return checker.error_expr(node) }
     let args = checker.names.program.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
     let mark = checker.stack.len()
-    let ends = [start, end]
-    for field in 0..2_usize {
-        let value = ends[field]
+    for field in 0..bounds.len() {
+        let value = bounds[field]
         let value_ty = checker.ty(value)
         let init = checker.push(Expr.Init(field:, value:), value_ty, node)
         checker.stack.push(init)

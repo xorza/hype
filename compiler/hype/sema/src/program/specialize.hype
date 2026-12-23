@@ -48,7 +48,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         _ => { return false },
     }
     let params = program.generics[def]
-    let params = &program.generic_params.as_slice()[params.start()..params.end()]
+    let params = &program.generic_params[params.start()..params.end()]
     let has_self = program.defs[def].parent != Parent.Module
     let named = ParamsNamed(program:, ast:, text:, params:, has_self:)
     mut open = Vec.from(program.heap, [body])

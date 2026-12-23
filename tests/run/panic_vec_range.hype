@@ -1,0 +1,17 @@
+//- package
+name = "corpus.panic_vec_range"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A range past the last of a `Vec`.
+use std.alloc.Heap
+use std.out.{Out, print}
+use std.vec.Vec
+
+fn main(heap: Heap)
+        uses Out {
+    let v = Vec.from_slice(heap, &[1_i64, 2, 3])
+    for end in 2..=4_usize {
+        print((&v[1..end]).len())
+    }
+}

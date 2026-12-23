@@ -124,6 +124,9 @@ pub struct Program {
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
     /// The function or associated type of each name an impl of a trait declares.
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
+    /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
+    /// its own.
+    pub(crate) unsized_assocs: IndexMap<DefId, ()>,
     /// The type each associated type of an impl of a trait is, read with the impl's header.
     pub(crate) assoc_values: IndexMap<DefId, Result<TyId, Reported>>,
     /// Every impl of a trait whose header is read without an error, by its trait, in order.
@@ -332,6 +335,7 @@ impl Program {
             methods: IndexMap::default(),
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),
+            unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
             trait_impls: Vec::new(),
             predicates: Vec::new(),

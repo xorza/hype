@@ -132,7 +132,6 @@ fn indexes(mut army: Army, unit: Unit) {
     army[0] = unit.move()
     army[1].hp -= 1
     let first = army[0]
-    let some = army[0..1]
 }
 
 // What is assigned to is lent before the value runs, as what is written first runs first.

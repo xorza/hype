@@ -402,7 +402,7 @@ pub fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
+            let args = resolver.program.args.intern(&resolver.args[mark..])
             TyKind.Adt(def: owner, args:)
         },
         Err(_) => TyKind.Error,
@@ -414,6 +414,10 @@ pub fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
 /// Whether `node` is a name of a type parameter, or `Self` where it stands for one, before
 /// a dot that names an associated type.
 fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
+    // `I.IntoIter`, before the dot of `I.IntoIter.Item`.
+    if resolver.node(node) is .Field(base:, ..) {
+        return is_type_name(resolver, base)
+    }
     if resolver.node(node) != Node.Name {
         return false
     }
@@ -504,7 +508,7 @@ fn adt_ty(
                     result = Err(resolver.unsupported(node))
                     break
                 }
-                let before = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
+                let before = resolver.program.args.intern(&resolver.args[mark..])
                 let ty = subst(resolver.program, default, before)
                 marked_arg(
                     resolver,
@@ -526,7 +530,7 @@ fn adt_ty(
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(&resolver.args.as_slice()[mark..])
+            let args = resolver.program.args.intern(&resolver.args[mark..])
             TyKind.Adt(def:, args:)
         },
         Err(_) => TyKind.Error,
@@ -799,8 +803,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -
         }
         let ty = ty(resolver, value, visibility)
         let name_symbol = resolver.symbol(name)
-        let is_twice = resolver.tuple_fields
-            .as_slice()[mark..resolver.tuple_fields.len()]
+        let is_twice = resolver.tuple_fields[mark..resolver.tuple_fields.len()]
             .iter()
             .any(|field| field.name == name_symbol)
         if is_twice {
@@ -813,7 +816,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -
     let ty = match result {
         Ok(()) => {
             let field_count = resolver.tuple_fields.len()
-            let fields = &mut resolver.tuple_fields.as_mut_slice()[mark..field_count]
+            let fields = &mut resolver.tuple_fields[mark..field_count]
             resolver.program.tuple(fields)
         },
         Err(_) => resolver.intern(TyKind.Error),

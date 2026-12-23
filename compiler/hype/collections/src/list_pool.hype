@@ -49,7 +49,7 @@ impl[@unsized T] ListPool[T] {
 
     pub fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
         let start = usize.from(list.start)
-        &self.ids.as_slice()[start..start + list.len()]
+        &self.ids[start..start + list.len()]
     }
 }
 

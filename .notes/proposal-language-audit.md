@@ -5,7 +5,7 @@ callers work around the type system. The [audit](research/2026-12-23-language-au
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
 [DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are
-constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`, what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
+exits of a closure, `fail`, what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
 
 An optimization that relies on a guarantee must wait for its proof.
 
@@ -19,29 +19,6 @@ An optimization that relies on a guarantee must wait for its proof.
   knows comes with the optimizing backend, the first to need it, and no batch here builds it.
 
 ## Smaller rules for common code
-
-### Associated types and iteration
-
-- **Allow the same size and trait constraints on associated types that parameters carry.** Keep the sized
-  default, allow `@unsized type Output` and `type IntoIter: Iterator`, and check each impl at its declaration.
-  Carry the constraints through generic uses. The existing rule against must-close associated types stays.
-- **Let `&vec[a..b]` and `&mut vec[a..b]` use `Index` and `IndexMut`.** Set the range output to `[T]` and
-  delegate to slice indexing. An unsized result always needs a loan. [Rust's Index](https://doc.rust-lang.org/std/ops/trait.Index.html)
-  supports the same distinction between an element and a slice. It settles what `DESIGN.md` has
-  [not decided yet](../DESIGN.md#not-decided-yet). Refused: a compiler exception for `Vec`, which leaves every other
-  container with the same problem; `&vec.as_slice()[a..b]` kept, as 80 lines of the library, the compiler and the
-  examples write.
-- **Give open endpoints a precise translation.** For a zero-based `usize` index use zero for an omitted start.
-  For `a..` pass the start alone in a library `RangeFrom[usize]` and let the receiver supply its length.
-  Preserve inclusive ends through the bounds check so `usize`'s largest value cannot overflow during translation.
-  Evaluate the receiver and each written bound once, in order. Keep `[..]` and open ranges outside an index
-  out of the language.
-- **One conversion into a loop.** For user types, `for` calls `into_iter` once, then `next`. The compiler gives
-  every iterator the identity conversion, as it gives a number the trait of each operator, so a competing impl is the
-  error [such an impl](../DESIGN.md#traits) already is. Refused: `impl[I: Iterator] IntoIterator for I` in the library,
-  as [Rust has](https://doc.rust-lang.org/std/iter/trait.IntoIterator.html), which both compilers refuse as an overlap
-  with the impl for `&Map`: no rule says that a `&Map` is no iterator. A different traversal needs a named method.
-  Keep the existing built-in loops over integer ranges and borrowed arrays and slices.
 
 ### Results and closures
 
@@ -175,6 +152,13 @@ These decisions belong with their existing work. They need no support for fetchi
 - **`is` takes a must-close value, and `(&file) is None` looks at one.** `is_none()` borrowed it. The rule that a pattern
   consumes a must-close value stays one rule for `match` and `is`, in `DESIGN.md`.
 
+- **An impl's associated type states a type alone**: its bound and its `@unsized` are the trait's, and a trait gives it
+  no type of its own. Refused: a default, `type Output = Self` in a trait, which
+  [Rust keeps unstable](https://doc.rust-lang.org/nightly/unstable-book/language-features/associated-type-defaults.html).
+- **A generic function does not take `I.IntoIter` for an iterator `I`**, as a type is resolved there with no look at the
+  bounds of the function. It is in the issue log. Refused: `.into_iter()` offered on such an `I`, whose result would
+  then be a type the function knows nothing of.
+
 ## Plan
 
 Each batch includes its callers, diagnostics and [shared cases](../tests/AGENTS.md). Keep the two compilers
@@ -182,9 +166,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **5. Slices and loops.** Check associated type constraints before use. Test shared and mutable ranges,
-  empty and inclusive bounds, omitted ends, out-of-bounds panics and single evaluation. Reject the invalid
-  iterator and the competing conversion. Compare the sequence from a loop with that of an explicit conversion.
 - [ ] **6. Closure exits and results.** Check local returns, both forms of propagation, conversion of an error,
   nested results and deferred cleanup on success and failure. The caller's next statement must run after a
   handled closure failure. Reject an unclosed resource on any new exit, and an `Err(e)` written as what a closure

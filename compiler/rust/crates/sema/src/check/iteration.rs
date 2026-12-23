@@ -14,6 +14,7 @@ use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat};
 use crate::program::def::DefId;
 use crate::program::error::{LangUse, SemaError};
 use crate::program::lang::LangItem;
+use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, TyId, TyKind};
 use crate::value::Value;
@@ -46,29 +47,96 @@ impl Checker<'_> {
         expect: Expect,
     ) -> ExprId {
         let at = self.names.at(node);
-        let item = match limits {
-            RangeLimits::HalfOpen => LangItem::Range,
-            RangeLimits::Closed => LangItem::RangeInclusive,
-        };
+        let item = Self::range_item(Some(limits));
         let range = self.names.lang_def(item, LangUse::Range, at);
-        // The bound of a range the place states.
-        let hint = expect.ty().and_then(|ty| match self.kind(ty) {
-            TyKind::Adt { def, args } if range == Ok(def) => match self.names.program.args[args] {
-                [Arg::Ty(bound)] => Some(bound),
-                _ => None,
-            },
-            _ => None,
-        });
-        let start = self.expr(start, hint.map_or(Expect::None, Expect::Type));
+        let hint = self.bound_hint(range, expect);
+        let start = self.expr(start, hint);
         let bound = self.ty(start);
         let end = self.expr(end, Expect::Type(bound));
+        self.range_struct(range, bound, &[start, end], node)
+    }
+
+    /// The range written at `node` in the brackets after a value, for its `Index`: `a..b`, `a..=b`,
+    /// `a..`, a `RangeFrom`, and `..b` and `..=b`, which start at the `usize` 0.
+    pub(super) fn range_index(
+        &mut self,
+        start: Option<NodeId>,
+        end: Option<NodeId>,
+        limits: RangeLimits,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        if let (Some(start), Some(end)) = (start, end) {
+            return self.range_value(start, end, limits, node, expect);
+        }
+        let at = self.names.at(node);
+        let item = Self::range_item(end.map(|_| limits));
+        let range = self.names.lang_def(item, LangUse::Range, at);
+        if let Some(start) = start {
+            let hint = self.bound_hint(range, expect);
+            let start = self.expr(start, hint);
+            let bound = self.ty(start);
+            return self.range_struct(range, bound, &[start], node);
+        }
+        let end = end.expect("a range in brackets has a start or an end");
+        let usize = self.names.intern(TyKind::Int(IntType::Usize));
+        let zero = Value::int(IntType::Usize, 0, false).expect("a `usize` holds 0");
+        let zero = self.constant(zero, usize, node);
+        let end = self.expr(end, Expect::Type(usize));
+        self.range_struct(range, usize, &[zero, end], node)
+    }
+
+    /// The library's range of an end within `limits`, or of none.
+    pub(super) const fn range_item(end: Option<RangeLimits>) -> LangItem {
+        match end {
+            Some(RangeLimits::HalfOpen) => LangItem::Range,
+            Some(RangeLimits::Closed) => LangItem::RangeInclusive,
+            None => LangItem::RangeFrom,
+        }
+    }
+
+    /// Which of the library's ranges the type `ty` is.
+    pub(super) fn range_of(&self, ty: TyId) -> Option<LangItem> {
+        let TyKind::Adt { def, .. } = self.kind(ty) else {
+            return None;
+        };
+        self.names.program.lang.item_of(def).filter(|item| {
+            matches!(
+                item,
+                LangItem::Range | LangItem::RangeInclusive | LangItem::RangeFrom
+            )
+        })
+    }
+
+    /// What a bound of the range `range` takes where `expect` states one.
+    fn bound_hint(&self, range: Result<DefId, Reported>, expect: Expect) -> Expect {
+        let Some(ty) = expect.ty() else {
+            return Expect::None;
+        };
+        match self.kind(ty) {
+            TyKind::Adt { def, args } if range == Ok(def) => match self.names.program.args[args] {
+                [Arg::Ty(bound)] => Expect::Type(bound),
+                _ => Expect::None,
+            },
+            _ => Expect::None,
+        }
+    }
+
+    /// The value of the range `range` of `bounds`, each of the type `bound`, in its fields' order.
+    fn range_struct(
+        &mut self,
+        range: Result<DefId, Reported>,
+        bound: TyId,
+        bounds: &[ExprId],
+        node: NodeId,
+    ) -> ExprId {
         let Ok(range) = range else {
             return self.error_expr(node);
         };
         let args = self.names.program.args.intern(&[Arg::Ty(bound)]);
         let ty = self.names.intern(TyKind::Adt { def: range, args });
         let mark = self.stack.len();
-        for (field, value) in [(0, start), (1, end)] {
+        for (field, &value) in (0..).zip(bounds) {
             let value_ty = self.ty(value);
             let init = self.push(Expr::Init { field, value }, value_ty, node);
             self.stack.push(init);

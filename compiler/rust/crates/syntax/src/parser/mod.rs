@@ -584,7 +584,7 @@ impl<'a> Parser<'a> {
         let unmarkable = match kind {
             T::KwImpl => visibility == Visibility::Public,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
-            _ if self.at_type_item() => self.pos > start,
+            _ if self.at_type_item() => visibility == Visibility::Public,
             _ => false,
         };
         if unmarkable {
@@ -609,8 +609,18 @@ impl<'a> Parser<'a> {
                 let Some(name) = self.name() else {
                     return self.error_line(start);
                 };
+                let bounds = self.eat(T::Colon).then(|| self.ty());
                 let ty = self.eat(T::Eq).then(|| self.ty());
-                self.finish(start, Node::AssocType { docs, name, ty })
+                self.finish(
+                    start,
+                    Node::AssocType {
+                        docs,
+                        attributes: marks.attributes,
+                        name,
+                        bounds,
+                        ty,
+                    },
+                )
             }
             T::KwUse => {
                 self.bump();

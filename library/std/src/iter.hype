@@ -49,10 +49,10 @@ pub trait Iterator {
     }
 }
 
-/// What `for` makes an `Iterator` of first.
+/// What `for` makes an `Iterator` of first. An iterator is one by itself, with no impl.
 @lang(into_iterator)
 pub trait IntoIterator {
-    type IntoIter
+    type IntoIter: Iterator
 
     fn into_iter(self: Self) -> Self.IntoIter
 }

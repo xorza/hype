@@ -428,9 +428,7 @@ impl Lowerer {
             self.declare(BindingId.new(binding)).drop()
         }
         self.param_count = closure.params.end() - closure.params.start() + 1
-        let captures = &self.hir.captures.as_slice()[
-            closure.captures.start()..closure.captures.end(),
-        ]
+        let captures = &self.hir.captures[closure.captures.start()..closure.captures.end()]
         for field in 0..captures.len() {
             let capture = &captures[field]
             self.projection.clear()
@@ -800,7 +798,7 @@ impl Lowerer {
                         self.panic(heap, message, expr, dest, next)
                         self.enter(next)
                     } else if intrinsic == Some(Intrinsic.Write) {
-                        let items = &self.operand_stack.as_slice()[mark..]
+                        let items = &self.operand_stack[mark..]
                         if items.len() != 2 {
                             panic("`write` takes a pointer and a value")
                         }
@@ -836,7 +834,7 @@ impl Lowerer {
                     0 => callee,
                     _ => args[nth - 1],
                 })
-                let args = self.operands.intern(&self.operand_stack.as_slice()[mark..])
+                let args = self.operands.intern(&self.operand_stack[mark..])
                 self.operand_stack.truncate(mark)
                 let dest = self.place_of(dest, expr)
                 let next = self.block()
@@ -861,7 +859,7 @@ impl Lowerer {
                 // An array nothing takes is made too: what is moved into it has left its
                 // place.
                 let place = self.place_of(dest, expr)
-                let fields = self.operands.intern(&self.operand_stack.as_slice()[mark..])
+                let fields = self.operands.intern(&self.operand_stack[mark..])
                 self.operand_stack.truncate(mark)
                 // An assignment makes it in a local of its own, so no value reads the place
                 // the values before it are in by then.
@@ -1268,7 +1266,7 @@ impl Lowerer {
         dest: Place,
         node: NodeId,
     ) {
-        let operands = self.operands.intern(&self.operand_stack.as_slice()[mark..])
+        let operands = self.operands.intern(&self.operand_stack[mark..])
         self.operand_stack.truncate(mark)
         let next = self.block()
         let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
@@ -1465,7 +1463,7 @@ impl Lowerer {
             let of = self.behind(self.operand_stack[mark], self.hir.nodes[call])
             return Rvalue.Len(of)
         }
-        let args = &self.operand_stack.as_slice()[mark..]
+        let args = &self.operand_stack[mark..]
         match intrinsic {
             .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
                 let ty = ty_arg(self.program.args.get(generics)[0])
@@ -1562,7 +1560,7 @@ impl Lowerer {
             let read = self.read(value, ty)
             self.operand_stack.push(read)
         }
-        let fields = self.operands.intern(&self.operand_stack.as_slice()[mark..])
+        let fields = self.operands.intern(&self.operand_stack[mark..])
         self.operand_stack.truncate(mark)
         Rvalue.Aggregate(ty:, fields:)
     }
@@ -1586,7 +1584,7 @@ impl Lowerer {
             let operand = self.operand_stack[mark + nth]
             self.operand_stack[declared] = operand
         }
-        let fields = self.operands.intern(&self.operand_stack.as_slice()[mark + inits.len()..])
+        let fields = self.operands.intern(&self.operand_stack[mark + inits.len()..])
         self.operand_stack.truncate(mark)
         let ty = self.ty(expr)
         // An assignment makes it in a local of its own, so no field reads the place the
@@ -1671,7 +1669,7 @@ impl Lowerer {
             subjects.push(subject)
             let after = &scrutinees[nth + 1..]
             if !after.iter().all(|next| self.is_path(*next)) {
-                self.hold(&subjects.as_slice()[nth..], &mut held)
+                self.hold(&subjects[nth..], &mut held)
             }
         }
         self.release(held.as_slice())
@@ -2664,7 +2662,7 @@ impl Lowerer {
                 let start = statements.len()
                 statements.push_all(items_of(self.statements.as_slice(), run))
                 nodes.push_all(items_of(self.nodes.as_slice(), run))
-                for read in &self.reads.as_slice()[block.reads_start..reads_end] {
+                for read in &self.reads[block.reads_start..reads_end] {
                     assert(read.at.block == *id)
                     let at = Point(
                         block: numbers[id.index()],

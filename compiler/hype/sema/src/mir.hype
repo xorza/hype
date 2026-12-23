@@ -321,7 +321,7 @@ impl Mir {
     /// A block's statements.
     pub fn statements(self: &Self, block: BlockId) -> &[Statement] {
         let run = &self.blocks[block].statements
-        &self.statements.as_slice()[run.start()..run.end()]
+        &self.statements[run.start()..run.end()]
     }
 
     /// Every statement and every block's end, in the order of the blocks.

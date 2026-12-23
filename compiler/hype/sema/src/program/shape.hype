@@ -39,7 +39,7 @@ impl ShapeRegions {
     /// Those of the field at the position `field`.
     pub fn field(self: &Self, field: usize) -> &[usize] {
         let start = if field == 0 { 0 } else { self.of_field[field - 1] }
-        &self.positions.as_slice()[start..self.of_field[field]]
+        &self.positions[start..self.of_field[field]]
     }
 }
 

@@ -110,6 +110,8 @@ enum Kind {
 }
 
 pub trait Ord: Eq + Show {
+    @unsized
+    type Key: Eq + Show
     type Output
     fn cmp(self: &Self, other: &Self) -> Ordering
 

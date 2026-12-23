@@ -113,7 +113,7 @@ impl PackageLoader {
             let to = match self.known(&folder.real) {
                 Some(to) => {
                     if open.iter().position(|one| one.id == to) is Some(first) {
-                        fail cycle(heap, &open.as_slice()[first..])
+                        fail cycle(heap, &open[first..])
                     }
                     to
                 },

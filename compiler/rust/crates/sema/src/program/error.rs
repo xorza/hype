@@ -131,6 +131,28 @@ pub(crate) enum SemaError {
     AssocTypeUnset {
         at: Location,
     },
+    /// An associated type of an impl, at `at`, with a bound or a marker, which are the trait's to
+    /// state.
+    AssocBoundInImpl {
+        at: Location,
+    },
+    /// An associated type of a trait, at `at`, that states a type, which each impl does.
+    AssocTypeSet {
+        at: Location,
+    },
+    /// An associated type, at `at`, that an impl gives `ty`, of no size of its own, where the trait
+    /// declares it, at `declared`, with no `@unsized`.
+    AssocUnsized {
+        ty: TyId,
+        at: Location,
+        declared: Location,
+    },
+    /// An impl of `IntoIterator`, whose trait is at `at`, that fits a type with the impl of
+    /// `Iterator` at `iterator_at`.
+    IteratorConverted {
+        at: Location,
+        iterator_at: Location,
+    },
     /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
     /// bodies may drop it. `at` is the trait written.
     ImplMustClose {
@@ -1806,6 +1828,40 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::AssocBoundInImpl { at } => (
+                format!(
+                    "`{0}` is bounded and marked where its trait declares it, and an impl states its \
+                     type alone: `type {0} = ...`",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::AssocTypeSet { at } => (
+                format!(
+                    "each impl states the type `{}` is, and the trait none",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::AssocUnsized { ty, at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "{} has no size of its own, and `{}` is no such type: one that may be is \
+                     declared `@unsized type`",
+                    program.ty_phrase(ty),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::IteratorConverted { at, iterator_at } => {
+                notes = note("it is an iterator by this", iterator_at);
+                let message = format!(
+                    "this impl of `{}` fits an iterator, which is made one by itself: another way \
+                     through its values is a method with a name",
+                    text(at)
+                );
+                (message, at)
+            }
             Self::ImplMustClose { ty, at, trait_at } => {
                 notes = note("the trait is declared here", trait_at);
                 let message = format!(

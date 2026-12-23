@@ -489,7 +489,7 @@ impl Check {
         mut others: Vec[Vec[usize]] = Vec.new(self.heap)
         for row in rows {
             if self.flats[row[0]].kind is .Wild {
-                others.push(Vec.from_slice(self.heap, &row.as_slice()[1..]))
+                others.push(Vec.from_slice(self.heap, &row[1..]))
             }
         }
         mut witness = self.useful(others.as_slice(), rest)? else { return Ok(None) }
@@ -536,7 +536,7 @@ impl Check {
                 },
             }
             mut whole = Vec.from_slice(self.heap, fields)
-            whole.push_all(&row.as_slice()[1..])
+            whole.push_all(&row[1..])
             specialized.push(whole.move())
         }
         specialized

@@ -143,9 +143,8 @@ pub fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         },
         .Fn(..) => Some(WIDE_POINTER),
         .Closure(..) => layout(program, captures(program, ty)),
-        .StrTy | .Slice(..) | .Dyn(..) => {
-            panic("a `Str`, a slice and a `dyn` are reached through an address alone")
-        },
+        // One held as a value, `Option[Str]`, is reported where it is written.
+        .StrTy | .Slice(..) | .Dyn(..) => None,
         .Infer(..) | .Error => None,
     }
 }
@@ -197,7 +196,7 @@ fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) {
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
         return
     }
-    let said = &program.errors.as_slice()[errors..]
+    let said = &program.errors[errors..]
     let is_said = said.iter().any(|error| match *error {
         .ValueTooLarge(ty: found, ..) => found == ty,
         _ => false,
@@ -336,12 +335,12 @@ fn lay_out_fields(
     Ok(whole)
 }
 
-/// Whether a type with no layout has none for what is reported: an error, or a struct or
-/// an enum with none, each of which reports why. A tuple of them has none as its fields
-/// do, or as it is too large.
+/// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
+/// or a struct or an enum with none, each of which reports why. A tuple of them has none as its
+/// fields do, or as it is too large.
 fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Error | .Adt(..) => true,
+        .Error | .Adt(..) | .StrTy | .Slice(..) | .Dyn(..) => true,
         .Tuple(fields) => program.tuples
             .get(fields)
             .iter()

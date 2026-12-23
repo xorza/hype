@@ -192,7 +192,7 @@ pub fn match_(
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
-        for arm in &checker.stack.as_slice()[mark..] {
+        for arm in &checker.stack[mark..] {
             pats.push(match checker.exprs[*arm] {
                 .Arm(pats: of_arm, ..) => checker.pat_lists.get(of_arm)[nth],
                 _ => panic("pushed as arms"),
@@ -396,7 +396,7 @@ fn arm_patterns(
         checker.pat_stack.push(pat)
     }
     checker.pat_names.truncate(names)
-    let pats = checker.pat_lists.push(&checker.pat_stack.as_slice()[mark..])
+    let pats = checker.pat_lists.push(&checker.pat_stack[mark..])
     checker.pat_stack.truncate(mark)
     pats
 }

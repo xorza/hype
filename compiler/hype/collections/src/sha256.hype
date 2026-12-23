@@ -51,7 +51,7 @@ pub fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
     }
     for block in 0..tail_len / BLOCK_LEN {
         let start = block * BLOCK_LEN
-        compress(&mut state, &tail.as_slice()[start..start + BLOCK_LEN], &mut schedule)
+        compress(&mut state, &tail[start..start + BLOCK_LEN], &mut schedule)
     }
     for word in &state {
         for nth in 0_u32..4 {
