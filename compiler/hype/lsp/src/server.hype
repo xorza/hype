@@ -876,11 +876,11 @@ fn completion_in(
     document: &Document,
     asked: &AskedText,
 ) -> Option[Completion] {
-    let path = match &document.place {
-        .Known(path:, ..) => path.as_str(),
+    let uri = match &document.place {
+        .Known(uri:, ..) => uri.as_str(),
         _ => return None,
     }
-    let file = file_at(program, path)?
+    let file = file_at(program, uri)?
     program.complete_at(CURSOR_NAME)
     program.read_program(RUN)
     check_cursor(program, file, asked.word.start)

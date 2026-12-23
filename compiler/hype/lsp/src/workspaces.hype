@@ -187,8 +187,8 @@ impl Workspaces {
             .Alone => return Standing.Alone,
             .Folder(folder) => folder.as_str(),
         }
-        let path = match &document.place {
-            .Known(path:, ..) => path.as_str(),
+        let uri = match &document.place {
+            .Known(uri:, ..) => uri.as_str(),
             _ => return Standing.Alone,
         }
         for workspace in &mut self.all {
@@ -201,7 +201,7 @@ impl Workspaces {
                 .Read(stage:, ..) if reach == Reach.Program && *stage != Stage.All =>
                     Standing.Waits,
                 .Read(program:, ..) => {
-                    let file = file_at(program, path) else { return Standing.Alone }
+                    let file = file_at(program, uri) else { return Standing.Alone }
                     check_file(program, file, || false).drop()
                     Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },
@@ -357,11 +357,11 @@ pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
     }
 }
 
-/// The file at the real path `path`.
-pub fn file_at(program: &Program, path: &Str) -> Option[FileId] {
+/// The file whose URI is `named`. By its path it would not be found on Windows, which has two separators.
+pub fn file_at(program: &Program, named: &Str) -> Option[FileId] {
     let files = program.files()
     for file in files.ids() {
-        if files[file].name() == path {
+        if uri.of_path(program.heap, files[file].name()).as_str() == named {
             return Some(file)
         }
     }

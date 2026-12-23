@@ -87,7 +87,9 @@ test "a path has one URI and comes back from any" fn(heap: Heap) {
         let path = path_on(&one.os, heap, one.uri) else { panic("a file's") }
         assert(path.as_str() == one.path)
     }
-    assert(of_path_on(&Os.Windows, heap, "C:\\a\\b").as_str() == "file:///C:/a/b")
+    // Of either separator, and of both.
+    assert(of_path_on(&Os.Windows, heap, "C:\\a\\b\\c").as_str() == "file:///C:/a/b/c")
+    assert(of_path_on(&Os.Windows, heap, "C:\\a/b/c").as_str() == "file:///C:/a/b/c")
     let path = path_on(&Os.Windows, heap, "file:///c%3a/a") else { panic("a file's") }
     assert(path.as_str() == "c:/a")
     for uri in &[
