@@ -9,7 +9,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use hidden_char.{CODE_DIGITS, is_hidden, put_code}
+use hidden_char.{CODE_DIGITS, is_hidden, put_hidden}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 use width
@@ -180,9 +180,7 @@ fn push_line(text: &Str, out: &mut String) {
         if c == '\t' {
             out.append(TAB)
         } else if is_hidden(c) {
-            out.append("\\u{")
-            put_code(c, &mut Writer.new(|piece| out.append(piece)))
-            out.append("}")
+            put_hidden(c, &mut Writer.new(|piece| out.append(piece)))
         } else {
             out.append(c)
         }

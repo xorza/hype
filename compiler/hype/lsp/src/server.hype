@@ -9,7 +9,7 @@ use core.mem.replace
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use document.{Document, Home, Homed, Place}
+use document.{Document, Homed, Place}
 use documents.Documents
 use drawn.write_color_options
 use error_list.Style
@@ -266,7 +266,14 @@ impl Server {
             let uri = uri.of_path(heap, path.as_str())
             document.place = Place.Known(uri: uri.move(), path: path.move())
         } else {
-            document.place = Place.Nowhere
+            let missing = match &document.place {
+                .Asked(path) => Some(String.from(heap, path.as_str())),
+                _ => None,
+            }
+            document.place = match missing.move() {
+                Some(path) => Place.Missing(path.move()),
+                None => Place.NoPath,
+            }
             self.housed(name, None, out)
         }
     }
@@ -511,6 +518,10 @@ impl Server {
             Some(name) if self.documents.get(name) is Some(_) => {
                 if self.questions.len() == QUESTION_COUNT_MAX {
                     return self.fail_request(id, Failure.TooMany, out)
+                }
+                // The places a rename gives are in the files as they are now, which this editor tells nothing of.
+                if &kind is .OfPlace(what: .Rename(_), ..) && !self.tells_files {
+                    self.workspaces.change()
                 }
                 let id = String.from(self.heap, id)
                 let name = String.from(self.heap, name)

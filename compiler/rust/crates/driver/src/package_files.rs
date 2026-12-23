@@ -96,7 +96,11 @@ pub(crate) fn modules(package: &Path) -> Result<Vec<ModuleFile>, LoadError> {
     while let Some((folder, mut path)) = folders.pop() {
         let mut entries = Vec::new();
         for entry in io_at(&folder, fs::read_dir(&folder))? {
-            entries.push(io_at(&folder, entry)?.path());
+            let entry = io_at(&folder, entry)?;
+            // A program keeps such ones beside a file that is being changed, and some lead to nothing.
+            if !entry.file_name().as_encoded_bytes().starts_with(b".") {
+                entries.push(entry.path());
+            }
         }
         entries.sort();
         let mut subfolders = Vec::new();

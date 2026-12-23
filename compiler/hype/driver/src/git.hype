@@ -12,10 +12,11 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
-use manifest.content_hash.ContentFile
+use manifest.content_list.ContentFile
+use manifest.portable_name.PortableNames
 use manifest.release.At
 use manifest.version.Version
-use portable_name.PortableNames
+use package_files.is_passed_over
 use release_error.ReleaseError
 use std.env.Env
 use std.fs.Fs
@@ -41,6 +42,12 @@ comptime OPTIONS: &[&Str] = &[
     "-c",
     "http.lowSpeedTime=60",
 ]
+
+/// `ssh` that asks nobody, and gives up a connection that is not made in half a minute, or answers nothing for
+/// a minute: [`http.lowSpeedTime`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-httplowSpeedLimit)
+/// is of `https` alone.
+comptime SSH: &Str =
+    "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 
 /// What the name of a file that is kept ends with.
 comptime ENDING: &Str = ".hype"
@@ -159,7 +166,7 @@ impl Git {
     ) -> Result[Vec[Version], ReleaseError]
             uses Processes {
         self.make(scratch)?
-        mut args = self.transport(scratch, repository)?
+        mut args = self.transport(scratch)?
         args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository])
         let output = self.asked(scratch, args.as_slice())?
         mut versions: Vec[Version] = Vec.new(self.heap)
@@ -182,14 +189,14 @@ impl Git {
     }
 
     /// The options, before the command, by which a server is reached.
-    fn transport(self: &Self, scratch: &Str, repository: &Str) -> Result[Vec[&Str], ReleaseError]
+    fn transport(self: &Self, scratch: &Str) -> Result[Vec[&Str], ReleaseError]
             uses Processes {
         mut options: Vec[&Str] = Vec.new(self.heap)
-        // `ssh` asks for a password by itself, unless who set it up says how it is run.
-        if repository.starts_with("ssh://") &&
-                self.is_ssh_free &&
+        // `ssh` asks for a password by itself, unless who set it up says how it is run. A `url.insteadOf` has
+        // `git` run it for an address of `https` too.
+        if self.is_ssh_free &&
                 !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well() {
-            options.push_all(&["-c", "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30"])
+            options.push_all(&["-c", SSH])
         }
         Ok(options.move())
     }
@@ -220,7 +227,7 @@ impl Git {
                 },
             }
         }
-        mut args = self.transport(scratch, repository)?
+        mut args = self.transport(scratch)?
         args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])
         let common = args.len()
         args.push(match extent {
@@ -274,6 +281,9 @@ impl Git {
             mut words = about.split_whitespace()
             let mode = words.next() else ""
             if !mode.starts_with("100") {
+                continue
+            }
+            if path.split('/').any(|name| is_passed_over(name)) {
                 continue
             }
             if !names.add(path) {

@@ -1,6 +1,7 @@
 use core.fmt.{Show, Writer}
 use core.string.String
 use manifest.content_hash.ContentHash
+use source.hidden_char.Untrusted
 
 /// Why a release cannot be used.
 pub enum ReleaseError {
@@ -37,7 +38,7 @@ impl Show for ReleaseError {
             },
             .FileName(path) => {
                 out.write(
-                    "holds the file `${*path}`, a name that not every system can have beside the others",
+                    "holds the file `${Untrusted(text: path.as_str())}`, a name that not every system can have beside the others",
                 )
             },
             .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),

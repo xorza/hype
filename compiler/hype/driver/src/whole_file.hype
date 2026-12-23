@@ -1,0 +1,125 @@
+//! Files that are written whole: whoever opens one has what was there or all that is there now, and a write
+//! that fails leaves what was there.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.path.{join, name, parent}
+use core.string.String
+use std.clock.{Clock, Duration}
+use std.fs.{File, Fs, OpenMode}
+
+/// How many folders are made beside a file that is written, those of runs that were killed among them.
+comptime SCRATCH_MAX: u32 = 1000
+
+/// How long a file or a folder that is not let go of is asked for: on Windows none moves while a program has
+/// it open, as one that looks for viruses has a new one.
+comptime MOVE_MAX: Duration = Duration(ns: 2_000_000_000)
+
+/// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it.
+pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
+        uses Clock, Fs {
+    let name = name(path) else { fail IoError.InvalidPath }
+    let scratch = make_scratch(heap, parent(path) else "")?
+    let new = join(heap, scratch.as_str(), name)
+    let written = match create(new.as_str(), bytes, mode) {
+        Ok(_) => move_to(new.as_str(), path),
+        Err(cause) => Err(cause),
+    }
+    // What stays is no more than room taken, under a name that no package has.
+    Fs.remove_all(heap, scratch.as_str()).drop()
+    written.move()
+}
+
+/// As `write`, over a file whose text was `before`: `false`, and nothing written, where it has another since.
+/// Through a link it is the file that this leads to.
+pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[bool, IoError]
+        uses Clock, Fs {
+    let real = Fs.real_path(heap, path)?
+    let file = File.open(real.as_str(), OpenMode.Read)?
+    let now = file.read_text(heap)
+    file.close()
+    if now.move()?.as_str() != before {
+        return Ok(false)
+    }
+    // One that may not be written over is not put aside either.
+    File.open(real.as_str(), OpenMode.Append)?.close()
+    write(heap, real.as_str(), text.as_bytes(), OpenMode.Write)?
+    Ok(true)
+}
+
+/// Writes a file where nobody looks for one yet.
+pub fn create(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
+        uses Fs {
+    let file = File.open(at, mode)?
+    let written = file.write(bytes)
+    file.close()
+    written.move()
+}
+
+/// Moves what is at `new` to `place`.
+pub fn move_to(new: &Str, place: &Str) -> Result[(), IoError]
+        uses Clock, Fs {
+    let end = Clock.now() + MOVE_MAX
+    loop {
+        let moved = Fs.rename(new, place)
+        if moved != Err(IoError.NoPermission) || (end - Clock.now()).ns <= 0 {
+            return moved.move()
+        }
+    }
+}
+
+/// Makes a folder in `folder` that no other run has.
+pub fn make_scratch(heap: Heap, folder: &Str) -> Result[String, IoError]
+        uses Fs {
+    for nth in 0..SCRATCH_MAX {
+        let scratch = join(heap, folder, String.from(heap, ".hype-${nth}").as_str())
+        match Fs.make_folder(scratch.as_str()) {
+            Ok(_) => return Ok(scratch.move()),
+            Err(.AlreadyExists) => { },
+            Err(cause) => fail cause,
+        }
+    }
+    fail IoError.AlreadyExists
+}
+
+@when(test)
+fn text_of(heap: Heap, path: &Str) -> Result[String, IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_text(heap)
+}
+
+test "a file is replaced where it holds what was read" fn(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs {
+    let folder = "build/whole-file"
+    Fs.remove_all(heap, folder).drop()
+    Fs.make_folders(folder)?
+    write(heap, "build/whole-file/a", "old".as_bytes(), OpenMode.Write)?
+    assert(replace(heap, "build/whole-file/a", "older", "new")? == false)
+    assert(text_of(heap, "build/whole-file/a")?.as_str() == "old")
+    assert(replace(heap, "build/whole-file/a", "old", "new")?)
+    assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
+    assert(replace(heap, "build/whole-file/b", "", "new") == Err(IoError.NotFound))
+
+    // What cannot be moved leaves what is there, and nothing beside it.
+    Fs.make_folder("build/whole-file/c")?
+    let taken = write(heap, "build/whole-file/c", "new".as_bytes(), OpenMode.Write)
+    assert(taken == Err(IoError.AlreadyExists))
+    let names = Fs.list(heap, folder)?
+    assert(names.len() == 2)
+    assert(names[0].as_str() == "a")
+    assert(names[1].as_str() == "c")
+    Fs.remove_all(heap, folder)
+}
+
+test "what a run that was killed left is passed over" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    let folder = "build/whole-scratch"
+    Fs.remove_all(heap, folder).drop()
+    Fs.make_folders("build/whole-scratch/.hype-0")?
+    assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-1")
+    assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-2")
+    Fs.remove_all(heap, folder)
+}

@@ -18,7 +18,7 @@ pub struct Reader {
     /// The text of the tree.
     pub text: &Str,
     pub symbols: &mut StrInterner,
-    pub errors: &mut Vec[ManifestError],
+    errors: &mut Vec[ManifestError],
     /// Whether the file is no manifest: something in it is reported, here or by the parser.
     pub is_wrong: bool,
 }
@@ -28,6 +28,16 @@ pub struct Reader {
 pub struct Entry[K] { key: K, pub key_at: Span, pub value: NodeId }
 
 impl Reader {
+    pub fn new(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        symbols: &mut StrInterner,
+        errors: &mut Vec[ManifestError],
+    ) -> Reader from (ast, text, symbols, errors) {
+        Reader(heap:, ast:, text:, symbols:, errors:, is_wrong: !ast.errors().is_empty())
+    }
+
     /// The lines of the file, each key once: one of no key or of one written before is reported.
     pub fn entries[K: Copy + Eq](
         self: &mut Self,
@@ -73,6 +83,23 @@ impl Reader {
             self.error(ManifestError.Expected(form:, at:))
         }
     }
+
+    /// The text of a string that is text alone, between its quotes as it is written. A value of another
+    /// form is reported.
+    pub fn string(self: &mut Self, value: NodeId) -> Option[&Str] from inner(self) {
+        if self.ast.node(value) is .StrLiteral(pieces) {
+            let pieces = self.ast.list(pieces)
+            if pieces.is_empty() {
+                return Some("")
+            }
+            if pieces.len() == 1 && self.ast.node(pieces[0]) == Node.StrText {
+                let span = self.ast.span(self.text, pieces[0])
+                return Some(&self.text[span.start..span.end])
+            }
+        }
+        self.expected(Form.Text, value)
+        None
+    }
 }
 
 /// The line of a key, where the file has it.
@@ -83,20 +110,4 @@ pub fn find[K: Copy + Eq](entries: &[Entry[K]], key: K) -> Option[Entry[K]] {
         }
     }
     None
-}
-
-/// The text of a string that is text alone, between its quotes as it is written.
-pub fn string(ast: &Ast, text: &Str, value: NodeId) -> Option[&Str] from text {
-    let pieces = match ast.node(value) {
-        .StrLiteral(pieces) => ast.list(pieces),
-        _ => { return None },
-    }
-    if pieces.is_empty() {
-        return Some("")
-    }
-    if pieces.len() > 1 || ast.node(pieces[0]) != Node.StrText {
-        return None
-    }
-    let span = ast.span(text, pieces[0])
-    Some(&text[span.start..span.end])
 }

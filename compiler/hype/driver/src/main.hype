@@ -243,7 +243,7 @@ fn write_executable(
     output: String,
     options: Options,
 ) -> Option[String]
-        uses Fs, Out, Threads {
+        uses Clock, Fs, Out, Threads {
     match executable.write(heap, &session.program, entry, output.as_str(), options) {
         Ok(_) => Some(output.move()),
         Err(error) => {

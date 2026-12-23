@@ -8,13 +8,12 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
-use entries.{Reader, find, string}
+use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use package_name.PackageName
 use package_option.PackageOption
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.Node
 use unsafe_list.UnsafeList
 use version.Version
 use workspace.Workspace
@@ -96,53 +95,39 @@ impl Manifest {
         symbols: &mut StrInterner,
         errors: &mut Vec[ManifestError],
     ) -> Option[Self] {
-        mut reader = Reader(
-            heap:,
-            ast:,
-            text:,
-            symbols:,
-            errors:,
-            is_wrong: !ast.errors().is_empty(),
-        )
+        mut reader = Reader.new(heap, ast, text, symbols, errors)
         let entries = reader.entries(ManifestFile.Package, |name| Key.from_name(name))
         let entries = entries.as_slice()
         mut name = None
         match find(entries, Key.Name) {
-            Some(entry) => match string(ast, text, entry.value) {
-                Some(written) => {
-                    let at = ast.span(text, entry.value)
-                    match PackageName.new(heap, written) {
-                        Some(read) => { name = Some((name: read.move(), at:)) },
-                        None => reader.error(ManifestError.NameForm(at)),
-                    }
-                },
-                None => reader.expected(Form.Text, entry.value),
+            Some(entry) => if reader.string(entry.value) is Some(written) {
+                let at = ast.span(text, entry.value)
+                match PackageName.new(heap, written) {
+                    Some(read) => { name = Some((name: read.move(), at:)) },
+                    None => reader.error(ManifestError.NameForm(at)),
+                }
             },
             // With a syntax error, a line that is no entry may be the one that names the package.
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
         }
         mut version = None
         if find(entries, Key.Version) is Some(entry) {
-            match string(ast, text, entry.value) {
-                Some(written) => {
-                    version = Version.new(written)
-                    if version is None {
-                        reader.expected(Form.Version, entry.value)
-                    }
-                },
-                None => reader.expected(Form.Text, entry.value),
+            if reader.string(entry.value) is Some(written) {
+                version = Version.new(written)
+                if version is None {
+                    reader.expected(Form.Version, entry.value)
+                }
             }
         }
         mut executable = None
         if find(entries, Key.Executable) is Some(entry) {
-            let at = ast.span(text, entry.value)
-            match string(ast, text, entry.value) {
-                Some(written) => if PackageName.is_part(written) {
+            if reader.string(entry.value) is Some(written) {
+                let at = ast.span(text, entry.value)
+                if PackageName.is_part(written) {
                     executable = Some(Executable(name: String.from(heap, written), at:))
                 } else {
                     reader.error(ManifestError.ExecutableForm(at))
-                },
-                None => reader.expected(Form.Text, entry.value),
+                }
             }
         }
         mut unsafe_code = UnsafeCode.Refused

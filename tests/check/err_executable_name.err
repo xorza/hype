@@ -1,4 +1,4 @@
-game/package.hype:2:14: error: an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most
+game/package.hype:2:14: error: an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
 executable = "my-game"
              ^^^^^^^^^
 tool/package.hype:2:14: error: expected a string with no substitution

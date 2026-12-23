@@ -37,7 +37,7 @@ pub struct Parser {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
-    unreadable: Unreadable,
+    pub unreadable: Unreadable,
     /// How many errors are of an item that is built, those the lexer found left out: each is of the
     /// innermost it is in.
     claimed_count: usize,

@@ -191,7 +191,7 @@ impl Server {
 }
 
 /// The path of a folder as the system names it, which is how the server does.
-fn real(folder: &Path) -> PathBuf {
+pub(crate) fn real(folder: &Path) -> PathBuf {
     let real = fs::canonicalize(folder).unwrap();
     PathBuf::from(real.to_str().unwrap().trim_start_matches(r"\\?\"))
 }
@@ -235,6 +235,81 @@ fn a_workspace_is_checked_while_its_files_are_open() {
     assert_eq!(
         server.next(),
         told(&app, None, &[(1, 24, 29, "expected `u8`, found `bool`")])
+    );
+    server.end();
+}
+
+/// This editor tells nothing of the disk, where a file is another since the program was read: a rename is of
+/// the files as they are.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_name_is_changed_in_the_files_as_they_are() {
+    let files: [(&str, &[u8]); 5] = [
+        ("workspace.hype", b"members = [\"app\", \"lib\"]\n"),
+        ("lib/package.hype", b"name = \"t.lib\"\n"),
+        ("lib/src/lib.hype", b"export fn one() { }\n"),
+        (
+            "app/package.hype",
+            b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+        ),
+        (
+            "app/src/main.hype",
+            b"use lib.lib.one\nfn main() { one() }\n",
+        ),
+    ];
+    let root = real(&SCRATCH.folder("lsp/rename", &files));
+    let mut server = Server::start();
+    server.send(&opened(&root, "lib/src/lib.hype", "export fn one() { }\n"));
+    let library = uri(&root.join("lib/src/lib.hype"));
+    assert_eq!(server.next(), told(&library, Some(1), &[]));
+    fs::write(
+        root.join("app/src/main.hype"),
+        "// One.\n\nuse lib.lib.one\nfn main() { one() }\n",
+    )
+    .unwrap();
+    server.send(&asked("rename", &library, 0, 11));
+    let edit = |line: u32, start: u32| {
+        let end = start + 3;
+        format!(
+            r#"{{"range":{{"start":{{"line":{line},"character":{start}}},"end":{{"line":{line},"character":{end}}}}},"newText":"other"}}"#
+        )
+    };
+    let answer = server.next();
+    let app = uri(&root.join("app/src/main.hype"));
+    for (uri, edits) in [
+        (&app, format!("{},{}", edit(2, 12), edit(3, 12))),
+        (&library, edit(0, 10)),
+    ] {
+        assert!(answer.contains(uri.as_str()), "{answer}");
+        assert!(answer.contains(&format!("[{edits}]")), "{answer}");
+    }
+    server.end();
+}
+
+/// A file may be open before its folder is there.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_is_found_once_its_folder_is_made() {
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"name = \"t.app\"\n"),
+        ("src/main.hype", b"fn main() { }\n"),
+    ];
+    let root = real(&SCRATCH.folder("lsp/missing", &files));
+    let text = "export fn one() -> u8 { true }\n";
+    let path = "src/new/one.hype";
+    let one = uri(&root.join(path));
+    let mut server = Server::start();
+    server.send(&opened(&root, path, text));
+    // By itself it is checked for its syntax alone.
+    assert_eq!(server.next(), told(&one, Some(1), &[]));
+    fs::create_dir(root.join("src/new")).unwrap();
+    fs::write(root.join(path), text).unwrap();
+    server.send(&format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didSave","params":{{"textDocument":{{"uri":"{one}"}}}}}}"#
+    ));
+    assert_eq!(
+        server.next(),
+        told(&one, Some(1), &[(0, 24, 28, "expected `u8`, found `bool`")])
     );
     server.end();
 }

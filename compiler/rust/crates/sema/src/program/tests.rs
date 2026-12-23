@@ -47,7 +47,7 @@ fn an_error_prints_at_its_place() {
         printed("name = \"game\"\n"),
         "package.hype:1:8: error: a package's name is an owner and a package, as \
          `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, \
-         32 at most\nname = \"game\"\n       ^^^^^^\n"
+         32 at most, and no device of Windows, as `aux`\nname = \"game\"\n       ^^^^^^\n"
     );
     assert_eq!(
         printed("name = \"a.b\"\nversion = 1\n"),

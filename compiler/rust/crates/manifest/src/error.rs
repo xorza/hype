@@ -85,12 +85,13 @@ impl ManifestError {
             ),
             Self::NameForm { at } => (
                 "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase \
-                 letter, then lowercase letters, digits and `_`, 32 at most",
+                 letter, then lowercase letters, digits and `_`, 32 at most, and no device of \
+                 Windows, as `aux`",
                 Some(at),
             ),
             Self::ExecutableForm { at } => (
                 "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, \
-                 digits and `_`, 32 at most",
+                 digits and `_`, 32 at most, and no device of Windows, as `aux`",
                 Some(at),
             ),
             Self::UnknownKey {
@@ -110,11 +111,14 @@ impl ManifestError {
             ),
             Self::DuplicateOption { at } => ("this option is named twice", Some(at)),
             Self::MemberForm { at } => (
-                "a member is a folder in the workspace's own, as `\"library/std\"`, or `\".\"` \
-                 for that one",
+                "a member is a folder in the workspace's own, as `\"library/std\"`, by a name \
+                 that every system takes, or `\".\"` for that one",
                 Some(at),
             ),
-            Self::DuplicateMember { at } => ("this member is listed twice", Some(at)),
+            Self::DuplicateMember { at } => (
+                "this member is listed already, or differs from one by its capitals alone",
+                Some(at),
+            ),
             Self::NoWorkspace { at } => (
                 "no workspace lists this package, so it has no dependency to take from one",
                 Some(at),

@@ -1,9 +1,7 @@
 //! Which packages a build has, and which depends on which, by their manifests alone.
 
-use cache.Cache
 use collections.interner.StrInterner
 use core.alloc.Heap
-use core.io_error.IoError
 use core.iter.Iterator
 use core.map.Map
 use core.mem.replace
@@ -12,13 +10,15 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use folder.Folder
+use kept.Kept
 use load_error.{LoadError, broken}
 use manifest.choice.{Choice, Conflict, Fetched, Naming, Unchosen}
-use manifest.dependency.{Dependency, Source, StatedBy}
+use manifest.content_hash.ContentHash
+use manifest.dependency.Dependency
 use manifest.error.ManifestError
 use manifest.folder_path.within
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing}
-use manifest.release.{At, Origin}
+use manifest.release.Origin
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
 use package_files.{exists, nearest_workspace, read, read_as}
@@ -50,6 +50,8 @@ pub struct PackageGraph {
     /// By the real paths of their folders.
     places: Map[String, usize],
     workspace_places: Map[String, usize],
+    /// The repositories of the packages that have an origin, by their hash.
+    pub kept: Map[ContentHash, Kept],
     /// Of the names in the manifests, which nothing here asks for.
     symbols: StrInterner,
 }
@@ -109,6 +111,7 @@ impl PackageGraph {
             has_release: false,
             places: Map.new(heap),
             workspace_places: Map.new(heap),
+            kept: Map.new(heap),
             symbols: StrInterner.new(heap),
         )
     }
@@ -315,7 +318,8 @@ impl PackageGraph {
     fn local_workspace(self: &mut Self, package: &Folder) -> Result[Option[usize], LoadError]
             uses Fs {
         let heap = self.heap
-        let nearest = nearest_workspace(heap, package.real.as_str(), None)? else { return Ok(None) }
+        let nearest = nearest_workspace(heap, package.real.as_str(), |path| exists(heap, path))?
+        let nearest = nearest.move() else { return Ok(None) }
         let known = self.workspace_places.get(nearest.folder)
         let workspace = if known is Some(known) {
             *known
@@ -326,7 +330,7 @@ impl PackageGraph {
                     up = join(heap, up.as_str(), "..")
                 }
             }
-            self.add_workspace(Folder.at(heap, up.as_str(), self.reader)?)?
+            self.read_workspace(Folder.at(heap, up.as_str(), self.reader)?)?
         }
         Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
     }
@@ -340,11 +344,37 @@ impl PackageGraph {
         }
     }
 
-    pub fn add_workspace(self: &mut Self, folder: Folder) -> Result[usize, LoadError]
+    /// Adds the workspace whose file is in `folder`.
+    pub fn read_workspace(self: &mut Self, folder: Folder) -> Result[usize, LoadError]
+            uses Fs {
+        let (at:, shown:) = folder.file(self.heap, WORKSPACE_FILE)
+        let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)?
+        Ok(self.add_workspace(folder.move(), source.move()))
+    }
+
+    /// Adds the workspace in the folder `inner` of a repository, whose files are named from `address`.
+    pub fn read_kept_workspace(
+        self: &mut Self,
+        kept: &Kept,
+        inner: &Str,
+        address: &Str,
+    ) -> Result[usize, LoadError]
             uses Fs {
         let heap = self.heap
-        let (at:, shown:) = folder.file(heap, WORKSPACE_FILE)
-        let source = read_as(heap, at.as_str(), shown.move(), self.reader)?
+        let real = below(heap, kept.folder.as_str(), inner)
+        let folder = Folder(
+            shown: below(heap, address, inner),
+            at: String.from(heap, real.as_str()),
+            real: real.move(),
+        )
+        let path = join(heap, inner, WORKSPACE_FILE)
+        let shown = folder.file(heap, WORKSPACE_FILE).shown.move()
+        let source = kept.read(heap, path.as_str(), shown.move(), self.reader)?
+        Ok(self.add_workspace(folder.move(), source.move()))
+    }
+
+    fn add_workspace(self: &mut Self, folder: Folder, source: SourceFile) -> usize {
+        let heap = self.heap
         mut errors: Vec[ManifestError] = Vec.new(heap)
         let ast = Ast.parse_manifest(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
@@ -353,7 +383,7 @@ impl PackageGraph {
         self.workspaces.push(
             WorkspaceNode(folder: folder.move(), source: source.move(), stated: stated.move()),
         )
-        Ok(place)
+        place
     }
 
     /// The pins of what is built: those of its workspace, or of the one package.
@@ -428,14 +458,13 @@ impl PackageGraph {
                 }
             }
         }
-        let cache = Cache.open(heap)?
-        mut releases = Releases.new(heap, &cache, self.reader)
-        mut histories = Releases.new(heap, &cache, self.reader)
+        mut releases = Releases.new(heap, self.reader)
+        mut histories = Releases.new(heap, self.reader)
         mut nodes: Map[Origin, usize] = Map.new(heap)
         let settled: Result[(), Unchosen[LoadError]] = taken.choice.settle(
             |origin, by| {
-                let folder = releases.repository(origin, by)?
-                let (node:, fetched:) = self.read_release(folder.as_str(), origin, by)?
+                let kept = releases.repository(origin, by)?
+                let (node:, fetched:) = self.read_release(kept, origin, by)?
                 nodes.insert(origin.copy(heap), node).drop()
                 Ok(fetched.move())
             },
@@ -447,6 +476,7 @@ impl PackageGraph {
             Err(.Unread(error)) => fail error.move(),
         }
         taken.releases = nodes.move()
+        self.kept = releases.move().into_kept()
         let named = self.named_repositories(&taken, members.as_slice())
         self.take(&taken, used.move(), named.as_slice())
         Ok(())
@@ -542,26 +572,21 @@ impl PackageGraph {
         if is_replaced { Some(name) } else { None }
     }
 
-    /// Reads the package at `origin`, which the manifest `by` asks for: `repository` is the folder of its
-    /// repository.
+    /// Reads the package at `origin`, which the manifest `by` asks for: `kept` is its repository.
     pub fn read_release(
         self: &mut Self,
-        repository: &Str,
+        kept: &Kept,
         origin: &Origin,
         by: &Str,
     ) -> Result[(node: usize, fetched: Fetched), LoadError]
             uses Fs {
         let heap = self.heap
-        let real = if origin.folder.is_empty() {
-            String.from(heap, repository)
-        } else {
-            join(heap, repository, origin.folder.as_str())
-        }
+        let real = below(heap, kept.folder.as_str(), origin.folder.as_str())
         let at = origin.at.shown(heap)
         let address = String.from(heap, "${origin.repository}@${at}")
-        let workspace = self.release_workspace(repository, real.as_str(), address.as_str())?
-        let path = join(heap, real.as_str(), MANIFEST_FILE)
-        if !exists(heap, path.as_str())? {
+        let workspace = self.release_workspace(kept, origin.folder.as_str(), address.as_str())?
+        let path = join(heap, origin.folder.as_str(), MANIFEST_FILE)
+        if !kept.list.has(path.as_str()) {
             let folder = String.from(heap, origin.folder.as_str())
             fail unusable(
                 heap,
@@ -571,7 +596,7 @@ impl PackageGraph {
                 ReleaseError.NoPackage(folder.move()),
             )
         }
-        let source = read(heap, path.move(), self.reader)?
+        let source = kept.read(heap, path.as_str(), String.new(heap), self.reader)?
         let manifest = self.manifest(&source, workspace)
         let shown = match &manifest {
             Some(manifest) => String.from(heap, "${manifest.name().text}@${at}"),
@@ -591,7 +616,7 @@ impl PackageGraph {
             workspace: match workspace {
                 Some(workspace) => {
                     let above = self.workspaces[workspace].folder.real.as_str()
-                    let inner = (&above[repository.len()..]).strip_prefix('/') else ""
+                    let inner = (&above[kept.folder.len()..]).strip_prefix('/') else ""
                     String.from(heap, inner)
                 },
                 None => String.new(heap),
@@ -615,29 +640,23 @@ impl PackageGraph {
         Ok((node:, fetched: fetched.move()))
     }
 
-    /// The workspace that lists the package in the folder `real` of a repository, whose files are named
+    /// The workspace that lists the package in the folder `inner` of a repository, whose files are named
     /// from `address`.
     fn release_workspace(
         self: &mut Self,
-        repository: &Str,
-        real: &Str,
+        kept: &Kept,
+        inner: &Str,
         address: &Str,
     ) -> Result[Option[usize], LoadError]
             uses Fs {
         let heap = self.heap
-        let nearest = nearest_workspace(heap, real, Some(repository))? else { return Ok(None) }
-        let known = self.workspace_places.get(nearest.folder)
+        let nearest = nearest_workspace(heap, inner, |path| Ok(kept.list.has(path)))?
+        let nearest = nearest.move() else { return Ok(None) }
+        let known = self.workspace_places.get(&below(heap, kept.folder.as_str(), nearest.folder))
         let workspace = if known is Some(known) {
             *known
         } else {
-            let shown = String.from(heap, "${address}${&nearest.folder[repository.len()..]}")
-            self.add_workspace(
-                Folder(
-                    shown: shown.move(),
-                    at: String.from(heap, nearest.folder),
-                    real: String.from(heap, nearest.folder),
-                ),
-            )?
+            self.read_kept_workspace(kept, nearest.folder, address)?
         }
         Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
     }
@@ -741,6 +760,11 @@ impl PackageGraph {
         }
         needs
     }
+}
+
+/// The folder `inner` of `folder`, or `folder` itself where that is empty.
+fn below(heap: Heap, folder: &Str, inner: &Str) -> String {
+    if inner.is_empty() { String.from(heap, folder) } else { join(heap, folder, inner) }
 }
 
 impl PackageNode {

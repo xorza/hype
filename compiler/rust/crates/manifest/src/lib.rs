@@ -11,6 +11,7 @@ mod error;
 mod package;
 mod package_name;
 mod package_option;
+mod portable_name;
 #[cfg(test)]
 mod tests;
 mod unsafe_list;

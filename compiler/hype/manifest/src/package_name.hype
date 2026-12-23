@@ -3,6 +3,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
+use portable_name.is_device
 
 /// The name a package declares in its manifest, `mona.game`: an owner, then the package. It
 /// is what the package is, wherever it is fetched from.
@@ -26,12 +27,14 @@ impl PackageName {
     }
 
     /// Whether `text` is an owner or a package: a lowercase letter, then lowercase letters,
-    /// digits and `_`. No two names differ by their letters' case alone, so no two are one
-    /// name to a file system that does not tell the cases apart.
+    /// digits and `_`, and no name of a device: files are named by it on every system. No two names
+    /// differ by their letters' case alone, so no two are one name to a file system that does not
+    /// tell the cases apart.
     pub fn is_part(text: &Str) -> bool {
         let first = text.chars().next() else { return false }
         text.len() <= PART_BYTES_MAX &&
             is_lowercase(first) &&
+            !is_device(text) &&
             text.chars().all(|c| is_lowercase(c) || c.is_ascii_digit() || c == '_')
     }
 
@@ -58,6 +61,7 @@ test "a name is an owner and a package" fn(heap: Heap) {
         (text: "mona.game", package: "game"),
         (text: "hype.std", package: "std"),
         (text: "a.b", package: "b"),
+        (text: "console.com10", package: "com10"),
         (text: "m0_na.game_2d", package: "game_2d"),
         (text: whole.as_str(), package: longest),
     ]
@@ -92,6 +96,9 @@ test "a name is an owner and a package" fn(heap: Heap) {
         "mona.ga/me",
         "mona.g\\x61me",
         "mona.jeu_dé",
+        // Windows takes each for a device.
+        "mona.nul",
+        "con.game",
     ]
     for text in &wrong {
         assert(PackageName.new(heap, *text) is None)

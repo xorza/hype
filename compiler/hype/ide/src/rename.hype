@@ -9,6 +9,7 @@ use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.path.is_inside
 use core.string.String
 use core.vec.Vec
 use names.{colon_of_short, declared_at, def_of, named, names_of}
@@ -21,7 +22,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.name.is_name
-use syntax.node.{Linkage, Node, Visibility}
+use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -86,10 +87,6 @@ export fn renamable(
         fail String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")
     }
     Ok(Renamable(at: named.at, name: String.from(heap, name), meaning:))
-}
-
-fn is_inside(folder: &Str, path: &Str) -> bool {
-    path.strip_prefix(folder) is Some(rest) && rest.starts_with('/')
 }
 
 fn is_field(program: &Program, meaning: Meaning) -> bool {

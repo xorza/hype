@@ -37,6 +37,10 @@ pub enum LoadError {
     SameExecutable(workspace: String, name: String, first: String, second: String),
     /// What the manifests ask for cannot be given together. `root` is the file whose pins count.
     Conflict(root: String, conflict: Conflict),
+    /// A file that a repository in the cache, in `folder`, is not to hold as it is, or to lack.
+    Changed(path: String, folder: String),
+    /// A file that is not written over, as another program wrote it since it was read.
+    WrittenSince(path: String),
     /// A repository, at a commit where one is asked for, which the manifest `by` names.
     Release(by: String, repository: String, at: Option[At], cause: ReleaseError),
     /// A manifest that is not changed as it was asked.
@@ -88,6 +92,14 @@ impl Show for LoadError {
                 "${*workspace}: error: the executables of `${*first}` and `${*second}` are both `${*name}`: an `executable` in the manifest of one names it another way",
             ),
             .Conflict(root:, conflict:) => out.write("${*root}: error: ${*conflict}"),
+            .Changed(path:, folder:) => {
+                out.write(
+                    "${*path}: error: this is not what was fetched: without the folder `${*folder}` it is fetched again",
+                )
+            },
+            .WrittenSince(path) => {
+                out.write("${*path}: error: another program wrote the file, which is left as it is")
+            },
             .Release(by:, repository:, at:, cause:) => {
                 out.write("${*by}: error: `${*repository}` ")
                 if *at is Some(at) {

@@ -1,6 +1,6 @@
 use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
@@ -9,10 +9,8 @@ use core.string.String
 use core.vec.Vec
 use hex
 
-/// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of a list with a line
-/// for each of its `.hype` files, in the order of their paths, as
-/// [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash). The form's name stands first, so
-/// another can follow.
+/// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of the text of its
+/// [`ContentList`](content_list::ContentList). The form's name stands first, so another can follow.
 @derive(Copy, Eq, Hash)
 export struct ContentHash { digest: Array[u8, 32] }
 
@@ -22,37 +20,18 @@ comptime ZEROS: Array[u8, 32] = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
-/// A file of a repository.
-export struct ContentFile {
-    /// From the repository's root, a `/` between names.
-    export path: String,
-    export bytes: Vec[u8],
-}
-
 impl ContentHash {
     pub fn new(text: &Str) -> Option[Self] {
+        ContentHash.of_digits(text.strip_prefix(FORM)?)
+    }
+
+    /// The one whose `digits` these are.
+    pub fn of_digits(digits: &Str) -> Option[Self] {
         mut hash = ContentHash(digest: ZEROS)
-        let digits = text.strip_prefix(FORM)?
         hex.read(digits, hash.digest.as_mut_slice()).then(|| hash)
     }
 
-    /// The hash of `files`, whatever their order.
-    export fn of(heap: Heap, files: &[ContentFile]) -> Self {
-        mut order: Vec[&ContentFile] = Vec.new(heap)
-        for file in files {
-            order.push(file)
-        }
-        order.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
-        mut list = String.new(heap)
-        for file in &order {
-            // No path holds the end of a line, so no two sets of files have one list.
-            let digits = ContentHash.of_bytes(heap, file.bytes.as_slice()).digits(heap)
-            list.append("${digits}  ${file.path}\n")
-        }
-        ContentHash.of_bytes(heap, list.as_str().as_bytes())
-    }
-
-    fn of_bytes(heap: Heap, bytes: &[u8]) -> Self {
+    pub fn of_bytes(heap: Heap, bytes: &[u8]) -> Self {
         mut out = Vec.new(heap)
         digest(heap, bytes, &mut out)
         mut hash = ContentHash(digest: ZEROS)
@@ -76,37 +55,14 @@ impl Show for ContentHash {
     }
 }
 
-fn file(heap: Heap, path: &Str, text: &Str) -> ContentFile {
-    ContentFile(path: String.from(heap, path), bytes: Vec.from_slice(heap, text.as_bytes()))
-}
-
-test "a hash is of each path and what the file holds" fn(heap: Heap) {
-    // `printf '%s  %s\n' $(printf A | sha256sum | cut -c-64) a.hype … | sha256sum`
-    let both = [file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A")]
-    assert(
-        String.from(heap, ContentHash.of(heap, &both)).as_str() ==
-            "h1:3e845cd7aa0f75647106a3e62ba12c3bdd08ac8e8c988f3a536884062cced45f",
-    )
-    // Whatever order they come in.
-    assert(
-        ContentHash.of(heap, &[file(heap, "a.hype", "A"), file(heap, "src/b.hype", "B")]) ==
-            ContentHash.of(heap, &both),
-    )
-    // A name or a byte that differs is another.
-    assert(
-        ContentHash.of(heap, &[file(heap, "a.hype", "A"), file(heap, "src/c.hype", "B")]) !=
-            ContentHash.of(heap, &both),
-    )
-    assert(
-        ContentHash.of(heap, &[file(heap, "a.hype", "A"), file(heap, "src/b.hype", "C")]) !=
-            ContentHash.of(heap, &both),
-    )
-    // Of no file.
+test "a hash is written and read" fn(heap: Heap) {
+    // Of nothing.
     let none = "h1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     let read = ContentHash.new(none) else { panic("a hash") }
-    assert(ContentHash.of(heap, &[]) == read)
+    assert(ContentHash.of_bytes(heap, &[]) == read)
     assert(String.from(heap, read).as_str() == none)
     assert(read.digits(heap).as_str() == &none[3..])
+    assert(ContentHash.of_digits(&none[3..]) == Some(read))
     for wrong in &["", "h1:", "h2:e3b0", &none[3..], &none[..66]] {
         assert(ContentHash.new(*wrong) is None)
     }

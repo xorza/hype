@@ -21,7 +21,10 @@ pub enum Place {
     Asked(path: String),
     /// At its one path from the root, whose URI is `uri`.
     Known(uri: String, path: String),
-    Nowhere,
+    /// At a path that led to nothing as it was followed: the folder may be made later.
+    Missing(path: String),
+    /// Nowhere: what the editor calls it is no path.
+    NoPath,
 }
 
 /// What the disk says of a file that is in a package.
@@ -53,7 +56,7 @@ impl Document {
                 kind: kind_by_name(named),
                 place: match path.move() {
                     Some(path) => Place.Asked(path.move()),
-                    None => Place.Nowhere,
+                    None => Place.NoPath,
                 },
                 home: home.move(),
             ),

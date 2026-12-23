@@ -6,20 +6,12 @@ use core.panic.assert
 use core.path.join
 use core.string.String
 use core.vec.Vec
+use portable_name.is_portable
 
 /// Whether `path` is names with a `/` between them: it stays in the folder it is read from, is written
-/// one way, and is the same on every system. With a `${` it is no text of a manifest.
+/// one way, and every system takes it. With a `${` it is no text of a manifest.
 export fn is_inward(path: &Str) -> bool {
-    path
-        .split('/')
-        .all(
-            |name| name != "" &&
-                name != "." &&
-                name != ".." &&
-                !name.contains('\\') &&
-                !name.contains(':') &&
-                !name.contains("\${"),
-        )
+    !path.contains("\${") && path.split('/').all(|name| is_portable(name))
 }
 
 /// The folder that `path` leads to from `folder`, each of a tree whose root is the empty path. `None`

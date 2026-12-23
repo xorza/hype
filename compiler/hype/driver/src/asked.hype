@@ -11,7 +11,7 @@ use load_error.{LoadError, broken}
 use manifest.error.ManifestError
 use manifest.workspace.{Member, ROOT, Workspace}
 use package_files
-use package_files.{exists, folder_of, has_program, of_path}
+use package_files.{exists, folder_of, has_program, nearest_workspace, of_path}
 use reader.Reader
 use std.fs.Fs
 use syntax.ast.Ast
@@ -98,7 +98,7 @@ fn member_folder(heap: Heap, folder: &Str, member: &Member) -> Result[String, Lo
     let shown = join(heap, folder_of(folder), member.path.as_str())
     let root = of_path(heap, folder, Fs.real_path(heap, folder))?
     let real = of_path(heap, shown.as_str(), Fs.real_path(heap, shown.as_str()))?
-    let is_here = match package_files.nearest_workspace(heap, real.as_str(), None)? {
+    let is_here = match nearest_workspace(heap, real.as_str(), |path| exists(heap, path))? {
         Some(nearest) => nearest.folder == root.as_str() && nearest.inner == member.path,
         None => false,
     }

@@ -37,23 +37,23 @@ comptime DEVICES: &[&Str] = &[
 
 /// The paths of one tree, as
 /// [Go holds a module's to](https://pkg.go.dev/golang.org/x/mod/zip#hdr-File_paths).
-pub struct PortableNames {
+export struct PortableNames {
     heap: Heap,
     /// Each path and each folder above it, by itself with no capital.
     known: Map[String, String],
 }
 
 impl PortableNames {
-    pub fn new(heap: Heap) -> PortableNames {
+    export fn new(heap: Heap) -> PortableNames {
         PortableNames(heap:, known: Map.new(heap))
     }
 
     /// Adds a path, a `/` between its names. False where one of them is no name on some system, or
     /// differs from another's by its capitals alone.
-    pub fn add(self: &mut Self, path: &Str) -> bool {
+    export fn add(self: &mut Self, path: &Str) -> bool {
         let heap = self.heap
         for name in path.split('/') {
-            if !is_portable(heap, name) {
+            if !is_portable(name) {
                 return false
             }
         }
@@ -76,7 +76,8 @@ impl PortableNames {
     }
 }
 
-fn is_portable(heap: Heap, name: &Str) -> bool {
+/// Whether every system takes a file or a folder of this name.
+pub fn is_portable(name: &Str) -> bool {
     if name.is_empty() || name.ends_with('.') || name.ends_with(' ') {
         return false
     }
@@ -86,15 +87,35 @@ fn is_portable(heap: Heap, name: &Str) -> bool {
         }
     }
     let (before: stem, ..) = name.split_once('.') else (before: name, after: "")
-    let stem = lowercase(heap, stem)
-    !DEVICES.iter().any(|device| *device == stem.as_str().trim_end())
+    !is_device(stem.trim_end())
+}
+
+/// Whether Windows takes `stem`, a name before its first `.`, for a device in every folder.
+pub fn is_device(stem: &Str) -> bool {
+    DEVICES.iter().any(|device| is_lowered(stem.as_bytes(), device.as_bytes()))
+}
+
+/// Whether `lower` is `text` with each capital made small.
+fn is_lowered(text: &[u8], lower: &[u8]) -> bool {
+    if text.len() != lower.len() {
+        return false
+    }
+    for nth in 0..text.len() {
+        if lowered(text[nth]) != lower[nth] {
+            return false
+        }
+    }
+    true
+}
+
+fn lowered(byte: u8) -> u8 {
+    if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
 }
 
 fn lowercase(heap: Heap, text: &Str) -> String {
     mut folded: Vec[u8] = Vec.new(heap)
     for byte in text.as_bytes() {
-        let is_capital = *byte >= 0x41 && *byte <= 0x5a
-        folded.push(if is_capital { *byte + 0x20 } else { *byte })
+        folded.push(lowered(*byte))
     }
     String.from_utf8(folded.move()) else { panic("a letter for a letter") }
 }

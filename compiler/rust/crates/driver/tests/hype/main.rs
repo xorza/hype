@@ -180,7 +180,7 @@ fn every_error_of_a_package_prints_in_one_order() {
 errors/package.hype:1:10: error: expected `true` or `false`
 unsafe = maybe
          ^^^^^
-errors/package.hype:2:8: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most
+errors/package.hype:2:8: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
 name = \"game\"
        ^^^^^^
 errors/package.hype:3:1: error: a manifest has no key of this name
@@ -1226,6 +1226,30 @@ fn a_package_that_cannot_be_read_says_which_file() {
     assert_not_loaded(&not_text, "src/a/main.hype: error: the text is not UTF-8\n");
     let not_text = SCRATCH.folder("not_text_manifest", &[("package.hype", b"\xff")]);
     assert_not_loaded(&not_text, "package.hype: error: the text is not UTF-8\n");
+}
+
+/// A package with what programs leave beside a file under names that start with a `.`: no module of it.
+fn with_dot_names(group: &str) -> PathBuf {
+    let folder = SCRATCH.folder(
+        group,
+        &[
+            ("package.hype", b"name = \"mona.game\"\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+            ("src/._main.hype", b"\x00\x05\x16\x07\xff"),
+            ("src/.old/main.hype", b"no module"),
+            ("src/.hype", b"no module"),
+        ],
+    );
+    // As Emacs keeps beside a file that is being changed: it leads to nothing.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("somebody@a.1:2", folder.join("src/.#main.hype")).unwrap();
+    folder
+}
+
+#[test]
+fn a_name_that_starts_with_a_dot_is_no_module() {
+    let folder = with_dot_names("dot_names");
+    assert_eq!(bootstrap(&folder, &["check"]), printed(""));
 }
 
 #[test]

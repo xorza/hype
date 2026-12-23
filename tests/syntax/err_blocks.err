@@ -4,40 +4,43 @@ let after = """ text
 err_blocks.hype:4:14: error: the text of a block starts on the line below its quotes
 let one = """one line"""
              ^^^^^^^^
-err_blocks.hype:7:3: error: a line of a block starts with the white space that stands before its closing quotes
+err_blocks.hype:5:17: error: the text of a block starts on the line below its quotes
+let none = """  """
+                ^^^
+err_blocks.hype:8:3: error: a line of a block starts with the white space that stands before its closing quotes
   does not
   ^^^^^^^^
-err_blocks.hype:8:2: error: a line of a block starts with the white space that stands before its closing quotes
+err_blocks.hype:9:2: error: a line of a block starts with the white space that stands before its closing quotes
     a tab
     ^^^^^
-err_blocks.hype:11:7: error: a block that holds this many quotes takes more of them around it
+err_blocks.hype:12:7: error: a block that holds this many quotes takes more of them around it
     a """ and """" b
       ^^^
-err_blocks.hype:11:15: error: a block that holds this many quotes takes more of them around it
+err_blocks.hype:12:15: error: a block that holds this many quotes takes more of them around it
     a """ and """" b
               ^^^^
-err_blocks.hype:12:5: error: a block that holds this many quotes takes more of them around it
+err_blocks.hype:13:5: error: a block that holds this many quotes takes more of them around it
     """"
     ^^^^
-err_blocks.hype:14:5: error: the substitution is not closed on its line
+err_blocks.hype:15:5: error: the substitution is not closed on its line
     ${a
     ^^^
-err_blocks.hype:15:9: error: expected `}` of a substitution, found a string
+err_blocks.hype:16:9: error: expected `}` of a substitution, found a string
     ${b "text" }
         ^
-err_blocks.hype:16:19: error: expected `}` of a substitution, found a name
+err_blocks.hype:17:19: error: expected `}` of a substitution, found a name
     ${"text"} ${c d}
                   ^
-err_blocks.hype:17:5: error: the substitution is not closed on its line
+err_blocks.hype:18:5: error: the substitution is not closed on its line
     ${f("${a", b)
     ^^^^^^^^^^^^^
-err_blocks.hype:17:13: error: expected `}` of a substitution, found a string
+err_blocks.hype:18:13: error: expected `}` of a substitution, found a string
     ${f("${a", b)
             ^
-err_blocks.hype:17:18: error: expected `,` or `)`, found a block's text
+err_blocks.hype:18:18: error: expected `,` or `)`, found a block's text
     ${f("${a", b)
                  ^
-err_blocks.hype:21:12: error: the block is not closed: its closing quotes stand first on a line of their own
+err_blocks.hype:22:12: error: the block is not closed: its closing quotes stand first on a line of their own
 let open = """
            ^^^
 
@@ -50,6 +53,9 @@ File
           StrText below
     Let
       pattern: Name one
+      value: Str
+    Let
+      pattern: Name none
       value: Str
     Let
       pattern: Name less

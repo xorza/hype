@@ -8,7 +8,7 @@ use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use dependency.{Dependency, Source, StatedBy}
+use dependency.Source
 use error.{Form, ManifestError}
 use package.{Manifest, Standing}
 use package_name.PackageName
@@ -178,20 +178,49 @@ test "a version is three numbers" fn(heap: Heap) {
 }
 
 test "a workspace has the pins of its members" fn(heap: Heap) {
-    let text = "members = [\"a\"]\npins = (std: (path: \"../std\"))"
+    let text = "members = [\"a\", \".\"]\npins = (std: (path: \"../std\"))"
     let ast = Ast.parse_manifest(heap, text)
     mut symbols = StrInterner.new(heap)
     mut errors = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
     let path = Source.Folder(String.from(heap, "../std"))
+    assert(workspace.members().len() == 2)
+    assert(workspace.members()[1].path.as_str() == ".")
     assert(workspace.pins().len() == 1)
     assert(workspace.pins()[0].source == path)
     // A pin is of a package, never the word for one of the workspace's own.
     let (errors:, ..) = read(heap, "pins = (std: workspace)")
     let at = Span(start: 13, end: 22)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
+    // With a field that has no name nothing more of an entry is read.
+    let (errors:, ..) = read(heap, "dependencies = (a: (1, options: (x: \"t\")))")
+    let at = Span(start: 19, end: 41)
+    assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
     // Nor does it set the options of one, which the entry of the package does.
     let (errors:, ..) = read(heap, "pins = (std: (path: \"../std\", options: (a: true)))")
     assert(errors.as_slice() == &[ManifestError.PinOptions(Span(start: 8, end: 11))])
+}
+
+test "a member is a folder on every system" fn(heap: Heap) {
+    let cases = [
+        (text: "members = [\"aux\"]", error: ManifestError.MemberForm(Span(start: 11, end: 16))),
+        (text: "members = [\"a./b\"]", error: ManifestError.MemberForm(Span(start: 11, end: 17))),
+        (text: "members = [\"../a\"]", error: ManifestError.MemberForm(Span(start: 11, end: 17))),
+        (
+            text: "members = [\"b\", \"B/c\"]",
+            error: ManifestError.DuplicateMember(Span(start: 16, end: 21)),
+        ),
+        (
+            text: "members = [\"b/c\", \"b/c\"]",
+            error: ManifestError.DuplicateMember(Span(start: 18, end: 23)),
+        ),
+    ]
+    for (text:, error:) in &cases {
+        let ast = Ast.parse_manifest(heap, *text)
+        mut symbols = StrInterner.new(heap)
+        mut errors: Vec[ManifestError] = Vec.new(heap)
+        assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
+        assert(errors.as_slice() == &[*error])
+    }
 }

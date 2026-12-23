@@ -1,11 +1,11 @@
 use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
-use entries.{Reader, string}
+use entries.Reader
 use error.{Form, ManifestError}
 use package_name.PackageName
 use source.span.Span
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 
 /// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
 @derive(Eq)
@@ -29,10 +29,7 @@ impl UnsafeList {
             },
         }
         for item in items {
-            let written = string(ast, text, *item) else {
-                reader.expected(Form.Text, *item)
-                continue
-            }
+            let written = reader.string(*item) else { continue }
             let at = ast.span(text, *item)
             match PackageName.new(reader.heap, written) {
                 None => reader.error(ManifestError.NameForm(at)),

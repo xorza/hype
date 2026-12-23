@@ -1,7 +1,10 @@
 //! The characters nobody sees, by which a text reads as another than it is.
 
-use core.fmt.Writer
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
 use core.iter.Iterator
+use core.panic.assert
+use core.string.String
 
 /// In UTF-8 three bytes.
 export comptime BYTE_ORDER_MARK: char = '\u{feff}'
@@ -20,6 +23,24 @@ export fn put_code(c: char, out: &mut Writer) {
     }
 }
 
+/// A text that others wrote, which shows a hidden character by its number.
+export struct Untrusted { export text: &Str }
+
+impl Show for Untrusted {
+    fn show(self: &Self, out: &mut Writer) {
+        for c in self.text.chars() {
+            if is_hidden(c) { put_hidden(c, out) } else { out.write("${c}") }
+        }
+    }
+}
+
+/// Writes a hidden character as it is shown, `\u{FEFF}`.
+export fn put_hidden(c: char, out: &mut Writer) {
+    out.put("\\u{")
+    put_code(c, out)
+    out.put("}")
+}
+
 /// Whether nobody sees `c` where it stands, or a terminal acts on it: a byte order mark, a control
 /// character, and one that turns the direction of text.
 export fn is_hidden(c: char) -> bool {
@@ -31,4 +52,9 @@ export fn is_hidden(c: char) -> bool {
 /// them ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
 export fn turns_direction(c: char) -> bool {
     c >= '\u{202a}' && c <= '\u{202e}' || c >= '\u{2066}' && c <= '\u{2069}'
+}
+
+test "a text of others moves no cursor" fn(heap: Heap) {
+    let shown = String.from(heap, Untrusted(text: "a\x1b]0;b\x07 é\n\u{202e}.hype"))
+    assert(shown.as_str() == "a\\u{001B}]0;b\\u{0007} é\\u{000A}\\u{202E}.hype")
 }

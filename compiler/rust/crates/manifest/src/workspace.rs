@@ -8,6 +8,7 @@ use syntax::{Ast, Node, NodeId};
 use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
+use crate::portable_name::{PortableNames, is_portable};
 use crate::unsafe_list::UnsafeList;
 
 /// What a `workspace.hype` states.
@@ -102,9 +103,10 @@ impl Workspace {
 }
 
 impl Member {
-    /// Reads `members`, `value`: an array of folders, each once. Each that is wrong is reported.
+    /// Reads `members`, `value`: an array of folders, each once on every system. Each that is wrong is reported.
     fn read_all(reader: &mut Reader<'_>, value: NodeId) -> Vec<Self> {
         let mut members: Vec<Self> = Vec::new();
+        let mut names = PortableNames::default();
         let Node::Array { items } = reader.ast.node(value) else {
             reader.expected(Form::Members, value);
             return members;
@@ -116,7 +118,9 @@ impl Member {
             let at = reader.ast.span(reader.text, item);
             if !Self::is_path(path) {
                 reader.error(ManifestError::MemberForm { at });
-            } else if members.iter().any(|member| member.path == path) {
+            } else if members.iter().any(|member| member.path == path)
+                || (path != Workspace::ROOT && !names.add(path))
+            {
                 reader.error(ManifestError::DuplicateMember { at });
             } else {
                 let path = String::from(path);
@@ -127,11 +131,8 @@ impl Member {
     }
 
     /// Whether `path` is written as a member is: names with a `/` between them, or
-    /// [`Workspace::ROOT`]. So a folder is written one way, and the same on every system.
+    /// [`Workspace::ROOT`]. So a folder is written one way, and every system takes it.
     fn is_path(path: &str) -> bool {
-        path == Workspace::ROOT
-            || path
-                .split('/')
-                .all(|name| !matches!(name, "" | "." | "..") && !name.contains(['\\', ':']))
+        path == Workspace::ROOT || path.split('/').all(is_portable)
     }
 }

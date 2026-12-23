@@ -2,7 +2,6 @@
 //! version of its repository.
 
 use add_run.write_formatted
-use cache.Cache
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
@@ -33,7 +32,7 @@ use streams.{print_all, tell}
 struct Candidate { label: String, name: String, at: Span, origin: Origin, version: Version }
 
 /// What a file's text becomes.
-struct Edited { path: String, text: String }
+struct Edited { path: String, before: String, text: String }
 
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
@@ -50,8 +49,7 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
             )
         }
     }
-    let cache = Cache.open(heap)?
-    mut releases = Releases.new(heap, &cache, Reader.Command)
+    mut releases = Releases.new(heap, Reader.Command)
     mut newest: Map[String, Option[Version]] = Map.new(heap)
     mut hashes: Map[String, ContentHash] = Map.new(heap)
     mut edited: Vec[Edited] = Vec.new(heap)
@@ -101,12 +99,13 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
             moved.push(Moved(at:, version: latest, hash:))
         }
         if !moved.is_empty() {
-            let text = with_releases(heap, listing.text(file), moved.as_slice())
-            edited.push(Edited(path: path.move(), text: text.move()))
+            let before = String.from(heap, listing.text(file))
+            let text = with_releases(heap, before.as_str(), moved.as_slice())
+            edited.push(Edited(path: path.move(), before: before.move(), text: text.move()))
         }
     }
     for one in &edited {
-        write_formatted(heap, one.path.as_str(), one.text.as_str())?
+        write_formatted(heap, one.path.as_str(), one.before.as_str(), one.text.as_str())?
     }
     tell(stays.as_str())
     if edited.is_empty() {

@@ -10,9 +10,9 @@ use edit_error.EditError
 use folder.Folder
 use load_error.LoadError
 use manifest.choice.Conflict
-use manifest.dependency.{Dependency, Source, StatedBy}
+use manifest.dependency.Dependency
 use manifest.package.{MANIFEST_FILE, Manifest}
-use manifest.release.{At, Origin}
+use manifest.release.Origin
 use manifest.workspace.WORKSPACE_FILE
 use package_files.exists
 use package_graph.PackageGraph
@@ -46,7 +46,7 @@ impl Listing {
         let workspace_file = folder.file(heap, WORKSPACE_FILE)
         let package_file = folder.file(heap, MANIFEST_FILE)
         let (here:, workspace:) = if exists(heap, workspace_file.at.as_str())? {
-            let place = graph.add_workspace(folder.move())?
+            let place = graph.read_workspace(folder.move())?
             (here: Stating.Workspace(place), workspace: Some(place))
         } else if exists(heap, package_file.at.as_str())? {
             let node = graph.reach(folder.move())
@@ -111,8 +111,8 @@ impl Listing {
         by: &Str,
     ) -> Result[Manifest, LoadError]
             uses Clock, Env, Fs, Out, Processes {
-        let repository = releases.repository(origin, by)?
-        let (node:, fetched:) = self.graph.read_release(repository.as_str(), origin, by)?
+        let kept = releases.repository(origin, by)?
+        let (node:, fetched:) = self.graph.read_release(kept, origin, by)?
         let manifest = match fetched.manifest.move() {
             Some(manifest) => manifest.move(),
             None => {

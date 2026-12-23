@@ -2,6 +2,7 @@ let after = """ text
     below
     """
 let one = """one line"""
+let none = """  """
 let less = """
     fits
   does not

@@ -21,7 +21,7 @@ use crate::random_program::RandomProgram;
 use crate::{
     OF_BOTH, OF_HYPE, Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended,
     executable_name, fixture, leave_out, library_beside, native, package, printed,
-    repository_beside, starts_others, transcript, workspace,
+    repository_beside, starts_others, transcript, with_dot_names, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -744,6 +744,45 @@ fn never_called() { unsafe { unused() } }
 }
 
 /// The first line of what is told, as the usage below it names each compiler's own commands.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_name_that_starts_with_a_dot_is_no_module() {
+    let folder = with_dot_names("self/dot_names");
+    for command in ["check", "fmt"] {
+        assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
+    }
+}
+
+/// Whoever starts a program finds a whole one, also while it is built again.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_there_while_it_is_built_again() {
+    let folder = SCRATCH.folder(
+        "self/built_again",
+        &[
+            ("package.hype", b"name = \"mona.game\"\nunsafe = true\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+        ],
+    );
+    let build = || {
+        let mut command = Command::new(&*COMPILER);
+        command.args(["build", "--output", "game", "--target", "x86_64-linux"]);
+        command.current_dir(&folder);
+        command
+    };
+    assert!(build().status().unwrap().success());
+    let whole = fs::read(folder.join("game")).unwrap();
+    for _ in 0..5 {
+        let mut again = build().spawn().unwrap();
+        while again.try_wait().unwrap().is_none() {
+            assert_eq!(fs::read(folder.join("game")).unwrap(), whole);
+        }
+        assert!(again.wait().unwrap().success());
+    }
+    assert!(!folder.join(".hype-0").exists());
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {

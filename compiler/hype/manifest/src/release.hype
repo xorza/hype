@@ -6,7 +6,7 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
-use entries.{Reader, string}
+use entries.Reader
 use error.{Form, ManifestError}
 use folder_path.is_inward
 use hex
@@ -230,11 +230,7 @@ fn read_field[T](
     read: &fn(&Str) -> Option[T],
 ) -> Option[T] {
     let value = field?
-    let written = string(reader.ast, reader.text, value) else {
-        reader.expected(Form.Text, value)
-        return None
-    }
-    let given = read(written)
+    let given = read(reader.string(value)?)
     if given is None {
         reader.expected(form, value)
     }

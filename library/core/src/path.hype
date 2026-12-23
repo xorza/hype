@@ -63,6 +63,20 @@ export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
     joined.move()
 }
 
+/// Whether `path` starts with the names of the folder `folder` and goes on: by their texts, so each is to be
+/// the one path of what it names.
+export fn is_inside(folder: &Str, path: &Str) -> bool {
+    let rest = path.strip_prefix(folder) else { return false }
+    let rest = rest.as_bytes()
+    let bytes = folder.as_bytes()
+    let is_whole = bytes.is_empty() || is_separator(bytes[bytes.len() - 1])
+    if is_whole {
+        !rest.is_empty() && !is_separator(rest[0])
+    } else {
+        rest.len() > 1 && is_separator(rest[0])
+    }
+}
+
 fn is_separator(byte: u8) -> bool {
     comptime if target.os == Os.Windows { byte == 0x2f || byte == 0x5c } else { byte == 0x2f }
 }
@@ -100,6 +114,28 @@ fn start_of_name(path: &[u8], end: usize) -> usize {
 fn dot_of(name: &Str) -> Option[usize] {
     let at = name.rfind('.')?
     if at == 0 { None } else { Some(at) }
+}
+
+test "a path is inside of the folder it starts with" {
+    let is_windows = target.os == Os.Windows
+    let paths = [
+        (folder: "/w", path: "/w/a", is_inside: true),
+        (folder: "/w", path: "/w/a/b.hype", is_inside: true),
+        (folder: "/w", path: "/w", is_inside: false),
+        (folder: "/w", path: "/w/", is_inside: false),
+        (folder: "/w", path: "/work/a", is_inside: false),
+        (folder: "/w/a", path: "/w/b", is_inside: false),
+        (folder: "/", path: "/a", is_inside: true),
+        (folder: "", path: "a", is_inside: true),
+        (folder: "", path: "/a", is_inside: false),
+        (folder: "C:\\ws", path: "C:\\ws\\pkg/src/main.hype", is_inside: is_windows),
+        (folder: "C:\\ws", path: "C:\\ws/src/main.hype", is_inside: true),
+        (folder: "C:\\", path: "C:\\ws", is_inside: is_windows),
+        (folder: "C:\\ws", path: "C:\\wsa\\b", is_inside: false),
+    ]
+    for one in &paths {
+        assert(is_inside(one.folder, one.path) == one.is_inside)
+    }
 }
 
 test "a drive is a root on Windows" {
