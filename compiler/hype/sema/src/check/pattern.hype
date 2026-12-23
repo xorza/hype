@@ -30,6 +30,7 @@ use resolve.{Local, Named}
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
+use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
 use std.cmp.Eq
@@ -414,16 +415,14 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
         .Bracket(base:, args:) => (callee: base, written: Some(args)),
         _ => (callee:, written: None),
     }
-    mut own = StatedArgs.Unstated
-    let named = match checker.names.node(callee) {
+    let (named:, own:) = match checker.names.node(callee) {
         .Name => {
             let token = checker.names.first_token(callee)
-            own = checker.args_of_self(token)
-            checker.names.name(token)?
+            name_with_args(&mut checker.names, token, callee)?
         },
         .Field(base:, name:) => {
             if checker.module_before_dot(base) is Some(module) {
-                Named.Def(checker.names.member(module, name)?)
+                member_with_args(&mut checker.names, module, name, callee)?
             } else {
                 let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
                     checker.expected(Expected.Ty, base)
@@ -450,9 +449,9 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
     match named {
         .Def(def) if checker.names.program.defs[def].kind == DefKind.Struct => {
             let written = match written, own {
-                None, own => own,
-                Some(args), .Unstated => StatedArgs.First(args),
-                Some(_), _ => {
+                None, own => StatedArgs.own(own),
+                Some(args), None => StatedArgs.First(args),
+                Some(_), Some(_) => {
                     let at = checker.names.at(callee)
                     fail checker.names.error(SemaError.NotGeneric(at))
                 },

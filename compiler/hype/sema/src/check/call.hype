@@ -31,6 +31,7 @@ use resolve.{MarkedArg, Named, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
+use resolve.type_names.member_with_args
 use resolve.types.param_before_dot
 use std.panic.{assert, panic, unreachable}
 use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
@@ -306,8 +307,8 @@ pub fn call(
                 return read
             }
             if checker.module_before_dot(base) is Some(module) {
-                match checker.names.member(module, name) {
-                    Ok(def) => Ok((named: Named.Def(def), stated: StatedArgs.Unstated)),
+                match member_with_args(&mut checker.names, module, name, callee) {
+                    Ok((named:, own:)) => Ok((named:, stated: StatedArgs.own(own))),
                     Err(reported) => Err(reported),
                 }
             } else {
@@ -358,6 +359,7 @@ pub fn call(
             .Struct => return struct_value(checker, def, written, args, node),
             .Enum | .Trait | .Effect => { checker.expected(Expected.Function, callee) },
             .Comptime => panic("a comptime binding called is a value"),
+            .TypeName => panic("a name for a type is gone through"),
             .AssocType => panic("an associated type is named after its type"),
             .Closure => panic("a closure has no name a program writes"),
         },
@@ -568,6 +570,7 @@ fn type_named(
                 .Closure => panic("a closure has no name a program writes"),
                 .Effect => Ok((before: BeforeDot.Effect(def), stated: written)),
                 .Comptime => { panic("a comptime binding before a dot is a value") },
+                .TypeName => panic("a name for a type is gone through"),
                 .AssocType => { panic("an associated type is named after its type") },
             }
         },

@@ -249,6 +249,8 @@ pub struct Program {
     pub(crate) bodies: SideTable<Def, Lazy<()>>,
     /// What each `comptime` binding and condition computes, when first named.
     pub(crate) comptimes: SideTable<Def, Lazy<Comptime>>,
+    /// The type each name for one stands for.
+    pub(crate) type_names: SideTable<Def, Lazy<TyId>>,
     /// The comptime values being computed, the innermost last: each waits on the next.
     pub(crate) comptime_chain: Vec<DefId>,
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
@@ -386,6 +388,7 @@ impl Program {
             closure_tuples: IndexMap::default(),
             bodies: SideTable::default(),
             comptimes: SideTable::default(),
+            type_names: SideTable::default(),
             comptime_chain: Vec::new(),
             globals: Table::default(),
             global_bytes: Vec::new(),
@@ -601,6 +604,7 @@ impl Program {
         let mut resolver = Resolver::new(self, first);
         resolver.generics();
         resolver.imports();
+        resolver.find_type_names();
         resolver.impls();
         resolver.bounds();
         resolver.assoc_values();
@@ -618,6 +622,7 @@ impl Program {
             let ty = self.types.intern(TyKind::Adt { def, args });
             self.fill(ty);
         }
+        Resolver::new(self, first).type_names();
         Checker::new(Resolver::new(self, first)).run();
         self.check_defaults();
         self.entries();
@@ -735,6 +740,8 @@ impl Program {
         debug_assert_eq!(body, id);
         let comptime = self.comptimes.push(Lazy::Pending);
         debug_assert_eq!(comptime, id);
+        let type_name = self.type_names.push(Lazy::Pending);
+        debug_assert_eq!(type_name, id);
         id
     }
 

@@ -1,0 +1,54 @@
+//- main
+use shapes
+use shapes.Hidden
+
+struct Id[T] { index: u32 }
+struct Secret { x: i32 }
+trait Size { fn size(self: &Self) -> i32 }
+effect Clock { fn now(self: &Self) -> i64 }
+
+// Each is checked where it is declared, used or not.
+pub comptime Shown = Id[Secret]
+comptime ATrait = Size
+comptime AnEffect = Clock
+comptime Missing = Id
+comptime TooMany = Id[i32, i32]
+comptime Unknown = Id[Nothing]
+comptime Unseen = shapes.Hidden
+comptime Sizeless = Id[Str]
+comptime Alone = Alone
+comptime Turn = &Back
+comptime Back = Id[Turn]
+comptime Holds = Id[Holds]
+comptime Stated: i32 = Secret
+
+struct Within { inner: Inner }
+comptime Inner = Within
+
+comptime SecretId = Id[Secret]
+comptime Text = Str
+comptime Pair = (x: i32, y: i32)
+
+pub fn shown(id: SecretId) { }
+
+fn names(text: Text, id: SecretId[i32]) {
+    let _value = SecretId
+    let _pair = Pair(x: 1, y: 2)
+    let _other = SecretId.other()
+    let _id: SecretId = Id[i32](index: 1)
+    let _written = SecretId[i32](index: 1)
+    Pair.first()
+}
+
+impl SecretId for Secret { }
+impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
+
+// One written out in a body is told where it goes.
+fn body() {
+    comptime Local = Id[Secret]
+    comptime Same = Secret
+    comptime Again = Alone
+    let _local: Local = Id[Secret](index: 1)
+}
+//- shapes
+struct Hidden { x: i32 }

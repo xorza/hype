@@ -1050,6 +1050,15 @@ pub(crate) enum SemaError {
     DefaultCycle {
         at: Location,
     },
+    /// A name for a type that the type needs, `def`, declared at `at`.
+    TypeNameCycle {
+        def: DefId,
+        at: Location,
+    },
+    /// A `comptime` binding of a body that names a type written out.
+    TypeNameInBody {
+        at: Location,
+    },
     /// A default given to a function's or an `impl` block's type parameter.
     DefaultRefused {
         at: Location,
@@ -3403,6 +3412,14 @@ impl SemaError {
                 (message, program.def_location(def))
             }
             Self::DefaultCycle { at } => (String::from("this default needs itself"), at),
+            Self::TypeNameCycle { def, at } => (
+                format!("the type `{}` names needs itself", program.name(def)),
+                at,
+            ),
+            Self::TypeNameInBody { at } => (
+                String::from("a name for a type is declared in a module, outside its functions"),
+                at,
+            ),
             Self::DefaultRefused { at } => (
                 String::from(
                     "only a struct's or an enum's type parameter takes a default: a function's \

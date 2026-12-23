@@ -50,6 +50,7 @@ use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
 use resolve.traits.{assoc_values, bounds, coherence, trait_impls}
+use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note}
 use source.source_file.SourceFile
 use source.span.Location
@@ -226,6 +227,8 @@ pub struct Program {
     pub bodies: SideTable[Def, Lazy[()]],
     /// What each `comptime` binding and condition computes, when first named.
     pub comptimes: SideTable[Def, Lazy[Comptime]],
+    /// The type each name for one stands for.
+    pub type_names: SideTable[Def, Lazy[Id[TyKind]]],
     /// The comptime values being computed, the innermost last: each waits on the next.
     pub comptime_chain: Vec[Id[Def]],
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
@@ -388,6 +391,7 @@ impl Program {
             closure_tuples: Map.new(heap),
             bodies: SideTable.new(heap),
             comptimes: SideTable.new(heap),
+            type_names: SideTable.new(heap),
             comptime_chain: Vec.new(heap),
             globals: Table.new(heap),
             global_bytes: Vec.new(heap),
@@ -605,6 +609,7 @@ impl Program {
             let ty = self.types.intern(TyKind.Adt(def:, args:))
             fill(self, ty)
         }
+        type_names(&mut Resolver.new(self, first))
         Checker.new(self, first).run()
         check_defaults(self)
         entries(self)
@@ -625,6 +630,7 @@ impl Program {
         mut resolver = Resolver.new(self, first)
         generics(&mut resolver)
         imports(&mut resolver)
+        find_type_names(&mut resolver)
         resolver.impls()
         bounds(&mut resolver)
         assoc_values(&mut resolver)
@@ -729,6 +735,8 @@ impl Program {
         assert(body == id)
         let computed = self.comptimes.push(Lazy.Pending)
         assert(computed == id)
+        let type_name = self.type_names.push(Lazy.Pending)
+        assert(type_name == id)
         id
     }
 

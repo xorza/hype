@@ -332,11 +332,15 @@ enum StatedArgs {
     None,
     /// Those in `[]` after it: the first ones.
     First(NodeList),
-    /// Those of `Self`, which is a type with every argument.
+    /// Those of `Self` or of a name for a type, which has every argument.
     Own(ArgsId),
 }
 
 impl StatedArgs {
+    fn own(args: Option<ArgsId>) -> Self {
+        args.map_or(Self::None, Self::Own)
+    }
+
     /// Those in `[]`, where any are.
     const fn first(self) -> Option<NodeList> {
         match self {
@@ -482,6 +486,7 @@ impl<'p> Checker<'p> {
                 | DefKind::Trait
                 | DefKind::Effect
                 | DefKind::AssocType
+                | DefKind::TypeName
                 | DefKind::Closure => {}
             }
         }
@@ -1380,7 +1385,11 @@ impl<'p> Checker<'p> {
         match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => return self.function_value(def, node, expect),
-                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
+                DefKind::Struct
+                | DefKind::Enum
+                | DefKind::Trait
+                | DefKind::Effect
+                | DefKind::TypeName => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
@@ -1433,13 +1442,13 @@ impl<'p> Checker<'p> {
                 if self.names.local(name).is_some() || self.names.is_lang_variant(token) {
                     return None;
                 }
-                let named = self.names.name(token);
-                (!self.is_comptime(named)).then(|| (named, self.args_of_self(token)))
+                let named = self.names.name_with_args(token, node);
+                self.with_own(named)
             }
             Node::Field { base, name } => {
                 let module = self.module_before_dot(base)?;
-                let named = self.names.member(module, name).map(Named::Def);
-                (!self.is_comptime(named)).then_some((named, StatedArgs::None))
+                let named = self.names.member_with_args(module, name, node);
+                self.with_own(named)
             }
             Node::Bracket { base, args } => {
                 let (named, written) = self.named_before_dot(base)?;
@@ -1457,15 +1466,18 @@ impl<'p> Checker<'p> {
         }
     }
 
-    /// The arguments that the name `token` states by itself, as `Self` does.
-    fn args_of_self(&mut self, token: TokenId) -> StatedArgs {
-        self.names
-            .args_of_self(token)
-            .map_or(StatedArgs::None, StatedArgs::Own)
-    }
-
-    /// Whether a name stands for a `comptime` binding, which is a value.
-    fn is_comptime(&self, named: Result<Named, Reported>) -> bool {
-        matches!(named, Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Comptime)
+    /// What a name stands for and the arguments it has by itself, but where it is a `comptime`
+    /// binding, which is a value.
+    fn with_own(
+        &self,
+        named: Result<(Named, Option<ArgsId>), Reported>,
+    ) -> Option<(Result<Named, Reported>, StatedArgs)> {
+        match named {
+            Ok((Named::Def(def), _)) if self.names.program.defs[def].kind == DefKind::Comptime => {
+                None
+            }
+            Ok((named, own)) => Some((Ok(named), StatedArgs::own(own))),
+            Err(reported) => Some((Err(reported), StatedArgs::None)),
+        }
     }
 }

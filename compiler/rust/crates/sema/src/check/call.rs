@@ -310,8 +310,8 @@ impl Checker<'_> {
                 }
                 if let Some(module) = self.module_before_dot(base) {
                     self.names
-                        .member(module, name)
-                        .map(|def| (Named::Def(def), StatedArgs::None))
+                        .member_with_args(module, name, callee)
+                        .map(|(named, own)| (named, StatedArgs::own(own)))
                 } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
@@ -357,6 +357,7 @@ impl Checker<'_> {
                     self.expected(Expected::Function, callee);
                 }
                 DefKind::Comptime => unreachable!("a comptime binding called is a value"),
+                DefKind::TypeName => unreachable!("a name for a type is gone through"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
@@ -520,6 +521,7 @@ impl Checker<'_> {
                         DefKind::Comptime => {
                             unreachable!("a comptime binding before a dot is a value")
                         }
+                        DefKind::TypeName => unreachable!("a name for a type is gone through"),
                         DefKind::AssocType => {
                             unreachable!("an associated type is named after its type")
                         }

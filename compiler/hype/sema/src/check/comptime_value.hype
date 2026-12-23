@@ -13,11 +13,13 @@ use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.names.run_place
+use program.reflected.Reflected
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.ty.TyKind
 use resolve.{Local, types}
 use resolve.reflection.{holds, reflected}
+use resolve.type_names.head
 use std.alloc.Heap
 use std.cmp.min
 use std.panic.panic
@@ -213,6 +215,15 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
                 }
                 return constant(checker, Value.Unit, checker.unit, node)
             },
+        }
+        if head(&mut checker.names, value) is .Ty {
+            let at = checker.names.at(value)
+            checker.names.error(SemaError.TypeNameInBody(at)).drop()
+            if checker.names.declarable(name).is_ok() {
+                let error = Local.Reflected(Reflected.Ty(checker.error))
+                checker.names.declare_local(symbol, error)
+            }
+            return constant(checker, Value.Unit, checker.unit, node)
         }
     }
     let owner = checker.function else { panic("a body is being checked") }

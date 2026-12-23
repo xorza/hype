@@ -20,6 +20,7 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{TyId, TyKind};
+use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 use crate::value::panic_kind::PanicKind;
@@ -214,6 +215,15 @@ impl Checker<'_> {
                     }
                     return self.constant(Value::Unit, self.unit, node);
                 }
+            }
+            if self.names.head(value) == Head::Type {
+                let at = self.names.at(value);
+                self.names.error(SemaError::TypeNameInBody { at });
+                if self.names.declarable(name).is_ok() {
+                    let error = Local::Reflected(Reflected::Type(self.error));
+                    self.names.declare_local(symbol, error);
+                }
+                return self.constant(Value::Unit, self.unit, node);
             }
         }
         let owner = self.function.expect("a body is being checked");

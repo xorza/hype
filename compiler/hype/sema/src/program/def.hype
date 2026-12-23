@@ -60,6 +60,8 @@ pub enum DefKind {
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
+    /// A `comptime` binding of a module that names a type: `comptime TyId = Id[TyKind]`.
+    TypeName,
     /// A closure, the function a body writes in itself, declared where the check meets it
     /// as a body's comptime value is. Its name is `{closure#N}`, the closures of its body
     /// counted from 0.

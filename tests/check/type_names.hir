@@ -1,0 +1,168 @@
+main.WIDTH() -> usize
+  Literal 2: usize
+main.LIMIT() -> i32
+  Literal 3: i32
+main.LEAST() -> i32
+  Neg: i32
+    Literal 3: i32
+main.SMALLEST() -> u8
+  Convert Exact to u8: u8
+    Literal 1: i32
+main.NOTHING() -> ()
+  Literal (): ()
+main.STARTS() -> (x: i32, y: i32)
+  Tuple: (x: i32, y: i32)
+    x: Literal 3: i32
+    y: Literal 1: i32
+main.ROUND() -> Shape
+  Variant Round: Shape
+main.FIRST() -> Id[Player]
+  Struct: Id[Player]
+    index: Literal 0: u32
+main.Id.first() -> Id[T]
+  Block: Id[T]
+    value: Struct: Id[T]
+      index: Literal 0: u32
+main.Id.next(self: &Id[T]) -> Id[T]
+  Block: Id[T]
+    value: Struct: Id[T]
+      index: Add: u32
+        Field index: u32
+          Deref: Id[T]
+            Binding self: &Id[T]
+        Literal 1: u32
+main.<Shape as Size>.size(self: &Shape) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Variant Round: Shape
+        Literal 0: i32
+      Arm: i32
+        Variant Square: Shape
+          side: Binding side: i32
+        Binding side: i32
+      Deref: Shape
+        Binding self: &Shape
+main.index(id: Id[Player]) -> u32
+  Block: u32
+    Let: Id[Player]
+      Struct: Id[Player]
+        index: Binding index: u32
+      Binding id: Id[Player]
+    value: Binding index: u32
+main.row(at: usize) -> i32
+  Block: i32
+    Let row: Array[i32, 2]
+      Array: Array[i32, 2]
+        Literal 3: i32
+        Literal -3: i32
+    value: Index: i32
+      Binding row: Array[i32, 2]
+      index: Binding at: usize
+main.read(text: &Str, bytes: &[u8], to: *mut u8, step: &fn(Id[Player]) -> i32) -> i32
+  Block: i32
+    Let point: (x: i32, y: i32)
+      Comptime main.STARTS: (x: i32, y: i32)
+    Let _text: &Str
+      Binding text: &Str
+    Let _bytes: &[u8]
+      Binding bytes: &[u8]
+    value: Add: i32
+      Add: i32
+        Field x: i32
+          Binding point: (x: i32, y: i32)
+        CallFn: i32
+          Call Id.first[Player]: Id[Player]
+          Binding step: &fn(Id[Player]) -> i32
+      Field count: i32
+        Call Marks.first: Marks
+main.change(player: &mut Player) -> ()
+  Block: ()
+    value: Assign: ()
+      Field id: Id[Player]
+        Deref: Player
+          Binding player: &mut Player
+      Call Id.next[Player]: Id[Player]
+        Ref: &Id[Player]
+          Call Id.first[Player]: Id[Player]
+main.sized(of: &dyn Size) -> i32
+  Block: i32
+    value: Call Size.size[dyn Size]: i32
+      Binding of: &dyn Size
+main.values(player: &Player) -> Id[Player]
+  Block: Id[Player]
+    Let _least: u8
+      Add: u8
+        Convert Exact to u8: u8
+          Literal 3: i32
+        Literal 1: u8
+    Let _both: Pair[u8, u8]
+      Struct: Pair[u8, u8]
+        a: Literal 1: u8
+        b: Literal 2: u8
+    Let _size: i32
+      Add: i32
+        Add: i32
+          Call sized: i32
+            Unsize: &dyn Size
+              Ref: &Shape
+                Variant Square: Shape
+                  side: Literal 3: i32
+          Call sized: i32
+            Unsize: &dyn Size
+              Ref: &Shape
+                Variant Round: Shape
+        Call Size.size[Shape]: i32
+          Ref: &Shape
+            Variant Round: Shape
+    Let _named: Marks
+      Struct: Marks
+        count: Literal 1: i32
+    Let _limit: &i32
+      Ref: &i32
+        Literal 3: i32
+    value: If: Id[Player]
+      cond: Is: bool
+        Variant Square: Shape
+          side: Wild: i32
+        Field shape: Shape
+          Deref: Player
+            Binding player: &Player
+      then: Block: Id[Player]
+        value: Comptime main.FIRST: Id[Player]
+      else: Block: Id[Player]
+        value: Struct: Id[Player]
+          index: Literal 1: u32
+main.local() -> u32
+  Block: u32
+    Let WIDTH: u32
+      Literal 5: u32
+    Let Row: u32
+      Binding WIDTH: u32
+    Let _first: i32
+      Add: i32
+        Call width_first: i32
+          Ref: &Array[i32, 2]
+            Array: Array[i32, 2]
+              Literal 1: i32
+              Literal 2: i32
+        Call row_first: i32
+          Ref: &Array[i32, 2]
+            Array: Array[i32, 2]
+              Literal 1: i32
+              Literal 2: i32
+    value: Binding Row: u32
+main.row_first(row: &Array[i32, 2]) -> i32
+  Block: i32
+    value: Call width_first: i32
+      Binding row: &Array[i32, 2]
+main.width_first(row: &Array[i32, 2]) -> i32
+  Block: i32
+    value: Index: i32
+      Deref: Array[i32, 2]
+        Binding row: &Array[i32, 2]
+      index: Literal 0: usize
+shapes.Marks.first() -> Marks
+  Block: Marks
+    value: Struct: Marks
+      count: Literal 0: i32

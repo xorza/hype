@@ -49,6 +49,7 @@ use resolve.{Local, MarkedArg, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
+use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
 use std.alloc.Heap
@@ -317,11 +318,18 @@ pub enum StatedArgs {
     Unstated,
     /// Those in `[]` after it: the first ones.
     First(value: NodeList),
-    /// Those of `Self`, which is a type with every argument.
+    /// Those of `Self` or of a name for a type, which has every argument.
     Own(value: Id[[Arg]]),
 }
 
 impl StatedArgs {
+    pub fn own(args: Option[Id[[Arg]]]) -> Self {
+        match args {
+            Some(args) => StatedArgs.Own(args),
+            None => StatedArgs.Unstated,
+        }
+    }
+
     /// Those in `[]`, where any are.
     pub fn first(self: Self) -> Option[NodeList] {
         match self {
@@ -455,7 +463,7 @@ impl Checker {
                     // What is wrong with it is reported.
                     let _value = self.names.program.comptime_value(def, at, &[])
                 },
-                .Struct | .Enum | .Trait | .Effect | .AssocType | .Closure => { },
+                .Struct | .Enum | .Trait | .Effect | .AssocType | .TypeName | .Closure => { },
             }
         }
         markers(&mut self)
@@ -1362,7 +1370,7 @@ impl Checker {
         match named {
             .Def(def) => match self.names.program.defs[def].kind {
                 .Fn | .ExternFn => return function_value(self, def, node, expect),
-                .Struct | .Enum | .Trait | .Effect => { },
+                .Struct | .Enum | .Trait | .Effect | .TypeName => { },
                 .Comptime => return comptime_value(self, def, node),
                 .AssocType => panic("an associated type is named after its type"),
                 .Closure => panic("a closure has no name a program writes"),
@@ -1419,16 +1427,13 @@ impl Checker {
                 if (self.names.local(name).is_some() || is_lang_variant(&self.names, token)) {
                     return None
                 }
-                let named = self.names.name(token)
-                (!self.is_comptime(named)).then(|| (named:, stated: self.args_of_self(token)))
+                let named = name_with_args(&mut self.names, token, node)
+                self.with_own(named)
             },
             .Field(base:, name:) => {
                 let module = self.module_before_dot(base)?
-                let named = match self.names.member(module, name) {
-                    Ok(each) => Ok(Named.Def(each)),
-                    Err(reported) => Err(reported),
-                }
-                (!self.is_comptime(named)).then(|| (named:, stated: StatedArgs.Unstated))
+                let named = member_with_args(&mut self.names, module, name, node)
+                self.with_own(named)
             },
             .Bracket(base:, args:) => {
                 let (named:, stated: written) = self.named_before_dot(base)?
@@ -1446,19 +1451,18 @@ impl Checker {
         }
     }
 
-    /// The arguments that the name `token` states by itself, as `Self` does.
-    pub fn args_of_self(self: &mut Self, token: TokenId) -> StatedArgs {
-        match self.names.args_of_self(token) {
-            Some(each) => StatedArgs.Own(each),
-            None => StatedArgs.Unstated,
-        }
-    }
-
-    /// Whether a name stands for a `comptime` binding, which is a value.
-    fn is_comptime(self: &Self, named: Result[Named, Reported]) -> bool {
+    /// What a name stands for and the arguments it has by itself, but where it is a `comptime`
+    /// binding, which is a value.
+    fn with_own(
+        self: &Self,
+        named: Result[(named: Named, own: Option[Id[[Arg]]]), Reported],
+    ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
         match named {
-            Ok(.Def(def)) => self.names.program.defs[def].kind == DefKind.Comptime,
-            _ => false,
+            Ok((named: .Def(def), ..)) if self.names.program.defs[def].kind == DefKind.Comptime => {
+                None
+            },
+            Ok((named:, own:)) => Some((named: Ok(named), stated: StatedArgs.own(own))),
+            Err(reported) => Some((named: Err(reported), stated: StatedArgs.Unstated)),
         }
     }
 }

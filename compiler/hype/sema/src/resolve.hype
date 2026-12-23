@@ -401,7 +401,8 @@ impl Resolver {
         self.generic_scope = self.program.generics[def]
     }
 
-    /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
+    /// Reads something declared elsewhere, by `read`, which moves there, and comes back. It sees no
+    /// name that a body being read here declares.
     pub fn away[T](self: &mut Self, read: fn(&mut Self) -> T) -> T {
         let module = self.module
         let self_of = self.self_of
@@ -409,7 +410,11 @@ impl Resolver {
         let env = self.env
         let scope = self.generic_scope
         let instance_args = self.instance_args
+        let visible = replace(&mut self.visible, Vec.new(self.program.heap))
+        let hidden = replace(&mut self.hidden, Vec.new(self.program.heap))
         let result = read(self)
+        self.visible = visible.move()
+        self.hidden = hidden.move()
         self.enter(module)
         self.self_of = self_of
         self.item = item

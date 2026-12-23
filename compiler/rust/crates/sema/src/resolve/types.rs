@@ -167,6 +167,16 @@ impl Resolver<'_> {
             self.held_to(visibility, def, base);
             return self.adt_ty(def, written, visibility, node);
         }
+        if let Ok(Named::Def(def)) = named
+            && self.program.defs[def].kind == DefKind::TypeName
+        {
+            self.held_to(visibility, def, base);
+            if written.is_some() {
+                return self.not_generic(node);
+            }
+            let ty = self.named_ty(def);
+            return self.stands(ty, behind, node);
+        }
         if named == Ok(Named::Builtin(Builtin::Array)) {
             return self.array_ty(written, visibility, node);
         }
@@ -201,7 +211,7 @@ impl Resolver<'_> {
                 | DefKind::Trait
                 | DefKind::Effect
                 | DefKind::Comptime => self.not_a_type(node),
-                DefKind::Struct | DefKind::Enum => unreachable!("read above"),
+                DefKind::Struct | DefKind::Enum | DefKind::TypeName => unreachable!("read above"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
             },

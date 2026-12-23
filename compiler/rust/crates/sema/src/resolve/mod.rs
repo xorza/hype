@@ -1,5 +1,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use collections::index;
@@ -36,6 +37,7 @@ mod markers;
 pub(crate) mod reflection;
 mod signatures;
 mod traits;
+pub(crate) mod type_names;
 mod types;
 
 /// The program as one module sees it: what each name written in the module's file stands
@@ -373,7 +375,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
-    pub(crate) fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
+    fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
         if Builtin::from_name(self.token_text(token)) != Some(Builtin::SelfType) {
             return None;
         }
@@ -391,7 +393,8 @@ impl<'p> Resolver<'p> {
         self.generic_scope = self.program.generics[def].clone();
     }
 
-    /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
+    /// Reads something declared elsewhere, by `read`, which moves there, and comes back. It sees no
+    /// name that a body being read here declares.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
         let (module, self_of, item, env, scope, instance_args) = (
             self.module,
@@ -401,7 +404,10 @@ impl<'p> Resolver<'p> {
             self.generic_scope.clone(),
             self.instance_args,
         );
+        let (visible, hidden) = (mem::take(&mut self.visible), mem::take(&mut self.hidden));
         let result = read(self);
+        self.visible = visible;
+        self.hidden = hidden;
         self.enter(module);
         self.self_of = self_of;
         self.item = item;

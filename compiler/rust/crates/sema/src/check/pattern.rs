@@ -395,16 +395,14 @@ impl Checker<'_> {
             Node::Bracket { base, args } => (base, Some(args)),
             _ => (callee, None),
         };
-        let mut own = StatedArgs::None;
-        let named = match self.names.node(callee) {
+        let (named, own) = match self.names.node(callee) {
             Node::Name => {
                 let token = self.names.first_token(callee);
-                own = self.args_of_self(token);
-                self.names.name(token)?
+                self.names.name_with_args(token, callee)?
             }
             Node::Field { base, name } => {
                 if let Some(module) = self.module_before_dot(base) {
-                    Named::Def(self.names.member(module, name)?)
+                    self.names.member_with_args(module, name, callee)?
                 } else {
                     let Some((owner, owner_written)) = self.named_before_dot(base) else {
                         self.expected(Expected::Type, base);
@@ -435,9 +433,9 @@ impl Checker<'_> {
         match named {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {
                 let written = match (written, own) {
-                    (None, own) => own,
-                    (Some(args), StatedArgs::None) => StatedArgs::First(args),
-                    (Some(_), _) => {
+                    (None, own) => StatedArgs::own(own),
+                    (Some(args), None) => StatedArgs::First(args),
+                    (Some(_), Some(_)) => {
                         let at = self.names.at(callee);
                         return Err(self.names.error(SemaError::NotGeneric { at }));
                     }

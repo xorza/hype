@@ -21,6 +21,7 @@ use resolve.borrowed_from.{Returned, fn_from}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
+use resolve.type_names.named_ty
 use std.iter.Iterator
 use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
@@ -147,6 +148,14 @@ pub fn ty_behind(
                 held_to(resolver, visibility, def, base)
                 return adt_ty(resolver, def, written, visibility, node)
             }
+            if resolver.program.defs[def].kind == DefKind.TypeName {
+                held_to(resolver, visibility, def, base)
+                if written.is_some() {
+                    return not_generic(resolver, node)
+                }
+                let ty = named_ty(resolver, def)
+                return stands(resolver, ty, behind, node)
+            }
         },
         _ => { },
     }
@@ -176,7 +185,7 @@ pub fn ty_behind(
         Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
             .Fn | .ExternFn | .Trait | .Effect | .Comptime => not_a_type(resolver, node),
-            .Struct | .Enum => unreachable(),
+            .Struct | .Enum | .TypeName => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
             .AssocType => panic("an associated type is named after its type"),
         },

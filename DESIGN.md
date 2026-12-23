@@ -870,6 +870,26 @@ struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 
 Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
 
+### Names for types
+
+A `comptime` binding of a module names a type as it names a value:
+
+```
+comptime TyId = Id[TyKind]
+pub comptime Area = &fn(Size) -> i64
+comptime Size = (width: i64, height: i64)
+
+fn kind(program: &Program, ty: TyId) -> TyKind
+let first = TyId(index: 0)
+```
+
+- It is the same type, not a new one: a `TyId` is taken wherever an `Id[TyKind]` is. A type told from another is a struct of one field. As in [Rust](https://doc.rust-lang.org/reference/items/type-aliases.html), [Kotlin](https://kotlinlang.org/docs/type-aliases.html) and [Go](https://go.dev/ref/spec#Type_declarations)'s `=`. Refused: `type TyId = …`, a second way to name what is known at compile time, and a word that says an associated type in a trait and its impls; [Zig](https://ziglang.org/documentation/master/) names every type by its `const`. Cost: a name keeps nothing apart that the type does not.
+- Which binding is a type is told by names alone, before anything is computed: one that states no type and whose first name is a type's, under any `&`, `*`, `[ ]`, `( )`, `fn` and `dyn`. `&LIMIT` is a value and `&Player` a type, and `()` is a value. Refused: a type as a value that runs compute, as Zig's, by which a struct could not be read before the program is run.
+- It stands wherever the type would: in a signature, a field, a generic argument, an `impl`. It makes a value, `TyId(index: 0)`, takes one apart, and stands before a dot, `TyId.first()`, `Tile.Wall`, with the arguments it holds, as `Self` does. It is imported, `pub` and `@deprecated` as any item, and one that is private stands in nothing that is `pub`. Refused: as Rust, whose alias makes no value of a tuple struct.
+- It has no parameters, `comptime Table[T] = Map[Id[T], T]`, until a program needs one.
+- It is declared in a module alone. In a body a name stands for a type [that is read of another](#reflection), known by its traits, so a type written out there is an error. Kotlin has none in a body either.
+- An error says the type, `Id[TyKind]`, and not the name it was written by, which would have to be carried through every type that is inferred. What it names is checked where it is declared, used or not.
+
 ### Reflection
 
 A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name`, `v.fields` and `v.has_one_field`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.

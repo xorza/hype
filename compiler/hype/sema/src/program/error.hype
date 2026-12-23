@@ -519,6 +519,10 @@ pub enum SemaError {
     ComptimeTooDeepCalls(def: Id[Def], at: Location),
     /// A type parameter's default that needs itself to be read.
     DefaultCycle(at: Location),
+    /// A name for a type that the type needs, `def`, declared at `at`.
+    TypeNameCycle(def: Id[Def], at: Location),
+    /// A `comptime` binding of a body that names a type written out.
+    TypeNameInBody(at: Location),
     /// A default given to a function's or an `impl` block's type parameter.
     DefaultRefused(at: Location),
     /// A parameter without a default after one with one, `default`.
@@ -2825,6 +2829,20 @@ impl SemaError {
             },
             .DefaultCycle(at) => (
                 message: String.from(program.heap, "this default needs itself"),
+                location: at,
+            ),
+            .TypeNameCycle(def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the type `${program.name(def)}` names needs itself",
+                ),
+                location: at,
+            ),
+            .TypeNameInBody(at) => (
+                message: String.from(
+                    program.heap,
+                    "a name for a type is declared in a module, outside its functions",
+                ),
                 location: at,
             ),
             .DefaultRefused(at) => (
