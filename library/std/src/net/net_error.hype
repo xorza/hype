@@ -22,6 +22,9 @@ export enum NetError {
     AddressInUse,
     /// The address is none of this machine's.
     NotLocal,
+    /// No socket can be at the path: a folder of it is not there, or it is longer than a system has room for, 103
+    /// bytes on macOS and 107 on others.
+    BadPath,
     /// A message is longer than the room for it, or than the network takes.
     TooLong,
     /// No machine has the name.
@@ -58,6 +61,7 @@ impl Show for NetError {
             .Unreachable => out.write("no way to the address"),
             .AddressInUse => out.write("the address is in use"),
             .NotLocal => out.write("not an address of this machine"),
+            .BadPath => out.write("no socket can be at the path"),
             .TooLong => out.write("the message is too long"),
             .NameNotFound => out.write("no machine has the name"),
             .NoAnswer => out.write("no answer to what the name is of"),

@@ -34,13 +34,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 
 ## 5. `Net`
 
-- **`UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `TcpStream` is.
-- **A Unix socket is a stream alone on every system**, as Windows has
-  [no other](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/). There `accept` goes by `AcceptEx`, as TCP's, and
-  `connect` is the plain call on a thread as `blocking`'s, as `ConnectEx` does not take one:
-  [Go](https://github.com/golang/go/blob/go1.24.0/src/net/fd_windows.go) and
-  [.NET](https://github.com/dotnet/runtime/blob/v9.0.0/src/libraries/System.Net.Sockets/src/System/Net/Sockets/Socket.cs) part them
-  so.
 - Refused, until a program needs one: TLS, HTTP, options of a socket, a signal such as Ctrl-C as something to wait for.
 
 ## Plan
@@ -48,7 +41,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-8. **Unix sockets** (5).
 9. **An example, an echo server, and its measurements** in the research: requests a second and memory a connection, at 1, 100 and
    10,000 of them, beside Go's and Tokio's on the same machine.
 10. **The documents**, and this deleted.
@@ -90,3 +82,6 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
   [comes through the port](https://lenholgate.com/blog/2010/01/file-skip-completion-port-on-success-and-datagram-socket-read-errors.html),
   so the status the system wrote decides, and not the error. Microsoft's page of
   [`WSARecvFrom`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom) tells of no such case.
+- **`UnixListener.close` leaves its file**, as [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.UnixListener.html). Refused: to remove it, as
+  [Go](https://pkg.go.dev/net#UnixListener.SetUnlinkOnClose) does, by which one program may remove the socket of the next.
+- **What a path is given to is `listen_at` and `connect_at`**, beside `listen` and `connect` for the network.

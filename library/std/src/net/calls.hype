@@ -141,14 +141,13 @@ pub(parent) unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Resul
     }
 }
 
-/// Begins a connection, which is there at once or later.
-@when(target.os != Os.Windows)
+/// Begins a connection, which is there at once or later. Windows waits until it is.
 pub(parent) unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.connect_to(socket, to)
-        } else {
-            macos.connect_to(socket, to)
+        comptime match target.os {
+            .Linux => linux.connect_to(socket, to),
+            .Macos => macos.connect_to(socket, to),
+            .Windows => windows.connect_to(socket, to),
         }
     }
 }

@@ -7,6 +7,7 @@ use core.marker.Copy
 use core.number.parse_digits
 use core.panic.{assert, panic}
 use core.string.String
+use tasks.source.Family
 
 /// The address of a machine, its bytes in the order they are written.
 @derive(Copy, Eq)
@@ -47,8 +48,11 @@ impl Ip {
         if count == 4 { Some(Ip.V4(bytes)) } else { None }
     }
 
-    pub(parent) fn is_v6(self: Self) -> bool {
-        self is .V6(_)
+    pub(parent) fn family(self: Self) -> Family {
+        match self {
+            .V4(_) => Family.V4,
+            .V6(_) => Family.V6,
+        }
     }
 
     /// An IPv4 address as an IPv6 one, as a socket of both kinds has it.

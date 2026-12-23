@@ -1,5 +1,6 @@
 //! What tasks wait at for an open socket.
 
+use core.cmp.Eq
 use core.marker.{Copy, Sync}
 use core.sync.Mutex
 use tasks.run.end_turn
@@ -14,11 +15,20 @@ pub struct Source {
     pub scheduler: *mut Scheduler,
     /// The system's number of the socket.
     pub number: usize,
-    /// Whether its addresses are of IPv6, those of IPv4 too.
-    pub is_v6: bool,
+    pub family: Family,
     state: Mutex[State],
     /// The next of those that are free.
     pub next: Option[*mut Source],
+}
+
+/// Which addresses a socket has.
+@derive(Copy, Eq)
+pub enum Family {
+    V4,
+    /// Those of IPv4 too.
+    V6,
+    /// Paths of files.
+    Unix,
 }
 
 /// One task at a time reads from a socket, and one writes to it.
@@ -49,17 +59,17 @@ impl Source {
         Source(
             scheduler:,
             number:,
-            is_v6: false,
+            family: Family.V4,
             state: Mutex.new(State(read: Line.new(), write: Line.new())),
             next: None,
         )
     }
 
     /// Has it be of another socket.
-    pub unsafe fn start(source: *mut Source, number: usize, is_v6: bool) {
+    pub unsafe fn start(source: *mut Source, number: usize, family: Family) {
         unsafe {
             (*source).number = number
-            (*source).is_v6 = is_v6
+            (*source).family = family
             (*source).state.lock(|state| {
                 state.read.is_ready = false
                 state.write.is_ready = false

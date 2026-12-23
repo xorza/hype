@@ -11,8 +11,9 @@ use net.address.{Address, Ip}
 use net.calls.Kind
 use net.{completion, names, readiness, socket}
 use net.net_error.NetError
+use net.raw_address.RawAddress
 use net.socket.{Accepted, Bound, Received, source_of}
-use tasks.Tasks
+use tasks.{SystemTasks, Tasks}
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
@@ -24,6 +25,12 @@ export effect Net {
     async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError]
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError]
+
+    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError]
+
+    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError]
+
+    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError]
 
     /// The addresses of a name, `example.org`, or of an address as a text, in the order they are to be tried.
     /// There is one at least.
@@ -61,6 +68,20 @@ impl Net {
         Ok(UdpSocket(number: socket, address:, net: Net))
     }
 
+    /// Takes the connections programs of this machine make to a path, where it makes a file. One that is there
+    /// already is `AddressInUse`, also where its listener is gone, so the program removes what it left:
+    /// `close` does not, as the file may be another's by then.
+    export fn listen_at(path: &Str) -> Result[UnixListener, NetError] from Net
+            uses Net {
+        Ok(UnixListener(number: Net.listen_unix(path)?, net: Net))
+    }
+
+    /// A connection to who listens at a path.
+    export async fn connect_at(path: &Str) -> Result[UnixStream, NetError] from Net
+            uses Net {
+        Ok(UnixStream(number: Net.connect_unix(path).await()?, net: Net))
+    }
+
     /// A connection to the port of a name, or of an address as a text. The addresses of a name are tried one after
     /// another, the next once one has failed or has not answered for 250 ms, and the first that does is taken. Its
     /// error is that of the first that failed.
@@ -92,7 +113,7 @@ comptime NEXT_AFTER: Duration = Duration(ns: 250_000_000)
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
 pub fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
     mut given: Vec[Ip] = Vec.new(heap)
-    let is_v6 = ips.len() > 0 && ips[0].is_v6()
+    let is_v6 = ips.len() > 0 && ips[0] is .V6(_)
     mut first = 0_usize
     mut other = 0_usize
     while given.len() < ips.len() {
@@ -105,7 +126,7 @@ pub fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
 /// Adds the first of a kind from `at` on, if any, and gives where the next is looked for.
 fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec[Ip]) -> usize {
     for nth in at..ips.len() {
-        if ips[nth].is_v6() == is_v6 {
+        if (ips[nth] is .V6(_)) == is_v6 {
             given.push(ips[nth])
             return nth + 1
         }
@@ -240,6 +261,55 @@ impl TcpStream {
     }
 }
 
+/// What takes connections to a path, until `close`.
+@must_close
+export struct UnixListener { number: usize, net: &dyn Net }
+
+/// A connection between two programs of one machine, which is read and written as a `TcpStream` is.
+@must_close
+export struct UnixStream { number: usize, net: &dyn Net }
+
+impl UnixListener {
+    /// The next connection, once one is made.
+    export async fn accept(self: &Self) -> Result[UnixStream, NetError]
+            uses Net {
+        Ok(UnixStream(number: self.net.accept_unix(self.number).await()?, net: self.net))
+    }
+
+    /// The file stays.
+    export fn close(self: Self)
+            uses Net {
+        let UnixListener(number:, net:) = self
+        net.close(number)
+    }
+}
+
+impl UnixStream {
+    /// As `TcpStream.read`.
+    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, NetError]
+            uses Net {
+        self.net.read(self.number, into).await()
+    }
+
+    /// As `TcpStream.write`.
+    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), NetError]
+            uses Net {
+        self.net.write(self.number, bytes).await()
+    }
+
+    /// As `TcpStream.finish`.
+    export fn finish(self: &Self) -> Result[(), NetError]
+            uses Net {
+        self.net.finish(self.number)
+    }
+
+    export fn close(self: Self)
+            uses Net {
+        let UnixStream(number:, net:) = self
+        net.close(number)
+    }
+}
+
 /// Messages to and from any address, each whole. One may be lost, or come twice, or after a later one. One
 /// task may send while another receives.
 @must_close
@@ -271,6 +341,22 @@ impl UdpSocket {
     }
 }
 
+async unsafe fn accept(listener: usize, from: &mut RawAddress) -> Result[usize, NetError] {
+    unsafe {
+        let source = source_of(listener)
+        let stream = comptime if target.os == Os.Windows {
+            completion.accept(source, from).await()?
+        } else {
+            readiness.accept(source, from).await()?
+        }
+        Ok(stream.address())
+    }
+}
+
+fn connect_at(path: &Str) -> Result[usize, NetError] {
+    unsafe { Ok(socket.connect_to_path(path)?.address()) }
+}
+
 struct SystemNet { }
 
 @default
@@ -284,13 +370,24 @@ impl Net for SystemNet {
     }
 
     async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError] {
-        unsafe {
-            let source = source_of(listener)
-            comptime if target.os == Os.Windows {
-                completion.accept(source).await()
-            } else {
-                readiness.accept(source).await()
-            }
+        mut from = RawAddress.new()
+        let stream = unsafe { accept(listener, &mut from).await()? }
+        Ok(Accepted(socket: stream, from: from.address()))
+    }
+
+    fn listen_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+        unsafe { Ok(socket.listen_at_path(path)?.address()) }
+    }
+
+    async fn accept_unix(self: &Self, listener: usize) -> Result[usize, NetError] {
+        unsafe { accept(listener, &mut RawAddress.new()).await() }
+    }
+
+    async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+        comptime if target.os == Os.Windows {
+            with Tasks = SystemTasks() { Tasks.blocking(|| connect_at(path)).await() }
+        } else {
+            connect_at(path)
         }
     }
 

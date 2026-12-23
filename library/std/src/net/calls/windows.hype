@@ -34,15 +34,20 @@ comptime WSAEWOULDBLOCK = 10035_i32
 /// The most bytes one call is asked for: it takes their number as a `u32`.
 comptime PIECE_MAX = 0x4000_0000_usize
 
-/// The bytes `AcceptEx` writes an address to: 16 more than the longest has.
-comptime ACCEPTED_SIZE = 44_u32
+/// The bytes `AcceptEx` writes an address to: 16 more than the longest has, and a multiple of 8.
+comptime ACCEPTED_SIZE = 128_u32
 
 /// Where `ask_accept` has the system write.
-pub struct AcceptRoom { words: Array[u64, 11] }
+pub struct AcceptRoom { words: Array[u64, 32] }
 
 impl AcceptRoom {
     pub fn new() -> AcceptRoom {
-        AcceptRoom(words: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        AcceptRoom(
+            words: [
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0,
+            ],
+        )
     }
 }
 
@@ -111,6 +116,12 @@ pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
 
 pub unsafe fn close_socket(socket: usize) {
     unsafe { ws2_32.closesocket(socket) }.drop()
+}
+
+/// Waits until the connection is there.
+pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    let len = i32.from(to.len)
+    unsafe { done(ws2_32.connect(socket, to.pointer(), len)) }
 }
 
 /// Waits until the connection is there, or the event `stop` is set.

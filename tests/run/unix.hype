@@ -1,0 +1,144 @@
+//- package
+name = "corpus.unix"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Connections to a path, each to a listener of the program's own.
+use core.alloc.Heap
+use core.fmt.Show
+use core.vec.Vec
+use std.clock.Duration
+use std.fs.Fs
+use std.net.{Net, UnixListener, UnixStream}
+use std.net.net_error.NetError
+use std.out.Out
+use std.tasks.Tasks
+
+comptime PATH = "corpus-unix.socket"
+comptime SHORT: Duration = Duration(ns: 5_000_000)
+
+fn tell[T: Show](line: T)
+        uses Out {
+    Out.print("${line}")
+}
+
+// Every byte until the end: how many, and their sum.
+async fn read_all(stream: &UnixStream, into: &mut [u8]) -> Result[(count: u64, sum: u64), NetError]
+        uses Net {
+    mut count = 0_u64
+    mut sum = 0_u64
+    loop {
+        let len = stream.read(into).await()?
+        if len == 0 {
+            return Ok((count:, sum:))
+        }
+        for byte in &into[..len] {
+            sum += u64.from(*byte)
+        }
+        count += u64.from(len)
+    }
+}
+
+async fn echo(listener: &UnixListener, into: &mut [u8]) -> Result[(), NetError]
+        uses Net {
+    let stream = listener.accept().await()?
+    defer stream.close()
+    loop {
+        let len = stream.read(into).await()?
+        if len == 0 {
+            return stream.finish()
+        }
+        stream.write(&into[..len]).await()?
+    }
+}
+
+async fn send_all(stream: &UnixStream, bytes: &[u8]) -> Result[(), NetError]
+        uses Net {
+    stream.write(bytes).await()?
+    stream.finish()
+}
+
+// More than a socket holds goes there and back, so both ends wait.
+async fn large(heap: Heap, listener: &UnixListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let sent: Vec[u8] = Vec.filled(heap, 3_000_000, 7)
+    mut there: Vec[u8] = Vec.filled(heap, 65_536, 0)
+    mut back: Vec[u8] = Vec.filled(heap, 65_536, 0)
+    let stream = Net.connect_at(PATH).await()?
+    defer stream.close()
+    let (left:, right:) = Tasks.join(
+        async || echo(listener, there.as_mut_slice()).await(),
+        async || Tasks.join(
+            async || send_all(&stream, sent.as_slice()).await(),
+            async || read_all(&stream, back.as_mut_slice()).await(),
+        ).await(),
+    ).await()
+    left?
+    right.left?
+    let got = right.right?
+    tell("large: ${got.count} bytes, ${got.sum}")
+    Ok(())
+}
+
+async fn failure(path: &Str) -> Option[NetError]
+        uses Net {
+    match Net.connect_at(path).await() {
+        Ok(stream) => {
+            stream.close()
+            None
+        },
+        Err(error) => Some(error),
+    }
+}
+
+fn listen_failure(path: &Str) -> Option[NetError]
+        uses Net {
+    match Net.listen_at(path) {
+        Ok(listener) => {
+            listener.close()
+            None
+        },
+        Err(error) => Some(error),
+    }
+}
+
+async fn met(heap: Heap, listener: &UnixListener) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    large(heap, listener).await()?
+    tell("again: ${listen_failure(PATH)}")
+    // Nobody connects, and then one does.
+    let none = Tasks.timeout(SHORT, async || echo(listener, &mut []).await()).await()
+    tell("nobody: ${none is Err(.TimedOut)}")
+    mut byte = [0_u8]
+    let (left:, right:) = Tasks.join(
+        async || echo(listener, &mut byte).await(),
+        async || failure(PATH).await(),
+    ).await()
+    left?
+    tell("one: ${right}")
+    Ok(())
+}
+
+async fn all(heap: Heap) -> Result[(), NetError]
+        uses Net, Fs, Tasks, Out {
+    tell("not there: ${failure(PATH).await()}")
+    let listener = Net.listen_at(PATH)?
+    let met = met(heap, &listener).await()
+    listener.close()
+    met?
+    // The file is there still, and is the program's to remove.
+    tell("gone: ${failure(PATH).await()}")
+    tell("in the way: ${listen_failure(PATH)}")
+    tell("removed: ${Fs.remove(PATH) is Ok(_)}")
+    tell("anew: ${listen_failure(PATH)}")
+    tell("no folder: ${failure("no-folder/a").await()} ${listen_failure("no-folder/a")}")
+    tell("empty: ${failure("").await()} ${listen_failure("a\0b")}")
+    Ok(())
+}
+
+async fn main(heap: Heap)
+        uses Net, Fs, Tasks, Out {
+    Fs.remove(PATH).drop()
+    all(heap).await() catch e { tell("failed: ${e}") }
+    Fs.remove(PATH).drop()
+}

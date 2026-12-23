@@ -49,6 +49,18 @@ impl Net for Pretended {
         }
     }
 
+    fn listen_unix(self: &Self, _path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn accept_unix(self: &Self, _listener: usize) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn connect_unix(self: &Self, _path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
     async fn resolve(self: &Self, heap: Heap, _name: &Str) -> Result[Vec[Ip], NetError] {
         mut ips: Vec[Ip] = Vec.new(heap)
         for last in &self.ips {

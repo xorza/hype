@@ -16,7 +16,7 @@ use tasks.poller.{EVENTS_SIZE, Poller}
 use tasks.pool.Pool
 use tasks.queue.Queue
 use tasks.scope.Scope
-use tasks.source.Source
+use tasks.source.{Family, Source}
 use tasks.task.{Task, is_at}
 use tasks.timers.{Timer, Timers}
 use tasks.worker.Worker
@@ -152,7 +152,7 @@ impl Scheduler {
     }
 
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
-    pub unsafe fn open(self: &Self, number: usize, is_v6: bool) -> Result[*mut Source, i32] {
+    pub unsafe fn open(self: &Self, number: usize, family: Family) -> Result[*mut Source, i32] {
         unsafe {
             let scheduler: *Scheduler = self
             let scheduler = scheduler.cast_mut()
@@ -170,7 +170,7 @@ impl Scheduler {
                 *free = (*source).next
                 source
             })
-            Source.start(source, number, is_v6)
+            Source.start(source, number, family)
             if self.poller.attach(source) is Err(code) {
                 self.close(source)
                 fail code

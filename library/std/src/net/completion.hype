@@ -10,30 +10,34 @@ use net.calls.{Kind, windows}
 use net.calls.windows.AcceptRoom
 use net.failure.Failure
 use net.net_error.NetError
-use net.raw_address.{RawAddress, family}
-use net.socket.{Accepted, Received, enter, open_stream}
+use net.raw_address.{RawAddress, family_number}
+use net.socket.{Received, enter, open_stream}
 use platform.kernel32
 use tasks.operation.Operation
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
-use tasks.source.{Side, Source}
+use tasks.source.{Family, Side, Source}
 use tasks.task.{Task, spend, this_task}
 
-pub(parent) async unsafe fn accept(source: *mut Source) -> Result[Accepted, NetError] {
+/// The next connection, and who made it to `from`, but for one over a path.
+pub(parent) async unsafe fn accept(
+    source: *mut Source,
+    from: &mut RawAddress,
+) -> Result[*mut Source, NetError] {
     unsafe {
         enter(source, Side.Read).await()?
         defer Source.leave(source, Side.Read)
-        let is_v6 = (*source).is_v6
+        let family = (*source).family
         loop {
-            let socket = match calls.new_socket(family(is_v6), Kind.Stream) {
+            let socket = match calls.new_socket(family_number(family), Kind.Stream) {
                 Ok(socket) => socket,
                 Err(failure) => fail failure.error(),
             }
-            match accept_as(source, socket).await() {
-                Ok(from) => {
-                    let stream = open_stream(socket, is_v6)?
+            match accept_as(source, socket, from).await() {
+                Ok(_) => {
+                    let stream = open_stream(socket, family)?
                     spend(this_task().await()).await()
-                    return Ok(Accepted(socket: stream.address(), from:))
+                    return Ok(stream)
                 },
                 Err(why) => {
                     calls.close_socket(socket)
@@ -47,21 +51,28 @@ pub(parent) async unsafe fn accept(source: *mut Source) -> Result[Accepted, NetE
     }
 }
 
-/// Has `socket` be the next connection, and gives who made it.
-async unsafe fn accept_as(source: *mut Source, socket: usize) -> Result[Address, NetError] {
+/// Has `socket` be the next connection.
+async unsafe fn accept_as(
+    source: *mut Source,
+    socket: usize,
+    from: &mut RawAddress,
+) -> Result[(), NetError] {
     unsafe {
         let listener = (*source).number
         mut room = AcceptRoom.new()
         mut operation = Operation.new(source, this_task().await())
         let at: *mut Operation = &mut operation
         end(at, windows.ask_accept(listener, socket, &mut room, at.cast())).await()?.drop()
-        mut from = RawAddress.new()
         let ended = match windows.end_accept(listener, socket) {
-            Ok(_) => calls.peer_address(socket, &mut from),
-            Err(failure) => Err(failure),
+            // Who connects to a path has no address.
+            Ok(_) if (*source).family != Family.Unix => {
+                *from = RawAddress.new()
+                calls.peer_address(socket, from)
+            },
+            ended => ended,
         }
         match ended {
-            Ok(_) => Ok(from.address()),
+            Ok(_) => Ok(()),
             Err(failure) => fail failure.error(),
         }
     }
@@ -71,7 +82,7 @@ async unsafe fn accept_as(source: *mut Source, socket: usize) -> Result[Address,
 /// pointer it is asked for, and the language calls no pointer of another's.
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
-        let socket = match calls.new_socket(family(to.ip.is_v6()), Kind.Stream) {
+        let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
             Ok(socket) => socket,
             Err(failure) => fail failure.error(),
         }
@@ -79,7 +90,7 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
             calls.close_socket(socket)
             fail failure.error()
         }
-        open_stream(socket, to.ip.is_v6())
+        open_stream(socket, to.ip.family())
     }
 }
 
@@ -87,7 +98,7 @@ async unsafe fn connect_as(socket: usize, to: Address) -> Result[(), Failure] {
     unsafe {
         let stop = windows.new_event()
         defer kernel32.CloseHandle(stop).drop()
-        mut raw = RawAddress.of(to, to.ip.is_v6())
+        mut raw = RawAddress.of(to, to.ip.family())
         mut result: Result[(), Failure] = Ok(())
         run_on_pool(
             || unsafe { result = windows.connect_or_stop(socket, &mut raw, stop) },
@@ -172,7 +183,7 @@ pub(parent) async unsafe fn send(
     unsafe {
         enter(source, Side.Write).await()?
         defer Source.leave(source, Side.Write)
-        mut raw = RawAddress.of(to, (*source).is_v6)
+        mut raw = RawAddress.of(to, (*source).family)
         mut operation = Operation.new(source, this_task().await())
         let at: *mut Operation = &mut operation
         end(at, windows.ask_send((*source).number, bytes, &mut raw, at.cast())).await()?.drop()

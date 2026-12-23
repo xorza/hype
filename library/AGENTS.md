@@ -233,7 +233,7 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with
   [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
   every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
-- **`TcpListener`, `TcpStream` and `UdpSocket` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
+- **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
   neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
@@ -250,7 +250,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   gone. A future that can be dropped has to copy.
 - **On Windows a thread of the pool waits for `connect`**, by an event for the connection and one for the stop. `ConnectEx`, which tells
   the port, is given only as a pointer to call, which the language does not. Refused: a plain `connect` that is stopped by closing the
-  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most.
+  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most. One to a
+  path is the plain call, which `ConnectEx` does not take either and nothing says never waits.
 - **The record of a socket is used again and its memory never given back**, as an event the system gave before the socket was closed
   may be looked at after. That calls the next one's task for no reason, which does no harm. Refused: a count of the uses beside the
   pointer, as Go's `fdseq`, by which such an event is told apart.
@@ -278,6 +279,14 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   there. Both files are read for each name, as a network that changed writes them anew.
 - **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies
   in a block of its own, and not in the frame.
+- **`Net.listen_at(path)` and `Net.connect_at(path)` are streams between programs of one machine, on every system**, `UnixListener` and
+  `UnixStream`. Refused: messages over a path, which
+  [Windows does not have](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/), and the names of Linux that are no files.
+- **`UnixListener.close` leaves the file**, as [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.UnixListener.html), since another
+  program may have made it anew. Refused: to remove it, as [Go](https://pkg.go.dev/net#UnixListener.SetUnlinkOnClose) does unless told
+  not to. Cost: a program removes what an earlier run left before it listens.
+- **A path nobody listens at is `Refused` whether or not a file is there**, as Windows does not part the two, and so is one where too
+  many wait to be accepted, which Linux alone tells apart.
 - **A name is refused before it is asked for where systems would differ**: one that ends in a number, `127.1`, which some read as an
   address, and one not in ASCII, whose `xn--` form is the caller's to give.
 

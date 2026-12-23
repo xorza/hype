@@ -1,0 +1,12 @@
+not there: Some(nobody listens there)
+large: 3000000 bytes, 21000000
+again: Some(the address is in use)
+nobody: true
+one: None
+gone: Some(nobody listens there)
+in the way: Some(the address is in use)
+removed: true
+anew: None
+no folder: Some(nobody listens there) Some(no socket can be at the path)
+empty: Some(no socket can be at the path) Some(no socket can be at the path)
+--- status 0
