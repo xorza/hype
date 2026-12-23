@@ -1,5 +1,5 @@
 //- package
-name = "corpus.pointers"
+name = "hype.core"
 unsafe = true
 //- main
 @intrinsic

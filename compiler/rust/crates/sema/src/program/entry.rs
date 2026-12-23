@@ -287,11 +287,15 @@ impl Program {
     }
 
     /// Makes what an executable of the tests `runs` of a package starts at, which the compiler in Hype
-    /// builds and this one prints alone. A library with nothing that says which to run is reported.
+    /// builds and this one prints alone. A library with nothing that says which to run is reported, but
+    /// for the tests of `core`, which can name no library.
     fn start_tests(&mut self, runs: &[TestRun]) {
         let at = runs[0].def;
         for item in [LangItem::IsTest, LangItem::NoTest] {
             if self.lang.get(item).is_none() {
+                if self.core == Some(self.modules[self.defs[at].module].package) {
+                    return;
+                }
                 let (by, at) = (LangUse::Test, self.def_location(at));
                 self.errors.push(SemaError::LangMissing { item, by, at });
                 return;

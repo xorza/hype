@@ -803,6 +803,11 @@ fn a_package_that_cannot_be_added_changes_nothing() {
         "`fn` is no name of a dependency: `--as` gives it one",
     );
     refused(
+        &["https://example.org/several", "b", "--as", "core"],
+        "several` v1.0.0",
+        "every package has `core` with no entry, and no other dependency is named so",
+    );
+    refused(
         &["https://example.org/untagged"],
         "",
         "`https://example.org/untagged` has no tag of a version, as `v1.4.0`: `--at` takes a commit",
@@ -1060,7 +1065,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         ),
     ]);
     assert_eq!(
-        remotes.hype_in("app", &["add", "https://example.org/hype"]),
+        remotes.hype_in("app", &["add", "https://example.org/hype", "library/std"]),
         gave(
             0,
             &format!("added std: hype.std v{version} of `https://example.org/hype`\n"),

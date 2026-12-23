@@ -1,0 +1,7 @@
+//- package
+name = "corpus.err_core_dependency"
+dependencies = (core: (path: "core"))
+//- main
+fn main() { }
+//- core/package
+name = "corpus.core"

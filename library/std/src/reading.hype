@@ -1,10 +1,10 @@
 //! What is read to its end.
 
-use alloc.Alloc
-use io_error.IoError
+use core.alloc.Alloc
+use core.io_error.IoError
+use core.string.String
+use core.vec.Vec
 use platform.buffer.new_buffer
-use string.String
-use vec.Vec
 
 /// Every byte `read` gives: it fills a buffer from its start and says of how many, 0 at the end.
 pub fn all_bytes[A: Alloc](

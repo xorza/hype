@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // An impl gives an associated type what the trait says of it: its bounds, and a size where it is not
 // marked `@unsized`. An iterator is given no other `IntoIterator`, and a range in the brackets needs
 // an impl of its kind.

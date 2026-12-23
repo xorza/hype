@@ -1,25 +1,25 @@
 //! The machine's `git`, which reads repositories: nothing it asks a person for is waited for, and
 //! nothing a repository holds is run or written out as a file.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.io_error.IoError
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use load_error.LoadError
 use manifest.content_hash.ContentFile
 use manifest.release.At
 use manifest.version.Version
 use portable_name.PortableNames
 use release_error.ReleaseError
-use std.alloc.Heap
-use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
-use std.io_error.IoError
-use std.iter.Iterator
-use std.marker.Copy
-use std.number.Parse
-use std.panic.panic
-use std.path.join
 use std.process.{Child, Command, Ended, Processes, Streams, Variable, find_program}
-use std.string.String
-use std.vec.Vec
 
 /// The most bytes of files that are taken from a repository, and of what `git` lists of one.
 comptime BYTES_MAX: usize = 0x400_0000

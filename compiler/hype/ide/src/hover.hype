@@ -1,16 +1,16 @@
 //! What is shown of the name the pointer is on.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
 use names.named
 use sema.program.Program
 use sema.program.names.ty_name
 use sema.program.record.{Holds, Meaning, TokenKey}
 use source.source_file.FileId
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}

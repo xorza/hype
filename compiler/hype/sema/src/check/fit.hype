@@ -7,6 +7,9 @@ use check.fallible.{is_err_returned, wrapped}
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.crosses
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
 use hir.{Borrow, Expr, ExprId}
 use program.closure.given_through
 use program.error.SemaError
@@ -20,9 +23,6 @@ use program.vtable.{dyn_refusal, dyn_trait_ref}
 use resolve.traits
 use resolve.types.reference
 use source.span.Location
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
 use syntax.node.{Mutability, NodeId}
 use value.{Value, ValueId}
 

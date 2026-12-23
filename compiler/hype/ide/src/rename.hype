@@ -4,6 +4,13 @@
 //! again with it, and refused unless each name stands for what it did. What a program says of its own names, by
 //! reflection, changes with them.
 
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use names.{colon_of_short, declared_at, def_of, named, names_of}
 use references.with_its_kin
 use sema.program.Program
@@ -12,13 +19,6 @@ use sema.program.package.PackageId
 use sema.program.record.{Meaning, NameUse}
 use source.source_file.FileId
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.{Eq, Ord, Ordering}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.name.is_name
 use syntax.node.{Linkage, Node, Visibility}

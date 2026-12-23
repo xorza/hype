@@ -1,16 +1,16 @@
 //! The line that brings in a name of another module.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use fmt.format_tree
 use hover.docs_of
 use sema.program.Program
 use sema.program.module.ModuleId
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.Node
 use text_edit.{TextEdit, difference}

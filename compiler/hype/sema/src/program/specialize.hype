@@ -4,6 +4,12 @@
 
 use check.Checker
 use collections.id.Run
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.path.name
+use core.vec.Vec
 use program.Program
 use program.closure.subst_tys
 use program.def.{DefId, Parent}
@@ -18,12 +24,6 @@ use program.signature.Signature
 use program.solve.match_impl
 use program.subst.{subst, subst_args}
 use program.ty.{ArgsId, TyId}
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.path.name
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId

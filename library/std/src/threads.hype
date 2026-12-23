@@ -1,14 +1,14 @@
 //! Work done by several threads at once.
 
-use alloc.Heap
-use box.Box
+use core.alloc.Heap
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.mem.{align_of, size_of}
+use core.panic.{assert, panic}
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
 use intrinsics.{heap_alloc, heap_free, start_thread}
-use marker.{Send, Sync}
-use mem.{align_of, size_of}
-use panic.{assert, panic}
 use platform.system
-use sync.{Atomic, Mutex}
-use vec.Vec
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
 export effect Threads {

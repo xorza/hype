@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // A literal with substitutions is a `Fmt` of its texts and of its values: one of the
 // language's types copied and widened, any other lent.
 use fmt.Show

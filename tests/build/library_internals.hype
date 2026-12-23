@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // What the library keeps to itself: the value a lock guards, by its description too, and the
 // functions that ask the system with no effect.
 use std.platform.{linux, system}
-use std.sync.Mutex
+use core.sync.Mutex
 
 fn look[T](x: &T) -> &i32 {
     comptime for f in T.fields {

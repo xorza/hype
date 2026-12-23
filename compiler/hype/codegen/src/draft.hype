@@ -1,10 +1,10 @@
 //! A function in the form as a test writes one, a value at a time.
 
 use collections.id.Id
+use core.alloc.Heap
 use ir.function.{BlockId, End, Function, Origin}
 use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
-use std.alloc.Heap
 use syntax.node.NodeId
 use syntax.number_type.IntType
 

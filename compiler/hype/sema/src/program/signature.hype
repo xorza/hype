@@ -1,9 +1,9 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.marker.Copy
 use program.result_source.ResultSource
 use program.ty.{PositionsId, TyId, TysId}
 use program.used_effect.EffectsId
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.Safety
 
 /// What a function's declaration states of its types.

@@ -1,10 +1,10 @@
 use collections.interner.Interner
+use core.alloc.Heap
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use program.reported.Reported
 use program.ty.{InferVar, TyId, TyKind, VarKind}
-use std.alloc.Heap
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 

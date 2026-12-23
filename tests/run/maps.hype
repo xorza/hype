@@ -5,16 +5,16 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A `Map` gives its values by key and goes through them in the order the keys came in. What it does is
 // what a list searched from its start does, over keys that come, go and come back.
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.{Hash, Hasher}
-use std.map.Map
-use std.marker.Copy
-use std.ops.Destroy
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.{Hash, Hasher}
+use core.map.Map
+use core.marker.Copy
+use core.ops.Destroy
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.sync.Atomic
-use std.vec.Vec
 
 @derive(Copy, Eq, Hash)
 struct Place { x: i32, y: i32 }

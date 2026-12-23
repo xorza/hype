@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // What the language names is there in every build.
 @when(test)
 @lang(eq)

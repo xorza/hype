@@ -2,14 +2,14 @@
 
 @when(target.os == Os.Macos) module
 
+use core.io_error.IoError
+use core.target
+use core.target.Os
 use fs.OpenMode
-use io_error.IoError
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
-use target
-use target.Os
 
 /// The child has the files the actions name and no other.
 comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16

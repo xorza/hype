@@ -1,13 +1,13 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
 use json_writer.JsonWriter
 use position.{Encoding, write_range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
 use source.diagnostic.{Diagnostic, Severity}
 use source.source_file.SourceFile
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.string.String
 use syntax.ast.Ast
 use syntax.syntax_errors.in_order
 

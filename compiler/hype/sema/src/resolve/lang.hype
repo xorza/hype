@@ -1,6 +1,9 @@
 //! The items the compiler finds in a library, held to the shape it needs of each.
 
 use collections.id.items_of
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.{NO_ARGS, Program, adt}
 use program.adt.{adt_fields, fields, is_option_of, variants}
 use program.builtin.Builtin
@@ -19,9 +22,6 @@ use resolve.{Resolver, signatures}
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.signatures.signature
 use source.span.Location
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId, Safety}
 use syntax.number_type.{IntType, U64, U8}
 use syntax.token.TokenId

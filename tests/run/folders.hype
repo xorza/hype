@@ -5,12 +5,12 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Folders over the system, from the folder above the package: made, listed in order, told from files,
 // and where they really are. What is wrong is the same error on every system.
-use std.alloc.Heap
+use core.alloc.Heap
+use core.io_error.IoError
+use core.path
+use core.string.String
 use std.fs.{File, Fs, OpenMode}
-use std.io_error.IoError
 use std.out.Out
-use std.path
-use std.string.String
 
 fn say(done: Result[(), IoError])
         uses Out {

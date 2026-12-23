@@ -18,6 +18,9 @@ b1:
 b2:
     Call main.halt()
     stop
+hype.core/ptr.*mut T.drop_in_place[main.Cat]
+b0(v0: word):
+    return
 main.<main.Cat as main.Named>.name
 b0(v0: word):
     return "cat", 3
@@ -28,8 +31,11 @@ b0(v0: word, v1: word, v2: word):
     return v4
 main.told
 b0(v0: word, v1: word):
-    v3: word, v4: word = Call slot 0 of v1(v0)
+    v3: word, v4: word = Call slot 1 of v1(v0)
     return v3, v4
+hype.core/ptr.*mut T.drop_in_place[main.main.{closure#0}]
+b0(v0: word):
+    return
 main.main.{closure#0}
 b0(v0: word, v1: word):
     v2: word = Load[word](v0)
@@ -38,10 +44,13 @@ b0(v0: word, v1: word):
     return v4
 main.twice
 b0(v0: word, v1: word):
-    v4: word = Call slot 0 of v1(v0, 1)
-    v7: word = Call slot 0 of v1(v0, 2)
+    v4: word = Call slot 1 of v1(v0, 1)
+    v7: word = Call slot 1 of v1(v0, 2)
     v8: word = Add[i64](v4, v7)
     return v8
+hype.core/ptr.*mut T.drop_in_place[main.main.{closure#1}]
+b0(v0: word):
+    return
 main.main.{closure#1}
 b0(v0: word, v1: word):
     v2: word = Load[word](v0)
@@ -50,7 +59,7 @@ b0(v0: word, v1: word):
     return v4
 main.once
 b0(v0: word, v1: word):
-    v4: word = Call slot 0 of v1(v0, 3)
+    v4: word = Call slot 1 of v1(v0, 3)
     return v4
 main.halt
 b0:

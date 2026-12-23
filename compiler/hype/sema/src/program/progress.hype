@@ -1,18 +1,18 @@
 //! The check of a program in steps, each short enough for an editor to wait for.
 
 use check.Checker
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use program.{Program, RUN}
 use program.def.DefId
 use program.entry.entries
 use program.instances.{Reach, RunBy, check_defaults}
 use program.tests.{empty_program, file, rendered}
 use source.source_file.FileId
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 
 /// How far the check of a program is.
 pub enum Progress {

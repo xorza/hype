@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Data that refers to data: texts, slices and other tables.
-use std.marker.Copy
+use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

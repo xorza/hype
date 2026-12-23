@@ -1,12 +1,12 @@
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use frame.multiple_from
 use ir.inst.Class
 use reg.{FpReg, Reg}
 use registers.AnyReg
-use std.alloc.Heap
-use std.cmp.{Eq, max}
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// Where the arguments of one call travel, given one after another: the first integers and
 /// pointers in the registers of their kind, the first floats in those of theirs, and the rest on

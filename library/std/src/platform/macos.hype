@@ -2,14 +2,14 @@
 
 @when(target.os == Os.Macos) module
 
+use core.io_error.IoError
+use core.ptr.from_address
+use core.target
+use core.target.Os
 use fs.OpenMode
 use intrinsics.thread_entry
-use io_error.IoError
 use platform.buffer.new_buffer
 use platform.{c, posix}
-use ptr.from_address
-use target
-use target.Os
 
 comptime O_WRONLY = 0x1_i32
 comptime O_APPEND = 0x8_i32

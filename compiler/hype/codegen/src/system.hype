@@ -1,5 +1,5 @@
-use std.cmp.Eq
-use std.marker.Copy
+use core.cmp.Eq
+use core.marker.Copy
 
 /// A system a program runs on.
 @derive(Copy, Eq)

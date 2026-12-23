@@ -1,5 +1,14 @@
 //! What the server knows and what it answers, a message at a time.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use document.{Document, Home, Homed, Place}
 use documents.Documents
 use drawn.write_color_options
@@ -20,15 +29,6 @@ use question.{Checked, Question, QuestionKind, Reach}
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.mem.replace
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use told.Told
 use uri
 use workspaces.{Listener, Unread, Workspaces, file_at}

@@ -1,9 +1,9 @@
 //! Bytes as their digits in base 16, lower case: how a commit and a hash are written.
 
-use std.alloc.Heap
-use std.fmt.{Show, Writer}
-use std.panic.assert
-use std.string.String
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.panic.assert
+use core.string.String
 
 /// Fills `into` with the bytes `text` writes, two digits each. Whether it is all of them and no more.
 pub fn read(text: &Str, into: &mut [u8]) -> bool {

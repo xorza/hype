@@ -2,6 +2,10 @@
 //! whose implementations it refers to.
 
 use collections.id.Id
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use program.def.DefId
 use program.error.{FromWhy, SemaError}
 use program.regions.{params_in, region_count}
@@ -10,10 +14,6 @@ use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
 use program.ty.{TyId, TyKind}
 use program.used_effect.is_shared_effect
 use resolve.Resolver
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 

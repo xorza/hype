@@ -1,11 +1,11 @@
 //! Lists of ids, all in one buffer.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use id.Id
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// A run of a `ListPool`: the children of one node, the arguments of one call.
 export struct IdList[@unsized T] { start: u32, len: u32 }

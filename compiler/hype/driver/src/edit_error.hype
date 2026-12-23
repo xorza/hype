@@ -1,6 +1,6 @@
-use std.fmt.{Show, Writer}
-use std.string.String
-use std.vec.Vec
+use core.fmt.{Show, Writer}
+use core.string.String
+use core.vec.Vec
 
 /// Why a manifest is not changed.
 pub enum EditError {
@@ -12,6 +12,8 @@ pub enum EditError {
     Taken(label: String),
     /// What the package's name gives is no name of a dependency.
     NoName(label: String),
+    /// The package that every other one sees, or another by the name of that.
+    Core,
     /// The repository has no tag of a version.
     NoVersion(repository: String),
     /// The repository has several packages, in these folders, and none in its own.
@@ -38,6 +40,11 @@ impl Show for EditError {
             },
             .NoName(label) => {
                 out.write("`${*label}` is no name of a dependency: `--as` gives it one")
+            },
+            .Core => {
+                out.put(
+                    "every package has `core` with no entry, and no other dependency is named so",
+                )
             },
             .NoVersion(repository) => out.write(
                 "`${*repository}` has no tag of a version, as `v1.4.0`: `--at` takes a commit",

@@ -3,17 +3,17 @@
 //! time from what the plan says the registers hold as it begins, which each way there must leave.
 
 use collections.id.items_of
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
 use ir.function.{BlockId, Function}
 use ir.inst.{Class, Op, ValueId}
 use plan.{Action, Plan, Reads}
 use registers.{AnyReg, Needs, REGS_MAX, Registers}
 use select.Selected
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.map.Map
-use std.marker.Copy
-use std.vec.Vec
 
 /// What is wrong with a plan.
 @derive(Copy, Eq, Show)

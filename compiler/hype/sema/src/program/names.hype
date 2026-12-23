@@ -1,6 +1,13 @@
 //! What an error, a dump and a panic call a definition, an instance, a type and a place.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
 use program.Program
 use program.def.{Def, DefId}
 use program.impl_block.Owner
@@ -16,13 +23,6 @@ use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
 use value.{Value, ValueId, ValueText}
 use value.panic_kind.PanicKind
 

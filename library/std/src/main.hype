@@ -1,8 +1,8 @@
 //! How a program ends whose `main` returns an error.
 
-use fmt.Show
+use core.fmt.Show
+use core.text_buffer.show_buffered
 use platform.system
-use text_buffer.show_buffered
 
 /// Prints `error: ` and the error on the standard error. The program ends with the status 1,
 /// whether or not anyone reads it.

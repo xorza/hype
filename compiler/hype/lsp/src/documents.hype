@@ -1,9 +1,9 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.{Iter, Map}
+use core.string.String
 use document.{Document, Home, Place}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.map.{Iter, Map}
-use std.string.String
 
 /// The open files, by the names the editor has for them.
 pub struct Documents { heap: Heap, files: Map[String, Document] }

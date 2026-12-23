@@ -1,11 +1,11 @@
 //! The built-in number types, by their names.
 
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.marker.Copy
-use std.number.Parse
-use std.panic.assert
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.marker.Copy
+use core.number.Parse
+use core.panic.assert
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
 @derive(Copy, Eq, Hash)

@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // `is` in a condition: which way is taken, what is bound, and when what is tested ends.
-use std.ops.Destroy
+use core.ops.Destroy
 use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function

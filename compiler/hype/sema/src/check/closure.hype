@@ -8,6 +8,13 @@ use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and
 use check.place.{box_get, reach, taken_in_guard}
 use check.traits.crosses
 use collections.id.Run
+use core.cmp.Ord
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.string.String
+use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
 use program.audience.Audience
 use program.def.{Def, DefId, DefKind, Parent}
@@ -26,13 +33,6 @@ use resolve.signatures.signature
 use resolve.types
 use resolve.types.reference
 use source.span.Location
-use std.cmp.Ord
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
 
 /// A closure whose body is being checked.

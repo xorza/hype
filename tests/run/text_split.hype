@@ -5,10 +5,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a text: a line for each, in brackets.
-use std.iter.Iterator
+use core.iter.Iterator
+use core.panic.assert
+use core.pattern.Pattern
 use std.out.Out
-use std.panic.assert
-use std.pattern.Pattern
 
 fn parts[P: Pattern](text: &Str, separator: P)
         uses Out {

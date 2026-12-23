@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What a constant's data holds, however it is reached.
-use std.marker.Copy
+use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

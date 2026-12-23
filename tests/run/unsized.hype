@@ -6,9 +6,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked
 // `@unsized`, whose argument may be a `Str` or a slice.
-use std.iter.Iterator
+use core.iter.Iterator
+use core.slice
 use std.out.Out
-use std.slice
 
 fn say(x: i64)
         uses Out {

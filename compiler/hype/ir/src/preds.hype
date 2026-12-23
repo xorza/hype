@@ -1,6 +1,6 @@
+use core.alloc.Heap
+use core.vec.Vec
 use function.{BlockId, Function}
-use std.alloc.Heap
-use std.vec.Vec
 
 /// The blocks that lead to each block of a function, one twice where it does by either way.
 export struct Preds {

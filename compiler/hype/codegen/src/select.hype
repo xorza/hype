@@ -1,6 +1,11 @@
 use aarch64.assembler.A64Assembler
 use arguments.{ArgLoc, Arguments}
 use collections.id.{NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.max
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use draft.Draft
 use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
@@ -11,11 +16,6 @@ use registers.{AnyReg, NO_REGS, Need, Needs, Registers}
 use sema.program.Program
 use sema.program.layouts.repr
 use sema.value.bin_op.BinOp
-use std.alloc.Heap
-use std.cmp.max
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.number_type.IntType
 use system.System
 use target.platform

@@ -1,11 +1,11 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.marker.Copy
 use program.def.DefId
 use program.package.Symbol
 use program.result_source.ResultSource
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.marker.Copy
 use syntax.node.Mutability
 use syntax.number_type.{FloatType, IntType}
 use value.{Value, ValueId}

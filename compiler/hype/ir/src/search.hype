@@ -2,17 +2,17 @@
 //! so that what is found last takes a few tests and not as many as there are.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use function.{Block, BlockId, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
 use simplify.constant
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 
 pub struct Searcher {
     preds: Preds,

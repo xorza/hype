@@ -3,22 +3,22 @@
 
 use collections.id.Id
 use collections.interner.{Interner, StrInterner}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, unreachable}
+use core.string.String
+use core.vec.Vec
 use program.Program
 use program.comptime_value.Comptime
 use program.def.{Def, DefId, Parent}
 use program.impl_block.ImplId
 use program.module.ModuleId
 use program.specialize.specialized
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, unreachable}
-use std.string.String
-use std.vec.Vec
 use syntax.node.NodeId
 use target.platform.{Arch, Os}
 use value.Value

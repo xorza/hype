@@ -2,11 +2,11 @@
 
 @when(target.os != Os.Windows) module
 
-use io_error.IoError
+use core.io_error.IoError
+use core.target
+use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
-use target
-use target.Os
 
 /// The error an `errno` stands for: the numbers the two share.
 pub(parent) fn error(code: i32) -> IoError {

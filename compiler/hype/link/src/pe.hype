@@ -20,6 +20,11 @@
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
 use collections.sha256.digest
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 use dwarf
 use error.LinkError
 use file.{File, next_multiple, put_u32_at}
@@ -27,11 +32,6 @@ use linked.Linked
 use object.{ALIGN_MAX, Addresses, FunctionId, Object, SLOT_LEN}
 use pdb
 use pdb.{AGE, ID_LEN, Pdb}
-use std.alloc.Heap
-use std.marker.Copy
-use std.panic.assert
-use std.string.String
-use std.vec.Vec
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
 /// Microsoft's linker places an executable.

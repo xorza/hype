@@ -1,16 +1,16 @@
 //! What an executable's intrinsics call. Its heap is pools over the system's pages, in pages of
 //! their own.
 
+use core.marker.Copy
+use core.mem.size_of
+use core.ptr.from_address
+use core.target
+use core.target.Os
 use intrinsics.{atomic_compare_swap, atomic_load}
-use marker.Copy
-use mem.size_of
 use platform.{linux_child, system}
 use pool.{PAGE, Pages, pages_of}
 use pools
 use pools.Pools
-use ptr.from_address
-use target
-use target.Os
 use threads
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the

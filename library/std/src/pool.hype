@@ -2,8 +2,8 @@
 //! from a run of 64 KiB up to 2048 bytes and else pages of its own, which are kept for the next one.
 //! Anything larger is mapped and unmapped each time.
 
-use cmp.max
-use panic.{assert, panic}
+use core.cmp.max
+use core.panic.{assert, panic}
 use platform.system
 
 /// What maps pages and unmaps them: a system, or a test.

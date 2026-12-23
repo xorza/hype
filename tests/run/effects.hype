@@ -6,10 +6,10 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.
-use std.alloc.Heap
-use std.iter.Iterator
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
 use std.out
-use std.vec.Vec
 
 effect Out {
     fn put(self: &mut Self, x: i64)

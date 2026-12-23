@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A text split by nothing.
-use std.iter.Iterator
+use core.iter.Iterator
 
 fn main() {
     ("abc".split("").next() is Some(_)).drop()

@@ -1,14 +1,14 @@
 //! A tree to a layout. Every token is taken in the order of the text, so none is lost and a
 //! comment is written where it stands among them; only a list's last comma is not.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use formatter.item.{assigned, file}
 use gap.Gap
 use layout.{GroupKind, Layout, Mark, Op}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}

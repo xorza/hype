@@ -1,5 +1,8 @@
 //! What each `use` of a module names.
 
+use core.panic.panic
+use core.vec.Vec
+use manifest.dependency.CORE
 use program.cursor.Slot
 use program.error.SemaError
 use program.module.{Entity, Import, Module, ModuleId}
@@ -8,8 +11,6 @@ use program.record.Meaning
 use program.reported.Reported
 use resolve.Resolver
 use source.span.Location
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList}
 
 /// The module a `use` brought in under `name`.
@@ -112,11 +113,21 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     let last = *(resolver.path_tokens.last() else { panic("a path has a name") })
     let name = *(resolver.path.last() else { panic("a path has a name") })
 
-    // A path that starts with a dependency's name, and goes on, is a path in it.
+    // A path that starts with a dependency's name, or with `core`, and goes on, is a path in that
+    // package. `core` names its own modules as any other does.
     let package = resolver.program.modules[resolver.module].package
-    let dependency = resolver.program.packages[package].dependencies.get(&resolver.path[0])
+    let is_core = resolver.program.symbols.text(resolver.path[0]) == CORE &&
+        resolver.program.core != Some(package)
+    let dependency = if is_core && resolver.program.core is Some(core) {
+        Some(core)
+    } else {
+        match resolver.program.packages[package].dependencies.get(&resolver.path[0]) {
+            Some(dependency) => Some(*dependency),
+            None => None,
+        }
+    }
     let (package:, start:) = match dependency {
-        Some(dependency) if resolver.path.len() > 1 => { (package: *dependency, start: 1_usize) },
+        Some(dependency) if resolver.path.len() > 1 => { (package: dependency, start: 1_usize) },
         _ => (package:, start: 0),
     }
     if resolver.program.record is Some(_) {

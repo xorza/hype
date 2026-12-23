@@ -1,11 +1,11 @@
 use collections.id.Id
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use sema.program.instance.InstanceId
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// Where the code of a function was written: the start of each run of it, and the place in the file
 /// of the function or of the one that stands in the place of a call.

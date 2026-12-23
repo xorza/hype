@@ -1,5 +1,11 @@
 //! The types of the bindings that state none.
 
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.map.Map
+use core.string.String
+use core.vec.Vec
 use names.{colon_of_short, names_of}
 use sema.program.Program
 use sema.program.names.ty_name
@@ -7,12 +13,6 @@ use sema.program.record.{Meaning, TokenKey}
 use sema.program.ty.TyKind
 use source.source_file.FileId
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.map.Map
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 

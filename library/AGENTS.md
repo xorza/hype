@@ -1,12 +1,22 @@
 # Library
 
-`std`, an ordinary package, kept beside the compiler as the items the compiler finds in it change with
-it, as Rust and Zig keep theirs. A program elsewhere names it by this repository and the folder `library/std`.
+Two packages, kept beside the compiler as the items the compiler finds in them change with it, as Rust and Zig keep
+theirs. `core` asks the system for nothing, and its text is in the compiler. `std` asks the system, and is an ordinary
+package: a program elsewhere names it by this repository and the folder `library/std`. What of the two a program sees is
+in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
+- **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,
+  and `intrinsics.hype` of each package has the others it needs, `pub`, so what both ask the compiler for is declared in
+  both. Refused: all of them in the one file, by which a program writes `core.intrinsics.size_of` or a name has two homes;
+  those of `core` exported for `std`, and so for every program.
+- **The tests of `core` run with the workspace's**, as what says which test to run is an item of `std`. Refused: a copy of
+  it in `core`, which would have to ask the system for its argument.
+- **What `core` has for `std` alone is an `export`**, as they are two packages: `atomic.atomic_swap` and
+  `text_buffer.show_buffered`. Refused: a word by which one package shows an item to another it names.
 - **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
-- **`export` is what a program names, and `pub` what the library's own files share**: `platform`, the pools, `big` and
+- **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
@@ -62,7 +72,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   [`sort.Stable`](https://pkg.go.dev/sort#Stable). Refused: a merge sort with room for half, which takes an allocator at
   each call; a sort that is not stable beside it, a second to choose from. Cost: more steps for a long slice.
 - **`Fs.list` gives names in order**, which each system has its own way of, and a name that is no UTF-8 is an error.
-- **A path is a `&Str`, and its parts are functions of `std.path`.** Refused: a type, which each call that takes a path
+- **A path is a `&Str`, and its parts are functions of `core.path`.** Refused: a type, which each call that takes a path
   would convert to. A `/` parts names on every system, and on Windows a `\\` too.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay

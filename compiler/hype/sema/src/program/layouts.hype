@@ -1,6 +1,10 @@
 //! Where each value lies in memory: the size of a type, and where its parts start.
 
 use collections.id.Run
+use core.cmp.max
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
 use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
@@ -15,10 +19,6 @@ use program.ownership.is_unsized
 use program.second_word.SecondWord
 use program.subst.{fill, is_concrete}
 use program.ty.{TyId, TyKind}
-use std.cmp.max
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}

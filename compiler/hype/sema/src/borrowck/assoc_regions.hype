@@ -2,17 +2,17 @@
 //! found through the impl, where a signature names `I.Item` alone.
 
 use borrowck.regions.RegionId
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.member_key.ImplItemKey
 use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
 use program.ty.{Arg, AssocTy, TyId}
-use std.alloc.Heap
-use std.cmp.{Eq, min}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 
 /// A generic argument with the regions of the type it is.
 @derive(Eq)

@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // What a number has no trait of, and impls that fit a type which has the trait already.
 @lang(eq)
 trait Eq {

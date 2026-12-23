@@ -1,0 +1,49 @@
+//! What the compiler supplies to the code of `core`. An intrinsic that a program names stands in the
+//! module it is named by, as `mem.size_of` does.
+
+use target.{Arch, Os}
+
+@intrinsic
+pub fn target_os() -> Os
+
+@intrinsic
+pub fn target_arch() -> Arch
+
+/// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
+/// `align` is no power of two of 4096 at most.
+@intrinsic
+pub unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+/// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
+@intrinsic
+pub unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+/// Panics: the heap has no more memory to give.
+@intrinsic
+pub fn out_of_memory() -> Never
+
+/// Prints `text` on the standard error.
+@intrinsic
+pub fn panic_text(text: &Str)
+
+/// Ends the program with the status 101.
+@intrinsic
+pub fn panic_end() -> Never
+
+/// Waits until no thread holds the lock in the word, and holds it.
+@intrinsic
+pub unsafe fn lock(word: *mut u64)
+
+@intrinsic
+pub unsafe fn unlock(word: *mut u64)
+
+/// The number there.
+@intrinsic
+pub unsafe fn atomic_load(from: *mut u64) -> u64
+
+@intrinsic
+pub unsafe fn atomic_store(to: *mut u64, value: u64)
+
+/// The number there, and `new` in its place where that is `expected`.
+@intrinsic
+pub unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64

@@ -1,6 +1,11 @@
 use collections.interner.SliceInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use hir.Borrow
 use mir.{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
@@ -16,11 +21,6 @@ use program.lang_operator.LangOperator
 use program.layouts.tag
 use program.solve.builtin_operator
 use program.ty.{TyId, TyKind}
-use std.alloc.Heap
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
 use value.{Value, ValueId}

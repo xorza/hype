@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_tests"
+name = "hype.core"
 dependencies = (lib: (path: "lib"))
 //- main
 // What is no test: one in another item, one with a marker, and one no run could start.

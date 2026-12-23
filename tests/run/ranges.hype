@@ -5,9 +5,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Ranges with their end, counted through and taken of a slice and of a text, and an index that
 // leaves out where one starts or ends.
+use core.panic.assert
+use core.range.RangeInclusive
 use std.out.Out
-use std.panic.assert
-use std.range.RangeInclusive
 
 fn sum(xs: &[i32]) -> i32 {
     mut sum = 0_i32

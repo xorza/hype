@@ -6,8 +6,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `panic` and `assert` while a value is computed: each is an error, with what it
 // says.
-use std.cmp.Eq
-use std.panic.{assert, panic}
+use core.cmp.Eq
+use core.panic.{assert, panic}
 
 comptime SIZE = size(3)
 comptime HELD = held(false)

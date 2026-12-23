@@ -1,6 +1,6 @@
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
 
 /// How many bytes of memory a load reads or a store writes: 1, 2, 4 or 8.
 @derive(Copy, Eq)

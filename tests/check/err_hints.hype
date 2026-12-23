@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // A hint stands on a function with a body, once each.
 @inline @cold fn hinted() { }
 @inline @cold @inline fn twice() { }

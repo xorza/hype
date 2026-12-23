@@ -1,15 +1,15 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
 use collections.id.Run
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.{Program, adt}
 use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
 use program.generic_param.{BY_VALUE, Held}
 use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.Mutability
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once

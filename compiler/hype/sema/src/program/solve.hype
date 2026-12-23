@@ -1,4 +1,13 @@
 use collections.id.{NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.path.name
+use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in}
@@ -16,15 +25,6 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
 use program.vtable.{dyn_slot, dyn_traits}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.path.name
-use std.vec.Vec
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 

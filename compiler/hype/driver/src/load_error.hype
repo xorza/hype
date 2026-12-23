@@ -1,18 +1,18 @@
 //! Why a package cannot be read.
 
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Ord
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.string.String
+use core.vec.Vec
 use edit_error.EditError
 use manifest.choice.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError
 use source.source_file.{SourceError, SourceFile}
-use std.alloc.Heap
-use std.cmp.Ord
-use std.fmt.{Show, Writer}
-use std.io_error.IoError
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 
 pub enum LoadError {

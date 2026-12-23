@@ -2,16 +2,16 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
 use references.references
 use rename.rename
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
 use source.source_file.{FileId, SourceFile}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
 use target.platform.Target
 use writing_tests.unmarked
 

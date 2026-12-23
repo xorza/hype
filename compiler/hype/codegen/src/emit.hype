@@ -1,6 +1,13 @@
 use checks.Checks
 use code.Label
 use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use frame.Frame
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
@@ -12,13 +19,6 @@ use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 /// What writing a function fills on its way, kept for the next one.
 pub struct Buffers {

@@ -1,8 +1,8 @@
 //! Blocks: texts of several lines between two runs of quotes.
 
+use core.marker.Copy
 use scan
 use source.span.Span
-use std.marker.Copy
 
 /// The least quotes that open a block: two are an empty string.
 pub(parent) comptime QUOTES_MIN = 3_usize

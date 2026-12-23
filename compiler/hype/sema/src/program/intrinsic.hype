@@ -1,9 +1,9 @@
 //! The functions the compiler supplies, which the library declares with `@intrinsic`.
 
+use core.cmp.Eq
+use core.marker.Copy
 use program.impl_block.Owner
 use program.lang.LangItem
-use std.cmp.Eq
-use std.marker.Copy
 
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
 /// is lowered to what it does.
@@ -124,6 +124,9 @@ export enum Intrinsic {
     /// `fn assert(holds: bool)`: panics where it is called and `holds` is false. The library's
     /// `@lang(assert_failed_at)`, given the place, prints the sides of a comparison.
     Assert,
+    /// `fn core_files() -> &[&Str]`: the files of the `core` the program is compiled with, each one's
+    /// path in the package before its text, the manifest first.
+    CoreFiles,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -160,6 +163,7 @@ impl Intrinsic {
             None, "not_implemented" => Intrinsic.NotImplemented,
             None, "panic" => Intrinsic.Panic,
             None, "assert" => Intrinsic.Assert,
+            None, "core_files" => Intrinsic.CoreFiles,
             None, "panic_text" => Intrinsic.PanicText,
             None, "panic_end" => Intrinsic.PanicEnd,
             None, "from_address" => Intrinsic.FromAddress,
@@ -242,6 +246,7 @@ impl Intrinsic {
             .NotImplemented => "fn not_implemented() -> Never",
             .Panic => "fn panic(message: Fmt) -> Never",
             .Assert => "fn assert(holds: bool)",
+            .CoreFiles => "fn core_files() -> &[&Str]",
             .PanicText => "fn panic_text(text: &Str)",
             .PanicEnd => "fn panic_end() -> Never",
         }

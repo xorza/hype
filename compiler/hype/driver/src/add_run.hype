@@ -2,32 +2,33 @@
 //! folder.
 
 use cache.Cache
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use edit_error.EditError
 use fmt.format_tree.format
 use folder.Folder
 use format_run.overwrite
 use listing.{Listing, Stating}
 use load_error.LoadError
+use manifest.dependency.CORE
 use manifest.manifest_edit.with_dependency
-use manifest.package.MANIFEST_FILE
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use manifest.release.{At, Origin}
 use manifest.workspace.WORKSPACE_FILE
 use package_files.{exists, of_path}
 use package_graph.PackageGraph
 use reader.Reader
 use releases.Releases
-use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
-use std.iter.Iterator
-use std.marker.Copy
 use std.out.Out
-use std.panic.assert
-use std.path.join
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use streams.print_all
 use syntax.ast.Ast
 use syntax.name.is_name
@@ -223,6 +224,9 @@ fn shared_label(
     })
     if is_taken {
         fail refused(heap, by, EditError.Taken(String.from(heap, label)))
+    }
+    if label == CORE || name == CORE_PACKAGE {
+        fail refused(heap, by, EditError.Core)
     }
     if !is_name(heap, label) {
         fail refused(heap, by, EditError.NoName(String.from(heap, label)))

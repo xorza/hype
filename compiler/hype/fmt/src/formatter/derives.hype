@@ -1,12 +1,12 @@
+use core.alloc.Heap
+use core.cmp.Ord
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use formatter.Formatter
 use formatter.expression.value
 use formatter.item.attribute
 use layout.{GroupKind, Op}
-use std.alloc.Heap
-use std.cmp.Ord
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}

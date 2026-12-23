@@ -7,6 +7,9 @@ use check.closure.capture
 use check.fit.{is_same, known}
 use check.pattern.push_pat
 use check.statement.held
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
 use program.audience.{Audience, audience, sees}
 use program.def.{Def, DefId}
@@ -22,9 +25,6 @@ use program.used_effect.{
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
 use syntax.node.{Mutability, NodeId, NodeList, Visibility}
 use syntax.token.TokenId
 

@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // What it is compiled for, by an arm and a branch.
 use std.out.Out
-use std.target
-use std.target.Arch
+use core.target
+use core.target.Arch
 
 fn tell(text: &Str) uses Out { Out.print(text) }
 

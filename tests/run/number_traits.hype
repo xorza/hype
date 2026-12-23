@@ -5,9 +5,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A number and a `bool` have the trait of each operator they take, with no impl: generic
 // code runs the operator itself.
-use std.cmp.{Eq, Ord, Ordering}
-use std.marker.Copy
-use std.ops.{Add, AddAssign, Neg, Rem}
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use core.ops.{Add, AddAssign, Neg, Rem}
 use std.out.Out
 
 fn show(x: i64)

@@ -1,13 +1,13 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! which regions of a `fn`'s result are given.
 
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.regions.declared_regions
 use program.subst.subst
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 
 /// The captures of a closure type a body holds, as a tuple of them, or `()`.
 pub fn captures(program: &Program, closure: TyId) -> TyId {

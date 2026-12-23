@@ -1,7 +1,7 @@
 use collections.id.Run
+use core.cmp.Eq
+use core.marker.Copy
 use program.package.Symbol
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.NodeId
 
 /// A variant of an enum.

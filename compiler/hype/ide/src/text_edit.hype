@@ -1,11 +1,11 @@
 //! A change of a text to the one style, no larger than it has to be.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.panic.{assert, panic}
+use core.string.String
 use fmt.format_tree
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.panic.{assert, panic}
-use std.string.String
 use syntax.ast.Ast
 
 /// A text in the place of what is at `at`.

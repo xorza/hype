@@ -1,23 +1,23 @@
 //! Starts itself as a child in each way there is, by the name of what the child is to do. It says
 //! what it has seen, one line each.
 
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.path.{is_absolute, stem}
+use core.string.String
+use core.sync.Atomic
+use core.target
+use core.target.Os
+use core.vec.Vec
 use kid.kid
-use std.alloc.Heap
 use std.clock.{Clock, Duration, Instant}
 use std.env.Env
 use std.fs.Fs
 use std.input.In
-use std.io_error.IoError
 use std.out.Out
-use std.panic.{assert, panic}
-use std.path.{is_absolute, stem}
 use std.process.{Child, ChildRead, Command, Ended, Processes, Streams, Variable, find_program}
-use std.string.String
-use std.sync.Atomic
-use std.target
-use std.target.Os
 use std.threads.Threads
-use std.vec.Vec
 
 /// What a child has printed, and how it ended.
 struct Given { output: String, error: String, ended: Ended }

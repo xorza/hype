@@ -6,13 +6,13 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Fs` and `File` over the system, from the folder above the package: what is
 // written is read, what is not there is an error, and an implementation in memory stands in.
-use std.alloc.Heap
+use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Sync
+use core.string.String
+use core.vec.Vec
 use std.fs.{File, Fs, OpenMode}
-use std.io_error.IoError
-use std.marker.Sync
 use std.out.Out
-use std.string.String
-use std.vec.Vec
 
 fn read(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {

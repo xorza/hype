@@ -1,16 +1,16 @@
 //! Whether a function is well formed, which every pass leaves it: held by the compiler's own gate.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use dominators.Dominators
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.{IntType, U8}
 

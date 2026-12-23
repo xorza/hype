@@ -1,10 +1,10 @@
 use code.{Code, Label}
 use collections.id.Id
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
 use ir.function.Origin
 use sema.value.panic_kind.PanicKind
-use std.alloc.Heap
-use std.marker.Copy
-use std.vec.Vec
 
 /// The checks of a function, each with the code past its last block that panics for it.
 pub struct Checks { pub list: Vec[Check] }

@@ -2,16 +2,15 @@
 //! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.{slice, target}
+use core.sync.Atomic
+use core.target.Os
 use fs.OpenMode
 use intrinsics.start_data
-use io_error.IoError
-use panic.{assert, panic}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
-use slice
-use sync.Atomic
-use target
-use target.Os
 
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize

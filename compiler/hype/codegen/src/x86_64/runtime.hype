@@ -3,10 +3,10 @@
 //! program, each system in its own way: a file here a system, with the same functions.
 
 use collections.id.Id
+use core.panic.{assert, panic}
 use machine.{Machine, Mem, Start, Status}
 use names.{Named, Names}
 use reg.Reg
-use std.panic.{assert, panic}
 use system.System
 use width.Width
 use x86_64.assembler.X64Assembler

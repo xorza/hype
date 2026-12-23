@@ -1,11 +1,11 @@
 //! What the names of a body stand for, as an editor asks it.
 
 use check.Checker
+use core.cmp.Eq
+use core.mem.replace
 use hir.{Binding, Expr, Role}
 use program.cursor.{Cursor, Slot}
 use program.record.{Holds, TokenKey}
-use std.cmp.Eq
-use std.mem.replace
 use syntax.node.Node
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no

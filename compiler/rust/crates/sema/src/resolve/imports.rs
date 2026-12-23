@@ -2,6 +2,7 @@
 
 use alloc::vec::Vec;
 
+use manifest::Dependency;
 use source::Location;
 use syntax::{Node, NodeId, NodeList};
 
@@ -116,13 +117,20 @@ impl Resolver<'_> {
         let last = *self.path_tokens.last().expect("a path has a name");
         let name = *self.path.last().expect("a path has a name");
 
-        // A path that starts with a dependency's name, and goes on, is a path in it.
+        // A path that starts with a dependency's name, or with `core`, and goes on, is a path in
+        // that package. `core` names its own modules as any other does.
         let package = self.program.modules[self.module].package;
-        let dependency = self.program.packages[package]
-            .dependencies
-            .get(&self.path[0]);
+        let dependencies = &self.program.packages[package].dependencies;
+        let dependency = match self.program.core {
+            Some(core)
+                if core != package && &self.program.symbols[self.path[0]] == Dependency::CORE =>
+            {
+                Some(core)
+            }
+            _ => dependencies.get(&self.path[0]).copied(),
+        };
         let (package, start) = match dependency {
-            Some(&dependency) if self.path.len() > 1 => (dependency, 1),
+            Some(dependency) if self.path.len() > 1 => (dependency, 1),
             _ => (package, 0),
         };
         let modules = &self.program.packages[package].modules;

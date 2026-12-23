@@ -36,6 +36,8 @@ pub enum PathBase {
 impl Dependency {
     /// What a member writes for a dependency its workspace states.
     const SHARED: &str = "workspace";
+    /// What every package calls [`Manifest::CORE`](crate::Manifest::CORE) with no entry.
+    pub const CORE: &str = "core";
 
     /// Reads `dependencies`, `value`, of a package that stands as `standing`, or of a workspace,
     /// where there is none: a named tuple, a field a dependency, each name once. The first that
@@ -63,6 +65,10 @@ impl Dependency {
             };
             let at = ast.tokens().span(reader.text, name);
             let written = ast.tokens().text(reader.text, name);
+            if written == Self::CORE {
+                reader.error(ManifestError::CoreDependency { at });
+                break;
+            }
             let name = reader.symbols.intern(written);
             if dependencies.iter().any(|it: &Self| it.name == name) {
                 reader.error(ManifestError::DuplicateDependency { at });

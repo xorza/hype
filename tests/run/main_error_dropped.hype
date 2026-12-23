@@ -4,9 +4,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The error `main` returns ends after it is printed, which its destructor's panic shows.
-use std.fmt.{Show, Writer}
-use std.ops.Destroy
-use std.panic.panic
+use core.fmt.{Show, Writer}
+use core.ops.Destroy
+use core.panic.panic
 
 struct Broken { part: i64 }
 

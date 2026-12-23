@@ -1,13 +1,13 @@
 //! What a run of tests prints: a line a test, in the order they are declared, and under one that
 //! fails what it wrote.
 
-use std.alloc.Heap
-use std.io_error.IoError
-use std.mem.replace
-use std.panic.assert
+use core.alloc.Heap
+use core.io_error.IoError
+use core.mem.replace
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 use std.process.Ended
-use std.string.String
-use std.vec.Vec
 
 /// How a test ended.
 pub enum TestEnd {

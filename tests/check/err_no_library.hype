@@ -1,4 +1,7 @@
-// The library's names in a program that names no library, and a name the language does not
+//- package
+name = "hype.core"
+//- main
+// What the language names in a `core` that declares none of it, and a name the language does not
 // give a file with no `use`.
 fn names(flag: bool) -> Option[i32] {
     let none = None

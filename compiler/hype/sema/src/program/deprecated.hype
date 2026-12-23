@@ -1,3 +1,6 @@
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.SemaError
@@ -8,9 +11,6 @@ use program.solve.self_arg
 use program.warning.{Warning, WarningKind, warn}
 use source.source_file.FileId
 use source.span.Location
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
 

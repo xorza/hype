@@ -1,5 +1,8 @@
 //! What the declaration of a function states.
 
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
 use program.audience.{audience_of, both}
@@ -29,9 +32,6 @@ use resolve.lang.{bytes_ptr, is_lang, is_read_enum, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
 use resolve.reflection.holds
 use resolve.types.{reference, ty}
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
@@ -255,6 +255,8 @@ pub(parent) fn intrinsic(
     let byte_slice = reference(resolver, Mutability.Shared, byte_slice)
     let text = resolver.intern(TyKind.StrTy)
     let text = reference(resolver, Mutability.Shared, text)
+    let texts = resolver.intern(TyKind.Slice(text))
+    let texts = reference(resolver, Mutability.Shared, texts)
     // A function of no type is given neither.
     let of = self_ty else text
     let shared = reference(resolver, Mutability.Shared, of)
@@ -479,6 +481,9 @@ pub(parent) fn intrinsic(
                 program.types[ret] ==
                     TyKind.Ptr(mutability: Mutability.Mutable, pointee: usize_ty) &&
                 safety == Safety.Unsafe
+        },
+        .CoreFiles, None => {
+            generics.is_empty() && params.is_empty() && ret == texts && safety == Safety.Safe
         },
         .Panic, None => {
             let fmt = LangTy.Item(LangItem.FmtTy)

@@ -3,6 +3,10 @@
 use aarch64.assembler.A64Assembler
 use allocate.Allocator
 use check_plan.check
+use core.alloc.Heap
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use draft.Draft
 use ir.function.{End, Function}
 use ir.inst.{Class, Cond, Op, ValueId}
@@ -13,10 +17,6 @@ use registers.AnyReg
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
-use std.alloc.Heap
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.number_type.IntType
 use system.System
 use target.platform

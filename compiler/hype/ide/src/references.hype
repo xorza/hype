@@ -1,5 +1,8 @@
 //! What has one name over a whole program.
 
+use core.cmp.Eq
+use core.iter.Iterator
+use core.vec.Vec
 use names.{declared_at, def_of, named, names_of}
 use sema.program.Program
 use sema.program.def.{DefId, Parent}
@@ -8,9 +11,6 @@ use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Location
-use std.cmp.Eq
-use std.iter.Iterator
-use std.vec.Vec
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.

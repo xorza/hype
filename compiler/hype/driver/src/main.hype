@@ -6,6 +6,10 @@ use asked
 use collections.table.Table
 use command
 use command.{Dump, USAGE}
+use core.alloc.Heap
+use core.path
+use core.string.String
+use core.vec.Vec
 use destination
 use executable
 use executable.{ORDINARY, Options}
@@ -21,17 +25,13 @@ use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.{Building, Session}
 use source.source_file.SourceFile
-use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.out.Out
-use std.path
 use std.process.Processes
-use std.string.String
 use std.threads.Threads
-use std.vec.Vec
 use streams.{print_all, tell}
 use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
@@ -272,6 +272,9 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
     }
 }
 
+comptime CORE_ALONE: &Str =
+    "error: `hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too\n"
+
 /// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once at most. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
@@ -288,7 +291,13 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
     mut left_out = 0_usize
     for nth in 0..roots.len() {
         let root = roots[nth]
-        let tests = session.program.tests(root) else { continue }
+        let tests = session.program.tests(root) else {
+            if session.program.core == Some(root) && session.program.has_tests(root) {
+                tell(CORE_ALONE)
+                return FAILURE
+            }
+            continue
+        }
         mut names: Vec[String] = Vec.new(heap)
         for def in &tests.defs {
             let name = String.from(heap, test_name(&session.program, *def))

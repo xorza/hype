@@ -2,6 +2,12 @@
 
 use check.Checker
 use collections.id.Run
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.{panic, unreachable}
+use core.vec.Vec
 use mir.{BlockId, Callee}
 use mir.operators.{of_drop, of_operator}
 use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
@@ -20,12 +26,6 @@ use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ClosureTy, FnTy, TyId, TyKind, TysId}
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
-use std.cmp.Eq
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.panic.{panic, unreachable}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 
 /// Who runs what is reached.
@@ -402,6 +402,10 @@ pub(parent) fn check_defaults(
             return Some(nth)
         }
         let DefaultTaken(item:, args:, at:) = program.defaults_taken[nth]
+        // One of what the compiler brings is not checked yet.
+        if program.bodies[item] == Lazy.Pending {
+            Checker.check_body(program, item)
+        }
         // One with parameters of its own holds for no arguments but a call's.
         if (program.generics[item].len() != program.args.get(args).len() ||
             program.bodies[item] != Lazy.Done(Ok(())) ||

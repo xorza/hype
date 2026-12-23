@@ -12,6 +12,8 @@ use check.literal.constant
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.statement.{arm_of, held, loop_body, match_of}
+use core.marker.Copy
+use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
 use program.error.{LangUse, SemaError}
@@ -21,8 +23,6 @@ use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
-use std.marker.Copy
-use std.panic.panic
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
 use value.bin_op.BinOp

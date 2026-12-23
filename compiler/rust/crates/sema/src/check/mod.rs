@@ -488,9 +488,13 @@ impl<'p> Checker<'p> {
     }
 
     /// Checks every function of the program that is not checked yet, and computes every
-    /// `comptime` binding of a module, named or not.
+    /// `comptime` binding of a module, named or not, but for what the compiler
+    /// [brings](Program::is_brought).
     pub(crate) fn run(mut self) {
         for def in self.names.program.defs.ids() {
+            if self.names.program.is_brought(def) {
+                continue;
+            }
             match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => self.function(def),
                 DefKind::Comptime => {
@@ -760,7 +764,8 @@ impl<'p> Checker<'p> {
             return None;
         }
         let program = &mut *self.names.program;
-        if let Some(out) = program.hir_dump.as_mut() {
+        let is_brought = program.is_brought(def);
+        if let Some(out) = program.hir_dump.as_mut().filter(|_| !is_brought) {
             let mut text = mem::take(out);
             hir.dump(program, def, signature.ret, &mut text);
             program.hir_dump = Some(text);

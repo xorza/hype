@@ -1,5 +1,10 @@
 //! One run of the compiler over a program.
 
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use load_error.LoadError
 use manifest.package.Manifest
 use package_loader
@@ -7,16 +12,11 @@ use reader.Reader
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity
-use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
-use std.marker.Copy
 use std.out.Out
-use std.panic.panic
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use target.platform.Target
 
 /// What is built of a program: what `test` is in a condition.

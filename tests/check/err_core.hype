@@ -1,0 +1,15 @@
+// Every package sees `core`, so nothing of a package's own is named so.
+use core.nothing.Thing
+use core.option.Missing
+use core.vec
+use core.vec.Vec
+
+fn held(items: &Vec[u8]) -> usize {
+    items.len()
+}
+//- core
+fn alone() { }
+//- core.vec
+fn below() { }
+//- inner.core
+fn elsewhere() { }

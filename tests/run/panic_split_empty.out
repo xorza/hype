@@ -1,3 +1,3 @@
 --- stderr
-hype.std/src/str.hype:105:13: panic: a text is split by an empty one
+hype.core/src/str.hype:105:13: panic: a text is split by an empty one
 --- status 101

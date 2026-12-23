@@ -1,12 +1,12 @@
 //! The one style of Hype source text. A tree is walked once into a flat list of text, possible
 //! line ends and groups, which one pass prints in lines of 100 columns.
 
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
 use formatter.Formatter
 use printer.print
 use same.assert_same
-use std.alloc.Heap
-use std.panic.assert
-use std.string.String
 use syntax.ast.Ast
 
 /// `text`, a source file or a manifest whose tree is `ast`, in the one style. The tree has no

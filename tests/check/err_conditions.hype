@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_conditions"
+name = "hype.core"
 unsafe = true
 //- main
 @lang(option)

@@ -19,6 +19,8 @@ use check.reflection.{
 }
 use check.traits.{has_bound_method, oblige, trait_call, trait_candidates, trait_method}
 use collections.id.Run
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
 use hir.{Borrow, Expr, ExprId}
 use program.{NO_ARGS, NO_EFFECTS}
 use program.audience.{Audience, sees}
@@ -40,8 +42,6 @@ use resolve.lang.is_lang_variant
 use resolve.signatures.signature
 use resolve.type_names.member_with_args
 use resolve.types.param_before_dot
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.FloatType
 use syntax.token.TokenId

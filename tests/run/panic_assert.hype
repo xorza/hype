@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An `assert` that does not hold is where the program calls it.
-use std.panic.assert
+use core.panic.assert
 
 fn main() {
     let two = 2_i32

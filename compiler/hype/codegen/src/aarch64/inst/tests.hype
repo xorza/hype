@@ -5,9 +5,9 @@ use aarch64.inst.{
     Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
+use core.panic.{assert, panic}
 use extension.Extension
 use reg.{FpReg, Reg}
-use std.panic.{assert, panic}
 use width.Width
 
 comptime V31: FpReg = FpReg(number: 31)

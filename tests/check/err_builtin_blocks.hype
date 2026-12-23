@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // The functions of a block of a built-in type, and a variant of the library's, each called or
 // named wrongly.
 @lang(option)

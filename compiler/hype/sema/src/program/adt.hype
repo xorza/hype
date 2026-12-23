@@ -1,6 +1,7 @@
 //! What a struct, an enum and a tuple are made of.
 
 use collections.id.{Run, items_of}
+use core.panic.panic
 use program.{Program, adt}
 use program.closure.captures
 use program.def.{DefId, DefKind}
@@ -9,7 +10,6 @@ use program.lang.LangItem
 use program.package.Symbol
 use program.ty.{Arg, TyId}
 use program.variant.Variant
-use std.panic.panic
 
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
 pub fn option_variants(program: &Program) -> (first: usize, second: usize) {

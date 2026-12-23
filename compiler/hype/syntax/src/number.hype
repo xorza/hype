@@ -1,13 +1,13 @@
 //! Number literals.
 
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.panic.assert
 use error.{SyntaxError, SyntaxErrorKind}
 use number_type.NumberType
 use scan
 use source.span.Span
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.Copy
-use std.panic.assert
 use token.TokenKind
 
 /// One number literal as the lexer finds it: where it ends and whether it is well formed. Its

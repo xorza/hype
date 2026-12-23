@@ -1,11 +1,11 @@
 //! The functions of the library's traits that the compiler supplies for its own types.
 
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
 use program.lang.{LangItem, PieceKind}
 use program.ty.TyKind
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
 use syntax.number_type.{FloatType, IntType, Signedness}
 use value.bin_op.BinOp
 

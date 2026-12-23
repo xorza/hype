@@ -1,13 +1,13 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use ir.inst.ValueId
 use plan.Action
 use reg.{FpReg, Reg}
 use registers.AnyReg
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// Moves that run at once: each reads what was there before any of them.
 pub struct Moves { list: Vec[Move] }

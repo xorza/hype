@@ -1,14 +1,14 @@
 //! What an instruction is with less to do: constants computed, and operators that change nothing gone.
 //! A panic stays where the language has one, and each result is the interpreter's.
 
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.panic.panic
 use function.Function
 use inst.{Class, Cond, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
-use std.cmp.{Eq, min}
-use std.marker.Copy
-use std.panic.panic
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 
 /// What an instruction may be in place of itself.

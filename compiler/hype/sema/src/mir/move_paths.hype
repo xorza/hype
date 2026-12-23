@@ -1,14 +1,14 @@
 use collections.id.{Id, Run, items_of}
 use collections.table.{Ids, Table}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering, min}
+use core.hash.Hash
+use core.iter.{IntoIterator, Iterator}
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use mir.{LocalId, Mir, Operand, Place, Point, Projection}
-use std.alloc.Heap
-use std.cmp.{Eq, Ord, Ordering, min}
-use std.hash.Hash
-use std.iter.{IntoIterator, Iterator}
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 pub(parent) comptime MovePathId = Id[MovePath]
 

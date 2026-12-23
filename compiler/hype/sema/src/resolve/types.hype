@@ -2,6 +2,9 @@
 
 use check.literal.marks
 use collections.id.Run
+use core.iter.Iterator
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use program.NO_POSITIONS
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
@@ -25,9 +28,6 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
 use resolve.type_names.{is_wrong_type_name, named_ty}
-use std.iter.Iterator
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}

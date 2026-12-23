@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // More values at once than an architecture has registers for, and values that ask for one alone.
-use std.marker.Copy
+use core.marker.Copy
 use std.out.Out
 
 fn twice(n: i64) -> i64 {

@@ -82,6 +82,8 @@ impl Key {
 
 impl Manifest {
     pub const FILE: &str = "package.hype";
+    /// The name of the package that every other one sees and no manifest names.
+    pub const CORE: &str = "hype.core";
 
     /// Reads the tree of a manifest, `text` the text it was parsed from, of a package that
     /// stands as `standing`. Everything wrong is appended to `errors`, and a manifest with an

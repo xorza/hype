@@ -1,4 +1,10 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
 use program.error.DynWhy
@@ -9,12 +15,6 @@ use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind}
 use program.used_effect.written_generic_count
-use std.cmp.Eq
-use std.hash.Hash
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 
 export comptime VTableId = Id[VTable]
 

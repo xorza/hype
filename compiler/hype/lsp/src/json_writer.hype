@@ -1,8 +1,8 @@
-use std.alloc.Heap
-use std.fmt.Show
-use std.iter.Iterator
-use std.panic.assert
-use std.string.String
+use core.alloc.Heap
+use core.fmt.Show
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
 
 /// JSON that is written, a piece at a time. Where a comma goes is told by what is written last.
 pub struct JsonWriter { pub out: String }

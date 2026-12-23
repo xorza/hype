@@ -1,12 +1,12 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
 use source.span.Span
 use source.width.cells
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.assert
-use std.string.String
-use std.vec.Vec
 
 /// The columns a line has.
 comptime COLUMNS: usize = 100

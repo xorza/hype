@@ -1,5 +1,5 @@
-use std.panic.{assert, panic}
-use std.vec.Vec
+use core.panic.{assert, panic}
+use core.vec.Vec
 use x86_64.inst.{Address, Index}
 use x86_64.reg.RSP
 

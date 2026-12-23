@@ -1,12 +1,12 @@
 //! [JSON](https://www.rfc-editor.org/rfc/rfc8259) that is read: one text, as a flat list of its values.
 
-use std.alloc.Heap
-use std.iter.Iterator
-use std.marker.Copy
-use std.number.Parse
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 
 /// How deep values lie in each other: more than any message has, and what bounds the reader's stack.
 comptime DEPTH_MAX: usize = 128

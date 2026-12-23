@@ -1,15 +1,15 @@
 //! The tokens of a text.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use error.SyntaxError
 use escape.unescape
 use lexer.Lexer
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use token.{Token, TokenId, TokenKind}
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.

@@ -1,6 +1,10 @@
 //! What the end of a value of a type runs, and whether one is copied.
 
 use collections.id.Run
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.{Params, Program, adt}
 use program.adt.adt_fields
 use program.closure.captures
@@ -11,10 +15,6 @@ use program.must_close.MustClose
 use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, Closing, Sizing, TyId}
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 
 /// Whether a value of the type is copied where a place that holds one is given away,
 /// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a

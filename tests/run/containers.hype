@@ -6,13 +6,13 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's containers: a `Vec` grows past its room, gives its values back, lends them
 // and ends each once; a `String` appends; an `Arena` holds what several of them ask for.
-use std.alloc.{Alloc, Heap}
-use std.arena.Arena
-use std.mem.size_of
-use std.ops.Destroy
+use core.alloc.{Alloc, Heap}
+use core.arena.Arena
+use core.mem.size_of
+use core.ops.Destroy
+use core.string.String
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.vec.Vec
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function
 // that wrote it.

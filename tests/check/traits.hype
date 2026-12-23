@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // Traits: declared with default methods and associated types, a trait bounded by another,
 // implemented for a type of the module and for a built-in type, derived, and called through a
 // value, a bound and the trait's name.

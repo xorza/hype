@@ -1,5 +1,6 @@
 use alloc::format;
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 use core::fmt::Write;
@@ -8,7 +9,7 @@ use core::ops::Range;
 use collections::{
     BitSet, Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
-use manifest::{Manifest, ManifestError, Standing, UnsafeCode, Workspace};
+use manifest::{Dependency, Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
     Ast, BitWidth, IntType, Mutability, Node, NodeId, Safety, Signedness, TokenId, Visibility,
@@ -120,6 +121,8 @@ pub struct Program {
     pub(crate) symbols: StrInterner,
     pub(crate) paths: SliceInterner<Symbol>,
     pub(crate) packages: Table<Package>,
+    /// The package that every other one sees by the name `core`: the first of its name.
+    pub(crate) core: Option<PackageId>,
     /// The workspaces its packages are members of, by their files.
     workspaces: IndexMap<FileId, Result<Workspace, Reported>>,
     pub(crate) modules: Table<Module>,
@@ -341,6 +344,7 @@ impl Program {
             symbols: StrInterner::default(),
             paths: SliceInterner::default(),
             packages: Table::default(),
+            core: None,
             workspaces: IndexMap::default(),
             modules: Table::default(),
             defs: Table::default(),
@@ -480,6 +484,9 @@ impl Program {
                 other.is_ok_and(|other| other.name() == manifest.name())
             })
         });
+        let is_core = manifest
+            .as_ref()
+            .is_some_and(|manifest| manifest.name().text() == Manifest::CORE);
         let options = manifest.as_ref().map_or(&[][..], Manifest::options);
         let declares_options = !options.is_empty();
         let package = self.packages.push(Package {
@@ -492,6 +499,8 @@ impl Program {
         });
         if let Some(first) = first {
             self.errors.push(SemaError::PackageTwice { package, first });
+        } else if is_core {
+            self.core = Some(package);
         }
         if declares_options {
             let path = [self.symbols.intern(Module::OPTIONS)];
@@ -540,6 +549,9 @@ impl Program {
                 self.errors.push(SemaError::ModuleName { module, part });
             }
         }
+        if names[0] == Dependency::CORE {
+            self.errors.push(SemaError::CoreModule { module });
+        }
         let path = self.modules[module].path;
         let modules = &mut self.packages[package].modules;
         if let Some(&first) = modules.get(&path) {
@@ -551,6 +563,43 @@ impl Program {
             modules.insert(path, module);
         }
         module
+    }
+
+    /// The package `core`, where the program has it.
+    pub const fn core(&self) -> Option<PackageId> {
+        self.core
+    }
+
+    /// Whether `def` is of a `core` that is not what is built, as the compiler brings it: its bodies
+    /// are checked as they are reached, since an error in one would be of the compiler and not of
+    /// the program, and no dump has them.
+    pub(crate) fn is_brought(&self, def: DefId) -> bool {
+        self.core.is_some_and(|core| {
+            self.modules[self.defs[def].module].package == core
+                && self.packages[core].place.role == Role::Dependency
+        })
+    }
+
+    /// The files of `core`, each one's path in the package before its text, the manifest first.
+    pub(crate) fn core_files(&self) -> Vec<String> {
+        let Some(core) = self.core else {
+            return Vec::new();
+        };
+        let core = &self.packages[core];
+        let text = |file: FileId| String::from(self.files[file].text());
+        let mut files = vec![String::from(Manifest::FILE), text(core.manifest_file)];
+        for (&path, &module) in &core.modules {
+            let names = self.paths[path].iter().map(|&name| &self.symbols[name]);
+            let names: Vec<&str> = names.collect();
+            files.push(format!(
+                "{}/{}.{}",
+                Module::FOLDER,
+                names.join("/"),
+                Module::EXTENSION
+            ));
+            files.push(text(self.modules[module].file));
+        }
+        files
     }
 
     /// Declares the module at `path` of a package, whose items `file` holds.
@@ -966,7 +1015,7 @@ impl Program {
     /// them each instance's. What a test of the lowering reads.
     pub fn dump_mir(&self, out: &mut String) {
         let written = "a `String` takes every write";
-        for def in self.defs.ids() {
+        for def in self.defs.ids().filter(|&def| !self.is_brought(def)) {
             let instance = Instance {
                 def,
                 args: Self::NO_ARGS,
@@ -982,7 +1031,8 @@ impl Program {
         }
         // Then each instance of a generic function, in the order they are made.
         for (&instance, mir) in &self.mirs {
-            if !self.args[self.instances[instance].args].is_empty() {
+            let Instance { def, args } = self.instances[instance];
+            if !self.args[args].is_empty() && !self.is_brought(def) {
                 writeln!(out, "{}", self.instance_path(self.instance(instance))).expect(written);
                 mir.dump(self, out);
             }

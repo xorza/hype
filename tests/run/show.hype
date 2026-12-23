@@ -5,10 +5,10 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.
-use std.alloc.Heap
-use std.fmt.{Show, Writer}
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.string.String
 use std.out.Out
-use std.string.String
 
 // A line is one call, so a text is built first.
 fn say(heap: Heap, text: Fmt)

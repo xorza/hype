@@ -2,8 +2,8 @@
 //! share the number 31 in an instruction, and each place in one takes one of them alone, so they are
 //! told apart here and checked there.
 
+use core.panic.assert
 use reg.{FpReg, Reg}
-use std.panic.assert
 
 /// The first argument and the result.
 pub(parent) comptime X0: Reg = Reg(number: 0)

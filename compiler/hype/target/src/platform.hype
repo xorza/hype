@@ -1,13 +1,13 @@
 //! What an executable runs on.
 
 use collections.variant_index.VariantIndex
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
 
 /// An architecture and a system: `aarch64-macos`.
 @derive(Copy, Eq)

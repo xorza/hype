@@ -1,13 +1,13 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.{IntoIterator, Iterator}
+use core.map.Map
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.string.String
 use program.Program
 use program.tests.{empty_program, file, rendered}
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.{IntoIterator, Iterator}
-use std.map.Map
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.string.String
 use syntax.ast.{Ast, Unreadable}
 
 /// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of

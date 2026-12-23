@@ -7,6 +7,7 @@ use check.construct.{field_position, field_visible_ty, struct_fields}
 use check.fit.known
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
+use core.panic.panic
 use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
 use program.error.{Expected, SemaError}
@@ -17,7 +18,6 @@ use program.specialize.sees_as_impl
 use program.ty.{TyId, TyKind}
 use resolve.{Local, reflection}
 use resolve.reflection.{Turns, field_type, reflected, turns}
-use std.panic.panic
 use syntax.node.{NodeId, NodeList}
 use syntax.number_type.IntType
 use syntax.token.TokenId

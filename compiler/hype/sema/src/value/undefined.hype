@@ -1,6 +1,6 @@
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.marker.Copy
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
 
 /// What no checked program does, and `unsafe` code did, but for [`Self::Relocked`].
 @derive(Copy, Eq)

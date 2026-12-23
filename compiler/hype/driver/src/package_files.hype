@@ -1,5 +1,10 @@
 //! The files of a package, as they lie on the disk.
 
+use core.alloc.Heap
+use core.io_error.IoError
+use core.path.{extension, join, name, parent, stem}
+use core.string.String
+use core.vec.Vec
 use load_error.LoadError
 use manifest.package.MANIFEST_FILE
 use manifest.workspace.{ROOT, WORKSPACE_FILE}
@@ -7,12 +12,7 @@ use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
-use std.alloc.Heap
 use std.fs.{File, Fs, OpenMode}
-use std.io_error.IoError
-use std.path.{extension, join, name, parent, stem}
-use std.string.String
-use std.vec.Vec
 
 /// How deep folders nest under `src`: more than a package has, and what ends the walk where a
 /// link leads to a folder above itself.

@@ -3,12 +3,12 @@
 //! end all that is known, so a read may be done once for several.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
 use function.{Function, Slot}
 use inst.{Access, Address, ValueId}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.vec.Vec
 
 pub struct Memory {
     /// Every one known somewhere, in lists that go on from the last to the first, which places share.

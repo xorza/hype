@@ -1,15 +1,15 @@
 use collections.id.{Id, Run}
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.{IntoIterator, Iterator}
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use mir.{Local, Step}
 use program.Program
 use program.layouts.layout
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.{IntoIterator, Iterator}
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use value.layout.{Layout, POINTER}
 use value.undefined.Undefined
 

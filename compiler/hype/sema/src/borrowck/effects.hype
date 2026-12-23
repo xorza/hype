@@ -7,6 +7,12 @@
 use borrowck.Borrowck
 use borrowck.regions.{PlaceRegions, Region, RegionId}
 use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.path.name
+use core.vec.Vec
 use mir.Point
 use mir.lower.{Given, Implementation}
 use program.{Program, adt}
@@ -15,12 +21,6 @@ use program.def.DefId
 use program.error.{EffectHeld, SemaError}
 use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, operation_of, written_generic_count}
-use std.alloc.Heap
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.path.name
-use std.vec.Vec
 
 /// Where a closure a value holds may come from.
 @derive(Copy)

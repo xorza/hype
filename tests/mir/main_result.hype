@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // What a program starts at whose `main` returns a `Result`: the compiler's own `start`.
 use fmt.Show
 use fmt.Writer

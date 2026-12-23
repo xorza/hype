@@ -2,19 +2,19 @@
 
 use collections.id.Id
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.cmp.Eq
+use core.float
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
 use program.package.Symbol
 use source.width
-use std.alloc.Heap
-use std.cmp.Eq
-use std.float
-use std.float.{f32_bits, f64_bits, f64_of}
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.iter.Iterator
-use std.marker.Copy
-use std.number.Parse
-use std.panic.{assert, panic}
-use std.string.String
 use syntax.number_type.{FloatType, IntType}
 use value.int
 use value.int.{Number, named}

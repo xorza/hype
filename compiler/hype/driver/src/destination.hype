@@ -1,6 +1,11 @@
 //! Where an executable goes when no path is named.
 
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.path.{join, parent}
+use core.string.String
+use core.vec.Vec
 use load_error.LoadError
 use manifest.error.ManifestError
 use manifest.package.{Manifest, Standing}
@@ -10,12 +15,7 @@ use package_files.{exists, has_program}
 use reader.Reader
 use sema.program.Program
 use sema.program.package.PackageId
-use std.alloc.Heap
 use std.fs.Fs
-use std.panic.{assert, panic}
-use std.path.{join, parent}
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use target.platform.{Os, Target}
 

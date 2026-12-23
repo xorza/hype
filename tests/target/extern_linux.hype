@@ -7,8 +7,8 @@ dependencies = (std: (path: "../library/std"))
 // An external function reached on Linux, where an executable links no library: reached
 // though it never runs. On macOS its branch is not compiled.
 use std.out.Out
-use std.target
-use std.target.Os
+use core.target
+use core.target.Os
 
 unsafe extern fn getpid() -> i32
 

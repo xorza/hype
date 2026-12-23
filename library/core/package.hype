@@ -1,0 +1,6 @@
+// What the language needs, which every package sees as `core` and no manifest names: it asks the
+// system for nothing, and its text is in the compiler.
+name = "hype.core"
+version = "0.1.0"
+// Its pointers and its containers are unsafe code.
+unsafe = true

@@ -52,6 +52,7 @@ fn check_debug_info(file: &[u8], package: &Path, root: &Path, case: &str) {
     let mut lines: HashMap<&str, Vec<u32>> = HashMap::new();
     let file_of = |path: &str| match path.split_once('/').unwrap() {
         ("src", _) => package.join(path),
+        ("hype.core", path) => root.join("library/core").join(path),
         ("hype.std", path) => root.join("library/std").join(path),
         (name, path) => {
             let folder = name.strip_prefix("hype.").unwrap();

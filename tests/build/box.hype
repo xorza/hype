@@ -5,10 +5,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What a `Box` cannot hold, outlive or give away.
-use std.alloc.Heap
-use std.arena.Arena
-use std.box.Box
-use std.vec.Vec
+use core.alloc.Heap
+use core.arena.Arena
+use core.box.Box
+use core.vec.Vec
 
 pub trait Shape { fn area(self: &Self) -> i64 }
 

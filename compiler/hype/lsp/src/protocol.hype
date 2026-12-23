@@ -1,10 +1,10 @@
 //! The numbers and the words of the
 //! [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
 
+use core.marker.Copy
 use ide.completion.ItemKind
 use ide.folding.FoldKind
 use ide.outline.SymbolKind
-use std.marker.Copy
 
 /// Why a request has no answer.
 @derive(Copy)

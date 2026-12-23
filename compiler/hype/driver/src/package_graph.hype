@@ -2,13 +2,22 @@
 
 use cache.Cache
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.map.Map
+use core.mem.replace
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use folder.Folder
 use load_error.{LoadError, broken}
 use manifest.choice.{Choice, Conflict, Fetched, Naming, Unchosen}
 use manifest.dependency.{Dependency, Source, StatedBy}
 use manifest.error.ManifestError
 use manifest.folder_path.within
-use manifest.package.{MANIFEST_FILE, Manifest, Standing}
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing}
 use manifest.release.{At, Origin}
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
@@ -18,20 +27,11 @@ use release_error.ReleaseError
 use releases.{Releases, unusable}
 use sema.program.package.Chooser
 use source.source_file.SourceFile
-use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
-use std.io_error.IoError
-use std.iter.Iterator
-use std.map.Map
-use std.mem.replace
 use std.out.Out
-use std.panic.panic
-use std.path.join
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 
 pub struct PackageGraph {
@@ -41,6 +41,8 @@ pub struct PackageGraph {
     pub roots: Vec[usize],
     pub nodes: Vec[PackageNode],
     pub workspaces: Vec[WorkspaceNode],
+    /// The member that is the package every other sees, of a workspace that lists what is asked for.
+    pub core: Option[usize],
     /// How many of the nodes have their needs, which are the first.
     followed_count: usize,
     /// Whether one of these depends on a package of a repository.
@@ -102,6 +104,7 @@ impl PackageGraph {
             roots: Vec.new(heap),
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
+            core: None,
             followed_count: 0,
             has_release: false,
             places: Map.new(heap),
@@ -122,12 +125,62 @@ impl PackageGraph {
             let root = graph.reach(Folder.asked(heap, folder.as_str(), reader)?)
             graph.roots.push(root)
         }
+        graph.core = graph.member_core()?
         graph.follow_folders()
         let has_pins = graph.pins() is Some(pins) && !pins.is_empty()
         if graph.has_release || has_pins {
             graph.choose()?
         }
         Ok(graph.move())
+    }
+
+    /// The node of the member named `hype.core` of a workspace that lists what is asked for.
+    fn member_core(self: &mut Self) -> Result[Option[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        mut paths: Vec[String] = Vec.new(heap)
+        for root in &self.roots {
+            let workspace = &self.workspaces[(self.nodes[*root].workspace else { continue })]
+            // What is wrong with it is reported by the check.
+            let stated = workspace.stated.as_ref() else { continue }
+            for member in stated.members() {
+                let above = workspace.folder.shown.as_str()
+                paths.push(join(heap, above, member.path.as_str()))
+            }
+        }
+        for path in paths.move() {
+            if self.is_core(path.as_str())? {
+                return Ok(Some(self.reach_path(path.move())))
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether the package in the folder `package` is the one every other sees, by its name. One with
+    /// no manifest, or with one that is wrong, is not: who asks for it is told.
+    fn is_core(self: &mut Self, package: &Str) -> Result[bool, LoadError]
+            uses Fs {
+        let path = package_files.manifest(self.heap, package)
+        if !exists(self.heap, path.as_str())? {
+            return Ok(false)
+        }
+        let source = read(self.heap, path.move(), self.reader)?
+        let ast = Ast.parse_manifest(self.heap, source.text())
+        mut errors: Vec[ManifestError] = Vec.new(self.heap)
+        let standing = Standing.Member(None)
+        Ok(
+            match Manifest.read(
+                self.heap,
+                &ast,
+                source.text(),
+                standing,
+                &mut self.symbols,
+                &mut errors,
+            ) {
+                Some(manifest) => manifest.name().text.as_str() == CORE_PACKAGE,
+                None => false,
+            },
+        )
     }
 
     /// What the text of a dependency's name is.

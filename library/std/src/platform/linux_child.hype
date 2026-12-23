@@ -4,16 +4,16 @@
 
 @when(target.os == Os.Linux) module
 
+use core.io_error.IoError
+use core.target
+use core.target.Os
 use fs.OpenMode
 use intrinsics.{clone_child, syscall}
-use io_error.IoError
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.linux.{CLONE, SIG_DFL, close, map, number, on_broken_pipe, open, result, unmap}
 use platform.{posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
-use target
-use target.Os
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)

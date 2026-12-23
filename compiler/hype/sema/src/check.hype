@@ -26,6 +26,15 @@ use collections.bit_set.BitSet
 use collections.id.Run
 use collections.list_pool.{IdList, ListPool}
 use collections.table.{SideTable, Table}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.string.String
+use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Captured, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role}
 use mir.Mir
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
@@ -56,15 +65,6 @@ use resolve.signatures.signature
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
-use std.string.String
-use std.vec.Vec
 use syntax.function.Function
 use syntax.node.{Mutability, NodeId, NodeList, Safety}
 use syntax.token.{TokenId, TokenKind}
@@ -466,14 +466,19 @@ impl Checker {
         )
     }
 
-    /// Checks the definitions from the one at `next` to the one before `end`, and gives the one it stopped
-    /// before, as `pause` said, asked before each.
+    /// Checks the definitions from the one at `next` to the one before `end`, but for what the compiler
+    /// [brings](Program::is_brought), and gives the one it stopped before, as `pause` said, asked before
+    /// each.
     pub fn run(mut self: Self, next: usize, end: usize, pause: &mut fn() -> bool) -> Option[usize] {
         for index in next..end {
+            let def = DefId.new(index)
+            if self.names.program.is_brought(def) {
+                continue
+            }
             if pause() {
                 return Some(index)
             }
-            self.definition(DefId.new(index))
+            self.definition(def)
         }
         markers(&mut self)
         None
@@ -755,7 +760,7 @@ impl Checker {
             return None
         }
         let program = &mut *self.names.program
-        if program.hir_dump is Some(_) {
+        if program.hir_dump is Some(_) && !program.is_brought(def) {
             mut text = replace(&mut program.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())

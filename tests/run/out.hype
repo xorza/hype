@@ -5,11 +5,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Out`: both streams, a text of no byte, and a buffer in place of them, whose
 // text is printed once it is whole.
-use std.alloc.Heap
-use std.io_error.IoError
+use core.alloc.Heap
+use core.io_error.IoError
+use core.string.String
+use core.sync.Mutex
 use std.out.Out
-use std.string.String
-use std.sync.Mutex
 
 fn greet(name: &Str)
         uses Out {

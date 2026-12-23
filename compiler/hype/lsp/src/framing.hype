@@ -1,14 +1,14 @@
 //! How messages follow each other on a stream: lines of `Name: value`, an empty line, and as many bytes
 //! as `Content-Length` says.
 
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.Copy
-use std.number.Parse
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 
 /// The most bytes of a message, and of the lines before it.
 comptime MESSAGE_BYTES_MAX: usize = 0x1000_0000

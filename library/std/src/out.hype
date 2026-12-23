@@ -1,10 +1,10 @@
 //! What a program prints.
 
-use fmt.Show
-use io_error.IoError
-use panic.panic
+use core.fmt.Show
+use core.io_error.IoError
+use core.panic.panic
+use core.text_buffer.show_buffered
 use platform.system
-use text_buffer.show_buffered
 
 /// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 export effect Out {

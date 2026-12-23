@@ -7,6 +7,10 @@ use check.literal.constant
 use check.pattern.constructor
 use check.traits.has_bound_method
 use collections.id.Run
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use hir.ExprId
 use program.adt.{field, variant_fields, variants_of}
 use program.audience.Audience
@@ -18,10 +22,6 @@ use program.package.Symbol
 use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value

@@ -3,20 +3,20 @@
 use codegen.compile.compile
 use codegen.error.CodegenError
 use codegen.writer.Verify
+use core.alloc.Heap
+use core.cmp.Eq
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.path
+use core.string.String
 use ir.error.Unbuilt
 use link.error.LinkError
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
-use std.alloc.Heap
-use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
-use std.io_error.IoError
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.path
 use std.process.{Child, Command, Processes, Streams}
-use std.string.String
 use std.threads.Threads
 use target.platform.{Os, Target}
 

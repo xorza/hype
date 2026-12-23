@@ -1,12 +1,12 @@
 //! The escapes of a string and of a character literal.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
 use error.SyntaxErrorKind
 use scan
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
 
 /// One escape, from its backslash.
 pub struct Escape {

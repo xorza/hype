@@ -1,6 +1,12 @@
 //! What the server of an editor asks of the disk. `texts` are those of its open files, as `Reader` has them.
 
 use asked
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.path.{join, name, parent}
+use core.string.String
+use core.vec.Vec
 use folder.Folder
 use host.host
 use ide.file_kind.FileKind
@@ -15,17 +21,11 @@ use reader.Reader
 use sema.program.Program
 use sema.program.module.FOLDER
 use session.Session
-use std.alloc.Heap
 use std.clock.Clock
-use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
-use std.map.Map
 use std.out.Out
-use std.path.{join, name, parent}
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 
 /// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
 /// `None` where its folder is not there either.

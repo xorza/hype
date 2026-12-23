@@ -1,10 +1,10 @@
 //! An integer of any width as the compiler holds one: 64 bits, the value extended by zero or
 //! by its sign, as its type says. And the number they stand for, of any type.
 
-use std.cmp.{Eq, Ord, Ordering}
-use std.fmt.{Show, Writer}
-use std.marker.Copy
-use std.panic.{assert, panic}
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.{assert, panic}
 use syntax.number_type.{IntType, NumberType, Signedness}
 
 /// A whole number that an integer type may hold, whichever it is: a size and a sign, as no type

@@ -1,7 +1,7 @@
+use core.cmp.Eq
+use core.marker.Copy
 use program.package.Symbol
 use program.ty.TyId
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.{NodeId, Visibility}
 
 /// A field of a struct.

@@ -1,5 +1,5 @@
 //- package
-name = "corpus.tests"
+name = "hype.core"
 dependencies = (lib: (path: "lib"))
 //- main
 // Every shape a test may have. Those of a dependency are checked as any function is.

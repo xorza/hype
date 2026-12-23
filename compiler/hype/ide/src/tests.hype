@@ -3,6 +3,12 @@
 @when(test) module
 
 use colors.colors
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
@@ -10,12 +16,6 @@ use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
 use source.source_file.{FileId, SourceFile}
 use source.span.{Location, Span}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.token.TokenKind
 use target.platform.Target
 

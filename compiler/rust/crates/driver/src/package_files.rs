@@ -2,9 +2,11 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use manifest::{Manifest, Member, Workspace};
+use collections::StrInterner;
+use manifest::{Manifest, Member, Standing, Workspace};
 use sema::Module;
 use source::SourceFile;
+use syntax::Ast;
 
 use crate::error::LoadError;
 
@@ -54,6 +56,25 @@ pub(crate) fn is_member(member: &Member, inner: &Path) -> bool {
 pub(crate) fn has_program(package: &Path) -> Result<bool, LoadError> {
     let main = package.join(Module::FOLDER).join("main");
     exists(&main.with_extension(Module::EXTENSION))
+}
+
+/// Whether the package in the folder `package` is the one every other sees, by its name. One with
+/// no manifest, or with one that is wrong, is not: who asks for it is told.
+pub(crate) fn is_core(package: &Path) -> Result<bool, LoadError> {
+    let path = manifest(package);
+    if !exists(&path)? {
+        return Ok(false);
+    }
+    let file = read(path)?;
+    let ast = Ast::parse_manifest(file.text());
+    let manifest = Manifest::read(
+        &ast,
+        file.text(),
+        Standing::Member(None),
+        &mut StrInterner::default(),
+        &mut Vec::new(),
+    );
+    Ok(manifest.is_some_and(|manifest| manifest.name().text() == Manifest::CORE))
 }
 
 /// Whether there is a file at `path`.

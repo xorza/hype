@@ -2,6 +2,9 @@
 //! they are declared, and as the fields of one type of it.
 
 use collections.id.Run
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use program.adt.variant_field_index
 use program.audience.Audience
 use program.def.DefId
@@ -17,9 +20,6 @@ use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList}
 
 /// What reading the fields of one type of a derived struct holds.

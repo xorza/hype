@@ -1,6 +1,13 @@
 //! The releases a build reads: each is in the cache, or is fetched into it.
 
 use cache.Cache
+use core.alloc.Heap
+use core.cmp.Ord
+use core.map.Map
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use git.Git
 use load_error.LoadError
 use manifest.content_hash.ContentHash
@@ -8,18 +15,11 @@ use manifest.release.{At, Origin}
 use manifest.version.Version
 use reader.Reader
 use release_error.ReleaseError
-use std.alloc.Heap
 use std.clock.Clock
-use std.cmp.Ord
 use std.env.Env
 use std.fs.Fs
-use std.map.Map
 use std.out.Out
-use std.panic.panic
-use std.path.join
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use streams.tell
 
 pub struct Releases {

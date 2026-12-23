@@ -5,8 +5,8 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A block of the heap read after it is freed, though a block of its size is given again.
-use std.alloc.Alloc
-use std.alloc.Heap
+use core.alloc.Alloc
+use core.alloc.Heap
 
 fn main(heap: Heap) {
     let block: *mut i64 = heap.alloc(8, 8).cast()

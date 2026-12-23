@@ -1,9 +1,9 @@
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, u32_at}
-use std.alloc.Heap
-use std.cmp.min
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 comptime MAGIC: &Str = "Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
 

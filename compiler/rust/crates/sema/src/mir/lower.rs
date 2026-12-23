@@ -1589,6 +1589,11 @@ impl<'a> Lowerer<'a> {
         if let Intrinsic::TargetOs | Intrinsic::TargetArch = intrinsic {
             return self.target(intrinsic, self.ty(call));
         }
+        if intrinsic == Intrinsic::CoreFiles {
+            let files = self.program.core_files();
+            let files = self.program.push_texts(self.ty(call), &files);
+            return Rvalue::Use(Operand::Copy(self.data(files, self.hir.nodes[call])));
+        }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
         if intrinsic == Intrinsic::Read {
@@ -1656,7 +1661,8 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::TargetArch
             | Intrinsic::Read
             | Intrinsic::Write
-            | Intrinsic::Len => unreachable!("made above"),
+            | Intrinsic::Len
+            | Intrinsic::CoreFiles => unreachable!("made above"),
             Intrinsic::OutOfMemory
             | Intrinsic::Unreachable
             | Intrinsic::NotImplemented

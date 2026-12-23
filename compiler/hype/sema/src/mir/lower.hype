@@ -2,6 +2,13 @@ use collections.id.{Run, items_of}
 use collections.interner.SliceInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, LogicOp, Pat, PatId}
 use mir.{
     Block, BlockId, Callee, Case, ENTRY, Local, LocalId, Measure, Mir, Operand, Place, Point,
@@ -24,13 +31,6 @@ use program.solve.{operator_of, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use source.source_file.FileId
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.{IntType, U8}
 use target.platform.Target
@@ -1522,6 +1522,11 @@ impl Lowerer {
         if intrinsic is .TargetOs | .TargetArch {
             return self.target(intrinsic, self.ty(call))
         }
+        if intrinsic == Intrinsic.CoreFiles {
+            let files = self.program.core_files()
+            let files = self.program.push_texts(self.ty(call), files.as_slice())
+            return Rvalue.Use(Operand.Copy(self.data(files, self.hir.nodes[call])))
+        }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
         if intrinsic == Intrinsic.Read {
@@ -1567,7 +1572,7 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
-            .TargetOs | .TargetArch | .Read | .Write | .Len => unreachable(),
+            .TargetOs | .TargetArch | .Read | .Write | .Len | .CoreFiles => unreachable(),
             .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")
             },

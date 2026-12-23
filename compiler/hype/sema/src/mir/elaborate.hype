@@ -2,6 +2,12 @@ use collections.bit_set.BitSet
 use collections.id.Run
 use collections.interner.SliceInterner
 use collections.table.Table
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use mir.{
     Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
     Terminator,
@@ -12,12 +18,6 @@ use program.Program
 use program.adt.{field_count, field_ty, is_enum}
 use program.ownership.needs_drop
 use program.ty.{TyId, TyKind}
-use std.alloc.Heap
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 use value.{Value, ValueId}
 

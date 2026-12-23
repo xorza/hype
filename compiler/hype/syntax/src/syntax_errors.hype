@@ -2,13 +2,13 @@
 
 use ast.Ast
 use collections.table.Table
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
 use error.SyntaxError
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.{FileId, SourceFile}
 use source.span.Location
-use std.alloc.Heap
-use std.string.String
-use std.vec.Vec
 
 /// Appends the errors of a file, whose tree is `ast`, as they print, in the order of the text.
 export fn render_errors(

@@ -2,6 +2,9 @@
 //! `allow_unsafe` lists it.
 
 use collections.bit_set.BitSet
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use manifest.package.UnsafeCode
 use manifest.unsafe_list.UnsafeList
 use program.Program
@@ -10,9 +13,6 @@ use program.package.{Chooser, PackageId, Role, Symbol}
 use program.reported.Reported
 use source.source_file.FileId
 use source.span.Location
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 
 /// The file whose `allow_unsafe` is read where `package` is built: its workspace's, or its
 /// manifest.

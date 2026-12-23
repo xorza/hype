@@ -1,5 +1,5 @@
 //- package
-name = "corpus.lent_constants"
+name = "hype.core"
 //- main
 // A `&` to a constant, by its name or where it is written, lives as long as the program.
 use lang.Copy

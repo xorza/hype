@@ -1,5 +1,12 @@
 use collections.id.{Id, Run, items_of}
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use elf
 use error.LinkError
 use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
@@ -8,13 +15,6 @@ use macho
 use pe
 use relocation.{DataRelocation, Relocation, distance}
 use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
-use std.alloc.Heap
-use std.cmp.{Eq, max}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use target.platform.{Arch, Target}
 
 export comptime FunctionId = Id[Function]

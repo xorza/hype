@@ -3,8 +3,8 @@ name = "corpus.overload"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.cmp.{Eq, Ord, Ordering}
-use std.ops.{Add, AddAssign, Index, IndexMut, Mul, MulAssign, Neg}
+use core.cmp.{Eq, Ord, Ordering}
+use core.ops.{Add, AddAssign, Index, IndexMut, Mul, MulAssign, Neg}
 use std.out.Out
 
 fn say(x: i64)

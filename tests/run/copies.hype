@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Values of each size an executable copies in another way, each copied out of a list and into one with
 // the bytes beside it left as they were.
-use std.marker.Copy
+use core.marker.Copy
 use std.out.Out
 
 @derive(Copy)

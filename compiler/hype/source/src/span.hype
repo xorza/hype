@@ -1,10 +1,10 @@
 //! Places in a text.
 
+use core.cmp.Eq
+use core.fmt.Show
+use core.hash.Hash
+use core.marker.Copy
 use source_file.FileId
-use std.cmp.Eq
-use std.fmt.Show
-use std.hash.Hash
-use std.marker.Copy
 
 /// A run of bytes of a text, from `start` up to `end`.
 @derive(Copy, Eq, Hash, Show)

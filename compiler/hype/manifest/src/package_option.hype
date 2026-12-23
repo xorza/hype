@@ -1,11 +1,11 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use entries.Reader
 use error.{Form, ManifestError}
 use source.span.Span
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 

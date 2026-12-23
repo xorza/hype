@@ -5,6 +5,12 @@ use check.{Checker, Crossing, Inference, Obligation}
 use check.call.{push_args, take_args}
 use check.fit.dyn_made
 use collections.id.Run
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
@@ -23,12 +29,6 @@ use program.ty.{Arg, ArgsId, AssocTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId
 use program.used_effect.is_effect
 use program.vtable.dyn_trait_ref
 use resolve.traits
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 

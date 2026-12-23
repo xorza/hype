@@ -2,6 +2,11 @@
 //! the implementations a program starts with.
 
 use collections.id.Run
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.adt.adt_fields
 use program.audience.Audience
 use program.condition.{condition_of, condition_of_impl}
@@ -21,11 +26,6 @@ use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.traits.{enter_function_scope, trait_written}
 use resolve.types.reference
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList, Visibility}
 
 /// What a `uses` list is written on, which says how its effects may be passed.

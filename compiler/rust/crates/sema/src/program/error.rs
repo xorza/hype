@@ -84,6 +84,10 @@ pub(crate) enum SemaError {
     OptionsModule {
         module: ModuleId,
     },
+    /// A module at `core`, or below a folder of that name, which starts a path in the package.
+    CoreModule {
+        module: ModuleId,
+    },
     /// An option set that `package` does not declare. `at` is its name.
     OptionUnknown {
         at: Location,
@@ -1822,6 +1826,18 @@ impl SemaError {
                 let message = String::from(
                     "the module `options` is the options that `package.hype` declares, so no file \
                      is it too",
+                );
+                return Diagnostic {
+                    severity: Severity::Error,
+                    message,
+                    place: Place::File(program.module(module).file()),
+                    notes,
+                };
+            }
+            Self::CoreModule { module } => {
+                let message = String::from(
+                    "`core` starts a path in the package that every other one sees, so no module \
+                     of a package's own is named so",
                 );
                 return Diagnostic {
                     severity: Severity::Error,

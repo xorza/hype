@@ -2,19 +2,19 @@
 //! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). What it asks to be read is given by
 //! closures, so nothing here does I/O.
 
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.fmt.{Show, Writer}
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use dependency.Source
 use folder_path.within
 use package.Manifest
 use package_name.PackageName
 use release.{At, Origin, Release}
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.fmt.{Show, Writer}
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use version.Version
 
 /// The most packages of repositories a build reads, each at each commit it is asked for at.

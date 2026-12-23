@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_traits"
+name = "hype.core"
 dependencies = (other: (path: "other"))
 //- main
 use ops.Mul

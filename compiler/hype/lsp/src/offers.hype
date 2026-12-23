@@ -1,5 +1,8 @@
 //! What is told of a text that is being written.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.string.String
 use documents.Documents
 use error_list.Style
 use ide.completion.{Completion, Form, Item, Rank}
@@ -12,9 +15,6 @@ use protocol.item_kind
 use sema.program.Program
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.string.String
 use workspaces.name_of
 
 /// Writes a `CompletionList` for the text of `source`.

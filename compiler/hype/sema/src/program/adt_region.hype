@@ -1,6 +1,6 @@
+use core.cmp.Eq
+use core.marker.Copy
 use program.ty.{AssocTy, TyId}
-use std.cmp.Eq
-use std.marker.Copy
 
 /// The region of a struct whose declaration writes a reference, in a field or in a struct it
 /// holds by value: `DESIGN.md` gives a struct one lifetime for all its references, and a type

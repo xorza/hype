@@ -12,6 +12,8 @@ use check.pattern.push_pat
 use check.place.place
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
 use collections.list_pool.no_ids
+use core.marker.Copy
+use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.{FallibleForm, LangUse, SemaError}
 use program.lang.LangItem
@@ -19,8 +21,6 @@ use program.ownership.is_must_close
 use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
 use resolve.adts.enum_variants
 use source.span.Location
-use std.marker.Copy
-use std.panic.panic
 use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use value.{Value, ValueId}

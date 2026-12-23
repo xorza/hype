@@ -5,10 +5,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The characters of a text from both ends, and what each is.
-use std.character.encode
-use std.iter.Iterator
+use core.character.encode
+use core.iter.Iterator
+use core.panic.assert
 use std.out.Out
-use std.panic.assert
 
 fn main()
         uses Out {

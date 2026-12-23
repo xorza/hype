@@ -1,11 +1,11 @@
 //! The nodes of a tree, and how each is stored as words.
 
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use token.TokenId
 
 /// The place of a node in its tree.

@@ -1,8 +1,8 @@
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.assert
-use std.vec.Vec
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every
 /// address of a target, and one that does not fit the bytes the format has for it is a bug:

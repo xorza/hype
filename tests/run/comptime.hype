@@ -3,8 +3,8 @@ name = "corpus.comptime"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.mem.size_of
-use std.ops.Destroy
+use core.mem.size_of
+use core.ops.Destroy
 use std.out.Out
 
 fn say(x: i64)

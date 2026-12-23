@@ -1,11 +1,11 @@
+use core.panic.panic
+use core.vec.Vec
 use formatter.{Formatter, Place}
 use formatter.derives.{when, write_attributes}
 use formatter.expression.{block, expression, statement, value}
 use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list}
 use formatter.used_names.{UseLine, use_run, used_names}
 use layout.{GroupKind, Mark, Op}
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenKind
 

@@ -1,4 +1,9 @@
 use collections.bit_set.BitSet
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
@@ -12,11 +17,6 @@ use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
 use program.package.PackageId
 use program.reported.Reported
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
 use syntax.token.{TokenId, TokenKind}
@@ -51,8 +51,8 @@ impl Collector {
         }
     }
 
-    /// The modules of each package after those of the packages it depends on, and otherwise as
-    /// they were added.
+    /// The modules of each package after those of the packages it depends on, `core` first, and
+    /// otherwise as they were added.
     fn modules_in_order(self: &Self) -> Vec[ModuleId] {
         let heap = self.program.heap
         let packages = &self.program.packages
@@ -60,8 +60,15 @@ impl Collector {
         mut seen = BitSet.new(heap, packages.len())
         mut ordered: Vec[ModuleId] = Vec.new(heap)
         mut open: Vec[Open] = Vec.new(heap)
-        for root in packages.ids() {
-            open.push(Open(package: root, is_ready: false))
+        mut roots: Vec[PackageId] = Vec.new(heap)
+        if self.program.core is Some(core) {
+            roots.push(core)
+        }
+        for package in packages.ids() {
+            roots.push(package)
+        }
+        for root in &roots {
+            open.push(Open(package: *root, is_ready: false))
             loop {
                 let Open(package:, is_ready:) = open.pop() else break
                 if is_ready {

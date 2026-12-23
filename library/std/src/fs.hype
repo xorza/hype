@@ -1,14 +1,14 @@
 //! Files.
 
-use alloc.{Alloc, Heap}
-use io_error.IoError
-use marker.Copy
-use panic.assert
-use path
+use core.alloc.{Alloc, Heap}
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.assert
+use core.path
+use core.string.String
+use core.vec.Vec
 use platform.system
 use reading.{all_bytes, all_text}
-use string.String
-use vec.Vec
 
 /// What a file is opened to do. One that is written is made where there is none.
 export enum OpenMode {

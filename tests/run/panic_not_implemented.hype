@@ -21,7 +21,7 @@ fn main()
 name = "corpus.shapes"
 dependencies = (std: (path: "../../library/std"))
 //- shapes/shape
-use std.panic.not_implemented
+use core.panic.not_implemented
 
 export trait Shape {
     fn area(self: &Self) -> i64

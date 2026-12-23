@@ -1,6 +1,9 @@
 //! What may be named where the cursor of an editor is. The editor's text has a name of its own there, which
 //! no program declares, and the check says what stands at the place as it looks for it.
 
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
 use hir.BindingId
 use program.def.DefId
 use program.member_key.NodeKey
@@ -8,9 +11,6 @@ use program.module.ModuleId
 use program.package.{PackageId, PathId, Symbol}
 use program.record.Holds
 use program.ty.TyId
-use std.cmp.Eq
-use std.marker.Copy
-use std.vec.Vec
 
 export struct Cursor {
     pub name: Symbol,

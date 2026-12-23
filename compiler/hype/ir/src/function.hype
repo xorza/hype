@@ -1,12 +1,12 @@
 use collections.id.{Id, NO_RUN, Run, items_of}
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
 use sema.program.instance.InstanceId
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.NodeId
 
 export comptime BlockId = Id[Block]

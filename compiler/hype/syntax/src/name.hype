@@ -1,11 +1,11 @@
 //! What is written as a name is.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.SyntaxError
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.vec.Vec
 use token.TokenKind
 use tokens.{Tokens, token_text}
 

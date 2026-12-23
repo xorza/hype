@@ -5,10 +5,10 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A range of a `Vec` is a slice of it, by a loan of the list, and a `for` of an iterator gives what a
 // loop over its `into_iter()` does.
-use std.alloc.Heap
-use std.iter.{IntoIterator, Iterator}
+use core.alloc.Heap
+use core.iter.{IntoIterator, Iterator}
+use core.vec.Vec
 use std.out.Out
-use std.vec.Vec
 
 fn sum(xs: &[i64]) -> i64 {
     mut sum = 0_i64

@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An implementation of `Threads` that makes one call of the three it is asked for.
-use std.marker.Sync
+use core.marker.Sync
 use std.out.Out
 use std.threads.Threads
 

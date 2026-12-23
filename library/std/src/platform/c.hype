@@ -2,8 +2,8 @@
 
 @when(target.os == Os.Macos) module
 
-use target
-use target.Os
+use core.target
+use core.target.Os
 
 pub(parent) unsafe extern fn __error() -> *mut i32
 pub(parent) unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64

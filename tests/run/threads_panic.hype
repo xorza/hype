@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Every thread panics, and one alone is told of. All are of one place, so
 // whichever is the first prints the same.
+use core.panic.panic
 use std.out.Out
-use std.panic.panic
 use std.threads.Threads
 
 fn main()

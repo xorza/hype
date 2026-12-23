@@ -7,6 +7,9 @@ use check.fit.{given, held_to}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
 use check.traits.oblige
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.{LangUse, SemaError}
@@ -21,9 +24,6 @@ use program.ty.{Arg, TyId, VarKind}
 use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 use value.bin_op.BinOp
 

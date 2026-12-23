@@ -1,7 +1,7 @@
+use core.cmp.Eq
+use core.marker.Copy
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
-use std.cmp.Eq
-use std.marker.Copy
 
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)

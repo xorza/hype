@@ -1,11 +1,11 @@
 use collections.id.Id
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
 use dominators.Dominators
 use function.{BlockId, Function}
 use pieces.{Piece, Pieces}
 use preds.Preds
-use std.alloc.Heap
-use std.iter.Iterator
-use std.vec.Vec
 
 /// The blocks where different values of a piece come together, and something reads it after: each
 /// takes it as a parameter. They are those of the

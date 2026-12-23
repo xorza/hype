@@ -1,9 +1,9 @@
 //! The machine the compiler itself runs on.
 
-use std.alloc.Heap
-use std.panic.panic
-use std.string.String
-use std.target
+use core.alloc.Heap
+use core.panic.panic
+use core.string.String
+use core.target
 use target.platform.Target
 
 /// What the compiler was built for.

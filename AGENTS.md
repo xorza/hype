@@ -4,8 +4,8 @@ A programming language, its compilers and its standard library. [`DESIGN.md`](do
 language: what it states is decided, and its "Not decided yet" list waits for the user. A
 semantic question the document does not answer goes to the user, never into code as a guess.
 
-A compiler is one executable with its own backend and no LLVM. The standard library is not built
-into it: it is fetched like any other package.
+A compiler is one executable with its own backend and no LLVM. It holds the text of
+`core`, which every program has, and no other library: `std` is fetched like any other package.
 
 ## Layout
 
@@ -13,8 +13,8 @@ into it: it is fetched like any other package.
   held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
 - **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
   stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
-- **`library/`** — the standard library, `std`, an ordinary package a program names among its
-  dependencies, with an [`AGENTS.md`](library/AGENTS.md).
+- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, an
+  ordinary package a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md).
 - **`examples/`** — packages to try the language on.

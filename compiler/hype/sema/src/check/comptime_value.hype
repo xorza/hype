@@ -3,6 +3,13 @@ use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
 use collections.id.Run
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
@@ -26,13 +33,6 @@ use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
 use resolve.type_names.head
-use std.alloc.Heap
-use std.cmp.min
-use std.marker.Copy
-use std.mem.replace
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList, Safety}
 use syntax.number_type.IntType
 use value.Value

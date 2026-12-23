@@ -1,13 +1,13 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
 use manifest.package.Manifest
 use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
 use program.reported.Reported
 use source.source_file.FileId
-use std.cmp.Eq
-use std.map.Map
-use std.marker.Copy
 
 /// A name, interned: two are equal exactly when their texts are.
 export comptime Symbol = Id[Str]

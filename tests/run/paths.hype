@@ -4,9 +4,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a path, which ask no file, and a path read from a folder.
-use std.alloc.Heap
+use core.alloc.Heap
+use core.path
 use std.out.Out
-use std.path
 
 fn show(p: &Str)
         uses Out {

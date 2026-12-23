@@ -1,14 +1,16 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 use core::ops::Range;
 
 use collections::{Id, index};
+use syntax::IntType;
 
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
-use crate::program::ty::TyId;
+use crate::program::ty::{TyId, TyKind};
 use crate::value::{Value, ValueId, ValueText};
 
 pub type GlobalId = Id<Global>;
@@ -93,6 +95,45 @@ impl Program {
             bytes: bytes_start..index::from_usize(self.global_bytes.len()),
             links: links_start..index::from_usize(self.global_links.len()),
         })
+    }
+
+    /// A slice of `texts` as data, of the type `ty`, a `&[&Str]`.
+    pub(crate) fn push_texts(&mut self, ty: TyId, texts: &[String]) -> GlobalId {
+        /// The bytes of a reference to a text or a slice: where it is, and its length.
+        const REFERENCE: usize = 16;
+        let text = match self.types[self.pointee(ty)] {
+            TyKind::Slice(text) => text,
+            other => unreachable!("{other:?} is no slice"),
+        };
+        let mut value = Constant::default();
+        for text in texts {
+            value.links.push(GlobalLink {
+                at: u64::from(index::from_usize(value.bytes.len())),
+                target: LinkTarget::Text(self.symbols.intern(text)),
+                offset: 0,
+            });
+            value.bytes.extend([0; REFERENCE / 2]);
+            value
+                .bytes
+                .extend(u64::from(index::from_usize(text.len())).to_le_bytes());
+        }
+        let count = u64::from(index::from_usize(texts.len()));
+        let len = self.values.intern(Value::Int {
+            ty: IntType::Usize,
+            bits: count,
+        });
+        let array = self.types.intern(TyKind::Array { elem: text, len });
+        self.fill(array);
+        let array = self.push_global(None, array, &value);
+        let mut bytes = vec![0; REFERENCE / 2];
+        bytes.extend(count.to_le_bytes());
+        let links = vec![GlobalLink {
+            at: 0,
+            target: LinkTarget::Global(array),
+            offset: 0,
+        }];
+        self.fill(ty);
+        self.push_global(None, ty, &Constant { bytes, links })
     }
 
     pub fn global(&self, global: GlobalId) -> GlobalData<'_> {

@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Two values of a type with no `Show`, after conditions that hold: of floats, of a value that is
 // made once, and of ones that are no comparison.
-use std.cmp.Eq
-use std.panic.assert
+use core.cmp.Eq
+use core.panic.assert
 
 @derive(Eq)
 struct Point { x: i32, y: i32 }

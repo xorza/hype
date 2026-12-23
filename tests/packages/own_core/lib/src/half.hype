@@ -1,0 +1,5 @@
+use core.answer.answer
+
+export fn half() -> u8 {
+    answer() / 2
+}

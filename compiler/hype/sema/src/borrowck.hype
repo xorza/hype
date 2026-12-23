@@ -15,6 +15,14 @@ use borrowck.same_regions.{Erased, Same, SameRegions, erased_by}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, ENTRY, LocalId, Mir, Operand, OperandsId, Place, Point, Projection,
@@ -40,14 +48,6 @@ use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
-use std.alloc.Heap
-use std.cmp.{Eq, min}
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 
 comptime LoanId = Id[Loan]

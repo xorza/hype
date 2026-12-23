@@ -8,14 +8,14 @@ use check.overload.{
 }
 use check.place.{changeable, deref, place, reference}
 use check.statement.condition_alone
+use core.cmp.Eq
+use core.convert.From
+use core.marker.Copy
 use hir.{Borrow, Expr, ExprId, LogicOp}
 use program.error.SemaError
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
 use program.ty.{TyId, VarKind}
-use std.cmp.Eq
-use std.convert.From
-use std.marker.Copy
 use syntax.node.{BinaryOp, Mutability, NodeId, UnaryOp}
 use syntax.number_type.Signedness
 use value.bin_op.BinOp

@@ -1,13 +1,13 @@
 use collections.id.{Id, Run}
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.names.{def_path, ty_name}
 use program.package.Symbol
 use program.ty.TyId
-use std.cmp.Eq
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 use value.{Value, ValueId, ValueText}
 
 export comptime GlobalId = Id[Global]
@@ -55,6 +55,16 @@ export enum LinkTarget { Text(text: Symbol), Global(global: GlobalId) }
 /// The bytes of a value that is data, padding and references as zeros, and the references in
 /// the order of their places.
 pub struct Constant { pub bytes: Vec[u8], pub links: Vec[GlobalLink] }
+
+/// Appends a reference to a text or a slice of `len`: where it is, and that.
+pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) {
+    value.links.push(GlobalLink(at: u64.from(value.bytes.len()), target:, offset: 0))
+    for word in &[0_u64, u64.from(len)] {
+        for nth in 0_u64..8 {
+            value.bytes.push(u8.from((*word >> (nth * 8)) & 0xff))
+        }
+    }
+}
 
 /// Appends a binding's data as its path, and a constant's as its type and its bytes, then what
 /// each reference in it refers to, by its place.

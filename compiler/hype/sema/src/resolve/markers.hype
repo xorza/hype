@@ -2,6 +2,8 @@
 //! struct, computed as the program is compiled, which reflection reads.
 
 use collections.id.Run
+use core.iter.Iterator
+use core.panic.{assert, panic}
 use program.condition.condition_of
 use program.def.DefId
 use program.error.SemaError
@@ -9,8 +11,6 @@ use program.hint.misplaced_marker
 use program.member_key.NodeKey
 use program.reported.Reported
 use resolve.Resolver
-use std.iter.Iterator
-use std.panic.{assert, panic}
 use syntax.node.NodeId
 
 /// Reports the marker `attribute` of what takes no marker of the program's own, and not this

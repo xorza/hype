@@ -5,9 +5,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A float read from its text is the nearest there is.
-use std.float.{f32_of, f64_of}
-use std.number.{Parse, ParseError}
-use std.panic.assert
+use core.float.{f32_of, f64_of}
+use core.number.{Parse, ParseError}
+use core.panic.assert
 
 fn main() {
     written()

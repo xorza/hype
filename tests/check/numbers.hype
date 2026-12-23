@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // The numbers' own functions: each conversion, the `Option` of a checked one, and the
 // operators that wrap.
 @lang(option)

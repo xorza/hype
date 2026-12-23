@@ -3,13 +3,13 @@
 //! of, and the table of lines. Every string stands where it is used, so there is no table of strings.
 
 use calls.{CallTree, Step}
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.LinkError
 use file.File
 use object.{Function, Object}
 use row.SourcePlace
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 /// A section of debug info, which each format names in its own way.
 pub struct DebugSection {

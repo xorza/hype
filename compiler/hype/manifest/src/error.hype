@@ -1,11 +1,11 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 
 /// What is wrong with a manifest. Each is about one file, which the reader of it knows.
 @derive(Copy, Eq)
@@ -26,6 +26,8 @@ export enum ManifestError {
     Expected(form: Form, at: Span),
     /// A dependency named a second time. `at` is the second.
     DuplicateDependency(at: Span),
+    /// A dependency by the name `core`. `at` is the name.
+    CoreDependency(at: Span),
     /// An option named a second time. `at` is the second.
     DuplicateOption(at: Span),
     /// A pin that sets options. `at` is the pin's name.
@@ -120,6 +122,11 @@ impl ManifestError {
             .DuplicateKey(at) => (message: "this key is set twice", span: Some(at)),
             .Expected(form:, at:) => (message: form.expected(), span: Some(at)),
             .DuplicateDependency(at) => (message: "this dependency is named twice", span: Some(at)),
+            .CoreDependency(at) => (
+                message:
+                    "every package has `core` with no entry, and no other dependency is named so",
+                span: Some(at),
+            ),
             .DuplicateOption(at) => (message: "this option is named twice", span: Some(at)),
             .PinOptions(at) => (
                 message:

@@ -2,13 +2,13 @@
 //! has them in, whatever its form.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use object.{Function, Object}
 use row.{InlinedCall, Row, Source, SourcePlace}
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// Those of one function, filled anew for each.
 pub struct CallTree {

@@ -4,13 +4,13 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What a list and a slice are asked, and what an iterator answers of the values left in it.
-use std.alloc.Heap
-use std.{cmp, float}
-use std.cmp.{Eq, Ord, Ordering}
-use std.iter.Iterator
+use core.alloc.Heap
+use core.{cmp, float}
+use core.cmp.{Eq, Ord, Ordering}
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
 use std.out.Out
-use std.panic.assert
-use std.vec.Vec
 
 struct Named { rank: i32, name: &Str }
 

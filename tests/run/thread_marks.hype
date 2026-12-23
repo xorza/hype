@@ -5,12 +5,12 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A `fn` and a `dyn` that end with `+ Send` and `+ Sync`: made of what is so, called, and taken where
 // one with fewer marks is.
-use std.alloc.Heap
-use std.box.Box
-use std.marker.{Send, Sync}
-use std.ops.Destroy
+use core.alloc.Heap
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.ops.Destroy
+use core.vec.Vec
 use std.out.Out
-use std.vec.Vec
 
 trait Shape {
     fn area(self: &Self) -> i64

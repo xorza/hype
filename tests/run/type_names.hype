@@ -5,10 +5,10 @@ dependencies = (std: (path: "../library/std"), ids: (path: "ids"))
 //- main
 // A name for a type is the type: a value made by one is taken by the other, and a name of a
 // dependency's is as its own.
+use core.alloc.Heap
+use core.vec.Vec
 use ids.id.{Id, Tile, TileId}
-use std.alloc.Heap
 use std.out.Out
-use std.vec.Vec
 
 comptime Tiles = Vec[(id: TileId, tile: Tile)]
 comptime Area = &fn(i64, i64) -> i64

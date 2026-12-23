@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"))
 use std.fs.File
 use std.fs.Fs
 use std.fs.OpenMode
-use std.io_error.IoError
+use core.io_error.IoError
 
 fn bad() -> Result[(), IoError] uses Fs {
     let f = File.open("a.txt", OpenMode.Read)?

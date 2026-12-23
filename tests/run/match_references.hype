@@ -3,9 +3,9 @@ name = "corpus.match_references"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
+use core.alloc.Heap
+use core.string.String
 use std.out.Out
-use std.string.String
 struct Vec2 { x: f32, y: f32 }
 enum Either { Is(n: &i32), In(n: &(n: i32)) }
 enum Shape { Circle(r: f32, name: String), Empty, Many(of: Vec2, n: i32) }

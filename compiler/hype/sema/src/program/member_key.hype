@@ -1,12 +1,12 @@
 //! What a table of the program is searched by, where it is more than one id.
 
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
 use program.def.DefId
 use program.impl_block.{ImplId, Owner}
 use program.package.Symbol
 use source.source_file.FileId
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
 use syntax.node.NodeId
 
 /// A name declared in a definition.

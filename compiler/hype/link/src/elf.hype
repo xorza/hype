@@ -7,14 +7,14 @@
 //! memory on the next 64 KiB page at the same place in it, as the loader asks: so the file has no
 //! padding between them, and every page size a kernel runs keeps them apart.
 
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use dwarf
 use error.LinkError
 use file.{File, count_of, next_multiple}
 use object.{Addresses, DatumKind, FUNCTION_ALIGN, FunctionId, Object}
-use std.alloc.Heap
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 use target.platform.Arch
 
 /// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.

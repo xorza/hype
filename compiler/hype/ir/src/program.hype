@@ -1,4 +1,13 @@
 use build.Builder
+use core.alloc.Heap
+use core.cmp.{Ord, min}
+use core.map.Map
+use core.marker.Sync
+use core.mem.replace
+use core.panic.panic
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
 use dump.dump
 use error.Unbuilt
 use function.Function
@@ -11,16 +20,7 @@ use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_path
 use sema.program.vtable.vtable_instances
-use std.alloc.Heap
-use std.cmp.{Ord, min}
-use std.map.Map
-use std.marker.Sync
-use std.mem.replace
-use std.panic.panic
-use std.string.String
-use std.sync.Atomic
 use std.threads.Threads
-use std.vec.Vec
 use thread.Threader
 use verify.verify
 

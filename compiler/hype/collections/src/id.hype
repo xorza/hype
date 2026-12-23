@@ -1,11 +1,11 @@
 //! Typed ids, and the 32 bits an index, a count or an offset is stored in.
 
-use std.cmp.{Eq, Ord, Ordering}
-use std.fmt.{Show, Writer}
-use std.hash.{Hash, Hasher}
-use std.iter.{IntoIterator, Iterator}
-use std.marker.Copy
-use std.panic.assert
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.hash.{Hash, Hasher}
+use core.iter.{IntoIterator, Iterator}
+use core.marker.Copy
+use core.panic.assert
 
 /// The index of one `T` in the table that holds it.
 export struct Id[@unsized T] { index: u32 }

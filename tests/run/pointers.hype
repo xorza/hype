@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Pointers run: made of references, moved by values, read and written through, cast to the
 // bytes they point to, and a type's size and alignment.
-use std.mem.{align_of, size_of}
+use core.mem.{align_of, size_of}
 use std.out.Out
 
 fn say(x: i64)

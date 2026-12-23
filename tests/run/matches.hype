@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // `match` of several values and guards: the arm taken, how often a guard is asked, and what
 // ends when.
-use std.ops.Destroy
+use core.ops.Destroy
 use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function

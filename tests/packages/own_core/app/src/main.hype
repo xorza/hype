@@ -1,0 +1,8 @@
+//! A workspace with a `core` of its own, which each of its packages sees.
+
+use core.answer.answer
+use lib.half.half
+
+fn main() -> u8 {
+    answer() - half()
+}

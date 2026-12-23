@@ -3,9 +3,9 @@ name = "corpus.traits"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.cmp.{Eq, Ord, Ordering}
-use std.marker.Copy
-use std.ops.Mul
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use core.ops.Mul
 use std.out.Out
 
 fn say(x: i64)

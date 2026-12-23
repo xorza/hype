@@ -12,7 +12,7 @@ fn main() {
 }
 
 //- package
-name = "corpus.err_lang_package"
+name = "hype.core"
 dependencies = (json: (path: "json"))
 //- json/package
 name = "corpus.json"

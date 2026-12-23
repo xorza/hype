@@ -1,5 +1,5 @@
-use std.cmp.Eq
-use std.marker.Copy
+use core.cmp.Eq
+use core.marker.Copy
 
 /// Why ending a value of a struct or an enum may run a destructor, for some arguments at the
 /// least.

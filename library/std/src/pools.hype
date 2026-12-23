@@ -1,9 +1,9 @@
 //! The heap of a program with several threads: pools with a lock each, so that two threads seldom
 //! wait for one.
 
-use marker.Copy
-use mem.size_of
-use panic.{assert, panic}
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.{assert, panic}
 use platform.system
 use pool.{PAGE, Pages, Pool, RUN, is_large}
 

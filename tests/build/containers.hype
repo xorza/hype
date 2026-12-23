@@ -5,12 +5,12 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What a container cannot hold or outlive, and what a value of no known type cannot do yet.
-use std.alloc.Heap
-use std.arena.Arena
-use std.iter.Iterator
-use std.mem.size_of
-use std.string.String
-use std.vec.Vec
+use core.alloc.Heap
+use core.arena.Arena
+use core.iter.Iterator
+use core.mem.size_of
+use core.string.String
+use core.vec.Vec
 
 @must_close
 struct File { fd: i32 }

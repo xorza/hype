@@ -4,9 +4,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two values of no size of their own, compared where they stand.
-use std.cmp.Eq
-use std.fmt.Show
-use std.panic.assert
+use core.cmp.Eq
+use core.fmt.Show
+use core.panic.assert
 
 fn is_same[@unsized T: Eq + Show](left: &T, right: &T) {
     assert(*left == *right)

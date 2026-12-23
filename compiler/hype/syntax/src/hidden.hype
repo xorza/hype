@@ -1,9 +1,9 @@
 //! The characters nobody sees, where a source text holds one.
 
+use core.fmt.Writer
+use core.iter.Iterator
+use core.marker.Copy
 use source.hidden_char.{BYTE_ORDER_MARK, is_hidden, put_code, turns_direction}
-use std.fmt.Writer
-use std.iter.Iterator
-use std.marker.Copy
 
 /// A character, and where in the text the next one is.
 @derive(Copy)

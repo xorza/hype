@@ -1,11 +1,11 @@
 //! Rows under typed ids.
 
+use core.alloc.Heap
+use core.iter.{IntoIterator, Iterator}
+use core.ops.{Index, IndexMut}
+use core.slice.Iter
+use core.vec.Vec
 use id.{Id, Run}
-use std.alloc.Heap
-use std.iter.{IntoIterator, Iterator}
-use std.ops.{Index, IndexMut}
-use std.slice.Iter
-use std.vec.Vec
 
 /// Rows of `T`, in the order pushed. A row is never removed by itself, so an id is of its row as long
 /// as the table is not cleared.

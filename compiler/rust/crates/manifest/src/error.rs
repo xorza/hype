@@ -22,6 +22,8 @@ pub enum ManifestError {
     Expected { form: Form, at: Span },
     /// A dependency named a second time. `at` is the second.
     DuplicateDependency { at: Span },
+    /// A dependency by the name `core`. `at` is the name.
+    CoreDependency { at: Span },
     /// An option named a second time. `at` is the second.
     DuplicateOption { at: Span },
     /// A member that is no folder of the workspace's. `at` is the member.
@@ -102,6 +104,10 @@ impl ManifestError {
             Self::DuplicateKey { at } => ("this key is set twice", Some(at)),
             Self::Expected { form, at } => (form.expected(), Some(at)),
             Self::DuplicateDependency { at } => ("this dependency is named twice", Some(at)),
+            Self::CoreDependency { at } => (
+                "every package has `core` with no entry, and no other dependency is named so",
+                Some(at),
+            ),
             Self::DuplicateOption { at } => ("this option is named twice", Some(at)),
             Self::MemberForm { at } => (
                 "a member is a folder in the workspace's own, as `\"library/std\"`, or `\".\"` \

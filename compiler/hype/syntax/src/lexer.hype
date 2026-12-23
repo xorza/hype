@@ -1,5 +1,11 @@
 //! Source text to tokens.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
 use hidden.{Hidden, hidden_at}
@@ -9,12 +15,6 @@ use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use token.{Token, TokenKind}
 use tokens.Tokens
 

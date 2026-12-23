@@ -5,9 +5,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Clock`: the system's does not go back, and one in its place says what it is
 // told.
+use core.sync.Atomic
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
-use std.sync.Atomic
 
 fn say(x: i64)
         uses Out {

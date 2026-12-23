@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_threads"
+name = "hype.core"
 unsafe = true
 //- main
 // What is `Send` and what is `Sync`, asked of a type of each kind by a bound and by the marks at the

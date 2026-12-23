@@ -1,9 +1,9 @@
-use std.cmp.Eq
-use std.float.{f32_bits, f64_bits, f64_of}
-use std.fmt.Show
-use std.hash.Hash
-use std.marker.Copy
-use std.panic.assert
+use core.cmp.Eq
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.fmt.Show
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.assert
 use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, int}
 use value.panic_kind.PanicKind

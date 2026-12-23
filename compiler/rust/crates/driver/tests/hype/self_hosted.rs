@@ -413,13 +413,15 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
         expects: Expects::Dump,
     });
     for (target, _) in TARGETS {
-        checks.push(Check {
-            folder: root.to_path_buf(),
-            package: String::from("library/std"),
-            dump: "mir",
-            target,
-            expects: Expects::Dump,
-        });
+        for package in ["library/core", "library/std"] {
+            checks.push(Check {
+                folder: root.to_path_buf(),
+                package: String::from(package),
+                dump: "mir",
+                target,
+                expects: Expects::Dump,
+            });
+        }
     }
     let packages = SCRATCH.folder("self/packages", &[]);
     copy_tree(&crate::packages(), &packages, 0);
@@ -432,6 +434,14 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             expects: Expects::Anything,
         });
     }
+    // A member alone, whose `core` the workspace has.
+    checks.push(Check {
+        folder: packages,
+        package: String::from("own_core/app"),
+        dump: "mir",
+        target: TARGETS[0].0,
+        expects: Expects::Dump,
+    });
     for (suite, dump) in [
         (Suite::Check, "hir"),
         (Suite::Mir, "mir"),

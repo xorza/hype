@@ -1,5 +1,14 @@
 //! What may be written where the cursor is.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use hover.{declaration, docs_of, docs_text}
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
@@ -12,15 +21,6 @@ use sema.program.names.ty_name
 use sema.program.package.{PackageId, PathId, Symbol}
 use source.source_file.FileId
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.node.Node
 use syntax.token.TokenKind
 use text_edit.TextEdit

@@ -3,16 +3,16 @@
 //! function gives where it now stands in the place of a call.
 
 use collections.id.{NO_RUN, Run}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use dominators.Dominators
 use function.{Block, BlockId, ENTRY, End, Function}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
 use simplify
-use std.alloc.Heap
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 
 pub struct Threader {
     preds: Preds,

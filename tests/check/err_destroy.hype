@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // What a destructor may not be, and what a value with one may not do.
 @lang(copy)
 pub trait Copy { }

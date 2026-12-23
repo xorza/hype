@@ -8,8 +8,8 @@ dependencies = (std: (path: "../library/std"))
 // arguments than registers, and a result whose upper half says nothing. Elsewhere its branch is
 // not compiled.
 use std.out.Out
-use std.target
-use std.target.Os
+use core.target
+use core.target.Os
 
 unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
 

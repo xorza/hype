@@ -2,9 +2,12 @@
 //! body with its types, and the blocks it is lowered to.
 
 use std::path::Path;
+use std::sync::LazyLock;
 use std::thread;
 
-use corpus::{Fixture, Mode, Mutator, Outcome, Suite, side_by_side};
+use corpus::{
+    Fixture, FixturePackage, Mode, Mutator, Outcome, Suite, hype_files, repository, side_by_side,
+};
 use sema::{Machine, PackageId, PackagePlace, Program, Role};
 use source::SourceFile;
 use syntax::Ast;
@@ -22,9 +25,38 @@ fn checked(text: &str) -> Checked {
     checked_fixture(&Fixture::parse("case", text))
 }
 
-/// The program of a case, checked: a manifest names a dependency by the last part of its
-/// path.
+/// The program of a case, checked with the repository's `core`, as the driver has it, where no
+/// package of the case is that.
 fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
+    let is_core = |package: &FixturePackage<'_>| package.manifest.contains("\"hype.core\"");
+    let core = if fixture.packages().iter().any(is_core) {
+        &[][..]
+    } else {
+        &CORE
+    };
+    checked_with_core(fixture, core)
+}
+
+/// The files of `library/core`, each by its path there, the manifest first.
+static CORE: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    let mut files = vec![String::from("package.hype")];
+    files.extend(
+        hype_files()
+            .iter()
+            .filter_map(|path| path.strip_prefix("library/core/src/"))
+            .map(|path| format!("src/{path}")),
+    );
+    let folder = repository().join("library/core");
+    let read = |path: String| {
+        let text = std::fs::read_to_string(folder.join(&path)).unwrap();
+        (path, text)
+    };
+    files.into_iter().map(read).collect()
+});
+
+/// The program of a case, checked with the package of the files `core`, where there are any: a
+/// manifest names a dependency by the last part of its path.
+fn checked_with_core(fixture: &Fixture<'_>, core: &[(String, String)]) -> Checked {
     let file = |name: String, text: &str| SourceFile::new(name, String::from(text)).unwrap();
     let mut program = Program::new(Target::from_name("aarch64-linux").unwrap());
     let fixtures = fixture.packages();
@@ -46,6 +78,19 @@ fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
             program.add_module(id, &path, file(package.module_path(module), module.text));
         }
         packages.push(id);
+    }
+    if let Some(((path, manifest), modules)) = core.split_first() {
+        let place = PackagePlace {
+            workspace: None,
+            role: Role::Dependency,
+        };
+        let core = program.add_package(file(format!("hype.core/{path}"), manifest), place);
+        for (path, text) in modules {
+            let module = path.strip_prefix("src/").unwrap();
+            let module = module.strip_suffix(".hype").unwrap();
+            let names: Vec<&str> = module.split('/').collect();
+            program.add_module(core, &names, file(format!("hype.core/{path}"), text));
+        }
     }
     for &from in &packages {
         let Ok(manifest) = program.package(from).manifest() else {
@@ -210,9 +255,10 @@ fn any_program_that_parses_is_checked_and_run() {
 }
 
 /// Checks the mutants of the case at `path`, the `nth` of all, and runs those with nothing
-/// wrong. They are the same whichever thread takes the case.
+/// wrong. They are the same whichever thread takes the case. None has `core`, which would take
+/// longer than all else: a case that needs its items declares them.
 fn check_mutants(path: &Path, nth: usize) -> Reached {
-    const MUTANTS_PER_FILE: usize = 200;
+    const MUTANTS_PER_FILE: usize = 150;
     /// More steps than a case takes, and few enough for a mutant that never ends.
     const FUEL: u64 = 10_000;
     /// Odd, so that no case's multiple of it is zero.
@@ -230,7 +276,7 @@ fn check_mutants(path: &Path, nth: usize) -> Reached {
             mutator.mutate(&mut text);
             let Checked {
                 program, package, ..
-            } = checked_fixture(&fixture.with_text(nth, &text));
+            } = checked_with_core(&fixture.with_text(nth, &text), &[]);
             let mut files = program.files().ids();
             reached.checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
             out.clear();

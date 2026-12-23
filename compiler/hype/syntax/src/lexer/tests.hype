@@ -2,14 +2,14 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use error.{SyntaxError, SyntaxErrorKind}
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use token.{TokenId, TokenKind}
 use tokens.{Tokens, token_text}
 

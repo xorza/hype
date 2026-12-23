@@ -1,4 +1,12 @@
 use collections.id.{Run, items_of}
+use core.cmp.Eq
+use core.convert.From
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use hir.{Binding, BindingId}
 use program.Program
 use program.adt.variants
@@ -34,14 +42,6 @@ use resolve.traits.trait_header
 use resolve.types.{owner_ty, self_ty, ty_behind}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.cmp.Eq
-use std.convert.From
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.function.{Function, function}
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.token.{TokenId, TokenKind}

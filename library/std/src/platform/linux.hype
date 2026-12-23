@@ -3,15 +3,15 @@
 
 @when(target.os == Os.Linux) module
 
+use core.atomic.atomic_swap
+use core.io_error.IoError
+use core.ptr.from_address
+use core.target
+use core.target.Os
 use fs.OpenMode
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, clone, syscall}
-use io_error.IoError
-use platform.atomic.atomic_swap
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use ptr.from_address
-use target
-use target.Os
 
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)

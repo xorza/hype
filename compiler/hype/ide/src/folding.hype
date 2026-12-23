@@ -1,12 +1,12 @@
 //! The parts of a text that an editor can show as one line.
 
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use source.source_file.{SourceFile, file_of}
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 

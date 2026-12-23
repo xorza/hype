@@ -3,6 +3,13 @@
 
 use add_run.write_formatted
 use cache.Cache
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.map.Map
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use edit_error.EditError
 use listing.{Listing, Stating}
 use load_error.LoadError
@@ -15,18 +22,11 @@ use manifest.version.Version
 use reader.Reader
 use releases.Releases
 use source.span.Span
-use std.alloc.Heap
 use std.clock.Clock
-use std.cmp.{Eq, Ord}
 use std.env.Env
 use std.fs.Fs
-use std.iter.Iterator
-use std.map.Map
 use std.out.Out
-use std.panic.panic
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use streams.{print_all, tell}
 
 /// A dependency that may move: one of a repository, at a tag.

@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // Operators on types of the program that are refused.
 @lang(add)
 trait Add[Rhs] {

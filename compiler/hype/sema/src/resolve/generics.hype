@@ -1,6 +1,8 @@
 //! The generic parameters a definition declares, and their marks.
 
 use collections.id.Run
+use core.panic.{assert, panic}
+use core.string.String
 use program.builtin.Builtin
 use program.def.{Def, DefId}
 use program.deprecated.is_deprecated
@@ -14,8 +16,6 @@ use resolve.{Defaults, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
 use resolve.signatures.is_marker
-use std.panic.{assert, panic}
-use std.string.String
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.number_type.IntType
 

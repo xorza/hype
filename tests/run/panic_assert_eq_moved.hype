@@ -5,9 +5,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Two values of a type of the program's, which are given away and end before the panic does.
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.panic.assert
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.panic.assert
 
 @derive(Eq)
 struct Point { x: i32, y: i32 }

@@ -7,6 +7,15 @@ use borrowck.assoc_regions
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.regions.RegionId
 use collections.id.Run
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.vec.Vec
 use mir.{Mir, Statement}
 use program.Program
 use program.def.DefId
@@ -18,15 +27,6 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId}
 use program.used_effect.operation_of
 use program.vtable.dyn_trait_ref
-use std.alloc.Heap
-use std.cmp.{Eq, max, min}
-use std.hash.Hash
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.mem.replace
-use std.panic.panic
-use std.vec.Vec
 
 /// What the impls that the bounds of a call are met by say of the regions of its generic
 /// arguments, which are counted from 0, one argument's after another's.

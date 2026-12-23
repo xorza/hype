@@ -5,8 +5,8 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A function of macOS's library declared with `...`, where it takes no more.
-use std.target
-use std.target.Os
+use core.target
+use core.target.Os
 
 unsafe extern fn close(file: i32, ...) -> i32
 

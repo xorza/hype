@@ -2,12 +2,12 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
 use program.{Limits, Program, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.string.String
 use target.platform.Target
 
 /// A file of a test's program.

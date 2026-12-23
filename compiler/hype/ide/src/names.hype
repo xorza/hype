@@ -1,5 +1,10 @@
 //! What the names of a checked file stand for, and where that is declared.
 
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.map.Map
+use core.panic.panic
+use core.vec.Vec
 use sema.program.Program
 use sema.program.def.{Def, DefId, DefKind}
 use sema.program.member_key.NodeKey
@@ -7,11 +12,6 @@ use sema.program.record.{Meaning, NameUse}
 use sema.program.ty.{TyId, TyKind}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.cmp.{Eq, Ord}
-use std.iter.Iterator
-use std.map.Map
-use std.panic.panic
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}

@@ -1,15 +1,15 @@
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use dependency.Dependency
 use entries.{Reader, find, string}
 use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use unsafe_list.UnsafeList

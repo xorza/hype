@@ -5,12 +5,12 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `Box`: of a value, and of one whose type a `dyn`, a `fn` or a slice hides.
-use std.alloc.{Alloc, Heap}
-use std.box.Box
-use std.ops.{Destroy, Index}
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.ops.{Destroy, Index}
+use core.slice
+use core.vec.Vec
 use std.out.Out
-use std.slice
-use std.vec.Vec
 
 // The heap, with the bytes it gave and has not had back.
 // A destructor and an allocator use no effect. What their values hold may: a closure that prints, of the function

@@ -1,12 +1,12 @@
 use arguments.Convention
 use collections.id.{NO_RUN, Run}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use ir.inst.Class
 use reg.{FpReg, Reg}
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// A register of either kind, in one numbering: the general ones by their own numbers, then the
 /// floating-point ones.

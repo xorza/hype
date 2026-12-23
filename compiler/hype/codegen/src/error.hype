@@ -1,7 +1,7 @@
+use core.cmp.Eq
+use core.marker.Copy
 use ir.error.Unbuilt
 use sema.program.instance.InstanceId
-use std.cmp.Eq
-use std.marker.Copy
 use target.platform.Target
 
 /// A program with nothing wrong that is no code.

@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // `@deprecated` takes one text that says what to use, on what has a name of its own.
 @deprecated fn nothing() { }
 @deprecated() fn empty_list() { }

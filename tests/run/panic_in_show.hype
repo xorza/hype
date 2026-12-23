@@ -6,8 +6,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A panic while the message of one is written: what was not written yet is lost, and the
 // line is the second's.
-use std.fmt.{Show, Writer}
-use std.panic.panic
+use core.fmt.{Show, Writer}
+use core.panic.panic
 
 struct Broken { by: i32 }
 

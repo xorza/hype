@@ -2,13 +2,13 @@
 
 use check.{Checker, Expect, Inferred, Literal, Marks}
 use check.format.{fmt, is_fmt_expected}
+use core.iter.Iterator
+use core.panic.panic
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.reported.Reported
 use program.ty.{TyId, TyKind, VarKind}
 use resolve.types.marked_arg
-use std.iter.Iterator
-use std.panic.panic
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{NumberType, Signedness}

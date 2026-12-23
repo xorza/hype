@@ -1,7 +1,7 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
 use program.lang.is_name
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
 use syntax.ast.Ast
 use syntax.node.NodeId
 

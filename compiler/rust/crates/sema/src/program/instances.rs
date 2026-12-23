@@ -324,6 +324,10 @@ impl Program {
     pub(crate) fn check_defaults(&mut self) {
         for nth in 0..self.defaults_taken.len() {
             let DefaultTaken { item, args, at } = self.defaults_taken[nth];
+            // One of what the compiler brings is not checked yet.
+            if self.bodies[item] == Lazy::Pending {
+                Checker::check_body(self, item);
+            }
             // One with parameters of its own holds for no arguments but a call's.
             if self.generics[item].len() != self.args[args].len()
                 || self.bodies[item] != Lazy::Done(Ok(()))

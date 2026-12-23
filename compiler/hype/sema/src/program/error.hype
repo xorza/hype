@@ -1,4 +1,9 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use machine.STACK_BYTES_MAX
 use manifest.error.ManifestError
 use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
@@ -22,11 +27,6 @@ use program.used_effect.{is_effect, operation_of, written_generic_count}
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.NumberType
 use value.undefined.Undefined
@@ -68,6 +68,8 @@ pub enum SemaError {
     ModuleName(module: ModuleId, part: Symbol),
     /// A file at the module that the options of its package are.
     OptionsModule(module: ModuleId),
+    /// A module at `core`, or below a folder of that name, which starts a path in the package.
+    CoreModule(module: ModuleId),
     /// An option set that `package` does not declare. `at` is its name.
     OptionUnknown(at: Location, package: PackageId),
     /// An option set a second time, by another entry of the same package. `at` is its name.
@@ -1118,6 +1120,18 @@ impl SemaError {
                 let message = String.from(
                     program.heap,
                     "the module `options` is the options that `package.hype` declares, so no file is it too",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: Place.File(program.module(module).file()),
+                    notes: notes.move(),
+                )
+            },
+            .CoreModule(module) => {
+                let message = String.from(
+                    program.heap,
+                    "`core` starts a path in the package that every other one sees, so no module of a package's own is named so",
                 )
                 return Diagnostic(
                     severity: Severity.Error,

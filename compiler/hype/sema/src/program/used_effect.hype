@@ -1,17 +1,17 @@
 //! The effects a function uses, and how a type of a call says that a parameter of it is for one.
 
 use collections.id.Id
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
-use std.cmp.Eq
-use std.hash.Hash
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{Mutability, Node, Visibility}
 
 pub comptime EffectsId = Id[[UsedEffect]]

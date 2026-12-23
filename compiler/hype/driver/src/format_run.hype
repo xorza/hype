@@ -2,22 +2,22 @@
 
 use asked
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Eq
+use core.io_error.IoError
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use fmt.format_tree.format
 use load_error.LoadError
 use package_files.{exists, folder_of, manifest, modules, of_path, read, source, workspace}
 use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
-use std.io_error.IoError
-use std.iter.Iterator
-use std.marker.Copy
 use std.out.Out
-use std.string.String
-use std.vec.Vec
 use streams.{print_all, tell}
 use syntax.ast.Ast
 use syntax.syntax_errors.render_errors

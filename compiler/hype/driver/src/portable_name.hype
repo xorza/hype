@@ -1,11 +1,11 @@
 //! Names of files that lie beside each other on every system.
 
-use std.alloc.Heap
-use std.iter.Iterator
-use std.map.Map
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
+use core.alloc.Heap
+use core.iter.Iterator
+use core.map.Map
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 
 /// The names that Windows takes for devices, whatever ending follows.
 comptime DEVICES: &[&Str] = &[

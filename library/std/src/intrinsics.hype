@@ -1,14 +1,7 @@
-//! What the compiler supplies to the library's own code. An intrinsic that a program names stands in
-//! the module it is named by, as `mem.size_of` does.
+//! What the compiler supplies to the code of `std`: the system, and the program's heap.
 
-use target
-use target.{Arch, Os}
-
-@intrinsic
-pub fn target_os() -> Os
-
-@intrinsic
-pub fn target_arch() -> Arch
+use core.target
+use core.target.Os
 
 /// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
 /// `align` is no power of two of 4096 at most.
@@ -22,21 +15,6 @@ pub unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
 /// Panics: the heap has no more memory to give.
 @intrinsic
 pub fn out_of_memory() -> Never
-
-/// Prints `text` on the standard error.
-@intrinsic
-pub fn panic_text(text: &Str)
-
-/// Ends the program with the status 101.
-@intrinsic
-pub fn panic_end() -> Never
-
-/// Waits until no thread holds the lock in the word, and holds it.
-@intrinsic
-pub unsafe fn lock(word: *mut u64)
-
-@intrinsic
-pub unsafe fn unlock(word: *mut u64)
 
 /// The number there.
 @intrinsic

@@ -1,8 +1,8 @@
+use core.alloc.Heap
+use core.map.Map
+use core.marker.Copy
+use core.string.String
 use lsp.uri
-use std.alloc.Heap
-use std.map.Map
-use std.marker.Copy
-use std.string.String
 
 /// Whom packages are read for.
 @derive(Copy)

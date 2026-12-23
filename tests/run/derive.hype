@@ -3,16 +3,16 @@ name = "corpus.derive"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use markers
 use markers.{Clone, Range, Reset}
-use std.alloc.Heap
-use std.box.Box
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.Copy
 use std.out.Out
-use std.string.String
-use std.vec.Vec
 
 @derive(Copy, Eq, Show)
 struct Vec2 { x: f32, y: f32 }

@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // `for` goes through ranges of integers, arrays and slices it is lent, and iterators; only an
 // index leaves an end of a range out, and a pattern of `for` matches every value.
 @lang(option)

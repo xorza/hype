@@ -5,6 +5,11 @@ use check.fit.{held_to, known}
 use check.literal.{constant, marks, settle}
 use check.overload.borrowed
 use collections.variant_index.VariantIndex
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
 use hir.{Expr, ExprId}
 use program.NO_ARGS
 use program.error.{FormatPart, LangUse, SemaError}
@@ -13,11 +18,6 @@ use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
 use resolve.lang.lang_def
 use resolve.types.reference
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 use syntax.token.TokenId

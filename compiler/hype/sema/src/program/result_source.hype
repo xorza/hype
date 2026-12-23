@@ -2,15 +2,15 @@
 //! that says it where no `from` does.
 
 use collections.id.Id
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
+use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.regions.region_count
 use program.ty.TyId
 use program.used_effect.operation_of
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
-use std.vec.Vec
 
 /// A parameter a result depends on, by its position.
 @derive(Copy, Eq, Hash)

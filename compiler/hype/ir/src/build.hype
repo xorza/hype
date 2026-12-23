@@ -2,6 +2,12 @@
 //! computes and stores.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.Unbuilt
 use float_bounds.FloatBounds
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
@@ -26,12 +32,6 @@ use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.un_op.UnOp
-use std.alloc.Heap
-use std.cmp.{Eq, max}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.{IntType, Signedness, U8}
 use target.platform.Os

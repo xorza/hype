@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // `a..b` is a `Range`, and `for` counts through one of integers, goes by position through
 // an array or a slice it is lent, and calls `next` of any other value's `Iterator`, made one
 // first where its type implements `IntoIterator`.

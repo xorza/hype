@@ -2,6 +2,10 @@
 
 use collections.bit_set.BitSet
 use collections.id.Run
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.panic
+use core.vec.Vec
 use program.adt.adt_fields
 use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind}
@@ -27,10 +31,6 @@ use resolve.markers.own_marker
 use resolve.signatures.is_marker
 use resolve.traits.is_derive
 use resolve.types.{default_ty, marked_arg, ty}
-use std.iter.Iterator
-use std.mem.replace
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList, Visibility}
 
 /// Reads the fields of every struct and the variants of every enum, reports each that

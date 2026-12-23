@@ -1,5 +1,5 @@
-use std.cmp.Eq
-use std.marker.Copy
+use core.cmp.Eq
+use core.marker.Copy
 use syntax.number_type.IntType
 
 /// What fills the bits above a value narrower than its register.

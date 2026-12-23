@@ -1,9 +1,9 @@
 //! What a function and a test both are.
 
 use ast.Ast
+use core.marker.Copy
+use core.panic.panic
 use node.{Linkage, NodeId, NodeList, Safety}
-use std.marker.Copy
-use std.panic.panic
 use token.TokenId
 
 /// A function or a test: a test takes no generic parameters, has a body, and is neither `unsafe` nor

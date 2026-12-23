@@ -1,11 +1,11 @@
 //! Which modules see an item, a field or a function.
 
+use core.cmp.Eq
+use core.marker.Copy
 use program.Program
 use program.def.DefId
 use program.module.ModuleId
 use program.package.PathId
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.Visibility
 
 /// The modules that see something, from the fewest on.

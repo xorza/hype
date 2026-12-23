@@ -1,13 +1,13 @@
 use collections.sha256.{DIGEST_LEN, digest}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use hex
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 
 /// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of a list with a line
 /// for each of its `.hype` files, in the order of their paths, as

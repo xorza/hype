@@ -31,7 +31,8 @@ A line `//- json/package` starts the manifest of a dependency in the folder `jso
 is copied beside a program's package, so one names the standard library as
 `(path: "../library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
 `corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under
-that name.
+that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
+language itself, as those of their shapes and their errors do.
 
 Decisions:
 

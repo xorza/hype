@@ -1,17 +1,17 @@
 //! What is wrong with a text, as a reader sees it.
 
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.Writer
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 use hidden_char.{CODE_DIGITS, is_hidden, put_code}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
-use std.alloc.Heap
-use std.cmp.{Eq, Ord, Ordering}
-use std.fmt.Writer
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
-use std.string.String
-use std.vec.Vec
 use width
 
 /// What a tab prints as.

@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // A drop of a value that may run a destructor, written out: its own, given a `&mut` to it,
 // then each part's in the order declared; an enum's by its variant, an array's in a loop.
 @lang(destroy)

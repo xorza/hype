@@ -1,13 +1,13 @@
 //! What a number literal says.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
 use number.{Base, Number}
 use number_type.{FloatType, IntType, NumberType, U8}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
 use token.TokenKind
 
 /// A well-formed number literal taken apart, for whoever reads its value.

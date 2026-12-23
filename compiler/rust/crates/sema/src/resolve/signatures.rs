@@ -213,6 +213,8 @@ impl Resolver<'_> {
         let byte_slice = self.reference(Mutability::Shared, byte_slice);
         let text = self.intern(TyKind::Str);
         let text = self.reference(Mutability::Shared, text);
+        let texts = self.intern(TyKind::Slice(text));
+        let texts = self.reference(Mutability::Shared, texts);
         let lent = self_ty.map(|ty| {
             [Mutability::Shared, Mutability::Mutable]
                 .map(|mutability| self.reference(mutability, ty))
@@ -480,6 +482,9 @@ impl Resolver<'_> {
                             pointee: usize_ty,
                         }
                     && safety == Safety::Unsafe
+            }
+            (Intrinsic::CoreFiles, None) => {
+                generics.is_empty() && params.is_empty() && ret == texts && safety == Safety::Safe
             }
             (Intrinsic::Panic, None) => {
                 let fmt = LangTy::Item(LangItem::Fmt);

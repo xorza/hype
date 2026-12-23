@@ -1,5 +1,10 @@
 //! Reads the conditions items stand under, and what a condition of a body makes known.
 
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.SemaError
@@ -8,11 +13,6 @@ use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.node.{BinaryOp, Node, NodeId, NodeList, UnaryOp}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}

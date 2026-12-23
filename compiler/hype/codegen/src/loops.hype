@@ -1,11 +1,11 @@
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use ir.dominators.graph
 use ir.function.{BlockId, Function}
 use ir.preds.Preds
-use std.alloc.Heap
-use std.cmp.{Eq, max}
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 
 /// The loops of a function: the blocks from which a block before leads back to one, with nothing else
 /// that leads into their midst.

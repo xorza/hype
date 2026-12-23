@@ -23,16 +23,16 @@
 //! source's version, and the symbols for other images, of which an executable has none.
 
 use collections.sha256.{DIGEST_LEN, digest}
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 use dwarf.{DebugSection, sections}
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u64_at}
 use object.{Addresses, DataLayout, FUNCTION_ALIGN, Object, SLOT_LEN}
-use std.alloc.Heap
-use std.cmp.min
-use std.marker.Copy
-use std.panic.assert
-use std.string.String
-use std.vec.Vec
 
 /// The page of the loader on arm64, which a segment starts on.
 pub comptime PAGE_SIZE: usize = 0x4000

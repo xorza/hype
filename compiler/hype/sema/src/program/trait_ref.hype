@@ -1,8 +1,8 @@
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
 use program.def.DefId
 use program.ty.ArgsId
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
 use syntax.node.NodeId
 
 /// A trait with an argument for each of its parameters, `Self` the first: what a bound asks of

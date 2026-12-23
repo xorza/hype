@@ -1,10 +1,10 @@
 use collections.id.Id
+use core.alloc.Heap
+use core.vec.Vec
 use function.{BlockId, ENTRY, Function, Slot}
 use inst.{Op, ValueId}
 use preds.Preds
 use simplify.may_panic
-use std.alloc.Heap
-use std.vec.Vec
 
 /// Which instructions of a function do something, or give what one that does needs.
 pub struct Live {

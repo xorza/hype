@@ -1,7 +1,7 @@
-use std.alloc.Heap
-use std.cmp.{max, min}
-use std.panic.assert
-use std.vec.Vec
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.panic.assert
+use core.vec.Vec
 
 /// The order functions are finished in, so that each has those it calls ready: layer by layer, where
 /// one calls only what is in the layers before its own, and itself or others of its ring.

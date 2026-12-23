@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // The library's own items: the language's names, declared where `@lang` marks them, and the
 // functions of a built-in type.
 @lang(option)

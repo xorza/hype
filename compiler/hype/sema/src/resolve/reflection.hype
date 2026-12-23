@@ -1,6 +1,10 @@
 //! What a program reads of a type as it is compiled: `T.fields`, and what a name of a
 //! `comptime for` stands for.
 
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
 use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
@@ -16,10 +20,6 @@ use program.ty.{TyId, TyKind}
 use resolve.{Local, Resolver}
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
 

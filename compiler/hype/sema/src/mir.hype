@@ -1,6 +1,15 @@
 use collections.id.{Id, Run}
 use collections.interner.SliceInterner
 use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use hir.Borrow
 use program.{Program, instances}
 use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
@@ -14,15 +23,6 @@ use program.ownership.is_unsized
 use program.package.Symbol
 use program.subst.{subst, subst_args, subst_value}
 use program.ty.{ArgsId, FnTy, TyId, TysId}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.node.NodeId
 use value.{ValueId, int}
 use value.bin_op.BinOp

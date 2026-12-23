@@ -1,6 +1,6 @@
+use core.cmp.Eq
+use core.marker.Copy
 use program.reported.Reported
-use std.cmp.Eq
-use std.marker.Copy
 
 /// A result computed when it is first asked for, and kept.
 @derive(Copy, Eq)

@@ -1,6 +1,6 @@
 //! Room on the stack.
 
-use slice
+use core.slice
 
 /// The bytes of a `Buffer`.
 pub(parent) comptime SIZE = 4096_usize

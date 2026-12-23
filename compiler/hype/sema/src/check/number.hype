@@ -7,12 +7,12 @@ use check.call.arguments_alone
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.taken
 use check.pattern.push_pat
+use core.panic.panic
 use hir.{Expr, ExprId, Pat}
 use program.error.{LangUse, NumberFunction, SemaError}
 use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind, VarKind}
 use resolve.lang.lang_def
-use std.panic.panic
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.NumberType
 use syntax.token.TokenId

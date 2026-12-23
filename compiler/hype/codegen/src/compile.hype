@@ -5,13 +5,13 @@
 
 use aarch64.assembler.A64Assembler
 use compiler.Compiler
+use core.alloc.Heap
+use core.panic.assert
 use error.CodegenError
 use ir.program.Functions
 use link.object.Object
 use sema.program.Program
 use sema.program.instance.InstanceId
-use std.alloc.Heap
-use std.panic.assert
 use std.threads.Threads
 use system.System
 use writer.Verify

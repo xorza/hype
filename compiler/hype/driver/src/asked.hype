@@ -1,19 +1,19 @@
 //! The packages a command is asked for: it names one folder, a package's or a workspace's.
 
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use load_error.{LoadError, broken}
 use manifest.error.ManifestError
 use manifest.workspace.{Member, ROOT, Workspace}
 use package_files
 use package_files.{exists, folder_of, has_program, of_path}
 use reader.Reader
-use std.alloc.Heap
 use std.fs.Fs
-use std.iter.Iterator
-use std.panic.panic
-use std.path.join
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 
 /// The folders of the packages that a command over `folder` takes: those of its members, in the

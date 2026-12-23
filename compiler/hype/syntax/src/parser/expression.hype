@@ -1,14 +1,14 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use core.panic.panic
 use error.{Expected, SyntaxErrorKind}
 use node.{
     Asyncness, BinaryOp, Capture, NO_NODES, Node, NodeId, NodeList, RangeLimits, UnaryOp,
     Visibility,
 }
 use parser.{Body, Marks, Parser, UsesOf}
-use std.cmp.{Eq, Ord, Ordering}
-use std.marker.Copy
-use std.panic.panic
 use token.TokenKind
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between

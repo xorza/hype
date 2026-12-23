@@ -1,11 +1,11 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
 use program.def.{Def, DefId}
 use program.package.{PackageId, PathId, Symbol}
 use program.reported.Reported
 use source.source_file.FileId
-use std.cmp.Eq
-use std.map.Map
-use std.marker.Copy
 use syntax.token.TokenId
 
 export comptime ModuleId = Id[Module]

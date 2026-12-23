@@ -1,5 +1,11 @@
 //! The requests that take a checked file to answer.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.number.Parse
+use core.panic.panic
+use core.string.String
 use document.Document
 use documents.Documents
 use drawn.{write_colors, write_hints}
@@ -18,12 +24,6 @@ use protocol.Failure
 use sema.program.Program
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.number.Parse
-use std.panic.panic
-use std.string.String
 use workspaces.name_of
 
 /// A request about a document, which waits where the document's program is not read yet.

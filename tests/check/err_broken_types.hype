@@ -71,5 +71,5 @@ fn main() {
     id_of(&of).drop()
 }
 //- package
-name = "corpus.err_broken_types"
+name = "hype.core"
 unsafe = true

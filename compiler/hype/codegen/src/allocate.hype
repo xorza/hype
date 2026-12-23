@@ -11,6 +11,12 @@
 
 use arguments.ArgLoc
 use collections.id.{NO_RUN, Run, items_of}
+use core.alloc.Heap
+use core.cmp.max
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Class, Op, ValueId}
 use ir.preds.Preds
@@ -20,12 +26,6 @@ use moves.{From, Moves, Scratch, To}
 use plan.{Action, Held, NO_READS, Plan, Reads}
 use registers.{AnyReg, NO_REGS, Need, Needs, REGS_MAX, RegSet, Registers}
 use select.{Pass, Selected}
-use std.alloc.Heap
-use std.cmp.max
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 comptime NO_VALUE: Option[ValueId] = None
 

@@ -1,5 +1,11 @@
 use bounds
 use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.float.{f32_bits, f64_bits}
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use known.Known
@@ -9,12 +15,6 @@ use sema.value.int
 use sema.value.panic_kind.PanicKind
 use simplify
 use simplify.Simpler
-use std.alloc.Heap
-use std.cmp.Eq
-use std.float.{f32_bits, f64_bits}
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.{FloatType, IntType, U8}
 

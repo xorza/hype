@@ -1,15 +1,15 @@
 //! A run of tests, each in a process of its own.
 
-use std.alloc.Heap
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
 use std.clock.{Clock, Duration, Instant}
-use std.io_error.IoError
 use std.out.Out
-use std.panic.assert
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
-use std.string.String
-use std.sync.{Atomic, Mutex}
 use std.threads.Threads
-use std.vec.Vec
 use streams.{print_all, tell}
 use test_report.{Tail, TestEnd, TestReport}
 

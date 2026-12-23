@@ -2,6 +2,14 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
 use json.{Json, Value}
@@ -9,14 +17,6 @@ use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
 use server.{Next, QUESTION_COUNT_MAX, Reason, Server, Work}
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.map.Map
-use std.number.Parse
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use target.platform.Target
 use uri
 use workspaces.Unread

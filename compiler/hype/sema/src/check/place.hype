@@ -7,6 +7,9 @@ use check.fit.{held_to, known}
 use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt
 use program.adt.adt_fields
@@ -20,9 +23,6 @@ use program.ty.{TyId, TyKind}
 use resolve.{Named, types}
 use resolve.reflection.reflected
 use source.span.Location
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.IntType
 use syntax.token.TokenId

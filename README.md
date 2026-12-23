@@ -31,14 +31,15 @@ them on, with a comment for each thing it shows.
 `hype build` writes an executable for Linux on aarch64 and x86-64, for macOS on Apple silicon and for Windows on x86-64, from
 any of them.
 
-A program starts with the library, which has no release yet, so it is named by the commit the compiler was built from, as
-`git rev-parse HEAD` tells it in this repository:
+The compiler holds `core`, with `Option`, `Vec` and what else needs no system. What asks the system, as printing does, is in
+`std`, which has no release yet, so it is named by the commit the compiler was built from, as `git rev-parse HEAD` tells it
+in this repository:
 
 ```
 hype add https://github.com/xorza/hype library/std --at <commit>
 ```
 
-The library has `unsafe` code, which the program's `package.hype` allows by a line of its own:
+`std` has `unsafe` code, which the program's `package.hype` allows by a line of its own:
 
 ```
 allow_unsafe = ["hype.std"]

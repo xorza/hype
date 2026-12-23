@@ -4,18 +4,17 @@
 
 @when(target.os == Os.Windows) module
 
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.assert
+use core.ptr.from_address
+use core.{slice, target}
+use core.target.Os
 use fs.OpenMode
 use intrinsics.{heap_alloc, heap_free, out_of_memory, thread_entry}
-use io_error.IoError
-use iter.Iterator
-use panic.assert
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
 use platform.utf16.{Units, Utf8Writer}
-use ptr.from_address
-use slice
-use target
-use target.Os
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
 pub(parent) comptime GENERIC_WRITE = 0x40000000_u32

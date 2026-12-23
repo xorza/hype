@@ -4,17 +4,17 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The examples of `DESIGN.md` whose text is easiest to have wrong, as whole programs.
-use std.alloc.Heap
-use std.convert.From
-use std.fmt.{Show, Writer}
-use std.marker.Copy
-use std.mem.replace
-use std.number.{Parse, ParseError}
-use std.ops.Destroy
+use core.alloc.Heap
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.mem.replace
+use core.number.{Parse, ParseError}
+use core.ops.Destroy
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.sync.Atomic
-use std.vec.Vec
 
 // The one field of a variant is given by its place, and `?` converts by `From`.
 enum Error { Empty, Parse(cause: ParseError) }

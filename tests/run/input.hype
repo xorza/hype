@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The standard input, which is empty here, and one in its place.
-use std.alloc.Heap
+use core.alloc.Heap
+use core.io_error.IoError
+use core.sync.Atomic
 use std.input.In
-use std.io_error.IoError
 use std.out.Out
-use std.sync.Atomic
 
 /// Gives `bytes` two at a time.
 struct Given { bytes: &[u8], at: Atomic[usize] }

@@ -1,5 +1,5 @@
 //- package
-name = "corpus.closure_exits"
+name = "hype.core"
 //- main
 // `return`, `?` and `fail` in a closure leave the closure, and what it ends in is wrapped once.
 @lang(option)

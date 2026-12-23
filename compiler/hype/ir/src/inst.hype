@@ -1,6 +1,10 @@
 //! What a function in the form does, an instruction at a time.
 
 use collections.id.{Id, NO_RUN, Run}
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.panic
 use function.{Origin, Slot}
 use name.Name
 use sema.program.instance.InstanceId
@@ -8,10 +12,6 @@ use sema.value.bin_op.BinOp
 use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
 use sema.value.scalar.Scalar
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
-use std.panic.panic
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// What an instruction gives, by the instruction that gives it.

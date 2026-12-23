@@ -1,9 +1,9 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.token.TokenKind
 
 /// One step of what is written. A line end is one of its group's: a group is on one line, or

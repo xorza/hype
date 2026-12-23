@@ -1,10 +1,10 @@
 //! What a program on Windows starts another with: its command line and its environment, as texts of
 //! UTF-16. It asks nothing of the system, so its tests run on any.
 
+use core.iter.Iterator
+use core.ops.Destroy
+use core.panic.assert
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
-use iter.Iterator
-use ops.Destroy
-use panic.assert
 use platform.system.bytes_at
 use platform.text_list.each_kept
 use platform.utf16.Units

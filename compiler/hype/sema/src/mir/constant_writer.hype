@@ -1,4 +1,7 @@
 use collections.id.Run
+use core.cmp.Ord
+use core.panic.panic
+use core.vec.Vec
 use hir.{ExprId, Hir}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
@@ -6,9 +9,6 @@ use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
 use program.ty.TyKind
-use std.cmp.Ord
-use std.panic.panic
-use std.vec.Vec
 use value.layout.POINTER
 use value.scalar.{PAIR_SECOND, Scalar, bits_of, scalar_of}
 

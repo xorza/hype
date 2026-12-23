@@ -1,4 +1,9 @@
 use collections.id.items_of
+use core.alloc.Heap
+use core.cmp.max
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use draft.Draft
 use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Class, Cond, ValueId}
@@ -8,11 +13,6 @@ use registers.{Need, Needs}
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
-use std.alloc.Heap
-use std.cmp.max
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use system.System
 use target.platform
 use x86_64.assembler.X64Assembler

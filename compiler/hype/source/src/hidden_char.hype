@@ -1,7 +1,7 @@
 //! The characters nobody sees, by which a text reads as another than it is.
 
-use std.fmt.Writer
-use std.iter.Iterator
+use core.fmt.Writer
+use core.iter.Iterator
 
 /// In UTF-8 three bytes.
 export comptime BYTE_ORDER_MARK: char = '\u{feff}'

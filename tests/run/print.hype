@@ -6,11 +6,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // `print`, `String.from` and `append` of a value of its own text and of a text with values in
 // it, and how much of a long one is written at once.
-use std.alloc.Heap
-use std.io_error.IoError
-use std.marker.Sync
+use core.alloc.Heap
+use core.io_error.IoError
+use core.marker.Sync
+use core.string.String
 use std.out.Out
-use std.string.String
 
 struct Written { count: *mut usize, longest: *mut usize }
 

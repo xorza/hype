@@ -1,3 +1,5 @@
+//- package
+name = "hype.core"
 //- main
 // A `comptime` binding of a module that starts with a type's name is a name for the type: the same
 // type wherever it stands, with the arguments it holds.

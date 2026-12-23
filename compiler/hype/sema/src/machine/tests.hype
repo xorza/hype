@@ -3,15 +3,15 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
 use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
 use program.instance.InstanceId
 use program.instances.instance
 use program.tests.{empty_program, file, rendered}
 use source.span.{Location, Span}
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.string.String
 use value.panic_kind.PanicKind
 
 /// More steps than any run here takes.

@@ -1,7 +1,7 @@
 //! What an executable of a package's tests runs: the one its argument names.
 
+use core.text_buffer.show_buffered
 use platform.system
-use text_buffer.show_buffered
 
 /// Whether the test `name` is the one to run.
 @lang(is_test)

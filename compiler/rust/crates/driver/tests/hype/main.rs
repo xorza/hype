@@ -160,6 +160,8 @@ fn a_package_with_nothing_wrong_prints_nothing() {
     // The standard library too, which a case of `tests/run` names.
     let library = repository().join("library");
     assert_eq!(bootstrap(&library, &["check", "std"]), silent);
+    // Nothing runs the tests of `core` alone, and that is no error of its own.
+    assert_eq!(bootstrap(&library, &["check", "core"]), silent);
 }
 
 #[test]
@@ -238,6 +240,15 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
             "{args:?}"
         );
     }
+}
+
+/// A package named `hype.core` in the workspace of what is built is the one each of them sees, where
+/// the compiler's own has no module `answer`.
+#[test]
+fn a_member_takes_the_place_of_the_core_the_compiler_holds() {
+    let run = bootstrap(&packages(), &["interpret", "own_core/app"]);
+    // 42 less its half.
+    assert_eq!(run, gave(21, "", ""));
 }
 
 #[test]
@@ -894,7 +905,7 @@ name = "corpus.forgotten"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.io_error.IoError
+use core.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
 fn main() -> Result[(), IoError] uses Processes {
@@ -919,9 +930,9 @@ name = "corpus.input"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
+use core.alloc.Heap
 use std.input.In
-use std.io_error.IoError
+use core.io_error.IoError
 use std.out.Out
 
 fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
@@ -976,7 +987,7 @@ name = \"corpus.unwritten\"
 allow_unsafe = [\"hype.std\"]
 dependencies = (std: (path: \"../library/std\"))
 //- main
-use std.io_error.IoError
+use core.io_error.IoError
 use std.out.Out
 
 fn main() uses Out {
@@ -1559,7 +1570,7 @@ fn a_program_is_the_same_with_a_test_and_without() {
     library_beside("tests-left-out");
     let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
                 allow_unsafe = [\"hype.std\"]\n\
-                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
     let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
     let without = build("none.hype", &head.replace("CASE", "none"));
     let with = build("some.hype", &(head.replace("CASE", "some") + test));

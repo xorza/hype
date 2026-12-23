@@ -2,6 +2,13 @@
 //! program with.
 
 use collections.id.Run
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.string.String
+use core.vec.Vec
 use mir.Mir
 use mir.operators.{of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, Program}
@@ -22,13 +29,6 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic, unreachable}
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Mutability, Visibility}
 use syntax.number_type.U8
 use value.Value
@@ -328,15 +328,18 @@ fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> bool {
 }
 
 /// The tests `runs` of a package, with what an executable of them starts at: `None` where
-/// the library has nothing that says which to run, which is reported.
+/// the library has nothing that says which to run, which is reported. `core` may be alone, as it
+/// can name no library, and is no worse for that until its tests are to run.
 fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     let at = runs[0].def
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {
         if program.lang.get(*item) is None {
-            let by = LangUse.Test
-            let at = program.def_location(at)
-            program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
+            if program.core != Some(program.modules[program.defs[at].module].package) {
+                let by = LangUse.Test
+                let at = program.def_location(at)
+                program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
+            }
             return None
         }
     }

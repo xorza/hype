@@ -124,6 +124,9 @@ pub enum Intrinsic {
     /// `fn assert(holds: bool)`: panics where it is called and `holds` is false. The library's
     /// `@lang(assert_failed_at)`, given the place, prints the sides of a comparison.
     Assert,
+    /// `fn core_files() -> &[&Str]`: the files of the `core` the program is compiled with, each one's
+    /// path in the package before its text, the manifest first.
+    CoreFiles,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -160,6 +163,7 @@ impl Intrinsic {
             (None, "not_implemented") => Self::NotImplemented,
             (None, "panic") => Self::Panic,
             (None, "assert") => Self::Assert,
+            (None, "core_files") => Self::CoreFiles,
             (None, "panic_text") => Self::PanicText,
             (None, "panic_end") => Self::PanicEnd,
             (None, "from_address") => Self::FromAddress,
@@ -245,6 +249,7 @@ impl Intrinsic {
             Self::NotImplemented => "fn not_implemented() -> Never",
             Self::Panic => "fn panic(message: Fmt) -> Never",
             Self::Assert => "fn assert(holds: bool)",
+            Self::CoreFiles => "fn core_files() -> &[&Str]",
             Self::PanicText => "fn panic_text(text: &Str)",
             Self::PanicEnd => "fn panic_end() -> Never",
         }

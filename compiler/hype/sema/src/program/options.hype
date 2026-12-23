@@ -1,3 +1,8 @@
+use core.alloc.Heap
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
 use manifest.package_option.PackageOption
 use program.Program
 use program.def.DefId
@@ -7,11 +12,6 @@ use program.package.{PackageId, Role, Symbol}
 use program.record.Meaning
 use source.source_file.FileId
 use source.span.Location
-use std.alloc.Heap
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.NodeId
 
 /// The module that a package's options are, whose file is the package's manifest.

@@ -3,9 +3,9 @@ name = "corpus.variants"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
+use core.alloc.Heap
+use core.string.String
 use std.out.Out
-use std.string.String
 
 enum Shape { Circle(r: f64), Empty, Label(at: i32, text: Text) }
 enum One { Only(n: i32) }

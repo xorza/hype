@@ -9,17 +9,17 @@ use check.place.place
 use check.reflection.each_turn
 use collections.id.Run
 use collections.list_pool.IdList
+use core.cmp.max
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{panic, unreachable}
+use core.vec.Vec
 use hir.{Binding, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.types
-use std.cmp.max
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{panic, unreachable}
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.IntType
 use value.Value

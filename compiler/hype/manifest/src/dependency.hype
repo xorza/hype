@@ -1,15 +1,15 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use entries.{Reader, string}
 use error.{Form, ManifestError}
 use package.Standing
 use package_option.PackageOption
 use release.Release
 use source.span.Span
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 
@@ -49,6 +49,9 @@ export enum StatedBy {
 /// What a member writes for a dependency its workspace states.
 comptime SHARED: &Str = "workspace"
 
+/// What every package calls [`CORE_PACKAGE`](package.CORE_PACKAGE) with no entry.
+export comptime CORE: &Str = "core"
+
 impl Dependency {
     /// Reads `dependencies`, `value`, of a package that stands as `standing`, or of a workspace,
     /// where there is none: a named tuple, a field a dependency, each name once. The first that
@@ -80,6 +83,10 @@ impl Dependency {
             }
             let at = ast.tokens().span(text, name)
             let written = token_text(ast.tokens(), text, name)
+            if written == CORE {
+                reader.error(ManifestError.CoreDependency(at))
+                break
+            }
             let name = reader.symbols.intern(written)
             if dependencies.iter().any(|dependency| dependency.name == name) {
                 reader.error(ManifestError.DuplicateDependency(at))

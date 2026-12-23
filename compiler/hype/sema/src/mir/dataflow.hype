@@ -1,5 +1,12 @@
 use collections.bit_set.BitSet
 use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
 use mir.{Block, BlockId, ENTRY, Mir, Point, Projection}
 use mir.lower.Lowered
 use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths}
@@ -10,13 +17,6 @@ use program.must_close.MustClose
 use program.ownership.{is_must_close, may_destroy}
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks

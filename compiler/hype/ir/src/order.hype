@@ -1,8 +1,8 @@
 use collections.table.Table
+use core.alloc.Heap
+use core.mem.replace
+use core.vec.Vec
 use function.{Block, BlockId, ENTRY, Function}
-use std.alloc.Heap
-use std.mem.replace
-use std.vec.Vec
 
 /// Puts the blocks of a function in order again, after its ends were changed.
 pub struct Order {

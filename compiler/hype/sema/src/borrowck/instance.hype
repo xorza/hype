@@ -8,6 +8,12 @@ use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.regions.{Region, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.IntoIterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use mir.{LocalId, RESULT}
 use program.Program
 use program.adt_region.{DeclaredRegion, Variance}
@@ -15,12 +21,6 @@ use program.instance.Instance
 use program.lazy.Lazy
 use program.regions.{declared_regions, handed_params, region_count, region_variances}
 use program.specialize.specialized
-use std.alloc.Heap
-use std.cmp.{Eq, min}
-use std.iter.IntoIterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 
 /// A region of the signature, and the one of a parameter's argument it is held to: the
 /// argument's are counted from 0, one parameter's after another's.

@@ -1,11 +1,11 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.map.Map
+use core.string.String
+use core.vec.Vec
 use framing.write_message
 use json_writer.JsonWriter
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.map.Map
-use std.string.String
-use std.vec.Vec
 
 /// What the editor was told is wrong with each file, by its names for them. A file with nothing wrong is
 /// here while it is open.

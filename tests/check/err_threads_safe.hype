@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_threads_safe"
+name = "hype.core"
 //- main
 // A package that allows no unsafe code states neither, and declares no trait that asks for it.
 @lang(send)

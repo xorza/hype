@@ -1,9 +1,9 @@
 //! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
-use std.alloc.Heap
-use std.panic.assert
-use std.string.String
-use std.vec.Vec
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
 
 /// The fractional parts of the cube roots of the first 64 primes.
 comptime K: Array[u32, 64] = [

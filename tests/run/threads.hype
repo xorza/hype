@@ -6,13 +6,13 @@ dependencies = (std: (path: "../library/std"))
 // Closures run by several threads, of which each gives what it gives one after the other too: `join`
 // inside `join`, more items than processors, what one thread asks for freed by another, and an
 // implementation of the program's own that makes calls it was not asked for.
-use std.alloc.Heap
-use std.marker.{Send, Sync}
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.sync.{Atomic, Mutex}
 use std.threads.Threads
-use std.vec.Vec
 
 // 2^depth, one leaf at a time.
 fn leaves(depth: u32, met: &Atomic[u32]) -> u64

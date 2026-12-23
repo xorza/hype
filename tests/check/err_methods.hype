@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 use world.Tile
 
 struct Player { hp: i32 }

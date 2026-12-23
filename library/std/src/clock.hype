@@ -1,8 +1,8 @@
 //! Time that passes, and nothing of the day or the year.
 
-use cmp.{Eq, Ord, Ordering}
-use marker.Copy
-use ops.{Add, Sub}
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use core.ops.{Add, Sub}
 use platform.system
 
 /// A clock that never goes back. Its operation is `&Self`, so threads share it.

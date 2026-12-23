@@ -4,14 +4,14 @@
 //! which reads no further. Refused: the end of the file, which has each item below read as a
 //! statement of the one open, and be an error.
 
+use core.alloc.Heap
+use core.cmp.{Ord, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use error.DEPTH_MAX
 use parser.Parser
-use std.alloc.Heap
-use std.cmp.{Ord, min}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use token.TokenKind
 
 /// A `{` that nothing closes.

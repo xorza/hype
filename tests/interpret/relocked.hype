@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A `Mutex` locked by a closure it is locked for. An executable never returns from it.
 use std.out.Out
-use std.sync.Mutex
+use core.sync.Mutex
 
 fn main() uses Out {
     let n = Mutex.new(1_i64)

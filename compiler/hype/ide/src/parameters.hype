@@ -1,6 +1,10 @@
 //! What a call that is written takes.
 
 use completion.in_one_line
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
 use hover.{docs_of, docs_text}
 use names.{def_of, definitions, named}
 use sema.program.Program
@@ -10,10 +14,6 @@ use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
-use std.cmp.Eq
-use std.iter.Iterator
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}

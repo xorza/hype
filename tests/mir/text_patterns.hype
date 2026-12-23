@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // A text in a pattern: a call of `Eq.eq` with the text lent, where the arms before it do not match.
 @lang(eq)
 @unsized

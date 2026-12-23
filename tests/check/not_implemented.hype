@@ -1,5 +1,5 @@
 //- package
-name = "corpus.not_implemented"
+name = "hype.core"
 dependencies = (lib: (path: "lib"))
 //- main
 // Each call in the package being built is told, once however many instances its body has, and in a

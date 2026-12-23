@@ -15,6 +15,13 @@ use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
 use check.traits.oblige
 use collections.list_pool.no_ids
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.path.name
+use core.vec.Vec
 use hir.{Binding, BindingId, Expr, ExprId, Pat, PatId}
 use program.adt.{variant_fields, variants_of}
 use program.cursor.Slot
@@ -35,13 +42,6 @@ use resolve.reflection.field_type
 use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.mem.replace
-use std.panic.{assert, panic}
-use std.path.name
-use std.vec.Vec
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value

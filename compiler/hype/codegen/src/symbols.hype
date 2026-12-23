@@ -1,4 +1,9 @@
 use collections.id.Id
+use core.alloc.Heap
+use core.map.Map
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use link.file.File
 use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
@@ -14,11 +19,6 @@ use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
 use sema.program.vtable.{VTableId, vtable_instances, vtable_ty}
 use source.source_file.FileId
-use std.alloc.Heap
-use std.map.Map
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use writer.{CalledAt, CodeLine, LinePlace}
 
 /// What the program's code names: its functions, each with the id the object gives it, in

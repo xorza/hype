@@ -7,10 +7,10 @@ use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
 use aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
 use aarch64.runtime.{linux, macos}
 use collections.id.Id
+use core.panic.{assert, panic}
 use machine.{Machine, Mem, Start, Status}
 use names.{Named, Names}
 use reg.Reg
-use std.panic.{assert, panic}
 use system.System
 use width.Width
 

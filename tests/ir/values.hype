@@ -1,3 +1,5 @@
+//- package
+name = "hype.core"
 //- main
 // Values of several parts: copied apart up to eight scalars, passed apart up to four, and a larger one
 // as memory.

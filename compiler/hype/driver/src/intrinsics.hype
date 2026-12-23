@@ -1,0 +1,6 @@
+//! What the compiler that builds this one supplies.
+
+/// The files of the `core` that this compiler was built with, each one's path in the package before
+/// its text, the manifest first.
+@intrinsic
+pub fn core_files() -> &[&Str]

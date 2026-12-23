@@ -1,11 +1,11 @@
 //! What a program on Windows is started with, as the other systems give it: the arguments and the
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
+use core.mem.{align_of, size_of}
+use core.panic.assert
+use core.slice.from_parts
 use intrinsics.{heap_alloc, out_of_memory}
-use mem.{align_of, size_of}
-use panic.assert
 use platform.utf16.{Units, Utf8Writer}
-use slice.from_parts
 
 comptime SPACE = 0x20_u16
 comptime TAB = 0x9_u16

@@ -3,16 +3,16 @@
 @when(test) module
 
 use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.panic.{assert, panic}
+use core.string.String
 use parameters.parameters
 use sema.program.{Program, RUN}
 use sema.program.module.ModuleId
 use sema.program.package.{Chooser, PackagePlace, Role}
 use sema.program.progress.check_cursor
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.panic.{assert, panic}
-use std.string.String
 use tests.{MAIN, file, unchecked}
 
 comptime SHAPES: &Str = """

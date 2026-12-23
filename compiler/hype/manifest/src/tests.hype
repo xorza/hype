@@ -4,16 +4,16 @@
 
 use collections.interner.StrInterner
 use content_hash.ContentHash
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use dependency.{Dependency, Source, StatedBy}
 use error.{Form, ManifestError}
 use package.{Manifest, Standing}
 use package_name.PackageName
 use release.{At, CommitId, Origin, Release}
 use source.span.Span
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use version.Version
 use workspace.Workspace

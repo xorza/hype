@@ -1,9 +1,9 @@
+use core.cmp.Eq
+use core.marker.Copy
 use formatter.Formatter
 use formatter.expression.{argument, arm, field_value, value}
 use formatter.item.{borrowed_name, generic_param, member, param, variant}
 use layout.{GroupKind, Mark, Op}
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenKind
 

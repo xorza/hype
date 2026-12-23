@@ -21,7 +21,9 @@ fn frame(message: &str) -> String {
 fn talk(folder: &Path, messages: &[&str]) -> (Vec<String>, Option<i32>) {
     let input: String = messages.iter().map(|message| frame(message)).collect();
     let run = fed(
-        Command::new(&*COMPILER).arg("lsp"),
+        Command::new(&*COMPILER)
+            .arg("lsp")
+            .env("HYPE_CACHE", &*CACHE),
         folder,
         input.as_bytes(),
     );
@@ -234,6 +236,38 @@ fn a_workspace_is_checked_while_its_files_are_open() {
         server.next(),
         told(&app, None, &[(1, 24, 29, "expected `u8`, found `bool`")])
     );
+    server.end();
+}
+
+/// What `core` declares is found in a file of the cache, which the editor may open like any other.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
+    let text = "use core.cmp.Ord\nfn f[T: Ord](a: &T) { }\n";
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"name = \"t.app\"\n"),
+        ("src/main.hype", text.as_bytes()),
+    ];
+    let root = real(&SCRATCH.folder("lsp/core", &files));
+    let main = uri(&root.join("src/main.hype"));
+    let mut server = Server::start();
+    server.send(&opened(&root, "src/main.hype", text));
+    assert_eq!(server.next(), told(&main, Some(1), &[]));
+    server.send(&asked("definition", &main, 1, 8));
+    let answer = server.next();
+    let (_, found) = answer.split_once("\"uri\":\"").unwrap();
+    let (found, _) = found.split_once('"').unwrap();
+    let kept = real(&CACHE.join("packages"));
+    let inner = found.strip_prefix(&*uri(&kept)).unwrap();
+    // `/<hash>/src/cmp.hype`
+    assert_eq!(inner.len(), 1 + 64 + "/src/cmp.hype".len(), "{inner}");
+    assert!(inner.ends_with("/src/cmp.hype"), "{inner}");
+    let held = fs::read_to_string(kept.join(&inner[1..])).unwrap();
+    let source = repository().join("library/core/src/cmp.hype");
+    assert_eq!(held, fs::read_to_string(source).unwrap());
+    // It is checked with its package, which has nothing wrong though nothing runs its tests.
+    server.send(&opened(&kept, &inner[1..], &held));
+    assert_eq!(server.next(), told(found, Some(1), &[]));
     server.end();
 }
 

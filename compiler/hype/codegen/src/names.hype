@@ -2,6 +2,12 @@
 //! known: so a function is written from the program alone, on any thread.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use ir.name.Name
 use sema.program.Program
 use sema.program.instance.InstanceId
@@ -9,12 +15,6 @@ use sema.program.names.panic_line
 use sema.value.panic_kind.PanicKind
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 
 /// A function of the executable.
 @derive(Copy, Eq, Hash)

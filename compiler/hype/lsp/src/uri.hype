@@ -1,12 +1,12 @@
 //! The names an editor has for files, `file:///a/b%20c.hype`.
 
-use std.alloc.Heap
-use std.iter.Iterator
-use std.panic.{assert, panic}
-use std.string.String
-use std.target
-use std.target.Os
-use std.vec.Vec
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.

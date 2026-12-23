@@ -1,6 +1,12 @@
 //! Tokens to a tree.
 
 use ast.{Ast, Unreadable}
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
     Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety,
@@ -9,12 +15,6 @@ use node.{
 use parser.expression
 use parser.unclosed.Unclosed
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.{Eq, max, min}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use token.{TokenId, TokenKind}
 use tokens.token_text
 

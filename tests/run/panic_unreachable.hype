@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `unreachable` stands where a value of any type does, and prints its fixed text at
 // the line that calls it.
+use core.panic.unreachable
 use std.out.Out
-use std.panic.unreachable
 
 struct Size { width: i64, height: i64 }
 

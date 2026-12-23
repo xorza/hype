@@ -1,28 +1,31 @@
 //! Packages read into a program: each folder once, however many paths lead to it, so a build holds
 //! one copy of each.
 
+use cache.Cache
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use folder.Folder
+use intrinsics.core_files
 use load_error.LoadError
 use manifest.dependency.{Dependency, Source}
-use manifest.package.MANIFEST_FILE
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use package_files
 use package_graph.PackageGraph
 use reader.Reader
 use sema.program.Program
-use sema.program.package.{Package, PackageId, PackagePlace, Role, Symbol}
-use source.source_file.FileId
-use std.alloc.Heap
+use sema.program.module.{EXTENSION, FOLDER}
+use sema.program.package.{Chooser, Package, PackageId, PackagePlace, Role, Symbol}
+use source.source_file.{FileId, SourceFile}
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
-use std.iter.Iterator
-use std.marker.Copy
 use std.out.Out
-use std.panic.{assert, panic}
-use std.path.join
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 
 /// Reads the packages of a graph into a program.
 struct PackageLoader {
@@ -66,6 +69,7 @@ pub fn load(
             None => loader.load_with_dependencies(*root)?,
         })
     }
+    loader.load_core()?
     loader.share()
     Ok(ids.move())
 }
@@ -87,6 +91,62 @@ impl PackageLoader {
                 }
             }
         }
+    }
+
+    /// Reads the package every other one sees: the member that is it of the workspace of what is
+    /// built, or the one this compiler holds. What is loaded may be it already.
+    fn load_core(self: &mut Self) -> Result[(), LoadError]
+            uses Clock, Env, Fs {
+        if self.program.core is Some(_) {
+            return Ok(())
+        }
+        if self.graph.core is Some(node) {
+            // One whose manifest is wrong is no `core`, and the check says why.
+            if self.ids[node] is None {
+                self.load_with_dependencies(node)?.drop()
+            }
+            return Ok(())
+        }
+        let heap = self.heap
+        let files = core_files()
+        // An editor opens a file by its path, and has the text of one that it holds open.
+        let folder = match self.graph.reader {
+            .Command | .Formatter => String.from(heap, CORE_PACKAGE),
+            .Editor(_) => Cache.open(heap)?.core(files)?,
+        }
+        let place = PackagePlace(
+            workspace: None,
+            role: Role.Dependency,
+            chooser: Chooser.Root,
+            release: None,
+        )
+        let manifest = self.held_file(folder.as_str(), files[0], files[1])?
+        let core = self.program.add_package(manifest.move(), place)
+        mut at = 2_usize
+        while at < files.len() {
+            let path = files[at]
+            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
+            mut names: Vec[&Str] = Vec.new(heap)
+            for name in module.split('/') {
+                names.push(name)
+            }
+            let file = self.held_file(folder.as_str(), path, files[at + 1])?
+            self.program.add_module(core, names.as_slice(), file.move()).drop()
+            at += 2
+        }
+        Ok(())
+    }
+
+    /// The file at `path` of the `core` this compiler holds, `text`, whose files are named in `folder`.
+    fn held_file(
+        self: &Self,
+        folder: &Str,
+        path: &Str,
+        text: &Str,
+    ) -> Result[SourceFile, LoadError] {
+        let name = String.from(self.heap, "${folder}/${path}")
+        let text = self.graph.reader.text(self.heap, name.as_str()) else text
+        package_files.source(self.heap, name.move(), String.from(self.heap, text))
     }
 
     /// The package of the program that a workspace in `folder` depends on by `dependency`, by the name

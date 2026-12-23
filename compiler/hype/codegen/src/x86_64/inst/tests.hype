@@ -3,12 +3,12 @@
 
 @when(test) module
 
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use extension.Extension
 use reg.Reg
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 use width.Width
 use x86_64.inst.{Address, BinaryOp, Cond, FloatOp, FloatSize, Index, Inst, ShiftOp, UnaryOp}
 use x86_64.reg.{

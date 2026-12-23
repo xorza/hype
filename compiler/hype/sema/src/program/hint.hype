@@ -1,11 +1,11 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
 use program.Program
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
 use source.source_file.FileId
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.panic
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 

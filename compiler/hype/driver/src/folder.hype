@@ -1,14 +1,14 @@
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.assert
+use core.path
+use core.string.String
+use core.vec.Vec
 use load_error.LoadError
 use package_files.{folder_of, of_path}
 use reader.Reader
-use std.alloc.Heap
 use std.fs.Fs
-use std.io_error.IoError
-use std.iter.Iterator
-use std.panic.assert
-use std.path
-use std.string.String
-use std.vec.Vec
 
 /// A folder of a package or of a workspace, by its paths.
 pub struct Folder {

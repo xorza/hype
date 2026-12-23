@@ -39,17 +39,20 @@ impl Collector<'_> {
         }
     }
 
-    /// The modules of each package after those of the packages it depends on, and otherwise as
-    /// they were added.
+    /// The modules of each package after those of the packages it depends on, `core` first, and
+    /// otherwise as they were added.
     fn modules_in_order(&self) -> Vec<ModuleId> {
         let Program {
-            packages, modules, ..
+            packages,
+            modules,
+            core,
+            ..
         } = &*self.program;
         let mut seen = BitSet::new(packages.len());
         let mut ordered = Vec::new();
         // Each with whether what it depends on is ordered.
         let mut open = Vec::new();
-        for root in packages.ids() {
+        for root in core.iter().copied().chain(packages.ids()) {
             open.push((root, false));
             while let Some((package, is_ready)) = open.pop() {
                 if is_ready {

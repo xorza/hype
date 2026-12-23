@@ -1,12 +1,12 @@
 use collections.id.Id
 use collections.table.Table
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use function.{BlockId, Function, Slot}
 use inst.{Access, Address, ValueId}
 use live.Live
-use std.alloc.Heap
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 
 /// The parts of a function's slots that its loads and stores take whole: one whose address goes
 /// nowhere else is a value, and needs no memory.

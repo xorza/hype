@@ -5,12 +5,12 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An integer read from its text: both ends of a type and one past each, and what is no integer.
-use std.cmp.Eq
-use std.convert.From
-use std.fmt.Show
-use std.number.{Parse, ParseError, parse_digits}
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.Show
+use core.number.{Parse, ParseError, parse_digits}
+use core.panic.assert
 use std.out.Out
-use std.panic.assert
 
 fn main()
         uses Out {

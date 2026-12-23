@@ -1,18 +1,18 @@
 //! What a child does.
 
-use std.alloc.Heap
+use core.alloc.Heap
+use core.io_error.IoError
+use core.number.Parse
+use core.panic.panic
+use core.ptr.from_address
+use core.target
+use core.target.Os
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
-use std.io_error.IoError
-use std.number.Parse
 use std.out.Out
-use std.panic.panic
 use std.process.{Child, Command, Processes, Streams}
-use std.ptr.from_address
-use std.target
-use std.target.Os
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]

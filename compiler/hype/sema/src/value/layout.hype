@@ -1,6 +1,6 @@
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.{assert, panic}
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
 
 /// How a type's values lie in memory.

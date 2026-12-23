@@ -1,4 +1,4 @@
-use std.vec.Vec
+use core.vec.Vec
 
 /// A program as the files its target runs and debugs it by.
 export struct Linked {

@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_constant_tables"
+name = "hype.core"
 unsafe = true
 //- main
 use lang.Copy

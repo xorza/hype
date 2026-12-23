@@ -2,16 +2,16 @@
 
 use collections.id.Id
 use collections.variant_index.VariantIndex
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use program.def.DefId
 use program.lang_shapes.LangShapes
 use program.ty.{ThreadTrait, TyKind}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.number_type.{FloatType, NumberType}

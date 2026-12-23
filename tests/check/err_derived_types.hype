@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 @lang(copy)
 trait Copy { }
 struct Vec2 { x: f32, y: f32 }

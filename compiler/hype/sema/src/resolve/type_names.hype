@@ -1,6 +1,9 @@
 //! The names for types a module declares: `comptime TyId = TyId`.
 
 use collections.table.SideTable
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
@@ -12,9 +15,6 @@ use program.ty.{ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.types.ty_behind
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.NumberType
 use syntax.token.TokenId

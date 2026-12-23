@@ -2,17 +2,17 @@
 //! `workspace.hype`, each read from its tree once.
 
 use collections.interner.StrInterner
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
 use dependency.Dependency
 use entries.{Reader, find, string}
 use error.{Form, ManifestError, ManifestFile}
 use package_name.PackageName
 use package_option.PackageOption
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.string.String
-use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.Node
 use unsafe_list.UnsafeList
@@ -21,6 +21,9 @@ use workspace.Workspace
 
 /// The name of a package's manifest.
 export comptime MANIFEST_FILE: &Str = "package.hype"
+
+/// The name of the package that every other one sees and no manifest names.
+export comptime CORE_PACKAGE: &Str = "hype.core"
 
 /// What a `package.hype` states.
 @derive(Eq)

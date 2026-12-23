@@ -1,0 +1,52 @@
+// A program whose manifest names no package: what the language needs is there without one.
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+
+@derive(Eq)
+struct Point { x: i32, y: i32 }
+
+fn halved(n: i64) -> Option[i64] {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
+
+fn answer(text: &Str) -> Result[i32, u8] {
+    if text.is_empty() {
+        fail 7_u8
+    }
+    -12
+}
+
+/// The bytes a text is once it is written.
+fn written(text: Fmt) -> usize {
+    mut len = 0_usize
+    text.show(&mut Writer.new(|piece| len += piece.len()))
+    len
+}
+
+fn main() -> u8 {
+    mut total = 0_i64
+    for n in 1_i64..=4 {
+        total += n
+    }
+    if total != 10 {
+        return 1
+    }
+    if halved(total) != Some(5) || halved(5) is Some(_) {
+        return 2
+    }
+    if !(answer("-12") is Ok(-12)) || !(answer("") is Err(7)) {
+        return 3
+    }
+    if Point(x: 1, y: 2) != Point(x: 1, y: 2) || Point(x: 1, y: 2) == Point(x: 1, y: 3) {
+        return 4
+    }
+    // `10 ab 1.5`
+    if written("${total} ${"ab"} ${1.5_f64}") != 9 {
+        return 5
+    }
+    if [3_u8, 1, 2].len() != 3 {
+        return 6
+    }
+    100
+}

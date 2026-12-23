@@ -7,6 +7,14 @@
 use collections.id.{Run, items_of}
 use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
+use core.alloc.Heap
+use core.cmp.{Eq, max}
+use core.float.f64_of
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use hir.{Expr, Pat, PatId}
 use program.Program
 use program.adt.{
@@ -16,14 +24,6 @@ use program.adt.{
 use program.def.{DefId, DefKind}
 use program.package.PackageId
 use program.ty.TyId
-use std.alloc.Heap
-use std.cmp.{Eq, max}
-use std.float.f64_of
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.panic
-use std.string.String
-use std.vec.Vec
 use syntax.number_type.{FloatType, IntType}
 use value
 use value.{ValueId, int}

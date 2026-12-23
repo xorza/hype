@@ -1,10 +1,10 @@
+use core.alloc.Heap
+use core.cmp.{Ord, Ordering}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
 use file.File
 use pdb.hash.hash
-use std.alloc.Heap
-use std.cmp.{Ord, Ordering}
-use std.iter.Iterator
-use std.marker.Copy
-use std.vec.Vec
 
 /// How many buckets a table has, as every reader takes it: `IPHR_HASH`.
 comptime BUCKET_COUNT: usize = 4096

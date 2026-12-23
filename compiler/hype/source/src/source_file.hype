@@ -1,15 +1,15 @@
 //! A file's text by its lines.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
 use span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.{Show, Writer}
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.string.String
-use std.vec.Vec
 
 export comptime FileId = Id[SourceFile]
 

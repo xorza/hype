@@ -5,9 +5,12 @@
 
 @when(target.os == Os.Windows) module
 
-use io_error.IoError
-use iter.Iterator
-use mem.size_of
+use core.io_error.IoError
+use core.iter.Iterator
+use core.mem.size_of
+use core.ptr.from_address
+use core.target
+use core.target.Os
 use platform.buffer.new_buffer
 use platform.{kernel32, windows}
 use platform.windows.{
@@ -16,9 +19,6 @@ use platform.windows.{
 }
 use platform.windows_command.{WideText, is_batch}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
-use ptr.from_address
-use target
-use target.Os
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32

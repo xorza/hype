@@ -1,5 +1,5 @@
 //- package
-name = "corpus.memory"
+name = "hype.core"
 unsafe = true
 //- main
 // Where a place is: a field, an index, a range, and what a reference and a pointer lead to.

@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_closures"
+name = "hype.core"
 unsafe = true
 //- main
 // Closures refused: one that changes what it captures where it is taken as `&fn`, one that

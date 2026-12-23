@@ -1,25 +1,26 @@
 //! What is kept of the repositories that were fetched, by the hash of what they hold: a package that is
-//! here needs no network, and it does not matter where it came from. Nothing is taken away, and the
+//! here needs no network, and it does not matter where it came from. An editor finds this compiler's
+//! `core` beside them. Nothing is taken away, and the
 //! whole folder may be at any time.
 
 use collections.sha256.digest
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.panic.panic
+use core.{path, target}
+use core.path.join
+use core.string.String
+use core.target.Os
+use core.vec.Vec
 use load_error.LoadError
 use manifest.content_hash.{ContentFile, ContentHash}
 use manifest.hex
 use manifest.release.At
 use package_files.of_path
-use std.alloc.Heap
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fmt.{Show, Writer}
 use std.fs.{File, Fs, OpenMode}
-use std.io_error.IoError
-use std.panic.panic
-use std.{path, target}
-use std.path.join
-use std.string.String
-use std.target.Os
-use std.vec.Vec
 
 /// How many folders are written beside the kept ones at once, those of runs that were killed among them.
 comptime SCRATCH_MAX: u32 = 1000
@@ -72,6 +73,28 @@ impl Cache {
             of_path(heap, at.as_str(), write_file(at.as_str(), file.bytes.as_slice()))?
         }
         self.keep(new.as_str(), "packages", hash.digits(heap).as_str())
+    }
+
+    /// The folder of `core`, whose files `files` has, each one's path before its text. It is written where
+    /// it is not there yet.
+    pub fn core(self: &Self, files: &[&Str]) -> Result[String, LoadError]
+            uses Clock, Fs {
+        let heap = self.heap
+        mut contents: Vec[ContentFile] = Vec.new(heap)
+        for nth in 0..files.len() / 2 {
+            contents.push(
+                ContentFile(
+                    path: String.from(heap, files[nth * 2]),
+                    bytes: Vec.from_slice(heap, files[nth * 2 + 1].as_bytes()),
+                ),
+            )
+        }
+        let hash = ContentHash.of(heap, contents.as_slice())
+        let (folder:, is_kept:) = self.files(hash)?
+        if !is_kept {
+            self.with_scratch(|scratch| self.keep_files(scratch, hash, contents.as_slice()))?
+        }
+        Ok(folder.move())
     }
 
     /// Whether a commit has another in its history, where it was asked before: that never changes.

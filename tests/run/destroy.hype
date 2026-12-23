@@ -7,8 +7,8 @@ dependencies = (std: (path: "../library/std"))
 // `.drop()`; where a function returns; at its statement's end for a temporary, before the
 // block's bindings for one of its last expression; where its place is given another. A
 // value's own runs first, then its fields', in the order declared.
-use std.iter.Iterator
-use std.ops.Destroy
+use core.iter.Iterator
+use core.ops.Destroy
 use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function

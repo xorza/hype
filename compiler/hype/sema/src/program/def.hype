@@ -1,12 +1,12 @@
 use collections.id.Id
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.panic.panic
 use program.impl_block.ImplId
 use program.module.{Module, ModuleId}
 use program.package.Symbol
 use program.ty.TyId
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.Copy
-use std.panic.panic
 use syntax.ast.Ast
 use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId

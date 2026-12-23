@@ -8,6 +8,11 @@
 
 use calls.CallTree
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Ord, min}
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
 use object.{Function, FunctionId, Object}
@@ -15,11 +20,6 @@ use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.symbol_table.{SymbolRecord, symbol_table}
 use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
-use std.alloc.Heap
-use std.cmp.{Ord, min}
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 
 /// How often the PDB was written since its id was made, which the executable states too.
 pub comptime AGE: usize = 1

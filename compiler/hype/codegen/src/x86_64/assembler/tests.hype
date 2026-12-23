@@ -2,6 +2,8 @@
 
 use checks.Checks
 use collections.id.Id
+use core.alloc.Heap
+use core.panic.assert
 use ir.function.Function
 use ir.inst.{Class, Cond, Inst, Op, Test}
 use machine.{BranchStep, Machine, Place, Step}
@@ -9,8 +11,6 @@ use reg.Reg
 use registers.AnyReg
 use sema.value.bin_op.BinOp
 use sema.value.int
-use std.alloc.Heap
-use std.panic.assert
 use x86_64.assembler.X64Assembler
 use x86_64.reg.{RAX, RBX}
 

@@ -1,5 +1,5 @@
-use std.cmp.Eq
-use std.marker.Copy
+use core.cmp.Eq
+use core.marker.Copy
 
 /// A general-purpose register, by a number its architecture gives it.
 @derive(Copy, Eq)

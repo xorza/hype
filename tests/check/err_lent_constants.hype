@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_lent_constants"
+name = "hype.core"
 //- main
 use lang.Copy
 

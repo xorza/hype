@@ -1,18 +1,18 @@
 //! What each name of a file is, which the text around it does not always tell.
 
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.Show
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
 use names.{declared_at, names_of}
 use sema.program.Program
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.{Location, Span}
-use std.cmp.{Eq, Ord, Ordering}
-use std.fmt.Show
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 

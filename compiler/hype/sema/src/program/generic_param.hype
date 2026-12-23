@@ -1,9 +1,9 @@
+use core.cmp.Eq
+use core.marker.Copy
 use program.lazy.Lazy
 use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Marks, TyId}
-use std.cmp.Eq
-use std.marker.Copy
 use syntax.node.NodeId
 use syntax.number_type.IntType
 

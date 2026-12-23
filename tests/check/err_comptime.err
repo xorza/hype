@@ -58,9 +58,12 @@ src/main.hype:36:17: error: `x` is no comptime value: it is known only as the pr
 src/main.hype:37:17: error: expected `bool`, found `i32`
     comptime if 1_i32 { }
                 ^^^^^
-src/main.hype:38:26: error: this names the item marked `@lang(option)`, which no package of the program declares
+src/main.hype:38:26: error: expected `i32`, found `Option[_]`
     comptime if 1_i32 is Some(a) { }
-                         ^^^^
+                         ^^^^^^^
+src/main.hype:38:31: error: nothing can read `a` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    comptime if 1_i32 is Some(a) { }
+                              ^
 src/main.hype:39:35: error: `x` is no comptime value: it is known only as the program runs
     comptime if false { } else if x > 0 { } else if 1_i32 is Some(a) { }
                                   ^

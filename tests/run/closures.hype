@@ -8,11 +8,11 @@ dependencies = (std: (path: "../library/std"))
 // one instance a type, and what one gives for a type parameter: a reference it captured, which
 // outlives the closure. A `_` takes an argument that is not used. And closures inside closures,
 // each of which holds what the ones inside it use.
-use std.alloc.Heap
-use std.box.Box
-use std.ops.Destroy
+use core.alloc.Heap
+use core.box.Box
+use core.ops.Destroy
+use core.string.String
 use std.out.Out
-use std.string.String
 
 fn say(x: i64)
         uses Out {

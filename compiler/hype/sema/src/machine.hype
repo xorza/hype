@@ -1,3 +1,12 @@
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.convert.From
+use core.fmt.Show
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
@@ -17,15 +26,6 @@ use program.package.Symbol
 use program.ty.{TyId, TyKind}
 use program.vtable.{VTableId, vtable, vtable_slot, vtable_ty}
 use source.span.Location
-use std.alloc.Heap
-use std.cmp.{Eq, Ord}
-use std.convert.From
-use std.fmt.Show
-use std.iter.Iterator
-use std.map.Map
-use std.marker.Copy
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.IntType
 use value.Value

@@ -1,15 +1,15 @@
 //! A generic type with its arguments put in for its parameters.
 
 use collections.id.Run
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
 use program.Program
 use program.closure.{captures, fill_closure, subst_fn}
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.normalize
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
-use std.iter.Iterator
-use std.panic.panic
-use std.vec.Vec
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A

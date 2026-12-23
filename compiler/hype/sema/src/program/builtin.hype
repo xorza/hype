@@ -1,7 +1,7 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
 use program.lang.LangItem
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.assert
 use syntax.number_type.NumberType
 
 /// A name the language declares: a file sees it without `use`, and no program declares it.

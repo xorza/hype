@@ -1,20 +1,19 @@
 //! Other programs, each started as a child of this one.
 
-use alloc.Heap
 use clock.Instant
-use cmp.Eq
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.marker.Copy
+use core.panic.assert
+use core.{path, target}
+use core.string.String
+use core.target.Os
 use env.{Env, VarError}
-use fmt.{Show, Writer}
 use fs.Fs
-use io_error.IoError
-use marker.Copy
-use panic.assert
-use path
 use platform.buffer.new_buffer
 use platform.system
-use string.String
-use target
-use target.Os
 
 /// A program to start.
 export struct Command {

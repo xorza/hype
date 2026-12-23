@@ -3,10 +3,10 @@ name = "corpus.options"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
-use std.convert.From
+use core.alloc.Heap
+use core.convert.From
+use core.string.String
 use std.out.Out
-use std.string.String
 
 fn say(x: i64)
         uses Out {

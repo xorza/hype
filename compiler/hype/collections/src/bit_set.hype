@@ -1,10 +1,10 @@
 //! A set of a table's rows.
 
+use core.alloc.Heap
+use core.iter.{IntoIterator, Iterator}
+use core.panic.assert
+use core.vec.Vec
 use id.Id
-use std.alloc.Heap
-use std.iter.{IntoIterator, Iterator}
-use std.panic.assert
-use std.vec.Vec
 
 /// A bit for each row of a `Table[T]`, all of them there from the start.
 export struct BitSet[T] { words: Vec[u64], row_count: usize }

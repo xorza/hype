@@ -1,4 +1,5 @@
 members = [
+    "library/core",
     "library/std",
     "compiler/hype/collections",
     "compiler/hype/source",

@@ -4,10 +4,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Texts inside a substitution, which hold substitutions of their own.
-use std.alloc.Heap
-use std.fmt.{Show, Writer}
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.string.String
 use std.out.Out
-use std.string.String
 
 struct Point { x: i32, y: i32 }
 

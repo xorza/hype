@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // `return`, `?` and `fail` leave the closure they are written in, and the function around it goes on.
-use std.alloc.Heap
-use std.convert.From
+use core.alloc.Heap
+use core.convert.From
+use core.string.String
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.vec.Vec
 
 enum ReadError { Empty, Negative(value: i64) }
 

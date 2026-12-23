@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // An error `main` returns: what it deferred has run, and the error is printed with what it holds.
 // One that `main` keeps ends as any value does.
-use std.fmt.{Show, Writer}
-use std.ops.Destroy
+use core.fmt.{Show, Writer}
+use core.ops.Destroy
 use std.out.Out
 
 struct Broken { part: i64, say: Option[&fn(i64)] }

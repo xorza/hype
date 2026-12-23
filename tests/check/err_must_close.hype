@@ -1,5 +1,5 @@
 //- package
-name = "corpus.err_must_close"
+name = "hype.core"
 unsafe = true
 //- main
 use fs

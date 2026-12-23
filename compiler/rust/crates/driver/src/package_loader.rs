@@ -2,12 +2,16 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-use manifest::PathBase;
+use manifest::{Manifest, PathBase};
 use sema::{PackageId, PackagePlace, Program, Role};
-use source::FileId;
+use source::{FileId, SourceFile};
 
 use crate::error::LoadError;
 use crate::package_files::{self, io_at};
+
+// `CORE_FILES`: each file of `library/core` as the compiler was built, by its path there, before
+// its text, the manifest first.
+include!(concat!(env!("OUT_DIR"), "/core_files.rs"));
 
 /// Reads packages into a program: each folder once, however many paths lead to it, so a build
 /// holds one copy of each.
@@ -78,8 +82,69 @@ impl<'p> PackageLoader<'p> {
                 None => self.load_with_dependencies(folder)?,
             });
         }
+        self.load_core()?;
         self.share();
         Ok(packages)
+    }
+
+    /// Reads the package every other one sees: the member that is it of the workspace of what is
+    /// built, or the one the compiler holds. What is loaded may be it already.
+    fn load_core(&mut self) -> Result<(), LoadError> {
+        if self.program.core().is_some() {
+            return Ok(());
+        }
+        if let Some(folder) = self.member_core()? {
+            if !self.loaded.contains_key(&folder.real) {
+                self.load_with_dependencies(folder)?;
+            }
+            // One whose manifest is wrong is no `core`, and the check says why.
+            return Ok(());
+        }
+        let mut files = CORE_FILES.iter().map(|&(path, text)| {
+            let file = SourceFile::new(format!("{}/{path}", Manifest::CORE), String::from(text));
+            (path, file.expect("the compiler's own files are short"))
+        });
+        let (_, manifest) = files.next().expect("the manifest is the first");
+        let place = PackagePlace {
+            workspace: None,
+            role: Role::Dependency,
+        };
+        let core = self.program.add_package(manifest, place);
+        for (path, file) in files {
+            let module = path
+                .strip_prefix("src/")
+                .and_then(|it| it.strip_suffix(".hype"));
+            let names = module.expect("a module lies in `src`").split('/');
+            self.program
+                .add_module(core, &names.collect::<Vec<_>>(), file);
+        }
+        Ok(())
+    }
+
+    /// The folder of the member named `hype.core` of a workspace that lists what is built.
+    fn member_core(&self) -> Result<Option<Folder>, LoadError> {
+        for built in &self.built {
+            let Some(id) = self.loaded.get(&built.real) else {
+                continue;
+            };
+            let Some(file) = self.program.package(*id).workspace() else {
+                continue;
+            };
+            let mut workspaces = self.workspaces.values();
+            let listing = workspaces.find(|workspace| workspace.file == file);
+            let shown = &listing.expect("what lists a package is read").shown;
+            // What is wrong with it is reported by the check.
+            let Ok(workspace) = self.program.workspace(file) else {
+                continue;
+            };
+            for member in workspace.members() {
+                let folder = shown.join(&member.path);
+                if package_files::is_core(&folder)? {
+                    return Folder::at(folder).map(Some);
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Tells the program which of its packages the workspaces' files name, by any member or none, so

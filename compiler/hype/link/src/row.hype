@@ -1,6 +1,6 @@
 use collections.id.{Id, Run}
-use std.cmp.Eq
-use std.marker.Copy
+use core.cmp.Eq
+use core.marker.Copy
 
 /// A source file code was written in, by the path a debugger looks for it under.
 @derive(Copy)

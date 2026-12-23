@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 use target
 use target.Os
 use windows

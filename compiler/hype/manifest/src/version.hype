@@ -1,12 +1,12 @@
-use std.alloc.Heap
-use std.cmp.{Eq, Ord, Ordering}
-use std.fmt.{Show, Writer}
-use std.hash.Hash
-use std.iter.Iterator
-use std.marker.Copy
-use std.number.parse_digits
-use std.panic.{assert, panic}
-use std.string.String
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.parse_digits
+use core.panic.{assert, panic}
+use core.string.String
 
 /// A package's version, `1.4.0`: three numbers, each of 32 bits. A later one only adds, so no part
 /// says more than its place in the order.

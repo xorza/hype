@@ -1,9 +1,9 @@
 use collections.id.{Id, NO_RUN}
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test}
-use std.alloc.Heap
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.node.NodeId
 
 /// Which blocks every way from the first to a block goes through: those that dominate it. By

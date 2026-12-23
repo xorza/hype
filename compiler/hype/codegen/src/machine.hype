@@ -3,14 +3,14 @@
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
 use ir.function.Function
 use ir.inst.{Access, Class, Op, Test}
 use names.{Named, Names}
 use reg.Reg
 use registers.{AnyReg, Needs, Registers}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
 use system.System
 
 /// An architecture: what its instructions take, and their bytes. A folder of its own implements it.

@@ -1,4 +1,7 @@
 use collections.id.Run
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
@@ -15,9 +18,6 @@ use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, TyKind}
 use program.vtable.DROP_SLOT
-use std.alloc.Heap
-use std.panic.panic
-use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.IntType
 use value.Value

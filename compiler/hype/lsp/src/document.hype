@@ -1,8 +1,8 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.string.String
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
-use std.alloc.Heap
-use std.cmp.Eq
-use std.string.String
 use uri
 
 /// A file that is open in the editor, as it is there.

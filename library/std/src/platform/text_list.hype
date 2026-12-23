@@ -1,13 +1,13 @@
 //! The arguments and the environment of a program as C has them.
 
+use core.mem.{align_of, size_of}
+use core.ops.Destroy
+use core.panic.assert
+use core.ptr.from_address
 use env.value_of
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
-use mem.{align_of, size_of}
-use ops.Destroy
-use panic.assert
 use platform.system
 use process.Command
-use ptr.from_address
 
 /// A list of pointers, a null after them, each to a text that a zero ends.
 pub(parent) struct TextList {

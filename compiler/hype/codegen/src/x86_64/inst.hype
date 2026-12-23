@@ -1,10 +1,10 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use extension.Extension
 use ir.inst
 use reg.{FpReg, Reg}
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 use syntax.number_type.FloatType
 use width.Width
 use x86_64.encoding.{Encoding, is_imm32, is_short}

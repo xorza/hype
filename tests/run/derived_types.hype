@@ -3,10 +3,10 @@ name = "corpus.derived_types"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
-use std.ops.Destroy
+use core.alloc.Heap
+use core.ops.Destroy
+use core.vec.Vec
 use std.out.Out
-use std.vec.Vec
 
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }

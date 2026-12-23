@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A character below its bound, after values that hold.
-use std.panic.assert
+use core.panic.assert
 
 fn main() {
     assert(2_i32 >= 2)

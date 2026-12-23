@@ -34,7 +34,7 @@ impl TextBuffer {
 }
 
 /// Hands the text of `text` to `sink`, in few pieces.
-pub fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
+export fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
     mut buffer = TextBuffer.new()
     text.show(
         &mut Writer.new(|piece| {

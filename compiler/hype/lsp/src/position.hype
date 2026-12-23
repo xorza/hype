@@ -1,14 +1,14 @@
 //! Places as the protocol counts them: a line, and what is before the place in it, both from 0. Lines end
 //! as Hype's do, at a line feed: editors keep a lone carriage return in no text.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
 use json_writer.JsonWriter
 use source.source_file.{SourceFile, file_of}
 use source.span.Span
-use std.alloc.Heap
-use std.cmp.Eq
-use std.iter.Iterator
-use std.marker.Copy
-use std.panic.assert
 
 /// What a place in a line is counted in.
 @derive(Copy, Eq)

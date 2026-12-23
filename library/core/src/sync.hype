@@ -1,9 +1,9 @@
 //! What several threads change through a `&`.
 
+use atomic.atomic_swap
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, lock, unlock}
 use marker.{Copy, Send, Sync}
 use ops.{AddAssign, SubAssign}
-use platform.atomic.atomic_swap
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.

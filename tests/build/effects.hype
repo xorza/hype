@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A closure that uses an effect its type does not name holds the implementation, and does not
 // outlive the function that wrote it; one whose type names the effect does.
-use std.alloc.Heap
-use std.box.Box
+use core.alloc.Heap
+use core.box.Box
 
 effect Clock { fn now(self: &mut Self) -> i64 }
 

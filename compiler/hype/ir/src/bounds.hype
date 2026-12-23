@@ -2,16 +2,16 @@
 //! that held on the way there.
 
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
 use function.Function
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use simplify.{bound, largest}
-use std.alloc.Heap
-use std.cmp.{Eq, max, min}
-use std.marker.Copy
-use std.panic.assert
-use std.vec.Vec
 use syntax.number_type.IntType
 
 /// Numbers without a sign, both ends among them.

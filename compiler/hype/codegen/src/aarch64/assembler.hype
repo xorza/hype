@@ -10,6 +10,11 @@ use arguments.{Convention, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
 use extension.Extension
 use frame.RECORD_SIZE
 use ir.function.Function
@@ -25,11 +30,6 @@ use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
-use std.alloc.Heap
-use std.cmp.Eq
-use std.marker.Copy
-use std.panic.{assert, panic}
-use std.vec.Vec
 use syntax.number_type.{IntType, Signedness}
 use system.System
 use width.Width

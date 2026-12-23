@@ -4,9 +4,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A range past the last of a `Vec`.
-use std.alloc.Heap
+use core.alloc.Heap
+use core.vec.Vec
 use std.out.Out
-use std.vec.Vec
 
 fn main(heap: Heap)
         uses Out {

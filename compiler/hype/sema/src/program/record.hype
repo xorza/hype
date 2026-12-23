@@ -1,15 +1,15 @@
 //! What the check of a program found of the names in its files, written down for an editor.
 
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.map.Map
+use core.marker.Copy
+use core.vec.Vec
 use program.member_key.NodeKey
 use program.module.ModuleId
 use program.ty.TyId
 use source.source_file.FileId
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
-use std.map.Map
-use std.marker.Copy
-use std.vec.Vec
 use syntax.node.Mutability
 use syntax.token.TokenId
 

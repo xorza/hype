@@ -6,15 +6,15 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Each operation of an `Atomic`, on each type it holds at its ends, and a `Mutex`: one inside
 // another, one that holds what ends, and one taken by a closure that is `Sync`.
-use std.alloc.Heap
-use std.cmp.Eq
-use std.fmt.Show
-use std.marker.{Copy, Send, Sync}
-use std.ops.Destroy
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.{Copy, Send, Sync}
+use core.ops.Destroy
+use core.string.String
+use core.sync.{Atomic, AtomicValue, Mutex}
+use core.vec.Vec
 use std.out.Out
-use std.string.String
-use std.sync.{Atomic, AtomicValue, Mutex}
-use std.vec.Vec
 
 fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T)
         uses Out {

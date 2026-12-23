@@ -18,7 +18,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
 //- main
 use lib.number.one
-use std.panic.assert
+use core.panic.assert
 
 test "counts" {
     mut n = 0_u64
@@ -36,7 +36,7 @@ test "overflows" {
 use std.fs.File
 use std.fs.Fs
 use std.fs.OpenMode
-use std.io_error.IoError
+use core.io_error.IoError
 use std.out.Out
 
 test "fails" fn() -> Result[(), i64] { fail 7 }
@@ -200,7 +200,7 @@ fn a_package_with_no_tests_passes() {
 fn a_condition_knows_whether_the_tests_are_built() {
     const MAIN: &str = r#"use lib.kind.kind
 use std.out.Out
-use std.panic.assert
+use core.panic.assert
 
 comptime ROWS: i32 = comptime if test { 7 } else { 1 }
 
@@ -297,12 +297,12 @@ unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.alloc.Heap
+use core.alloc.Heap
 use std.env.Env
 use std.input.In
 use std.out.Out
-use std.panic.panic
-use std.ptr.from_address
+use core.panic.panic
+use core.ptr.from_address
 
 fn main(heap: Heap) -> u8 uses Env, In, Out {
     let args = Env.args() catch _ { panic("not UTF-8") }

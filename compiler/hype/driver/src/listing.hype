@@ -1,3 +1,11 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
 use edit_error.EditError
 use folder.Folder
 use load_error.LoadError
@@ -10,19 +18,11 @@ use package_files.exists
 use package_graph.PackageGraph
 use reader.Reader
 use releases.Releases
-use std.alloc.Heap
 use std.clock.Clock
-use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
-use std.iter.Iterator
-use std.marker.Copy
 use std.out.Out
-use std.panic.panic
-use std.path.join
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 
 /// The files that say what the packages kept together depend on, none with an error: a workspace's and
 /// its members', or that of one package.

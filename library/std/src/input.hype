@@ -1,11 +1,11 @@
 //! What a program is given to read.
 
-use alloc.Alloc
-use io_error.IoError
-use panic.assert
+use core.alloc.Alloc
+use core.io_error.IoError
+use core.panic.assert
+use core.string.String
 use platform.system
 use reading.all_text
-use string.String
 
 /// The standard input. Its operations are `&Self`, so threads share it.
 export effect In {

@@ -1,9 +1,9 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.{Hash, Hasher}
+use core.marker.Copy
+use core.vec.Vec
 use inst.{Class, Op, ValueId}
-use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.{Hash, Hasher}
-use std.marker.Copy
-use std.vec.Vec
 
 /// The values of instructions, by what they do, which hold where a walk down the tree of dominators
 /// is: an equal one needs none of its own.

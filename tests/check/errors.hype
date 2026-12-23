@@ -1,3 +1,6 @@
+//- package
+name = "hype.core"
+//- main
 // The forms of DESIGN.md's Errors section, each a match of the library's enum.
 @lang(option)
 enum Option[@must_close T] { Some(value: T), None }

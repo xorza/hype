@@ -1,0 +1,3 @@
+package.hype:2:17: error: every package has `core` with no entry, and no other dependency is named so
+dependencies = (core: (path: "core"))
+                ^^^^

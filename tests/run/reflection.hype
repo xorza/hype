@@ -3,9 +3,9 @@ name = "corpus.reflection"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use core.fmt.{Show, Writer}
 use kept.Kept
 use members
-use std.fmt.{Show, Writer}
 use std.out.Out
 
 struct Vec2 { x: f32, y: f32 }
@@ -181,8 +181,8 @@ impl Kept {
     }
 }
 //- members
-use std.box.Box
-use std.cmp.Eq
+use core.box.Box
+use core.cmp.Eq
 use std.out.Out
 
 trait Same {

@@ -2,6 +2,11 @@
 //! bounds of every definition and block, and the rules impls are held to.
 
 use collections.id.Run
+use core.cmp.Ord
+use core.iter.Iterator
+use core.map.Map
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
 use program.adt.adt_fields
 use program.audience.{Audience, audience_of}
 use program.condition.condition_of_impl
@@ -33,11 +38,6 @@ use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use source.span.Location
-use std.cmp.Ord
-use std.iter.Iterator
-use std.map.Map
-use std.panic.{assert, panic, unreachable}
-use std.vec.Vec
 use syntax.node.{NodeId, NodeList, Visibility}
 use syntax.token.TokenId
 

@@ -5,9 +5,9 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `Result` that `main` returns with nothing wrong, and the heap and an effect it is given.
-use std.alloc.Heap
-use std.box.Box
-use std.io_error.IoError
+use core.alloc.Heap
+use core.box.Box
+use core.io_error.IoError
 use std.out.Out
 
 fn main(heap: Heap) -> Result[u8, IoError]

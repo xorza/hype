@@ -1,17 +1,17 @@
 //! `lsp`: an editor's messages from the standard input, and the server's to the standard output.
 
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
 use editor
 use lsp.framing.Frames
 use lsp.server.{Next, Server, Work}
-use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.process.Processes
-use std.string.String
-use std.vec.Vec
 use streams.tell
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
