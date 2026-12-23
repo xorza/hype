@@ -77,7 +77,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   not needed, an edit of what is written.
 - **A load gives what is known to be there**, by a load or a write before it, up to a write that may change it. Two addresses
   are apart where they are of two slots, of a slot and what the function is given, or of one base with other offsets; no type
-  says so. A copy is known as one, so a load from it reads where it came from. Refused: a graph of memory's versions, as
+  says so. A copy is known as one, so a load from it reads where it came from, unless the copy may have written there: a value
+  moved through a local may go to where it overlaps its old place, as the result of a run does. Refused: a graph of memory's versions, as
   LLVM's `MemorySSA`, for what a list of 24 does.
 - **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
   LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),

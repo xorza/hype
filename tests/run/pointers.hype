@@ -31,8 +31,34 @@ fn measure[T]() -> i64 {
     i64.from(size_of[T]() * 100 + align_of[T]())
 }
 
+// Its forms lie differently, so it is moved as bytes.
+enum Mixed { Count(n: i64), Code(kind: u8, code: i32) }
+
+@cold
+fn put(at: *mut Mixed, n: i64) {
+    unsafe { *at = if n > 0 { Mixed.Count(n) } else { Mixed.Code(kind: 1, code: 2) } }
+}
+
+// A value goes where it overlaps the place it was at.
+fn moved(words: &mut Array[i64, 3], n: i64) -> i64 {
+    let first: *mut i64 = &mut words[0]
+    unsafe {
+        let to: *mut Mixed = first.cast()
+        let from: *mut Mixed = first.add(1).cast()
+        put(from, n)
+        let value = from.read()
+        to.write(value.move())
+        match &*to {
+            .Count(n) => *n,
+            .Code(kind:, code:) => i64.from(*kind) * 10 + i64.from(*code),
+        }
+    }
+}
+
 fn main()
         uses Out {
+    say(moved(&mut [0, 0, 0], 23))
+    say(moved(&mut [0, 0, 0], 0))
     mut values = [10_i64, 20, 30, 40]
     let first: *mut i64 = &mut values[0]
     unsafe {
