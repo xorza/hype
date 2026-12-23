@@ -5,6 +5,7 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, Visibility};
 
+use crate::check::comptime_value::Picked;
 use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
 use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
@@ -250,7 +251,15 @@ impl Checker<'_> {
     /// The arms of the branch that `branches`, an `if`, picks. `node` is what its condition is
     /// declared as: the `comptime` before it, where there is one.
     fn arm_if(&mut self, run: &mut Arms, branches: NodeId, node: NodeId) -> Result<(), Reported> {
-        match self.picked(branches, node)? {
+        let Picked { taken, left } = self.picked(branches, node)?;
+        if let Some(arms) = left {
+            let (mark, looped) = (self.stack.len(), run.looped);
+            // One that is not to be told is reported.
+            let _is_known = self.arm_node(run, arms);
+            self.stack.truncate(mark);
+            run.looped = looped;
+        }
+        match taken {
             Some(arms) => self.arm_node(run, arms),
             None => Ok(()),
         }

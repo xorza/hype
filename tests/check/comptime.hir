@@ -39,8 +39,11 @@ main.comptime() -> bool
 main.reads() -> i32
   Block: i32
     Literal (): ()
-    value: Block: i32
-      value: Literal 6: i32
+    value: Chosen 0: i32
+      Block: i32
+        value: Literal 6: i32
+      Block: i32
+        value: Literal 0: i32
 main.comptime() -> bool
   Literal false: bool
 main.comptime() -> bool
@@ -49,6 +52,10 @@ main.if() -> bool
   Gt: bool
     Literal 8: usize
     Literal 4: usize
+main.if() -> bool
+  Eq: bool
+    Literal 4: usize
+    Literal 0: usize
 main.comptime() -> usize
   Match: usize
     Arm: usize
@@ -81,17 +88,43 @@ main.comptime() -> usize
     Eq: bool
       Literal 4: usize
       Literal 4: usize
+main.comptime() -> bool
+  Literal false: bool
 main.checked() -> ()
   Block: ()
-    Literal (): ()
-    Block: ()
-      value: Drop: ()
-        Call reads: i32
+    Chosen 1: ()
+      Block: ()
+        Block: ()
+          value: Drop: ()
+            Call reads: i32
+      Literal (): ()
+    Chosen 1: ()
+      Block: ()
+        Block: ()
+          value: Drop: ()
+            Call reads: i32
+      Block: ()
+        Block: ()
+          value: Drop: ()
+            Call reads: i32
+      Block: ()
+        Block: ()
+      Literal (): ()
     Let greeting: &Str
       Literal "hi": &Str
-    Block: ()
-      value: Drop: ()
+    Chosen 1: ()
+      Call checked: ()
+      Drop: ()
         Call reads: i32
+      Block: ()
     Let word: i64
-      Block: i64
-        value: Literal 1: i64
+      Chosen 1: i64
+        Literal 3: i64
+        Literal 1: i64
+        Literal 4: i64
+    Let count: u8
+      Chosen 1: u8
+        Block: u8
+          value: Literal 1: u8
+        Block: u8
+          value: Literal 2: u8

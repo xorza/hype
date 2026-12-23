@@ -300,6 +300,13 @@ pub(crate) enum Expr {
         then: ExprId,
         otherwise: Option<ExprId>,
     },
+    /// A `comptime if` or a `comptime match`: the `nth` of `branches` is the one compiled, and
+    /// every one that is here is checked, its moves and its borrows among it. One with no `else`
+    /// ends with a `()`.
+    Chosen {
+        branches: IdList<Self>,
+        nth: u32,
+    },
     While {
         cond: ExprId,
         body: ExprId,
@@ -650,6 +657,10 @@ impl Hir {
                 children[1] = ("then: ", Some(then));
                 children[2] = ("else: ", otherwise);
                 out.write_str("If")
+            }
+            Expr::Chosen { branches, nth } => {
+                list = branches;
+                write!(out, "Chosen {nth}")
             }
             Expr::While { cond, body } => {
                 children[0] = ("cond: ", Some(cond));

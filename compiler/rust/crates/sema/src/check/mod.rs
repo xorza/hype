@@ -21,7 +21,7 @@ use crate::hir::{
 use crate::mir::Mir;
 use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
-use crate::mir::lower::{Lowerer, Root};
+use crate::mir::lower::{Branches, Lowerer, Root};
 use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -789,7 +789,7 @@ impl<'p> Checker<'p> {
         let env = self.names.env();
         let program = &mut *self.names.program;
         let file = program.def_file(def);
-        let lowered = Lowerer::run(program, file, hir, root, env);
+        let lowered = Lowerer::run(program, file, hir, root, env.clone(), Branches::All);
         program.prepare(&lowered.mir, def);
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
@@ -817,9 +817,18 @@ impl<'p> Checker<'p> {
             && self.destroyed_moves.is_empty()
             && self.borrow_errors.is_empty()
         {
+            let (mir, flow) = if lowered.has_unchosen {
+                // What no `comptime` chooses has nothing wrong with it, and is left out.
+                let chosen = Lowerer::run(program, file, hir, root, env, Branches::Chosen);
+                let flow =
+                    MovePaths::has_ends(&chosen.mir).then(|| Dataflow::run(program, &chosen.mir));
+                (chosen.mir, flow)
+            } else {
+                (lowered.mir, flow)
+            };
             lowered_mir = Some(match &flow {
-                Some(flow) => Elaborator::run(program, lowered.mir, flow),
-                None => lowered.mir,
+                Some(flow) => Elaborator::run(program, mir, flow),
+                None => mir,
             });
         }
         for (node, ty) in self.destroyed_moves.drain(..) {

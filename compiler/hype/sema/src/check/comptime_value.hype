@@ -1,4 +1,4 @@
-use check.{Checker, Expect}
+use check.{Checker, Expect, LoopFrame}
 use check.literal.constant
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
@@ -24,6 +24,7 @@ use resolve.reflection.{holds, reflected}
 use resolve.type_names.head
 use std.alloc.Heap
 use std.cmp.min
+use std.marker.Copy
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
@@ -230,36 +231,37 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     constant(checker, Value.Unit, checker.unit, node)
 }
 
-/// `comptime if condition { … } else { … }`, at `node`: the branch the condition picks
-/// as the program is compiled is the one checked, and the other is not. An `if` after the
-/// `else` is picked by the same way, and is declared as itself.
+/// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
+/// the same way, and is declared as itself.
 pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
-    let (condition:, then:, otherwise:) = match checker.names.node(inner) {
-        .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
-        _ => { panic("a `comptime` in a body is before an `if` or a `for`") },
+    mut branches = Vec.new(checker.heap)
+    mut chosen = None
+    mut at = inner
+    mut declared = node
+    mut has_else = true
+    while checker.names.node(at) is .If(condition:, then:, otherwise:) {
+        let holds = picks(checker, condition, declared) catch _ { return checker.error_expr(node) }
+        if holds && chosen is None {
+            chosen = Some(branches.len())
+        }
+        branches.push(then)
+        let otherwise = otherwise else {
+            has_else = false
+            break
+        }
+        if holds && is_chosen_alone(checker) {
+            break
+        }
+        at = otherwise
+        declared = otherwise
     }
-    let picked = picks(checker, condition, node) catch _ { return checker.error_expr(node) }
-    match picked, otherwise {
-        true, Some(_) => checker.infer_expr(then, expect),
-        false, Some(otherwise) => match checker.names.node(otherwise) {
-            .If(..) => comptime_if(checker, otherwise, otherwise, expect),
-            _ => checker.infer_expr(otherwise, expect),
-        },
-        // With no `else` there is no value where the condition does not hold, so the
-        // branch's is dropped, as an `if`'s is.
-        true, None => {
-            let mark = checker.stack.len()
-            let then = checker.expr(then, Expect.Discard)
-            checker.stack.push(then)
-            let stmts = checker.take_list(mark)
-            checker.push(Expr.Block(stmts:, tail: None), checker.unit, node)
-        },
-        false, None => constant(checker, Value.Unit, checker.unit, node),
+    if !(checker.names.node(at) is .If(..)) {
+        branches.push(at)
     }
+    chosen_of(checker, branches.as_slice(), chosen, has_else, node, expect)
 }
 
-/// `comptime match value { arms }`, at `node`: the arm the value picks as the program is
-/// compiled is the one whose value is checked, as if it stood in braces, and no other's is.
+/// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.
 pub fn comptime_match(
     checker: &mut Checker,
     arms: NodeList,
@@ -279,29 +281,99 @@ pub fn comptime_match(
         .Int(bits:, ..) => usize.from(bits),
         _ => panic("an arm is picked by its place"),
     }
-    let value = match checker.names.node(checker.names.nth(arms, nth)) {
-        .Arm(value:, ..) => value,
-        _ => panic("a `comptime match` has arms alone"),
+    mut values = Vec.new(checker.heap)
+    for at in 0..arms.len() {
+        match checker.names.node(checker.names.nth(arms, at)) {
+            .Arm(value:, ..) => values.push(value),
+            _ => { panic("a `comptime match` has arms alone") },
+        }
     }
-    let tail = checker.expr(value, expect)
-    let ty = checker.ty(tail)
-    let stmts = checker.lists.push(&[])
-    checker.push(Expr.Block(stmts:, tail: Some(tail)), ty, value)
+    chosen_of(checker, values.as_slice(), Some(nth), true, node, expect)
+}
+
+/// The value of `branches`, of which the one at `chosen` is compiled, or none. All are
+/// checked, but for a body that asks what a type is, where one may hold for that type alone.
+/// What the branches give is of one type, as what an `if` gives.
+fn chosen_of(
+    checker: &mut Checker,
+    branches: &[NodeId],
+    chosen: Option[usize],
+    has_else: bool,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
+    let last = branches.len() - 1
+    let chosen = if chosen is None && has_else { Some(last) } else { chosen }
+    let is_alone = is_chosen_alone(checker)
+    mut expect = if has_else { expect } else { Expect.Discard }
+    mut ty = None
+    let mark = checker.stack.len()
+    for nth in 0..branches.len() {
+        if is_alone && chosen != Some(nth) {
+            continue
+        }
+        let value = checker.expr(branches[nth], expect)
+        let value_ty = checker.ty(value)
+        if has_else && !(checker.kind(value_ty) is .NeverTy | .Error) {
+            if ty is None {
+                ty = Some(value_ty)
+            }
+            if expect == Expect.Anything {
+                expect = Expect.Ty(value_ty)
+            }
+        }
+        // With no `else` there is no value where no condition holds, so a branch's is
+        // dropped, as an `if`'s is.
+        let value = if has_else {
+            value
+        } else {
+            let stmts = checker.lists.push(&[value])
+            checker.push(Expr.Block(stmts:, tail: None), checker.unit, branches[nth])
+        }
+        checker.stack.push(value)
+    }
+    if !has_else && (chosen is None || !is_alone) {
+        let nothing = constant(checker, Value.Unit, checker.unit, node)
+        checker.stack.push(nothing)
+    }
+    let nth = if is_alone { 0 } else { chosen else branches.len() }
+    let branches = checker.take_list(mark)
+    let ty = match ty {
+        Some(ty) => checker.resolved(ty),
+        None => if has_else { checker.never } else { checker.unit },
+    }
+    checker.push(Expr.Chosen(branches:, nth:), ty, node)
+}
+
+/// Whether the body asks what a type is: it is checked for each instance of a function that
+/// reflects, and for each turn of a `comptime for`.
+fn is_chosen_alone(checker: &Checker) -> bool {
+    let owner = checker.function else { panic("a body is being checked") }
+    checker.loops.contains(&LoopFrame.Unrolled) ||
+        checker.names.program.specialized.contains(&owner)
+}
+
+/// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.
+@derive(Copy)
+pub struct Picked {
+    /// Whose items are the list's.
+    pub taken: Option[NodeId],
+    /// Whose items are checked, and are none of the list.
+    pub left: Option[NodeId],
 }
 
 /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
 /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
 /// no `else`.
-pub fn picked(
-    checker: &mut Checker,
-    branches: NodeId,
-    node: NodeId,
-) -> Result[Option[NodeId], Reported] {
+pub fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result[Picked, Reported] {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` here is before an `if`") },
     }
-    Ok(if picks(checker, condition, node)? { Some(then) } else { otherwise })
+    let holds = picks(checker, condition, node)?
+    let taken = if holds { Some(then) } else { otherwise }
+    let left = if holds { otherwise } else { Some(then) }
+    Ok(Picked(taken:, left: if is_chosen_alone(checker) { None } else { left }))
 }
 
 /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is

@@ -1,10 +1,11 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use collections::index;
 use syntax::{IntType, Node, NodeId, NodeList, Safety};
 
 use crate::check::statement::ArmValues;
-use crate::check::{Checker, Expect};
+use crate::check::{Checker, Expect, LoopFrame};
 use crate::hir::{Expr, ExprId};
 use crate::machine::{ExternCall, Machine, Outcome, Returned};
 use crate::mir::Mir;
@@ -23,6 +24,15 @@ use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 use crate::value::panic_kind::PanicKind;
+
+/// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Picked {
+    /// Whose items are the list's.
+    pub(super) taken: Option<NodeId>,
+    /// Whose items are checked, and are none of the list.
+    pub(super) left: Option<NodeId>,
+}
 
 impl Checker<'_> {
     /// Computes what the `comptime` binding or condition `def` holds: its expression checked
@@ -224,42 +234,39 @@ impl Checker<'_> {
         self.constant(Value::Unit, self.unit, node)
     }
 
-    /// `comptime if condition { … } else { … }`, at `node`: the branch the condition picks
-    /// as the program is compiled is the one checked, and the other is not. An `if` after the
-    /// `else` is picked by the same way, and is declared as itself.
+    /// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
+    /// the same way, and is declared as itself.
     pub(super) fn comptime_if(&mut self, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
-        let Node::If {
-            condition,
-            then,
-            otherwise,
-        } = self.names.node(inner)
-        else {
-            unreachable!("a `comptime` in a body is before an `if` or a `for`");
-        };
-        let Ok(picked) = self.picks(condition, node) else {
-            return self.error_expr(node);
-        };
-        match (picked, otherwise) {
-            (true, Some(_)) => self.infer_expr(then, expect),
-            (false, Some(otherwise)) => match self.names.node(otherwise) {
-                Node::If { .. } => self.comptime_if(otherwise, otherwise, expect),
-                _ => self.infer_expr(otherwise, expect),
-            },
-            // With no `else` there is no value where the condition does not hold, so the
-            // branch's is dropped, as an `if`'s is.
-            (true, None) => {
-                let mark = self.stack.len();
-                let then = self.expr(then, Expect::Discard);
-                self.stack.push(then);
-                let stmts = self.take_list(mark);
-                self.push(Expr::Block { stmts, tail: None }, self.unit, node)
+        let mut branches = Vec::new();
+        let mut chosen = None;
+        let (mut at, mut declared) = (inner, node);
+        let has_else = loop {
+            let Node::If {
+                condition,
+                then,
+                otherwise,
+            } = self.names.node(at)
+            else {
+                branches.push(at);
+                break true;
+            };
+            let Ok(holds) = self.picks(condition, declared) else {
+                return self.error_expr(node);
+            };
+            if holds {
+                chosen.get_or_insert(branches.len());
             }
-            (false, None) => self.constant(Value::Unit, self.unit, node),
-        }
+            branches.push(then);
+            match otherwise {
+                Some(_) if holds && self.is_chosen_alone() => break true,
+                Some(otherwise) => (at, declared) = (otherwise, otherwise),
+                None => break false,
+            }
+        };
+        self.chosen(&branches, chosen, has_else, node, expect)
     }
 
-    /// `comptime match value { arms }`, at `node`: the arm the value picks as the program is
-    /// compiled is the one whose value is checked, as if it stood in braces, and no other's is.
+    /// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.
     pub(super) fn comptime_match(
         &mut self,
         arms: NodeList,
@@ -274,30 +281,89 @@ impl Checker<'_> {
         let nth = match picked.value {
             ComptimeValue::Value(value) => match self.names.program.values[value] {
                 Value::Int { bits, .. } => {
-                    u32::try_from(bits).expect("an arm's place in a list of nodes")
+                    usize::try_from(bits).expect("an arm's place in a list of nodes")
                 }
                 value => unreachable!("an arm is picked by its place, not {value:?}"),
             },
             ComptimeValue::Global(_) => unreachable!("a `usize` is a value"),
         };
-        let Node::Arm { value, .. } = self.names.node(self.names.nth(arms, nth)) else {
-            unreachable!("a `comptime match` has arms alone");
+        let values: Vec<_> = (0..arms.len())
+            .map(|nth| match self.names.node(self.names.nth(arms, nth)) {
+                Node::Arm { value, .. } => value,
+                _ => unreachable!("a `comptime match` has arms alone"),
+            })
+            .collect();
+        self.chosen(&values, Some(nth), true, node, expect)
+    }
+
+    /// The value of `branches`, of which the one at `chosen` is compiled, or none. All are
+    /// checked, but for a body that asks what a type is, where one may hold for that type alone.
+    /// What the branches give is of one type, as what an `if` gives.
+    fn chosen(
+        &mut self,
+        branches: &[NodeId],
+        chosen: Option<usize>,
+        has_else: bool,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        let chosen = chosen.or_else(|| has_else.then(|| branches.len() - 1));
+        let is_alone = self.is_chosen_alone();
+        let (mut expect, mut ty) = (if has_else { expect } else { Expect::Discard }, None);
+        let mark = self.stack.len();
+        for (nth, &branch) in branches.iter().enumerate() {
+            if is_alone && chosen != Some(nth) {
+                continue;
+            }
+            let value = self.expr(branch, expect);
+            let value_ty = self.ty(value);
+            if has_else && !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
+                ty.get_or_insert(value_ty);
+                if expect == Expect::None {
+                    expect = Expect::Type(value_ty);
+                }
+            }
+            // With no `else` there is no value where no condition holds, so a branch's is
+            // dropped, as an `if`'s is.
+            let value = if has_else {
+                value
+            } else {
+                let stmts = self.lists.push(&[value]);
+                self.push(Expr::Block { stmts, tail: None }, self.unit, branch)
+            };
+            self.stack.push(value);
+        }
+        if !has_else && (chosen.is_none() || !is_alone) {
+            let nothing = self.constant(Value::Unit, self.unit, node);
+            self.stack.push(nothing);
+        }
+        let nth = if is_alone {
+            0
+        } else {
+            chosen.unwrap_or(branches.len())
         };
-        let tail = self.expr(value, expect);
-        let ty = self.ty(tail);
-        let stmts = self.lists.push(&[]);
-        let tail = Some(tail);
-        self.push(Expr::Block { stmts, tail }, ty, value)
+        let nth = index::from_usize(nth);
+        let branches = self.take_list(mark);
+        let ty = match ty {
+            Some(ty) => self.resolved(ty),
+            None if has_else => self.never,
+            None => self.unit,
+        };
+        self.push(Expr::Chosen { branches, nth }, ty, node)
+    }
+
+    /// Whether the body asks what a type is: it is checked for each instance of a function that
+    /// reflects, and for each turn of a `comptime for`.
+    fn is_chosen_alone(&self) -> bool {
+        let owner = self.function.expect("a body is being checked");
+        self.loops.contains(&LoopFrame::Unrolled)
+            || self.names.program.specialized.contains_key(&owner)
     }
 
     /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
     /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
     /// no `else`.
-    pub(super) fn picked(
-        &mut self,
-        branches: NodeId,
-        node: NodeId,
-    ) -> Result<Option<NodeId>, Reported> {
+    pub(super) fn picked(&mut self, branches: NodeId, node: NodeId) -> Result<Picked, Reported> {
         let Node::If {
             condition,
             then,
@@ -306,11 +372,13 @@ impl Checker<'_> {
         else {
             unreachable!("a `comptime` here is before an `if`");
         };
-        Ok(if self.picks(condition, node)? {
-            Some(then)
+        let (taken, left) = if self.picks(condition, node)? {
+            (Some(then), otherwise)
         } else {
-            otherwise
-        })
+            (otherwise, Some(then))
+        };
+        let left = left.filter(|_| !self.is_chosen_alone());
+        Ok(Picked { taken, left })
     }
 
     /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is

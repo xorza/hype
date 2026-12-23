@@ -256,6 +256,10 @@ pub enum Expr {
     Drop(value: ExprId),
     Block(stmts: IdList[Expr], tail: Option[ExprId]),
     If(cond: ExprId, then: ExprId, otherwise: Option[ExprId]),
+    /// A `comptime if` or a `comptime match`: the `nth` of `branches` is the one compiled, and
+    /// every one that is here is checked, its moves and its borrows among it. One with no `else`
+    /// ends with a `()`.
+    Chosen(branches: IdList[Expr], nth: usize),
     While(cond: ExprId, body: ExprId),
     Loop(body: ExprId),
     /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
@@ -570,6 +574,10 @@ impl Hir {
                 children[1] = (label: "then: ", child: Some(then))
                 children[2] = (label: "else: ", child: otherwise)
                 out.append("If")
+            },
+            .Chosen(branches:, nth:) => {
+                list = branches
+                out.append("Chosen ${nth}")
             },
             .While(cond:, body:) => {
                 children[0] = (label: "cond: ", child: Some(cond))

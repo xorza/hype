@@ -30,7 +30,7 @@ use hir.{Binding, BindingId, Borrow, Captured, ClosureBody, Expr, ExprId, Hir, P
 use mir.Mir
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
-use mir.lower.{Lowerer, Root}
+use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
 use program.def.{Def, DefId, DefKind}
@@ -789,7 +789,7 @@ impl Checker {
         let env = self.names.env()
         let program = &mut *self.names.program
         let file = program.def_file(def)
-        let lowered = Lowerer.run(program, file, hir, root, env)
+        let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
         prepare(program, &lowered.mir, def)
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
@@ -812,9 +812,18 @@ impl Checker {
                 self.unclosed.is_empty() &&
                 self.destroyed_moves.is_empty() &&
                 self.borrow_errors.is_empty() {
+            let (mir:, flow:) = if lowered.has_unchosen {
+                // What no `comptime` chooses has nothing wrong with it, and is left out.
+                let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
+                let flow = MovePaths.has_ends(&chosen.mir)
+                    .then(|| Dataflow.run(program, &chosen.mir))
+                (mir: chosen.mir.move(), flow: flow.move())
+            } else {
+                (mir: lowered.mir.move(), flow: flow.move())
+            }
             lowered_mir = Some(match &flow {
-                Some(flow) => Elaborator.run(program, lowered.mir.move(), flow),
-                None => lowered.mir.move(),
+                Some(flow) => Elaborator.run(program, mir.move(), flow),
+                None => mir.move(),
             })
         }
         for (node:, ty:) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {

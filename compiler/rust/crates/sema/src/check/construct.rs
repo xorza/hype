@@ -5,6 +5,7 @@ use core::mem;
 use collections::{IdList, index};
 use syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
 
+use crate::check::comptime_value::Picked;
 use crate::check::{Checker, Expect, FieldName, FieldsOf, StatedArgs};
 use crate::hir::{Expr, ExprId};
 use crate::program::Program;
@@ -628,7 +629,17 @@ impl Checker<'_> {
         branches: NodeId,
         node: NodeId,
     ) -> Result<(), Reported> {
-        match self.picked(branches, node)? {
+        let Picked { taken, left } = self.picked(branches, node)?;
+        if let Some(fields) = left {
+            // What it sets is not set by it, and a field the value has set is set twice there too.
+            let (set, inits) = (self.set_fields[set_mark..].to_vec(), self.stack.len());
+            // One that does not say which field it is is reported.
+            let _is_named = self.init_node(of, set_mark, fields);
+            self.stack.truncate(inits);
+            self.set_fields.truncate(set_mark);
+            self.set_fields.extend(set);
+        }
+        match taken {
             Some(fields) => self.init_node(of, set_mark, fields),
             None => Ok(()),
         }

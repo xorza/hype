@@ -70,14 +70,13 @@ fn all(say_end: &fn(i64))
     comptime if COUNT > 9 {
         say(3)
     }
-    // Only the arm that matches is compiled, and `missing` is declared nowhere.
     say(comptime_word(6))
     // The names of the body are the running program's, which the arm reads.
     say(
         (comptime match COUNT, NAME {
-            0 | 4, _ => missing(),
+            0 | 4, _ => 0,
             5, "comptime" => origin.x * 2,
-            _, _ => missing(),
+            _, _ => origin.y,
         }),
     )
     // A block of an arm ends with it, before what is after the `match`.
@@ -86,8 +85,8 @@ fn all(say_end: &fn(i64))
             let loud = Loud(x: 7, say: say_end)
             say(8)
         },
-        2 => say(missing),
-        _ => missing(),
+        2 => say(0),
+        _ => say(1),
     }
     say(9)
     print(kind[f32]())
@@ -121,9 +120,9 @@ comptime SYSTEM = System.Macos
 
 fn comptime_word(x: i64) -> i64 {
     comptime match SYSTEM {
-        .Linux => x.missing(),
+        .Linux => 0,
         .Macos => x,
-        .Windows => { missing },
+        .Windows => { x + 1 },
     }
 }
 
@@ -152,7 +151,7 @@ fn guarded[T]() -> &Str {
 
 fn place(count: usize) -> &Str {
     comptime match SYSTEM {
-        .Linux | .Windows => missing,
+        .Linux | .Windows => { return "gone" },
         .Macos => {
             if count == 5 {
                 return "left"

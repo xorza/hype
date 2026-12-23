@@ -27,9 +27,13 @@ main.comptime() -> bool
 main.plain(x: T) -> T
   Block: T
     Literal (): ()
-    value: Block: T
-      value: Move: T
-        Binding x: T
+    value: Chosen 0: T
+      Block: T
+        value: Move: T
+          Binding x: T
+      Block: T
+        value: Move: T
+          Binding x: T
 main.main() -> ()
   Block: ()
     Let p: Point
@@ -96,27 +100,30 @@ main.numbers[Point](x: &Point) -> i32
       Literal 0: i32
     Block: ()
       Block: ()
-        value: Block: ()
+        value: Chosen 0: ()
           Block: ()
-            Let value: i32
-              Field x: i32
-                Deref: Point
-                  Binding x: &Point
-            value: Assign Add: ()
-              Binding sum: i32
-              Literal 1: i32
+            Block: ()
+              Let value: i32
+                Field x: i32
+                  Deref: Point
+                    Binding x: &Point
+              value: Assign Add: ()
+                Binding sum: i32
+                Literal 1: i32
       Block: ()
-        value: Block: ()
+        value: Chosen 0: ()
           Block: ()
-            Let value#1: f32
-              Field y: f32
-                Deref: Point
-                  Binding x: &Point
-            value: Assign Add: ()
-              Binding sum: i32
-              Literal 1: i32
+            Block: ()
+              Let value#1: f32
+                Field y: f32
+                  Deref: Point
+                    Binding x: &Point
+              value: Assign Add: ()
+                Binding sum: i32
+                Literal 1: i32
       Block: ()
-        value: Literal (): ()
+        value: Chosen 0: ()
+          Literal (): ()
     value: Binding sum: i32
 main.variants[Shape]() -> ()
   Block: ()
@@ -172,5 +179,6 @@ main.first[Point, f32](x: &Point) -> f32
     Literal (): ()
     Let zero: f32
       Call Zero.zero[f32]: f32
-    value: Block: f32
-      value: Call Zero.zero[f32]: f32
+    value: Chosen 0: f32
+      Block: f32
+        value: Call Zero.zero[f32]: f32

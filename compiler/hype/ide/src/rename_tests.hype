@@ -142,16 +142,23 @@ fn a_name_is_changed_wherever_it_stands_for_the_same(heap: Heap) {
         ),
         // Code that is not read is no place of a binding of another function, or of what is another module's.
         (
-            text: "fn f(a|: u8) { }\nfn g() { comptime if false { a } }\n",
+            text: "fn f(a|: u8) { }\nfn g[T]() { comptime if T.is_number { a } }\n",
             shapes: "",
             name: "b",
-            renamed: "fn f(b: u8) { }\nfn g() { comptime if false { a } }\n--\n",
+            renamed: "fn f(b: u8) { }\nfn g[T]() { comptime if T.is_number { a } }\n--\n",
+        ),
+        // A branch that is not chosen is read.
+        (
+            text: "fn f(a|: u8) { comptime if false { a.drop() } }\n",
+            shapes: "",
+            name: "b",
+            renamed: "fn f(b: u8) { comptime if false { b.drop() } }\n--\n",
         ),
         (
             text: "fn fr|ee() { }\n",
-            shapes: "fn g() { comptime if false { free() } }\n",
+            shapes: "fn g[T]() { comptime if T.is_number { free() } }\n",
             name: "loose",
-            renamed: "fn loose() { }\n--\nfn g() { comptime if false { free() } }\n",
+            renamed: "fn loose() { }\n--\nfn g[T]() { comptime if T.is_number { free() } }\n",
         ),
         (
             text: "fn f[T|](a: T) -> T { a }\n",
@@ -232,9 +239,10 @@ fn a_name_stays_where_another_would_make_another_program(heap: Heap) {
         ),
         // Not all of the program is known.
         (
-            text: "use shapes.free\nfn f() { comptime if false { free() } }\nfn g() { fr|ee() }\n",
+            text:
+                "use shapes.free\nfn f[T]() { comptime if T.is_number { free() } }\nfn g() { fr|ee() }\n",
             name: "loose",
-            why: "it is not known what `free` stands for at /w/src/main.hype:2:30",
+            why: "it is not known what `free` stands for at /w/src/main.hype:2:39",
         ),
         (
             text: "fn f() { let a| = 1_u8 }\nfn g( {",
@@ -248,9 +256,9 @@ fn a_name_stays_where_another_would_make_another_program(heap: Heap) {
             why: "it is not known what `Spot` stands for at /w/src/main.hype:2:54",
         ),
         (
-            text: "fn f(a|: u8) { comptime if false { a } }\n",
+            text: "fn f[T](a|: u8) { comptime if T.is_number { a } }\n",
             name: "b",
-            why: "it is not known what `a` stands for at /w/src/main.hype:1:35",
+            why: "it is not known what `a` stands for at /w/src/main.hype:1:44",
         ),
     ]
     for case in &cases {

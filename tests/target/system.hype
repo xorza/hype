@@ -3,8 +3,7 @@ name = "corpus.system"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// What it is compiled for, by an arm and a branch: those not taken are not compiled, as a `bool` is
-// no text.
+// What it is compiled for, by an arm and a branch.
 use std.out.Out
 use std.out.print
 use std.target.target
@@ -16,7 +15,7 @@ fn main() uses Out {
     comptime match target().os {
         .Linux => tell("linux"),
         .Macos => tell("macos"),
-        .Windows => tell(true),
+        .Windows => tell("windows"),
     }
     comptime if target().arch == Arch.Aarch64 {
         tell("aarch64")

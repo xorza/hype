@@ -828,6 +828,14 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     // Most of these parse, and few are right.
                     mutator.replace_word(&mut text);
                 }
+                // What a version is, the compiler in Hype alone asks, as it alone fetches.
+                let versions = |text: &str| {
+                    let lines = text.lines().filter(|line| line.contains("version"));
+                    lines.map(String::from).collect::<Vec<_>>()
+                };
+                if versions(&text) != versions(case.files()[changed].1) {
+                    continue;
+                }
                 let mutant = format!("{name}_{nth}");
                 let above = fixture("self/mutants", &mutant, &case.with_text(changed, &text));
                 checks.push(Check {

@@ -84,9 +84,6 @@ fn enter(map: &Map) {
   in one build and not in another, and `impl Clock for Fake` of a `test struct Fake` is the tests' alone. Cost: an `impl` for an
   option alone needs a type or a trait under that option.
 - **A name is still declared once.** Two items of one name under conditions that exclude each other are an error.
-- **Every branch of a `comptime if` and of a `comptime match` is checked**, and the chosen one alone compiled, as C++ does
-  [outside templates](https://en.cppreference.com/w/cpp/language/if#Constexpr_if). Not in a body that reflects, where a branch
-  may hold for one type alone. Today `.Windows => { missing() }` passes on Linux.
 - **A whole file is put under a condition by its first line, `@when(target().os == Os.Windows) module`**, after its doc comment.
   Refused: the condition at each of its items, 40 times in a file for Windows; a file's name, as Go's `_windows.go`, a second
   way to say it; a list in the manifest, by which nothing in the file says so.
@@ -134,7 +131,6 @@ fn enter(map: &Map) {
 Each part is in both compilers, as the library and the compiler in Hype use it, but for what `hype test`, `hype add` and `hype
 lsp` do.
 
-1. **Every branch checked** (3), with what it finds in the library. Nothing depends on it.
 2. **The levels** (1): the words in both parsers, the grammars and the formatter; the check; `hype lsp`, whose completion offers
    what is seen. In the same change every `pub` another package names becomes `export`, by a script, and the library's by hand,
    as its users are not all here. `pub(parent)` where an item is named in its folder alone.

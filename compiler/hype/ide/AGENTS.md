@@ -21,10 +21,10 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   rules of the language. gopls
   [checks each scope](https://github.com/golang/tools/blob/master/gopls/internal/golang/rename_check.go) in place of it,
   rules beside those of its compiler. It costs one whole check.
-- **A rename is refused where the check does not know a name**: one with the same text in a `comptime` branch that is not
-  taken, or in a function that reflects and has no instance, where it may stand for the thing. So is one of what is declared
-  outside of the workspace's folder, or in a program with a syntax error. Refused: a rename with a warning, which the
-  protocol has no place for.
+- **A rename is refused where the check does not know a name**: one with the same text in a function that reflects, in a
+  branch that no instance takes or with no instance at all, where it may stand for the thing. So is one of what is
+  declared outside of the workspace's folder, or in a program with a syntax error. Refused: a rename with a warning, which
+  the protocol has no place for.
 - **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
   declared, or read by `p.x`.
 - **Names alone are colored**, as the grammars get all else right from the text.

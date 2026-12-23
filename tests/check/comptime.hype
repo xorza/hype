@@ -7,17 +7,19 @@ fn sum(xs: &[i32]) -> i32 { xs[0] + xs[1] + xs[2] }
 
 fn reads() -> i32 {
     comptime TOTAL = sum(&TABLE)
-    comptime if DOUBLE > COUNT { TOTAL } else { missing }
+    comptime if DOUBLE > COUNT { TOTAL } else { 0 }
 }
 
 fn checked() {
-    comptime if false { undefined() }
-    comptime if false { undefined() } else if DOUBLE > COUNT { reads().drop() } else if missing { }
+    comptime if false { reads().drop() }
+    comptime if false { reads().drop() } else if DOUBLE > COUNT { reads().drop() } else if COUNT == 0 { }
     let greeting = GREETING
     comptime match COUNT {
-        0 => undefined(),
+        0 => checked(),
         4 => reads().drop(),
-        _ => { missing },
+        _ => { },
     }
-    let word: i64 = comptime match TABLE[1], COUNT == 4 { 2, false => missing, 2, true => 1, _, _ => missing }
+    let word: i64 = comptime match TABLE[1], COUNT == 4 { 2, false => 3, 2, true => 1, _, _ => 4 }
+    // The first branch that gives a value states the type of all.
+    let count = comptime if false { 1_u8 } else { 2 }
 }

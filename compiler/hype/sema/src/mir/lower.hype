@@ -50,6 +50,16 @@ pub struct Lowered {
     /// The locals of constants a reference is taken to that end with their statement, as their
     /// types are not `Copy`.
     pub uncopied: Vec[LocalId],
+    /// Whether it holds a branch that a `comptime` does not choose, which is checked and not run.
+    pub has_unchosen: bool,
+}
+
+/// Which branches of a `comptime if` and a `comptime match` are lowered.
+@derive(Copy, Eq)
+pub enum Branches {
+    /// Each that is checked, as if any of them could run.
+    All,
+    Chosen,
 }
 
 /// A place that holds what the body was given, or what it passes for an effect.
@@ -226,6 +236,8 @@ pub struct Lowerer {
     elsewhere: Vec[(binding: BindingId, place: Place)],
     implementations: Vec[Implementation],
     uncopied: Vec[LocalId],
+    branches: Branches,
+    has_unchosen: bool,
 }
 
 /// Which body of a [`Hir`] is lowered.
@@ -358,7 +370,14 @@ impl Dest {
 
 impl Lowerer {
     /// A body of `hir`, of a function of the file `file`, lowered.
-    pub fn run(program: &mut Program, file: FileId, hir: &Hir, root: Root, env: Run) -> Lowered {
+    pub fn run(
+        program: &mut Program,
+        file: FileId,
+        hir: &Hir,
+        root: Root,
+        env: Run,
+        branches: Branches,
+    ) -> Lowered {
         mut projections = SliceInterner.new(program.heap)
         let whole = projections.intern(&[])
         assert(whole == WHOLE)
@@ -392,6 +411,8 @@ impl Lowerer {
             elsewhere: Vec.new(heap),
             implementations: Vec.new(heap),
             uncopied: Vec.new(heap),
+            branches:,
+            has_unchosen: false,
         )
         let body = match root {
             .Function(ret) => {
@@ -1090,6 +1111,9 @@ impl Lowerer {
                     self.end(Terminator.Goto(join), node)
                 }
                 self.enter(join)
+            },
+            .Chosen(branches:, nth:) => {
+                self.lower_chosen(heap, hir.lists.get(branches), nth, dest, node)
             },
             .While(cond:, body:) => {
                 let head = self.block()
@@ -1820,6 +1844,52 @@ impl Lowerer {
             self.end(Terminator.Goto(join), node)
         }
         self.enter(join)
+    }
+
+    /// The branches of a `comptime if` or a `comptime match`, each as if it stood in braces.
+    fn lower_chosen(
+        self: &mut Self,
+        heap: Heap,
+        branches: &[ExprId],
+        nth: usize,
+        dest: Dest,
+        node: NodeId,
+    ) {
+        if self.branches == Branches.Chosen || branches.len() == 1 {
+            self.lower_in_braces(heap, branches[nth], dest)
+            return
+        }
+        self.has_unchosen = true
+        mut blocks = Vec.new(heap)
+        mut cases = Vec.new(heap)
+        for at in 0..branches.len() {
+            let target = self.block()
+            blocks.push(target)
+            if at > 0 {
+                cases.push(Case(value: u64.from(at), target:))
+            }
+        }
+        let bits = u64.from(nth)
+        let value = self.program.values.intern(Value.Int(ty: IntType.Usize, bits:))
+        let cases = self.cases.intern(cases.as_slice())
+        let value = Operand.Const(value)
+        self.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
+        let join = self.block()
+        for at in 0..branches.len() {
+            self.enter(blocks[at])
+            self.lower_in_braces(heap, branches[at], dest)
+            self.end(Terminator.Goto(join), node)
+        }
+        self.enter(join)
+    }
+
+    fn lower_in_braces(self: &mut Self, heap: Heap, value: ExprId, dest: Dest) {
+        let node = self.hir.nodes[value]
+        self.open_scope()
+        let mark = self.start_statement()
+        self.lower(heap, value, dest)
+        self.exit(mark, node)
+        self.close_scope(heap, node)
     }
 
     /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
@@ -2775,6 +2845,7 @@ impl Lowerer {
             given: given.move(),
             implementations: self.implementations.move(),
             uncopied: self.uncopied.move(),
+            has_unchosen: self.has_unchosen,
         )
     }
 

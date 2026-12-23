@@ -45,6 +45,16 @@ pub(crate) struct Lowered {
     /// The locals of constants a reference is taken to that end with their statement, as their
     /// types are not `Copy`.
     pub(crate) uncopied: Vec<LocalId>,
+    /// Whether it holds a branch that a `comptime` does not choose, which is checked and not run.
+    pub(crate) has_unchosen: bool,
+}
+
+/// Which branches of a `comptime if` and a `comptime match` are lowered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Branches {
+    /// Each that is checked, as if any of them could run.
+    All,
+    Chosen,
 }
 
 /// A place that holds what the body was given, or what it passes for an effect.
@@ -212,6 +222,8 @@ pub(crate) struct Lowerer<'a> {
     elsewhere: Vec<(BindingId, Place)>,
     implementations: Vec<Implementation>,
     uncopied: Vec<LocalId>,
+    branches: Branches,
+    has_unchosen: bool,
 }
 
 /// Which body of a [`Hir`] is lowered.
@@ -346,6 +358,7 @@ impl<'a> Lowerer<'a> {
         hir: &'a Hir,
         root: Root,
         env: Range<u32>,
+        branches: Branches,
     ) -> Lowered {
         let mut projections = SliceInterner::new();
         let whole = projections.intern(&[]);
@@ -383,6 +396,8 @@ impl<'a> Lowerer<'a> {
             elsewhere: Vec::new(),
             implementations: Vec::new(),
             uncopied: Vec::new(),
+            branches,
+            has_unchosen: false,
         };
         let body = match root {
             Root::Function { ret } => {
@@ -1136,6 +1151,9 @@ impl<'a> Lowerer<'a> {
                     self.end(Terminator::Goto(join), node);
                 }
                 self.enter(join);
+            }
+            Expr::Chosen { branches, nth } => {
+                self.lower_chosen(&hir.lists[branches], nth, dest, node);
             }
             Expr::While { cond, body } => {
                 let (head, exit) = (self.block(), self.block());
@@ -1920,6 +1938,46 @@ impl<'a> Lowerer<'a> {
             self.end(Terminator::Goto(join), node);
         }
         self.enter(join);
+    }
+
+    /// The branches of a `comptime if` or a `comptime match`, each as if it stood in braces.
+    fn lower_chosen(&mut self, branches: &[ExprId], nth: u32, dest: Dest, node: NodeId) {
+        let chosen = branches[index::to_usize(nth)];
+        if self.branches == Branches::Chosen || branches.len() == 1 {
+            self.lower_in_braces(chosen, dest);
+            return;
+        }
+        self.has_unchosen = true;
+        let blocks: Vec<_> = branches.iter().map(|_| self.block()).collect();
+        let cases: Vec<_> = (1..)
+            .zip(&blocks[1..])
+            .map(|(value, &target)| Case { value, target })
+            .collect();
+        let ty = IntType::Usize;
+        let bits = u64::from(nth);
+        let value = Operand::Const(self.program.values.intern(Value::Int { ty, bits }));
+        let switch = Terminator::Switch {
+            value,
+            cases: self.cases.intern(&cases),
+            otherwise: blocks[0],
+        };
+        self.end(switch, node);
+        let join = self.block();
+        for (&branch, block) in branches.iter().zip(blocks) {
+            self.enter(block);
+            self.lower_in_braces(branch, dest);
+            self.end(Terminator::Goto(join), node);
+        }
+        self.enter(join);
+    }
+
+    fn lower_in_braces(&mut self, value: ExprId, dest: Dest) {
+        let node = self.hir.nodes[value];
+        self.open_scope();
+        let mark = self.start_statement();
+        self.lower(value, dest);
+        self.exit(mark, node);
+        self.close_scope(node);
     }
 
     /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
@@ -2899,6 +2957,7 @@ impl<'a> Lowerer<'a> {
             given,
             implementations: self.implementations,
             uncopied: self.uncopied,
+            has_unchosen: self.has_unchosen,
         }
     }
 

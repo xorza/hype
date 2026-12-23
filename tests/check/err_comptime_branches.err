@@ -1,0 +1,45 @@
+src/main.hype:14:5: error: `a` was moved, and holds no value here
+    a.x + b.x
+    ^^^
+src/main.hype:12:30: note: moved here
+    comptime if false { take(a.move()) }
+                             ^
+src/main.hype:14:11: error: `b` was moved, and holds no value here
+    a.x + b.x
+          ^^^
+src/main.hype:13:57: note: moved here
+    comptime match OS { .Linux => { }, .Windows => take(b.move()) }
+                                                        ^
+src/main.hype:20:25: error: `held.x` is lent, and the loan is still used: this assigns to it
+    comptime if false { held.x = 2 }
+                        ^^^^^^^^^^
+src/main.hype:19:13: note: lent here
+    let x = &held.x
+            ^^^^^^^
+src/main.hype:26:47: error: expected `i32`, found `&Str`
+    let a = comptime if true { 1_i32 } else { "one" }
+                                              ^^^^^
+src/main.hype:27:62: error: expected `i32`, found `bool`
+    let b = comptime match OS { .Linux => 1_i32, .Windows => true }
+                                                             ^^^^
+src/main.hype:28:34: error: `missing` is not declared
+    comptime if true { } else if missing { } else { 1_i32 }
+                                 ^^^^^^^
+src/main.hype:33:5: error: expected `i32`, found `()`
+    comptime if true { return 1 }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:60: error: the field `x` is written twice
+    let held = Held(x: 1, comptime if true { y: 2 } else { x: 3, z: 4, y: true })
+                                                           ^
+src/main.hype:38:66: error: `Held` has no field `z`
+    let held = Held(x: 1, comptime if true { y: 2 } else { x: 3, z: 4, y: true })
+                                                                 ^
+src/main.hype:38:75: error: expected `i32`, found `bool`
+    let held = Held(x: 1, comptime if true { y: 2 } else { x: 3, z: 4, y: true })
+                                                                          ^^^^
+src/main.hype:41:63: error: expected `i32`, found `&Str`
+        comptime if true { .Windows => 2 } else { .Windows => "two", .Macos => 3 }
+                                                              ^^^^^
+src/main.hype:41:71: error: `Os` has no variant `Macos`
+        comptime if true { .Windows => 2 } else { .Windows => "two", .Macos => 3 }
+                                                                      ^^^^^

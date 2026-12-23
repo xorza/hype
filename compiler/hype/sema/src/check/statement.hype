@@ -1,7 +1,7 @@
 //! Blocks, what they hold and what leaves them.
 
 use check.{Checker, Expect, LoopFrame, Matched, Names, pattern}
-use check.comptime_value.{comptime_let, picked}
+use check.comptime_value.{Picked, comptime_let, picked}
 use check.fit.fits
 use check.literal.{constant, marks, settle}
 use check.pattern.{Bound, Part, bound_by, pattern_beside, pattern_top, push_pat, rest_of, scrutinee}
@@ -290,7 +290,16 @@ fn arm_if(
     branches: NodeId,
     node: NodeId,
 ) -> Result[(), Reported] {
-    match picked(checker, branches, node)? {
+    let Picked(taken:, left:) = picked(checker, branches, node)?
+    if left is Some(arms) {
+        let mark = checker.stack.len()
+        let looped = run.looped
+        // One that is not to be told is reported.
+        let _is_known = arm_node(checker, run, arms)
+        checker.stack.truncate(mark)
+        run.looped = looped
+    }
+    match taken {
         Some(arms) => arm_node(checker, run, arms),
         None => Ok(()),
     }

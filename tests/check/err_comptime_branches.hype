@@ -1,0 +1,56 @@
+//- package
+name = "corpus.err_comptime_branches"
+//- main
+// A branch that is not chosen is checked as the one that is: its names and types, its moves and
+// its borrows.
+struct Held { x: i32, y: i32 }
+
+enum Os { Linux, Windows }
+
+comptime OS = Os.Linux
+
+fn take(held: Held) { held.drop() }
+
+fn moves(a: Held, b: Held) -> i32 {
+    comptime if false { take(a.move()) }
+    comptime match OS { .Linux => { }, .Windows => take(b.move()) }
+    a.x + b.x
+}
+
+fn borrows(held: Held) -> i32 {
+    mut held = held.move()
+    let x = &held.x
+    comptime if false { held.x = 2 }
+    *x
+}
+
+// What they give is of one type.
+fn types() {
+    let a = comptime if true { 1_i32 } else { "one" }
+    let b = comptime match OS { .Linux => 1_i32, .Windows => true }
+    comptime if true { } else if missing { } else { 1_i32 }
+}
+
+// Every way through ends as the function does.
+fn ends() -> i32 {
+    comptime if true { return 1 }
+}
+
+// In a list each item is checked, and the list is whole by those chosen.
+fn lists(os: Os) -> i32 {
+    let held = Held(x: 1, comptime if true { y: 2 } else { x: 3, z: 4, y: true })
+    match os {
+        .Linux => held.x,
+        comptime if true { .Windows => 2 } else { .Windows => "two", .Macos => 3 }
+    }
+}
+
+// Where what a type is is asked, a branch may hold for that type alone.
+fn asks[T](value: &T) -> usize { comptime if T.is_number { 1 } else { value.fields_of() } }
+
+impl Held {
+    fn turns() {
+        comptime for f in Self.fields { comptime if f.type.is_number { } else { missing() } }
+        asks(&1_i32).drop()
+    }
+}

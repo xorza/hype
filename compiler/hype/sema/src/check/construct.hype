@@ -2,7 +2,7 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
-use check.comptime_value.picked
+use check.comptime_value.{Picked, picked}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, sees_private}
@@ -663,7 +663,19 @@ fn init_if(
     branches: NodeId,
     node: NodeId,
 ) -> Result[(), Reported] {
-    match picked(checker, branches, node)? {
+    let Picked(taken:, left:) = picked(checker, branches, node)?
+    if left is Some(fields) {
+        // What it sets is not set by it, and a field the value has set is set twice there too.
+        mut set = Vec.new(checker.heap)
+        set.push_all(&checker.set_fields[set_mark..])
+        let inits = checker.stack.len()
+        // One that does not say which field it is is reported.
+        let _is_named = init_node(checker, of, set_mark, fields)
+        checker.stack.truncate(inits)
+        checker.set_fields.truncate(set_mark)
+        checker.set_fields.push_all(set.as_slice())
+    }
+    match taken {
         Some(fields) => init_node(checker, of, set_mark, fields),
         None => Ok(()),
     }

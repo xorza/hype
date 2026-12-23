@@ -17,8 +17,8 @@ linux
 x86_64
 --- status 0
 === x86_64-windows: build
---- stderr
-system/src/main.hype:14:26: error: expected `&Str`, found `bool`
-        .Windows => tell(true),
-                         ^^^^
---- status 1
+--- status 0
+=== x86_64-windows: interpret
+windows
+x86_64
+--- status 0
