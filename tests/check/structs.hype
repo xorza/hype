@@ -27,3 +27,10 @@ fn make(mass: f32) -> Body {
 fn weight(body: Body) -> f32 {
     step(make(body.mass), 0.5).mass * 9.81
 }
+
+// A field left out has its default: a value, or, of a struct with parameters, one of its own for each list of them.
+struct Options[T] { width: i32 = 80, first: Option[T] = None, size: Vec2 = origin(), label: &Str }
+
+fn options[T](width: i32) -> (all: Options[T], one: Options[u8]) {
+    (all: Options(label: "a"), one: Options(label: "b", size: Vec2(x: 1.0, y: 2.0), width:))
+}

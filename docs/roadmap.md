@@ -6,9 +6,7 @@ proposal when it is next, which takes over what stands here, and it leaves this 
 
 ## In order
 
-1. **A struct's field may have a default**, by its [proposal](proposal-field-defaults.md). It comes before the release, as a pattern written
-   before it need not end in `..`, and would break.
-2. **What an ordinary program asks of the library, and does not find**, before others build on it:
+1. **What an ordinary program asks of the library, and does not find**, before others build on it:
    - of numbers, `abs`, `pow`, `round`, and what goes by a table or a series, as `sin` and `ln`;
    - of a `Vec`, a value put in or taken out in the middle, and a search of a sorted one; of a `Str`, a part replaced;
    - of an `Iterator`, whether it is mapped, filtered, numbered, walked backwards or beside another, or a `for` does all of that;
@@ -16,16 +14,16 @@ proposal when it is next, which takes over what stands here, and it leaves this 
    - of `Fs`, a file's size and the time it was changed; of `Clock`, the time of day, where it has a time to measure from alone;
    - random numbers, an effect `DESIGN.md` lists among those that reach the system. What asks the system for some is private to the lookup
      of a name.
-3. **The first release**, the tag `v0.1.0` by which a program elsewhere takes the library, with a rule for a version before
+2. **The first release**, the tag `v0.1.0` by which a program elsewhere takes the library, with a rule for a version before
    `1.0.0` that breaks, and executables of `hype` to download, which CI builds on each system.
-4. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
-5. **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value
+3. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
+4. **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value
    that must be closed. There are `DESIGN.md`, which gives reasons, and two examples. With it a command that makes a new package, whose
    manifest a person writes by hand now, the line that allows `std` its `unsafe` code among it.
-6. **Documentation made from a package**, in Markdown, of what it exports.
-7. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name
+5. **Documentation made from a package**, in Markdown, of what it exports.
+6. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name
    in the whole workspace**.
-8. **Parameters, locals and their types in the debug info.**
+7. **Parameters, locals and their types in the debug info.**
 
 ## Waits for closer research
 
