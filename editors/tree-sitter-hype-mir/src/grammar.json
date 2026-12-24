@@ -458,8 +458,17 @@
           "value": " = "
         },
         {
-          "type": "STRING",
-          "value": "call"
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "STRING",
+              "value": "call"
+            },
+            {
+              "type": "STRING",
+              "value": "await"
+            }
+          ]
         },
         {
           "type": "STRING",
@@ -1935,6 +1944,27 @@
       "content": {
         "type": "SEQ",
         "members": [
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "async"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": " "
+                  }
+                ]
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
           {
             "type": "STRING",
             "value": "fn("

@@ -3418,6 +3418,32 @@
     }
   },
   {
+    "type": "comptime_fn",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "signature": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "fn_type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "comptime_let",
     "named": true,
     "fields": {
@@ -3659,6 +3685,10 @@
           },
           {
             "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "comptime_fn",
             "named": true
           },
           {
@@ -6120,6 +6150,16 @@
           },
           {
             "type": "value_param",
+            "named": true
+          }
+        ]
+      },
+      "library": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "str_text",
             "named": true
           }
         ]
@@ -9021,6 +9061,11 @@
         ]
       }
     }
+  },
+  {
+    "type": "name",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "param",
@@ -13152,10 +13197,6 @@
   {
     "type": "mut",
     "named": false
-  },
-  {
-    "type": "name",
-    "named": true
   },
   {
     "type": "parent",

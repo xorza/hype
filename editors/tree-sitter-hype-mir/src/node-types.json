@@ -2084,6 +2084,14 @@
     "named": false
   },
   {
+    "type": "async",
+    "named": false
+  },
+  {
+    "type": "await",
+    "named": false
+  },
+  {
     "type": "block_id",
     "named": true
   },

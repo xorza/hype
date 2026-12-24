@@ -1291,6 +1291,10 @@
     "named": false
   },
   {
+    "type": "Await",
+    "named": false
+  },
+  {
     "type": "Binding",
     "named": false
   },
@@ -1336,6 +1340,10 @@
   },
   {
     "type": "]",
+    "named": false
+  },
+  {
+    "type": "async",
     "named": false
   },
   {
