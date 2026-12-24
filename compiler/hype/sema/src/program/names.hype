@@ -224,7 +224,7 @@ impl Show for RunFile {
 
 impl Show for RunPlace {
     fn show(self: &Self, out: &mut Writer) {
-        let LineCol(line:, col:) = self.at
+        let LineCol(line:, col:, ..) = self.at
         out.write("${self.file}:${line + 1}:${col + 1}")
     }
 }

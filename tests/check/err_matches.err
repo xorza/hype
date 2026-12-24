@@ -55,60 +55,75 @@ src/main.hype:38:9: error: a pattern of a `let`, a `for` or a parameter matches 
 shapes/src/main.hype:4:13: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
 export enum Unit { One }
             ^^^^
-src/main.hype:43:15: error: this names a variant of what is matched, which is `i32`, and no enum
+src/main.hype:43:9: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
+    let Size(w:, h:) = size
+        ^^^^^^^^^^^^
+src/main.hype:44:9: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
+    let Size(w: a) = size
+        ^^^^^^^^^^
+src/main.hype:45:19: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
+    match &size { Size(w: 1, h: _) => { }, Size(b, h: c) => { }, Size(..) => { } }
+                  ^^^^^^^^^^^^^^^^
+src/main.hype:45:44: error: `Size` is of another package, which may give it a field: its pattern ends in `..`
+    match &size { Size(w: 1, h: _) => { }, Size(b, h: c) => { }, Size(..) => { } }
+                                           ^^^^^^^^^^^^^
+src/main.hype:45:49: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    match &size { Size(w: 1, h: _) => { }, Size(b, h: c) => { }, Size(..) => { } }
+                                                ^
+src/main.hype:50:15: error: this names a variant of what is matched, which is `i32`, and no enum
     match n { .Zero => { }, _ => { } }
               ^^^^^
-src/main.hype:44:16: error: `Sign` has no variant `Nothing`
+src/main.hype:51:16: error: `Sign` has no variant `Nothing`
     match a { .Nothing => { }, .Below(x) => { }, _ => { } }
                ^^^^^^^
-src/main.hype:44:32: error: `Sign.Below` has no fields, and is written with no `()`
+src/main.hype:51:32: error: `Sign.Below` has no fields, and is written with no `()`
     match a { .Nothing => { }, .Below(x) => { }, _ => { } }
                                ^^^^^^^^^
-src/main.hype:45:15: error: `.Zero` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
+src/main.hype:52:15: error: `.Zero` leaves out the enum, as a pattern alone may: a value is written with it, as `Shape.Circle`
     let b = f(.Zero)
               ^^^^^
-src/main.hype:51:21: error: `x` is already declared
+src/main.hype:58:21: error: `x` is already declared
     match a, b { x, x => { } }
                     ^
-src/main.hype:51:18: note: declared here
+src/main.hype:58:18: note: declared here
     match a, b { x, x => { } }
                  ^
-src/main.hype:57:26: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
+src/main.hype:64:26: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
         .Full(n) if give(n.move()) => { },
                          ^
-src/main.hype:58:26: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
+src/main.hype:65:26: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
         .Full(n) if give(n) => { },
                          ^
-src/main.hype:59:37: error: a guard reads what its arm binds, and `n` is changed here
+src/main.hype:66:37: error: a guard reads what its arm binds, and `n` is changed here
         .Full(mut n) if change(&mut n) => { },
                                     ^
-src/main.hype:60:34: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
+src/main.hype:67:34: error: a guard reads what its arm binds, and `n` is taken here: it is the arm's once the guard holds
         .Full(n) if call(move || n.text) => { },
                                  ^
-src/main.hype:64:42: error: a guard reads what its arm binds, and `text` is changed here
+src/main.hype:71:42: error: a guard reads what its arm binds, and `text` is changed here
     match &mut held { Name(text:) if set(text) => { }, _ => { } }
                                          ^^^^
-src/main.hype:70:44: error: `held` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:77:44: error: `held` is lent, and the loan is still used: this lends it as `&mut`
     match held { Name(text: 1) if set(&mut held.text) => { }, _ => { } }
                                            ^^^^^^^^^
-src/main.hype:70:11: note: lent here
+src/main.hype:77:11: note: lent here
     match held { Name(text: 1) if set(&mut held.text) => { }, _ => { } }
           ^^^^
-src/main.hype:71:47: error: `held` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+src/main.hype:78:47: error: `held` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
     match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
                                               ^^^^^^^^^
-src/main.hype:71:11: note: lent here
+src/main.hype:78:11: note: lent here
     match &mut held { Name(text:) if set(&mut held.text) => { *text = 0 }, _ => { } }
           ^^^^^^^^^
-src/main.hype:72:30: error: `held` was moved, and holds no value here
+src/main.hype:79:30: error: `held` was moved, and holds no value here
     match held.move() { n if held.text > n.text => { }, _ => { } }
                              ^^^^^^^^^
-src/main.hype:72:11: note: moved here
+src/main.hype:79:11: note: moved here
     match held.move() { n if held.text > n.text => { }, _ => { } }
           ^^^^
-src/main.hype:83:23: error: `m` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:90:23: error: `m` is lent, and the loan is still used: this lends it as `&mut`
     match m, add(&mut m) { a, b => { } }
                       ^
-src/main.hype:83:11: note: lent here
+src/main.hype:90:11: note: lent here
     match m, add(&mut m) { a, b => { } }
           ^

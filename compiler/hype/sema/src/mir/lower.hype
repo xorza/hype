@@ -1738,7 +1738,7 @@ impl Lowerer {
     /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
     /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
     fn target(self: &mut Self, asked: Intrinsic, ty: TyId) -> Rvalue {
-        let Target(arch:, os:) = self.program.target()
+        let Target(arch:, os:, ..) = self.program.target()
         let is_os = asked == Intrinsic.TargetOs
         let variant = if is_os { os.variant_index() } else { arch.variant_index() }
         Rvalue.Variant(ty:, variant:, fields: self.operands.intern(&[]))

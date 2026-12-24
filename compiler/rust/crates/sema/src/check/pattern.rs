@@ -700,7 +700,15 @@ impl Checker<'_> {
             }
         }
         is_whole &= is_labeled;
-        if let Some(count) = count
+        if let FieldsOf::Struct { def, .. } = of
+            && rest.is_none()
+            && self.is_foreign(def)
+        {
+            let at = self.names.at(node);
+            self.names
+                .error(SemaError::Pattern(PatternError::NoRest { def, at }));
+            is_whole = false;
+        } else if let Some(count) = count
             && is_labeled
         {
             for position in 0..count {
@@ -749,6 +757,13 @@ impl Checker<'_> {
             FieldsOf::Struct { .. } | FieldsOf::Tuple(_) => Pat::Fields(list),
         };
         self.push_pat(pat, ty, node)
+    }
+
+    /// Whether `def` is of another package than the body.
+    fn is_foreign(&self, def: DefId) -> bool {
+        let modules = &self.names.program.modules;
+        let declared = self.names.program.defs[def].module;
+        modules[declared].package != modules[self.names.module()].package
     }
 
     /// `v(a)`, where `v` stands for the variant at `variant` of the enum `of`: binds each of

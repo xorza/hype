@@ -157,7 +157,7 @@ impl[M: Machine] Emitter[M] {
     /// in another.
     fn place(self: &mut Self, origin: Id[Origin]) -> CodePlace {
         let program = self.program
-        let Origin(instance:, node:, inlined_at:) = self.function.origins[origin]
+        let Origin(instance:, node:, inlined_at:, ..) = self.function.origins[origin]
         let source = program.step_location(program.instances[instance].def, node).span.start()
         let at = inlined_at else { return CodePlace(call: None, source:) }
         let key = CallKey(at:, instance:)

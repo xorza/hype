@@ -7,12 +7,14 @@ name = "corpus.shapes"
 @non_exhaustive
 export enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
 
+export struct Size { export w: i32, export h: i32 }
+
 // The enum's own package knows every variant.
 export fn is_round(shape: &Shape) -> bool {
     match shape { .Circle(_) => true, .Rect(..) | .Empty => false }
 }
 //- main
-use shapes.main.Shape
+use shapes.main.{Shape, Size}
 
 enum Sign { Below, Zero, Above }
 
@@ -75,6 +77,13 @@ fn grown(name: &mut Name, sign: &Sign) {
         Name(text:), .Above if *text > 0 => { *text += 1 },
         _, _ => { name.text = 0 },
     }
+}
+
+// A struct of another package may gain a field, which `..` stands for, with those left out.
+fn sides(size: Size) -> i32 {
+    let Size(w:, ..) = size
+    let Size(w: _, h:, ..) = size
+    match size { Size(w: 1, h: 2, ..) => w, Size(..) => h }
 }
 
 fn named(shape: &Shape) -> bool { shape is .Circle(3) | .Empty }

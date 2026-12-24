@@ -263,7 +263,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
     mut before = TokenKind.Newline
     mut next = 0_usize
     for token in tokens.ids() {
-        let Token(kind:, start:) = tokens.get(token)
+        let Token(kind:, start:, ..) = tokens.get(token)
         while next < known.len() && known[next] < start {
             next += 1
         }
@@ -369,7 +369,7 @@ fn links(program: &Program, moves: &Moves) -> Vec[Link] {
     mut links: Vec[Link] = Vec.new(program.heap)
     for file in program.files().ids() {
         let names = names_of(program, file) else { continue }
-        for (key: NameUse(start:, meaning:), ..) in names {
+        for (key: NameUse(start:, meaning:, ..), ..) in names {
             let place = declared_at(program, *meaning) else { continue }
             links.push(
                 Link(

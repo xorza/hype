@@ -37,8 +37,8 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
     mut said = String.from(program.heap, "```hype\n")
     let (file:, docs:) = match meaning {
         .Binding(place) => {
-            let Holds(ty:, mutability:) = program.record.as_ref()?.holds_of(place)?
-            let TokenKey(file:, token:) = place
+            let Holds(ty:, mutability:, ..) = program.record.as_ref()?.holds_of(place)?
+            let TokenKey(file:, token:, ..) = place
             if mutability == Mutability.Mutable {
                 said.append("mut ")
             }

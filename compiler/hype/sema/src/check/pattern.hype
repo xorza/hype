@@ -717,7 +717,15 @@ fn fields_pattern(
     if !(is_labeled) {
         is_whole = false
     }
-    if count is Some(count) && is_labeled {
+    let foreign = match of {
+        .Struct(def:, ..) if rest is None && is_foreign(checker, def) => Some(def),
+        _ => None,
+    }
+    if foreign is Some(def) {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Pattern(PatternError.NoRest(def:, at:))).drop()
+        is_whole = false
+    } else if count is Some(count) && is_labeled {
         for position in 0..count {
             if checker.walk.pat_slots[slots + position] is Some(_) {
                 continue
@@ -759,6 +767,13 @@ fn fields_pattern(
         .Struct(..) | .Tuple(..) => Pat.Fields(list),
     }
     push_pat(checker, pat, ty, node)
+}
+
+/// Whether `def` is of another package than the body.
+fn is_foreign(checker: &Checker, def: DefId) -> bool {
+    let modules = &checker.names.program.modules
+    let declared = checker.names.program.defs[def].module
+    modules[declared].package != modules[checker.names.module()].package
 }
 
 /// `v(a)`, where `v` stands for the variant at `variant` of the enum `of`: binds each of

@@ -27,6 +27,9 @@ pub(crate) enum PatternError {
     RestOutsidePattern { at: Location },
     /// A `..` before other fields of its pattern.
     RestNotLast { at: Location },
+    /// A pattern with no `..` of the struct `def` of another package, which may give it a field.
+    /// `at` is the pattern.
+    NoRest { def: DefId, at: Location },
     /// A variant or a struct written as its form is not: a variant with fields or a struct
     /// without `()`, or a variant with none with `()`. `at` is what is written.
     VariantForm { of: FieldsOwner, at: Location },
@@ -125,6 +128,13 @@ impl PatternError {
             ),
             Self::RestNotLast { at } => (
                 String::from("`..` stands last, after the fields the pattern names"),
+                at,
+            ),
+            Self::NoRest { def, at } => (
+                format!(
+                    "`{}` is of another package, which may give it a field: its pattern ends in `..`",
+                    program.item_name(def)
+                ),
                 at,
             ),
             Self::VariantForm { of, at } => {

@@ -33,7 +33,7 @@ fn main(heap: Heap)
     Out.print(total(&tiles))
     Out.print(apply(|a, b| a * b))
     Out.print(TileId.last().index)
-    let TileId(index:) = Id[Tile](index: 9)
+    let TileId(index:, ..) = Id[Tile](index: 9)
     Out.print(index)
 }
 //- ids/package

@@ -173,6 +173,30 @@ main.grown(name: &mut Name, sign: &Sign) -> ()
             Literal 0: i32
       Binding name: &mut Name
       Binding sign: &Sign
+main.sides(size: Size) -> i32
+  Block: i32
+    Let: Size
+      Struct: Size
+        w: Binding w: i32
+        h: Wild: i32
+      Binding size: Size
+    Let: Size
+      Struct: Size
+        w: Wild: i32
+        h: Binding h: i32
+      Binding size: Size
+    value: Match: i32
+      Arm: i32
+        Struct: Size
+          w: Literal 1: i32
+          h: Literal 2: i32
+        Binding w: i32
+      Arm: i32
+        Struct: Size
+          w: Wild: i32
+          h: Wild: i32
+        Binding h: i32
+      Binding size: Size
 main.named(shape: &Shape) -> bool
   Block: bool
     value: Is: bool

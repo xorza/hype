@@ -8,8 +8,10 @@ name = "corpus.shapes"
 export enum Shape { Circle(r: i32), Empty }
 @non_exhaustive
 export enum Unit { One }
+
+export struct Size { export w: i32, export h: i32 }
 //- main
-use shapes.main.{Shape, Unit}
+use shapes.main.{Shape, Size, Unit}
 
 @non_exhaustive
 enum Own { A, B }
@@ -47,6 +49,13 @@ fn grows(shape: &Shape, unit: Unit) {
     match shape { .Circle(1) => { }, .Empty => { }, _ => { } }
     match shape { .Circle(_) => { } }
     let .One = unit
+}
+
+// And what a struct may.
+fn gains(size: Size) {
+    let Size(w:, h:) = size
+    let Size(w: a) = size
+    match &size { Size(w: 1, h: _) => { }, Size(b, h: c) => { }, Size(..) => { } }
 }
 
 // A variant with no enum before it is a pattern's, of a value of an enum.
