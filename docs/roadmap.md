@@ -43,6 +43,7 @@ Each by its proposal. What one asks of another is said there.
 - **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and BearSSL and TLS from rustls, in a repository of their own.
 - **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
 - **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target. AES needs it.
+- **[`f16`](proposal-f16.md)**, a float of 16 bits, native on aarch64, which raises the least processor there. Its vectors take `Simd`.
 - **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`.
 - **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build.
 - **[The rest of C](proposal-c-interop.md)**: a function that C calls back, a struct by value, a library's data, and musl.

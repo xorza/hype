@@ -51,8 +51,8 @@ fn count_lines(text: &[u8]) -> usize {
   fifteen times slower.
 - **Loops are not made into vectors by the compiler**, as is [decided](../compiler/hype/codegen/AGENTS.md). Who wants one writes it.
 
-The first version has what cryptography, a search in text and a sum need. Gathering from many addresses, lanes by a number known at run time, and
-`f16` wait.
+The first version has what cryptography, a search in text and a sum need, and [`f16`](proposal-f16.md) where the type is there. Gathering from many
+addresses and lanes by a number known at run time wait.
 
 ## How
 
