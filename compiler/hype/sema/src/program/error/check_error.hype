@@ -6,7 +6,7 @@ use program.Program
 use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
 use program.lang.LangItem
-use program.names.{item_name, ty_name, ty_path, ty_phrase}
+use program.names.{is_fmt, item_name, ty_name, ty_path, ty_phrase}
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
 use source.diagnostic.Diagnostic
@@ -134,6 +134,13 @@ pub enum CheckError {
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown(at: Location),
+    /// `let Some(n) = value else other`, at the `else`: a reader takes it for the way out where the
+    /// pattern does not match.
+    ElseOfLet(at: Location),
+    /// A `return` with no value where `ret` holds a `()`, an `Option` or a `Result`.
+    BareReturn(ret: TyId, at: Location),
+    /// `defer f()?`, at the `?`.
+    DeferTry(at: Location),
     /// `defer` of what is no call.
     DeferForm(at: Location),
     /// A `break`, a `continue` or a `return` in a deferred call, which would leave it at
@@ -227,6 +234,7 @@ impl CheckError {
                     )
                     return told(text.move(), at, Vec.new(program.heap))
                 }
+                let is_text = is_fmt(program, found)
                 let is_same = ty_phrase(program, expected) == ty_phrase(program, found)
                 let expected = mismatched(program, expected, is_same)
                 let found = mismatched(program, found, is_same)
@@ -238,7 +246,8 @@ impl CheckError {
                         "expected ${expected}, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
                     )
                 } else {
-                    String.from(program.heap, "expected ${expected}, found ${found}")
+                    let made = if is_text { ", whose text `String.from` makes" } else { "" }
+                    String.from(program.heap, "expected ${expected}, found ${found}${made}")
                 }
                 (message: text.move(), location: at)
             },
@@ -590,6 +599,27 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "nothing before this states its type: write it where the value is made",
+                ),
+                location: at,
+            ),
+            .ElseOfLet(at) => (
+                message: String.from(
+                    program.heap,
+                    "this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for",
+                ),
+                location: at,
+            ),
+            .BareReturn(ret:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "expected ${ty_phrase(program, ret)}, found `()`: `return ()` gives one",
+                ),
+                location: at,
+            ),
+            .DeferTry(at) => (
+                message: String.from(
+                    program.heap,
+                    "`?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before",
                 ),
                 location: at,
             ),

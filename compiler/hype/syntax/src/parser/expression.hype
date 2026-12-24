@@ -307,7 +307,7 @@ fn range_limits(kind: TokenKind) -> Option[RangeLimits] {
 }
 
 fn ends_open_range(parser: &Parser) -> bool {
-    parser.at(TokenKind.DotDot) && parser.nth(1) == TokenKind.RBracket
+    parser.at(TokenKind.DotDot) && parser.nth(1) is .Comma | .RBracket
 }
 
 /// What stands in the brackets after an expression. A range there may leave an end out:

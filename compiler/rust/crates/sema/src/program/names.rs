@@ -11,6 +11,7 @@ use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::impl_block::{ImplOf, Owner, OwnerRef};
 use crate::program::instance::Instance;
+use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::result_source::{ResultOf, ResultSource};
@@ -202,6 +203,11 @@ impl Program {
             value: self.types.values[value],
             texts: &self.symbols,
         }
+    }
+
+    /// Whether `ty` is a `Fmt`, what a text with substitutions is.
+    pub(crate) fn is_fmt(&self, ty: TyId) -> bool {
+        matches!(self.types[ty], TyKind::Adt { def, .. } if self.lang.get(LangItem::Fmt) == Some(def))
     }
 
     /// The type as a sentence names it: in backticks, or a literal's that nothing states by

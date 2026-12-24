@@ -1513,7 +1513,11 @@ impl Parser {
             if !self.eat(TokenKind.Comma) && needs_comma {
                 // Reported where the comma is missing. At a line's end nothing is skipped, so
                 // the item on the next line is read.
-                self.expected(Expected.CommaOr(TokenKind.RBrace))
+                if self.at(TokenKind.FatArrow) && self.node(node) is .Arm(..) {
+                    self.error(SyntaxErrorKind.ArmGoesOn)
+                } else {
+                    self.expected(Expected.CommaOr(TokenKind.RBrace))
+                }
                 self.skip_until(|kind| kind == TokenKind.Comma)
                 self.eat(TokenKind.Comma).drop()
             }

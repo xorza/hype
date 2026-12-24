@@ -88,6 +88,8 @@ pub enum SyntaxErrorKind {
     VariantInBraces,
     /// `let mut n`, at the `mut`.
     LetMut,
+    /// An arm with no `,` after it, at the `=>` of the next, whose pattern was read as the end of it.
+    ArmGoesOn,
     /// A `let` where a condition starts.
     LetCondition,
     /// `comptime match` among the members of a struct, the fields of a value, the arguments of a
@@ -240,6 +242,9 @@ impl SyntaxErrorKind {
                 "the fields of a variant stand in parentheses, as `Circle(r: f32)`"
             }
             Self::LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
+            Self::ArmGoesOn => {
+                "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it"
+            }
             Self::LetCondition => {
                 "a condition tests a pattern by `is`, as `if find(id) is Some(p)`"
             }

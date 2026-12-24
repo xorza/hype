@@ -13,7 +13,7 @@ use core::ops::Range;
 
 use collections::{BitSet, Id, IndexMap, SparseMap, Table, index};
 use source::{FileId, Location};
-use syntax::{Mutability, NodeId};
+use syntax::{Mutability, Node, NodeId};
 
 use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
 use crate::borrowck::same_regions::Erased;
@@ -1728,6 +1728,7 @@ impl<'a> Borrowck<'a> {
                         {
                             Ended::Statement {
                                 at: self.location(self.node(at)),
+                                is_text: self.is_text(loan),
                             }
                         } else {
                             Ended::Scope {
@@ -1781,6 +1782,13 @@ impl<'a> Borrowck<'a> {
     }
 
     /// A loan as an error names it.
+    fn is_text(&self, loan: LoanId) -> bool {
+        let Loan { place, at, .. } = self.loans[loan];
+        self.lowered
+            .find_read(at, place)
+            .is_some_and(|node| matches!(self.program.asts[self.file].node(node), Node::Str { .. }))
+    }
+
     fn lent(&self, loan: LoanId) -> Lent {
         let Loan {
             place, borrow, at, ..

@@ -268,13 +268,13 @@ test "a call tells what it takes" fn(heap: Heap) {
     let cases = [
         (text: "free(|)", head: "free([a: u8])"),
         // `self` is before the dot, or written.
-        (text: "p.go(|)", head: "go([by: u8], to: u8)"),
-        (text: "p.go(1, (1, 2)|)", head: "go(by: u8, [to: u8])"),
-        (text: "p.go(1, free(2), |", head: "go(by: u8, to: u8)"),
+        (text: "p.go(|)", head: "go(self: &mut Self, [by: u8], to: u8)"),
+        (text: "p.go(1, (1, 2)|)", head: "go(self: &mut Self, by: u8, [to: u8])"),
+        (text: "p.go(1, free(2), |", head: "go(self: &mut Self, by: u8, to: u8)"),
         (text: "p.go(1, free(2|))", head: "free([a: u8])"),
-        (text: "p.go([1, 2, |])", head: "go([by: u8], to: u8)"),
+        (text: "p.go([1, 2, |])", head: "go(self: &mut Self, [by: u8], to: u8)"),
         (text: "Point.go(p, |)", head: "go(self: &mut Self, [by: u8], to: u8)"),
-        (text: "p.sum(|)", head: "sum() -> u8"),
+        (text: "p.sum(|)", head: "sum(self: &Self) -> u8"),
         // Fields go by their names.
         (text: "Shape.Line(|)", head: "Line(from: u8, to: u8)"),
         (text: "Shape.Line(to: |)", head: "Line(from: u8, [to: u8])"),
@@ -282,7 +282,8 @@ test "a call tells what it takes" fn(heap: Heap) {
         // One with a default may be left out.
         (text: "Size(|)", head: "Size(w: u8, h: u8 = 1 + 2)"),
         (text: "Size(h: |)", head: "Size(w: u8, [h: u8 = 1 + 2])"),
-        (text: "g[u8](|)", head: "g([a: &T], b: fn(T) -> T) -> &T"),
+        (text: "g[u8](|)", head: "g([a: &T], b: fn(T) -> T) -> &T from a"),
+        (text: "h(|)", head: "h([a: u8]) uses Out, Fs"),
         (text: "(1, |)", head: ""),
         (text: "free({ | })", head: ""),
         (text: "p.go(1, 2)|", head: ""),
@@ -291,7 +292,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     for case in &cases {
         let marked = String.from(
             heap,
-            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn h(a: u8)\n        uses Out, Fs { }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
         )
         let (text:, cursor:) = unmarked(heap, marked.as_str())
         mut program = unchecked(heap, text.as_str(), SHAPES)

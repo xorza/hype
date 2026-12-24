@@ -354,7 +354,7 @@ impl Parser<'_> {
     }
 
     fn ends_open_range(&self) -> bool {
-        self.at(T::DotDot) && self.nth(1) == T::RBracket
+        self.at(T::DotDot) && matches!(self.nth(1), T::Comma | T::RBracket)
     }
 
     /// What stands in the brackets after an expression. A range there may leave an end out:

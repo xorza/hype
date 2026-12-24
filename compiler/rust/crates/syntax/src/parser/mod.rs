@@ -1440,7 +1440,11 @@ impl<'a> Parser<'a> {
             if !self.eat(T::Comma) && !is_block && !is_last {
                 // Reported where the comma is missing. At a line's end nothing is skipped, so
                 // the item on the next line is read.
-                self.expected(Expected::CommaOr(T::RBrace));
+                if self.at(T::FatArrow) && matches!(self.ast.node(node), Node::Arm { .. }) {
+                    self.error(SyntaxErrorKind::ArmGoesOn);
+                } else {
+                    self.expected(Expected::CommaOr(T::RBrace));
+                }
                 self.skip_until(|kind| kind == T::Comma);
                 self.eat(T::Comma);
             }

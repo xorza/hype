@@ -79,6 +79,18 @@ File
             base: Name x
             args:
               Range limits=HalfOpen
+                start: Name a
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
+                start: Name a
+              Range limits=HalfOpen
+                end: Name b
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
                 end: Binary op=Or
                   lhs: Name a
                   rhs: Name b

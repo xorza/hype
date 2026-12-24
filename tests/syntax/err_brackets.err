@@ -13,9 +13,9 @@ err_brackets.hype:4:9: error: expected `,` or `)`, found a name
 err_brackets.hype:5:15: error: expected `,` or `]`, found `..`
     let y = [1..]
               ^^
-err_brackets.hype:6:10: error: expected an expression, found `,`
+err_brackets.hype:6:8: error: expected `,` or `)`, found `..`
     h(1.., ..2)
-         ^
+       ^^
 err_brackets.hype:6:12: error: expected an expression, found `..`
     h(1.., ..2)
            ^^
@@ -60,9 +60,7 @@ File
           Call
             callee: Name h
             args:
-              Range limits=HalfOpen
-                start: Int 1
-                end: Error ,
+              Int 1
               Range limits=HalfOpen
                 start: Error ..
                 end: Int 2

@@ -255,6 +255,20 @@ pub(crate) enum CheckError {
     TypeNotKnown {
         at: Location,
     },
+    /// `let Some(n) = value else other`, at the `else`: a reader takes it for the way out where the
+    /// pattern does not match.
+    ElseOfLet {
+        at: Location,
+    },
+    /// A `return` with no value where `ret` holds a `()`, an `Option` or a `Result`.
+    BareReturn {
+        ret: TyId,
+        at: Location,
+    },
+    /// `defer f()?`, at the `?`.
+    DeferTry {
+        at: Location,
+    },
     /// `defer` of what is no call.
     DeferForm {
         at: Location,
@@ -345,6 +359,7 @@ impl CheckError {
                 found,
                 at,
             } => {
+                let found_ty = found;
                 let mut phrases = [expected, found].map(|ty| program.ty_phrase(ty));
                 // Two types that read the same name types of one name: their modules tell
                 // them apart.
@@ -369,7 +384,13 @@ impl CheckError {
                          type parameter stands for is the same at every call",
                     )
                 } else {
-                    format!("expected {expected}, found {found}")
+                    let is_text = program.is_fmt(found_ty);
+                    let made = if is_text {
+                        ", whose text `String.from` makes"
+                    } else {
+                        ""
+                    };
+                    format!("expected {expected}, found {found}{made}")
                 };
                 (text, at)
             }
@@ -645,6 +666,27 @@ impl CheckError {
             Self::TypeNotKnown { at } => (
                 String::from(
                     "nothing before this states its type: write it where the value is made",
+                ),
+                at,
+            ),
+            Self::ElseOfLet { at } => (
+                String::from(
+                    "this `else` is for the `None` of an `Option`, as `(x else y)`, and not for \
+                     what the pattern does not match, which an `if … is` or a `match` tests for",
+                ),
+                at,
+            ),
+            Self::BareReturn { ret, at } => (
+                format!(
+                    "expected {}, found `()`: `return ()` gives one",
+                    program.ty_phrase(ret)
+                ),
+                at,
+            ),
+            Self::DeferTry { at } => (
+                String::from(
+                    "`?` cannot leave a deferred call, which runs as its block ends: a call whose \
+                     error is returned is made before",
                 ),
                 at,
             ),

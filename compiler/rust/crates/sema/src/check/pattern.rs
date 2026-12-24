@@ -404,6 +404,22 @@ impl Checker<'_> {
         list
     }
 
+    /// Whether the pattern at `node` names a variant, whatever it matches.
+    pub(super) fn names_variant(&mut self, node: NodeId) -> bool {
+        match self.names.node(node) {
+            Node::VariantName { .. } => true,
+            Node::Name => self.names.is_lang_variant(self.names.first_token(node)),
+            Node::Call { callee, .. } => self.names_variant(callee),
+            Node::Field { base, .. } => self.module_before_dot(base).is_none(),
+            Node::Binary {
+                op: BinaryOp::BitOr,
+                lhs,
+                ..
+            } => self.names_variant(lhs),
+            _ => false,
+        }
+    }
+
     /// What the callee of a pattern of a value of `ty` names: `.Circle`, a variant of `ty`, or a
     /// path.
     fn pattern_constructor(&mut self, callee: NodeId, ty: TyId) -> Result<Constructor, Reported> {

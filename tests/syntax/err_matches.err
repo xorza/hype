@@ -31,6 +31,12 @@ fn g() { match a { . => 1 } }
 err_matches.hype:8:25: error: expected `{`, found `=>`
 fn h() { match a { if x => 1 } }
                         ^^
+err_matches.hype:12:10: error: an arm ends with a `,`: with none, a line below that starts with `.` goes on with it
+    .Off => 0,
+         ^^
+err_matches.hype:15:27: error: an arm ends with a `,`: with none, a line below that starts with `.` goes on with it
+fn k() { match a { x => y => 1 } }
+                          ^^
 
 File
   items:
@@ -131,3 +137,33 @@ File
                 value: Int 1
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=i
       body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=j
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Call
+                    callee: VariantName name=On
+                    args:
+                      Name n
+                value: Field name=Off
+                  base: Name n
+              Arm
+                patterns:
+                  VariantName name=Low
+                value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=k
+      body: Block
+        statements:
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Arm
+                patterns:
+                  Name x
+                value: Name y

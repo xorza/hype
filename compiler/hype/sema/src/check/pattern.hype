@@ -437,6 +437,18 @@ fn pattern_constructor(
     fail checker.names.error(SemaError.Pattern(PatternError.VariantOfNoEnum(ty:, at:)))
 }
 
+/// Whether the pattern at `node` names a variant, whatever it matches.
+pub(parent) fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
+    match checker.names.node(node) {
+        .VariantName(..) => true,
+        .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
+        .Call(callee:, ..) => names_variant(checker, callee),
+        .Field(base:, ..) => checker.module_before_dot(base) is None,
+        .Binary(op: .BitOr, lhs:, ..) => names_variant(checker, lhs),
+        _ => false,
+    }
+}
+
 /// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
 fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option[DefId] {
     let symbol = checker.names.symbol(name)

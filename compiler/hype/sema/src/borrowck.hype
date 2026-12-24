@@ -50,7 +50,7 @@ use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Mutability, Node, NodeId}
 
 comptime LoanId = Id[Loan]
 
@@ -1793,7 +1793,7 @@ impl Borrowck {
         let is_temporary = place.local.index() > self.mir.param_count &&
             self.mir.locals[place.local].name is None
         let ended = if is_temporary {
-            Ended.Statement(self.location(self.node(at)))
+            Ended.Statement(at: self.location(self.node(at)), is_text: self.is_text(loan))
         } else {
             Ended.Scope(self.end_location(self.node(at)))
         }
@@ -1817,6 +1817,14 @@ impl Borrowck {
     }
 
     /// A loan as an error names it.
+    fn is_text(self: &Self, loan: LoanId) -> bool {
+        let Loan(place:, at:, ..) = self.loans[loan]
+        match self.lowered.find_read(at, place) {
+            Some(node) => self.program.asts[self.file].node(node) is .StrLiteral(..),
+            None => false,
+        }
+    }
+
     fn lent(self: &Self, loan: LoanId) -> Lent {
         let Loan(place:, borrow:, at:, ..) = self.loans[loan]
         Lent(
