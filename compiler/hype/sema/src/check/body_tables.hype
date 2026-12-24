@@ -45,6 +45,8 @@ pub struct BodyTables {
     pub held: Vec[MarkedArg],
     /// What was asked of a type of the body that a later statement may state.
     pub asked: Vec[Asked],
+    /// The types taken as one that an argument not known yet decides.
+    pub put_off: Vec[PutOff],
     /// The bounds of the body's calls.
     pub obligations: Vec[Obligation],
     /// The values taken as ones that go to another thread.
@@ -82,6 +84,7 @@ impl BodyTables {
             inferred: Vec.new(heap),
             held: Vec.new(heap),
             asked: Vec.new(heap),
+            put_off: Vec.new(heap),
             obligations: Vec.new(heap),
             crossings: Vec.new(heap),
             lendings: Map.new(heap),
@@ -137,6 +140,11 @@ pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
 @derive(Copy)
 pub struct Asked { pub ty: TyId, pub at: Location, pub what: Question }
 
+/// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
+/// statement before states: compared again once the body's types are known.
+@derive(Copy, Eq)
+pub struct PutOff { pub found: TyId, pub expected: TyId, pub at: Location }
+
 /// What a type is asked where a value of it is used.
 @derive(Copy, Eq)
 pub enum Question {
@@ -145,6 +153,12 @@ pub enum Question {
     Moved(value: ExprId),
     /// Whether it is no value, as a statement's is.
     Discarded,
+    /// Whether this value, which the function returns, is wrapped in the `Some` or the `Ok` of what
+    /// it returns: `into`, taken to be it, is what is returned.
+    Returned(value: ExprId, into: ExprId),
+    /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
+    /// it is not, `into`, taken to be it, is what `From.from` makes of it.
+    Converted(error: ExprId, into: ExprId),
 }
 
 /// What a call the compiler wrote lends, as shared until the place is changed.

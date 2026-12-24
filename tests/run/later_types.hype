@@ -1,0 +1,199 @@
+//- package
+name = "corpus.later_types"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An associated type of a type that a later line states: what is asked of it waits until then.
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.ops.Add
+use core.vec.Vec
+use std.out.Out
+
+trait Conv {
+    type Out
+    fn conv(self: &Self) -> Self.Out
+}
+
+impl Conv for Vec[u8] {
+    type Out = u8
+    fn conv(self: &Self) -> u8 {
+        7
+    }
+}
+
+impl Conv for Vec[u16] {
+    type Out = bool
+    fn conv(self: &Self) -> bool {
+        true
+    }
+}
+
+fn conv_of[T: Conv](from: &T) -> T.Out {
+    from.conv()
+}
+
+fn pair_of[T: Conv](from: &T) -> (a: T.Out, b: Option[T.Out]) {
+    (a: from.conv(), b: Some(from.conv()))
+}
+
+fn list_of[T: Conv](from: &T, heap: Heap) -> Vec[T.Out] {
+    mut found = Vec.new(heap)
+    found.push(from.conv())
+    found.move()
+}
+
+fn apply[T: Conv](from: &T, f: fn(T.Out) -> T.Out) -> T.Out {
+    f(from.conv())
+}
+
+fn twice(x: u8) -> u8 {
+    x * 2
+}
+
+/// 7, 7 and 7.
+fn stated(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let x: u8 = conv_of(&v)
+    let pair: (a: u8, b: Option[u8]) = pair_of(&v)
+    let part = pair_of(&v).b
+    v.push(1_u8)
+    x + pair.a + held(part)
+}
+
+/// The bool of the other impl.
+fn other(heap: Heap) -> bool {
+    mut v = Vec.new(heap)
+    let x: bool = conv_of(&v)
+    v.push(1_u16)
+    x
+}
+
+trait Count {
+    type Out: Add[u8] + Eq
+    fn count(self: &Self) -> Self.Out
+}
+
+impl Count for Vec[u8] {
+    type Out = u8
+    fn count(self: &Self) -> u8 {
+        9
+    }
+}
+
+fn count_of[T: Count](from: &T) -> T.Out {
+    from.count()
+}
+
+/// An operator is one that a bound of the associated type gives: 9 + 1 = 10, and 10 + 7 = 17.
+fn operators(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let x = count_of(&v)
+    let is_same = x == count_of(&v)
+    let y: u8 = x + 1_u8
+    let z = 10_u8 + conv_of(&v)
+    v.push(1_u8)
+    if is_same && y == 10 { z } else { 0 }
+}
+
+/// 7, 7 and 14.
+fn closures(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let a = apply(&v, |x| x)
+    let b = apply(&v, |x: u8| x)
+    let c = apply(&v, twice)
+    v.push(1_u8)
+    a + b + c
+}
+
+/// The type of `a` is known by that of `b`, stated after it.
+fn chained(heap: Heap) -> u8 {
+    mut b = Vec.new(heap)
+    mut a = list_of(&b, heap)
+    let x: u8 = conv_of(&a)
+    b.push(1_u8)
+    a.push(2)
+    x + a[0] + a[1]
+}
+
+/// What is returned is wrapped where its type is what the `Option` holds.
+fn returned(heap: Heap, nth: i32) -> Option[u8] {
+    mut v = Vec.new(heap)
+    if nth == 0 {
+        return conv_of(&v)
+    }
+    if nth == 1 {
+        return pair_of(&v).b
+    }
+    v.push(1_u8)
+    None
+}
+
+fn held(of: Option[u8]) -> u8 {
+    if of is Some(n) { n } else { 100 }
+}
+
+struct Small { code: i32 }
+
+struct Big { code: i32 }
+
+impl From[Small] for Big {
+    fn from(value: Small) -> Self {
+        Big(code: value.code + 10)
+    }
+}
+
+trait Fails {
+    type Error
+    fn fails(self: &Self) -> Self.Error
+}
+
+impl Fails for Vec[u8] {
+    type Error = Small
+    fn fails(self: &Self) -> Small {
+        Small(code: 1)
+    }
+}
+
+impl Fails for Vec[u16] {
+    type Error = Big
+    fn fails(self: &Self) -> Big {
+        Big(code: 2)
+    }
+}
+
+fn tried[T: Fails](from: &T) -> Result[i32, T.Error] {
+    fail from.fails()
+}
+
+/// The error is made another: 1 + 10.
+fn converted(heap: Heap) -> Result[i32, Big] {
+    mut v = Vec.new(heap)
+    let x = tried(&v)?
+    v.push(1_u8)
+    x
+}
+
+/// The error is of the type returned: 2.
+fn passed_on(heap: Heap) -> Result[i32, Big] {
+    mut v = Vec.new(heap)
+    let x = tried(&v)?
+    v.push(1_u16)
+    x
+}
+
+fn code(of: Result[i32, Big]) -> i32 {
+    match of.move() {
+        Ok(value) => value,
+        Err(big) => big.move().code,
+    }
+}
+
+fn main(heap: Heap)
+        uses Out {
+    Out.print("${stated(heap)} ${other(heap)}")
+    Out.print("${operators(heap)} ${closures(heap)} ${chained(heap)}")
+    Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")
+    Out.print("${code(converted(heap))} ${code(passed_on(heap))}")
+}

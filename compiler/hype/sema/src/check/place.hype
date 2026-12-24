@@ -4,7 +4,7 @@ use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
 use check.body_tables.Lending
 use check.closure.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
-use check.fit.{held_to, known}
+use check.fit.{held_to, known, known_for}
 use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
@@ -494,7 +494,8 @@ pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: 
         base = value
     }
     let base = through_references(checker, base)
-    let ty = known(checker, checker.body.tys[base], checker.node(base))
+    let node_of_base = checker.node(base)
+    let ty = known_for(checker, checker.body.tys[base], Some(LangItem.Index), node_of_base)
     let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
     let at = checker.names.at(node)
     if args.len() != 1 {

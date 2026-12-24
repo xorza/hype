@@ -13,12 +13,15 @@ use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::check_error::CheckError;
 use crate::program::error::trait_error::TraitError;
 use crate::program::error::{FieldsOwner, SemaError};
-use crate::program::module::Entity;
+use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::ImplId;
+use crate::program::lang::LangItem;
+use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::solve::{Source, Unmet};
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ThreadMarks, ThreadTrait, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ThreadMarks, ThreadTrait, TyId, TyKind, VarKind};
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
@@ -111,27 +114,63 @@ impl Checker<'_> {
                 }
             }
         } else {
-            let module = &program.modules[module_id];
-            let is_in_scope = |def: DefId| {
-                program.defs[def].module == module_id
-                    || module
-                        .imports
-                        .values()
-                        .any(|import| import.target == Ok(Entity::Def(def)))
-            };
-            let functions = &program.trait_functions;
-            let first = functions.partition_point(|&(name, _)| name < symbol);
-            for &(_, def) in functions[first..]
-                .iter()
-                .take_while(|each| each.0 == symbol)
-            {
-                // An effect's operations are called through its name alone.
-                if !program.is_effect(def) && is_in_scope(def) && program.is_given(def, ty) {
-                    found.push(Candidate { def, args: None });
+            let program = &*program;
+            let given = traits_in_scope(program, module_id, symbol)
+                .filter(|&def| program.is_given(def, ty))
+                .map(|def| Candidate { def, args: None });
+            found.extend(given);
+        }
+        found
+    }
+
+    /// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
+    /// its arguments not known yet is: `false` where every one is known.
+    pub(super) fn may_have_method(&mut self, ty: TyId, symbol: Symbol) -> bool {
+        if !self.names.program.types.facts(ty).holds_infer {
+            return false;
+        }
+        let program = &*self.names.program;
+        let blocks: Vec<(ImplId, TraitRef)> = traits_in_scope(program, self.names.module(), symbol)
+            .flat_map(|def| program.impls_of(def))
+            .collect();
+        for (block, header) in blocks {
+            if let Some(args) = self.fresh_args(block) {
+                let program = &mut *self.names.program;
+                let own = program.self_arg(header);
+                let own = program.subst(own, args);
+                if self.could_be(ty, own) {
+                    return true;
                 }
             }
         }
-        found
+        false
+    }
+
+    /// Arguments of the parameters of the impl `block` that nothing states: `None` where a
+    /// parameter's type is an error.
+    fn fresh_args(&mut self, block: ImplId) -> Option<ArgsId> {
+        let mut args = Vec::new();
+        for nth in self.names.program.impl_generics[block].clone() {
+            let types = &mut self.names.program.types;
+            let arg = match self.names.program.generic_params[index::to_usize(nth)].kind {
+                GenericKind::Ty { .. } => Arg::Ty(self.body.infer.fresh(VarKind::Any, types)),
+                GenericKind::Value(Ok(ty)) => {
+                    Arg::Value(self.body.infer.fresh_value(ty, &mut types.values))
+                }
+                GenericKind::Value(Err(Reported(()))) => return None,
+            };
+            args.push(arg);
+        }
+        Some(self.names.program.types.args.intern(&args))
+    }
+
+    /// Whether a bound of `ty`, or a trait one builds on, is the trait `item`.
+    pub(super) fn is_bounded_by(&mut self, ty: TyId, item: LangItem) -> bool {
+        let bounds = self.bounds_on(ty);
+        let program = &mut *self.names.program;
+        let def = program.lang.get(item);
+        let held = program.with_supertraits(&bounds);
+        held.iter().any(|held| Some(held.def) == def)
     }
 
     /// Whether the body of one instance is being checked, and a bound its function states of `ty`
@@ -401,4 +440,27 @@ impl Checker<'_> {
         }
         self.body.crossings.clear();
     }
+}
+
+/// The traits in the scope of the module `module_id` that have a function `symbol`. No effect is one,
+/// whose operations are called through its name alone.
+fn traits_in_scope(
+    program: &Program,
+    module_id: ModuleId,
+    symbol: Symbol,
+) -> impl Iterator<Item = DefId> + '_ {
+    let functions = &program.trait_functions;
+    let first = functions.partition_point(|&(name, _)| name < symbol);
+    functions[first..]
+        .iter()
+        .take_while(move |each| each.0 == symbol)
+        .map(|&(_, def)| def)
+        .filter(move |&def| {
+            let is_in_scope = program.defs[def].module == module_id
+                || program.modules[module_id]
+                    .imports
+                    .values()
+                    .any(|import| import.target == Ok(Entity::Def(def)));
+            is_in_scope && !program.is_effect(def)
+        })
 }

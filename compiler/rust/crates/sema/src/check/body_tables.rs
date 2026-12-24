@@ -42,6 +42,8 @@ pub(super) struct BodyTables {
     pub(super) held: Vec<MarkedArg>,
     /// What was asked of a type of the body that a later statement may state.
     pub(super) asked: Vec<Asked>,
+    /// The types taken as one that an argument not known yet decides.
+    pub(super) put_off: Vec<PutOff>,
     /// The bounds of the body's calls.
     pub(super) obligations: Vec<Obligation>,
     /// The values taken as ones that go to another thread.
@@ -113,6 +115,15 @@ pub(super) struct Asked {
     pub(super) what: Question,
 }
 
+/// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
+/// statement before states: compared again once the body's types are known.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PutOff {
+    pub(super) found: TyId,
+    pub(super) expected: TyId,
+    pub(super) at: Location,
+}
+
 /// What a type is asked where a value of it is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Question {
@@ -121,6 +132,18 @@ pub(super) enum Question {
     Moved(ExprId),
     /// Whether it is no value, as a statement's is.
     Discarded,
+    /// Whether this value, which the function returns, is wrapped in the `Some` or the `Ok` of what
+    /// it returns: `into`, taken to be it, is what is returned.
+    Returned {
+        value: ExprId,
+        into: ExprId,
+    },
+    /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
+    /// it is not, `into`, taken to be it, is what `From.from` makes of it.
+    Converted {
+        error: ExprId,
+        into: ExprId,
+    },
 }
 
 /// What a call the compiler wrote lends, as shared until the place is changed.

@@ -25,7 +25,9 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind,
+};
 use crate::program::unbuilt::Unbuilt;
 use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
@@ -318,7 +320,9 @@ impl Checker<'_> {
                     self.forget_ty(self.names.program.types.tuples[fields][nth].ty);
                 }
             }
-            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.forget_args(args),
+            TyKind::Adt { args, .. }
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Assoc(AssocTy { args, .. }) => self.forget_args(args),
             TyKind::Fn(FnTy { params, ret, .. }) => {
                 for nth in 0..self.names.program.types.lists[params].len() {
                     self.forget_ty(self.names.program.types.lists[params][nth]);
@@ -334,7 +338,6 @@ impl Checker<'_> {
             | TyKind::Str
             | TyKind::Closure(_)
             | TyKind::Param(_)
-            | TyKind::Assoc(_)
             | TyKind::Error => {}
         }
     }
@@ -782,7 +785,7 @@ impl Checker<'_> {
             while let TyKind::Ref { pointee, .. } = self.kind(ty) {
                 ty = pointee;
             }
-            let ty = self.known(ty, base);
+            let ty = self.known_or_assoc(ty, base);
             if let Some(function) = self.value_function(ty, self.names.token_text(name)) {
                 let value = self.through_references(receiver);
                 return self.value_call(function, value, ty, args, node);
@@ -805,6 +808,11 @@ impl Checker<'_> {
                 return self.field_by_name(receiver, self.names.nth(args, 0), node);
             }
             if self.names.has_unread_bound(ty) {
+                break Err(Reported(()));
+            }
+            let symbol = self.names.symbol(name);
+            if self.is_open_assoc(ty) || self.may_have_method(ty, symbol) {
+                self.not_known(ty, base);
                 break Err(Reported(()));
             }
             let of = match self.kind(ty) {

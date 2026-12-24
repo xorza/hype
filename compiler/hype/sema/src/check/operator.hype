@@ -1,6 +1,6 @@
 use check.{Change, Checker, Expect}
 use check.fallible.operand_hint
-use check.fit.{given, held_to, known}
+use check.fit.{given, held_to, known_for}
 use check.literal.literal
 use check.overload.{
     assign_call, assign_trait, binary_call, binary_trait, is_builtin_operand, mixed_operator,
@@ -15,6 +15,7 @@ use hir.{Borrow, Expr, ExprId, LogicOp}
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
+use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
 use program.ty.{TyId, VarKind}
@@ -91,7 +92,8 @@ pub(parent) fn unary(
     }
     let hint = operand_hint(checker, expect)
     let value = checker.infer_expr(operand, hint)
-    let ty = known(checker, checker.body.tys[value], operand)
+    let item = (op == UnOp.Neg).then(|| LangItem.Neg)
+    let ty = known_for(checker, checker.body.tys[value], item, operand)
     if op == UnOp.Neg && !is_builtin_operand(checker, ty) {
         return negation_trait(checker, value, node)
     }
@@ -136,7 +138,8 @@ pub(parent) fn binary(
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)
-            let left_ty = known(checker, checker.body.tys[left], lhs)
+            let item = item_of(LangOperator.Binary(op))
+            let left_ty = known_for(checker, checker.body.tys[left], item, lhs)
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) {
                 return binary_trait(checker, op, left, rhs, node)
@@ -211,8 +214,8 @@ fn assign(
 ) -> ExprId {
     let place = place(checker, lhs, Expect.Anything)
     mut ty = checker.ty(place)
-    if op is Some(_) {
-        ty = known(checker, ty, lhs)
+    if op is Some(op) {
+        ty = known_for(checker, ty, item_of(LangOperator.Assign(op)), lhs)
     }
     if op is Some(op) && !is_builtin_operand(checker, ty) {
         return assign_trait(checker, op, place, rhs, node)
@@ -243,4 +246,10 @@ fn assign(
     let value = given(checker, value, expect, Borrow.Mutable)
     let value = held_to(checker, value, expect)
     checker.push(Expr.Assign(op:, place:, value:), checker.unit, node)
+}
+
+/// The trait of `operator`, where it has one.
+fn item_of(operator: LangOperator) -> Option[LangItem] {
+    let method = operator.method()?
+    Some(method.item)
 }

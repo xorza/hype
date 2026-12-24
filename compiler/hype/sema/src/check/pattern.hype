@@ -7,7 +7,7 @@ use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
     positional_field, struct_fields,
 }
-use check.fit.{allowed, fits, is_same, known}
+use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
 use check.literal.{character, constant, literal, string}
 use check.offered.among_fields
 use check.overload.lang_method
@@ -335,10 +335,10 @@ fn pattern_ty(checker: &mut Checker, named: TyId, ty: TyId, node: NodeId) -> TyI
         .NeverTy => { return named },
         _ => { },
     }
-    if is_same(checker, named, ty) {
+    let at = checker.names.at(node)
+    if is_same(checker, named, ty, at) {
         return named
     }
-    let at = checker.names.at(node)
     checker.names
         .error(SemaError.Check(CheckError.Mismatch(expected: ty, found: named, at:)))
         .drop()
@@ -531,7 +531,11 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
         .StrTy => found == checker.text_ref,
         .Infer(..) => {
             layers.push(ty)
-            is_same(checker, found, ty)
+            is_same(checker, found, ty, checker.names.at(node))
+        },
+        .Assoc(..) if is_open_assoc(checker, ty) => {
+            not_known(checker, ty, node).drop()
+            return push_pat(checker, Pat.Wild, checker.error, node)
         },
         _ => false,
     }
@@ -563,17 +567,17 @@ fn literal_against(checker: &mut Checker, literal: ExprId, ty: TyId, node: NodeI
     let found = checker.ty(literal)
     let ty = match checker.kind(ty) {
         .Error | .NeverTy => {
-            fits(checker, found, checker.error).drop()
+            fits(checker, found, checker.error, checker.names.at(node)).drop()
             checker.error
         },
-        _ => if is_same(checker, found, ty) {
+        _ => if is_same(checker, found, ty, checker.names.at(node)) {
             ty
         } else {
             let at = checker.names.at(node)
             checker.names
                 .error(SemaError.Check(CheckError.Mismatch(expected: ty, found:, at:)))
                 .drop()
-            fits(checker, found, checker.error).drop()
+            fits(checker, found, checker.error, checker.names.at(node)).drop()
             checker.body.tys[literal] = checker.error
             checker.error
         },
@@ -983,7 +987,7 @@ fn bind(
                 .drop()
         }
         let expected = checker.resolved(checker.body.bindings[first].ty)
-        if !fits(checker, ty, expected) {
+        if !fits(checker, ty, expected, at) {
             checker.names
                 .error(SemaError.Check(CheckError.Mismatch(expected:, found: ty, at:)))
                 .drop()

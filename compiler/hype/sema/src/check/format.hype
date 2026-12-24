@@ -1,7 +1,7 @@
 //! `"${x}: ${y:.2}"`: a literal with substitutions, a `Fmt` of its texts and its values.
 
 use check.{Checker, Expect}
-use check.fit.{held_to, known}
+use check.fit.{held_to, known_or_assoc}
 use check.literal.{constant, marks, settle}
 use check.overload.borrowed
 use collections.variant_index.VariantIndex
@@ -141,7 +141,7 @@ fn substitution(
     let marks = marks(checker)
     let value = checker.infer_expr(node, Expect.Anything)
     settle(checker, marks)
-    let ty = known(checker, checker.body.tys[value], node)
+    let ty = known_or_assoc(checker, checker.body.tys[value], node)
     if ty == checker.error {
         fail Reported()
     }

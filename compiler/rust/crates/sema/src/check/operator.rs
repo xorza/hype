@@ -5,6 +5,7 @@ use crate::hir::{Borrow, Expr, ExprId, LogicOp};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
 use crate::program::error::place_error::PlaceError;
+use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind, VarKind};
 use crate::program::unbuilt::Unbuilt;
@@ -79,7 +80,8 @@ impl Checker<'_> {
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);
-        let ty = self.known(self.body.tys[value], operand);
+        let item = (op == UnOp::Neg).then_some(LangItem::Neg);
+        let ty = self.known_for(self.body.tys[value], item, operand);
         if op == UnOp::Neg && !self.is_builtin_operand(ty) {
             return self.negation_trait(value, node);
         }
@@ -125,7 +127,8 @@ impl Checker<'_> {
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
                 let left = self.infer_expr(lhs, hint);
-                let left_ty = self.known(self.body.tys[left], lhs);
+                let item = LangOperator::Binary(op).method().map(|(item, _)| item);
+                let left_ty = self.known_for(self.body.tys[left], item, lhs);
                 // A trait's operator gives a type of its own, which the place states nothing of.
                 if !self.is_builtin_operand(left_ty) {
                     return self.binary_trait(op, left, rhs, node);
@@ -202,8 +205,9 @@ impl Checker<'_> {
     fn assign(&mut self, op: Option<BinOp>, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
         let place = self.place(lhs, Expect::None);
         let mut ty = self.ty(place);
-        if op.is_some() {
-            ty = self.known(ty, lhs);
+        if let Some(op) = op {
+            let item = LangOperator::Assign(op).method().map(|(item, _)| item);
+            ty = self.known_for(ty, item, lhs);
         }
         if let Some(op) = op
             && !self.is_builtin_operand(ty)

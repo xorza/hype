@@ -551,7 +551,7 @@ impl Checker<'_> {
     pub(super) fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
         self.jump_from_defer(usize::MAX, self.names.first_token(node));
         let value = value.map(|value| self.expr(value, Expect::Returned(self.flow.ret)));
-        if value.is_none() && !self.fits(self.unit, self.flow.ret) {
+        if value.is_none() && !self.fits(self.unit, self.flow.ret, self.names.at(node)) {
             let at = self.names.at(node);
             self.names.error(SemaError::Check(CheckError::Mismatch {
                 expected: self.flow.ret,

@@ -160,7 +160,7 @@ impl Checker<'_> {
     ) -> ExprId {
         let scope = self.names.locals_mark();
         let value = self.expr(iterable, Expect::None);
-        let ty = self.known(self.body.tys[value], iterable);
+        let ty = self.known_or_assoc(self.body.tys[value], iterable);
         let through = self.through(ty, iterable);
         let expr = match through {
             Some(Through::Range(int, limits)) => {
@@ -235,6 +235,10 @@ impl Checker<'_> {
         }
         if implements(self, LangItem::IntoIterator) {
             return Some(Through::IntoIterator);
+        }
+        if self.is_open_assoc(ty) {
+            self.not_known(ty, iterable);
+            return None;
         }
         let at = self.names.at(iterable);
         self.names

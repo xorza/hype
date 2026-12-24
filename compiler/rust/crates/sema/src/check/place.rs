@@ -445,7 +445,8 @@ impl Checker<'_> {
             base = value;
         }
         let base = self.through_references(base);
-        let ty = self.known(self.body.tys[base], self.node(base));
+        let node_of_base = self.node(base);
+        let ty = self.known_for(self.body.tys[base], Some(LangItem::Index), node_of_base);
         let usize = self.names.intern(TyKind::Int(IntType::Usize));
         let at = self.names.at(node);
         if args.len() != 1 {

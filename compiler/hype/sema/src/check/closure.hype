@@ -1,6 +1,7 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
 use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
+use check.body_tables.PutOff
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fallible.could_be
@@ -124,8 +125,8 @@ pub(parent) fn closure(
         let declared = checker.names.program.types.lists.get(taken.fn_ty.params)[nth]
         if ty is Some(ty) {
             let written = types.ty(&mut checker.names, ty, Audience.Module)
-            if !fits(checker, written, declared) {
-                let at = checker.names.at(ty)
+            let at = checker.names.at(ty)
+            if !fits(checker, written, declared, at) {
                 checker.names
                     .error(
                         SemaError.Check(
@@ -183,8 +184,25 @@ pub(parent) fn function_value(
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
-    if !takes_and_returns(checker, written, expected) {
+    mut is_open = false
+    if !takes_and_returns(checker, written, expected, &mut is_open) {
         return other_fn(checker, found, taken.fn_ty, node)
+    }
+    if is_open {
+        // What the types take and return alone is compared again.
+        let written = FnTy(
+            head: expected.head,
+            params: written.params,
+            ret: written.ret,
+            given: expected.given,
+            given_params: expected.given_params,
+        )
+        let put_off = PutOff(
+            found: checker.names.intern(TyKind.Fn(written)),
+            expected: checker.names.intern(TyKind.Fn(expected)),
+            at: checker.names.at(node),
+        )
+        checker.body.put_off.push(put_off)
     }
     // What the function gives back of what it is lent, the type taken says is none of it.
     let given = settled_given(checker, taken.fn_ty.ret, taken.fn_ty.given)
@@ -521,7 +539,7 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
 }
 
 /// Whether the closure `def`, written in the body, is one of `fn_ty`.
-pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> bool {
+pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy, at: Location) -> bool {
     let nth = checker.body.closures.iter().position(|closure| closure.def == def) else {
         return false
     }
@@ -533,12 +551,12 @@ pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> 
     for nth in 0..count {
         let found = checker.body.bindings[BindingId.new(closure.params.start() + nth)].ty
         let expected = checker.names.program.types.lists.get(fn_ty.params)[nth]
-        if !is_same(checker, found, expected) {
+        if !is_same(checker, found, expected, at) {
             return false
         }
     }
     closure.asyncness == fn_ty.head.asyncness &&
-        is_same(checker, closure.ret, fn_ty.ret) &&
+        is_same(checker, closure.ret, fn_ty.ret, at) &&
         closure.result_from == fn_ty.head.result_from &&
         settled_given(checker, closure.ret, closure.given) ==
             settled_given(checker, fn_ty.ret, fn_ty.given)
@@ -595,7 +613,10 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     }
     let Called(ty:, expected:) = checker.walk.called else { return ret }
     if has_exit(checker, body) && could_be(checker, ty, expected) {
-        fits(checker, ty, expected).drop()
+        // The call's result is held to its place itself, once its arguments are read.
+        let mark = checker.body.put_off.len()
+        fits(checker, ty, expected, checker.names.at(body)).drop()
+        checker.body.put_off.truncate(mark)
     }
     checker.resolved(ret)
 }

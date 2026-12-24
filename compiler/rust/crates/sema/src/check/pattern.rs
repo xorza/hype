@@ -321,10 +321,10 @@ impl Checker<'_> {
             TyKind::Never => return named,
             _ => {}
         }
-        if self.is_same(named, ty) {
+        let at = self.names.at(node);
+        if self.is_same(named, ty, at) {
             return named;
         }
-        let at = self.names.at(node);
         self.names.error(SemaError::Check(CheckError::Mismatch {
             expected: ty,
             found: named,
@@ -514,7 +514,11 @@ impl Checker<'_> {
             _ if found == self.error => return self.push_pat(Pat::Wild, self.error, node),
             TyKind::Error | TyKind::Never => return self.push_pat(Pat::Wild, self.error, node),
             TyKind::Str if found == self.text_ref => Vec::new(),
-            TyKind::Infer(_) if self.is_same(found, ty) => Vec::from([ty]),
+            TyKind::Infer(_) if self.is_same(found, ty, self.names.at(node)) => Vec::from([ty]),
+            TyKind::Assoc(_) if self.is_open_assoc(ty) => {
+                self.not_known(ty, node);
+                return self.push_pat(Pat::Wild, self.error, node);
+            }
             _ => {
                 let at = self.names.at(node);
                 self.names.error(SemaError::Check(CheckError::Mismatch {
@@ -551,10 +555,10 @@ impl Checker<'_> {
         let found = self.ty(literal);
         let ty = match self.kind(ty) {
             TyKind::Error | TyKind::Never => {
-                self.fits(found, self.error);
+                self.fits(found, self.error, self.names.at(node));
                 self.error
             }
-            _ if self.is_same(found, ty) => ty,
+            _ if self.is_same(found, ty, self.names.at(node)) => ty,
             _ => {
                 let at = self.names.at(node);
                 self.names.error(SemaError::Check(CheckError::Mismatch {
@@ -562,7 +566,7 @@ impl Checker<'_> {
                     found,
                     at,
                 }));
-                self.fits(found, self.error);
+                self.fits(found, self.error, self.names.at(node));
                 self.body.tys[literal] = self.error;
                 self.error
             }
@@ -959,7 +963,7 @@ impl Checker<'_> {
                     }));
             }
             let expected = self.resolved(self.body.bindings[first].ty);
-            if !self.fits(ty, expected) {
+            if !self.fits(ty, expected, at) {
                 self.names.error(SemaError::Check(CheckError::Mismatch {
                     expected,
                     found: ty,

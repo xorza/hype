@@ -32,7 +32,7 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   binds nothing. Refused: holding it first, whose failure has already bound a literal to the wrong
   level.
 - **An answer about a type not known yet is asked again at the body's end**: that it is copied, that it
-  is not must-close. So none rests on a guess.
+  is not must-close, that an associated type of one is the type its place states. So none rests on a guess.
 - **Two impls overlap where their headers unify**, a bound never telling them apart, so solving finds one
   impl or none. It is why `for` asks for `Iterator` and then `IntoIterator`, and `?` calls `From` only
   where the two errors differ: Rust's blanket impls behind both would overlap every other impl.

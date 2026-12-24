@@ -9,6 +9,7 @@ use collections::index;
 use source::Location;
 use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility};
 
+use crate::check::body_tables::PutOff;
 use crate::check::flow::Flow;
 use crate::check::walk::Called;
 use crate::check::{Checker, Expect, Reach, StatedArgs, Use};
@@ -107,8 +108,8 @@ impl Checker<'_> {
             let declared = self.names.program.types.lists[taken.fn_ty.params][index::to_usize(nth)];
             if let Some(ty) = ty {
                 let written = self.names.ty(ty, Audience::Module);
-                if !self.fits(written, declared) {
-                    let at = self.names.at(ty);
+                let at = self.names.at(ty);
+                if !self.fits(written, declared, at) {
                     self.names.error(SemaError::Check(CheckError::Mismatch {
                         expected: declared,
                         found: written,
@@ -168,8 +169,23 @@ impl Checker<'_> {
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
         let written = self.written_fn(found, count);
-        if !self.takes_and_returns(written, expected) {
+        let mut is_open = false;
+        if !self.takes_and_returns(written, expected, &mut is_open) {
             return self.other_fn(found, taken.fn_ty, node);
+        }
+        if is_open {
+            // What the types take and return alone is compared again.
+            let written = FnTy {
+                params: written.params,
+                ret: written.ret,
+                ..expected
+            };
+            let put_off = PutOff {
+                found: self.names.intern(TyKind::Fn(written)),
+                expected: self.names.intern(TyKind::Fn(expected)),
+                at: self.names.at(node),
+            };
+            self.body.put_off.push(put_off);
         }
         // What the function gives back of what it is lent, the type taken says is none of it.
         let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
@@ -504,7 +520,7 @@ impl Checker<'_> {
     }
 
     /// Whether the closure `def`, written in the body, is one of `fn_ty`.
-    pub(super) fn is_closure_of(&mut self, def: DefId, fn_ty: FnTy) -> bool {
+    pub(super) fn is_closure_of(&mut self, def: DefId, fn_ty: FnTy, at: Location) -> bool {
         let Some(closure) = self.body.closures.iter().find(|closure| closure.def == def) else {
             return false;
         };
@@ -515,9 +531,9 @@ impl Checker<'_> {
             && params.zip(0..count).all(|(binding, nth)| {
                 let found = self.body.bindings[BindingId::new(binding)].ty;
                 let expected = self.names.program.types.lists[fn_ty.params][nth];
-                self.is_same(found, expected)
+                self.is_same(found, expected, at)
             })
-            && self.is_same(ret, fn_ty.ret)
+            && self.is_same(ret, fn_ty.ret, at)
             && result_from == fn_ty.head.result_from
             && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
     }
@@ -577,7 +593,10 @@ impl Checker<'_> {
             && self.has_exit(body)
             && self.could_be(ty, expected)
         {
-            self.fits(ty, expected);
+            // The call's result is held to its place itself, once its arguments are read.
+            let mark = self.body.put_off.len();
+            self.fits(ty, expected, self.names.at(body));
+            self.body.put_off.truncate(mark);
         }
         self.resolved(ret)
     }

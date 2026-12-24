@@ -222,7 +222,7 @@ impl Checker<'_> {
                     let declared = self.declared(declared, instance);
                     let found = self.ty(passed);
                     // It is inferred here alone, or forgotten for what is told of another.
-                    if !self.is_same(found, declared) {
+                    if !self.is_same(found, declared, self.names.at(node)) {
                         self.names.program.assert_reported();
                     }
                     self.walk.stack.push(passed);
@@ -314,7 +314,7 @@ impl Checker<'_> {
         let effect = self.names.effect_named(effect, Audience::Module);
         let value_node = value;
         let value = self.expr(value, Expect::None);
-        let ty = self.known(self.body.tys[value], value_node);
+        let ty = self.known_or_assoc(self.body.tys[value], value_node);
         // A block that has no implementation would say so at each call in it.
         let (Ok(effect), true) = (effect, ty != self.error) else {
             return self.error_expr(node);

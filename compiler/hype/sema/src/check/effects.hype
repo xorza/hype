@@ -5,7 +5,7 @@ use check.{Checker, Expect, call}
 use check.body_tables.Obligation
 use check.call.{arguments_alone, call_function, declared, forget_args}
 use check.closure.capture
-use check.fit.{is_same, known}
+use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
 use check.statement.held
 use core.marker.Copy
@@ -241,7 +241,7 @@ pub(parent) fn pass_effects(
                     let declared = call.declared(checker, declared, instance)
                     let found = checker.ty(passed)
                     // It is inferred here alone, or forgotten for what is told of another.
-                    if !is_same(checker, found, declared) {
+                    if !is_same(checker, found, declared, checker.names.at(node)) {
                         checker.names.program.assert_reported()
                     }
                     checker.walk.stack.push(passed)
@@ -345,7 +345,7 @@ pub(parent) fn with_(
     let effect_def = effect_named(&mut checker.names, effect_def, Audience.Module)
     let value_node = value
     let value = checker.expr(value, Expect.Anything)
-    let ty = known(checker, checker.body.tys[value], value_node)
+    let ty = known_or_assoc(checker, checker.body.tys[value], value_node)
     // A block that has no implementation would say so at each call in it.
     let effect_def = match effect_def, ty != checker.error {
         Ok(effect_def), true => effect_def,

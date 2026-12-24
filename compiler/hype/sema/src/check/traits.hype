@@ -4,6 +4,7 @@
 use check.{Checker, Inference}
 use check.body_tables.{Crossing, Obligation}
 use check.call.{forget_args, push_args, take_args}
+use check.fallible.could_be
 use check.fit.dyn_made
 use collections.id.Run
 use core.cmp.Eq
@@ -17,18 +18,19 @@ use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.trait_error.TraitError
-use program.lang.LANG_ITEMS
+use program.impl_block.ImplId
+use program.lang.{LANG_ITEMS, LangItem}
 use program.member_key.MemberKey
 use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SUPERTRAITS_MAX, Unmet, assoc_bounds, is_given, iterator_bound, may_hold, self_arg, solve,
-    thread_goal, with_supertraits,
+    SUPERTRAITS_MAX, Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg,
+    solve, thread_goal, with_supertraits,
 }
-use program.subst.subst_args
+use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId}
+use program.ty.{Arg, ArgsId, AssocTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
 use program.used_effect.is_effect
 use program.vtable.dyn_trait_ref
 use resolve.traits
@@ -174,6 +176,60 @@ fn all_traits(program: &Program) -> Vec[DefId] {
         }
     }
     found.move()
+}
+
+/// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
+/// its arguments not known yet is: `false` where every one is known.
+pub(parent) fn may_have_method(checker: &mut Checker, ty: TyId, symbol: Symbol) -> bool {
+    if !checker.names.program.types.facts(ty).holds_infer {
+        return false
+    }
+    let module_id = checker.names.module()
+    for def in traits_with(checker.names.program, symbol) {
+        let program = &*checker.names.program
+        if is_effect(program, def) || !is_in_scope(program, module_id, def) {
+            continue
+        }
+        mut blocks = Vec.new(checker.heap)
+        for found in impls_of(program, def) {
+            blocks.push(found)
+        }
+        for found in &blocks {
+            let own = self_arg(checker.names.program, found.header)
+            if fresh_args(checker, found.block) is Some(args) {
+                let own = subst(checker.names.program, own, args)
+                if could_be(checker, ty, own) {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+/// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's
+/// type is an error.
+fn fresh_args(checker: &mut Checker, block: ImplId) -> Option[ArgsId] {
+    mut args = Vec.new(checker.heap)
+    let row = checker.names.program.impl_generics[block]
+    for nth in row.start()..row.end() {
+        let types = &mut checker.names.program.types
+        let arg = match checker.names.program.generic_params[nth].kind {
+            .Ty(..) => Arg.Ty(checker.body.infer.fresh(VarKind.Any, types)),
+            .Value(Ok(ty)) => { Arg.Value(checker.body.infer.fresh_value(ty, &mut types.values)) },
+            .Value(Err(_)) => return None,
+        }
+        args.push(arg)
+    }
+    Some(checker.names.program.types.args.intern(args.as_slice()))
+}
+
+/// Whether a bound of `ty`, or a trait one builds on, is the trait `item`.
+pub(parent) fn is_bounded_by(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
+    let bounds = bounds_on(checker, ty)
+    let program = &mut *checker.names.program
+    let def = program.lang.get(item)
+    with_supertraits(program, bounds.move()).as_slice().iter().any(|held| Some(held.def) == def)
 }
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`

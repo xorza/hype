@@ -1,0 +1,66 @@
+src/main.hype:36:17: error: expected `u8`, found `Option[bool]`
+    let a: u8 = conv_of(&v)
+                ^^^^^^^^^^^
+src/main.hype:37:34: error: expected `u8`, found `Option[bool]`
+    let b: (x: u8, y: i32) = (x: conv_of(&v), y: 1)
+                                 ^^^^^^^^^^^
+src/main.hype:38:27: error: expected `Option[bool]`, found `u8`
+    let c = apply(&v, |x: u8| x)
+                          ^^
+src/main.hype:39:23: error: expected `fn(Option[bool]) -> Option[bool]`, found `fn(u8) -> u8`
+    let d = apply(&v, same)
+                      ^^^^
+src/main.hype:46:16: error: expected `Option[u8]`, found `Option[bool]`
+        return conv_of(&v)
+               ^^^^^^^^^^^
+src/main.hype:53:13: error: nothing here states the argument of `T`: write it in `[]`
+    let v = Vec.new(heap)
+            ^^^
+src/main.hype:59:5: error: this value is not used: `.drop()` discards it
+    conv_of(&v)
+    ^^^^^^^^^^^
+src/main.hype:64:38: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a: u8 = conv_of(&Kept(value: 1))
+                                     ^
+src/main.hype:65:17: error: nothing before this states its type: write it where the value is made
+    let b: u8 = Kept(value: 1).conv()
+                ^^^^^^^^^^^^^^
+src/main.hype:66:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c = Kept(value: 1).none()
+                        ^
+src/main.hype:66:28: error: `Kept` has no method `none`
+    let c = Kept(value: 1).none()
+                           ^^^^
+src/main.hype:71:13: error: nothing before this states its type: write it where the value is made
+    let a = conv_of(&v).value
+            ^^^^^^^^^^^
+src/main.hype:77:13: error: nothing before this states its type: write it where the value is made
+    let a = v.conv()
+            ^
+src/main.hype:83:13: error: nothing before this states its type: write it where the value is made
+    let a = conv_of(&v).conv()
+            ^^^^^^^^^^^
+src/main.hype:89:17: error: nothing before this states its type: write it where the value is made
+    for each in conv_of(&v) { }
+                ^^^^^^^^^^^
+src/main.hype:95:14: error: nothing before this states its type: write it where the value is made
+    let a = *conv_of(&v)
+             ^^^^^^^^^^^
+src/main.hype:101:13: error: nothing before this states its type: write it where the value is made
+    let a = conv_of(&v)?
+            ^^^^^^^^^^^
+src/main.hype:109:13: error: nothing before this states its type: write it where the value is made
+    let b = a + 1
+            ^
+src/main.hype:115:14: error: nothing before this states its type: write it where the value is made
+    let a = -conv_of(&v)
+             ^^^^^^^^^^^
+src/main.hype:121:13: error: nothing before this states its type: write it where the value is made
+    let a = conv_of(&v) == 1_u8
+            ^^^^^^^^^^^
+src/main.hype:127:13: error: nothing before this states its type: write it where the value is made
+    let a = conv_of(&v)[0]
+            ^^^^^^^^^^^
+src/main.hype:134:9: error: nothing before this states its type: write it where the value is made
+        "a" => 1_u8,
+        ^^^

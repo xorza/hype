@@ -169,9 +169,6 @@ impl[T: Plain + There] Here for T {
 src/main.hype:228:23: note: required by this impl
 impl[T: Plain + Here] There for T {
                       ^^^^^
-src/main.hype:237:18: error: expected `i32`, found `Kept[{integer}].Out`
-    let b: i32 = here_of(&Kept(value: 1))
-                 ^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:237:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b: i32 = here_of(&Kept(value: 1))
                                       ^

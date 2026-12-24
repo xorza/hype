@@ -100,6 +100,8 @@ impl Program {
             | TyKind::Ptr { .. }
             | TyKind::Infer(_)
             | TyKind::Error => CopyRule::Copied,
+            // One whose arguments are not all known is asked of again, as a variable is.
+            TyKind::Assoc(_) if self.types.facts(ty).holds_infer => CopyRule::Copied,
             TyKind::Ref { mutability, .. } => match mutability {
                 Mutability::Shared => CopyRule::Copied,
                 Mutability::Mutable => CopyRule::Moved,

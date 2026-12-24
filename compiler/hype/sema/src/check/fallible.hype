@@ -5,8 +5,9 @@
 //! so no later stage knows them.
 
 use check.{Checker, Expect, FieldsOf, Use, pattern}
+use check.body_tables.Question
 use check.construct.{has_fields, positional_field}
-use check.fit.{allowed, fits, given, is_same, known}
+use check.fit.{allowed, ask, fits, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
@@ -100,13 +101,31 @@ pub(parent) fn wrapped(
         return None
     }
     let fallible = fallible(checker, expected)?
-    if (could_be(checker, found, expected) || !could_be(checker, found, fallible.value)) {
-        return None
+    if is_open_assoc(checker, found) {
+        let node = checker.node(expr)
+        let value = checker.body.exprs[expr]
+        let into = checker.push(value, expected, node)
+        let what = Question.Returned(value: expr, into:)
+        ask(checker, found, checker.names.at(node), what)
+        return Some(into)
     }
-    if !fits(checker, found, fallible.value) {
+    wrapped_in(checker, expr, found, fallible)
+}
+
+/// As [`wrapped`], where the function returns `fallible`.
+pub(parent) fn wrapped_in(
+    checker: &mut Checker,
+    expr: ExprId,
+    found: TyId,
+    fallible: Fallible,
+) -> Option[ExprId] {
+    if could_be(checker, found, fallible.ty) || !could_be(checker, found, fallible.value) {
         return None
     }
     let node = checker.node(expr)
+    if !fits(checker, found, fallible.value, checker.names.at(node)) {
+        return None
+    }
     Some(variant_of(checker, fallible, PRESENT, Some(expr), node))
 }
 
@@ -197,7 +216,7 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
                     a.name == b.name && could_be(checker, a.ty, b.ty)
                 })
         },
-        _, _ => false,
+        _, _ => is_open_assoc(checker, found) || is_open_assoc(checker, expected),
     }
 }
 
@@ -458,12 +477,29 @@ fn converted(
     let ret_error = ret.error else { panic("`?` on a `Result` returns one") }
     let value = checker.push(Expr.Binding(held), error, node)
     let value = given(checker, value, Expect.Returned(error), Borrow.Mutable)
-    if is_same(checker, error, ret_error) {
-        return value
+    mut is_open = false
+    if unify(checker, error, ret_error, &mut is_open) {
+        if !is_open {
+            return value
+        }
+        let into = checker.push(checker.body.exprs[value], ret_error, node)
+        let what = Question.Converted(error: value, into:)
+        ask(checker, error, checker.names.at(node), what)
+        return into
     }
+    converted_by_from(checker, value, ret_error, node)
+}
+
+/// The error `value` as `From.from` makes it one of the type `ret_error`.
+pub(parent) fn converted_by_from(
+    checker: &mut Checker,
+    value: ExprId,
+    ret_error: TyId,
+    node: NodeId,
+) -> ExprId {
     let from = lang_method(checker, LangItem.From, "from", LangUse.Operator, node) catch _ {
         return checker.error_expr(node)
     }
-    let args = [Arg.Ty(ret_error), Arg.Ty(error)]
+    let args = [Arg.Ty(ret_error), Arg.Ty(checker.ty(value))]
     lang_call(checker, from, &args, &[value], node)
 }

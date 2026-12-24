@@ -587,7 +587,7 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
         Some(value) => Some(checker.expr(value, Expect.Returned(checker.flow.ret))),
         None => None,
     }
-    if value is None && !fits(checker, checker.unit, checker.flow.ret) {
+    if value is None && !fits(checker, checker.unit, checker.flow.ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         checker.names
             .error(

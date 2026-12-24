@@ -104,6 +104,8 @@ pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         // A literal with no type yet is a number, and an error is reported once.
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .Ptr(..) | .Infer(..) | .Error =>
             CopyRule.Copied,
+        // One whose arguments are not all known is asked of again, as a variable is.
+        .Assoc(..) if program.types.facts(ty).holds_infer => CopyRule.Copied,
         .Ref(mutability:, ..) => match mutability {
             .Shared => CopyRule.Copied,
             .Mutable => CopyRule.Moved,

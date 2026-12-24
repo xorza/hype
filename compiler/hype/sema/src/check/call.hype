@@ -5,7 +5,7 @@ use check.body_tables.Inferred
 use check.closure.{call_fn, out_of_capture}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
-use check.fit.{allowed, known, taken}
+use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
 use check.literal.marks
 use check.marker.marker_read
 use check.number.{conversion, value_call, value_function}
@@ -16,7 +16,9 @@ use check.place.{
 use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
-use check.traits.{has_bound_method, oblige, trait_call, trait_candidates, trait_method}
+use check.traits.{
+    has_bound_method, may_have_method, oblige, trait_call, trait_candidates, trait_method,
+}
 use check.walk.Called
 use collections.id.Run
 use core.mem.replace
@@ -38,7 +40,9 @@ use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
-use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind}
+use program.ty.{
+    Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
+}
 use program.unbuilt.Unbuilt
 use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
@@ -309,7 +313,10 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
         .Tuple(fields) => for nth in 0..checker.names.program.types.tuples.get(fields).len() {
             forget_ty(checker, checker.names.program.types.tuples.get(fields)[nth].ty)
         },
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => forget_args(checker, args),
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Assoc(AssocTy(args:, ..)) => forget_args(
+            checker,
+            args,
+        ),
         .Fn(FnTy(params:, ret:, ..)) => {
             for nth in 0..checker.names.program.types.lists.get(params).len() {
                 forget_ty(checker, checker.names.program.types.lists.get(params)[nth])
@@ -325,7 +332,6 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
         .StrTy |
         .Closure(..) |
         .Param(..) |
-        .Assoc(..) |
         .Error => { },
     }
 }
@@ -804,7 +810,7 @@ fn method_call(
                 _ => break,
             }
         }
-        let ty = known(checker, ty, base)
+        let ty = known_or_assoc(checker, ty, base)
         if value_function(checker, ty, checker.names.token_text(name)) is Some(function) {
             let value = through_references(checker, receiver)
             return value_call(checker, function, value, ty, args, node)
@@ -828,6 +834,11 @@ fn method_call(
             return field_by_name(checker, receiver, checker.names.nth(args, 0), node)
         }
         if traits.has_unread_bound(&mut checker.names, ty) {
+            break
+        }
+        let symbol = checker.names.symbol(name)
+        if is_open_assoc(checker, ty) || may_have_method(checker, ty, symbol) {
+            not_known(checker, ty, base).drop()
             break
         }
         let of = match checker.kind(ty) {

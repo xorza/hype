@@ -497,8 +497,11 @@ impl<'p> Checker<'p> {
             literals: 0,
             negations: 0,
         });
+        self.settle_put_off();
         self.settle_inferred();
+        self.settle_put_off();
         self.settle_asked();
+        debug_assert!(self.body.put_off.is_empty());
         // Every literal and every argument has its type by now, so no type is a variable
         // past this.
         for expr in self.body.exprs.ids() {

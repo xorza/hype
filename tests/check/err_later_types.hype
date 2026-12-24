@@ -1,0 +1,141 @@
+//- package
+name = "corpus.err_later_types"
+//- main
+// An associated type of a type that no line before states is held to its place at the end of the
+// function, and what has to be known at once says that it is not, once.
+use core.alloc.Heap
+use core.vec.Vec
+
+struct Kept[T] { value: T }
+
+trait Conv {
+    type Out
+    fn conv(self: &Self) -> Self.Out
+}
+
+impl Conv for Vec[u8] {
+    type Out = u8
+    fn conv(self: &Self) -> u8 { 7 }
+}
+
+impl Conv for Vec[u16] {
+    type Out = Option[bool]
+    fn conv(self: &Self) -> Option[bool] { None }
+}
+
+impl Conv for Kept[u8] {
+    type Out = u8
+    fn conv(self: &Self) -> u8 { self.value }
+}
+
+fn conv_of[T: Conv](from: &T) -> T.Out { from.conv() }
+
+fn apply[T: Conv](from: &T, f: fn(T.Out) -> T.Out) -> T.Out { f(from.conv()) }
+
+fn same(x: u8) -> u8 { x }
+
+fn differs(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a: u8 = conv_of(&v)
+    let b: (x: u8, y: i32) = (x: conv_of(&v), y: 1)
+    let c = apply(&v, |x: u8| x)
+    let d = apply(&v, same)
+    v.push(1_u16)
+}
+
+fn returned(heap: Heap, is_early: bool) -> Option[u8] {
+    mut v = Vec.new(heap)
+    if is_early {
+        return conv_of(&v)
+    }
+    v.push(1_u16)
+    None
+}
+
+fn never_stated(heap: Heap) {
+    let v = Vec.new(heap)
+    let a: u8 = conv_of(&v)
+}
+
+fn lost(heap: Heap) {
+    mut v = Vec.new(heap)
+    conv_of(&v)
+    v.push(1_u8)
+}
+
+fn numbers() {
+    let a: u8 = conv_of(&Kept(value: 1))
+    let b: u8 = Kept(value: 1).conv()
+    let c = Kept(value: 1).none()
+}
+
+fn field(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v).value
+    v.push(1_u8)
+}
+
+fn method(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.conv()
+    v.push(1_u8)
+}
+
+fn method_of_it(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v).conv()
+    v.push(1_u8)
+}
+
+fn looped(heap: Heap) {
+    mut v = Vec.new(heap)
+    for each in conv_of(&v) { }
+    v.push(1_u16)
+}
+
+fn dereferenced(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = *conv_of(&v)
+    v.push(1_u8)
+}
+
+fn asked(heap: Heap) -> Option[bool] {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v)?
+    v.push(1_u16)
+    None
+}
+
+fn added(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v)
+    let b = a + 1
+    v.push(1_u8)
+}
+
+fn negated(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = -conv_of(&v)
+    v.push(1_u8)
+}
+
+fn compared(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v) == 1_u8
+    v.push(1_u8)
+}
+
+fn indexed(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = conv_of(&v)[0]
+    v.push(1_u8)
+}
+
+fn matched(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = match conv_of(&v) {
+        "a" => 1_u8,
+        _ => 2,
+    }
+    v.push(1_u8)
+}

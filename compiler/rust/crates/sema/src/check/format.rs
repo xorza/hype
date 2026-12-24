@@ -143,7 +143,7 @@ impl Checker<'_> {
         let marks = self.marks();
         let value = self.infer_expr(node, Expect::None);
         self.settle(marks);
-        let ty = self.known(self.body.tys[value], node);
+        let ty = self.known_or_assoc(self.body.tys[value], node);
         if ty == self.error {
             return Err(Reported(()));
         }

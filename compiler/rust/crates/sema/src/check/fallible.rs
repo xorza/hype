@@ -8,6 +8,7 @@ use collections::IdList;
 use source::Location;
 use syntax::{Mutability, NodeId, TokenId, TokenKind};
 
+use crate::check::body_tables::Question;
 use crate::check::{Checker, Expect, FieldsOf, Use};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::SemaError;
@@ -97,13 +98,30 @@ impl Checker<'_> {
             return None;
         }
         let fallible = self.fallible(expected)?;
-        if self.could_be(found, expected) || !self.could_be(found, fallible.value) {
-            return None;
+        if self.is_open_assoc(found) {
+            let node = self.node(expr);
+            let into = self.push(self.body.exprs[expr], expected, node);
+            let what = Question::Returned { value: expr, into };
+            self.ask(found, self.names.at(node), what);
+            return Some(into);
         }
-        if !self.fits(found, fallible.value) {
+        self.wrapped_in(expr, found, fallible)
+    }
+
+    /// As [`wrapped`](Self::wrapped), where the function returns `fallible`.
+    pub(super) fn wrapped_in(
+        &mut self,
+        expr: ExprId,
+        found: TyId,
+        fallible: Fallible,
+    ) -> Option<ExprId> {
+        if self.could_be(found, fallible.ty) || !self.could_be(found, fallible.value) {
             return None;
         }
         let node = self.node(expr);
+        if !self.fits(found, fallible.value, self.names.at(node)) {
+            return None;
+        }
         Some(self.variant_of(fallible, PRESENT, Some(expr), node))
     }
 
@@ -197,6 +215,7 @@ impl Checker<'_> {
                     pointee: other_pointee,
                 },
             ) => mutability == other && self.could_be(pointee, other_pointee),
+            _ if self.is_open_assoc(found) || self.is_open_assoc(expected) => true,
             (TyKind::Slice(elem), TyKind::Slice(other)) => self.could_be(elem, other),
             (
                 TyKind::Array { elem, len },
@@ -470,13 +489,30 @@ impl Checker<'_> {
         let ret_error = ret.error.expect("`?` on a `Result` returns one");
         let value = self.push(Expr::Binding(held), error, node);
         let value = self.given(value, Expect::Returned(error), Borrow::Mutable);
-        if self.is_same(error, ret_error) {
-            return value;
+        let mut is_open = false;
+        if self.unify(error, ret_error, &mut is_open) {
+            if !is_open {
+                return value;
+            }
+            let into = self.push(self.body.exprs[value], ret_error, node);
+            let what = Question::Converted { error: value, into };
+            self.ask(error, self.names.at(node), what);
+            return into;
         }
+        self.converted_by_from(value, ret_error, node)
+    }
+
+    /// The error `value` as `From.from` makes it one of the type `ret_error`.
+    pub(super) fn converted_by_from(
+        &mut self,
+        value: ExprId,
+        ret_error: TyId,
+        node: NodeId,
+    ) -> ExprId {
         let Ok(from) = self.lang_method(LangItem::From, "from", LangUse::Operator, node) else {
             return self.error_expr(node);
         };
-        let args = [Arg::Ty(ret_error), Arg::Ty(error)];
+        let args = [Arg::Ty(ret_error), Arg::Ty(self.ty(value))];
         self.lang_call(from, &args, &[value], node)
     }
 }
