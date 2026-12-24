@@ -6,9 +6,8 @@ proposal when it is next, which takes over what stands here, and it leaves this 
 
 ## In order
 
-1. **A struct's field may have a [default](DESIGN.md#structs-and-methods)**, in both compilers, the formatter and the grammars, and
-   `Command` of `std` takes it. It comes before the release, as a pattern written before it may name every field of a struct that then
-   gains one.
+1. **A struct's field may have a default**, by its [proposal](proposal-field-defaults.md). It comes before the release, as a pattern written
+   before it need not end in `..`, and would break.
 2. **What an ordinary program asks of the library, and does not find**, before others build on it:
    - of numbers, `abs`, `pow`, `round`, and what goes by a table or a series, as `sin` and `ln`;
    - of a `Vec`, a value put in or taken out in the middle, and a search of a sorted one; of a `Str`, a part replaced;
