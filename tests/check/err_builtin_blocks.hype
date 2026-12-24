@@ -6,11 +6,18 @@ name = "hype.core"
 @lang(option)
 enum Option[T] { Some(value: T), None }
 
-@lang
-impl i32 {
-    fn abs(self: Self) -> i32 { self }
+@lang(integer)
+impl[T] T {
+    fn abs(self: Self) -> T { self }
     // `Self` names the type, not its functions.
-    fn twice(self: Self) -> i32 { Self.abs(self) }
+    fn twice(self: Self) -> T { Self.abs(self) }
+}
+
+trait Tall { }
+
+@lang(integer)
+impl[T: Tall] T {
+    fn tall(self: Self) -> T { self }
 }
 
 fn calls(n: i32, u: u8, a: Array[u8, 2]) {
@@ -18,6 +25,8 @@ fn calls(n: i32, u: u8, a: Array[u8, 2]) {
     a.len()
     u.abs()
     i32.max(n, n)
+    n.tall()
+    5.abs()
     Option.Some(n).drop()
     // The value of `Some` has no name, and is one.
     Some(value: n).drop()

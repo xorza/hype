@@ -1,0 +1,16 @@
+//- package
+name = "corpus.panic_power"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A power that does not fit, as `*` does not.
+@cold
+fn run[T](x: T) -> T {
+    x
+}
+
+fn main() {
+    let largest = run(3_i32).pow(19)
+    let past = run(largest / largest + 2).pow(20)
+    past.drop()
+}

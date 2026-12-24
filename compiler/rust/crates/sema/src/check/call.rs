@@ -162,6 +162,7 @@ impl Checker<'_> {
                     },
                     // The values of an array and a slice are of a type with neither mark.
                     Owner::Builtin(_)
+                    | Owner::Integer
                     | Owner::Str
                     | Owner::Array
                     | Owner::Slice
@@ -487,6 +488,10 @@ impl Checker<'_> {
         // its bounds give.
         let number = match before {
             Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) => Some(ty),
+            Ok((BeforeDot::Type(Owner::Integer), StatedArgs::Own(args))) => {
+                let owner = Owner::Integer;
+                Some(OwnerRef { owner, args }.ty(&mut self.names.program.types))
+            }
             Ok((BeforeDot::Param(ty), _)) => {
                 let ty = self.names.in_instance(ty);
                 let symbol = self.names.symbol(name);
@@ -594,6 +599,12 @@ impl Checker<'_> {
             Owner::Adt(def) => self.item_args(def, written, base),
             Owner::Builtin(_) | Owner::Str => Ok(Program::NO_ARGS),
             Owner::Array => self.array_args(written, name, base),
+            Owner::Integer => match written {
+                StatedArgs::Own(args) => Ok(args),
+                StatedArgs::None | StatedArgs::First(_) => {
+                    unreachable!("an integer's type is its own argument")
+                }
+            },
             Owner::Slice | Owner::Ptr(_) => {
                 unreachable!("a slice and a pointer have no name before a dot")
             }
@@ -626,6 +637,10 @@ impl Checker<'_> {
             return Some(self.error_expr(node));
         }
         self.names.used(def, at);
+        let written = match named {
+            Named::Builtin(Builtin::Number(NumberType::Int(ty))) => self.integer_args(ty),
+            _ => written,
+        };
         let generics = self
             .args_before_dot(owner, written, name, base)
             .and_then(|args| {
@@ -636,6 +651,12 @@ impl Checker<'_> {
             Ok(generics) => self.named_constant(def, generics, node),
             Err(Reported(())) => self.error_expr(node),
         })
+    }
+
+    /// The argument that the type `ty` is to the block of every integer.
+    fn integer_args(&mut self, ty: IntType) -> StatedArgs {
+        let ty = self.names.intern(TyKind::Int(ty));
+        StatedArgs::Own(self.names.program.types.args.intern(&[Arg::Ty(ty)]))
     }
 
     /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
@@ -650,7 +671,7 @@ impl Checker<'_> {
             }
             Named::Builtin(Builtin::Array) => return Some(Owner::Array),
             Named::Builtin(Builtin::Str) => return Some(Owner::Str),
-            Named::Builtin(Builtin::Number(NumberType::Int(ty))) => TyKind::Int(ty),
+            Named::Builtin(Builtin::Number(NumberType::Int(_))) => return Some(Owner::Integer),
             Named::Builtin(Builtin::Number(NumberType::Float(ty))) => TyKind::Float(ty),
             Named::Builtin(Builtin::Bool) => TyKind::Bool,
             Named::Builtin(Builtin::Char) => TyKind::Char,
@@ -756,7 +777,7 @@ impl Checker<'_> {
                 Named::Builtin(Builtin::Number(NumberType::Int(ty)))
                     if matches!(written, StatedArgs::None) =>
                 {
-                    TyKind::Int(ty)
+                    return Ok((BeforeDot::Type(Owner::Integer), self.integer_args(ty)));
                 }
                 Named::Builtin(Builtin::Number(NumberType::Float(ty)))
                     if matches!(written, StatedArgs::None) =>

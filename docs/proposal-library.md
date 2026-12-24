@@ -25,21 +25,19 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Decided by the language and the library as they are
 
-- **`x.abs()` panics for the smallest integer of a type**, as `-x` does, and an unsigned type has none. **`x.pow(n)` of an integer takes a `u32` and panics where it
-  does not fit.** A float has both, and its `pow` takes a float.
-- **`x.round()` gives the nearest whole number, and of a half the one further from zero**, as C and [Rust](https://doc.rust-lang.org/std/primitive.f64.html#method.round).
-  Refused: the even one, as [Python](https://docs.python.org/3/library/functions.html#round), by which `2.5` is 2.
-- **`list.insert(at, value)` and `list.remove(at)` keep the order and panic past the end**, as `list[at]` does. Refused, until needed: one that puts the last value in the gap.
-- **A sorted slice is searched by `count_before`**, which is there: it gives the place, and one comparison says whether the value stands at it. Refused: a second search beside it.
-- **`text.replace(heap, wanted, with)` gives a `String`**, and takes a `char` or a text to look for, as `find` does.
 - **`enumerate` gives a `(at:, item:)` and `zip` a `(first:, second:)`**, tuples with names as a `Map`'s `(key:, value:)`. `zip` ends with the shorter.
 - **`rev` is of what has two ends**, a slice, a `Vec`, a `Deque`, a range of integers and an `OrderedMap`, by a trait beside `Iterator`, as Rust's
   [`DoubleEndedIterator`](https://doc.rust-lang.org/std/iter/trait.DoubleEndedIterator.html).
 - **What `std` asks the system is implemented for Linux, macOS and Windows at once**, with one answer: a `modified` in nanoseconds, of the precision the system keeps.
 
+## Decisions
+
+- **What every integer has is one block of `core`, `@lang(integer) impl[T: …] T`**, and a float's a block of its type, so a function of a number is written
+  in Hype and needs no change of a compiler. Refused: each as an operation of both compilers, as `count_ones`, whose bodies would be written twice; a block for each
+  of the 130 types; a trait for integers, which each file would bring in by `use`, as [`num`](https://docs.rs/num-traits) has it in Rust.
+
 ## Batches
 
-1. Numbers: `abs`, `pow` of integers, `round`; `Vec.insert`, `Vec.remove` and `Str.replace`.
 2. The iterators, and the compiler's own loops that they shorten. A numbered and a paired walk cost 0.2 ns an item more than a loop by index today, which the backend is measured on.
 3. `Set`, for the 27 lines of `Map[_, ()]`, `Deque`, then `OrderedMap`.
 4. `Time` and `Date`, then `Fs.info`, which gives a `Time`.

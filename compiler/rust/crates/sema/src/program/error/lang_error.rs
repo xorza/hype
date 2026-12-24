@@ -125,7 +125,7 @@ impl LangError {
             Self::LangForm { at } => (
                 String::from(
                     "an item takes one `@lang(name)`, and an `impl` block of a built-in type \
-                     `@lang` alone",
+                     `@lang` alone, or `@lang(integer)`",
                 ),
                 at,
             ),
@@ -138,8 +138,9 @@ impl LangError {
             ),
             Self::LangImplForm { at } => (
                 String::from(
-                    "a block marked `@lang` is of a number, `bool`, `char`, `Str`, `[T]`, \
-                     `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone",
+                    "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, \
+                     `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one \
+                     marked `@lang(integer)` of its one parameter",
                 ),
                 at,
             ),

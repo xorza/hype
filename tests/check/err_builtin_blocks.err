@@ -1,27 +1,42 @@
-src/main.hype:10:35: error: `Self` is `i32` here, and names a struct or an enum alone where a value is: the type is written itself
-    fn twice(self: Self) -> i32 { Self.abs(self) }
-                                  ^^^^
-src/main.hype:14:7: error: `i32` has no method `missing`
+src/main.hype:10:33: error: `Self` is `T` here, and names a struct or an enum alone where a value is: the type is written itself
+    fn twice(self: Self) -> T { Self.abs(self) }
+                                ^^^^
+src/main.hype:21:7: error: `i32` has no method `missing`
     n.missing()
       ^^^^^^^
-src/main.hype:15:7: error: `Array[u8, 2]` has no method `len`
+src/main.hype:22:7: error: `Array[u8, 2]` has no method `len`
     a.len()
       ^^^
-src/main.hype:16:7: error: `u8` has no method `abs`
+src/main.hype:23:5: error: this value is not used: `.drop()` discards it
     u.abs()
-      ^^^
-src/main.hype:17:9: error: `i32` has no method `max`
+    ^^^^^^^
+src/main.hype:24:9: error: `i32` has no method `max`
     i32.max(n, n)
         ^^^
-src/main.hype:20:10: error: a variant of one field is written without its name, as `Some(x)`
+src/main.hype:25:5: error: this value is not used: `.drop()` discards it
+    n.tall()
+    ^^^^^^^^
+src/main.hype:25:5: error: `i32` does not implement `Tall`
+    n.tall()
+    ^^^^^^^^
+src/main.hype:16:9: note: required by this bound
+impl[T: Tall] T {
+        ^^^^
+src/main.hype:26:5: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    5.abs()
+    ^
+src/main.hype:26:7: error: an integer has no method `abs`
+    5.abs()
+      ^^^
+src/main.hype:29:10: error: a variant of one field is written without its name, as `Some(x)`
     Some(value: n).drop()
          ^^^^^
-src/main.hype:21:5: error: expected 1 argument, found 2
+src/main.hype:30:5: error: expected 1 argument, found 2
     Some(n, n).drop()
     ^^^^^^^^^^
-src/main.hype:22:5: error: expected 1 argument, found 0
+src/main.hype:31:5: error: expected 1 argument, found 0
     Option[i32].Some().drop()
     ^^^^^^^^^^^^^^^^^^
-src/main.hype:26:13: error: expected a type
+src/main.hype:35:13: error: expected a type
 fn typed(x: None) { }
             ^^^^

@@ -181,7 +181,7 @@ fn method_args(
             // A pointer points to a value of any type.
             .Ptr(..) => Marks(closing: Closing.MustClose, sizing: Sizing.Unsized),
             // The values of an array and a slice are of a type with neither mark.
-            .Builtin(..) | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
+            .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
         let of_impl = checker.names.program.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.types.args.get(owner_args)[nth] {
@@ -494,6 +494,9 @@ fn call_on_type(
     // its bounds give.
     let number = match before {
         Ok((before: .Ty(.Builtin(ty)), ..)) => Some(ty),
+        Ok((before: .Ty(.Integer), stated: .Own(args))) => {
+            Some(OwnerRef(owner: Owner.Integer, args:).ty(&mut checker.names.program.types))
+        },
         Ok((before: .Param(ty), ..)) => {
             let ty = checker.names.in_instance(ty)
             let symbol = checker.names.symbol(name)
@@ -657,6 +660,10 @@ fn args_before_dot(
         .Adt(def) => item_args(checker, def, written, base),
         .Builtin(..) | .StrTy => Ok(NO_ARGS),
         .ArrayTy => array_args(checker, written, name, base),
+        .Integer => match written {
+            .Own(args) => Ok(args),
+            .Unstated | .First(..) => panic("an integer's type is its own argument"),
+        },
         .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
         .Effect(..) => if written.first() is Some(_) {
             let at = checker.names.at(base)
@@ -686,6 +693,10 @@ pub(parent) fn constant_of(
         return Some(checker.error_expr(node))
     }
     checker.names.used(def, at)
+    let written = match named {
+        .Builtin(.Number(.Int(ty))) => integer_args(checker, ty),
+        _ => written,
+    }
     let args = args_before_dot(checker, owner, written, name, base) catch _ {
         return Some(checker.error_expr(node))
     }
@@ -694,6 +705,12 @@ pub(parent) fn constant_of(
         return Some(checker.error_expr(node))
     }
     Some(named_constant(checker, def, generics, node))
+}
+
+/// The argument that the type `ty` is to the block of every integer.
+fn integer_args(checker: &mut Checker, ty: IntType) -> StatedArgs {
+    let ty = checker.names.intern(TyKind.Int(ty))
+    StatedArgs.Own(checker.names.program.types.args.intern(&[Arg.Ty(ty)]))
 }
 
 /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
@@ -708,7 +725,7 @@ pub(parent) fn owner_named(checker: &mut Checker, named: Named) -> Option[Owner]
         },
         .Builtin(.ArrayTy) => return Some(Owner.ArrayTy),
         .Builtin(.StrTy) => return Some(Owner.StrTy),
-        .Builtin(.Number(.Int(ty))) => TyKind.Int(ty),
+        .Builtin(.Number(.Int(_))) => return Some(Owner.Integer),
         .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
         .Builtin(.Bool) => TyKind.Bool,
         .Builtin(.Char) => TyKind.Char,
@@ -849,7 +866,10 @@ fn type_named(
         },
     }
     let kind = match builtin {
-        .Number(.Int(ty)) => TyKind.Int(ty),
+        .Number(.Int(ty)) => {
+            let args = integer_args(checker, ty)
+            return (before: BeforeDot.Ty(Owner.Integer), stated: args)
+        },
         .Number(.Float(ty)) => TyKind.Float(ty),
         .Bool => TyKind.Bool,
         .Char => TyKind.Char,

@@ -920,17 +920,15 @@ impl<'p> Resolver<'p> {
             let target = match (mark, self.program.types[ty]) {
                 (_, TyKind::Error) => Err(Reported(())),
                 (ImplMark::Own, _) => self.own_target(ty, &scope, module, written),
-                // A block's parameters would be the type's, and these have none.
-                (
-                    ImplMark::Lang,
-                    TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
-                ) if !scope.is_empty() => {
-                    Err(self.error(SemaError::Lang(LangError::LangImplForm { at })))
+                (ImplMark::Integer, TyKind::Param(_)) => {
+                    self.whole_target(Owner::Integer, &[Arg::Ty(ty)], at)
                 }
-                (
-                    ImplMark::Lang,
-                    TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
-                ) => Ok((Owner::Builtin(ty), Program::NO_ARGS)),
+                // A block's parameters would be the type's, and these have none.
+                (ImplMark::Lang, TyKind::Bool | TyKind::Char | TyKind::Float(_))
+                    if scope.is_empty() =>
+                {
+                    Ok((Owner::Builtin(ty), Program::NO_ARGS))
+                }
                 (ImplMark::Lang, TyKind::Adt { .. }) => {
                     Err(self.error(SemaError::Lang(LangError::LangImplOfType { at })))
                 }
@@ -953,9 +951,14 @@ impl<'p> Resolver<'p> {
                 (ImplMark::Lang, TyKind::Tuple(_)) => {
                     Err(self.error(SemaError::Trait(TraitError::ImplOfTuple { at })))
                 }
-                (
+                (ImplMark::Integer, _)
+                | (
                     ImplMark::Lang,
-                    TyKind::Unit
+                    TyKind::Bool
+                    | TyKind::Char
+                    | TyKind::Int(_)
+                    | TyKind::Float(_)
+                    | TyKind::Unit
                     | TyKind::Never
                     | TyKind::Ref { .. }
                     | TyKind::Str
@@ -1024,7 +1027,7 @@ impl<'p> Resolver<'p> {
             let declared = self.program.def_location(effect);
             return Err(self.error(SemaError::Trait(TraitError::ImplElsewhere { at, declared })));
         }
-        if mark == ImplMark::Lang {
+        if mark != ImplMark::Own {
             return Err(self.error(SemaError::Lang(LangError::LangImplOfType { at })));
         }
         if !scope.is_empty() {

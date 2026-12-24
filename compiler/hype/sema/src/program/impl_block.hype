@@ -53,6 +53,8 @@ export enum ImplMark {
     Own,
     /// `@lang`: a built-in type, whose functions are the library's.
     Lang,
+    /// `@lang(integer)`: every type of integers, which the block's one parameter stands for.
+    Integer,
 }
 
 /// The type a block of functions is for, as its header writes it: `Grid[u8]`, or `Grid[T]` with a
@@ -61,7 +63,7 @@ export enum ImplMark {
 export struct OwnerRef {
     pub owner: Owner,
     /// What the header writes for each parameter of the type: an array's are that of its values and
-    /// their number, a slice's and a pointer's the one type.
+    /// their number, a slice's and a pointer's the one type, and an integer's itself.
     pub args: ArgsId,
 }
 
@@ -71,7 +73,8 @@ impl OwnerRef {
     pub fn of(ty: TyId, types: &mut Types) -> Option[Self] {
         let (owner:, args:) = match types[ty] {
             .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
-            .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
+            .Bool | .Char | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
+            .Int(..) => (owner: Owner.Integer, args: types.args.intern(&[Arg.Ty(ty)])),
             .ArrayTy(elem:, len:) => {
                 let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
                 (owner: Owner.ArrayTy, args:)
@@ -92,6 +95,7 @@ impl OwnerRef {
         let kind = match owner {
             .Adt(def) => TyKind.Adt(def:, args:),
             .Builtin(ty) => return ty,
+            .Integer => return first_ty(types, args),
             .StrTy => TyKind.StrTy,
             .Slice => TyKind.Slice(first_ty(types, args)),
             .ArrayTy => {
@@ -120,8 +124,10 @@ fn first_ty(types: &Types, args: ArgsId) -> TyId {
 export enum Owner {
     /// A struct or an enum.
     Adt(def: DefId),
-    /// A built-in type with no parameter, as `i32`, under `@lang`.
+    /// A built-in type with no parameter, as `f32`, under `@lang`.
     Builtin(ty: TyId),
+    /// Any type of integers, its one argument, under `@lang(integer)`.
+    Integer,
     /// `Str`, under `@lang`.
     StrTy,
     /// `[T]`, under `@lang`, for every type of its values.

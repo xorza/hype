@@ -4,8 +4,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What the values of numbers have beside the operators: computed as the program runs, and before.
+use core.alloc.Heap
 use core.float.{f32_bits, f64_bits, f64_of}
 use core.panic.assert
+use core.string.String
 use std.out.Out
 
 /// A number that is not known before the program runs.
@@ -63,6 +65,54 @@ fn floats()
     Out.print("${run(3.0_f64).mul_add(run(4.0), run(5.0))} ${two.mul_add(-3.0, 1.0)}")
 }
 
+/// `abs`, `pow` and `round`, each at the ends of what it takes.
+fn library(heap: Heap)
+        uses Out {
+    assert(run(-5_i32).abs() == 5)
+    assert(run(5_i32).abs() == 5)
+    assert(run(0_i64).abs() == 0)
+    assert(run(-127_i8).abs() == 127)
+    assert(run(-3_i3).abs() == 3)
+    assert(i64.abs(run(-9)) == 9)
+    assert(f64_bits(run(-0.0_f64).abs()) == 0)
+    assert(run(-2.5_f64).abs() == 2.5)
+    assert(run(-1.5_f32).abs() == 1.5)
+    assert((run(-1.0_f64) / 0.0).abs() == 1.0 / 0.0)
+
+    assert(run(3_u64).pow(40) == 12157665459056928801)
+    assert(run(2_u8).pow(7) == 128)
+    assert(run(-2_i8).pow(7) == -128)
+    assert(run(-2_i8).pow(6) == 64)
+    assert(run(7_i32).pow(0) == 1)
+    assert(run(0_i32).pow(0) == 1)
+    assert(run(0_usize).pow(9) == 0)
+    assert(run(-1_i64).pow(4294967295) == -1)
+    assert(run(-1_i1).pow(3) == -1)
+    assert(run(1_u1).pow(4) == 1)
+    mut power = 1_i64
+    for exponent in 0..40_u32 {
+        assert(run(-3_i64).pow(exponent) == power)
+        if exponent < 39 {
+            power *= -3
+        }
+    }
+
+    // On each side of a half, and where no float has a fraction.
+    let largest_below = 0.49999999999999994_f64
+    let wholes = [0.5_f64, 1.5, 2.5, -0.5, -2.5, largest_below, -0.3, 4503599627370495.5]
+    mut rounded = String.new(heap)
+    for x in &wholes {
+        rounded.append("${run(*x).round()} ")
+    }
+    for x in &[0.5_f32, 2.5, -1.5, 0.49999997, 8388607.5, 8388609.0] {
+        rounded.append("${run(*x).round()} ")
+    }
+    Out.print(rounded.as_str())
+    assert(run(9007199254740993.0_f64).round() == 9007199254740993.0)
+    assert(run(1.0_f64 / 0.0).round() == 1.0 / 0.0)
+}
+
+comptime POWER: i32 = 3_i32.pow(4) - (-1_i32).abs()
 comptime ONES: u32 = (0xf0f0_u16).count_ones()
 comptime ROOT: f64 = (2.0_f64).sqrt()
 comptime SUM: f64 = (1.0000000000000002_f64).mul_add(1.0000000000000002, -1.0000000000000004)
@@ -98,10 +148,12 @@ fn digest(count: usize) -> u64 {
 
 comptime DIGEST: u64 = digest(200)
 
-fn main()
+fn main(heap: Heap)
         uses Out {
     counts()
     floats()
+    library(heap)
+    assert(POWER == 80)
     assert(ONES == run(0xf0f0_u16).count_ones())
     assert(f64_bits(ROOT) == f64_bits(run(2.0_f64).sqrt()))
     assert(f64_bits(SUM) == f64_bits(4.930380657631324e-32))

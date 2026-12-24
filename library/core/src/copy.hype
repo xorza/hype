@@ -1,5 +1,6 @@
 //! Copies of bytes.
 
+use cmp.min
 use intrinsics.copy_bytes
 use marker.Copy
 use mem.size_of
@@ -9,6 +10,41 @@ use panic.assert
 /// as they are, so of values that are no `Copy` those of one place alone may end.
 pub unsafe fn copy_values[T](from: *T, to: *mut T, count: usize) {
     unsafe { copy_bytes(from.cast(), to.cast(), count * size_of[T]()) }
+}
+
+/// Copies `count` values to a place further down that may share bytes with the first, as
+/// `copy_values` does. By way of a block beside them, as the interpreter gives no address to compare
+/// and a byte may be a part of a pointer.
+pub unsafe fn copy_values_down[T](from: *T, to: *mut T, count: usize) {
+    let (from:, to:): (from: *u8, to: *mut u8) = (from: from.cast(), to: to.cast())
+    let size = count * size_of[T]()
+    mut block: Array[u8, 256] = Array.filled(0)
+    let block = block.as_mut_slice().as_mut_ptr()
+    mut done = 0_usize
+    while done < size {
+        let part = min(size - done, 256)
+        unsafe {
+            copy_bytes(from.add(done), block, part)
+            copy_bytes(block, to.add(done), part)
+        }
+        done += part
+    }
+}
+
+/// Copies `count` values to a place further up, as `copy_values_down` does.
+pub unsafe fn copy_values_up[T](from: *T, to: *mut T, count: usize) {
+    let (from:, to:): (from: *u8, to: *mut u8) = (from: from.cast(), to: to.cast())
+    mut block: Array[u8, 256] = Array.filled(0)
+    let block = block.as_mut_slice().as_mut_ptr()
+    mut left = count * size_of[T]()
+    while left > 0 {
+        let part = min(left, 256)
+        left -= part
+        unsafe {
+            copy_bytes(from.add(left), block, part)
+            copy_bytes(block, to.add(left), part)
+        }
+    }
 }
 
 /// What an executable's `copy_bytes` runs. A struct is copied in the largest pieces the processor has,

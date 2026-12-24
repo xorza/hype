@@ -78,9 +78,12 @@ impl Program {
         let package = self.modules[self.defs[def].module].package;
         let audience = match owner {
             Owner::Adt(owner) | Owner::Effect(owner) => self.with_def(declared, owner, package),
-            Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_) => {
-                declared
-            }
+            Owner::Builtin(_)
+            | Owner::Integer
+            | Owner::Str
+            | Owner::Slice
+            | Owner::Array
+            | Owner::Ptr(_) => declared,
         };
         self.with_args(audience, args, package)
     }

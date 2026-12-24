@@ -154,15 +154,21 @@ impl Collector<'_> {
                 items,
                 ..
             } => {
-                // `@lang` alone marks a block of a built-in type's functions.
                 let ast = &self.program.asts[file];
                 let text = self.program.files[file].text();
                 let markers = ast.list(attributes);
+                let lang_of = |marker| match LangMarker::read(ast, text, marker) {
+                    LangMarker::Bare => Some(ImplMark::Lang),
+                    LangMarker::Named(name)
+                        if ast.tokens().text(text, ast.token_range(name).0) == "integer" =>
+                    {
+                        Some(ImplMark::Integer)
+                    }
+                    LangMarker::Named(_) | LangMarker::Malformed | LangMarker::Other => None,
+                };
                 if let Some(&named) = markers.iter().find(|&&marker| {
-                    matches!(
-                        LangMarker::read(ast, text, marker),
-                        LangMarker::Named(_) | LangMarker::Malformed
-                    )
+                    lang_of(marker).is_none()
+                        && LangMarker::read(ast, text, marker) != LangMarker::Other
                 }) {
                     let at = self.program.node_location(file, named);
                     self.program
@@ -171,13 +177,14 @@ impl Collector<'_> {
                     return;
                 }
                 let (mark, other) = match *markers {
-                    [marker] if LangMarker::read(ast, text, marker) == LangMarker::Bare => {
-                        (ImplMark::Lang, None)
-                    }
-                    // Of an effect, which its header tells.
-                    [marker] if implemented.is_some() && is_default(ast, text, marker) => {
-                        (ImplMark::Own, None)
-                    }
+                    [marker] => match lang_of(marker) {
+                        Some(mark) => (mark, None),
+                        // Of an effect, which its header tells.
+                        None if implemented.is_some() && is_default(ast, text, marker) => {
+                            (ImplMark::Own, None)
+                        }
+                        None => (ImplMark::Own, Some(marker)),
+                    },
                     [] => (ImplMark::Own, None),
                     [first, ..] => (ImplMark::Own, Some(first)),
                 };
@@ -203,7 +210,7 @@ impl Collector<'_> {
                         safety,
                         header: Lazy::Pending,
                     },
-                    (Some(_), ImplMark::Lang) => {
+                    (Some(_), ImplMark::Lang | ImplMark::Integer) => {
                         let at = self.program.node_location(file, markers[0]);
                         self.program
                             .errors

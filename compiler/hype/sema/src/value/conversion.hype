@@ -151,9 +151,7 @@ fn float_to_float(value: f64, to: FloatType) -> Result[u64, PanicKind] {
 /// The integer of the type `to` that `value` is with its fraction dropped, or a panic on a
 /// NaN and on a number the type does not hold.
 fn float_to_int(value: f64, to: IntType) -> Result[u64, PanicKind] {
-    let size = u64.checked_from(if value < 0.0 { -value } else { value }) else {
-        fail PanicKind.Overflow
-    }
+    let size = u64.checked_from(value.abs()) else { fail PanicKind.Overflow }
     int.bits(to, Number.new(value < 0.0, size)) else { fail PanicKind.Overflow }
 }
 

@@ -3,13 +3,14 @@
 use alloc.{Alloc, Heap}
 use box.Box
 use cmp.{Eq, Ord, Ordering, min}
-use copy.copy_values
+use copy.{copy_values, copy_values_down, copy_values_up}
 use fmt.{Show, Writer}
 use hash.{Hash, Hasher}
 use iter.{IntoIterator, Iterator}
 use marker.{Copy, Send, Sync}
 use mem.{align_of, forget, size_of}
 use ops.{Destroy, Index, IndexMut}
+use panic.assert
 use ptr
 use range.{Range, RangeFrom, RangeInclusive}
 use slice
@@ -83,6 +84,31 @@ impl[T, A: Alloc] Vec[T, A] {
         }
         self.len -= 1
         Some(unsafe { self.start.add(self.len).read() })
+    }
+
+    /// Puts `value` at `at`, before the one there, and those from it on each one further. The place
+    /// after the last is one too.
+    export fn insert(self: &mut Self, at: usize, value: T) {
+        assert(at <= self.len)
+        self.reserve(1)
+        unsafe {
+            let place = self.start.add(at)
+            copy_values_up(place, place.add(1), self.len - at)
+            place.write(value.move())
+        }
+        self.len += 1
+    }
+
+    /// Takes the value at `at` out, and moves those after it each one back.
+    export fn remove(self: &mut Self, at: usize) -> T {
+        assert(at < self.len)
+        self.len -= 1
+        unsafe {
+            let place = self.start.add(at)
+            let value = place.read()
+            copy_values_down(place.add(1), place, self.len - at)
+            value.move()
+        }
     }
 
     export fn last(self: &Self) -> Option[&T] {

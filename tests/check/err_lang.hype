@@ -32,6 +32,14 @@ impl Shape { fn area() { } }
 @lang
 impl[T] i64 { fn wide() { } }
 @lang
+impl i32 { fn narrow() { } }
+@lang(integer)
+impl i32 { fn single() { } }
+@lang(integer)
+impl[T, U] T { fn pair() { } }
+@lang(number)
+impl[T] T { fn other() { } }
+@lang
 impl (a: i32, b: i32) { fn pair() { } }
 @lang
 impl[T] Array[T, 3] { fn three() { } }
@@ -140,8 +148,8 @@ fn runtime_start() -> u8 { 0 }
 //- third
 enum Option { A }
 
-@lang
-impl i32 { fn abs(self: Self) -> i32 { self } }
+@lang(integer)
+impl[T] T { fn abs(self: Self) -> T { self } }
 //- fourth
 // An operator's trait of an item with no default, which a number has nothing to give for.
 @lang(sub)

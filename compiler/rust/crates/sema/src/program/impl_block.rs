@@ -49,6 +49,8 @@ pub(crate) enum ImplMark {
     Own,
     /// `@lang`: a built-in type, whose functions are the library's.
     Lang,
+    /// `@lang(integer)`: every type of integers, which the block's one parameter stands for.
+    Integer,
 }
 
 /// The type a block of functions is for, as its header writes it: `Grid[u8]`, or `Grid[T]` with a
@@ -57,7 +59,7 @@ pub(crate) enum ImplMark {
 pub(crate) struct OwnerRef {
     pub(crate) owner: Owner,
     /// What the header writes for each parameter of the type: an array's are that of its values and
-    /// their number, a slice's and a pointer's the one type.
+    /// their number, a slice's and a pointer's the one type, and an integer's itself.
     pub(crate) args: ArgsId,
 }
 
@@ -66,8 +68,10 @@ pub(crate) struct OwnerRef {
 pub(crate) enum Owner {
     /// A struct or an enum.
     Adt(DefId),
-    /// A built-in type with no parameter, as `i32`, under `@lang`.
+    /// A built-in type with no parameter, as `f32`, under `@lang`.
     Builtin(TyId),
+    /// Any type of integers, its one argument, under `@lang(integer)`.
+    Integer,
     /// `Str`, under `@lang`.
     Str,
     /// `[T]`, under `@lang`, for every type of its values.
@@ -89,9 +93,10 @@ impl OwnerRef {
                 let owner = Owner::Adt(def);
                 return Some(Self { owner, args });
             }
-            TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_) => {
+            TyKind::Bool | TyKind::Char | TyKind::Float(_) => {
                 (Owner::Builtin(ty), types.args.intern(&[]))
             }
+            TyKind::Int(_) => (Owner::Integer, types.args.intern(&[Arg::Ty(ty)])),
             TyKind::Array { elem, len } => (
                 Owner::Array,
                 types.args.intern(&[Arg::Ty(elem), Arg::Value(len)]),
@@ -116,7 +121,7 @@ impl OwnerRef {
                 def,
                 args: self.args,
             },
-            (Owner::Builtin(ty), _) => return ty,
+            (Owner::Builtin(ty), _) | (Owner::Integer, &[Arg::Ty(ty)]) => return ty,
             (Owner::Str, _) => TyKind::Str,
             (Owner::Slice, &[Arg::Ty(elem)]) => TyKind::Slice(elem),
             (Owner::Array, &[Arg::Ty(elem), Arg::Value(len)]) => TyKind::Array { elem, len },
@@ -124,7 +129,7 @@ impl OwnerRef {
                 mutability,
                 pointee,
             },
-            (Owner::Slice | Owner::Array | Owner::Ptr(_), _) => {
+            (Owner::Integer | Owner::Slice | Owner::Array | Owner::Ptr(_), _) => {
                 unreachable!("a type of the language's own has its arguments")
             }
             (Owner::Effect(_), _) => unreachable!("an effect is no type"),

@@ -9,6 +9,7 @@ use core.{cmp, float}
 use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator
 use core.panic.assert
+use core.string.String
 use core.vec.Vec
 use std.out.Out
 
@@ -35,6 +36,39 @@ fn give(list: &mut Vec[i32], value: i32, twice: &i32) -> usize {
 
 fn holds(list: &Vec[i32], values: &[i32]) {
     assert(list.as_slice() == values)
+}
+
+/// Values put into a list and taken out of it, at its ends and between.
+fn changed_inside(heap: Heap) {
+    mut list: Vec[i32] = Vec.new(heap)
+    list.insert(0, 2)
+    list.insert(0, 1)
+    list.insert(2, 4)
+    list.insert(2, 3)
+    holds(&list, &[1, 2, 3, 4])
+    assert(list.remove(1) == 2)
+    assert(list.remove(2) == 4)
+    assert(list.remove(0) == 1)
+    holds(&list, &[3])
+    assert(list.remove(0) == 3)
+    assert(list.is_empty())
+
+    // Values that own memory, and more bytes than are moved at once.
+    mut names: Vec[String] = Vec.new(heap)
+    for nth in 0..40_i32 {
+        names.push(String.from(heap, nth))
+    }
+    names.insert(1, String.from(heap, "new"))
+    assert(names.len() == 41)
+    assert(names[0].as_str() == "0")
+    assert(names[1].as_str() == "new")
+    for nth in 1..40_usize {
+        assert(names[nth + 1] == String.from(heap, nth))
+    }
+    assert(names.remove(1).as_str() == "new")
+    for nth in 0..40_usize {
+        assert(names[nth] == String.from(heap, nth))
+    }
 }
 
 fn main(heap: Heap)
@@ -95,5 +129,6 @@ fn main(heap: Heap)
     own.push(*first)
     holds(&own, &[3, 4, 3, 4, 3, 12, 3])
 
+    changed_inside(heap)
     Out.print("${float.f32_bits(1.5):x} ${float.f64_bits(-0.0):x}")
 }

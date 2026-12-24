@@ -9,11 +9,38 @@ pub enum Option[T] { Some(value: T), None }
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 
+@lang(ord)
+pub trait Ord: Eq {
+    fn cmp(self: &Self, other: &Self) -> Ordering
+    fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) is .Less }
+    fn le(self: &Self, other: &Self) -> bool { !(self.cmp(other) is .Greater) }
+    fn gt(self: &Self, other: &Self) -> bool { self.cmp(other) is .Greater }
+    fn ge(self: &Self, other: &Self) -> bool { !(self.cmp(other) is .Less) }
+}
+
+@lang(eq)
+pub trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+@lang(ordering)
+pub enum Ordering { Less, Equal, Greater }
+
+@lang(copy)
+pub trait Copy { }
+
+// Of every integer, whose type the parameter stands for.
+@lang(integer)
+impl[T: Ord + Copy] T {
+    pub comptime BITS = 8_u32
+    pub fn max(a: T, b: T) -> T { if a > b { a } else { b } }
+    fn is_bigger(self: &Self, other: T) -> bool { *self > other }
+}
+
 @lang
-impl i32 {
-    pub fn abs(self: Self) -> i32 { if self < 0 { -self } else { self } }
-    pub fn max(a: i32, b: i32) -> i32 { if a > b { a } else { b } }
-    fn is_bigger(self: &Self, other: i32) -> bool { *self > other }
+impl f32 {
+    pub fn half(self: Self) -> f32 { self / 2.0 }
 }
 
 @lang
@@ -33,10 +60,10 @@ fn arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize {
 }
 
 fn methods(n: i32, r: &i32) -> bool {
-    let a = n.abs()
-    let b = i32.max(a, 3)
-    let c = i32.abs(-2)
-    r.is_bigger(b + c) && true.flip()
+    let a = i32.max(n, 3)
+    let b = u7.max(5, 3)
+    let c: u32 = i32.BITS + u7.BITS
+    r.is_bigger(a) && b.is_bigger(1) && c.is_bigger(2) && f32.half(1.0_f32.half()) > 0.0 && true.flip()
 }
 
 fn options(flag: bool) -> Option[i32] {

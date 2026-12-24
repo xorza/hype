@@ -15,7 +15,7 @@ use program.error.resolve_error.{Holder, ResolveError}
 use program.error.trait_error.TraitError
 use program.hint.misplaced_marker
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
-use program.lang.{LangItem, LangMarker}
+use program.lang.{LangItem, LangMarker, is_name}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
@@ -178,21 +178,20 @@ impl Collector {
                 let text = self.program.files[file].text()
                 let markers = ast.list(attributes)
                 for marker in markers {
-                    match LangMarker.read(ast, text, *marker) {
-                        .Named(..) | .Malformed => {
-                            let at = self.program.node_location(file, *marker)
-                            self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
-                            return
-                        },
-                        .Bare | .Other => { },
+                    let is_known = LangMarker.read(ast, text, *marker) == LangMarker.Other ||
+                        lang_mark(ast, text, *marker) is Some(_)
+                    if !is_known {
+                        let at = self.program.node_location(file, *marker)
+                        self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
+                        return
                     }
                 }
                 mut mark = ImplMark.Own
                 mut other: Option[NodeId] = None
                 if !markers.is_empty() {
                     let is_alone = markers.len() == 1
-                    if is_alone && LangMarker.read(ast, text, markers[0]) == LangMarker.Bare {
-                        mark = ImplMark.Lang
+                    if is_alone && lang_mark(ast, text, markers[0]) is Some(of) {
+                        mark = of
                     } else if !is_alone ||
                             implemented is None ||
                             !is_default(ast, text, markers[0]) {
@@ -214,7 +213,7 @@ impl Collector {
                         ImplOf.Ty(mark:, target: Lazy.Pending)
                     },
                     Some(_), .Own => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
-                    Some(_), .Lang => {
+                    Some(_), .Lang | .Integer => {
                         let at = self.program.node_location(file, markers[0])
                         self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
                         return
@@ -601,6 +600,16 @@ impl Collector {
 }
 
 /// Whether the marker `attribute` is `@default`, of an impl of an effect: `text` is the file's.
+/// What `attribute` marks a block of a built-in type's functions with, if it does: `@lang` or
+/// `@lang(integer)`.
+fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option[ImplMark] {
+    match LangMarker.read(ast, text, attribute) {
+        .Bare => Some(ImplMark.Lang),
+        .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),
+        .Named(..) | .Malformed | .Other => None,
+    }
+}
+
 fn is_default(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
     let value = match ast.node(attribute) {
         .Attribute(value) => value,

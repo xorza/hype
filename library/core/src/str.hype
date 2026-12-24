@@ -1,12 +1,14 @@
 //! A text, `Str`: UTF-8, which the language's string literals are. A place in one is a number of
 //! bytes, and where a search takes a character or a text, it is a `Pattern`.
 
+use alloc.Alloc
 use chars.Chars
 use iter.Iterator
 use panic.panic
 use pattern
 use pattern.{Pattern, text_of}
 use split.{Lines, Split, Words}
+use string.String
 
 @lang
 impl Str {
@@ -126,6 +128,26 @@ impl Str {
     /// Its parts between white space, as `trim` has it, none of them empty.
     export fn split_whitespace(self: &Self) -> Words {
         Words.new(self)
+    }
+
+    /// The text with `other` in place of each `wanted`, found from the start on, none of them in
+    /// another. An empty `wanted` panics, as of `split`.
+    export fn replace[P: Pattern, A: Alloc](
+        self: &Self,
+        alloc: A,
+        wanted: P,
+        other: &Str,
+    ) -> String[A] {
+        mut text = String.new(alloc.move())
+        mut is_first = true
+        for part in self.split(wanted.move()) {
+            if !is_first {
+                text.append(other)
+            }
+            text.append(part)
+            is_first = false
+        }
+        text.move()
     }
 
     /// Its lines, each without the `\n` or the `\r\n` that ends it. One at the end of the text

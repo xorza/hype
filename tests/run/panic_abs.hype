@@ -1,0 +1,15 @@
+//- package
+name = "corpus.panic_abs"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The smallest number of a type has none of its size without the sign.
+@cold
+fn run[T](x: T) -> T {
+    x
+}
+
+fn main() {
+    let fits = run(-127_i8).abs()
+    run(-1 - fits).abs().drop()
+}

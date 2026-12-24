@@ -1,30 +1,66 @@
-main.i32.abs(self: i32) -> i32
-  Block: i32
-    value: If: i32
-      cond: Lt: bool
-        Binding self: i32
-        Literal 0: i32
-      then: Block: i32
-        value: Neg: i32
-          Binding self: i32
-      else: Block: i32
-        value: Binding self: i32
-main.i32.max(a: i32, b: i32) -> i32
-  Block: i32
-    value: If: i32
-      cond: Gt: bool
-        Binding a: i32
-        Binding b: i32
-      then: Block: i32
-        value: Binding a: i32
-      else: Block: i32
-        value: Binding b: i32
-main.i32.is_bigger(self: &i32, other: i32) -> bool
+main.Ord.lt(self: &Self, other: &Self) -> bool
   Block: bool
-    value: Gt: bool
-      Deref: i32
-        Binding self: &i32
-      Binding other: i32
+    value: Is: bool
+      Variant Less: Ordering
+      Call Ord.cmp[Self]: Ordering
+        Binding self: &Self
+        Binding other: &Self
+main.Ord.le(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Is: bool
+        Variant Greater: Ordering
+        Call Ord.cmp[Self]: Ordering
+          Binding self: &Self
+          Binding other: &Self
+main.Ord.gt(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Is: bool
+      Variant Greater: Ordering
+      Call Ord.cmp[Self]: Ordering
+        Binding self: &Self
+        Binding other: &Self
+main.Ord.ge(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Is: bool
+        Variant Less: Ordering
+        Call Ord.cmp[Self]: Ordering
+          Binding self: &Self
+          Binding other: &Self
+main.Eq.ne(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.T.BITS() -> u32
+  Literal 8: u32
+main.T.max(a: T, b: T) -> T
+  Block: T
+    value: If: T
+      cond: Call Ord.gt[T]: bool
+        Ref: &T
+          Binding a: T
+        Ref: &T
+          Binding b: T
+      then: Block: T
+        value: Binding a: T
+      else: Block: T
+        value: Binding b: T
+main.T.is_bigger(self: &T, other: T) -> bool
+  Block: bool
+    value: Call Ord.gt[T]: bool
+      Ref: &T
+        Deref: T
+          Binding self: &T
+      Ref: &T
+        Binding other: T
+main.f32.half(self: f32) -> f32
+  Block: f32
+    value: Div: f32
+      Binding self: f32
+      Literal 2.0: f32
 main.bool.flip(self: bool) -> bool
   Block: bool
     value: Not: bool
@@ -54,21 +90,37 @@ main.arrays(a: Array[u8, 3], r: &Array[bool, 0]) -> usize
 main.methods(n: i32, r: &i32) -> bool
   Block: bool
     Let a: i32
-      Call i32.abs: i32
+      Call T.max[i32]: i32
         Binding n: i32
-    Let b: i32
-      Call i32.max: i32
-        Binding a: i32
         Literal 3: i32
-    Let c: i32
-      Call i32.abs: i32
-        Literal -2: i32
+    Let b: u7
+      Call T.max[u7]: u7
+        Literal 5: u7
+        Literal 3: u7
+    Let c: u32
+      Add: u32
+        Literal 8: u32
+        Literal 8: u32
     value: And: bool
-      Call i32.is_bigger: bool
-        Binding r: &i32
-        Add: i32
-          Binding b: i32
-          Binding c: i32
+      And: bool
+        And: bool
+          And: bool
+            Call T.is_bigger[i32]: bool
+              Binding r: &i32
+              Binding a: i32
+            Call T.is_bigger[u7]: bool
+              Ref: &u7
+                Binding b: u7
+              Literal 1: u7
+          Call T.is_bigger[u32]: bool
+            Ref: &u32
+              Binding c: u32
+            Literal 2: u32
+        Gt: bool
+          Call f32.half: f32
+            Call f32.half: f32
+              Literal 1.0: f32
+          Literal 0.0: f32
       Call bool.flip: bool
         Literal true: bool
 main.options(flag: bool) -> Option[i32]

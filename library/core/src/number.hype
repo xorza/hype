@@ -1,12 +1,13 @@
-//! A number read from its text.
+//! What every number does, and a number read from its text.
 
 use alloc.Heap
-use cmp.Eq
+use cmp.{Eq, Ord}
 use decimal
 use float
 use fmt.Show
 use iter.Iterator
 use marker.Copy
+use ops.{Mul, Neg}
 use panic.assert
 use string.String
 
@@ -32,6 +33,48 @@ export enum ParseError {
     /// The first byte that cannot stand where it does, or the text's end where more is missing.
     NotANumber(at: usize),
     OutOfRange,
+}
+
+@lang(integer)
+impl[T: Copy + Mul[T] + Ord] T {
+    /// It multiplied by itself, `exponent` of it in all: 1 where that is 0. One that does not fit
+    /// is a panic, as of `*`.
+    export fn pow(self: Self, exponent: u32) -> T {
+        if exponent == 0 {
+            return T.from(1_u8)
+        }
+        // The square of an `i1` may not fit where an odd power does, which is the number itself.
+        comptime if T.name == "i1" {
+            if exponent % 2 == 1 {
+                return self
+            }
+        }
+        mut left = exponent
+        mut square = self
+        while left % 2 == 0 {
+            square = square * square
+            left /= 2
+        }
+        mut power = square
+        while left > 1 {
+            left /= 2
+            square = square * square
+            if left % 2 == 1 {
+                power = power * square
+            }
+        }
+        power
+    }
+}
+
+@lang(integer)
+impl[T: Copy + Neg + Ord] T {
+    /// It without its sign. The smallest number of a type has none of its size, and is a panic, as
+    /// of `-`.
+    export fn abs(self: Self) -> T {
+        comptime ZERO: T = T.from(0_u8)
+        if self < ZERO { -self } else { self }
+    }
 }
 
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either

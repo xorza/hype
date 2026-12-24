@@ -5,6 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a text: a line for each, in brackets.
+use core.alloc.Heap
 use core.iter.Iterator
 use core.panic.assert
 use core.pattern.Pattern
@@ -38,8 +39,20 @@ fn words(text: &Str)
     }
 }
 
-fn main()
+fn replaced(heap: Heap) {
+    assert("a,b,,c".replace(heap, ',', "; ").as_str() == "a; b; ; c")
+    assert("one two one".replace(heap, "one", "").as_str() == " two ")
+    assert("aaaaa".replace(heap, "aa", "b").as_str() == "bba")
+    assert("été".replace(heap, 'é', "ee").as_str() == "eetee")
+    assert("none".replace(heap, "x", "y").as_str() == "none")
+    assert("".replace(heap, "x", "y").as_str() == "")
+    // What stands in place of one is not looked through.
+    assert("ab".replace(heap, "a", "aa").as_str() == "aab")
+}
+
+fn main(heap: Heap)
         uses Out {
+    replaced(heap)
     parts("a,b,c", ',')
     parts("", ',')
     parts(",", ',')

@@ -66,7 +66,7 @@ pub(parent) fn after_dot(
             own_functions(checker, Owner.Effect(def), None, &mut functions)
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
-        Some(Ok((before: .Ty(owner), ..))) => {
+        Some(Ok((before: .Ty(owner), stated:))) => {
             own_constants(checker, owner, &mut constants)
             own_functions(checker, owner, None, &mut functions)
             match owner {
@@ -81,6 +81,10 @@ pub(parent) fn after_dot(
                     }
                 },
                 .Builtin(ty) => trait_functions(checker, ty, On.Name, &mut functions),
+                .Integer => if stated is .Own(args) {
+                    let ty = OwnerRef(owner:, args:).ty(&mut checker.names.program.types)
+                    trait_functions(checker, ty, On.Name, &mut functions)
+                },
                 .StrTy => {
                     let ty = checker.names.intern(TyKind.StrTy)
                     trait_functions(checker, ty, On.Name, &mut functions)

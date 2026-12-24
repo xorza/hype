@@ -32,6 +32,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
   the system's one lock over the program's memory: a build of the compiler takes a fifth less so
   ([measured](../docs/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
+- **`list.insert(at, value)` and `list.remove(at)` keep the order and panic past the end**, as `list[at]` does. Refused, until
+  needed: one that puts the last value in the gap.
+- **A sorted slice is searched by `count_before`**, which gives the place, and one comparison says whether the value stands
+  at it. Refused: a second search beside it.
+- **`text.replace(heap, wanted, other)` gives a `String`, and an empty `wanted` panics**, as `split` does. Refused: `other`
+  before each character and at the end, as Rust and Python have it, which no caller means.
 - **A `Map` fills three in four of its places.** Refused: seven in eight, as a search for a key that is not there goes
   through 32 of them then and not 8, a tenth of the compiler's check.
 - **The heap is 64 such pools, each with a lock**, and a thread takes the one its stack's address says, so two

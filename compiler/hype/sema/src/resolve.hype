@@ -1042,8 +1042,9 @@ impl Resolver {
             let target = match mark, self.program.types[ty] {
                 _, .Error => Err(Reported()),
                 .Own, _ => self.own_target(ty, &scope, module, written),
+                .Integer, .Param(..) => self.whole_target(Owner.Integer, &[Arg.Ty(ty)], at),
                 // A block's parameters would be the type's, and these have none.
-                .Lang, .Bool | .Char | .Int(..) | .Float(..) => if !scope.is_empty() {
+                .Lang, .Bool | .Char | .Float(..) => if !scope.is_empty() {
                     Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 } else {
                     Ok(OwnerRef(owner: Owner.Builtin(ty), args: NO_ARGS))
@@ -1066,8 +1067,16 @@ impl Resolver {
                 .Lang, .Tuple(..) => {
                     Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
                 },
-                .Lang, .Unit | .NeverTy | .Ref(..) | .Dyn(..) | .Fn(..) | .Param(..) | .Assoc(..) =>
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
+                .Integer, _ => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
+                .Lang,
+                .Int(..) |
+                .Unit |
+                .NeverTy |
+                .Ref(..) |
+                .Dyn(..) |
+                .Fn(..) |
+                .Param(..) |
+                .Assoc(..) => Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
                 .Lang, .Infer(..) => { panic("a type written is stated") },
             }
@@ -1119,7 +1128,7 @@ impl Resolver {
             let declared = self.program.def_location(effect_def)
             fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
         }
-        if mark == ImplMark.Lang {
+        if mark != ImplMark.Own {
             fail self.error(SemaError.Lang(LangError.LangImplOfType(at)))
         }
         if !scope.is_empty() {

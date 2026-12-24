@@ -1,0 +1,14 @@
+//- package
+name = "corpus.panic_vec_insert"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A value put past the place after the last.
+use core.alloc.Heap
+use core.vec.Vec
+
+fn main(heap: Heap) {
+    mut list = Vec.from(heap, [1_i32])
+    list.insert(1, 2)
+    list.insert(3, 4)
+}
