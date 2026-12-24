@@ -1236,6 +1236,64 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
     }
 }
 
+/// A body that awaits 2,000 calls is built in 100 MB, and goes on after each where it left off: every
+/// third gives its value at once, so a place is come to from the call before it too. On one processor,
+/// as each more has a thread and memory of its own. Only Linux holds a process to that.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
+    const LIMIT_MB: usize = 100;
+
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    library_beside("self/waits");
+    let mut text = String::from(
+        "//- package\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+         dependencies = (std: (path: \"../library/std\"))\n//- main\nuse core.panic.assert\n\n\
+         @intrinsic\nunsafe fn start_run(job: &mut async fn())\n\n\
+         @intrinsic\nunsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n\
+         @intrinsic\nasync unsafe fn end_turn()\n\n\
+         async fn given(n: u32) -> u32 {\n    \
+         if n % 3 != 0 {\n        unsafe { end_turn().await() }\n    }\n    n\n}\n\n\
+         async fn long(sum: &mut u32) {\n",
+    );
+    let mut sum = 0_u32;
+    for nth in 0..2_000_u32 {
+        sum = sum.wrapping_mul(31).wrapping_add(nth);
+        writeln!(
+            text,
+            "    let n{nth} = given({nth}).await()\n    *sum = sum.wrapping_mul(31).wrapping_add(n{nth})"
+        )
+        .unwrap();
+    }
+    write!(
+        text,
+        "}}\n\n\
+         fn turns(job: &mut async fn()) -> u32 {{\n    \
+         unsafe {{ start_run(job) }}\n    \
+         mut task = 0_u8\n    mut count = 1_u32\n    \
+         while !unsafe {{ resume(job, &mut task) }} {{\n        count += 1\n    }}\n    \
+         count\n}}\n\n\
+         fn main() {{\n    mut sum = 0_u32\n    \
+         assert(turns(async || long(&mut sum).await()) == 1334)\n    \
+         assert(sum == {sum})\n}}\n"
+    )
+    .unwrap();
+    let program = Program::of_case("self/waits", "long", &text);
+    let limited = format!(
+        "ulimit -c 0 && ulimit -d {} && exec taskset -c 0 \"$@\"",
+        LIMIT_MB * 1024
+    );
+    let mut build = Command::new("sh");
+    build
+        .args(["-c", &limited, "sh"])
+        .arg(&*COMPILER)
+        .args(["build", "."]);
+    assert_eq!(ended(&mut build, &program.folder()), printed(""));
+    assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+}
+
 /// A `match` may have any number of arms: 22,500 are taken, and of 2,050 the 50 that no value reaches
 /// are each told of. The steps are bounded for each arm, which has two or three.
 #[test]
