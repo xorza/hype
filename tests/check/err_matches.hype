@@ -106,3 +106,13 @@ fn add(n: &mut i32) -> i32 {
     *n += 1
     0
 }
+
+// What a guard may refuse is left to the arms after it, and the value told of is the smallest.
+fn narrow(n: u2, is_set: bool) -> i32 {
+    match n, is_set {
+        3, _ => 1,
+        2 | 1 | 2, true if is_set => 2,
+        2 | 1 | 0, true => 3,
+        1, true => 4,
+    }
+}

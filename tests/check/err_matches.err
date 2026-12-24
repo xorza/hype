@@ -127,3 +127,18 @@ src/main.hype:90:23: error: `m` is lent, and the loan is still used: this lends 
 src/main.hype:90:11: note: lent here
     match m, add(&mut m) { a, b => { } }
           ^
+src/main.hype:99:11: error: this `match` does not cover `0, false`
+    match n, is_set {
+          ^^^^^^^^^
+src/main.hype:101:17: error: no value reaches this pattern
+        2 | 1 | 2, true if is_set => 2,
+                ^
+src/main.hype:101:9: note: every value it matches is matched here
+        2 | 1 | 2, true if is_set => 2,
+        ^
+src/main.hype:103:9: error: no value reaches this pattern
+        1, true => 4,
+        ^^^^^^^
+src/main.hype:102:9: note: every value it matches is matched here
+        2 | 1 | 0, true => 3,
+        ^^^^^^^^^^^^^^^

@@ -10,7 +10,6 @@ use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
 use program.ty.{ClosureTy, TyKind}
 use program.used_effect.written_generic_count
-use syntax.node.Asyncness
 use value.scalar.Scalar
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
@@ -40,12 +39,9 @@ pub(parent) fn constant_data(
         .Global(global) => return Some(global),
         .Struct(inits) if program.types[hir.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
             // The run of one that waits lies in it, so each is a value of its own.
-            let is_async = hir.closures
-                .iter()
-                .any(|closure| closure.def == def && closure.asyncness == Asyncness.Async)
             if !hir.lists.get(inits).is_empty() ||
                     written_generic_count(program, def) > 0 ||
-                    is_async {
+                    program.is_async(def) {
                 return None
             }
             // It holds nothing, so its data is that of a `()`.

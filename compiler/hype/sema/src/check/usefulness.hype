@@ -2,15 +2,19 @@
 //! value reaches, by Maranget's usefulness
 //! ([Warnings for pattern matching](http://moscova.inria.fr/~maranget/papers/warn/warn.pdf)),
 //! as rustc finds them: a pattern is useful after others where some value matches it and
-//! none of them.
+//! none of them. What the patterns before one are is kept in a tree of their constructors, so a
+//! pattern is held to those alone that match a value it matches, and a `match` takes time by its
+//! length. Refused: the rows gone through for each pattern, as rustc does.
 
-use collections.id.{Run, items_of}
+use collections.id.{Id, Run, items_of}
 use collections.list_pool.ListPool
 use collections.table.{SideTable, Table}
 use core.alloc.Heap
-use core.cmp.{Eq, max}
+use core.cmp.{Eq, max, min}
 use core.float.f64_of
+use core.hash.Hash
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
@@ -35,8 +39,8 @@ use value
 /// `pattern_complexity` limit.
 comptime ALTERNATIVES_MAX: usize = 1 << 10
 
-/// The most steps the check of one `match` or `let` takes, for the same reason: the
-/// algorithm is exponential in the patterns' depth at worst.
+/// The most steps the check of one case of one pattern takes, for the same reason: the algorithm is
+/// exponential in the patterns' depth at worst. Not of the whole `match`, which may be long.
 comptime STEPS_MAX: usize = 1 << 16
 
 /// What the check finds.
@@ -88,7 +92,7 @@ enum FlatKind {
 }
 
 /// What makes a value of a type, one of a set the type's values are split by.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 enum Ctor {
     /// The one of a struct, a tuple or `()`.
     Single,
@@ -139,16 +143,99 @@ struct Cases {
 impl Cases {
     /// The arm a case is of, by its position.
     fn arm_of(self: &Self, case: usize) -> usize {
-        self.runs.iter().position(|run| case < run.end()) else { panic("every case is of an arm") }
+        // It is in `from..to`.
+        mut from = 0_usize
+        mut to = self.runs.len()
+        while from < to {
+            let middle = (from + to) / 2
+            if self.runs[middle].end() <= case { from = middle + 1 } else { to = middle }
+        }
+        from
     }
 }
 
-/// The check of one `match` or `let`, which the steps bound.
+/// The rows that match a value of the constructors on the way to a node from the first, whose rows
+/// are the cases themselves. A node takes its rows from the one above it when it is asked for.
+struct Node {
+    /// In the order of their cases.
+    rows: Vec[Row],
+    /// Those that start with a constructor.
+    groups: Vec[GroupId],
+    /// The places in `rows` of those that start with a `_`.
+    wilds: Vec[usize],
+    /// Those with that `_` left out, and how many of `wilds` it has.
+    default: Option[NodeId],
+    default_taken: usize,
+}
+
+comptime NodeId = Id[Node]
+
+impl Node {
+    fn new(heap: Heap) -> Node {
+        Node(
+            rows: Vec.new(heap),
+            groups: Vec.new(heap),
+            wilds: Vec.new(heap),
+            default: None,
+            default_taken: 0,
+        )
+    }
+}
+
+/// Some patterns of one case, side by side.
+@derive(Copy)
+struct Row {
+    /// Their run of `cells`.
+    cells: Run,
+    case: usize,
+    /// The arm the case is of, where that has a guard.
+    guarded: Option[usize],
+}
+
+/// The rows of a node that match a value of one constructor.
+struct Group {
+    /// The places in the node's `rows` of those that start with it.
+    rows: Vec[usize],
+    /// A `_` for each of its fields.
+    wilds: Vec[usize],
+    /// The rows with the constructor taken apart into its fields, those of the node that start with a
+    /// `_` among them.
+    node: NodeId,
+    /// How many of `rows` and of the node's `wilds` it has.
+    taken: usize,
+    wilds_taken: usize,
+}
+
+comptime GroupId = Id[Group]
+
+@derive(Copy, Eq, Hash)
+struct GroupKey { node: NodeId, ctor: Ctor }
+
+/// The cases a pattern is held to: those before `end`, and of the arms with a guard `arm`'s alone.
+@derive(Copy)
+struct Before { end: usize, arm: usize }
+
+impl Before {
+    fn holds(self: Self, row: Row) -> bool {
+        row.case < self.end && match row.guarded {
+            Some(arm) => arm == self.arm,
+            None => true,
+        }
+    }
+}
+
+/// The check of one `match` or `let`.
 struct Check {
     of: &Usefulness,
     heap: Heap,
     flats: Vec[Flat],
     fields: Vec[usize],
+    nodes: Table[Node],
+    groups: Table[Group],
+    group_of: Map[GroupKey, GroupId],
+    /// The patterns of each row.
+    cells: Vec[usize],
+    /// Those of the case being checked.
     steps: usize,
     /// Whether an enum may have variants not known here.
     is_growing: bool,
@@ -175,6 +262,10 @@ impl Usefulness {
             heap:,
             flats: Vec.new(heap),
             fields: Vec.new(heap),
+            nodes: Table.new(heap),
+            groups: Table.new(heap),
+            group_of: Map.new(heap),
+            cells: Vec.new(heap),
             steps: 0,
             is_growing: looped is None,
         )
@@ -182,32 +273,6 @@ impl Usefulness {
             findings.clear()
             findings.push(Finding.TooComplex)
         }
-    }
-}
-
-/// Rows of patterns, a pattern for each column.
-struct Rows { flats: Vec[usize], width: usize, count: usize }
-
-impl Rows {
-    fn new(heap: Heap, width: usize) -> Rows {
-        Rows(flats: Vec.new(heap), width:, count: 0)
-    }
-
-    fn row(self: &Self, nth: usize) -> &[usize] {
-        &self.flats[nth * self.width..(nth + 1) * self.width]
-    }
-
-    /// Adds a row of `first`, then `rest`.
-    fn push(self: &mut Self, first: &[usize], rest: &[usize]) {
-        assert(first.len() + rest.len() == self.width)
-        self.flats.push_all(first)
-        self.flats.push_all(rest)
-        self.count += 1
-    }
-
-    fn truncate(self: &mut Self, count: usize) {
-        self.flats.truncate(count * self.width)
-        self.count = count
     }
 }
 
@@ -229,19 +294,22 @@ impl Check {
             runs.push(Run.new(start, alternatives.len()))
         }
         let cases = Cases(arms:, alternatives: alternatives.move(), runs: runs.move())
+        let first = self.nodes.push(Node.new(self.heap))
         // Whether each case is useful after those before it that keep values from it.
         mut is_useful: Vec[bool] = Vec.new(self.heap)
-        mut rows = Rows.new(self.heap, tys.len())
         for nth in 0..arms.len() {
-            let before = rows.count
-            for case in cases.runs[nth] {
+            let run = cases.runs[nth]
+            for case in run {
                 let flats = cases.alternatives[case].flats.as_slice()
-                is_useful.push(self.useful(&rows, flats)? is Some(_))
-                rows.push(flats, &[])
-            }
-            // What its guard refuses is left to the arms after it.
-            if arms[nth].is_guarded {
-                rows.truncate(before)
+                let before = Before(end: case, arm: nth)
+                is_useful.push(self.case(first, flats, before)? is Some(_))
+                // What a guard refuses is left to the arms after it.
+                if !arms[nth].is_guarded || run.len() > 1 {
+                    let guarded = arms[nth].is_guarded.then(|| nth)
+                    let start = self.cells.len()
+                    self.cells.push_all(flats)
+                    self.add_row(first, start, case, guarded)
+                }
             }
         }
         for nth in 0..reached {
@@ -251,19 +319,20 @@ impl Check {
                 for case in run {
                     of_arm.push(case)
                 }
-                let covered = self.covered_cases(&cases, of_arm.as_slice())?
+                let covered = self.covered_cases(first, &cases, of_arm.as_slice())?
                 findings.push(Finding.Unreachable(side: Side.Arm(nth), covered:))
                 continue
             }
             for case in run {
-                self.unreached_sides(&cases, is_useful.as_slice(), run, case, findings)?
+                self.unreached_sides(first, &cases, is_useful.as_slice(), run, case, findings)?
             }
         }
         mut wilds: Vec[usize] = Vec.new(self.heap)
         for ty in tys {
             wilds.push(self.flat(*ty, FlatKind.Wild))
         }
-        if self.useful(&rows, wilds.as_slice())? is Some(witness) {
+        let all = Before(end: cases.alternatives.len(), arm: arms.len())
+        if self.case(first, wilds.as_slice(), all)? is Some(witness) {
             mut value = String.new(self.heap)
             mut grows: Option[DefId] = None
             for back in 0..witness.len() {
@@ -282,6 +351,7 @@ impl Check {
     /// case of which is useful, where the side around it, or the arm, has one that is.
     fn unreached_sides(
         self: &mut Self,
+        first: NodeId,
         cases: &Cases,
         is_useful: &[bool],
         run: Run,
@@ -314,7 +384,7 @@ impl Check {
                 }
             }
             if is_outer_useful {
-                let covered = self.covered_cases(cases, with_side.as_slice())?
+                let covered = self.covered_cases(first, cases, with_side.as_slice())?
                 findings.push(Finding.Unreachable(side: Side.Pat(side), covered:))
             }
         }
@@ -323,24 +393,28 @@ impl Check {
 
     /// What none of `of`, cases of one arm, is useful after: the case the last of them stops being
     /// useful at, named as its arm where it is of another arm, else as its side.
-    fn covered_cases(self: &mut Self, cases: &Cases, of: &[usize]) -> Result[Side, TooComplex] {
+    fn covered_cases(
+        self: &mut Self,
+        first: NodeId,
+        cases: &Cases,
+        of: &[usize],
+    ) -> Result[Side, TooComplex] {
         let own = cases.arm_of(of[0])
         mut last = 0_usize
         for case in of {
             let flats = cases.alternatives[*case].flats.as_slice()
-            // Useful after no rows, and after all before it not.
-            mut rows = Rows.new(self.heap, flats.len())
-            for before in 0..*case {
-                let arm = cases.arm_of(before)
-                if arm != own && cases.arms[arm].is_guarded {
-                    continue
-                }
-                rows.push(cases.alternatives[before].flats.as_slice(), &[])
-                if self.useful(&rows, flats)? is None {
-                    last = max(last, before)
-                    break
+            // Useful after those before `useful`, and not after those before `end`.
+            mut useful = 0_usize
+            mut end = *case
+            while end - useful > 1 {
+                let middle = (useful + end) / 2
+                if self.case(first, flats, Before(end: middle, arm: own))? is Some(_) {
+                    useful = middle
+                } else {
+                    end = middle
                 }
             }
+            last = max(last, useful)
         }
         let covering = cases.arm_of(last)
         let sides = cases.alternatives[last].sides.as_slice()
@@ -348,6 +422,57 @@ impl Check {
             return Side.Pat(sides[sides.len() - 1])
         }
         Ok(Side.Arm(covering))
+    }
+
+    /// Whether a case of the patterns `flats` is useful after those `before`, as `useful` says.
+    fn case(
+        self: &mut Self,
+        first: NodeId,
+        flats: &[usize],
+        before: Before,
+    ) -> Result[Option[Vec[Witness]], TooComplex] {
+        self.steps = 0
+        self.useful(first, flats, before)
+    }
+
+    /// Adds a row to a node, after those it has: of the patterns in `cells` from `start` on.
+    fn add_row(self: &mut Self, node: NodeId, start: usize, case: usize, guarded: Option[usize]) {
+        let cells = Run.new(start, self.cells.len())
+        let nth = self.nodes[node].rows.len()
+        self.nodes[node].rows.push(Row(cells:, case:, guarded:))
+        if cells.is_empty() {
+            return
+        }
+        let Flat(ty:, kind:) = self.flats[self.cells[start]]
+        match kind {
+            .Wild => self.nodes[node].wilds.push(nth),
+            .Ctor(ctor:, ..) => {
+                let group = self.group(node, ty, ctor)
+                self.groups[group].rows.push(nth)
+            },
+        }
+    }
+
+    /// The group of a node of a constructor of `ty`, which has no row where none came yet.
+    fn group(self: &mut Self, node: NodeId, ty: TyId, ctor: Ctor) -> GroupId {
+        let key = GroupKey(node:, ctor:)
+        if self.group_of.get(&key) is Some(group) {
+            return *group
+        }
+        let wilds = self.wilds(ty, ctor)
+        let taken_apart = self.nodes.push(Node.new(self.heap))
+        let group = self.groups.push(
+            Group(
+                rows: Vec.new(self.heap),
+                wilds: wilds.move(),
+                node: taken_apart,
+                taken: 0,
+                wilds_taken: 0,
+            ),
+        )
+        self.group_of.insert(key, group).drop()
+        self.nodes[node].groups.push(group)
+        group
     }
 
     fn flat(self: &mut Self, ty: TyId, kind: FlatKind) -> usize {
@@ -459,49 +584,41 @@ impl Check {
         Ok(cases.move())
     }
 
-    /// Whether a pattern is useful after `rows`: where it is, the value it matches and they do not,
-    /// column by column, the last first.
+    /// Whether a pattern is useful after those rows of a node that `before` holds: where it is, the
+    /// value it matches and they do not, column by column, the last first.
     fn useful(
         self: &mut Self,
-        rows: &Rows,
+        node: NodeId,
         pattern: &[usize],
+        before: Before,
     ) -> Result[Option[Vec[Witness]], TooComplex] {
         self.steps += 1
         if self.steps > STEPS_MAX {
             fail TooComplex()
         }
         if pattern.is_empty() {
-            if rows.count == 0 {
-                return Some(Vec.new(self.heap))
+            if self.nodes[node].rows.iter().any(|row| before.holds(*row)) {
+                return Ok(None)
             }
-            return Ok(None)
+            return Some(Vec.new(self.heap))
         }
         let Flat(ty:, kind:) = self.flats[pattern[0]]
         let rest = &pattern[1..]
         match kind {
             .Ctor(ctor:, fields:) => {
                 let first = Vec.from_slice(self.heap, items_of(self.fields.as_slice(), fields))
-                return self.useful_as(rows, ty, ctor, first.move(), rest)
+                return self.useful_as(node, ty, ctor, first.move(), rest, before)
             },
             .Wild => { },
         }
-        mut seen: Vec[Ctor] = Vec.new(self.heap)
-        for nth in 0..rows.count {
-            match self.flats[rows.row(nth)[0]].kind {
-                .Ctor(ctor:, ..) => {
-                    if !seen.contains(&ctor) {
-                        seen.push(ctor)
-                    }
-                },
-                .Wild => { },
-            }
-        }
-        let missing = match self.split(ty, seen.as_slice()) {
+        let missing = match self.split(node, ty, before) {
             .Complete(all) => {
                 for ctor in &all {
-                    let first = self.wilds(ty, *ctor)
-                    if self.useful_as(rows, ty, *ctor, first.move(), rest)? is Some(witness) {
-                        return Some(witness.move())
+                    let group = self.group(node, ty, *ctor)
+                    let first = Vec.from_slice(self.heap, self.groups[group].wilds.as_slice())
+                    let found = self.useful_as(node, ty, *ctor, first.move(), rest, before)?
+                    if found is Some(_) {
+                        return Ok(found.move())
                     }
                 }
                 return Ok(None)
@@ -516,32 +633,27 @@ impl Check {
                 Witness.Ctor(ctor:, ty:, fields: fields.move())
             },
         }
-        mut others = Rows.new(self.heap, rest.len())
-        for nth in 0..rows.count {
-            let row = rows.row(nth)
-            if self.flats[row[0]].kind is .Wild {
-                others.push(&row[1..], &[])
-            }
-        }
-        mut witness = self.useful(&others, rest)? else { return Ok(None) }
+        let others = self.default(node)
+        mut witness = self.useful(others, rest, before)? else { return Ok(None) }
         witness.push(missing.move())
         Ok(Some(witness.move()))
     }
 
-    /// Whether a pattern of the constructor `ctor`, of the fields `first`, then `rest`, is
-    /// useful after `rows`.
+    /// Whether a pattern of the constructor `ctor`, of the fields `first`, then `rest`, is useful, as
+    /// `useful` says.
     fn useful_as(
         self: &mut Self,
-        rows: &Rows,
+        node: NodeId,
         ty: TyId,
         ctor: Ctor,
         mut first: Vec[usize],
         rest: &[usize],
+        before: Before,
     ) -> Result[Option[Vec[Witness]], TooComplex] {
         let arity = first.len()
         first.push_all(rest)
-        let specialized = self.specialize(rows, ty, ctor)
-        mut witness = self.useful(&specialized, first.as_slice())? else { return Ok(None) }
+        let specialized = self.specialized(node, ty, ctor)
+        mut witness = self.useful(specialized, first.as_slice(), before)? else { return Ok(None) }
         mut fields: Vec[Witness] = Vec.new(self.heap)
         for _ in 0..arity {
             fields.push(witness.pop() else { panic("a witness has a value for each column") })
@@ -550,28 +662,87 @@ impl Check {
         Ok(Some(witness.move()))
     }
 
-    /// The rows whose first pattern matches a value of `ctor`, that pattern taken apart into
-    /// its fields' before the rest.
-    fn specialize(self: &mut Self, rows: &Rows, ty: TyId, ctor: Ctor) -> Rows {
-        let wilds = self.wilds(ty, ctor)
-        mut specialized = Rows.new(self.heap, wilds.len() + rows.width - 1)
-        for nth in 0..rows.count {
-            let row = rows.row(nth)
-            let fields = match self.flats[row[0]].kind {
-                .Wild => wilds.as_slice(),
-                .Ctor(ctor: other, fields:) => if other == ctor {
-                    items_of(self.fields.as_slice(), fields)
-                } else {
-                    continue
+    /// The node of the rows whose first pattern matches a value of `ctor`, that pattern taken apart
+    /// into its fields' before the rest.
+    fn specialized(self: &mut Self, node: NodeId, ty: TyId, ctor: Ctor) -> NodeId {
+        let group = self.group(node, ty, ctor)
+        let to = self.groups[group].node
+        loop {
+            let rows = &self.nodes[node].rows
+            let wilds = &self.nodes[node].wilds
+            let Group(rows: own, taken:, wilds_taken:, ..) = &self.groups[group]
+            // The first of the two is of the case before the other's.
+            let nth = min(
+                if *taken < own.len() { own[*taken] } else { rows.len() },
+                if *wilds_taken < wilds.len() { wilds[*wilds_taken] } else { rows.len() },
+            )
+            if nth == rows.len() {
+                return to
+            }
+            let row = rows[nth]
+            let start = self.cells.len()
+            match self.flats[self.cells[row.cells.start()]].kind {
+                .Wild => {
+                    self.groups[group].wilds_taken += 1
+                    self.cells.push_all(self.groups[group].wilds.as_slice())
+                },
+                .Ctor(fields:, ..) => {
+                    self.groups[group].taken += 1
+                    self.cells.push_all(items_of(self.fields.as_slice(), fields))
                 },
             }
-            specialized.push(fields, &row[1..])
+            self.add_rest(to, start, row)
         }
-        specialized.move()
     }
 
-    /// How the constructors `seen` in a column of `ty` split its values.
-    fn split(self: &Self, ty: TyId, seen: &[Ctor]) -> Split {
+    /// The node of the rows that match a value of a constructor none of them names.
+    fn default(self: &mut Self, node: NodeId) -> NodeId {
+        let to = match self.nodes[node].default {
+            Some(to) => to,
+            None => {
+                let to = self.nodes.push(Node.new(self.heap))
+                self.nodes[node].default = Some(to)
+                to
+            },
+        }
+        while self.nodes[node].default_taken < self.nodes[node].wilds.len() {
+            let nth = self.nodes[node].wilds[self.nodes[node].default_taken]
+            self.nodes[node].default_taken += 1
+            let row = self.nodes[node].rows[nth]
+            self.add_rest(to, self.cells.len(), row)
+        }
+        to
+    }
+
+    /// Adds a row to a node, of the patterns in `cells` from `start` on, then all of `row`'s but the first.
+    fn add_rest(self: &mut Self, to: NodeId, start: usize, row: Row) {
+        for cell in row.cells.start() + 1..row.cells.end() {
+            let flat = self.cells[cell]
+            self.cells.push(flat)
+        }
+        self.add_row(to, start, row.case, row.guarded)
+    }
+
+    /// Whether a row of a node that `before` holds starts with `ctor`.
+    fn is_seen(self: &Self, node: NodeId, ctor: Ctor, before: Before) -> bool {
+        match self.group_of.get(&GroupKey(node:, ctor:)) {
+            Some(group) => self.has_row(node, *group, before),
+            None => false,
+        }
+    }
+
+    fn has_row(self: &Self, node: NodeId, group: GroupId, before: Before) -> bool {
+        let rows = &self.nodes[node].rows
+        self.groups[group].rows.iter().any(|nth| before.holds(rows[*nth]))
+    }
+
+    /// Whether some row of a node that `before` holds starts with a constructor.
+    fn is_any_seen(self: &Self, node: NodeId, before: Before) -> bool {
+        self.nodes[node].groups.iter().any(|group| self.has_row(node, *group, before))
+    }
+
+    /// How the constructors in the first column of a node, of `ty`, split its values.
+    fn split(self: &Self, node: NodeId, ty: TyId, before: Before) -> Split {
         let program = self.of.program
         mut all: Vec[Ctor] = Vec.new(self.heap)
         match program.types[ty] {
@@ -593,16 +764,41 @@ impl Check {
                 }
             },
             .Tuple(..) | .Unit | .Ref(..) => { all.push(Ctor.Single) },
-            .Int(int_ty) => return split_int(self.heap, int_ty, seen),
+            .Int(int_ty) => return self.split_int(node, int_ty, before),
             _ => return Split.Incomplete(None),
         }
         for ctor in &all {
-            if !seen.contains(ctor) {
-                return Split.Incomplete(if seen.is_empty() { None } else { Some(*ctor) })
+            if !self.is_seen(node, *ctor, before) {
+                let is_any_seen = self.is_any_seen(node, before)
+                return Split.Incomplete(is_any_seen.then(|| *ctor))
             }
         }
         if program.types[ty] is .Adt(def:, ..) && self.may_grow(def) {
             return Split.Growing(def)
+        }
+        Split.Complete(all.move())
+    }
+
+    /// An integer column is complete where it lists every value of its type; else the value
+    /// missing is the first of 0, 1, …, the largest, then -1, -2, … that it does not list.
+    fn split_int(self: &Self, node: NodeId, ty: IntType, before: Before) -> Split {
+        let largest = int.range(ty).max.size()
+        mut all: Vec[Ctor] = Vec.new(self.heap)
+        for nth in 0..=u64.from(self.nodes[node].groups.len()) {
+            if ty.bits() < 64 && nth == 1_u64 << ty.bits() {
+                break
+            }
+            let value = if nth <= largest {
+                Number.new(false, nth)
+            } else {
+                Number.new(true, nth - largest)
+            }
+            let bits = int.bits(ty, value) else { panic("a value of the type's range has bits") }
+            let ctor = Ctor.Int(bits)
+            if !self.is_seen(node, ctor, before) {
+                return Split.Incomplete(self.is_any_seen(node, before).then(|| ctor))
+            }
+            all.push(ctor)
         }
         Split.Complete(all.move())
     }
@@ -655,31 +851,6 @@ fn field_tys(program: &Program, heap: Heap, ty: TyId, ctor: Ctor) -> Vec[TyId] {
         _ => { },
     }
     found
-}
-
-/// An integer column is complete where it lists every value of its type; else the value
-/// missing is the first of 0, 1, …, the largest, then -1, -2, … that it does not list.
-fn split_int(heap: Heap, ty: IntType, seen: &[Ctor]) -> Split {
-    if ty.bits() < 64 && u64.from(seen.len()) == 1_u64 << ty.bits() {
-        return Split.Complete(Vec.from_slice(heap, seen))
-    }
-    if seen.is_empty() {
-        return Split.Incomplete(None)
-    }
-    let largest = int.range(ty).max.size()
-    for nth in 0..=u64.from(seen.len()) {
-        let value = if nth <= largest {
-            Number.new(false, nth)
-        } else {
-            Number.new(true, nth - largest)
-        }
-        let bits = int.bits(ty, value) else { panic("a value of the type's range has bits") }
-        let ctor = Ctor.Int(bits)
-        if !seen.contains(&ctor) {
-            return Split.Incomplete(Some(ctor))
-        }
-    }
-    panic("fewer values are listed than the first of them past the list")
 }
 
 /// A witness as a pattern is written, and the first enum in it that may gain a variant.

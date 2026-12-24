@@ -195,8 +195,10 @@ pub(crate) struct Lowerer<'a> {
     cases: SliceInterner<Case>,
     /// The block statements go to.
     current: BlockId,
-    /// The local of each binding declared so far, by the binding's index.
+    /// The local of each binding declared so far, by the binding's index from the first that the body
+    /// has: a closure's lie together, and a function with many has none of them.
     binding_locals: Vec<Option<LocalId>>,
+    first_binding: u32,
     /// The loops around the place being lowered, the innermost last.
     loops: Vec<Loop>,
     /// The blocks and the arms of a `match` around the place being lowered, the innermost
@@ -381,7 +383,11 @@ impl<'a> Lowerer<'a> {
             operands: SliceInterner::new(),
             cases: SliceInterner::new(),
             current: Mir::ENTRY,
-            binding_locals: vec![None; index::to_usize(hir.bindings.len())],
+            binding_locals: Vec::new(),
+            first_binding: match root {
+                Root::Function { .. } => 0,
+                Root::Closure(nth) => hir.closures[nth].params.start,
+            },
             loops: Vec::new(),
             scopes: Vec::new(),
             defers: Vec::new(),
@@ -478,8 +484,13 @@ impl<'a> Lowerer<'a> {
 
     /// The local of a binding that is declared.
     fn local(&self, binding: BindingId) -> LocalId {
-        let local = self.binding_locals[index::to_usize(binding.index())];
+        let local = self.binding_locals[self.nth_binding(binding)];
         local.expect("a binding is declared before it is read")
+    }
+
+    /// The place of a binding in `binding_locals`.
+    const fn nth_binding(&self, binding: BindingId) -> usize {
+        index::to_usize(binding.index() - self.first_binding)
     }
 
     /// The local of a binding, which is declared here.
@@ -493,7 +504,11 @@ impl<'a> Lowerer<'a> {
             ty,
             name: Some(name),
         });
-        self.binding_locals[index::to_usize(binding.index())] = Some(local);
+        let nth = self.nth_binding(binding);
+        if nth >= self.binding_locals.len() {
+            self.binding_locals.resize(nth + 1, None);
+        }
+        self.binding_locals[nth] = Some(local);
         local
     }
 
@@ -3136,10 +3151,9 @@ impl<'a> Lowerer<'a> {
     /// What the body has of its caller, and for each effect: its parameters, what a closure
     /// captured, and what a `with` passes.
     fn given(&self) -> Vec<Given> {
-        let declared = self.hir.bindings.ids().filter_map(|binding| {
-            let local = self.binding_locals[index::to_usize(binding.index())]?;
-            Some((binding, Place::whole(local)))
-        });
+        let declared = (self.first_binding..)
+            .zip(&self.binding_locals)
+            .filter_map(|(binding, &local)| Some((BindingId::new(binding), Place::whole(local?))));
         declared
             .chain(self.elsewhere.iter().copied())
             .filter_map(|(binding, place)| {

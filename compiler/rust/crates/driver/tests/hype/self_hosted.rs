@@ -1236,6 +1236,57 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
     }
 }
 
+/// A `match` may have any number of arms: 22,500 are taken, and of 2,050 the 50 that no value reaches
+/// are each told of. The steps are bounded for each arm, which has two or three.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_match_of_any_length_is_checked_whole() {
+    library_beside("self/match");
+    let mut text = String::from("fn texts(s: &Str) -> i32 {\n    match s {\n");
+    for nth in 0..22_500 {
+        writeln!(text, "        \"k{nth}\" => {nth},").unwrap();
+    }
+    text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
+    let taken = Program::new("self/match", "taken", &text);
+
+    let mut text = String::from("fn numbers(n: i32) -> i32 {\n    match n {\n");
+    let mut told = String::new();
+    for nth in 0..2_050 {
+        // The last 50 are those from 1,950 to 1,999 again, and the first arm is on the third line.
+        let number = if nth < 2_000 { nth } else { nth - 50 };
+        writeln!(text, "        {number} => 0,").unwrap();
+        if nth >= 2_000 {
+            write!(
+                told,
+                "src/main.hype:{}:9: error: no value reaches this pattern\n        {number} => 0,\n        ^^^^\n\
+                 src/main.hype:{}:9: note: every value it matches is matched here\n        {number} => 0,\n        ^^^^\n",
+                nth + 3,
+                number + 3,
+            )
+            .unwrap();
+        }
+    }
+    text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
+    let unreached = Program::new("self/match", "unreached", &text);
+
+    for compiler in [Path::new(env!("CARGO_BIN_EXE_bootstrap")), &COMPILER] {
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &taken.folder()),
+            printed("")
+        );
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &unreached.folder()),
+            Run {
+                status: Some(1),
+                stdout: String::new(),
+                stderr: told.clone(),
+            }
+        );
+    }
+}
+
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the
 /// cases are.
 #[test]
