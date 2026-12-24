@@ -78,6 +78,7 @@
 (char) @string
 
 [
+  "async"
   "mut"
   "dyn"
   "impl"

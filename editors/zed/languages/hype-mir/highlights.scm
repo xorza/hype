@@ -58,12 +58,14 @@
   "switch"
   "else"
   "call"
+  "await"
   "drop"
   "assert"
   (return)
 ] @keyword.control
 
 [
+  "async"
   "move"
   "mut"
   "StorageLive"

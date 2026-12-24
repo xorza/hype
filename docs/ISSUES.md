@@ -1,8 +1,5 @@
 # Open issues
 
-- The committed parsers of `editors/tree-sitter-hype`, `-hir` and `-mir` are not what their `grammar.js` give: the first does not take a `comptime`
-  binding whose value is a `fn(heap: Heap) -> T { }`, `extern "ws2_32.dll" fn`, nor a value named `test`, and the others no `async` and no `await`,
-  which Zed's queries for them do not color either.
 - An impl for a bare type parameter whose associated type stands in the signature of one of the trait's functions is refused: with
   `trait Paired { type Out; fn paired(self: &mut Self) -> Self.Out }`, `impl[I: Iterator] Paired for I { type Out = i32; fn paired(self: &mut Self) -> i32 { 1 } }`
   says that `paired` is not of the shape its trait declares.
