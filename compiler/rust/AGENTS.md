@@ -1,7 +1,7 @@
 # The compiler in Rust
 
 The compiler that builds the one in Hype, and the reference that one is held to: `bootstrap`, which checks, builds and
-interprets a package. No tool is added here ([why](../../docs/unbuilt.md#the-compiler-in-rust-cut-down)). The
+interprets a package. No tool is added here ([why](../../docs/DESIGN.md#implementation)). The
 language is [`DESIGN.md`](../../docs/DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
 behind that shape. Every `cargo` command runs from this folder.

@@ -10,8 +10,7 @@ an item gets a proposal when it is next, and leaves this list when it lands.
 3. **Documentation made from a package**, in Markdown, of what it exports.
 4. **Locals and their types in the debug info.**
 5. **Dynamic linking on Linux**, and on macOS of a library other than the system's.
-6. **A type for memory changed behind a shared reference**, then tags hidden in a payload and fields moved within a struct.
-7. **The compiler in Rust, cut down.**
 
-What waits for a program that needs it has no place in the order: random numbers, what the network lacks, benches and long
+What waits for closer research has no place in the order: a type for memory changed behind a shared reference, with the layouts that come after it,
+and a random address for an executable on Linux. Nor has what waits for a program that needs it: random numbers, what the network lacks, benches and long
 paths on Windows.

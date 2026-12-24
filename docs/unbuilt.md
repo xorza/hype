@@ -4,26 +4,20 @@ The reasons behind rules `DESIGN.md` already states, or gives as to come, for wo
 A proposal takes its section over and deletes it here. The facts and sources are in
 [`research/`](research/2026-12-21-compiler-architecture.md).
 
-## The compiler in Rust, cut down
+## Memory changed behind a shared reference, and layouts
 
-`DESIGN.md` says what it is for. The sizes are [measured](research/2026-12-22-compiler-in-rust-sizes.md): more than half of it
-is the check, the borrow check and comptime, which the compiler in Hype needs to be built, so what is saved is mostly
-what is never written there.
+It waits for closer research. What is known of it is [measured](research/2026-12-24-linking-layouts-two-compilers.md#layouts).
 
-- **Every target stays**, so each system builds the compiler from source. Refused: one target, by which every other system
-  is first built for from a machine of that one.
-- **The borrow check, the texts of the errors and `interpret` stay while it is the reference.** `interpret` is what a
-  backend is tested against, and it checks `unsafe` code. Whether any of them goes after that is asked then.
-
-## What the optimizer may learn
-
-- **A tag hidden in a value the payload cannot take, and fields moved within a struct not marked `@layout(c)`**, change
-  `size_of`, so both compilers change with them.
 - **Memory changed behind a shared reference has a type the compiler knows, before the optimizer relies on a `&`.** Nothing tells
   it of such storage today: `Mutex` casts a pointer to an ordinary field. As Rust's
   [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). All that references promise is worth
   [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
   [backend](../compiler/hype/ir/AGENTS.md) does without.
+- **A tag hidden in a value the payload cannot take, and fields moved within a struct not marked `@layout(c)`**, change
+  `size_of`, so both compilers change with them. The first makes an `Option[&T]` 8 bytes and not 16. To the compiler it is worth 0.9% of its time
+  and 4% of its memory, and moved fields nothing and 1%. No program may rely on a layout, so either can come in any version.
+- **To find out**: who may name the type, `core` alone or any package with `unsafe` code; and whether its rule has to come before the first release, as a
+  package written without the rule may break by it. A tag is never hidden in such memory, as another thread may write there while it is read.
 
 ## Names with nothing behind them
 
@@ -45,5 +39,5 @@ what is never written there.
 - **A path of 260 characters or more fails on Windows** without a `\\?\` before it: an `IoError` until a program
   meets one.
 - **A 32-bit target brings the target to `layout`**, which takes none today.
-- **An external function on Linux waits for dynamic linking**, and one of a library other than the system's
-  on macOS likewise. A position-independent executable comes with the first.
+- **An executable at a random address waits for research.** None on Linux is, one that loads a library included, and C's code is what it
+  would protect most. To find out: what it costs one that loads nothing, which would move its own data as it starts. The code needs no change.
