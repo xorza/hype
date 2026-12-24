@@ -1,7 +1,8 @@
 //! `pow` of an `f32`.
 
-use elementary.{INFINITE32, NAN32, nearest_even, power_of_two, with_sign32}
+use elementary.{INFINITE32, nearest_even, power_of_two}
 use elementary.pair.Pair
+use elementary.power.Power
 use float.{f64_bits, f64_of}
 
 /// `1 / (1 + n / 32)`, to 36 bits.
@@ -113,37 +114,14 @@ comptime EXP2_EXACT: Array[Array[f64, 2], 18] = [
 ]
 
 pub fn pow(base: f32, exponent: f32) -> f32 {
-    if base == 1.0 || exponent == 0.0 {
-        return 1.0
+    let is_negative = match Power.new(f64.from(base), f64.from(exponent)) {
+        .Known(result) => return f32.from(result),
+        .OfMagnitude(is_negative) => is_negative,
     }
-    if base != base || exponent != exponent {
-        return base + exponent
-    }
-    let magnitude = base.abs()
-    if exponent.abs() == INFINITE32 {
-        return if magnitude == 1.0 {
-            1.0
-        } else if (magnitude > 1.0) == (exponent > 0.0) {
-            INFINITE32
-        } else {
-            0.0
-        }
-    }
-    // From 2^24 on each float is even.
-    let is_odd = exponent.abs() < 16777216.0 &&
-        exponent.trunc() == exponent &&
-        i64.from(exponent) & 1 == 1
-    let sign = if is_odd { base } else { 1.0 }
-    if magnitude == 0.0 || magnitude == INFINITE32 {
-        let is_large = (magnitude == 0.0) == (exponent < 0.0)
-        return with_sign32(if is_large { INFINITE32 } else { 0.0 }, sign)
-    }
-    if base < 0.0 && exponent.trunc() != exponent {
-        return NAN32
-    }
-    let result = of_positive(f64.from(magnitude), f64.from(exponent))
+    let near = of_positive(f64.from(base.abs()), f64.from(exponent))
     // Halfway from the largest float to the next power of two.
-    with_sign32(if result < 3.4028235677973366e38 { f32.from(result) } else { INFINITE32 }, sign)
+    let result = if near < 3.4028235677973366e38 { f32.from(near) } else { INFINITE32 }
+    if is_negative { -result } else { result }
 }
 
 /// The result, or a number that rounds as it does.
@@ -190,10 +168,8 @@ fn of_positive_exact(base: f64, exponent: f64) -> f64 {
     let one: f64 = if is_past_root { 2.0 } else { 1.0 }
     let scale = i64.from(bits >> 52) - 1023 + if is_past_root { 1_i64 } else { 0 }
     let x = f64_of(fraction | 0x3ff0_0000_0000_0000)
-    let ratio = Pair.quotient(x - one, x + one)
-    let product = ratio
-        .mul(ratio.mul(ratio).polynomial(&LOG2_EXACT))
-        .mul(Pair(high: exponent, low: 0.0))
+    let ratio = Pair.of(x - one).div(Pair.of(x + one))
+    let product = ratio.mul(ratio.mul(ratio).polynomial(&LOG2_EXACT)).mul(Pair.of(exponent))
     let start = f64.from(scale) * exponent
     let power = start + product.high
     let rest = ((start - power) + product.high) + product.low

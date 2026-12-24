@@ -5,11 +5,12 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Each function of a float gives the exact result rounded once, so one number on every system,
 // in the interpreter and at compile time. What stands here, the sums too, is computed by MPFR.
-use core.float.{f32_bits, f32_of}
+use core.float.{f32_bits, f32_of, f64_bits}
 use core.panic.assert
 use std.out.Out
 
 comptime AT_COMPILE_TIME: f32 = (0.5_f32).sin()
+comptime AT_COMPILE_TIME64: f64 = (0.9248985165209419_f64).sin()
 
 /// The next of a row of numbers that look random.
 fn next(state: &mut u64) -> u32 {
@@ -56,6 +57,76 @@ fn sum_of_pairs(f: &fn(f32, f32) -> f32) -> u32 {
 fn add(sum: u32, result: f32) -> u32 {
     let bits = if result == result { f32_bits(result) } else { 1 }
     sum.wrapping_mul(31).wrapping_add(bits)
+}
+
+/// What the bits of 100 results come to, of numbers from `low` to `high`.
+fn sum64(low: f64, high: f64, f: &fn(f64) -> f64) -> u64 {
+    mut state = 4_u64
+    mut sum = 0_u64
+    for _ in 0..100_i32 {
+        let result = f(low + (high - low) * part(&mut state))
+        sum = sum.wrapping_mul(31).wrapping_add(f64_bits(result))
+    }
+    sum
+}
+
+/// From 0 to 1.
+fn part(state: &mut u64) -> f64 {
+    let high = next(state)
+    let low = next(state)
+    (f64.from(high) + f64.from(low) / 4294967296.0) / 4294967296.0
+}
+
+fn show64()
+        uses Out {
+    let infinite = 1.0_f64 / 0.0
+    let zero = 0.0_f64
+    Out.print(
+        "${(1.0_f64).exp()} ${(709.782712893384_f64).exp()} ${(709.7827128933841_f64).exp()} ${(-745.0_f64).exp()} ${(-746.0_f64).exp()}",
+    )
+    Out.print(
+        "${(10.0_f64).ln()} ${zero.ln()} ${(-1.0_f64).ln()} ${(5e-324_f64).log2()} ${(1000.0_f64).log10()} ${infinite.ln()}",
+    )
+    Out.print(
+        "${(1e22_f64).sin()} ${(1e300_f64).cos()} ${(1.5707963267948966_f64).tan()} ${(-zero).sin()} ${infinite.cos()}",
+    )
+    Out.print(
+        "${(1.0_f64).asin()} ${(-1.0_f64).acos()} ${(1.1_f64).acos()} ${(-infinite).atan()} ${(1e-300_f64).atan()}",
+    )
+    Out.print(
+        "${zero.atan2(-1.0)} ${(-zero).atan2(zero)} ${(1e300_f64).atan2(-1e-300)} ${(5e-324_f64).atan2(3.0)} ${infinite.atan2(infinite)}",
+    )
+    // Halfway between two floats below the smallest with a first bit, less what the angle is
+    // below its tangent.
+    Out.print("${(1.5e-323_f64).atan2(2.0)} ${(1.5e-323_f64).pow(1.0)}")
+    Out.print(
+        "${(2.0_f64).pow(-1074.0)} ${(2.0_f64).pow(1024.0)} ${(-2.0_f64).pow(3.0)} ${(-2.0_f64).pow(0.5)} ${(-zero).pow(-3.0)}",
+    )
+    // Halfway between two floats, exactly.
+    assert((929570870001664.0_f64).pow(2.0) == 8.641020023556504e29)
+
+    // Nearer to halfway than the first step tells.
+    assert((0.9248985165209419_f64).sin() == 0.7985596828182103)
+    assert((2.4134578256812347_f64).cos() == -0.7464169320746074)
+    assert((1.7995604515377213_f64).tan() == -4.294792697810124)
+    assert((0.837522455340574_f64).exp() == 2.3106351774748006)
+    assert((19979003.645601828_f64).ln() == 16.810192462353758)
+    assert((141.81957967745194_f64).log2() == 7.147912915254415)
+    assert((157037.57300534748_f64).log10() == 5.1960035746807804)
+    assert((0.4712691714796095_f64).asin() == 0.490729212889655)
+    assert((0.6279457092279451_f64).acos() == 0.8918855393439208)
+    assert((2.7702853127535985_f64).atan() == 1.2243790718060141)
+    let angle = 0.9248985165209419_f64
+    assert(angle.sin() == AT_COMPILE_TIME64)
+
+    Out.print("${sum64(-700.0, 700.0, &|x: f64| x.exp())} ${sum64(0.0, 4.0, &|x: f64| x.ln())}")
+    Out.print("${sum64(0.0, 4.0, &|x: f64| x.log2())} ${sum64(0.0, 4.0, &|x: f64| x.log10())}")
+    Out.print("${sum64(-9.0, 9.0, &|x: f64| x.sin())} ${sum64(-1e200, 1e200, &|x: f64| x.cos())}")
+    Out.print("${sum64(-1e5, 1e5, &|x: f64| x.tan())} ${sum64(-1.0, 1.0, &|x: f64| x.asin())}")
+    Out.print("${sum64(-1.0, 1.0, &|x: f64| x.acos())} ${sum64(-9.0, 9.0, &|x: f64| x.atan())}")
+    Out.print(
+        "${sum64(-9.0, 9.0, &|x: f64| x.atan2(-2.0))} ${sum64(0.0, 9.0, &|x: f64| x.pow(2.5))}",
+    )
 }
 
 fn main()
@@ -123,4 +194,6 @@ fn main()
     Out.print(
         "${sum_of_pairs(&|x: f32, y: f32| x.pow(y))} ${sum_of_pairs(&|x: f32, y: f32| y.atan2(x))}",
     )
+
+    show64()
 }

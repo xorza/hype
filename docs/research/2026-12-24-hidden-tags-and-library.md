@@ -81,9 +81,15 @@ before a tag is asked for is not joined to the load behind it.
 - musl's, which are off by less than one place in the last digit, are 70 to 130 lines each and 340 for `pow`, and some 1,300 of tables and reduction between them.
 - Rust calls the system's, and [says](https://doc.rust-lang.org/std/primitive.f64.html) that a result may differ by platform and by version.
 - **The `f32` ones in Hype** take, on a high-end x86-64 laptop processor, 12 ns for `exp` and `ln`, 14 for `sin` and `cos`, 19 for `sin` past 10^20, 11 for `tan`, `asin` and `acos`,
-  7 for `atan2` and 23 for `pow`, where a call that does nothing takes 1.5. All twelve are 43 KB of text in `core`.
+  7 for `atan2` and 23 for `pow`, where a call that does nothing takes 1.5. All twelve are 45 KB of text in `core`.
 - Against MPFR, each of the 2^32 results of the ten with one argument is right, and so are 192 million pairs each of `atan2` and `pow`, with CORE-MATH's lists of 400 and 129,187
   hard ones. `tan` needs none of the eight exceptions the C lists, `sin` one of four, `cos` three of five, and `asin` and `acos` no first step apart from the second.
+- **The `f64` ones in Hype** take 21 ns for `exp`, 40 for `ln`, `log2` and `log10`, 35 for `sin` and `cos`, 290 for `sin` past 10^200, 44 for `tan`, 59 for `atan`, 67 for `asin` and `acos`,
+  58 for `pow`, and where the first step does not tell, 7 µs for `ln` and 16 for `sin`. They are 45 KB of text, what both share included, with which `check` of an empty program takes 15.8 ms in place of 14.7.
+- The first step is, over 3 million numbers for each function, at most this far from the exact result, as a part of it: 2^-72.3 for `sin`, `cos` and `tan` next to a multiple of `pi / 2`
+  and 2^-80 elsewhere, 2^-77.5 for `exp`, 2^-77.1 for the logarithms, 2^-81 for the inverse functions, and 2^-77.2 for `pow`, by `1 + |y ln x|`.
+- Against MPFR, 100 million random `f64` results are right, and so are the 3.4 million of CORE-MATH's lists of hard ones for all but `pow`, whose exact results and halves of a
+  place were made for the check.
 
 ## Time and random numbers
 

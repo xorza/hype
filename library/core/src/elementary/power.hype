@@ -1,0 +1,44 @@
+//! What a power is where no logarithm says so, for floats of both sizes.
+
+use elementary.{INFINITE, NAN}
+use float.f64_bits
+
+/// `base` to the power of `exponent`: a result, or that of the magnitude of `base`, whose sign
+/// `is_negative` is.
+pub enum Power { Known(result: f64), OfMagnitude(is_negative: bool) }
+
+impl Power {
+    pub fn new(base: f64, exponent: f64) -> Power {
+        if base == 1.0 || exponent == 0.0 {
+            return Power.Known(1.0)
+        }
+        if base != base || exponent != exponent {
+            return Power.Known(NAN)
+        }
+        let magnitude = base.abs()
+        if exponent.abs() == INFINITE {
+            return Power.Known(
+                if magnitude == 1.0 {
+                    1.0
+                } else if (magnitude > 1.0) == (exponent > 0.0) {
+                    INFINITE
+                } else {
+                    0.0
+                },
+            )
+        }
+        let is_whole = exponent.trunc() == exponent
+        // From 2^53 on each float is even.
+        let is_odd = is_whole && exponent.abs() < 9007199254740992.0 && i64.from(exponent) & 1 == 1
+        let is_negative = is_odd && f64_bits(base) >> 63 == 1
+        if magnitude == 0.0 || magnitude == INFINITE {
+            let is_large = (magnitude == 0.0) == (exponent < 0.0)
+            let result = if is_large { INFINITE } else { 0.0 }
+            return Power.Known(if is_negative { -result } else { result })
+        }
+        if base < 0.0 && !is_whole {
+            return Power.Known(NAN)
+        }
+        Power.OfMagnitude(is_negative)
+    }
+}

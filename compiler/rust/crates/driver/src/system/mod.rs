@@ -451,7 +451,8 @@ mod tests {
         let start = SystemTime::UNIX_EPOCH;
         let time = |s, ns| UnixTime { s, ns };
         assert_eq!(UnixTime::from(start), time(0, 0));
-        assert_eq!(UnixTime::from(start + Duration::new(5, 7)), time(5, 7));
+        // Windows counts in steps of 100 ns.
+        assert_eq!(UnixTime::from(start + Duration::new(5, 700)), time(5, 700));
         assert_eq!(UnixTime::from(start - Duration::new(5, 0)), time(-5, 0));
         assert_eq!(
             UnixTime::from(start - Duration::new(5, 100)),

@@ -1,0 +1,259 @@
+//! A number of 320 bits after its point, by which a second step tells on which side of the middle
+//! between two floats an exact result lies.
+
+use elementary.pair.Pair
+use float.f64_bits
+use marker.Copy
+
+/// The words of 32 bits, the lowest first: ten after the point and one before it.
+comptime COUNT: usize = 11
+
+@derive(Copy)
+pub struct Fixed { words: Array[u64, 11], is_negative: bool }
+
+/// The sine and the cosine of one angle.
+@derive(Copy)
+pub struct Waves { pub sine: Fixed, pub cosine: Fixed }
+
+pub comptime ZERO = Fixed.new([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+pub comptime ONE = Fixed.new([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+pub comptime LN2 = Fixed.new(
+    [
+        0x6debac98, 0xe7b87620, 0x8baafa2b, 0x8a0d175b, 0x7298b62d, 0x40f34326, 0x3f2f6af,
+        0xc9e3b398, 0xd1cf79ab, 0xb17217f7, 0x0,
+    ],
+)
+pub comptime PER_LN2 = Fixed.new(
+    [
+        0xaa2ed9ac, 0xbc3887ee, 0xa342648f, 0x164a2cd9, 0xbad2b4b1, 0xd6aef551, 0xd23a7d11,
+        0x7d0ffda0, 0xb82fe177, 0x71547652, 0x1,
+    ],
+)
+pub comptime PER_LN10 = Fixed.new(
+    [
+        0xa0179f9, 0x3aa1277d, 0x7bc7529e, 0x1d1f96a2, 0x22e4d101, 0x1f71a301, 0xd699ee19,
+        0x9aadd557, 0x9b9438ca, 0x6f2dec54, 0x0,
+    ],
+)
+pub comptime HALF_PI = Fixed.new(
+    [
+        0x1c6809bc, 0xa29410f3, 0x76273644, 0x4177d4c, 0x14cf98e8, 0x52049c11, 0x1b839a2,
+        0x898cc517, 0x42d18469, 0x921fb544, 0x1,
+    ],
+)
+
+impl Fixed {
+    pub fn new(words: Array[u64, 11]) -> Fixed {
+        Fixed(words:, is_negative: false)
+    }
+
+    /// `value`, which is below `2^32`, without what is below `2^-320`.
+    pub fn of(value: f64) -> Fixed {
+        ONE.times(value)
+    }
+
+    pub fn of_pair(value: Pair) -> Fixed {
+        Fixed.of(value.high).add(Fixed.of(value.low))
+    }
+
+    pub fn negated(self: Self) -> Fixed {
+        Fixed(words: self.words, is_negative: !self.is_negative)
+    }
+
+    pub fn add(self: Self, other: Fixed) -> Fixed {
+        if self.is_negative == other.is_negative {
+            mut words = self.words
+            mut carry = 0_u64
+            for at in 0..COUNT {
+                let sum = words[at] + other.words[at] + carry
+                words[at] = sum & 0xffff_ffff
+                carry = sum >> 32
+            }
+            return Fixed(words:, is_negative: self.is_negative)
+        }
+        if self.is_smaller(&other) {
+            return other.less(&self)
+        }
+        self.less(&other)
+    }
+
+    pub fn sub(self: Self, other: Fixed) -> Fixed {
+        self.add(other.negated())
+    }
+
+    /// Whether it is nearer to zero.
+    fn is_smaller(self: &Self, other: &Fixed) -> bool {
+        mut at = COUNT
+        while at > 0 {
+            at -= 1
+            if self.words[at] != other.words[at] {
+                return self.words[at] < other.words[at]
+            }
+        }
+        false
+    }
+
+    /// It with the magnitude of `other`, which is no larger, taken off its own.
+    fn less(self: &Self, other: &Fixed) -> Fixed {
+        mut words = self.words
+        mut borrow = 0_u64
+        for at in 0..COUNT {
+            let difference = words[at] + 0x1_0000_0000 - other.words[at] - borrow
+            words[at] = difference & 0xffff_ffff
+            borrow = 1 - (difference >> 32)
+        }
+        Fixed(words:, is_negative: self.is_negative)
+    }
+
+    pub fn mul(self: Self, other: Fixed) -> Fixed {
+        // One word more than are kept, below them.
+        mut sum: Array[u64, 12] = Array.filled(0)
+        for at in 0..COUNT {
+            let word = self.words[at]
+            if word == 0 {
+                continue
+            }
+            mut carry = 0_u64
+            let first = if at < COUNT - 2 { COUNT - 2 - at } else { 0 }
+            for by in first..COUNT {
+                let place = at + by - (COUNT - 2)
+                if place > COUNT {
+                    break
+                }
+                let next = word * other.words[by] + sum[place] + carry
+                sum[place] = next & 0xffff_ffff
+                carry = next >> 32
+            }
+            let place = at + 2
+            if place <= COUNT {
+                sum[place] = carry
+            }
+        }
+        mut words: Array[u64, 11] = Array.filled(0)
+        for at in 0..COUNT {
+            words[at] = sum[at + 1]
+        }
+        Fixed(words:, is_negative: self.is_negative != other.is_negative)
+    }
+
+    /// Times a float, exactly but for what is below `2^-320`.
+    pub fn times(self: Self, by: f64) -> Fixed {
+        let bits = f64_bits(by.abs())
+        let fraction = bits & 0xf_ffff_ffff_ffff
+        let biased = i64.from(bits >> 52)
+        let mantissa = if biased == 0 { fraction } else { fraction | 0x10_0000_0000_0000 }
+        let product = multiply(&self.words, mantissa)
+        let exponent = if biased == 0 { -1074 } else { biased - 1075 }
+        Fixed(words: moved(&product, exponent), is_negative: self.is_negative != (by < 0.0))
+    }
+
+    pub fn divided(self: Self, by: u64) -> Fixed {
+        mut words = self.words
+        mut rest = 0_u64
+        mut at = COUNT
+        while at > 0 {
+            at -= 1
+            let part = rest << 32 | words[at]
+            words[at] = part / by
+            rest = part % by
+        }
+        Fixed(words:, is_negative: self.is_negative)
+    }
+
+    /// Below zero, zero or above, where what is below `2^-224` is zero: no result of a function
+    /// comes so near to the middle between two floats, but those of `pow` that are there.
+    pub fn sign(self: &Self) -> i32 {
+        for at in 3..COUNT {
+            if self.words[at] != 0 {
+                return if self.is_negative { -1 } else { 1 }
+            }
+        }
+        0
+    }
+
+    /// Its whole part and what is left of it, where it is not below zero.
+    pub fn split(self: Self) -> (whole: u64, rest: Fixed) {
+        mut rest = self
+        rest.words[COUNT - 1] = 0
+        (whole: self.words[COUNT - 1], rest:)
+    }
+
+    pub fn pair(self: &Self) -> Pair {
+        mut sum = Pair.of(0.0)
+        mut taken = 0_usize
+        mut at = COUNT
+        mut unit = 1.0_f64
+        while at > 0 && taken < 4 {
+            at -= 1
+            if self.words[at] != 0 || taken > 0 {
+                sum = sum.add(Pair.of(f64.from(self.words[at]) * unit))
+                taken += 1
+            }
+            unit *= 2.3283064365386963e-10
+        }
+        if self.is_negative { sum.scale(-1.0) } else { sum }
+    }
+
+    /// `e` to the power of it, which is from -1 to 1.
+    pub fn exp(self: Self) -> Fixed {
+        // Of a 256th of it, 27 terms are enough.
+        let part = self.times(0.00390625)
+        mut sum = ONE
+        mut nth = 27_u64
+        while nth > 0 {
+            sum = ONE.add(sum.mul(part).divided(nth))
+            nth -= 1
+        }
+        for _ in 0..8_i32 {
+            sum = sum.mul(sum)
+        }
+        sum
+    }
+
+    /// Of an angle from -4 to 4, for which 45 terms of each are enough.
+    pub fn waves(self: Self) -> Waves {
+        let square = self.mul(self)
+        mut sine = ONE
+        mut cosine = ONE
+        mut nth = 90_u64
+        while nth > 0 {
+            sine = ONE.sub(sine.mul(square).divided(nth * (nth + 1)))
+            cosine = ONE.sub(cosine.mul(square).divided(nth * (nth - 1)))
+            nth -= 2
+        }
+        Waves(sine: sine.mul(self), cosine:)
+    }
+}
+
+/// The product of `words` and `by`, two words longer.
+fn multiply(words: &Array[u64, 11], by: u64) -> Array[u64, 13] {
+    mut product: Array[u64, 13] = Array.filled(0)
+    let parts = [by & 0xffff_ffff, by >> 32]
+    for first in 0..2_usize {
+        mut carry = 0_u64
+        for at in 0..COUNT {
+            let next = parts[first] * words[at] + product[first + at] + carry
+            product[first + at] = next & 0xffff_ffff
+            carry = next >> 32
+        }
+        product[first + COUNT] = carry
+    }
+    product
+}
+
+/// `words * 2^by`, without what is past the ends.
+pub fn moved(words: &[u64], by: i64) -> Array[u64, 11] {
+    let shift = u64.from(-by & 31)
+    let first = -by >> 5
+    mut out: Array[u64, 11] = Array.filled(0)
+    for at in 0..COUNT {
+        let from = first + i64.from(at)
+        let both = word_of(words, from) | word_of(words, from + 1) << 32
+        out[at] = both >> shift & 0xffff_ffff
+    }
+    out
+}
+
+fn word_of(words: &[u64], at: i64) -> u64 {
+    if at >= 0 && at < i64.from(words.len()) { words[usize.from(at)] } else { 0 }
+}

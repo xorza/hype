@@ -26,6 +26,10 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 - **What a number has, `wrapping_add` or `sqrt`, the checker gives**, as an operator of the `Hir`. Refused: functions of
   `core`, as an `impl` block names one type and there are 130 integer types; a trait of the integers with an intrinsic
   behind each, two ways to say what one operator does.
+- **What of a number is written in Hype is one block of `core`, `@lang(integer) impl[T: …] T`**, for every integer, and a block of each float type,
+  so such a function needs no change of a compiler. Refused: each as an operation of both compilers, as `count_ones`, whose bodies would be
+  written twice; a block for each of the 130 types; a trait for integers, which each file would bring in by `use`, as
+  [`num`](https://docs.rs/num-traits) has it in Rust.
 - **A float's functions are computed here from whole numbers**, as `core` in Rust has none of them, and a test holds them to
   the standard library's on edges and on a fixed run of numbers. The compiler in Hype has the functions themselves.
 - **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that

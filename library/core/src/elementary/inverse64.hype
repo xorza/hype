@@ -1,0 +1,119 @@
+//! `asin`, `acos`, `atan` and `atan2` of an `f64`.
+
+use elementary.{INFINITE, NAN, TRUST, power_of_two, with_sign64}
+use elementary.fixed.{Fixed, Waves}
+use elementary.inverse32.near_angle
+use elementary.pair.Pair
+use elementary.trig64.Angle
+use float.{f64_bits, f64_of}
+
+comptime HALF_PI: f64 = 1.5707963267948966
+
+/// The angle of the point `(x, y)`, which is `radius` from the origin and not below the x axis.
+fn angle(y: Pair, x: Pair, radius: f64) -> Pair {
+    let near = near_angle(y.high, x.high)
+    // The sine of how far the point is past `near` is that angle, as its cube is below 2^-140.
+    let (sine:, cosine:) = Angle.new(near).both()
+    let past = y.mul(cosine).add(x.mul(sine).scale(-1.0))
+    Pair.of(near).add(Pair(high: past.high / radius, low: past.low / radius))
+}
+
+/// The root of `1 - value^2`.
+fn other_side(value: f64) -> Pair {
+    Pair.sum(1.0, -value).mul(Pair.sum(1.0, value)).sqrt()
+}
+
+pub fn asin(value: f64) -> f64 {
+    let magnitude = value.abs()
+    if !(magnitude <= 1.0) {
+        return NAN
+    }
+    if magnitude < 1.4901161193847656e-8 {
+        return value
+    }
+    let near = angle(Pair.of(magnitude), other_side(magnitude), 1.0)
+    let result = near.round(
+        near.high * TRUST,
+        &|middle: Pair| Fixed.of(magnitude).sub(Fixed.of_pair(middle).waves().sine).sign(),
+    )
+    with_sign64(result, value)
+}
+
+pub fn acos(value: f64) -> f64 {
+    if !(value.abs() <= 1.0) {
+        return NAN
+    }
+    let near = angle(other_side(value), Pair.of(value), 1.0)
+    near.round(
+        near.high * TRUST,
+        &|middle: Pair| Fixed.of_pair(middle).waves().cosine.sub(Fixed.of(value)).sign(),
+    )
+}
+
+pub fn atan(value: f64) -> f64 {
+    let magnitude = value.abs()
+    if magnitude < 7.450580596923828e-9 || value != value {
+        return value
+    }
+    with_sign64(of_point(magnitude, 1.0), value)
+}
+
+/// The angle of the point `(x, y)`.
+pub fn atan2(y: f64, x: f64) -> f64 {
+    if x != x || y != y {
+        return NAN
+    }
+    let is_left = f64_bits(x) >> 63 == 1
+    let width = x.abs()
+    let height = y.abs()
+    if width == INFINITE && height == INFINITE {
+        return with_sign64(if is_left { 2.356194490192345 } else { 0.7853981633974483 }, y)
+    }
+    if height == 0.0 || width == INFINITE {
+        return with_sign64(if is_left { 2.0 * HALF_PI } else { 0.0 }, y)
+    }
+    if width == 0.0 || height == INFINITE {
+        return with_sign64(HALF_PI, y)
+    }
+    if height * power_of_two(-60) == 0.0 && width > power_of_two(-900) ||
+            height < width * power_of_two(-60) {
+        return with_sign64(if is_left { 2.0 * HALF_PI } else { flat(height, width) }, y)
+    }
+    // By which no square is past what a float holds, and both have their first bit.
+    let larger = if height > width { height } else { width }
+    let unit: f64 = if larger > power_of_two(400) {
+        power_of_two(-600)
+    } else if larger < power_of_two(-400) {
+        power_of_two(600)
+    } else {
+        1.0
+    }
+    with_sign64(of_point(height * unit, x * unit), y)
+}
+
+/// `y` is above zero, and neither is far below or above 1 or the other.
+fn of_point(y: f64, x: f64) -> f64 {
+    if y > power_of_two(60) * x.abs() {
+        return HALF_PI
+    }
+    let near = angle(Pair.of(y), Pair.of(x), (x * x + y * y).sqrt())
+    // The larger as a number below 2, which a `Fixed` holds.
+    let larger = if y > x.abs() { y } else { x.abs() }
+    let unit = power_of_two(1023 - i64.from(f64_bits(larger) >> 52))
+    near.round(near.high * TRUST, &|middle: Pair| {
+        let Waves(sine:, cosine:) = Fixed.of_pair(middle).waves()
+        cosine.times(y * unit).sub(sine.times(x * unit)).sign()
+    })
+}
+
+/// The angle where `y / x` is below `2^-59` and both are above zero: just below the quotient.
+fn flat(y: f64, x: f64) -> f64 {
+    let ratio = y / x
+    if ratio >= power_of_two(-1022) {
+        return ratio
+    }
+    // In the middle between two floats the quotient goes to the even one, and the angle down.
+    let doubled = 2.0 * (ratio * power_of_two(537) * power_of_two(537)) - 1.0
+    let is_middle = doubled.mul_add(x * power_of_two(-540), -(y * power_of_two(535))) == 0.0
+    if is_middle { f64_of(f64_bits(ratio) - 1) } else { ratio }
+}

@@ -208,13 +208,20 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each program that prints a float, and
   [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
   it. Of a text's digits 768 are read, and whether one after them is not zero.
-- **`sin`, `exp`, `ln`, `pow` and the others of a float give the exact result, rounded once**, ported from
-  [CORE-MATH](https://core-math.gitlabpages.inria.fr/) under its MIT license, so every system and the compiler give one number, and no later
-  version changes it. Refused: [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better
-  version changes what programs compute; the system's, which differ. They are methods of `core`, as they ask the system for nothing.
-- **A function of an `f32` that changes is run for each of the 2^32 there are against [MPFR](https://www.mpfr.org/)**, which takes seconds, and one of two
-  numbers for some hundred million pairs and CORE-MATH's list of the hardest. The case `tests/run/float_functions` has a sum of 200 results
-  of each, by MPFR. Refused: a proof of each step kept as it was, by which no line of the C may be left out.
+- **`sin`, `exp`, `ln`, `pow` and the others of a float give the exact result, rounded once**, so every system and the compiler give one
+  number, and no later version changes it. They are methods of `core`, as they ask the system for nothing. Refused:
+  [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better version changes what programs
+  compute; the system's, which differ.
+- **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
+- **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
+  says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
+  2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:
+  CORE-MATH's, a second and a third step of its own for each function, some 690 KB of C where these are 45 KB, with inputs listed one by one.
+  Cost: 20 to 70 ns, and one call in some 16,000 takes 7 to 16 µs. The C is likely faster, which was not measured. A check of any
+  program takes 1 ms more, as it reads all of `core`.
+- **One of these that changes is run against [MPFR](https://www.mpfr.org/)**: one of an `f32` for each of the 2^32 there are, which takes seconds, and the others
+  for some million random numbers of each kind and CORE-MATH's lists of the hardest. The case `tests/run/float_functions` has sums of the results of
+  each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
 - **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
   program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that

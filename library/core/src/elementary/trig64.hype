@@ -1,0 +1,247 @@
+//! `sin`, `cos` and `tan` of an `f64`.
+
+use elementary.{INFINITE, TRUST, TWO_OVER_PI, nearest_even}
+use elementary.fixed.{Fixed, HALF_PI, ONE, Waves, moved}
+use elementary.pair.Pair
+use float.f64_bits
+
+/// `sin(n * pi / 128)`.
+comptime SINES: Array[Array[f64, 2], 65] = [
+    [0.0, 0.0],
+    [0.024541228522912288, -9.186849012577878e-20],
+    [0.049067674327418015, -6.79610372051828e-19],
+    [0.07356456359966743, -2.7784941506273593e-18],
+    [0.0980171403295606, -1.634582362244256e-18],
+    [0.1224106751992162, 2.8354501489965335e-18],
+    [0.14673047445536175, 3.726947147046568e-18],
+    [0.17096188876030122, 9.19199801817591e-18],
+    [0.19509032201612828, -7.991079068461731e-18],
+    [0.2191012401568698, -3.6513812299150776e-19],
+    [0.2429801799032639, -8.751431529719663e-18],
+    [0.26671275747489837, 2.0941222578826688e-17],
+    [0.2902846772544624, -1.892797870777425e-17],
+    [0.31368174039889146, 1.4560447299968912e-17],
+    [0.33688985339222005, -4.200094003347509e-19],
+    [0.35989503653498817, -1.7601687123839282e-17],
+    [0.3826834323650898, -1.0050772696461588e-17],
+    [0.40524131400498986, 9.911140194289988e-18],
+    [0.4275550934302821, 9.411189816295473e-18],
+    [0.4496113296546066, 4.883192423203524e-18],
+    [0.47139673682599764, 6.516678136069013e-18],
+    [0.49289819222978404, -1.0257831676562186e-18],
+    [0.5141027441932218, -4.5712707523615624e-17],
+    [0.5349976198870973, -5.3683132708358134e-17],
+    [0.5555702330196022, 4.709410940561677e-17],
+    [0.5758081914178453, -3.7909495458942734e-17],
+    [0.5956993044924334, -1.3438641936579467e-17],
+    [0.6152315905806268, 2.623141776726695e-17],
+    [0.6343932841636455, 1.0420901929280035e-17],
+    [0.6531728429537768, 8.569564206002624e-18],
+    [0.6715589548470184, -4.048903774929669e-17],
+    [0.6895405447370669, -1.588932329480679e-17],
+    [0.7071067811865476, -4.833646656726457e-17],
+    [0.7242470829514669, 2.9198471334403004e-17],
+    [0.7409511253549591, -1.4708616952297345e-17],
+    [0.7572088465064846, -1.9909098777335502e-17],
+    [0.773010453362737, -3.256590703364977e-17],
+    [0.7883464276266062, 3.439699315405971e-17],
+    [0.8032075314806449, -3.306060980481491e-17],
+    [0.8175848131515837, -1.4883149812426772e-17],
+    [0.8314696123025452, 1.4073856984728024e-18],
+    [0.8448535652497071, -4.363136029687964e-17],
+    [0.8577286100002721, -4.818344793633662e-17],
+    [0.8700869911087115, -4.188851086854997e-17],
+    [0.881921264348355, -1.9843248405890562e-17],
+    [0.8932243011955153, -4.116123915190891e-18],
+    [0.9039892931234433, -6.609754468748431e-18],
+    [0.9142097557035307, -3.631618252781442e-17],
+    [0.9238795325112867, 1.7645047084336677e-17],
+    [0.9329927988347388, 4.2041415555384355e-17],
+    [0.9415440651830208, -2.789637954769834e-17],
+    [0.9495281805930367, -7.55441519280433e-18],
+    [0.9569403357322088, 4.05538698618757e-17],
+    [0.9637760657954398, 2.646395056122003e-17],
+    [0.970031253194544, 1.8365300348428844e-17],
+    [0.9757021300385286, -2.5572556081259686e-17],
+    [0.9807852804032304, 1.8546939997825006e-17],
+    [0.9852776423889412, 2.3155637027900207e-17],
+    [0.989176509964781, -4.098730993704711e-17],
+    [0.99247953459871, 3.1093055095428906e-17],
+    [0.9951847266721969, -4.248691367830441e-17],
+    [0.9972904566786902, 9.164769537110173e-18],
+    [0.9987954562051724, -1.2291693337075465e-17],
+    [0.9996988186962042, -2.985148640379975e-17],
+    [1.0, 0.0],
+]
+
+/// `pi / 128` in three parts, of which the first two have 33 bits, so a product is exact.
+comptime STEP: Array[f64, 3] = [0.024543692605220713, 9.495469541099947e-13, 3.159791013743673e-23]
+
+/// An angle as `whole * pi / 128 + rest`, the rest to some 2^-71 of it.
+pub struct Angle { whole: u64, rest: Pair }
+
+/// What the sine of a small angle is, and its cosine less 1.
+struct Small { sine: Pair, cosine: Pair }
+
+impl Angle {
+    /// `value` is zero or above.
+    pub fn new(value: f64) -> Angle {
+        if value > 10000.0 {
+            return Angle.of_large(value)
+        }
+        let nearest = nearest_even(value * 40.74366543152521)
+        let rest = Pair.sum(value - nearest * STEP[0], -nearest * STEP[1])
+        // The last part leaves out up to `nearest * 2^-126`.
+        if rest.high.abs() < nearest * 2.7755575615628914e-17 {
+            return Angle.of_large(value)
+        }
+        Angle(whole: u64.from(nearest), rest: Pair.sum(rest.high, rest.low - nearest * STEP[2]))
+    }
+
+    fn of_large(value: f64) -> Angle {
+        let turns = Quarters.new(value)
+        let parts = turns.rest.times(64.0)
+        let (whole:, rest:) = parts.split()
+        let is_past_half = rest.sub(Fixed.of(0.5)).sign() >= 0
+        let near = if is_past_half { rest.sub(ONE) } else { rest }
+        Angle(
+            whole: turns.whole * 64 + whole + if is_past_half { 1_u64 } else { 0 },
+            rest: near.pair().mul(Pair.new([0.02454369260617026, 9.567553118338697e-19])),
+        )
+    }
+
+    fn small(self: &Self) -> Small {
+        let square = self.rest.mul(self.rest)
+        let x2 = square.high
+        let cube = square.mul(self.rest).mul(Pair.new([0.16666666666666666, 9.25185853854297e-18]))
+        let x4 = x2 * x2
+        let of_sine = -0.0001984126984126984 +
+            x2 * (2.7557319223985893e-6 - x2 * 2.505210838544172e-8)
+        let of_cosine = -0.001388888888888889 +
+            x2 * (2.48015873015873e-5 - x2 * 2.755731922398589e-7)
+        let sine_rest = x4 * self.rest.high * (0.008333333333333333 + x2 * of_sine)
+        let cosine_rest = x4 * (0.041666666666666664 + x2 * of_cosine)
+        Small(
+            sine: self.rest.add(Pair(high: -cube.high, low: sine_rest - cube.low)),
+            cosine: Pair.sum(-0.5 * x2, cosine_rest - 0.5 * square.low),
+        )
+    }
+
+    fn sine(self: &Self) -> Pair {
+        self.small().sine_past(self.whole)
+    }
+
+    fn cosine(self: &Self) -> Pair {
+        self.small().sine_past(self.whole + 64)
+    }
+
+    pub fn both(self: &Self) -> (sine: Pair, cosine: Pair) {
+        let small = self.small()
+        (sine: small.sine_past(self.whole), cosine: small.sine_past(self.whole + 64))
+    }
+}
+
+impl Small {
+    /// The sine of the angle `whole` steps further.
+    fn sine_past(self: &Self, whole: u64) -> Pair {
+        let at = usize.from(whole & 63)
+        let is_odd = whole >> 6 & 1 == 1
+        let first = Pair.new(SINES[at])
+        let second = Pair.new(SINES[64 - at])
+        let sine = if is_odd { second } else { first }
+        let cosine = if is_odd { first.scale(-1.0) } else { second }
+        let sum = sine.add(sine.mul(self.cosine).add(cosine.mul(self.sine)))
+        if whole >> 7 & 1 == 1 { sum.scale(-1.0) } else { sum }
+    }
+}
+
+/// An angle as `whole` quarters of a circle, whose last bits are right, and `rest` of one.
+struct Quarters { whole: u64, rest: Fixed }
+
+impl Quarters {
+    fn new(value: f64) -> Quarters {
+        let bits = f64_bits(value)
+        // `value` is `mantissa * 2^exponent`, and is above `2^-1022`.
+        let mantissa = bits & 0xf_ffff_ffff_ffff | 0x10_0000_0000_0000
+        let exponent = i64.from(bits >> 52) - 1075
+        // The words before these come to whole circles alone.
+        let skipped = if exponent < 34 { 0_i64 } else { (exponent - 2) / 32 }
+        // Of 14 words, the lowest first, and the product's two more.
+        mut product: Array[u64, 17] = Array.filled(0)
+        let parts = [mantissa & 0xffff_ffff, mantissa >> 32]
+        for first in 0..2_usize {
+            mut carry = 0_u64
+            for at in 0..14_usize {
+                let word = TWO_OVER_PI[usize.from(skipped) + 13 - at]
+                let next = parts[first] * word + product[first + at] + carry
+                product[first + at] = next & 0xffff_ffff
+                carry = next >> 32
+            }
+            product[first + 14] = carry
+        }
+        let words = moved(&product, exponent - skipped * 32 - 4 * 32)
+        let (whole:, rest:) = Fixed.new(words).split()
+        Quarters(whole:, rest:)
+    }
+}
+
+/// The sine and the cosine of `value`, which is above zero, to some 2^-250 of them.
+fn waves(value: f64) -> Waves {
+    let turns = Quarters.new(value)
+    let Waves(sine:, cosine:) = turns.rest.mul(HALF_PI).waves()
+    match turns.whole & 3 {
+        0 => Waves(sine:, cosine:),
+        1 => Waves(sine: cosine, cosine: sine.negated()),
+        2 => Waves(sine: sine.negated(), cosine: cosine.negated()),
+        _ => Waves(sine: cosine.negated(), cosine: sine),
+    }
+}
+
+pub fn sin(value: f64) -> f64 {
+    let magnitude = value.abs()
+    if magnitude < 1.4901161193847656e-8 {
+        return value
+    }
+    if !(magnitude < INFINITE) {
+        return value - value
+    }
+    let near = Angle.new(magnitude).sine()
+    let result = near.round(
+        near.high.abs() * TRUST,
+        &|middle: Pair| waves(magnitude).sine.sub(Fixed.of_pair(middle)).sign(),
+    )
+    if value < 0.0 { -result } else { result }
+}
+
+pub fn cos(value: f64) -> f64 {
+    let magnitude = value.abs()
+    if magnitude < 7.450580596923828e-9 {
+        return 1.0
+    }
+    if !(magnitude < INFINITE) {
+        return value - value
+    }
+    let near = Angle.new(magnitude).cosine()
+    near.round(
+        near.high.abs() * TRUST,
+        &|middle: Pair| waves(magnitude).cosine.sub(Fixed.of_pair(middle)).sign(),
+    )
+}
+
+pub fn tan(value: f64) -> f64 {
+    let magnitude = value.abs()
+    if magnitude < 7.450580596923828e-9 {
+        return value
+    }
+    if !(magnitude < INFINITE) {
+        return value - value
+    }
+    let (sine:, cosine:) = Angle.new(magnitude).both()
+    let near = sine.div(cosine)
+    let result = near.round(near.high.abs() * TRUST, &|middle: Pair| {
+        let Waves(sine:, cosine:) = waves(magnitude)
+        let past = sine.sub(cosine.times(middle.high).add(cosine.times(middle.low))).sign()
+        if cosine.sign() < 0 { -past } else { past }
+    })
+    if value < 0.0 { -result } else { result }
+}

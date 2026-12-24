@@ -1,13 +1,7 @@
 //! `sin`, `cos` and `tan` of an `f32`.
 
-use elementary.{INFINITE32, with_sign32}
+use elementary.{INFINITE32, TWO_OVER_PI, with_sign32}
 use float.f64_bits
-use iter.Iterator
-
-/// `2 / pi` after its point, 32 bits each, the lowest first.
-comptime TWO_OVER_PI: Array[u64, 8] = [
-    0xdebbc562, 0xfe5163ab, 0x3c439041, 0xdb629599, 0xf534ddc0, 0xfc2757d1, 0x4e441529, 0xa2f9836e,
-]
 
 /// `sin(n * pi / 16)`.
 comptime SINES: Array[f64, 32] = [
@@ -70,8 +64,8 @@ impl Reduced {
         let scale = usize.from((bits >> 52) - 1023 - 23)
         mut product: Array[u64, 10] = Array.filled(0)
         mut carry = 0_u64
-        for (at:, item:) in TWO_OVER_PI.iter().enumerate() {
-            let sum = mantissa * *item + carry
+        for at in 0..8_usize {
+            let sum = mantissa * TWO_OVER_PI[7 - at] + carry
             product[at] = sum & 0xffff_ffff
             carry = sum >> 32
         }

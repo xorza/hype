@@ -1,5 +1,6 @@
 //! A number as the sum of two floats, the second below the last place of the first.
 
+use float.f64_bits
 use marker.Copy
 
 @derive(Copy)
@@ -10,10 +11,22 @@ impl Pair {
         Pair(high: parts[0], low: parts[1])
     }
 
-    /// `numerator / denominator`.
-    pub fn quotient(numerator: f64, denominator: f64) -> Pair {
-        let high = numerator / denominator
-        Pair(high:, low: high.mul_add(-denominator, numerator) / denominator)
+    pub fn of(value: f64) -> Pair {
+        Pair(high: value, low: 0.0)
+    }
+
+    /// `first + second`, exactly.
+    pub fn sum(first: f64, second: f64) -> Pair {
+        let high = first + second
+        let of_second = high - first
+        Pair(high:, low: (first - (high - of_second)) + (second - of_second))
+    }
+
+    pub fn add(self: Self, other: Pair) -> Pair {
+        let sum = Pair.sum(self.high, other.high)
+        let low = sum.low + (self.low + other.low)
+        let high = sum.high + low
+        Pair(high:, low: (sum.high - high) + low)
     }
 
     pub fn mul(self: Self, other: Pair) -> Pair {
@@ -24,6 +37,22 @@ impl Pair {
         Pair(high: sum, low: (high - sum) + rest)
     }
 
+    pub fn div(self: Self, by: Pair) -> Pair {
+        let high = self.high / by.high
+        let rest = (high.mul_add(-by.high, self.high) + (self.low - high * by.low)) / by.high
+        let sum = high + rest
+        Pair(high: sum, low: (high - sum) + rest)
+    }
+
+    pub fn sqrt(self: Self) -> Pair {
+        let high = self.high.sqrt()
+        if high == 0.0 {
+            return Pair.of(0.0)
+        }
+        Pair(high:, low: (high.mul_add(-high, self.high) + self.low) / (2.0 * high))
+    }
+
+    /// By a power of two.
     pub fn scale(self: Self, by: f64) -> Pair {
         Pair(high: self.high * by, low: self.low * by)
     }
@@ -40,5 +69,18 @@ impl Pair {
             sum = Pair(high:, low: product.low + (((next.high - high) + product.high) + next.low))
         }
         sum
+    }
+
+    /// The float nearest to a result that is at most `error` from it. Where that leaves two,
+    /// `order` says whether the result is above the middle between them, given to it, below or, as
+    /// 0, there, where the even one is taken.
+    pub fn round(self: Self, error: f64, order: &fn(Pair) -> i32) -> f64 {
+        let below = self.high + (self.low - error)
+        let above = self.high + (self.low + error)
+        if below == above {
+            return below
+        }
+        let side = order(Pair(high: below, low: (above - below) * 0.5))
+        if side < 0 || side == 0 && f64_bits(below) & 1 == 0 { below } else { above }
     }
 }

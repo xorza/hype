@@ -149,6 +149,37 @@ comptime ATAN2_EXACT: Array[Array[f64, 2], 32] = [
     [-1.3863591848022874e-7, -1.0947593470915086e-23],
 ]
 
+/// The angle of a point as that of `above / below`, which is from -1 to 1, and what it is past.
+struct Slope { above: f64, below: f64, start: Pair }
+
+impl Slope {
+    fn new(y: f64, x: f64) -> Slope {
+        let turn = if y < 0.0 { -1.0 } else { 1.0_f64 }
+        if y.abs() > x.abs() {
+            let start = Pair.new([1.5707963267948966, 6.123233995736766e-17]).scale(turn)
+            Slope(above: -x, below: y, start:)
+        } else if x < 0.0 {
+            let start = Pair.new([3.141592653589793, 1.2246467991473532e-16]).scale(turn)
+            Slope(above: y, below: x, start:)
+        } else {
+            Slope(above: y, below: x, start: Pair.of(0.0))
+        }
+    }
+
+    /// To some 2^-49 of it.
+    fn angle(self: &Self) -> f64 {
+        let ratio = self.above / self.below
+        let square = ratio * ratio
+        ratio * (polynomial7(&ATAN2_ABOVE, square) / polynomial7(&ATAN2_BELOW, square)) +
+            self.start.high
+    }
+}
+
+/// The angle of the point `(x, y)`, which is not the origin, to some 2^-49 of it.
+pub fn near_angle(y: f64, x: f64) -> f64 {
+    Slope.new(y, x).angle()
+}
+
 /// The angle of the point `(x, y)`.
 pub fn atan2(y: f32, x: f32) -> f32 {
     if x != x || y != y {
@@ -166,29 +197,18 @@ pub fn atan2(y: f32, x: f32) -> f32 {
     if width == 0.0 || height == INFINITE32 {
         return with_sign32(1.5707963705062866, y)
     }
-    let is_steep = height > width
     let dx = f64.from(x)
     let dy = f64.from(y)
-    // The angle is that of `ratio`, turned, and past `start`.
-    let ratio = if is_steep { -dx / dy } else { dy / dx }
-    let square = ratio * ratio
-    let turn = if is_steep {
-        Pair(high: 1.5707963267948966, low: 6.123233995736766e-17)
-    } else if is_left {
-        Pair(high: 3.141592653589793, low: 1.2246467991473532e-16)
-    } else {
-        Pair(high: 0.0, low: 0.0)
-    }
-    let start = turn.scale(if y < 0.0 { -1.0 } else { 1.0 })
-    let near = ratio * (polynomial7(&ATAN2_ABOVE, square) / polynomial7(&ATAN2_BELOW, square)) +
-        start.high
+    let slope = Slope.new(dy, dx)
+    let near = slope.angle()
     if f64_bits(near).wrapping_add(8) & 0xfff_ffff > 16 {
         return f32.from(near)
     }
     if width > height && f32_bits(width) - f32_bits(height) >= 25 << 23 {
         return atan2_flat(dy, dx)
     }
-    let ratio = if is_steep { Pair.quotient(-dx, dy) } else { Pair.quotient(dy, dx) }
+    let start = slope.start
+    let ratio = Pair.of(slope.above).div(Pair.of(slope.below))
     let angle = ratio.mul(ratio.mul(ratio).polynomial(&ATAN2_EXACT))
     let high = angle.high + start.high
     let low = (((start.high - high) + angle.high) + angle.low) + start.low

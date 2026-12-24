@@ -3,7 +3,7 @@
 //! ([How to Print Floating-Point Numbers Accurately](https://dl.acm.org/doi/10.1145/93542.93559)).
 
 use big.Big
-use elementary.single.{exp, inverse, log, pow, trig}
+use elementary.{exp32, exp64, inverse32, inverse64, log32, log64, pow32, trig32, trig64}
 use fmt.Writer
 use marker.Copy
 use panic.assert
@@ -68,60 +68,60 @@ impl f32 {
 
     /// `e` to the power of it.
     export fn exp(self: Self) -> f32 {
-        exp.exp(self)
+        exp32.exp(self)
     }
 
     /// Its natural logarithm: `-inf` of zero, and no number below.
     export fn ln(self: Self) -> f32 {
-        log.ln(self)
+        log32.ln(self)
     }
 
     /// Its logarithm in base 2, as `ln`.
     export fn log2(self: Self) -> f32 {
-        log.log2(self)
+        log32.log2(self)
     }
 
     /// Its logarithm in base 10, as `ln`.
     export fn log10(self: Self) -> f32 {
-        log.log10(self)
+        log32.log10(self)
     }
 
     /// It to the power of `exponent`: no number where it is below zero and `exponent` not whole.
     export fn pow(self: Self, exponent: f32) -> f32 {
-        pow.pow(self, exponent)
+        pow32.pow(self, exponent)
     }
 
     /// The sine of it, in radians, as each angle here.
     export fn sin(self: Self) -> f32 {
-        trig.sin(self)
+        trig32.sin(self)
     }
 
     export fn cos(self: Self) -> f32 {
-        trig.cos(self)
+        trig32.cos(self)
     }
 
     export fn tan(self: Self) -> f32 {
-        trig.tan(self)
+        trig32.tan(self)
     }
 
     /// The angle whose sine it is, from `-pi / 2` to `pi / 2`: no number past 1 or -1.
     export fn asin(self: Self) -> f32 {
-        inverse.asin(self)
+        inverse32.asin(self)
     }
 
     /// The angle whose cosine it is, from 0 to `pi`: no number past 1 or -1.
     export fn acos(self: Self) -> f32 {
-        inverse.acos(self)
+        inverse32.acos(self)
     }
 
     /// The angle whose tangent it is, from `-pi / 2` to `pi / 2`.
     export fn atan(self: Self) -> f32 {
-        inverse.atan(self)
+        inverse32.atan(self)
     }
 
     /// The angle from the x axis to the point `(x, self)`, from `-pi` to `pi`.
     export fn atan2(self: Self, x: f32) -> f32 {
-        inverse.atan2(self, x)
+        inverse32.atan2(self, x)
     }
 }
 
@@ -137,6 +137,64 @@ impl f64 {
         // The largest below a half: with a half itself, what is just below one would round up.
         let half = f64_bits(0.49999999999999994) | f64_bits(self) & 0x8000_0000_0000_0000
         (self + f64_of(half)).trunc()
+    }
+
+    /// `e` to the power of it.
+    export fn exp(self: Self) -> f64 {
+        exp64.exp(self)
+    }
+
+    /// Its natural logarithm: `-inf` of zero, and no number below.
+    export fn ln(self: Self) -> f64 {
+        log64.ln(self)
+    }
+
+    /// Its logarithm in base 2, as `ln`.
+    export fn log2(self: Self) -> f64 {
+        log64.log2(self)
+    }
+
+    /// Its logarithm in base 10, as `ln`.
+    export fn log10(self: Self) -> f64 {
+        log64.log10(self)
+    }
+
+    /// It to the power of `exponent`: no number where it is below zero and `exponent` not whole.
+    export fn pow(self: Self, exponent: f64) -> f64 {
+        exp64.pow(self, exponent)
+    }
+
+    /// The sine of it, in radians, as each angle here.
+    export fn sin(self: Self) -> f64 {
+        trig64.sin(self)
+    }
+
+    export fn cos(self: Self) -> f64 {
+        trig64.cos(self)
+    }
+
+    export fn tan(self: Self) -> f64 {
+        trig64.tan(self)
+    }
+
+    /// The angle whose sine it is, from `-pi / 2` to `pi / 2`: no number past 1 or -1.
+    export fn asin(self: Self) -> f64 {
+        inverse64.asin(self)
+    }
+
+    /// The angle whose cosine it is, from 0 to `pi`: no number past 1 or -1.
+    export fn acos(self: Self) -> f64 {
+        inverse64.acos(self)
+    }
+
+    /// The angle whose tangent it is, from `-pi / 2` to `pi / 2`.
+    export fn atan(self: Self) -> f64 {
+        inverse64.atan(self)
+    }
+
+    /// The angle from the x axis to the point `(x, self)`, from `-pi` to `pi`.
+    export fn atan2(self: Self, x: f64) -> f64 {
+        inverse64.atan2(self, x)
     }
 }
 

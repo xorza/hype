@@ -40,7 +40,7 @@ Two packages apart from `std`: cryptography translated line by line from code th
   comparison and a swap on both processors. It is so today. An `if`, an index and `/` are what they say, so code that keeps a secret has none by it.
   `Simd`'s operations are under the same promise.
 - **Neither package has `unsafe` code but `hype.tls`'s calls of the system for a certificate**, which stand in a module of their own.
-- **A program's keys come from `Random`**, the system's unless its caller put another there, as is [decided](proposal-library.md).
+- **A program's keys come from `Random`**, the system's unless its caller put another there, as is [decided](../library/AGENTS.md).
 
 ## Mine, to be refused
 
