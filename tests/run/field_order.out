@@ -1,0 +1,47 @@
+16 24
+16 4 3
+16 40 40
+8
+0: 2
+1: 0
+2: 0
+3: 0
+4: 0
+5: 0
+6: 0
+7: 0
+8: 5
+9: 0
+10: 0
+11: 0
+12: 4
+13: 0
+14: 1
+15: 3
+Mixed(a: 11, b: 22, c: 33, d: 44, e: 55)
+a 11
+b 22
+c 33
+d 44
+e 55
+11 22 33 44 55
+false
+Mixed(a: 1, b: 2, c: 3, d: 4, e: 5)
+Mixed(a: 255, b: 72623859790382856, c: 254, d: 65534, e: 4294967293)
+Generic[u64](first: 3, value: 3, last: 1)
+0: 2
+1: 0
+2: 0
+3: 0
+4: 3
+5: 0
+6: 1
+7: 4
+1 2 3 4
+Large(a: 1, b: 2, c: 3) 123
+Bare 7
+Small(9) 9
+Outer(flag: true, kinds: Small(3), name: outer)
+Outer(flag: true, kinds: Large(a: 4, b: 5, c: 6), name: outer) 456
+16 321
+--- status 0

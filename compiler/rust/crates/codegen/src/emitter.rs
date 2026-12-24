@@ -5,7 +5,7 @@ use link::{FunctionId, ImportId, SymbolRef};
 use sema::{
     BinOp, BlockId, Callee, Conversion, ConvertTy, HiddenTag, InstanceId, Intrinsic, LocalId,
     Measure, Mir, Operand, PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord,
-    Spare, Statement, Step, Tag, Terminator, TyId, Value,
+    Spare, Statement, Step, Tag, TagValue, Terminator, TyId, Value,
 };
 use syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -496,14 +496,12 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 variant,
                 fields,
             } => {
-                let number = match program.tag(ty) {
-                    Tag::Stated(tag) => Some((0, Scalar::Int(tag), u64::from(variant))),
-                    Tag::Hidden(tag) => {
-                        let Spare { offset, scalar, .. } = tag.spare;
-                        tag.number(variant).map(|number| (offset, scalar, number))
-                    }
-                };
-                if let Some((offset, scalar, number)) = number {
+                if let Some(TagValue {
+                    offset,
+                    scalar,
+                    number,
+                }) = program.tag(ty).value(variant)
+                {
                     self.asm.mov_imm(M::LHS, number);
                     let (mut to, _) = self.place(place, M::TO);
                     to.offset += offset;
@@ -518,7 +516,13 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             Rvalue::Discriminant(of) => {
                 let (from, ty) = self.place(of, M::FROM);
                 match program.tag(ty) {
-                    Tag::Stated(tag) => self.load_scalar(Scalar::Int(tag), M::LHS, from),
+                    Tag::Stated { ty: tag, offset } => {
+                        let from = Mem {
+                            offset: from.offset + offset,
+                            ..from
+                        };
+                        self.load_scalar(Scalar::Int(tag), M::LHS, from);
+                    }
                     Tag::Hidden(tag) => self.hidden_variant(tag, from, node),
                 }
                 Scalar::Int(program.position(ty))

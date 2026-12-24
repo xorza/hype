@@ -17,11 +17,6 @@ A value takes less memory, in both compilers, by two changes to `layout`. That t
 It is worth what a program holds: a tree of nodes takes half the memory and is walked 1.8 times as fast, and the compiler, which has tables in
 place of nodes, gains 0.9% of its time and 4% of its memory.
 
-## Decided one by one
-
-- **Both the tags and the order of fields are built now**, as one place computes both. Refused: the tags alone, by which a person orders fields by hand;
-  the rule on pointers alone.
-
 ## Decided by the language as it is
 
 - **The optimizer takes nothing from a `&` yet.** It could once `Shared` is there. It was worth 2% to the compiler by LLVM, so it is measured in this
@@ -29,8 +24,6 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## How
 
-- **A struct's fields, and a variant's, lie from the largest alignment to the smallest**, those of one alignment in the order written. `Show`, patterns and
-  reflection go by the order written, as they do today.
 - **It comes before the debug info has types**, so that says a layout once.
 
 ## Decisions
@@ -42,8 +35,15 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
   reference makes the position, as it need not be fast.
 - **A closure and a `Shared` hide no tag.** A closure that waits writes over what it captured. Another thread may write what a `Shared` holds, as Rust's
   [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html#memory-layout) hides none for the same reason.
+- **A tag of its own lies after the largest payload**, in what would be padding, and all payloads start where the enum does. Refused: the tag first and a
+  variant's fields from the smallest alignment on, as
+  [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_abi/src/layout.rs) has it, a second order of fields for the same size.
+
+## Changed
+
+- **The rule on pointers came after the tags**, as an external function can take an `Option[*T]` only once that is 8 bytes.
+- **Tuples and what a closure captures are ordered too**, and the tag moved to the end: the plan named structs and variants alone.
 
 ## Batches
 
-1. The order of fields, in both.
-2. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
+1. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).

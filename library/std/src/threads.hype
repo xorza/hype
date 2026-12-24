@@ -193,7 +193,7 @@ fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut
         }
         let helper: *mut Helper = block.cast()
         helper.write(Helper(thread: [0, 0], before:))
-        if start_thread(block.cast(), start.cast_mut().cast()) {
+        if start_thread(&mut (*helper).thread[0], start.cast_mut().cast()) {
             return Some(helper)
         }
         heap_free(block, size_of[Helper](), align_of[Helper]())
@@ -204,7 +204,7 @@ fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut
 /// Waits for the end of a helper, and gives the one started before it.
 unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
     unsafe {
-        system.wait_thread(helper.cast())
+        system.wait_thread(&mut (*helper).thread[0])
         let before = (*helper).before
         heap_free(helper.cast(), size_of[Helper](), align_of[Helper]())
         before

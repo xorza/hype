@@ -60,6 +60,17 @@ impl Layout {
         (size <= Self::SIZE_MAX).then_some((extended, offset))
     }
 
+    /// These fields and one of the layout `field`, where those of a larger alignment lie before: each is a
+    /// multiple of its alignment long, so nothing is between them. `None` past
+    /// [`SIZE_MAX`](Self::SIZE_MAX).
+    pub(crate) fn join(self, field: Self) -> Option<Self> {
+        let size = self.size.checked_add(field.size)?;
+        (size <= Self::SIZE_MAX).then_some(Self {
+            size,
+            align: self.align.max(field.align),
+        })
+    }
+
     /// Of `count` values of this layout, one after another, as an array lays them out:
     /// `None` past [`SIZE_MAX`](Self::SIZE_MAX). As
     /// [`std::alloc::Layout::repeat`](https://doc.rust-lang.org/std/alloc/struct.Layout.html#method.repeat).
@@ -159,5 +170,12 @@ mod tests {
         };
         assert_eq!(whole.pad_to_align(), None);
         assert_eq!(whole.extend(Layout::scalar(2)), None);
+        assert_eq!(whole.join(Layout::scalar(2)), None);
+        assert_eq!(largest.join(Layout::scalar(1)), None);
+        assert_eq!(largest.join(Layout::EMPTY), Some(largest));
+        // 1 and 8 with nothing between them, whichever is given first.
+        let both = Layout { size: 9, align: 8 };
+        assert_eq!(Layout::BOOL.join(Layout::POINTER), Some(both));
+        assert_eq!(Layout::POINTER.join(Layout::BOOL), Some(both));
     }
 }

@@ -50,7 +50,7 @@ pub use crate::value::layout::Layout;
 pub use crate::value::panic_kind::PanicKind;
 pub use crate::value::scalar::{Repr, Scalar};
 pub use crate::value::spare::Spare;
-pub use crate::value::tag::{HiddenTag, Tag};
+pub use crate::value::tag::{HiddenTag, Tag, TagValue};
 pub use crate::value::un_op::UnOp;
 pub use crate::value::undefined::Undefined;
 pub use crate::value::{Value, ValueId};

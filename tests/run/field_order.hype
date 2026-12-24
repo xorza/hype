@@ -1,0 +1,125 @@
+//- package
+name = "corpus.field_order"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Fields lie from the largest alignment to the smallest, those of one alignment in the order written,
+// and an enum's tag after its largest payload. What is shown, matched and reflected goes by the order
+// written.
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.mem.size_of
+use std.out.Out
+
+@derive(Copy, Eq, Show)
+struct Mixed { a: u8, b: u64, c: u8, d: u16, e: u32 }
+
+@derive(Copy, Eq, Show)
+struct Generic[T] { first: u8, value: T, last: u8 }
+
+@derive(Copy, Eq, Show)
+enum Kinds { Small(a: u8), Large(a: u8, b: u64, c: u16), Bare }
+
+@derive(Copy, Eq, Show)
+struct Outer { flag: bool, kinds: Kinds, name: &Str }
+
+@layout(c)
+struct AsC { a: u8, b: u64, c: u8 }
+
+comptime KEPT: Array[Mixed, 2] = [
+    Mixed(a: 1, b: 2, c: 3, d: 4, e: 5),
+    Mixed(a: 255, b: 0x0102_0304_0506_0708, c: 254, d: 0xfffe, e: 0xffff_fffd),
+]
+comptime KEPT_KINDS: Array[Kinds, 3] = [Kinds.Large(a: 1, b: 2, c: 3), Kinds.Bare, Kinds.Small(9)]
+
+/// The bytes of a value that has no padding.
+fn bytes_of[T](value: &T)
+        uses Out {
+    let value: *T = value
+    let bytes: *u8 = value.cast()
+    for nth in 0..size_of[T]() {
+        Out.print("${nth}: ${unsafe { *bytes.add(nth) }}")
+    }
+}
+
+fn size_of_held[T](value: &T) -> usize {
+    size_of[T]()
+}
+
+fn reflected[T](value: &T)
+        uses Out {
+    comptime for f in T.fields {
+        Out.print("${f.name} ${value.get(f)}")
+    }
+}
+
+@cold
+fn change(mixed: &mut Mixed) {
+    mixed.a += 10
+    mixed.b += 20
+    mixed.c += 30
+    mixed.d += 40
+    mixed.e += 50
+}
+
+@cold
+fn swapped(of: Generic[u64]) -> Generic[u64] {
+    Generic(first: of.last, value: of.value + 1, last: of.first)
+}
+
+@cold
+fn total(kinds: Kinds) -> u64 {
+    match kinds {
+        .Small(a) => u64.from(a),
+        .Large(a:, b:, c:) => u64.from(a) * 100 + b * 10 + u64.from(c),
+        .Bare => 7,
+    }
+}
+
+fn main()
+        uses Out {
+    // 8, 4, 2, 1 and 1: nothing between them. As C has it, 7 bytes after `a` and 7 after `c`.
+    Out.print("${size_of[Mixed]()} ${size_of[AsC]()}")
+    // 8 and two bytes to 16, 2 and two to 4, and three bytes.
+    Out.print("${size_of[Generic[u64]]()} ${size_of[Generic[u16]]()} ${size_of[Generic[u8]]()}")
+    // 8, 2 and 1, the tag's 1, to 16. Around it 16 of the text, and a flag to 40.
+    Out.print("${size_of[Kinds]()} ${size_of[Outer]()} ${size_of[Option[Outer]]()}")
+    // A tuple's lie so too: 4, 2 and 1, to 8.
+    Out.print(size_of[(a: u8, b: u32, c: u16)]())
+
+    mut mixed = Mixed(a: 1, b: 2, c: 3, d: 4, e: 5)
+    // `b` from 0, `e` from 8, `d` from 12, `a` at 14 and `c` at 15.
+    bytes_of(&mixed)
+    change(&mut mixed)
+    Out.print(mixed)
+    reflected(&mixed)
+    let Mixed(a:, b:, c:, d:, e:) = mixed
+    Out.print("${a} ${b} ${c} ${d} ${e}")
+    Out.print(mixed == KEPT[0])
+    for each in &KEPT {
+        Out.print(each)
+    }
+
+    Out.print(swapped(Generic(first: 1, value: 2, last: 3)))
+    // `b` from 0, `c` from 4, `a` at 6 and `d` at 7.
+    let tuple = (a: 1_u8, b: 2_u32, c: 3_u16, d: 4_u8)
+    bytes_of(&tuple)
+    let (a:, b:, c:, d:) = tuple
+    Out.print("${a} ${b} ${c} ${d}")
+
+    for each in &KEPT_KINDS {
+        Out.print("${each} ${total(*each)}")
+    }
+    mut outer = Outer(flag: true, kinds: Kinds.Small(3), name: "outer")
+    Out.print(outer)
+    outer.kinds = Kinds.Large(a: 4, b: 5, c: 6)
+    Out.print("${outer} ${total(outer.kinds)}")
+    // What a closure captures lies as a tuple does.
+    let small = 1_u8
+    let large = 2_u64
+    let last = 3_u16
+    let sum = move || u64.from(small) + large * 10 + u64.from(last) * 100
+    Out.print("${size_of_held(&sum)} ${sum()}")
+}

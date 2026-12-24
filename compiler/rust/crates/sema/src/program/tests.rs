@@ -113,17 +113,17 @@ struct Of { columns: Columns[Player], networked: Networked[Player], none: Column
             ])
         )
     );
-    // `hp` at the next 4 after 5, `pos` after it, and the reference at the next 8 after 20.
+    // The reference's 16 bytes at an 8, `net_id`, `hp` and `pos` at a 4, and `dirty`.
     assert_eq!(
         of(1),
         (
             layout(40, 8),
             Vec::from([
-                field("net_id", "u32", 0),
-                field("dirty", "bool", 4),
-                field("hp", "i32", 8),
-                field("pos", "Vec2", 12),
-                field("name", "&Str", 24),
+                field("net_id", "u32", 16),
+                field("dirty", "bool", 32),
+                field("hp", "i32", 20),
+                field("pos", "Vec2", 24),
+                field("name", "&Str", 0),
             ])
         )
     );
@@ -263,7 +263,7 @@ fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>
 }
 
 #[test]
-fn a_struct_lays_its_fields_out_in_the_order_declared() {
+fn a_struct_lays_its_fields_out_by_their_alignment() {
     let (mut program, package) = package(&named(""));
     let main = "
 struct Outer { a: u8, inner: Mixed, e: Empty, z: i64 }
@@ -284,31 +284,30 @@ struct Shapes { a: u8, shape: &dyn Shape, b: u8, changed: &mut dyn Shape }
     let mut of = |name| struct_layout(&mut program, name);
 
     assert_eq!(of("Empty"), (layout(0, 1), Vec::new()));
-    // `b` at the next 4 after 1, `c` after it, and the 9 bytes padded to a 4.
-    assert_eq!(of("Mixed"), (layout(12, 4), Vec::from([0, 4, 8])));
-    // An `i9` is 2 bytes and a `u33` 8, at the next 8 after 3; the 20 bytes padded to
-    // an 8.
-    assert_eq!(of("Odd"), (layout(24, 8), Vec::from([0, 2, 8, 16, 20])));
-    // `Mixed` at its 4; `Empty` takes nothing at 16, where `z` is too.
-    assert_eq!(of("Outer"), (layout(24, 8), Vec::from([0, 4, 16, 16])));
+    // `b`, whose 4 is the largest alignment, then `a` and `c`, 6 bytes padded to a 4.
+    assert_eq!(of("Mixed"), (layout(8, 4), Vec::from([4, 0, 5])));
+    // A `u33` is 8 bytes and an `i9` 2: `c`, `d`, `a` and `b`, then `e` of none, 15 bytes
+    // padded to an 8.
+    assert_eq!(of("Odd"), (layout(16, 8), Vec::from([12, 14, 0, 8, 15])));
+    // `z`, then the 8 bytes of `Mixed` at its 4, then `a`, and `Empty`, which takes nothing.
+    assert_eq!(of("Outer"), (layout(24, 8), Vec::from([16, 8, 17, 0])));
     // A field with an error leaves the struct, and what holds it, without a layout.
     assert_eq!(of("Wrong").0, None);
     assert_eq!(of("Holder").0, None);
-    // A reference is 8 bytes at an 8 whatever it refers to, itself included: `next` at
-    // the next 8 after 1, `b` at 16, `back` at the next 8 after 17.
-    assert_eq!(of("Node"), (layout(32, 8), Vec::from([0, 8, 16, 24])));
-    // A reference to a `Str` is two words, its address and its length, at an 8: `name`
-    // at the next 8 after 1, `b` 16 bytes on at 24, and `lent`, a reference to one, 8
-    // bytes at the next 8 after 25.
-    assert_eq!(of("Texts"), (layout(40, 8), Vec::from([0, 8, 24, 32])));
-    // An array is its values one after the other, at their alignment: three bytes at 1,
-    // two `i64`s in 16 bytes at the next 8 after 4. A reference to a slice is two words at
-    // an 8, at 24; an array of no values takes nothing, at 40, and its `u32`'s 4 is the
-    // struct's alignment no more than the 8 before it.
-    assert_eq!(of("Arrays"), (layout(40, 8), Vec::from([0, 1, 8, 24, 40])));
-    // A reference to a `dyn` is two words, its address and its table's, at an 8: `shape`
-    // at the next 8 after 1, `b` 16 bytes on at 24, `changed` at the next 8 after 25.
-    assert_eq!(of("Shapes"), (layout(48, 8), Vec::from([0, 8, 24, 32])));
+    // A reference is 8 bytes at an 8 whatever it refers to, itself included.
+    assert_eq!(of("Node"), (layout(24, 8), Vec::from([16, 0, 17, 8])));
+    // A reference to a `Str` is two words, its address and its length, at an 8, and `lent`, a
+    // reference to one, is one.
+    assert_eq!(of("Texts"), (layout(32, 8), Vec::from([24, 0, 25, 16])));
+    // An array is its values one after the other, at their alignment: two `i64`s in 16 bytes, and
+    // three bytes after `a`. A reference to a slice is two words at an 8; an array of no values
+    // takes nothing, at its `u32`'s 4.
+    assert_eq!(
+        of("Arrays"),
+        (layout(40, 8), Vec::from([32, 33, 0, 16, 32]))
+    );
+    // A reference to a `dyn` is two words, its address and its table's, at an 8.
+    assert_eq!(of("Shapes"), (layout(40, 8), Vec::from([32, 0, 33, 16])));
     let arrays = program
         .defs
         .ids()
@@ -336,7 +335,7 @@ struct Shapes { a: u8, shape: &dyn Shape, b: u8, changed: &mut dyn Shape }
 }
 
 #[test]
-fn an_enum_is_its_tag_then_its_largest_payload_at_one_offset() {
+fn an_enum_is_its_largest_payload_then_its_tag() {
     let (mut program, package) = package(&named(""));
     // `count` variants, the first with the fields `payload`, the others with none.
     let numbered = |name: &str, count: usize, payload: &str| {
@@ -351,7 +350,10 @@ fn an_enum_is_its_tag_then_its_largest_payload_at_one_offset() {
         "
 enum Two { A, B }
 enum Wide { A(x: u8), B(y: u64, z: u16) }
-struct Holder { t: (b: bool, a: i32), c: u8 }
+struct Mixed { a: u8, b: u64, c: u8, d: u16, e: Array[u64, 0] }
+@layout(c)
+struct AsC { a: u8, b: u64, c: u8, d: u16 }
+struct Holder { t: (b: bool, a: i32), c: u8, u: (a: u8, b: u32, c: u16) }
 ",
     );
     for (name, count, payload) in [
@@ -384,57 +386,67 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
             })
             .take(2)
             .collect();
-        let Tag::Stated(tag) = program.tag(ty) else {
+        let Tag::Stated { ty: tag, offset } = program.tag(ty) else {
             panic!("`{name}` has a tag of its own");
         };
-        (tag.bits(), program.layout(ty), offsets)
+        ((tag.bits(), offset), program.layout(ty), offsets)
     };
     let none = Vec::new;
 
     // A tag of 8 bits numbers up to 256 variants, one variant included, and of 16 bits
     // the 257th.
-    assert_eq!(of(&mut program, "One"), (8, layout(1, 1), [none()].into()));
+    assert_eq!(
+        of(&mut program, "One"),
+        ((8, 0), layout(1, 1), [none()].into())
+    );
     assert_eq!(
         of(&mut program, "Two"),
-        (8, layout(1, 1), [none(), none()].into())
+        ((8, 0), layout(1, 1), [none(), none()].into())
     );
     assert_eq!(
         of(&mut program, "Byte"),
-        (8, layout(1, 1), [none(), none()].into())
+        ((8, 0), layout(1, 1), [none(), none()].into())
     );
     assert_eq!(
         of(&mut program, "Short"),
-        (16, layout(2, 2), [none(), none()].into())
+        ((16, 0), layout(2, 2), [none(), none()].into())
     );
-    // The payload at the next 4 after the tag's byte: 4 + 4 bytes.
+    // The tag's byte after the payload's 4, padded to the next 4.
     assert_eq!(
         of(&mut program, "OneHolds"),
-        (8, layout(8, 4), [Vec::from([4])].into())
+        ((8, 4), layout(8, 4), [Vec::from([0])].into())
     );
-    // A `u8` after the tag's byte, and after its two bytes, padded to the tag's 2.
+    // The tag's byte after a `u8`, and its two bytes at the next 2.
     assert_eq!(
         of(&mut program, "ByteHolds"),
-        (8, layout(2, 1), [Vec::from([1]), none()].into())
+        ((8, 1), layout(2, 1), [Vec::from([0]), none()].into())
     );
     assert_eq!(
         of(&mut program, "ShortHolds"),
-        (16, layout(4, 2), [Vec::from([2]), none()].into())
+        ((16, 2), layout(4, 2), [Vec::from([0]), none()].into())
     );
-    // `B` is the largest payload, a `u64` and a `u16` padded to 16 bytes at an 8; every
-    // payload starts at the next 8 after the tag, `A`'s `x` too.
+    // `B` is the largest payload, a `u64` and a `u16`: 10 bytes, then the tag, padded to 16.
     assert_eq!(
         of(&mut program, "Wide"),
         (
-            8,
-            layout(24, 8),
-            [Vec::from([8]), Vec::from([8, 16])].into()
+            (8, 10),
+            layout(16, 8),
+            [Vec::from([0]), Vec::from([0, 8])].into()
         )
     );
 
-    // A tuple's fields lie in the order of their names: `a` at 0 and `b` at 4, 8 bytes
-    // at a 4, and `c` after them.
+    // From the largest alignment to the smallest, those of one as they are written: `b`, `d`, `a` and `c`,
+    // 12 bytes padded to 16. Of no bytes, `e` is at its 8 after `b`.
+    let mixed = struct_layout(&mut program, "Mixed");
+    assert_eq!(mixed, (layout(16, 8), Vec::from([10, 0, 11, 8, 8])));
+    // As C has them: 1, 7 of padding, 8, 1, 1 of padding, 2 and 4 more to the next 8.
+    let as_c = struct_layout(&mut program, "AsC");
+    assert_eq!(as_c, (layout(24, 8), Vec::from([0, 8, 16, 18])));
+
+    // A tuple's fields are in the order of their names, and lie by the same rule: `a` at 0 and `b`
+    // at 4, 8 bytes at a 4, and `c` after them.
     let (holder, offsets) = struct_layout(&mut program, "Holder");
-    assert_eq!((holder, offsets), (layout(12, 4), Vec::from([0, 8])));
+    assert_eq!((holder, offsets), (layout(20, 4), Vec::from([0, 16, 8])));
     let def = program
         .defs
         .ids()
@@ -446,6 +458,11 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
     let tuple = program.field_ty(holder, 0);
     let slots = [program.field_slot(tuple, 0), program.field_slot(tuple, 1)];
     assert_eq!(slots.map(|slot| slot.offset), [0, 4]);
+    // `b`, then `c`, then `a`.
+    let tuple = program.field_ty(holder, 2);
+    let slots = [0, 1, 2].map(|field| program.field_slot(tuple, field).offset);
+    assert_eq!(slots, [6, 0, 4]);
+    let tuple = program.field_ty(holder, 0);
     assert_eq!(&program.symbols[program.field_symbol(tuple, 0)], "a");
     assert_eq!(&program.symbols[program.field_symbol(tuple, 1)], "b");
 }
@@ -496,12 +513,14 @@ struct Holder { a: &u8, of: Outer, t: (a: u64, b: Small), list: Array[bool, 2], 
         })
     };
 
+    let stated = |offset| Tag::Stated {
+        ty: IntType::U8,
+        offset,
+    };
+
     // Three variants of a tag of 256 numbers leave 253.
     let left = spare(0, byte, 3, 253);
-    assert_eq!(
-        tag("Small"),
-        (Tag::Stated(IntType::U8), Some(left), layout(1, 1))
-    );
+    assert_eq!(tag("Small"), (stated(0), Some(left), layout(1, 1)));
     // The first of the two `bool`s, 4 bytes into `Pair` at 0, tells three others by 2, 3 and 4.
     let taken = spare(4, Scalar::Bool, 2, 254);
     let left = spare(4, Scalar::Bool, 5, 251);
@@ -512,18 +531,18 @@ struct Holder { a: &u8, of: Outer, t: (a: u64, b: Small), list: Array[bool, 2], 
     let outer = (hidden(left, 0, 3), Some(rest), layout(12, 4));
     assert_eq!(tag("Outer"), outer);
     // Two variants with bytes, one that holds every number of its byte, and one that has a number
-    // less than there are others.
-    let own = |spare, layout| (Tag::Stated(IntType::U8), Some(spare), layout);
-    let left = spare(0, byte, 2, 254);
+    // less than there are others: the tag is after the payload.
+    let own = |spare: Spare, layout| (stated(spare.offset), Some(spare), layout);
+    let left = spare(1, byte, 2, 254);
     assert_eq!(tag("Two"), own(left, layout(2, 1)));
     assert_eq!(tag("Full"), own(left, layout(2, 1)));
-    let left = spare(0, byte, 3, 253);
+    let left = spare(8, byte, 3, 253);
     assert_eq!(tag("Refs"), own(left, layout(16, 8)));
-    // Of its fields' the one with the most: `list`'s, 40 bytes in: `a` ends at 8, `of` at 20, `t` is
-    // 16 bytes at 24.
+    // Of its fields' the one with the most: `list`'s, 36 bytes in: `a` ends at 8, the 16 of `t` at 24
+    // and the 12 of `of` at 36.
     let most = program.spare(holder);
-    assert_eq!(most, Some(spare(40, Scalar::Bool, 2, 254)));
-    assert_eq!(program.layout(holder), layout(48, 8));
+    assert_eq!(most, Some(spare(36, Scalar::Bool, 2, 254)));
+    assert_eq!(program.layout(holder), layout(40, 8));
 }
 
 /// A program of one module, `main`, checked within `limits`.

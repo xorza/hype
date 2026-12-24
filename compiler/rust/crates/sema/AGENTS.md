@@ -70,6 +70,14 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 
 ## Layouts
 
+- **Fields lie from the largest alignment to the smallest, those of one alignment in the order written**, a struct's, a tuple's,
+  a variant's and what a closure captures, as rustc
+  [sorts](https://github.com/rust-lang/rust/blob/master/compiler/rustc_abi/src/layout.rs) them: a type is a multiple of its
+  alignment long, so nothing is between two fields. A struct marked `@layout(c)` keeps the order written. Offsets are asked for by a
+  field's position as written, so nothing else knows of the order. Refused: the scalar with the most spare numbers moved to an end, as rustc does,
+  which matters only where two variants with fields hide a tag.
+- **A tag of its own lies after the largest payload**, where the padding is: `{ A(x: u64, y: u8), B }` takes 16 bytes, and 24 with the tag
+  before. Refused: the tag first and each variant's fields from the smallest alignment on, rustc's way to the same size, a second order of fields.
 - **An enum's tag is hidden in its payload where every variant but one takes no bytes**, and that one holds a scalar with a
   number it never is for each of the others, as rustc's
   [niches](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_abi/enum.TagEncoding.html). Of several such scalars the one with

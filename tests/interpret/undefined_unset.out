@@ -1,3 +1,3 @@
 --- stderr
-src/main.hype:8:28: error: a byte that was never written is read
+src/main.hype:9:28: error: a byte that was never written is read
 --- status 1

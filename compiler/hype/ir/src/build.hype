@@ -34,7 +34,7 @@ use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.spare.Spare
-use sema.value.tag.{HiddenTag, Tag}
+use sema.value.tag.{HiddenTag, Tag, TagValue}
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
 use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness, U8}
@@ -707,17 +707,10 @@ impl Building {
     /// Has the enum at a place hold `variant`, whose fields are written apart: where one has the tag
     /// in it, that says the variant.
     fn write_variant(self: &mut Self, to: Place, tag: Tag, variant: usize) {
-        match tag {
-            .Stated(ty) => {
-                let number = self.word(u64.from(variant))
-                self.write_scalar(to, Scalar.Int(ty), number)
-            },
-            .Hidden(tag) => if tag.number(variant) is Some(number) {
-                let Spare(offset:, scalar:, ..) = tag.spare
-                let to = self.place(to)
-                let number = self.word(as_held(scalar, number))
-                self.store_at(to.base, to.offset + offset, tag_access(scalar), number)
-            },
+        if tag.value(variant) is Some(TagValue(offset:, scalar:, number:, ..)) {
+            let to = self.place(to)
+            let number = self.word(as_held(scalar, number))
+            self.store_at(to.base, to.offset + offset, tag_access(scalar), number)
         }
     }
 
@@ -828,9 +821,9 @@ impl Building {
             .Discriminant(of) => {
                 let at = self.place(of)
                 match tag(program, at.ty) {
-                    .Stated(ty) => {
+                    .Stated(ty:, offset:) => {
                         let tag = Scalar.Int(ty)
-                        let value = self.load_at(at.base, at.offset, tag_access(tag))
+                        let value = self.load_at(at.base, at.offset + offset, tag_access(tag))
                         self.write_scalar(place, tag, value)
                     },
                     .Hidden(tag) => {

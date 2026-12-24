@@ -5,6 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The padding of a struct, which no value writes.
+@layout(c)
 struct Tagged { tag: u8, value: i64 }
 
 fn main() {

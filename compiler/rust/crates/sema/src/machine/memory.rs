@@ -10,7 +10,7 @@ use crate::program::Program;
 use crate::program::ty::TyId;
 use crate::value::layout::Layout;
 use crate::value::scalar::Scalar;
-use crate::value::tag::Tag;
+use crate::value::tag::{Tag, TagValue};
 use crate::value::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
@@ -539,8 +539,8 @@ impl Memory {
         ty: TyId,
     ) -> Result<u32, Undefined> {
         match program.tag(ty) {
-            Tag::Stated(tag) => {
-                let variant = self.read(at, Scalar::Int(tag).size())?;
+            Tag::Stated { ty: tag, offset } => {
+                let variant = self.read(at.moved(offset), Scalar::Int(tag).size())?;
                 let variant = u32::try_from(variant).expect("a tag is of 32 bits at most");
                 let is_one = index::to_usize(variant) < program.variants_of(ty).len();
                 is_one.then_some(variant).ok_or(Undefined::Invalid)
@@ -563,15 +563,13 @@ impl Memory {
         tag: Tag,
         variant: u32,
     ) -> Result<(), Undefined> {
-        match tag {
-            Tag::Stated(tag) => self.write(at, Scalar::Int(tag).size(), u64::from(variant)),
-            Tag::Hidden(tag) => match tag.number(variant) {
-                Some(number) => {
-                    let at = at.moved(tag.spare.offset);
-                    self.write(at, tag.spare.scalar.size(), number)
-                }
-                None => Ok(()),
-            },
+        match tag.value(variant) {
+            Some(TagValue {
+                offset,
+                scalar,
+                number,
+            }) => self.write(at.moved(offset), scalar.size(), number),
+            None => Ok(()),
         }
     }
 

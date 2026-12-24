@@ -8,9 +8,29 @@ use value.spare.{OF_ADDRESS, Spare, mask}
 /// How an enum says which of its variants it holds.
 @derive(Copy, Eq)
 export enum Tag {
-    /// By the variant's position, in an integer of its own at the enum's start.
-    Stated(ty: IntType),
+    /// By the variant's position, in an integer of its own, `offset` bytes from the enum's start.
+    Stated(ty: IntType, offset: u64),
     Hidden(tag: HiddenTag),
+}
+
+/// What tells a variant: a number, and the scalar whose bytes it is.
+@derive(Copy)
+export struct TagValue { export offset: u64, export scalar: Scalar, export number: u64 }
+
+impl Tag {
+    /// What is written for an enum to hold `variant`, beside its fields: nothing where one of them has
+    /// the tag in it.
+    export fn value(self: Self, variant: usize) -> Option[TagValue] {
+        match self {
+            .Stated(ty:, offset:) => Some(
+                TagValue(offset:, scalar: Scalar.Int(ty), number: u64.from(variant)),
+            ),
+            .Hidden(tag) => {
+                let number = tag.number(variant)?
+                Some(TagValue(offset: tag.spare.offset, scalar: tag.spare.scalar, number:))
+            },
+        }
+    }
 }
 
 /// A tag in a scalar of the one variant that has bytes, the holder: a number the scalar never is

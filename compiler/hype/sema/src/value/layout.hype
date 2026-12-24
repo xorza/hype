@@ -1,4 +1,4 @@
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType, NumberType}
@@ -61,8 +61,17 @@ impl Layout {
         if field.size > SIZE_MAX - offset {
             return None
         }
-        let align = if self.align > field.align { self.align } else { field.align }
+        let align = max(self.align, field.align)
         Some((layout: Layout(size: offset + field.size, align:), offset:))
+    }
+
+    /// These fields and one of the layout `field`, where those of a larger alignment lie before: each is a
+    /// multiple of its alignment long, so nothing is between them. `None` past `SIZE_MAX`.
+    pub fn join(self: Self, field: Layout) -> Option[Layout] {
+        if field.size > SIZE_MAX - self.size {
+            return None
+        }
+        Some(Layout(size: self.size + field.size, align: max(self.align, field.align)))
     }
 
     /// Of `count` values of this layout, one after another, as an array lays them out:
@@ -126,5 +135,10 @@ test "a struct and an array are laid out as in C" {
     assert(POINTER.repeat(SIZE_MAX / 8 + 1) is None)
     let largest = Layout(size: SIZE_MAX, align: 1)
     assert(largest.extend(BOOL) is None)
+    assert(largest.join(BOOL) is None)
+    assert(largest.join(EMPTY) == Some(largest))
+    // 1 and 8 with nothing between them, whichever is given first.
+    assert(BOOL.join(POINTER) == Some(Layout(size: 9, align: 8)))
+    assert(POINTER.join(BOOL) == Some(Layout(size: 9, align: 8)))
     assert(Layout(size: SIZE_MAX, align: 8).pad_to_align() is None)
 }

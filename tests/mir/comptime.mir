@@ -66,17 +66,17 @@ bb0:
 main.mixed
     _0: &Mixed
 bb0:
-    _0 = &const Mixed "ff00000005000000"
+    _0 = &const Mixed "05000000ff000000"
     return
 main.days
     _0: &Array[Day, 3]
 bb0:
-    _0 = &const Array[Day, 3] "0000000000000000000000000100000002010000000000000200000001000000feffffff"
+    _0 = &const Array[Day, 3] "00000000000000000201000000010000feffffff01020000"
     return
 main.nested
     _0: &(one: Mixed, two: i16)
 bb0:
-    _0 = &const (one: Mixed, two: i16) "0100000004030201ffff0000"
+    _0 = &const (one: Mixed, two: i16) "0403020101000000ffff0000"
     return
 main.part
     _0: &u32

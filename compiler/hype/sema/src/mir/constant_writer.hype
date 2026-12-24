@@ -10,8 +10,7 @@ use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
 use program.ty.{ClosureTy, TyKind}
 use program.used_effect.written_generic_count
-use value.scalar.Scalar
-use value.spare.Spare
+use value.tag.TagValue
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
@@ -122,14 +121,9 @@ impl ConstantWriter {
                 }
             },
             .Variant(variant:, inits:) => {
-                match tag(self.program, ty) {
-                    .Stated(tag) => {
-                        self.value.put(at, Scalar.Int(tag).size(), u64.from(variant))
-                    },
-                    .Hidden(tag) => if tag.number(variant) is Some(number) {
-                        let Spare(offset:, scalar:, ..) = tag.spare
-                        self.value.put(at + offset, scalar.size(), number)
-                    },
+                if tag(self.program, ty).value(variant) is
+                        Some(TagValue(offset:, scalar:, number:)) {
+                    self.value.put(at + offset, scalar.size(), number)
                 }
                 for init in hir.lists.get(inits) {
                     let (field:, value:) = self.init(*init)

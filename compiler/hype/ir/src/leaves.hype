@@ -81,8 +81,8 @@ impl Leaves {
     fn add(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
         if is_enum(program, ty) {
             // One that is hidden is in a scalar of the variant that holds it.
-            if tag(program, ty) is .Stated(tag) &&
-                    !self.add_scalar(Scalar.Int(tag), offset, start) {
+            if tag(program, ty) is .Stated(ty: stated, offset: at) &&
+                    !self.add_scalar(Scalar.Int(stated), offset + at, start) {
                 return false
             }
             for variant in 0..variants_of(program, ty).len() {
@@ -233,16 +233,16 @@ test "a type is taken apart into its scalars" fn(heap: Heap) {
     taken_apart(&of, "nothing", Held.Apart, &[])
     taken_apart(&of, "empty", Held.Apart, &[])
     taken_apart(&of, "text", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.Word)])
-    let pair = [leaf(0, Access.U8), leaf(8, Access.Word)]
+    let pair = [leaf(8, Access.U8), leaf(0, Access.Word)]
     taken_apart(&of, "pair", Held.Apart, &pair)
-    // Six: more than are passed apart.
+    // Six: more than are passed apart. `b`, of the smallest alignment, lies last.
     let wide = [
-        leaf(0, Access.U8),
-        leaf(8, Access.Word),
-        leaf(16, Access.F32),
-        leaf(20, Access.U32),
+        leaf(8, Access.U8),
+        leaf(0, Access.Word),
+        leaf(32, Access.F32),
+        leaf(36, Access.U32),
+        leaf(16, Access.Word),
         leaf(24, Access.Word),
-        leaf(32, Access.Word),
     ]
     taken_apart(&of, "wide", Held.ByAddress, &wide)
     mut numbers = [tag, tag, tag, tag, tag, tag, tag, tag]
@@ -255,16 +255,16 @@ test "a type is taken apart into its scalars" fn(heap: Heap) {
     taken_apart(&of, "many", Held.Apart, &[])
 
     taken_apart(&of, "bare", Held.Apart, &[tag])
-    // The variants' first fields are one leaf.
-    let apart = [tag, leaf(2, Access.I16), leaf(4, Access.U8)]
+    // The variants' first fields are one leaf, and the tag is past the longest: 2 and 1 bytes.
+    let apart = [leaf(3, Access.U8), leaf(0, Access.I16), leaf(2, Access.U8)]
     taken_apart(&of, "apart", Held.Apart, &apart)
     // What is held there differs, so it is the bytes.
-    taken_apart(&of, "alike", Held.Apart, &[tag, leaf(8, Access.Word)])
-    let mixed = [tag, leaf(4, Access.U8), leaf(8, Access.U32)]
+    taken_apart(&of, "alike", Held.Apart, &[leaf(8, Access.U8), leaf(0, Access.Word)])
+    let mixed = [leaf(5, Access.U8), leaf(4, Access.U8), leaf(0, Access.U32)]
     taken_apart(&of, "mixed", Held.Apart, &mixed)
     // An address is never zero alone, so three variants have a tag of their own, and a `bool` has
     // numbers for two others.
-    let hidden = [tag, leaf(8, Access.U16), leaf(16, Access.Word)]
+    let hidden = [leaf(10, Access.U8), leaf(8, Access.U16), leaf(0, Access.Word)]
     taken_apart(&of, "hidden", Held.Apart, &hidden)
     taken_apart(&of, "most", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.U8)])
     // One variant's 8 bytes lie on two fields of 4 of the other.

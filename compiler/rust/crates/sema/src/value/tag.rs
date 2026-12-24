@@ -1,13 +1,44 @@
 use syntax::IntType;
 
+use crate::value::scalar::Scalar;
 use crate::value::spare::Spare;
 
 /// How an enum says which of its variants it holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tag {
-    /// By the variant's position, in an integer of its own at the enum's start.
-    Stated(IntType),
+    /// By the variant's position, in an integer of its own, `offset` bytes from the enum's start.
+    Stated {
+        ty: IntType,
+        offset: u64,
+    },
     Hidden(HiddenTag),
+}
+
+/// What tells a variant: a number, and the scalar whose bytes it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TagValue {
+    pub offset: u64,
+    pub scalar: Scalar,
+    pub number: u64,
+}
+
+impl Tag {
+    /// What is written for an enum to hold `variant`, beside its fields: nothing where one of them has
+    /// the tag in it.
+    pub fn value(self, variant: u32) -> Option<TagValue> {
+        match self {
+            Self::Stated { ty, offset } => Some(TagValue {
+                offset,
+                scalar: Scalar::Int(ty),
+                number: u64::from(variant),
+            }),
+            Self::Hidden(tag) => tag.number(variant).map(|number| TagValue {
+                offset: tag.spare.offset,
+                scalar: tag.spare.scalar,
+                number,
+            }),
+        }
+    }
 }
 
 /// A tag in a scalar of the one variant that has bytes, the holder: a number the scalar never is
@@ -28,7 +59,7 @@ pub struct HiddenTag {
 impl HiddenTag {
     /// What the scalar's bytes are where the enum holds `variant`, or `None` for the holder, whose
     /// own value they are.
-    pub fn number(self, variant: u32) -> Option<u64> {
+    fn number(self, variant: u32) -> Option<u64> {
         assert!(variant < self.variant_count);
         let count = u64::from(self.variant_count);
         let nth = (u64::from(variant) + count - u64::from(self.holder) - 1) % count;
@@ -46,8 +77,6 @@ impl HiddenTag {
 
 #[cfg(test)]
 mod tests {
-    use crate::value::scalar::Scalar;
-
     use super::*;
 
     #[test]

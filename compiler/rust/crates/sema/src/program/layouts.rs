@@ -31,13 +31,7 @@ impl Program {
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
             // One that is an address, or 0 for its other variant, as C has a pointer that may be null.
-            TyKind::Adt { .. }
-                if self.laid(ty).tag.is_some_and(|tag| {
-                    tag.spare.scalar == Scalar::Pointer && self.laid(ty).layout == Layout::POINTER
-                }) =>
-            {
-                Repr::Scalar(Scalar::Pointer)
-            }
+            TyKind::Adt { .. } if self.laid(ty).is_address() => Repr::Scalar(Scalar::Pointer),
             // A closure's value is held in memory however small, so a function called
             // through a table is given where it is.
             TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } | TyKind::Closure(_) => {
@@ -83,18 +77,19 @@ impl Program {
             }
         };
         let fields = &self.types.tuples[fields];
-        let mut layout = Layout::EMPTY;
-        let mut offset = 0;
-        for field in &fields[..=index::to_usize(field)] {
-            let of_field = self.layout(field.ty);
-            let of_field = of_field.expect("a tuple of a checked body has its layout");
-            (layout, offset) = layout
-                .extend(of_field)
-                .expect("a tuple of a checked body has its layout");
-        }
+        let field = index::to_usize(field);
+        let of = |nth: usize| {
+            let layout = self.layout(fields[nth].ty);
+            layout.expect("a tuple of a checked body has its layout")
+        };
+        let align = of(field).align;
+        // Those that lie before it, as a struct's fields do.
+        let before = (0..fields.len())
+            .map(|nth| (nth, of(nth)))
+            .filter(|(nth, other)| other.align > align || (other.align == align && *nth < field));
         Slot {
-            offset,
-            ty: fields[index::to_usize(field)].ty,
+            offset: before.map(|(_, other)| other.size).sum(),
+            ty: fields[field].ty,
         }
     }
 
@@ -121,8 +116,7 @@ impl Program {
 
     /// How an enum, `ty`, says which variant it holds.
     pub fn tag(&self, ty: TyId) -> Tag {
-        let hidden = self.laid(ty).tag;
-        hidden.map_or_else(|| Tag::Stated(self.position(ty)), Tag::Hidden)
+        self.laid(ty).tag.expect("an enum has a tag")
     }
 
     /// The type of the integer a body reads the position of the variant of an enum, `ty`, as.
@@ -163,7 +157,7 @@ impl Program {
             TyKind::Tuple(fields) => {
                 let mut layout = Layout::EMPTY;
                 for field in &self.types.tuples[fields] {
-                    (layout, _) = layout.extend(self.layout(field.ty)?)?;
+                    layout = layout.join(self.layout(field.ty)?)?;
                 }
                 layout.pad_to_align()
             }
@@ -325,18 +319,17 @@ impl Program {
     }
 
     /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
-    /// too large: a struct's fields lie at their alignment, in the order declared. An enum
-    /// is each variant's fields so, all from one offset: from its start where the one variant
-    /// that has bytes never holds a number for each of the others, and else from the end of a
-    /// tag, at the largest alignment of them. One with a field of no layout, as its type is an
-    /// error, has none either.
+    /// too large. An enum is each variant's fields as a struct's, all from its start, and its tag
+    /// after the largest of them, or in it where that alone has bytes and never holds a number for
+    /// each of the others. One with a field of no layout, as its type is an error, has none either.
     pub(crate) fn lay_out(&mut self, ty: TyId) {
         let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a struct or an enum is laid out");
         };
         let start = index::from_usize(self.field_offsets.len());
         let layout = match self.defs[def].kind {
-            DefKind::Struct => self.lay_out_fields(ty, 0..self.field_count(ty), 0),
+            DefKind::Struct if self.has_c_layout(def) => self.lay_out_as_c(ty),
+            DefKind::Struct => self.lay_out_fields(ty, 0..self.field_count(ty)),
             _ => self.lay_out_enum(ty),
         };
         let padded = layout.map(|parts| {
@@ -367,32 +360,76 @@ impl Program {
         }
     }
 
-    /// Lays out the fields at the positions `fields` of the run of a struct's or an enum's,
-    /// `ty`, one after another as a struct's, each at `base` and its offset in the run, its
-    /// offset pushed: the struct, not padded at its end, and what it never is.
-    fn lay_out_fields(&mut self, ty: TyId, fields: Range<u32>, base: u64) -> Result<Parts, Unlaid> {
+    /// Lays out the fields at the positions `fields` of the run of a struct's or an enum's, `ty`,
+    /// one after another from the largest alignment to the smallest, those of one in the order
+    /// declared, their offsets pushed: the struct, not padded at its end, and what it never is.
+    fn lay_out_fields(&mut self, ty: TyId, fields: Range<u32>) -> Result<Parts, Unlaid> {
+        let start = self.field_offsets.len();
         let mut layout = Layout::EMPTY;
-        let mut most: Option<Spare> = None;
-        for field in fields {
-            let field_ty = self.adt_field_ty(ty, field);
-            let Some(of_field) = self.layout(field_ty) else {
-                return Err(if self.has_reported(field_ty) {
-                    Unlaid::Reported
-                } else {
-                    Unlaid::TooLarge
-                });
-            };
-            let (extended, offset) = layout.extend(of_field).ok_or(Unlaid::TooLarge)?;
-            self.field_offsets.push(base + offset);
-            layout = extended;
-            let spare = self.spare(field_ty).map(|spare| spare.moved(base + offset));
-            most = Spare::most(most.into_iter().chain(spare));
+        for field in fields.clone() {
+            let of_field = self.adt_field_layout(ty, field)?;
+            layout = layout.join(of_field).ok_or(Unlaid::TooLarge)?;
+            // Each is known once all are.
+            self.field_offsets.push(0);
+        }
+        let mut next = 0;
+        let mut align = layout.align;
+        while align > 0 {
+            for (nth, field) in (start..).zip(fields.clone()) {
+                let of_field = self.adt_field_layout(ty, field)?;
+                if of_field.align == align {
+                    self.field_offsets[nth] = next;
+                    next += of_field.size;
+                }
+            }
+            align /= 2;
         }
         Ok(Parts {
             layout,
-            spare: most,
+            spare: self.fields_spare(ty, fields, start),
             tag: None,
         })
+    }
+
+    /// Lays out the fields of a struct marked `@layout(c)`, `ty`, as `lay_out_fields` does others: each at
+    /// the next multiple of its alignment, in the order declared.
+    fn lay_out_as_c(&mut self, ty: TyId) -> Result<Parts, Unlaid> {
+        let start = self.field_offsets.len();
+        let fields = 0..self.field_count(ty);
+        let mut layout = Layout::EMPTY;
+        for field in fields.clone() {
+            let of_field = self.adt_field_layout(ty, field)?;
+            let (extended, offset) = layout.extend(of_field).ok_or(Unlaid::TooLarge)?;
+            self.field_offsets.push(offset);
+            layout = extended;
+        }
+        Ok(Parts {
+            layout,
+            spare: self.fields_spare(ty, fields, start),
+            tag: None,
+        })
+    }
+
+    fn adt_field_layout(&self, ty: TyId, field: u32) -> Result<Layout, Unlaid> {
+        let field_ty = self.adt_field_ty(ty, field);
+        self.layout(field_ty).ok_or_else(|| {
+            if self.has_reported(field_ty) {
+                Unlaid::Reported
+            } else {
+                Unlaid::TooLarge
+            }
+        })
+    }
+
+    /// What a value with the fields at the positions `fields` never is, whose offsets were pushed from
+    /// `start` on.
+    fn fields_spare(&self, ty: TyId, fields: Range<u32>, start: usize) -> Option<Spare> {
+        let offsets = &self.field_offsets[start..];
+        let spares = fields.zip(offsets).filter_map(|(field, &offset)| {
+            let spare = self.spare(self.adt_field_ty(ty, field))?;
+            Some(spare.moved(offset))
+        });
+        Spare::most(spares)
     }
 
     /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
@@ -415,13 +452,11 @@ impl Program {
 
     fn lay_out_enum(&mut self, ty: TyId) -> Result<Parts, Unlaid> {
         let variant_count = index::from_usize(self.variants_of(ty).len());
-        // Each payload from the enum's start first, for the alignment they share.
-        let start = self.field_offsets.len();
         let mut payload = Layout::EMPTY;
         let mut with_bytes = 0_u32;
         let mut hidden = None;
         for variant in 0..variant_count {
-            let own = self.lay_out_fields(ty, self.own_fields(ty, variant), 0)?;
+            let own = self.lay_out_fields(ty, self.own_fields(ty, variant))?;
             payload = Layout {
                 size: payload.size.max(own.layout.size),
                 align: payload.align.max(own.layout.align),
@@ -443,20 +478,21 @@ impl Program {
             return Ok(Parts {
                 layout: payload,
                 spare: tag.spare.past(others),
-                tag: Some(tag),
+                tag: Some(Tag::Hidden(tag)),
             });
         }
-        // Again, from where the tag ends.
-        self.field_offsets.truncate(start);
-        let tag = self.position(ty);
-        let (layout, base) = Layout::int(tag).extend(payload).ok_or(Unlaid::TooLarge)?;
-        for variant in 0..variant_count {
-            self.lay_out_fields(ty, self.own_fields(ty, variant), base)?;
-        }
+        let position = self.position(ty);
+        let (layout, offset) = payload
+            .extend(Layout::int(position))
+            .ok_or(Unlaid::TooLarge)?;
+        let spare = Spare::of_position(Scalar::Int(position), u64::from(variant_count));
         Ok(Parts {
             layout,
-            spare: Spare::of_position(Scalar::Int(tag), u64::from(variant_count)),
-            tag: None,
+            spare: spare.map(|spare| spare.moved(offset)),
+            tag: Some(Tag::Stated {
+                ty: position,
+                offset,
+            }),
         })
     }
 
@@ -502,15 +538,23 @@ pub(crate) struct Laid {
     field_offsets: Range<u32>,
     /// What a value of it never is.
     spare: Option<Spare>,
-    /// An enum's tag, where that is no integer of its own.
-    tag: Option<HiddenTag>,
+    /// An enum's.
+    tag: Option<Tag>,
+}
+
+impl Laid {
+    /// Whether an enum is one address, a number of which is its other variant.
+    fn is_address(&self) -> bool {
+        matches!(self.tag, Some(Tag::Hidden(tag)) if tag.spare.scalar == Scalar::Pointer)
+            && self.layout == Layout::POINTER
+    }
 }
 
 /// What a struct or an enum is found to be, its fields' offsets apart.
 struct Parts {
     layout: Layout,
     spare: Option<Spare>,
-    tag: Option<HiddenTag>,
+    tag: Option<Tag>,
 }
 
 /// Why a struct or an enum has no layout.

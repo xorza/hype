@@ -81,18 +81,16 @@ export fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
         },
     }
     let fields = program.types.tuples.get(fields)
-    mut whole = EMPTY
-    mut start = 0_u64
-    for each in &fields[..=field] {
-        let of_field = layout(program, each.ty)
-        let of_field = of_field else { panic("a tuple of a checked body has its layout") }
-        let (layout: extended, offset:) = whole.extend(of_field) else {
-            panic("a tuple of a checked body has its layout")
+    let align = known_layout(program, fields[field].ty).align
+    mut offset = 0_u64
+    for nth in 0..fields.len() {
+        let other = known_layout(program, fields[nth].ty)
+        // Whether it lies before, as a struct's fields do.
+        if other.align > align || other.align == align && nth < field {
+            offset += other.size
         }
-        whole = extended
-        start = offset
     }
-    Slot(offset: start, ty: fields[field].ty)
+    Slot(offset:, ty: fields[field].ty)
 }
 
 /// Where the field at a position of a variant of an enum, `ty`, starts in the enum, and
@@ -114,10 +112,7 @@ fn laid(program: &Program, ty: TyId) -> &Laid {
 
 /// How an enum, `ty`, says which variant it holds.
 export fn tag(program: &Program, ty: TyId) -> Tag {
-    match laid(program, ty).tag {
-        Some(hidden) => Tag.Hidden(hidden),
-        None => Tag.Stated(position(program, ty)),
-    }
+    laid(program, ty).tag else { panic("an enum has a tag") }
 }
 
 /// The type of the integer a body reads the position of the variant of an enum, `ty`, as.
@@ -152,8 +147,7 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         .Tuple(fields) => {
             mut whole = EMPTY
             for field in program.types.tuples.get(fields) {
-                let (layout: extended, ..) = whole.extend(layout(program, field.ty)?)?
-                whole = extended
+                whole = whole.join(layout(program, field.ty)?)?
             }
             whole.pad_to_align()
         },
@@ -337,11 +331,9 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 }
 
 /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
-/// too large: a struct's fields lie at their alignment, in the order declared. An enum
-/// is each variant's fields so, all from one offset: from its start where the one variant
-/// that has bytes never holds a number for each of the others, and else from the end of a
-/// tag, at the largest alignment of them. One with a field of no layout, as its type is an
-/// error, has none either.
+/// too large. An enum is each variant's fields as a struct's, all from its start, and its tag
+/// after the largest of them, or in it where that alone has bytes and never holds a number for
+/// each of the others. One with a field of no layout, as its type is an error, has none either.
 pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
@@ -349,7 +341,8 @@ pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
     }
     let start = program.field_offsets.len()
     let layout = match program.defs[def].kind {
-        .Struct => lay_out_fields(program, ty, Run.new(0, field_count(program, ty)), 0),
+        .Struct if has_c_layout(program, def) => lay_out_as_c(program, ty),
+        .Struct => lay_out_fields(program, ty, Run.new(0, field_count(program, ty))),
         _ => lay_out_enum(program, ty),
     }
     let padded = match layout {
@@ -378,28 +371,70 @@ pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
     }
 }
 
-/// Lays out the fields at the positions `fields` of the run of a struct's or an enum's,
-/// `ty`, one after another as a struct's, each at `base` and its offset in the run, its
-/// offset pushed: the struct, not padded at its end, and what it never is.
-fn lay_out_fields(
-    program: &mut Program,
-    ty: TyId,
-    fields: Run,
-    base: u64,
-) -> Result[Parts, Unlaid] {
+/// Lays out the fields at the positions `fields` of the run of a struct's or an enum's, `ty`,
+/// one after another from the largest alignment to the smallest, those of one in the order
+/// declared, their offsets pushed: the struct, not padded at its end, and what it never is.
+fn lay_out_fields(program: &mut Program, ty: TyId, fields: Run) -> Result[Parts, Unlaid] {
+    let start = program.field_offsets.len()
     mut whole = EMPTY
-    mut spare: Option[Spare] = None
     for field in fields {
-        let field_ty = adt_field_ty(program, ty, field)
-        let of_field = layout(program, field_ty) else {
-            fail if has_reported(program, field_ty) { Unlaid.Reported } else { Unlaid.TooLarge }
-        }
-        let (layout: extended, offset:) = whole.extend(of_field) else { fail Unlaid.TooLarge }
-        program.field_offsets.push(base + offset)
-        whole = extended
-        spare = most(spare, spare_at(program, Slot(offset: base + offset, ty: field_ty)))
+        let of_field = adt_field_layout(program, ty, field)?
+        whole = whole.join(of_field) else { fail Unlaid.TooLarge }
+        // Each is known once all are.
+        program.field_offsets.push(0)
     }
-    Ok(Parts(layout: whole, spare:))
+    mut next = 0_u64
+    mut align = whole.align
+    while align > 0 {
+        for nth in 0..fields.len() {
+            let of_field = adt_field_layout(program, ty, fields.start() + nth)?
+            if of_field.align == align {
+                program.field_offsets[start + nth] = next
+                next += of_field.size
+            }
+        }
+        align = align / 2
+    }
+    Ok(Parts(layout: whole, spare: fields_spare(program, ty, fields, start)))
+}
+
+/// Lays out the fields of a struct marked `@layout(c)`, `ty`, as `lay_out_fields` does others: each at
+/// the next multiple of its alignment, in the order declared.
+fn lay_out_as_c(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
+    let start = program.field_offsets.len()
+    let fields = Run.new(0, field_count(program, ty))
+    mut whole = EMPTY
+    for field in fields {
+        let of_field = adt_field_layout(program, ty, field)?
+        let (layout: extended, offset:) = whole.extend(of_field) else { fail Unlaid.TooLarge }
+        program.field_offsets.push(offset)
+        whole = extended
+    }
+    Ok(Parts(layout: whole, spare: fields_spare(program, ty, fields, start)))
+}
+
+fn adt_field_layout(program: &Program, ty: TyId, field: usize) -> Result[Layout, Unlaid] {
+    let field_ty = adt_field_ty(program, ty, field)
+    match layout(program, field_ty) {
+        Some(layout) => Ok(layout),
+        None => fail if has_reported(program, field_ty) {
+            Unlaid.Reported
+        } else {
+            Unlaid.TooLarge
+        },
+    }
+}
+
+/// What a value with the fields at the positions `fields` never is, whose offsets were pushed from
+/// `start` on.
+fn fields_spare(program: &Program, ty: TyId, fields: Run, start: usize) -> Option[Spare] {
+    mut found: Option[Spare] = None
+    for nth in 0..fields.len() {
+        let field_ty = adt_field_ty(program, ty, fields.start() + nth)
+        let slot = Slot(offset: program.field_offsets[start + nth], ty: field_ty)
+        found = most(found, spare_at(program, slot))
+    }
+    found
 }
 
 /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
@@ -419,13 +454,11 @@ fn has_reported(program: &Program, ty: TyId) -> bool {
 
 fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
     let variant_count = variants_of(program, ty).len()
-    // Each payload from the enum's start first, for the alignment they share.
-    let start = program.field_offsets.len()
     mut payload = EMPTY
     mut with_bytes = 0_usize
     mut hidden: Option[HiddenTag] = None
     for variant in 0..variant_count {
-        let own = lay_out_fields(program, ty, own_fields(program, ty, variant), 0)?
+        let own = lay_out_fields(program, ty, own_fields(program, ty, variant))?
         payload = Layout(
             size: max(payload.size, own.layout.size),
             align: max(payload.align, own.layout.align),
@@ -441,24 +474,25 @@ fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
     if hidden is Some(tag) && with_bytes == 1 && variant_count > 1 {
         let others = u64.from(variant_count - 1)
         if tag.spare.count >= others {
-            return Ok(Parts(layout: payload, spare: tag.spare.past(others), tag: hidden))
+            return Ok(
+                Parts(layout: payload, spare: tag.spare.past(others), tag: Some(Tag.Hidden(tag))),
+            )
         }
     }
-    // Again, from where the tag ends.
-    program.field_offsets.truncate(start)
-    let tag = position(program, ty)
-    let (layout:, offset: base) = Layout.int(tag).extend(payload) else { fail Unlaid.TooLarge }
-    for variant in 0..variant_count {
-        lay_out_fields(program, ty, own_fields(program, ty, variant), base)?.drop()
+    let ty = position(program, ty)
+    let (layout:, offset:) = payload.extend(Layout.int(ty)) else { fail Unlaid.TooLarge }
+    let spare = match Spare.of_position(Scalar.Int(ty), u64.from(variant_count)) {
+        Some(spare) => Some(spare.moved(offset)),
+        None => None,
     }
-    Ok(Parts(layout:, spare: Spare.of_position(Scalar.Int(tag), u64.from(variant_count))))
+    Ok(Parts(layout:, spare:, tag: Some(Tag.Stated(ty:, offset:))))
 }
 
 /// Whether an enum is one address, a number of which is its other variant.
 fn is_address(laid: &Laid) -> bool {
     match laid.tag {
-        Some(tag) => tag.spare.scalar == Scalar.Pointer && laid.layout == POINTER,
-        None => false,
+        Some(.Hidden(tag)) => tag.spare.scalar == Scalar.Pointer && laid.layout == POINTER,
+        _ => false,
     }
 }
 
@@ -495,13 +529,13 @@ pub struct Laid {
     field_offsets: Run,
     /// What a value of it never is.
     spare: Option[Spare],
-    /// An enum's tag, where that is no integer of its own.
-    tag: Option[HiddenTag],
+    /// An enum's.
+    tag: Option[Tag],
 }
 
 /// What a struct or an enum is found to be, its fields' offsets apart.
 @derive(Copy)
-struct Parts { layout: Layout, spare: Option[Spare], tag: Option[HiddenTag] = None }
+struct Parts { layout: Layout, spare: Option[Spare], tag: Option[Tag] = None }
 
 /// Why a struct or an enum has no layout.
 @derive(Copy)
