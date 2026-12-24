@@ -825,7 +825,8 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
     Out.print(\"out\")
     Out.write_error(\"error\\n\")?
     mut room = [0_u8, 0, 0, 0]
-    first.write(if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }.as_bytes())
+    let read = if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }
+    first.write(read.as_bytes())
 }
 ",
     );

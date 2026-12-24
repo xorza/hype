@@ -12,7 +12,7 @@ fn beside(c: char, n: u32) {
     let e = -c
     let f = !c
     let g = c & c
-    let mut h = c
+    mut h = c
     h += c
 }
 

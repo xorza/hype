@@ -1036,6 +1036,12 @@ fn bind(
     if checker.names.is_constant_refused(token) {
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
+    if checker.names.token_text(token).chars().next() is Some(first) &&
+            first >= 'A' &&
+            first <= 'Z' {
+        let at = checker.names.at_token(token)
+        checker.names.error(SemaError.Check(CheckError.BoundAsType(at))).drop()
+    }
     let name = checker.names.symbol(token)
     let (lent:, ty:) = bound_ty(checker, token, mutability, part)
     // The innermost `|` past its first side decides what the name is.

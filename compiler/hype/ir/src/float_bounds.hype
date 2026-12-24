@@ -4,6 +4,12 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
+/// The bits, doubled so that the sign is gone, of the first finite `f64` that is an infinity as the
+/// `f32` nearest it, 2^128 - 2^103, halfway from the largest `f32` to what would follow it, and how
+/// far the infinity is above.
+pub comptime PAST_F32 = 0x8fdf_ffff_e000_0000_u64
+pub comptime PAST_F32_LEN = 0x7000_0000_2000_0000_u64
+
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
 /// A bound is the bits of a float of the type converted from, which holds it exactly.
 @derive(Copy, Eq)

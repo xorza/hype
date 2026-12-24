@@ -120,17 +120,14 @@ fn each_operator_holds_tighter_than_the_one_below_it() {
         ("a && b || c", "((a And b) Or c)"),
         ("a .. b || c", "(a HalfOpen (b Or c))"),
         ("a || b ..= c", "((a Or b) Closed c)"),
-        ("a else b .. c", "(a else (b HalfOpen c))"),
         ("a .. b else c", "((a HalfOpen b) else c)"),
         ("a = b else c", "(a Assign (b else c))"),
         ("a else b = c", "((a else b) Assign c)"),
         // A bit operator binds tighter than a comparison, unlike C.
         ("a & b == c", "((a BitAnd b) Eq c)"),
-        // The same level groups from the left; assignment and `else` from the right.
+        // The same level groups from the left; `else` from the right.
         ("a - b - c", "((a Sub b) Sub c)"),
         ("a / b * c % d", "(((a Div b) Mul c) Rem d)"),
-        ("a = b = c", "(a Assign (b Assign c))"),
-        ("a += b -= c", "(a AddAssign (b SubAssign c))"),
         ("a else b else c", "(a else (b else c))"),
         // A prefix operator holds tighter than any infix one, a postfix one tighter still.
         ("-a * b", "((Neg a) Mul b)"),
@@ -139,7 +136,7 @@ fn each_operator_holds_tighter_than_the_one_below_it() {
         ("&a[i]", "(Ref a[i])"),
         ("*p = 1", "((Deref p) Assign 1)"),
         ("-a?", "(Neg (a)?)"),
-        ("- -a", "(Neg (Neg a))"),
+        ("-!a", "(Neg (Not a))"),
         ("&&a", "(Ref (Ref a))"),
         ("&&mut a", "(Ref (RefMut a))"),
         ("&mut a", "(RefMut a)"),
@@ -304,31 +301,30 @@ fn nesting_past_the_bound_is_one_error() {
     // walk the same depth.
     const STACK_BYTES: usize = 512 * 1024;
 
-    // 300 parentheses are past the 256 levels; the error is at the one that passes it.
-    let deep = std::format!("fn f() {{ {}a{} }}", "(".repeat(300), ")".repeat(300));
+    // 300 brackets are past the 256 levels; the error is at the one that passes it.
+    let deep = std::format!("fn f() {{ {}a{} }}", "[".repeat(300), "]".repeat(300));
     let found = errors(&deep);
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].kind, SyntaxErrorKind::TooDeep);
 
     // The bound is exact. Under the root stand the function, its block, and then the chain or
-    // the parentheses over one name: 2 + 253 + 1 levels are the 256 allowed, one more is not.
+    // the brackets over one name: 2 + 253 + 1 levels are the 256 allowed, one more is not.
     for piece in [" + a", ".b", "?"] {
         let chain = |links: usize| std::format!("fn f() {{ a{} }}", piece.repeat(links));
         assert_eq!(errors(&chain(253)), [], "{piece}");
         assert_eq!(errors(&chain(254)).len(), 1, "{piece}");
     }
     let nested =
-        |depth: usize| std::format!("fn f() {{ {}a{} }}", "(".repeat(depth), ")".repeat(depth));
+        |depth: usize| std::format!("fn f() {{ {}a{} }}", "[".repeat(depth), "]".repeat(depth));
     assert_eq!(errors(&nested(253)), []);
     assert_eq!(errors(&nested(254)).len(), 1);
 
     // 100 are not, of each kind of nesting.
     let cases = [
-        std::format!("fn f() {{ {}a{} }}", "(".repeat(100), ")".repeat(100)),
+        std::format!("fn f() {{ {}a{} }}", "-(".repeat(100), ")".repeat(100)),
         std::format!("fn f() {{ {}a{} }}", "[".repeat(100), "]".repeat(100)),
         std::format!("fn f() {{ {}a{} }}", "{ ".repeat(100), " }".repeat(100)),
-        std::format!("fn f() {{ {}a }}", "-".repeat(200)),
-        std::format!("fn f() {{ a{} }}", " = a".repeat(200)),
+        std::format!("fn f() {{ {}a }}", "-!".repeat(100)),
         std::format!("fn f() {{ a{} }}", " + a".repeat(200)),
         std::format!("fn f() {{ a{} }}", ".b".repeat(200)),
         std::format!("fn f() {{ {} {{ }} }}", "if a { } else ".repeat(200)),

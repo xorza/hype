@@ -25,6 +25,12 @@ pub enum CheckError {
     NoConstant(of: FieldsOwner, at: Location),
     /// `at` is the method's name.
     NoMethod(of: FieldsOwner, at: Location),
+    /// A name that a pattern binds, at `at`, which starts with a capital, as those of types and
+    /// variants do.
+    BoundAsType(at: Location),
+    /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
+    /// name.
+    FieldCalled(at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver(at: Location, declared: Location),
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
@@ -174,6 +180,26 @@ impl CheckError {
                 ),
                 location: at,
             ),
+            .BoundAsType(at) => {
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "a pattern binds `${name}` to any value: a variant is `.${name}`, and a name for a value starts with a small letter",
+                    ),
+                    location: at,
+                )
+            },
+            .FieldCalled(at) => {
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is a field, which is called as `(value.${name})()`",
+                    ),
+                    location: at,
+                )
+            },
             .NoReceiver(at:, declared:) => {
                 notes = note(program, "declared here", declared)
                 let message = String.from(

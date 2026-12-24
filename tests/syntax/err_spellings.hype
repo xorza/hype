@@ -1,0 +1,72 @@
+// What could be written in two ways, or read in two, is written in one.
+use player.{Player}
+use world.{
+    Tile,
+}
+
+fn nothing() -> () { }
+fn calls(f: fn() -> (), g: (i32)) { }
+
+fn numbers() {
+    let a = -2.5.floor()
+    let b = -5.abs() + -x.abs() + (-2.5).floor() + -(2.5.floor())
+    let c = 007 + 0_1 + 0 + 0.5 + 0x0f
+    let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
+}
+
+fn operators() {
+    let a = --b
+    let c = !!d || !-e
+    let f = !a == b
+    let g = !a is Some(_)
+    let h = !(a == b) || (!a) == b || !a && b == c
+    let i = 0..1..2
+    let j = x else a || b
+    let k = x else 0..5
+    let l = (x else a) || b || (x else (a || b)) || x else y else z
+}
+
+fn assignments() {
+    a = b = c
+    a += b -= c
+    let d = e = f
+    f(a = b, (a = b))
+    if a = b { }
+    return a = b
+}
+
+fn blocks() {
+    let a = if b { 1 } else { 2 } + 3
+    let c = match d { _ => e }.len()
+    let f = g() catch _ { 0 } * 2
+    let h = { i }?
+    if a { b }
+    -c
+    (if a { 1 } else { 2 }) + 3
+    let j = unsafe { *k } + 1
+    let l = b || if c { d } else { e }
+}
+
+fn parens() {
+    if (a) { }
+    if (a == b) { }
+    while (a) { }
+    for (x) in (xs) { }
+    match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
+    let (d) = ((e))
+    let g: (u8) = (h)
+    if (match a { _ => true }) { }
+    if (a else b) { }
+    if (a) && (b) { }
+}
+
+fn loops() {
+    while true { }
+    while !false { }
+}
+
+fn declared() {
+    let mut a = 1
+    let mut (b, c) = d
+    mut e = 2
+}

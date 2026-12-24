@@ -21,7 +21,7 @@ struct Counted { heap: Heap, held: *mut i64, say: &fn(i64) }
 
 unsafe impl Alloc for Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
-        self.say(i64.from(size) * 100 + i64.from(align))
+        (self.say)(i64.from(size) * 100 + i64.from(align))
         unsafe { *self.held += i64.from(size) }
         self.heap.alloc(size, align)
     }
@@ -52,7 +52,7 @@ impl Shape for Square {
 
 impl Destroy for Square {
     fn destroy(self: &mut Self) {
-        self.say(1000 + self.side)
+        (self.say)(1000 + self.side)
     }
 }
 
@@ -71,7 +71,7 @@ impl Shape for Framed {
 struct Button { id: i64, on_click: Box[fn(i64) -> i64] }
 
 fn click(button: &Button) -> i64 {
-    button.on_click(button.id)
+    (button.on_click)(button.id)
 }
 
 fn make_adder(heap: Heap, n: i64) -> Box[fn(i64) -> i64] {
@@ -133,7 +133,7 @@ fn closures(heap: Heap, say: &fn(i64))
     Out.print(add(5))
     let button = Button(id: 7, on_click: Box.new(heap, |x| x * 3))
     Out.print(click(&button))
-    Out.print(button.on_click(9))
+    Out.print((button.on_click)(9))
     let double: Box[fn(i64) -> i64] = Box.new(heap, twice)
     Out.print(double(4))
     let area = area_later(heap, Square(side: 6, say:))

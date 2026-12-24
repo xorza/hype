@@ -198,19 +198,20 @@ File
           Let
             pattern: Name n
             value: Binary op=Add
-              lhs: Comptime
-                inner: Match
-                  scrutinees:
-                    Name os
-                  arms:
-                    Arm
-                      patterns:
-                        VariantName name=Linux
-                      value: Int 1
-                    Arm
-                      patterns:
-                        Wildcard _
-                      value: Int 2
+              lhs: Paren
+                inner: Comptime
+                  inner: Match
+                    scrutinees:
+                      Name os
+                    arms:
+                      Arm
+                        patterns:
+                          VariantName name=Linux
+                        value: Int 1
+                      Arm
+                        patterns:
+                          Wildcard _
+                        value: Int 2
               rhs: Call
                 callee: Name f
                 args:

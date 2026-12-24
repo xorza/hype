@@ -58,7 +58,7 @@ pub(parent) fn named_sources(
     if from.is_empty() {
         return Ok(None)
     }
-    if (resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0) {
+    if resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0 {
         let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
         fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoResult, at:)))
     }

@@ -395,7 +395,7 @@ impl Memory {
             _ => { fail Undefined.FreeMismatch },
         }
         let block = &self.heap[id.index()]
-        if (at.offset != 0 || block.size() != layout.size || block.align != layout.align) {
+        if at.offset != 0 || block.size() != layout.size || block.align != layout.align {
             fail Undefined.FreeMismatch
         }
         self.heap_bytes -= layout.size + BLOCK_BYTES

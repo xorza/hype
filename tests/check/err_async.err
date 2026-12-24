@@ -26,8 +26,8 @@ src/main.hype:23:5: error: an `async` closure runs one call at a time, so it is 
     boxed().await()
     ^^^^^
 src/main.hype:29:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
-    button.on_click().await()
-    ^^^^^^
+    (button.on_click)().await()
+    ^^^^^^^^^^^^^^^^^
 src/main.hype:37:9: error: an `async fn` is taken here, whose closure is written `async ||`
     run(|n| n)
         ^^^^^

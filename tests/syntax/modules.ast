@@ -22,6 +22,7 @@ File
         base: Name a
       names:
         Name c
+        Name d
     ComptimeLet visibility=Private name=MAX_PLAYERS
       value: Int 10_usize
     ComptimeLet visibility=Package name=LIMIT

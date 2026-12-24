@@ -146,7 +146,7 @@ fn called(heap: Heap)
     let held = Held(value: |x: i32| x - 1)
     let some = Some(|x: i32| x + 7)
     // 0 8
-    Out.print("${held.value(1)} ${if &some is Some(f) { f(1) } else { 0 }}")
+    Out.print("${(held.value)(1)} ${if &some is Some(f) { f(1) } else { 0 }}")
     mut list = Vec.new(heap)
     for n in 1_i32..4 {
         list.push(move |x: i32| x * n)
@@ -173,7 +173,7 @@ fn constant()
     )
     // 17 7 49
     Out.print("${chosen(true)(7)} ${chosen(false)(7)} ${shape().area()}")
-    Out.print("${quiet().rule(3)}")
+    Out.print("${(quiet().rule)(3)}")
     let named = add
     // 11 11
     Out.print("${named(1)} ${apply(&named)}")

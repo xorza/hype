@@ -472,9 +472,9 @@ pub(parent) fn check_defaults(
             Checker.check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
-        if (program.generics[item].len() != program.types.args.get(args).len() ||
-            program.bodies[item] != Lazy.Done(Ok(())) ||
-            !reflects(program, item)) {
+        if program.generics[item].len() != program.types.args.get(args).len() ||
+                program.bodies[item] != Lazy.Done(Ok(())) ||
+                !reflects(program, item) {
             continue
         }
         let instance = program.instances.intern(Instance(def: item, args:))

@@ -107,7 +107,8 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// bits.
     fn extend(&mut self, ty: IntType, reg: Self::Reg);
     /// Branches to `unfit` where `LHS`, of the type `from`, is no value of `to` with its
-    /// fraction dropped. `LHS` is kept. Some number of `from` is none.
+    /// fraction dropped, or is infinite as one and finite as it is. `LHS` is kept, and `RHS` is not.
+    /// Some number of `from` is none.
     fn fits(&mut self, from: NumberType, to: ConvertTy, unfit: Label);
     /// `LHS` as the float nearest it.
     fn int_to_float(&mut self, from: IntType, to: FloatType);

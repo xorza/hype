@@ -78,7 +78,7 @@ struct View { n: &i64 }
 
 impl Shape for View {
     fn area(self: &Self) -> i64 { *self.n }
-    fn draw(self: &Self, out: &mut Canvas) { out.sink("view") }
+    fn draw(self: &Self, out: &mut Canvas) { (out.sink)("view") }
 }
 
 impl[T: Shape] Shape for &T {

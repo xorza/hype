@@ -31,6 +31,8 @@ pub(crate) struct Parser<'a> {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
+    /// The token after the last block that is an expression, an `if` or a `match` among them.
+    block_end: u32,
     unclosed: Unclosed,
     limit: Limit,
     /// Where the last item with a `{` that nothing closes was left.
@@ -113,6 +115,8 @@ impl<'a> Parser<'a> {
             scratch: Vec::new(),
             last_error: None,
             is_abandoned: false,
+            // No token stands after one at the start.
+            block_end: u32::MAX,
             unclosed: Unclosed::default(),
             limit,
             cut_at: None,
@@ -817,7 +821,12 @@ impl<'a> Parser<'a> {
                     self.expected(Expected::Token(T::Ident));
                     self.bump();
                 } else {
+                    let open = Id::new(self.pos);
+                    let error_count = self.ast.errors().len();
                     names = self.brace_list(Self::bare_name);
+                    if names.len() == 1 && self.ast.errors().len() == error_count {
+                        self.error_at(open, SyntaxErrorKind::OneInBraces);
+                    }
                 }
                 break;
             }
@@ -876,6 +885,7 @@ impl<'a> Parser<'a> {
             NodeList::EMPTY
         };
         let ret = self.eat(T::Arrow).then(|| self.ty());
+        self.refuse_unit(ret);
         let from = self.from(ret);
         let uses = self.uses(UsesOf::Function);
         let body = self.at(T::LBrace).then(|| self.block());
@@ -986,13 +996,20 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Reports the comma right before the `)` that was read, if there is one.
-    fn refuse_comma(&mut self) {
+    /// Reports the result `ret` of a function where it is `()`, which is what no result is.
+    pub(super) fn refuse_unit(&mut self, ret: Option<NodeId>) {
+        if let Some(ret) = ret
+            && self.ast.node(ret) == Node::Unit
+        {
+            self.error_at(Id::new(self.start_of(ret)), SyntaxErrorKind::UnitResult);
+        }
+    }
+
+    /// The comma right before the `)` that was read, if there is one.
+    fn last_comma(&self) -> Option<TokenId> {
         let [comma, close] = [2, 1].map(|back| Id::new(self.pos - back));
         let tokens = self.ast.tokens();
-        if tokens.get(close).kind == T::RParen && tokens.get(comma).kind == T::Comma {
-            self.error_at(comma, SyntaxErrorKind::CommaInParens);
-        }
+        (tokens.get(close).kind == T::RParen && tokens.get(comma).kind == T::Comma).then_some(comma)
     }
 
     /// `[T, A: Bound = Heap, @must_close U, comptime N: usize]`, or nothing.

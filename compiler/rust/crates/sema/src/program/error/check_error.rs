@@ -34,6 +34,16 @@ pub(crate) enum CheckError {
         of: FieldsOwner,
         at: Location,
     },
+    /// A name that a pattern binds, at `at`, which starts with a capital, as those of types and
+    /// variants do.
+    BoundAsType {
+        at: Location,
+    },
+    /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
+    /// name.
+    FieldCalled {
+        at: Location,
+    },
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
     /// `header`. `at` is its name.
     MethodOfOther {
@@ -292,6 +302,21 @@ impl CheckError {
                 ),
                 at,
             ),
+            Self::BoundAsType { at } => (
+                format!(
+                    "a pattern binds `{0}` to any value: a variant is `.{0}`, and a name for a value \
+                     starts with a small letter",
+                    text_at(program, at)
+                ),
+                at,
+            ),
+            Self::FieldCalled { at } => {
+                let name = text_at(program, at);
+                (
+                    format!("`{name}` is a field, which is called as `(value.{name})()`"),
+                    at,
+                )
+            }
             Self::MethodOfOther {
                 header,
                 ty,

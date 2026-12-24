@@ -79,7 +79,7 @@ impl Zero for Vec2 { }
 struct Loud { n: i32, say: &fn(i32) }
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        self.say(self.n)
+        (self.say)(self.n)
     }
 }
 struct Two { a: Loud, b: Loud }

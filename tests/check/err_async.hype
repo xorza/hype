@@ -30,7 +30,7 @@ async fn through_references(shared: &async fn(), boxed: &Box[async fn()]) {
 struct Button { on_click: Box[async fn()] }
 
 async fn through_fields(button: &Button) {
-    button.on_click().await()
+    (button.on_click)().await()
 }
 
 fn run(f: &mut async fn(i32) -> i32) { }

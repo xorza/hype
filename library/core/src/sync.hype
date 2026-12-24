@@ -89,7 +89,7 @@ impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
     /// as `+` does, and leaves the number as it was.
     export fn add(self: &Self, by: T) -> T {
         mut held = self.load()
-        while true {
+        loop {
             mut sum = held
             sum += by
             match self.compare_swap(held, sum) {
@@ -105,7 +105,7 @@ impl[T: AtomicValue + Copy + SubAssign[T]] Atomic[T] {
     /// The number it held, and the difference with `by` in its place, as `add` adds.
     export fn sub(self: &Self, by: T) -> T {
         mut held = self.load()
-        while true {
+        loop {
             mut rest = held
             rest -= by
             match self.compare_swap(held, rest) {

@@ -35,8 +35,6 @@ fn assignments(mut a: i32, b: i32) {
     a ^= b
     a <<= b
     a >>= b
-    let nothing: () = a = 1
-    nothing
 }
 
 fn precedence(a: i32, b: i32) -> bool {

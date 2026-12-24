@@ -133,7 +133,7 @@ pub(parent) fn get(
     args: NodeList,
     node: NodeId,
 ) -> Option[ExprId] {
-    if (checker.names.token_text(name) != "get" || args.len() != 1) {
+    if checker.names.token_text(name) != "get" || args.len() != 1 {
         return None
     }
     let named = checker.names.nth(args, 0)
@@ -242,7 +242,7 @@ fn payload_part(
     capture(checker, binding, node)
     let bound = checker.body.bindings[binding].ty
     let value = checker.push(Expr.Binding(binding), bound, node)
-    if (bound == ty || bound == checker.error) {
+    if bound == ty || bound == checker.error {
         value
     } else {
         checker.push(Expr.Deref(value), ty, node)
@@ -257,7 +257,7 @@ pub(parent) fn payload_field(
     args: NodeList,
     node: NodeId,
 ) -> Option[ExprId] {
-    if (checker.names.token_text(name) != "field" || args.len() != 1) {
+    if checker.names.token_text(name) != "field" || args.len() != 1 {
         return None
     }
     let (fields: of, first:) = payload(checker, base)?

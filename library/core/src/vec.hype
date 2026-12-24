@@ -334,7 +334,7 @@ impl[T, A: Alloc] Iterator for Drain[T, A] {
 
 impl[T, A: Alloc] Destroy for Drain[T, A] {
     fn destroy(self: &mut Self) {
-        while true {
+        loop {
             match self.next() {
                 Some(value) => value.drop(),
                 None => break,

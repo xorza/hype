@@ -126,7 +126,8 @@ impl Checker<'_> {
             Node::Paren { inner } => self.pattern(inner, part),
             Node::Wildcard => self.push_pat(Pat::Wild, ty, node),
             Node::Name if !self.names.is_lang_variant(self.names.first_token(node)) => {
-                self.bind(self.names.first_token(node), Mutability::Shared, part, node)
+                let name = self.names.first_token(node);
+                self.bind(name, Mutability::Shared, part, node)
             }
             Node::MutBind { name } => self.bind(name, Mutability::Mutable, part, node),
             Node::Binary {
@@ -999,6 +1000,12 @@ impl Checker<'_> {
     fn bind(&mut self, token: TokenId, mutability: Mutability, part: Part, node: NodeId) -> PatId {
         if self.names.is_constant_refused(token) {
             return self.push_pat(Pat::Wild, self.error, node);
+        }
+        let text = self.names.token_text(token);
+        if text.starts_with(|c: char| c.is_ascii_uppercase()) {
+            let at = self.names.at_token(token);
+            self.names
+                .error(SemaError::Check(CheckError::BoundAsType { at }));
         }
         let name = self.names.symbol(token);
         let (lent, ty) = self.bound_ty(token, mutability, part);

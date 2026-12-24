@@ -246,15 +246,14 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
         ("{ ", "a", " }"),
         ("f(", "a", ")"),
         ("[", "a", "]"),
-        ("(", "a", ")"),
-        ("-", "a", ""),
+        ("-(", "a", ")"),
+        ("-!", "a", ""),
         ("|a| ", "a", ""),
         ("if a { } else ", "{ }", ""),
         ("match a { b => ", "c", " }"),
         ("", "a", " + a"),
         ("", "a", ".b()"),
         ("", "a", " else a"),
-        ("a = ", "a", ""),
     ];
     let deepest = cases.map(|(open, middle, close)| {
         let nested = |count: usize| Source {

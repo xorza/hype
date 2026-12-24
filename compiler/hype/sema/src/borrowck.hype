@@ -864,7 +864,7 @@ impl Borrowck {
                         let own = self.regions.nth(regions, position)
                         written(own)
                         let variance = variances[position]
-                        if (!hides || side == Side.Argument && variance != Variance.Invariant) {
+                        if !hides || side == Side.Argument && variance != Variance.Invariant {
                             continue
                         }
                         for param in 0..self.groups.len() {

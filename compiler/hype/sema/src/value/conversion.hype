@@ -60,7 +60,8 @@ impl Show for ConvertTy {
 @derive(Copy, Eq, Hash, Show)
 export enum Conversion {
     /// `T.from(x)`: the same number, a float's fraction dropped toward zero and a number
-    /// rounded to the nearest float; a panic where the type does not hold it.
+    /// rounded to the nearest float; a panic where the type does not hold it, or holds an
+    /// infinity for what is finite.
     Exact,
     /// `T.wrapping_from(x)`, of an integer to an integer: its low bits.
     Wrapping,
@@ -109,7 +110,7 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] 
         },
         .Int(from), .Float(to) => { Ok(int_to_float(int.value(from, bits), to)) },
         .Float(from), .Int(to) => float_to_int(float_value(from, bits), to),
-        .Float(from), .Float(to) => { Ok(float_to_float(float_value(from, bits), to)) },
+        .Float(from), .Float(to) => float_to_float(float_value(from, bits), to),
     }
 }
 
@@ -136,10 +137,13 @@ fn int_to_float(value: Number, to: FloatType) -> u64 {
     }
 }
 
-/// An `f64` becomes the `f32` nearest it.
-fn float_to_float(value: f64, to: FloatType) -> u64 {
+/// An `f64` becomes the `f32` nearest it, or a panic where that is infinite and it is not.
+fn float_to_float(value: f64, to: FloatType) -> Result[u64, PanicKind] {
     match to {
-        .F32 => u64.from(f32_bits(f32.from(value))),
+        .F32 => {
+            let narrow = f32.checked_from(value) else { fail PanicKind.Overflow }
+            u64.from(f32_bits(narrow))
+        },
         .F64 => f64_bits(value),
     }
 }
@@ -226,8 +230,15 @@ test "a number becomes the nearest float" {
     assert(exact_f32("i32", 16_777_217) == narrow(16_777_216.0))
     assert(exact_f32("i32", 16_777_219) == narrow(16_777_220.0))
     assert(exact_f32("i32", u64.wrapping_from(-16_777_217_i64)) == narrow(-16_777_216.0))
-    // An `f64` past every `f32` is an infinity, and nothing panics.
-    assert(exact_f32("f64", f64_bits(1.0e39)) == narrow(1.0 / 0.0))
+    // From halfway between the largest `f32`, 2^128 - 2^104, and 2^128, which would follow it.
+    let half = 0x47ef_ffff_f000_0000_u64
+    let sign = 1_u64 << 63
+    assert(exact_f32("f64", half - 1) == Ok(0x7f7f_ffff))
+    assert(exact_f32("f64", half - 1 | sign) == Ok(0xff7f_ffff))
+    assert(exact_f32("f64", half) == Err(PanicKind.Overflow))
+    assert(exact_f32("f64", half | sign) == Err(PanicKind.Overflow))
+    assert(exact_f32("f64", f64_bits(-1.0 / 0.0)) == narrow(-1.0 / 0.0))
+    assert(Conversion.Fits.eval(number("f64"), number("f32"), half) == Ok(0))
     assert(exact_f32("f64", f64_bits(0.1)) == narrow(0.1))
     // 2^64 - 1 rounds up to 2^64.
     let wide = Conversion.Exact.eval(number("u64"), number("f64"), 0xffff_ffff_ffff_ffff)

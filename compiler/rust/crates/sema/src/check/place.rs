@@ -216,7 +216,7 @@ impl Checker<'_> {
     }
 
     /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
-    /// to one: `button.on_click()` calls it.
+    /// to one.
     pub(super) fn fn_field(&mut self, base: ExprId, name: TokenId) -> Option<ExprId> {
         let mut ty = self.ty(base);
         while let TyKind::Ref { pointee, .. } = self.kind(ty) {

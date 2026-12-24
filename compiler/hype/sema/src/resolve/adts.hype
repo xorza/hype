@@ -134,9 +134,9 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         // Read where items are declared.
-        if (is_lang(resolver, attribute) ||
-            is_derive(resolver, attribute) ||
-            is_deprecated(resolver.program, resolver.file, attribute)) {
+        if is_lang(resolver, attribute) ||
+                is_derive(resolver, attribute) ||
+                is_deprecated(resolver.program, resolver.file, attribute) {
             continue
         }
         let file = resolver.program.modules[resolver.module].file

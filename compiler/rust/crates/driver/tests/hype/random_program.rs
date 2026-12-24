@@ -184,6 +184,34 @@ struct Maker {
     loops: u32,
 }
 
+/// `text` in parentheses, and in no second ones.
+fn grouped(text: String) -> String {
+    if is_grouped(&text) {
+        text
+    } else {
+        format!("({text})")
+    }
+}
+
+/// `text` with no parentheses around the whole of it.
+fn bare(text: &str) -> &str {
+    if is_grouped(text) {
+        &text[1..text.len() - 1]
+    } else {
+        text
+    }
+}
+
+/// Whether the first parenthesis of `text` is closed by its last.
+fn is_grouped(text: &str) -> bool {
+    let mut depth = 0;
+    let closed = text.bytes().position(|byte| {
+        depth += i32::from(byte == b'(') - i32::from(byte == b')');
+        depth == 0
+    });
+    text.starts_with('(') && closed == Some(text.len() - 1)
+}
+
 impl Maker {
     /// The next number of [splitmix64](https://prng.di.unimi.it/splitmix64.c), below `end`.
     const fn below(&mut self, end: u64) -> u64 {
@@ -352,7 +380,7 @@ impl Maker {
             7 => self.joined(&pad),
             8 | 9 => {
                 let test = self.flag(0);
-                writeln!(self.text, "{pad}if {test} {{").unwrap();
+                writeln!(self.text, "{pad}if {} {{", bare(&test)).unwrap();
                 self.inner(depth);
                 if self.is_one_of(4) {
                     let given = self.word(1);
@@ -392,7 +420,7 @@ impl Maker {
                         "continue"
                     };
                     let test = self.flag(1);
-                    writeln!(self.text, "{pad}    if {test} {{ {out} }}").unwrap();
+                    writeln!(self.text, "{pad}    if {} {{ {out} }}", bare(&test)).unwrap();
                     self.inner(depth);
                 }
                 self.loops -= 1;
@@ -415,13 +443,21 @@ impl Maker {
         let lines = [
             format!(
                 "let v{first} = if {} {{ Pair(x: {}, y: {}) }} else {{ Pair(x: {}, y: {}) }}",
-                tests[0], n[0], n[1], n[2], n[3]
+                bare(&tests[0]),
+                n[0],
+                n[1],
+                n[2],
+                n[3]
             ),
             format!("let v{second} = Pair(x: {}, y: {})", n[4], n[5]),
             format!(
                 "let v{held} = if {} {{ Held(at: &v{first}, is_on: {} && {}, n: {}) }} else {{ \
                  Held(at: &v{second}, is_on: false, n: {}) }}",
-                tests[1], tests[2], tests[3], n[6], n[7]
+                bare(&tests[1]),
+                tests[2],
+                tests[3],
+                n[6],
+                n[7]
             ),
             format!("let {given} = held(v{held})"),
         ];
@@ -437,7 +473,7 @@ impl Maker {
                 self.value(ty, depth + 1),
                 self.value(ty, depth + 1),
             );
-            return format!("(if {test} {{ {yes} }} else {{ {no} }})");
+            return format!("(if {} {{ {yes} }} else {{ {no} }})", bare(&test));
         }
         if self.is_one_of(2)
             && let Some(name) = self.var(|var| var.ty == ty)
@@ -486,7 +522,7 @@ impl Maker {
             return if self.is_one_of(2) {
                 format!("pick({a}, {b}, {test})")
             } else {
-                format!("(if {test} {{ {a} }} else {{ {b} }})")
+                format!("(if {} {{ {a} }} else {{ {b} }})", bare(&test))
             };
         }
         if self.is_one_of(3)
@@ -511,7 +547,7 @@ impl Maker {
         match self.below(5) {
             0 => format!("({} && {})", self.flag(inner), self.flag(inner)),
             1 => format!("({} || {})", self.flag(inner), self.flag(inner)),
-            2 => format!("!({})", self.flag(inner)),
+            2 => format!("!{}", grouped(self.flag(inner))),
             3 => format!("({} & 1 == 0)", self.leaf()),
             _ => {
                 let by = ["<", "==", ">=", "!="][usize::try_from(self.below(4)).unwrap()];
@@ -545,13 +581,21 @@ impl Maker {
             0..=2 => self.leaf(),
             3..=5 => {
                 let by = ["add", "sub", "mul"][usize::try_from(self.below(3)).unwrap()];
-                format!("({}).wrapping_{by}({})", self.word(inner), self.word(inner))
+                format!(
+                    "{}.wrapping_{by}({})",
+                    grouped(self.word(inner)),
+                    self.word(inner)
+                )
             }
             6 => {
                 let by = ["^", "&", "|"][usize::try_from(self.below(3)).unwrap()];
-                format!("(({}) {by} ({}))", self.word(inner), self.word(inner))
+                format!(
+                    "({} {by} {})",
+                    grouped(self.word(inner)),
+                    grouped(self.word(inner))
+                )
             }
-            7 => format!("(({}) >> {})", self.word(inner), 1 + self.below(8)),
+            7 => format!("({} >> {})", grouped(self.word(inner)), 1 + self.below(8)),
             8 => format!("read({}, {})", self.reference(inner), self.flag(inner)),
             9 => format!(
                 "maybe({}, {})",

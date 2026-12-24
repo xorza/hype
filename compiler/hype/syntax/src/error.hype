@@ -107,6 +107,12 @@ export enum SyntaxErrorKind {
     AwaitOfNoCall,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
+    /// `a..b..c`: ranges do not chain.
+    ChainedRange,
+    /// `-2.5.floor()`, at the `-`: whether it is of the number or of what follows is not told.
+    MinusBeforeNumber,
+    /// `let mut n`, at the `mut`.
+    LetMut,
     /// A `let` where a condition starts.
     LetCondition,
     /// `comptime match` among the members of a struct, the fields of a value, the arguments of a
@@ -128,6 +134,28 @@ export enum SyntaxErrorKind {
     CommaInParens,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
+    /// `a = b` where a value is taken, at the operator.
+    AssignmentAsValue,
+    /// An operator, a call, a field or a `?` right after a block that is an expression.
+    AfterBlock,
+    /// A fallback after `else` with an operator of its own, at its start.
+    LongFallback,
+    /// `!a == b` or `!a is P`, at the `!`.
+    NotBeforeComparison,
+    /// `--a` or `!!a`, at the first.
+    OperatorTwice,
+    /// Parentheses around a whole condition, pattern or type, or around others.
+    NeedlessParens,
+    /// `while true`.
+    WhileTrue,
+    /// `-> ()`, at the `(`.
+    UnitResult,
+    /// One name in the braces of a `use`, at the `{`.
+    OneInBraces,
+    /// A decimal number with a `0` before its other digits.
+    LeadingZero,
+    /// An exponent with an `E` or a `+`.
+    ExponentForm,
     /// A `{` that no `}` closes, by how the lines are indented.
     Unclosed,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -224,6 +252,7 @@ impl SyntaxErrorKind {
             },
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
+            .LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
             .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",
             .ComptimeMatchInList => {
                 "a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`"
@@ -246,6 +275,30 @@ impl SyntaxErrorKind {
             .AwaitOfNoCall =>
                 "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",
+            .ChainedRange => "ranges do not chain: put one of them in parentheses",
+            .MinusBeforeNumber => {
+                "a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`"
+            },
+            .AssignmentAsValue => {
+                "an assignment gives no value: it is a statement, or all that an arm or a closure does"
+            },
+            .AfterBlock => {
+                "nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name"
+            },
+            .LongFallback => {
+                "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`"
+            },
+            .NotBeforeComparison =>
+                "a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`",
+            .OperatorTwice =>
+                "`--` and `!!` are no operators, and two that undo each other say nothing",
+            .NeedlessParens => "these parentheses hold nothing apart: leave them out",
+            .WhileTrue => "a loop with no condition is `loop { … }`",
+            .UnitResult => "a function that returns nothing has no `-> ()`",
+            .OneInBraces => "one name is used with no braces, as `use core.vec.Vec`",
+            .LeadingZero =>
+                "a number starts with no `0` before its digits: one in base 8 is `0o17`",
+            .ExponentForm => "an exponent is written `1e5` or `1e-5`",
             .TooDeep => {
                 return out.write(
                     "nested deeper than ${DEPTH_MAX} levels, a chain of operators counted by its length",

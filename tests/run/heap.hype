@@ -22,7 +22,7 @@ fn main(heap: Heap)
         n += 1
     }
     mut sum = 0_i64
-    while true {
+    loop {
         match first {
             Some(node) => {
                 sum += unsafe { (*node).value }

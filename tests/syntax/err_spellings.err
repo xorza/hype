@@ -1,0 +1,536 @@
+err_spellings.hype:2:12: error: one name is used with no braces, as `use core.vec.Vec`
+use player.{Player}
+           ^
+err_spellings.hype:3:11: error: one name is used with no braces, as `use core.vec.Vec`
+use world.{
+          ^
+err_spellings.hype:7:17: error: a function that returns nothing has no `-> ()`
+fn nothing() -> () { }
+                ^
+err_spellings.hype:8:21: error: a function that returns nothing has no `-> ()`
+fn calls(f: fn() -> (), g: (i32)) { }
+                    ^
+err_spellings.hype:8:28: error: these parentheses hold nothing apart: leave them out
+fn calls(f: fn() -> (), g: (i32)) { }
+                           ^
+err_spellings.hype:11:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+    let a = -2.5.floor()
+            ^
+err_spellings.hype:12:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+    let b = -5.abs() + -x.abs() + (-2.5).floor() + -(2.5.floor())
+            ^
+err_spellings.hype:13:13: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+    let c = 007 + 0_1 + 0 + 0.5 + 0x0f
+            ^^^
+err_spellings.hype:13:19: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+    let c = 007 + 0_1 + 0 + 0.5 + 0x0f
+                  ^^^
+err_spellings.hype:14:14: error: an exponent is written `1e5` or `1e-5`
+    let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
+             ^^
+err_spellings.hype:14:20: error: an exponent is written `1e5` or `1e-5`
+    let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
+                   ^^^
+err_spellings.hype:14:27: error: an exponent is written `1e5` or `1e-5`
+    let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
+                          ^^^^
+err_spellings.hype:18:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+    let a = --b
+            ^
+err_spellings.hype:19:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+    let c = !!d || !-e
+            ^
+err_spellings.hype:20:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+    let f = !a == b
+            ^
+err_spellings.hype:21:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+    let g = !a is Some(_)
+            ^
+err_spellings.hype:23:17: error: ranges do not chain: put one of them in parentheses
+    let i = 0..1..2
+                ^^
+err_spellings.hype:24:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+    let j = x else a || b
+                   ^
+err_spellings.hype:25:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+    let k = x else 0..5
+                   ^
+err_spellings.hype:30:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    a = b = c
+          ^
+err_spellings.hype:31:12: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    a += b -= c
+           ^^
+err_spellings.hype:32:15: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    let d = e = f
+              ^
+err_spellings.hype:33:9: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    f(a = b, (a = b))
+        ^
+err_spellings.hype:33:17: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    f(a = b, (a = b))
+                ^
+err_spellings.hype:34:10: error: expected `{`, found `=`
+    if a = b { }
+         ^
+err_spellings.hype:34:14: error: expected the end of the line, found `{`
+    if a = b { }
+             ^
+err_spellings.hype:39:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let a = if b { 1 } else { 2 } + 3
+                                  ^
+err_spellings.hype:40:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let c = match d { _ => e }.len()
+                              ^
+err_spellings.hype:41:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let f = g() catch _ { 0 } * 2
+                              ^
+err_spellings.hype:42:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let h = { i }?
+                 ^
+err_spellings.hype:51:8: error: these parentheses hold nothing apart: leave them out
+    if (a) { }
+       ^
+err_spellings.hype:52:8: error: these parentheses hold nothing apart: leave them out
+    if (a == b) { }
+       ^
+err_spellings.hype:53:11: error: these parentheses hold nothing apart: leave them out
+    while (a) { }
+          ^
+err_spellings.hype:54:9: error: these parentheses hold nothing apart: leave them out
+    for (x) in (xs) { }
+        ^
+err_spellings.hype:54:16: error: these parentheses hold nothing apart: leave them out
+    for (x) in (xs) { }
+               ^
+err_spellings.hype:55:11: error: these parentheses hold nothing apart: leave them out
+    match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
+          ^
+err_spellings.hype:55:20: error: these parentheses hold nothing apart: leave them out
+    match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
+                   ^
+err_spellings.hype:55:25: error: these parentheses hold nothing apart: leave them out
+    match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
+                        ^
+err_spellings.hype:55:47: error: these parentheses hold nothing apart: leave them out
+    match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
+                                              ^
+err_spellings.hype:56:9: error: these parentheses hold nothing apart: leave them out
+    let (d) = ((e))
+        ^
+err_spellings.hype:56:15: error: these parentheses hold nothing apart: leave them out
+    let (d) = ((e))
+              ^
+err_spellings.hype:57:12: error: these parentheses hold nothing apart: leave them out
+    let g: (u8) = (h)
+           ^
+err_spellings.hype:64:5: error: a loop with no condition is `loop { … }`
+    while true { }
+    ^^^^^
+err_spellings.hype:69:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+    let mut a = 1
+        ^^^
+err_spellings.hype:70:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+    let mut (b, c) = d
+        ^^^
+err_spellings.hype:70:13: error: expected a name, found `(`
+    let mut (b, c) = d
+            ^
+
+File
+  items:
+    Use
+      path: Name player
+      names:
+        Name Player
+    Use
+      path: Name world
+      names:
+        Name Tile
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=nothing
+      ret: Unit
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=calls
+      params:
+        Param mutability=Shared name=f
+          ty: FnType asyncness=Plain
+            ret: Unit
+        Param mutability=Shared name=g
+          ty: Paren
+            inner: Name i32
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=numbers
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Unary op=Neg
+              operand: Call
+                callee: Field name=floor
+                  base: Float 2.5
+          Let
+            pattern: Name b
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Binary op=Add
+                  lhs: Unary op=Neg
+                    operand: Call
+                      callee: Field name=abs
+                        base: Int 5
+                  rhs: Unary op=Neg
+                    operand: Call
+                      callee: Field name=abs
+                        base: Name x
+                rhs: Call
+                  callee: Field name=floor
+                    base: Paren
+                      inner: Unary op=Neg
+                        operand: Float 2.5
+              rhs: Unary op=Neg
+                operand: Paren
+                  inner: Call
+                    callee: Field name=floor
+                      base: Float 2.5
+          Let
+            pattern: Name c
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Binary op=Add
+                  lhs: Binary op=Add
+                    lhs: Int 007
+                    rhs: Int 0_1
+                  rhs: Int 0
+                rhs: Float 0.5
+              rhs: Int 0x0f
+          Let
+            pattern: Name d
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Binary op=Add
+                  lhs: Binary op=Add
+                    lhs: Float 1E3
+                    rhs: Float 1e+3
+                  rhs: Float 1E+3_f32
+                rhs: Float 1e3
+              rhs: Float 1e-3
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=operators
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Unary op=Neg
+              operand: Unary op=Neg
+                operand: Name b
+          Let
+            pattern: Name c
+            value: Binary op=Or
+              lhs: Unary op=Not
+                operand: Unary op=Not
+                  operand: Name d
+              rhs: Unary op=Not
+                operand: Unary op=Neg
+                  operand: Name e
+          Let
+            pattern: Name f
+            value: Binary op=Eq
+              lhs: Unary op=Not
+                operand: Name a
+              rhs: Name b
+          Let
+            pattern: Name g
+            value: Is
+              value: Unary op=Not
+                operand: Name a
+              pattern: Call
+                callee: Name Some
+                args:
+                  Wildcard _
+          Let
+            pattern: Name h
+            value: Binary op=Or
+              lhs: Binary op=Or
+                lhs: Unary op=Not
+                  operand: Paren
+                    inner: Binary op=Eq
+                      lhs: Name a
+                      rhs: Name b
+                rhs: Binary op=Eq
+                  lhs: Paren
+                    inner: Unary op=Not
+                      operand: Name a
+                  rhs: Name b
+              rhs: Binary op=And
+                lhs: Unary op=Not
+                  operand: Name a
+                rhs: Binary op=Eq
+                  lhs: Name b
+                  rhs: Name c
+          Let
+            pattern: Name i
+            value: Range limits=HalfOpen
+              start: Range limits=HalfOpen
+                start: Int 0
+                end: Int 1
+              end: Int 2
+          Let
+            pattern: Name j
+            value: Else
+              value: Name x
+              otherwise: Binary op=Or
+                lhs: Name a
+                rhs: Name b
+          Let
+            pattern: Name k
+            value: Else
+              value: Name x
+              otherwise: Range limits=HalfOpen
+                start: Int 0
+                end: Int 5
+          Let
+            pattern: Name l
+            value: Else
+              value: Binary op=Or
+                lhs: Binary op=Or
+                  lhs: Binary op=Or
+                    lhs: Paren
+                      inner: Else
+                        value: Name x
+                        otherwise: Name a
+                    rhs: Name b
+                  rhs: Paren
+                    inner: Else
+                      value: Name x
+                      otherwise: Paren
+                        inner: Binary op=Or
+                          lhs: Name a
+                          rhs: Name b
+                rhs: Name x
+              otherwise: Else
+                value: Name y
+                otherwise: Name z
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=assignments
+      body: Block
+        statements:
+          Binary op=Assign
+            lhs: Binary op=Assign
+              lhs: Name a
+              rhs: Name b
+            rhs: Name c
+          Binary op=SubAssign
+            lhs: Binary op=AddAssign
+              lhs: Name a
+              rhs: Name b
+            rhs: Name c
+          Let
+            pattern: Name d
+            value: Binary op=Assign
+              lhs: Name e
+              rhs: Name f
+          Call
+            callee: Name f
+            args:
+              Binary op=Assign
+                lhs: Name a
+                rhs: Name b
+              Paren
+                inner: Binary op=Assign
+                  lhs: Name a
+                  rhs: Name b
+          Binary op=Assign
+            lhs: If
+              condition: Name a
+              then: Error =
+            rhs: Name b
+          Binary op=Assign
+            lhs: Return
+              value: Name a
+            rhs: Name b
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=blocks
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Binary op=Add
+              lhs: If
+                condition: Name b
+                then: Block
+                  statements:
+                    Int 1
+                otherwise: Block
+                  statements:
+                    Int 2
+              rhs: Int 3
+          Let
+            pattern: Name c
+            value: Call
+              callee: Field name=len
+                base: Match
+                  scrutinees:
+                    Name d
+                  arms:
+                    Arm
+                      patterns:
+                        Wildcard _
+                      value: Name e
+          Let
+            pattern: Name f
+            value: Binary op=Mul
+              lhs: Catch
+                value: Call
+                  callee: Name g
+                handler: Block
+                  statements:
+                    Int 0
+              rhs: Int 2
+          Let
+            pattern: Name h
+            value: Try
+              value: Block
+                statements:
+                  Name i
+          If
+            condition: Name a
+            then: Block
+              statements:
+                Name b
+          Unary op=Neg
+            operand: Name c
+          Binary op=Add
+            lhs: Paren
+              inner: If
+                condition: Name a
+                then: Block
+                  statements:
+                    Int 1
+                otherwise: Block
+                  statements:
+                    Int 2
+            rhs: Int 3
+          Let
+            pattern: Name j
+            value: Binary op=Add
+              lhs: Unsafe
+                body: Block
+                  statements:
+                    Unary op=Deref
+                      operand: Name k
+              rhs: Int 1
+          Let
+            pattern: Name l
+            value: Binary op=Or
+              lhs: Name b
+              rhs: If
+                condition: Name c
+                then: Block
+                  statements:
+                    Name d
+                otherwise: Block
+                  statements:
+                    Name e
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parens
+      body: Block
+        statements:
+          If
+            condition: Paren
+              inner: Name a
+            then: Block
+          If
+            condition: Paren
+              inner: Binary op=Eq
+                lhs: Name a
+                rhs: Name b
+            then: Block
+          While
+            condition: Paren
+              inner: Name a
+            body: Block
+          For
+            pattern: Paren
+              inner: Name x
+            iterable: Paren
+              inner: Name xs
+            body: Block
+          Match
+            scrutinees:
+              Paren
+                inner: Name a
+              Name b
+            arms:
+              Arm
+                patterns:
+                  Paren
+                    inner: Int 1
+                  Paren
+                    inner: Call
+                      callee: VariantName name=Some
+                      args:
+                        Name y
+                value: Int 2
+              Arm
+                patterns:
+                  Wildcard _
+                guard: Paren
+                  inner: Name c
+                value: Int 3
+          Let
+            pattern: Paren
+              inner: Name d
+            value: Paren
+              inner: Paren
+                inner: Name e
+          Let
+            pattern: Name g
+            ty: Paren
+              inner: Name u8
+            value: Paren
+              inner: Name h
+          If
+            condition: Paren
+              inner: Match
+                scrutinees:
+                  Name a
+                arms:
+                  Arm
+                    patterns:
+                      Wildcard _
+                    value: True true
+            then: Block
+          If
+            condition: Paren
+              inner: Else
+                value: Name a
+                otherwise: Name b
+            then: Block
+          If
+            condition: Binary op=And
+              lhs: Paren
+                inner: Name a
+              rhs: Paren
+                inner: Name b
+            then: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=loops
+      body: Block
+        statements:
+          While
+            condition: True true
+            body: Block
+          While
+            condition: Unary op=Not
+              operand: False false
+            body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=declared
+      body: Block
+        statements:
+          Let
+            pattern: MutBind name=a
+            value: Int 1
+          Let
+            pattern: Call
+              callee: Error mut
+              args:
+                Name b
+                Name c
+            value: Name d
+          Let
+            pattern: MutBind name=e
+            value: Int 2

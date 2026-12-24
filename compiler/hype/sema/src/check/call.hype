@@ -929,6 +929,8 @@ fn method_call(
             continue
         }
         if fn_field(checker, receiver, name) is Some(callee) {
+            let at = checker.names.at_token(name)
+            checker.names.error(SemaError.Check(CheckError.FieldCalled(at))).drop()
             return call_fn(checker, callee, base, args, node)
         }
         if checker.names.token_text(name) == "field" && args.len() == 1 {
@@ -1100,7 +1102,7 @@ pub(parent) fn call_function(
             .drop()
     }
     // What is reported says why nothing states an argument.
-    if (signature is Err(_) || !is_counted) {
+    if signature is Err(_) || !is_counted {
         forget_args(checker, instance)
     }
     let boxed = match signature {

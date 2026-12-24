@@ -13,7 +13,7 @@ use a
 
 use m.b.Two
 use m.b.one
-use m.{z}
+use m.z
 use m.b
 use m . { c , A, } // stays
 use m.b.{ Three,
@@ -25,10 +25,11 @@ use long.name.of_a_module.{first_function, second_function, third_function, four
 use long.name.of_a_module.{sixth_function, seventh_function, eighth_function, ninth_function, tenth}
 
 use fits.of_one_line.{alpha_function, bravo_function, charlie_function, delta_function, echo_functi}
-use a.{b}
-use a.{d} // alone
+use a.b
+use a.d // alone
 use a.{
   f, // of the name
+  g
 }
 use a.c
 

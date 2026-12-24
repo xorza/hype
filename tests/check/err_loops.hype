@@ -12,14 +12,14 @@ fn inside() {
         break
     }
     break
-    while true {
+    loop {
         continue
     }
     continue
 }
 
 fn value() -> i32 {
-    while true { return 1 }
+    while 1 < 2 { return 1 }
 }
 
 fn breaks() -> Never {

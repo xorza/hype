@@ -150,9 +150,9 @@ pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: Ty
 /// result is wrapped.
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     let ty = expect.ty() else { return Expect.Anything }
-    if (expect is .Returned(..) &&
-        returned(checker) == Some(checker.resolved(ty)) &&
-        fallible(checker, ty) is Some(fallible)) {
+    if expect is .Returned(..) &&
+            returned(checker) == Some(checker.resolved(ty)) &&
+            fallible(checker, ty) is Some(fallible) {
         return Expect.Ty(fallible.value)
     }
     Expect.Ty(ty)

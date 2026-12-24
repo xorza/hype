@@ -135,14 +135,9 @@ main.assignments(mut a: i32, b: i32) -> ()
     Assign Shl: ()
       Binding a: i32
       Binding b: i32
-    Assign Shr: ()
+    value: Assign Shr: ()
       Binding a: i32
       Binding b: i32
-    Let nothing: ()
-      Assign: ()
-        Binding a: i32
-        Literal 1: i32
-    value: Binding nothing: ()
 main.precedence(a: i32, b: i32) -> bool
   Block: bool
     value: And: bool

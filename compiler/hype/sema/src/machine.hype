@@ -523,7 +523,7 @@ impl Machine {
                     let start = self.usize_ty(local_of(locals, start))?
                     let end = self.usize_ty(local_of(locals, end))?
                     let count = Machine.count(program, ty, len)
-                    if (start > end || end > count) {
+                    if start > end || end > count {
                         fail Undefined.OutOfBounds
                     }
                     let elem = elem(program, ty)
@@ -1069,7 +1069,7 @@ impl Machine {
                     self.memory.read_pointer(origin.at)?,
                 )?
                 let stride = i64.from(stride)
-                if (stride == 0 || bytes % stride != 0) {
+                if stride == 0 || bytes % stride != 0 {
                     fail Stop.Undefined(Undefined.Apart)
                 }
                 self.memory.write(to, USIZE.size(), u64.wrapping_from(bytes / stride))?
@@ -1123,7 +1123,7 @@ impl Machine {
                         at.offset += variant_field_slot(program, option, some, 0).offset
                         self.memory.write_pointer(at, block)
                     },
-                    Err(Full) => self.memory.write(to.at, tag.size(), u64.from(none)),
+                    Err(_) => self.memory.write(to.at, tag.size(), u64.from(none)),
                 }
             },
             .HeapFree => {

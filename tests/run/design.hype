@@ -92,7 +92,7 @@ struct Handle[@unsized A, @unsized B] { call: &A, shown: &B }
 
 fn use_handle(handle: Handle[(fn() uses dyn Out), dyn Show])
         uses Out {
-    handle.call()
+    (handle.call)()
     Out.print(handle.shown)
 }
 
@@ -106,7 +106,7 @@ struct Loud { say: &fn() }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        self.say()
+        (self.say)()
     }
 }
 

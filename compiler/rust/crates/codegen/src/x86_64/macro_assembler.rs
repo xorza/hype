@@ -6,7 +6,7 @@ use crate::arguments::{Convention, Registers, StackSlots};
 use crate::checks::Site;
 use crate::code::{Code, Label};
 use crate::extension::Extension;
-use crate::float_bounds::{FloatBounds, Least};
+use crate::float_bounds::{FloatBounds, Least, PAST_F32};
 use crate::frame::Frame;
 use crate::macro_assembler::{MacroAssembler, Mem, Start, TooLarge};
 use crate::symbols::Symbols;
@@ -448,7 +448,19 @@ impl MacroAssembler for Assembler {
                     self.branch_if(cond, unfit);
                 }
             }
-            (_, NumberType::Float(_)) => unreachable!("every number is a float's"),
+            (NumberType::Float(_), NumberType::Float(_)) => {
+                let bound = Self::RHS;
+                self.mov(temp, value);
+                self.arith(BinaryOp::Add, temp, temp);
+                self.mov_imm(bound, PAST_F32.start);
+                self.arith(BinaryOp::Sub, temp, bound);
+                self.mov_imm(bound, PAST_F32.end - PAST_F32.start);
+                self.arith(BinaryOp::Cmp, temp, bound);
+                self.branch_if(Cond::B, unfit);
+            }
+            (NumberType::Int(_), NumberType::Float(_)) => {
+                unreachable!("every integer is a float's")
+            }
         }
     }
 

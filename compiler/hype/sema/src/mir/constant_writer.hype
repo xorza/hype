@@ -43,9 +43,9 @@ pub(parent) fn constant_data(
             let is_async = hir.closures
                 .iter()
                 .any(|closure| closure.def == def && closure.asyncness == Asyncness.Async)
-            if (!hir.lists.get(inits).is_empty() ||
-                written_generic_count(program, def) > 0 ||
-                is_async) {
+            if !hir.lists.get(inits).is_empty() ||
+                    written_generic_count(program, def) > 0 ||
+                    is_async {
                 return None
             }
             // It holds nothing, so its data is that of a `()`.

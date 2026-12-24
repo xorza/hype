@@ -31,27 +31,6 @@ It ends by a bare SIGSEGV. `DESIGN.md` names no such end.
 - A `SecureMap` beside it, as Blood: the one who needs it has to know.
 - As it is, with the numbers written beside the refusal.
 
-### 4. A `-` before a number with a method after it
-
-[Numbers](DESIGN.md#numbers) says that the `-` is part of the literal. The compilers make `-2.5_f64.floor()` be `-(2.5.floor())`, `-2.0`.
-
-- **An error that asks for parentheses (*decided*)**, `(-2.5_f64).floor()` or `-(2.5_f64.floor())`. As JavaScript has it for
-  [`-2 ** 2`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Exponentiation). No file of this repository writes one.
-- The rule of the compilers, which is Rust's and [Swift's](https://forums.swift.org/t/gotchas-related-to-prefix-operators/63086), written down
-  in place of the sentence, and the formatter shows it by parentheses. A wrong number stays silent until the file is formatted.
-- Part of the literal, as the document says: `-x.floor()` then differs from the same with the number put in.
-
-### 5. A field that is called, and a method of its name
-
-`job.run()` calls the field `run` until a library adds a method `run`, or a file adds a `use`: then it calls that, with no word.
-
-- **A field is called in parentheses, `(job.run)()`, and `job.run()` is a method alone (*decided*)**, as in
-  [Rust](https://doc.rust-lang.org/book/ch13-01-closures.html). The two never meet, whatever is added later. `(job.run)()` is taken today, and does what the call without them does.
-  `job.run()` with a field `run` and no method is an error that names the other spelling. Cost: `button.on_click()` is `(button.on_click)()`. The packages
-  that the compiler in Rust reads call a field so in one place, in `core`.
-- An error where both fit, as for two methods that do: a version that adds a method stops a file that calls the field.
-- As it is, the method first.
-
 ### 6. The value out of a `Box`
 
 Nothing gives it: `(*b).move()` is an error and `into_parts` is `pub`. [Destructors](DESIGN.md#destructors) says so with no reason.
@@ -59,14 +38,6 @@ Nothing gives it: `(*b).move()` is an error and `into_parts` is `pub`. [Destruct
 - **A method, `b.into_value()`, of a `Box` whose value has a size (*decided*)**, the name `Atomic` has for it. A few lines in `core`, and no rule.
 - `(*b).move()`, as [Rust's `*b`](https://doc.rust-lang.org/reference/expressions.html): the compiler then ends a `Box` that holds nothing.
 - As it is: `replace`, or a node that is an `Option[Box[T]]`.
-
-### 7. A number too large for a smaller float
-
-`f32.checked_from(1e100_f64)` is `Some(inf)`, where `f32.parse("1e100")` is an error.
-
-- **It does not fit (*decided*)**: `from` panics and `checked_from` gives `None`. What is infinite already stays so, and a small loss is rounded as now.
-  So the two ways to read a number agree.
-- It rounds to infinity, as Rust's `as` and IEEE 754, and `DESIGN.md` says that `checked_from` takes it.
 
 ### 8. A `Result` that is bound and never read
 
@@ -107,14 +78,6 @@ What follows from it:
 - A line whose white space is not that of the others, a tab against spaces, is an error, as today. A substitution ends on its line and holds no such text, as today.
 - `"""` is an error that says how a text is written now. A string that is open at the end of its line, with text after its quote, is the error it is today.
 - All 49 blocks outside `tests/syntax` keep their text, by a model of the rule, with 3 backslashes doubled. The lexers, the formatter, the grammars of `editors/` and the fixtures of the tests change.
-
-### 10. Small rules of the syntax
-
-All three are *decided*:
-
-- **`1..2..(3..4)` takes parentheses at both**, as comparisons that follow one another do.
-- **The formatter writes `let mut n` as `mut n`**, which 2,304 lines have and no line of the packages the other.
-- **`(read()).await()` is taken as `read().await()`**, as parentheses make no value to hold.
 
 ### 11. Three modules whose last names are one
 
@@ -189,11 +152,16 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. The rules that a program written today may break by: decisions 4, 5, 7, 9 and 10.
+1. The rules that a program written today may break by: decision 9.
 2. The cost of the check.
 3. The library: decisions 3, 6 and 12, the copy and `find`.
 4. Decision 2, and the warning of decision 8.
 5. The document, the errors and the examples.
+
+## Changed
+
+- **Decision 10, `let mut`**: an error, by the user's word during the work, where the plan had the formatter rewrite it.
+- **Decision 10, `(read()).await()`**: stays the error it was. The user asked for a stricter syntax during the work, and parentheses that say nothing are errors now.
 
 ## Decisions taken in the work
 
@@ -201,3 +169,7 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
   a `Never`, a `Never` read where a value with a reference goes, and `.move()` of a part of a `comptime` value.
 - **A pattern of a `Never` still names what is there**: its type, its fields and its variants are looked up as in any pattern, and only what its parts are held to is `Never`. My own choice.
   Refused: a `Never` that takes any pattern unread, by which a wrong name in one is not told.
+- **What the user asked for beside the plan, a syntax with no two readings and no needless forms**, is the two bullets in bold of *Syntax* in `DESIGN.md`, with leading zeros, `1E+3` and
+  a capital name that a pattern binds. They were chosen by asking the compiler for about a hundred doubtful spellings.
+- **Left as it is among them, my own choice**: hex digits of either case, uneven `_`, an escape that is not needed, `== true`, an empty `else { }` and the case of declared names. None
+  reads as another thing, and `f(a: a)` is written `f(a:)` by the formatter. Waits for the user: whether `a || b && c` and `a << b + c` take parentheses, which *Syntax* refuses and which is common here.

@@ -100,7 +100,7 @@ pub(parent) fn marker_read(
     let ty = match of {
         .Ty(ty) => {
             let name = checker.names.symbol(name)
-            if (has_bound_method(checker, ty, name) || has_own_function(checker, ty, name)) {
+            if has_bound_method(checker, ty, name) || has_own_function(checker, ty, name) {
                 return None
             }
             // Of a body checked for every type, so a function of a bound's.

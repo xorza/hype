@@ -50,6 +50,8 @@ impl SemaError {
             .Trait(.NoAssocType(at:, ..)) |
             .Check(.NoConstant(at:, ..)) |
             .Check(.NoMethod(at:, ..)) |
+            .Check(.BoundAsType(at)) |
+            .Check(.FieldCalled(at)) |
             .Pattern(.NoVariant(at:, ..)) => {
                 let path = text_at(program, at)
                 Some(match path.rfind('.') {

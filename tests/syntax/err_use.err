@@ -34,6 +34,9 @@ use player.{*}
 err_use.hype:13:19: error: expected `,` or `}`, found a name
 use player.{spawn as start}
                   ^^
+err_use.hype:14:12: error: one name is used with no braces, as `use core.vec.Vec`
+use player.{Player}.spawn
+           ^
 err_use.hype:14:20: error: expected the end of the line, found `.`
 use player.{Player}.spawn
                    ^

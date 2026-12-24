@@ -408,8 +408,8 @@ fn the_deepest_tree_is_checked_on_a_small_stack() {
     }
     // Each form that nests or chains, by how many times it does.
     let forms: [fn(usize) -> String; 12] = [
-        |depth| nest(depth, "(", "a", ")"),
-        |depth| nest(depth, "-", "a", ""),
+        |depth| nest(depth, "0 + (", "a", ")"),
+        |depth| nest(depth, "-!", "a", ""),
         |depth| nest(depth, "{ ", "a", " }"),
         |depth| nest(depth, "f(", "a", ")"),
         |depth| nest(depth, "if a > 0 { ", "a", " } else { 0 }"),

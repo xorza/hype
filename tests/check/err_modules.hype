@@ -42,7 +42,7 @@ struct Hidden { }
 pub fn spawn() -> Player { Player(name: 1, hp: 2) }
 fn secret() { }
 enum Mode { }
-pub fn leak(h: Hidden, n: u8) -> (Hidden) { h }
+pub fn leak(h: Hidden, n: u8) -> Hidden { h }
 pub fn mode(m: Mode) { }
 pub struct Open { pub h: Hidden, pub n: u8, pub again: Hidden }
 //- world.map

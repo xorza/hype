@@ -6,7 +6,7 @@ struct Pair { a: i32, b: i32 }
 
 unsafe extern fn takes(pair: Pair, unit: (), never: Never, flag: bool, x: f32, n: u7)
 unsafe extern fn gives() -> Pair
-unsafe extern fn nothing() -> ()
+unsafe extern fn nothing()
 extern fn bare(x: i64)
 pub extern fn open(x: i64)
 unsafe extern fn stops() -> Never

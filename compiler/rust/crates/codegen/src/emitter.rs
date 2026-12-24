@@ -7,7 +7,7 @@ use sema::{
     PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord, Statement, Step,
     Terminator, TyId, Value,
 };
-use syntax::{IntType, NodeId, NumberType, Signedness};
+use syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
 use crate::arguments::{Arg, ArgLoc, Arguments};
 use crate::checks::{Check, Checks};
@@ -704,6 +704,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             _ if to == ConvertTy::Char => true,
             (NumberType::Int(from), NumberType::Int(to)) => !Self::holds(to, from),
             (NumberType::Float(_), NumberType::Int(_)) => true,
+            (NumberType::Float(FloatType::F64), NumberType::Float(FloatType::F32)) => true,
             (_, NumberType::Float(_)) => false,
         };
         match conversion {

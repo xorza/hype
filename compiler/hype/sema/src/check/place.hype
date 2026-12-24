@@ -238,7 +238,7 @@ fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
 }
 
 /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
-/// to one: `button.on_click()` calls it.
+/// to one.
 pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option[ExprId] {
     mut ty = checker.ty(base)
     loop {
@@ -252,8 +252,8 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
         _ => { return None },
     }
     let is_struct = checker.names.program.defs[def].kind == DefKind.Struct
-    if (!is_struct ||
-        is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty)) {
+    if !is_struct ||
+            is_derived(checker.names.program, def) && !is_concrete(checker.names.program, ty) {
         return None
     }
     let of = (match struct_fields(checker, def, args, checker.node(base)) {

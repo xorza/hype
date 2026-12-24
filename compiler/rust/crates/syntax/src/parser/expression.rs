@@ -1,3 +1,5 @@
+use collections::Id;
+
 use crate::error::{Expected, SyntaxErrorKind};
 use crate::node::{
     Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, RangeLimits, UnaryOp, Visibility,
@@ -92,6 +94,9 @@ impl Parser<'_> {
             }
             T::KwLet => {
                 self.bump();
+                if self.at(T::KwMut) {
+                    self.error(SyntaxErrorKind::LetMut);
+                }
                 let pattern = self.pattern();
                 self.binding(start, pattern)
             }
@@ -113,10 +118,10 @@ impl Parser<'_> {
             }
             T::KwDefer => {
                 self.bump();
-                let value = self.expression();
+                let value = self.action();
                 self.finish(start, Node::Defer { value })
             }
-            _ => self.expression(),
+            _ => self.action(),
         }
     }
 
@@ -129,23 +134,107 @@ impl Parser<'_> {
     }
 
     pub(super) fn expression(&mut self) -> NodeId {
-        self.binary(Power::Assignment)
+        let value = self.binary(Power::Else);
+        self.refuse_assignment(value)
+    }
+
+    /// An assignment, or an expression: a statement, or what an arm or a closure does.
+    fn action(&mut self) -> NodeId {
+        let place = self.binary(Power::Else);
+        let Some(op) = self.assignment() else {
+            return place;
+        };
+        let assigned = self.assigned(place, op);
+        self.refuse_assignment(assigned)
+    }
+
+    fn assignment(&self) -> Option<BinaryOp> {
+        let (op, power) = Power::of(self.kind())?;
+        (power == Power::Assignment).then_some(op)
+    }
+
+    /// `place = value`, from its operator on.
+    fn assigned(&mut self, place: NodeId, op: BinaryOp) -> NodeId {
+        let start = self.start_of(place);
+        self.bump();
+        let rhs = self.binary(Power::Else);
+        self.finish(
+            start,
+            Node::Binary {
+                op,
+                lhs: place,
+                rhs,
+            },
+        )
+    }
+
+    /// Reports each assignment to `value`, which stands where a value is taken, and reads it.
+    fn refuse_assignment(&mut self, mut value: NodeId) -> NodeId {
+        while let Some(op) = self.assignment() {
+            self.error(SyntaxErrorKind::AssignmentAsValue);
+            value = self.assigned(value, op);
+        }
+        value
     }
 
     /// A type is written in the grammar of expressions. It stops before `=` and `else`.
     pub(super) fn ty(&mut self) -> NodeId {
-        self.binary(Power::Range)
+        let ty = self.binary(Power::Range);
+        self.refuse_parens(ty);
+        ty
+    }
+
+    /// Reports parentheses around the whole of `node`, which ends where what it stands in goes on.
+    /// A block before the block of a head is easier to read in them.
+    fn refuse_parens(&mut self, node: NodeId) {
+        if let Node::Paren { inner } = self.ast.node(node)
+            && !matches!(
+                self.ast.node(inner),
+                Node::Else { .. } | Node::Catch { .. } | Node::Paren { .. }
+            )
+            && !self.is_block(inner)
+            && self.last_comma().is_none()
+        {
+            let start = Id::new(self.start_of(node));
+            self.error_at(start, SyntaxErrorKind::NeedlessParens);
+        }
+    }
+
+    /// Whether `node` is an expression that ends with a block, after which nothing goes on.
+    fn is_block(&self, node: NodeId) -> bool {
+        matches!(
+            self.ast.node(node),
+            Node::If { .. }
+                | Node::Match { .. }
+                | Node::For { .. }
+                | Node::While { .. }
+                | Node::Loop { .. }
+                | Node::With { .. }
+                | Node::Block { .. }
+                | Node::Comptime { .. }
+        )
+    }
+
+    /// Reports an operator, or what follows a value with no space, right after a block that is one.
+    fn refuse_after_block(&mut self) {
+        if self.block_end == self.pos {
+            self.error(SyntaxErrorKind::AfterBlock);
+        }
     }
 
     /// The expression in the head of a construct, before its `{` or its `=`: it holds no
     /// assignment and no `else`.
     fn head(&mut self) -> NodeId {
-        self.binary(Power::Range)
+        let head = self.binary(Power::Range);
+        self.refuse_parens(head);
+        head
     }
 
     /// A pattern is written in the grammar of expressions, `A | B` its loosest form.
     fn pattern(&mut self) -> NodeId {
-        self.binary(Power::BitOr)
+        let pattern = self.binary(Power::BitOr);
+        self.refuse_parens(pattern);
+        pattern
     }
 
     /// An expression whose operators all hold at least as tightly as `min`.
@@ -162,10 +251,18 @@ impl Parser<'_> {
                 if min > Power::Else {
                     break;
                 }
+                self.refuse_after_block();
                 self.bump();
                 // Both take a whole expression to their right, so they group from the right.
                 let node = if kind == T::KwElse {
                     let otherwise = self.binary(Power::Else);
+                    if matches!(
+                        self.ast.node(otherwise),
+                        Node::Binary { .. } | Node::Range { .. } | Node::Is { .. }
+                    ) {
+                        let first = Id::new(self.start_of(otherwise));
+                        self.error_at(first, SyntaxErrorKind::LongFallback);
+                    }
                     Node::Else {
                         value: lhs,
                         otherwise,
@@ -179,6 +276,7 @@ impl Parser<'_> {
                         break;
                     };
                     let handler = self.block();
+                    self.block_end = self.pos;
                     Node::Catch {
                         value: lhs,
                         name,
@@ -193,6 +291,7 @@ impl Parser<'_> {
                 if min > Power::Range || self.ends_open_range() {
                     break;
                 }
+                self.refuse_after_block();
                 self.bump();
                 let end = self.binary(Power::Range.tighter());
                 lhs = self.finish(
@@ -203,12 +302,17 @@ impl Parser<'_> {
                         limits,
                     },
                 );
+                if Self::range_limits(self.kind()).is_some() {
+                    self.error(SyntaxErrorKind::ChainedRange);
+                }
                 continue;
             }
             if kind == T::KwIs {
                 if min > Power::Comparison {
                     break;
                 }
+                self.refuse_after_block();
+                self.refuse_not(lhs);
                 self.bump();
                 let pattern = self.pattern();
                 lhs = self.finish(
@@ -227,14 +331,12 @@ impl Parser<'_> {
             if power < min {
                 break;
             }
+            self.refuse_after_block();
+            if op.is_comparison() {
+                self.refuse_not(lhs);
+            }
             self.bump();
-            // An assignment groups from the right, every other operator from the left.
-            let rhs_min = if power == Power::Assignment {
-                power
-            } else {
-                power.tighter()
-            };
-            let rhs = self.binary(rhs_min);
+            let rhs = self.binary(power.tighter());
             lhs = self.finish(start, Node::Binary { op, lhs, rhs });
             if op.is_comparison() {
                 self.after_comparison();
@@ -286,12 +388,27 @@ impl Parser<'_> {
         )
     }
 
+    /// Reports a `!` that `lhs`, the left side of a comparison, starts with.
+    fn refuse_not(&mut self, lhs: NodeId) {
+        if let Node::Unary {
+            op: UnaryOp::Not, ..
+        } = self.ast.node(lhs)
+        {
+            let not = Id::new(self.start_of(lhs));
+            self.error_at(not, SyntaxErrorKind::NotBeforeComparison);
+        }
+    }
+
     /// Reports a comparison that stands right after another.
     fn after_comparison(&mut self) {
-        let kind = self.kind();
-        if kind == T::KwIs || Power::of(kind).is_some_and(|(next, _)| next.is_comparison()) {
+        if self.at_comparison() {
             self.error(SyntaxErrorKind::ChainedComparison);
         }
+    }
+
+    fn at_comparison(&self) -> bool {
+        let kind = self.kind();
+        kind == T::KwIs || Power::of(kind).is_some_and(|(next, _)| next.is_comparison())
     }
 
     fn unary(&mut self) -> NodeId {
@@ -311,6 +428,15 @@ impl Parser<'_> {
             T::Amp | T::AmpAmp => UnaryOp::Ref,
             _ => return self.postfix(),
         };
+        if op == UnaryOp::Neg
+            && matches!(self.nth(1), T::Int | T::Float)
+            && matches!(self.nth(2), T::Dot | T::LParen | T::LBracket | T::Question)
+        {
+            self.error(SyntaxErrorKind::MinusBeforeNumber);
+        }
+        if matches!(op, UnaryOp::Neg | UnaryOp::Not) && self.nth(1) == self.kind() {
+            self.error(SyntaxErrorKind::OperatorTwice);
+        }
         // `&&x` is a reference to a reference: the token is one, the operators two.
         let is_double = self.at(T::AmpAmp);
         self.bump();
@@ -334,7 +460,13 @@ impl Parser<'_> {
     pub(super) fn postfix(&mut self) -> NodeId {
         let start = self.pos;
         let mut node = self.primary();
+        if self.is_block(node) {
+            self.block_end = self.pos;
+        }
         loop {
+            if matches!(self.kind(), T::LParen | T::LBracket | T::Dot | T::Question) {
+                self.refuse_after_block();
+            }
             let next = match self.kind() {
                 T::LParen => {
                     self.bump();
@@ -451,6 +583,9 @@ impl Parser<'_> {
             T::KwWhile => {
                 self.bump();
                 let condition = self.condition();
+                if self.ast.node(condition) == Node::True {
+                    self.error_at(Id::new(start), SyntaxErrorKind::WhileTrue);
+                }
                 let body = self.block();
                 return self.finish(start, Node::While { condition, body });
             }
@@ -605,7 +740,11 @@ impl Parser<'_> {
         let fields = self.comma_list(T::RParen, Self::argument);
         let node = match *self.ast.list(fields) {
             [inner] if !matches!(self.ast.node(inner), Node::Labeled { .. } | Node::Rest) => {
-                self.refuse_comma();
+                if let Some(comma) = self.last_comma() {
+                    self.error_at(comma, SyntaxErrorKind::CommaInParens);
+                } else if matches!(self.ast.node(inner), Node::Paren { .. }) {
+                    self.error_at(Id::new(start), SyntaxErrorKind::NeedlessParens);
+                }
                 Node::Paren { inner }
             }
             _ => Node::Tuple { fields },
@@ -737,7 +876,7 @@ impl Parser<'_> {
         let patterns = self.commas(Self::pattern);
         let guard = self.eat(T::KwIf).then(|| self.condition());
         self.expect(T::FatArrow);
-        let value = self.expression();
+        let value = self.action();
         let arm = Node::Arm {
             patterns,
             guard,
@@ -790,7 +929,7 @@ impl Parser<'_> {
             self.expected(Expected::Token(T::Pipe));
             return self.finish(start, Node::Error);
         };
-        let body = self.expression();
+        let body = self.action();
         let node = Node::Closure {
             asyncness,
             capture,
@@ -831,6 +970,7 @@ impl Parser<'_> {
         // The result is read from the prefix operators down, so a `+` after it is the
         // function type's own.
         let ret = self.eat(T::Arrow).then(|| self.binary(Power::Prefix));
+        self.refuse_unit(ret);
         let from = self.from(ret);
         let uses = self.uses(UsesOf::FnType);
         let marks = self.marks();

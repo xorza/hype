@@ -147,6 +147,18 @@ impl Number {
                 }
             }
         }
+        let is_decimal = base == Base::Decimal;
+        let has_more =
+            |run: &Range<usize>| run.clone().skip(1).any(|at| bytes[at].is_ascii_digit());
+        if is_decimal && bytes[start] == b'0' && has_more(&runs[0]) {
+            return Some((SyntaxErrorKind::LeadingZero, start..runs[0].end));
+        }
+        if let [.., before, exponent] = runs
+            && matches!(bytes[before.end], b'e' | b'E')
+            && (bytes[before.end] == b'E' || bytes[before.end + 1] == b'+')
+        {
+            return Some((SyntaxErrorKind::ExponentForm, before.end..exponent.end));
+        }
         if rest.is_empty() {
             return None;
         }
@@ -187,7 +199,6 @@ mod tests {
         let cases = [
             ("0", Int),
             ("5", Int),
-            ("007", Int),
             ("1_000_000", Int),
             ("5_u8", Int),
             ("5_i32", Int),
@@ -209,9 +220,8 @@ mod tests {
             ("1_0.2_5", Float),
             ("1.5_f32", Float),
             ("1e9", Float),
-            ("1E9", Float),
             ("2.5e-3", Float),
-            ("2.5e+3_f64", Float),
+            ("2.5e3_f64", Float),
             ("1e1_0", Float),
         ];
         for (text, kind) in cases {

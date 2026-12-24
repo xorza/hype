@@ -140,8 +140,8 @@ fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: 
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
     // stops.
-    let start = if span.start() < line_span.end() { span.start() } else { line_span.end() } -
-        line_span.start()
+    let first = if span.start() < line_span.end() { span.start() } else { line_span.end() }
+    let start = first - line_span.start()
     let last = if span.end() < line_span.end() { span.end() } else { line_span.end() }
     let end = if last < line_span.start() + start { start } else { last - line_span.start() }
     push_marked(line, Span.new(start, end), out)

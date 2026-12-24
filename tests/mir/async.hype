@@ -64,7 +64,7 @@ async fn boxed(heap: Heap, n: i32) -> i32 {
 
 struct Button { on_click: Box[async fn(i32) -> i32] }
 
-async fn click(button: Button) -> i32 { button.on_click(3).await() }
+async fn click(button: Button) -> i32 { (button.on_click)(3).await() }
 
 async fn all(heap: Heap) {
     mut total = 0_i32

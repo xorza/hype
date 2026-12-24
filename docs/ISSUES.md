@@ -4,21 +4,6 @@
 
 Laid out as above.
 
-### A `-` before a number takes in the method call after it
-
-[Numbers](DESIGN.md#numbers) says "A `-` written before a number is part of the literal". Both checkers accept this, and
-`bootstrap interpret` and `hype run` print `-2.0` and `-8`, where the literals alone are `-2.5` and `-5`:
-
-```hype
-use std.out.Out
-fn main() uses Out {
-    Out.print(-2.5_f64.floor())
-    Out.print(-5_i32.wrapping_add(3))
-}
-```
-
-`-128_i8.wrapping_sub(1)` gives "this number does not fit `i8`".
-
 ### A program that runs out of stack ends with no text
 
 `fn f(n: u64) -> u64 { if n == 0 { 0 } else { f(n + 1) + 1 } }`, called with 1, ends an executable by `SIGSEGV` and prints
@@ -62,11 +47,6 @@ So do 8,000 loans, `{ let r = &mut x  if *r > 0 { u(r) } }`, 0.9 GB, 8,000 closu
 
 `&xs[1..,]` gives "expected an expression, found `,`", where `&xs[1..3,]`, `&xs[..3,]` and `xs[1,]` are accepted.
 [Syntax](DESIGN.md#syntax) lets a list between brackets end with a comma, whatever it lists.
-
-### A finite number too large for an `f32` becomes infinity
-
-`f32.checked_from(1e100_f64)` is `Some(inf)` and `f32.from(1e100_f64)` is `inf`, where `f32.parse("1e100")` is `Err(.OutOfRange)`.
-[Numbers](DESIGN.md#numbers) says both that `from` panics if the value does not fit and that a number to a float rounds to the nearest.
 
 ### The tour and the echo server end with the wrong status
 

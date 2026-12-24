@@ -111,7 +111,7 @@ pub(parent) fn reflected_ty(
         }
     }
     let symbol = resolver.symbol(resolver.first_token(root))
-    if (resolver.node(root) != Node.Name || !(resolver.local(symbol) is Some(.Reflected(..)))) {
+    if resolver.node(root) != Node.Name || !(resolver.local(symbol) is Some(.Reflected(..))) {
         return None
     }
     Some(match reflected(resolver, node)? {

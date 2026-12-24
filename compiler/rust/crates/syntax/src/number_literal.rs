@@ -94,7 +94,6 @@ mod tests {
         });
         let usize = NumberType::Int(IntType::Usize);
         assert_eq!(int("0"), (Some(0), None));
-        assert_eq!(int("007"), (Some(7), None));
         assert_eq!(int("1_000_000"), (Some(1_000_000), None));
         assert_eq!(int("5_u8"), (Some(5), Some(u8)));
         assert_eq!(int("64_usize"), (Some(64), Some(usize)));
@@ -118,7 +117,7 @@ mod tests {
         assert_eq!(decimal("1.5"), (text("1.5"), true, None));
         assert_eq!(decimal("1_0.2_5e1_0"), (text("10.25e10"), true, None));
         assert_eq!(decimal("2.5e-3_f32"), (text("2.5e-3"), true, Some(f32)));
-        assert_eq!(decimal("1E+9"), (text("1E+9"), true, None));
+        assert_eq!(decimal("1e-9"), (text("1e-9"), true, None));
         // An integer's form with a float's type.
         assert_eq!(decimal("5_f32"), (text("5"), false, Some(f32)));
     }

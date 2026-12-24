@@ -856,7 +856,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     for (item: def, of: declared) in items.move() {
         let at = resolver.program.def_location(def)
         let kind = resolver.program.defs[def].kind
-        if (declared == def || resolver.program.defs[declared].kind != kind) {
+        if declared == def || resolver.program.defs[declared].kind != kind {
             let trait_def = header.def
             resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
             resolver.program.misfits.insert(def, ()).drop()

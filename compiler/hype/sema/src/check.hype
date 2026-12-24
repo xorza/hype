@@ -441,7 +441,7 @@ impl Checker {
             },
             _, _ => { },
         }
-        if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
+        if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(name)
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
@@ -629,7 +629,7 @@ impl Checker {
             fill(program, binding.ty)
         }
         let program = &*self.names.program
-        if (program.errors.len() != error_count || !hir.is_whole(program, signature.ret)) {
+        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
             program.assert_reported()
             return None
         }
@@ -967,7 +967,7 @@ impl Checker {
                 }
                 let given = settled_given(self, ret, given)
                 let ret = self.resolved(ret)
-                if (resolved.contains(&self.error) || ret == self.error) {
+                if resolved.contains(&self.error) || ret == self.error {
                     return self.error
                 }
                 let declared = params
@@ -1350,7 +1350,7 @@ impl Checker {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
-                if (self.names.local(name) is Some(_) || is_lang_variant(&self.names, token)) {
+                if self.names.local(name) is Some(_) || is_lang_variant(&self.names, token) {
                     return None
                 }
                 let named = name_with_args(&mut self.names, token, node)

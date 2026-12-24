@@ -961,11 +961,7 @@ impl Lowerer {
                         self.operand_stack.truncate(mark)
                         let ended = self.behind(pointer, node)
                         self.drop_place(ended, node)
-                    } else if match intrinsic {
-                        Some(found) => (!found.is_call()).then(|| found),
-                        None => None,
-                    } is
-                            Some(intrinsic) {
+                    } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
                         let value = self.intrinsic(intrinsic, generics, mark, expr)
                         self.operand_stack.truncate(mark)
                         let dest = self.place_of(dest, expr)
@@ -1173,8 +1169,8 @@ impl Lowerer {
                 } else {
                     None
                 }
-                if (constant is Some(global) &&
-                    (is_closure || is_copy(self.program, self.ty(of), self.env))) {
+                if constant is Some(global) &&
+                        (is_closure || is_copy(self.program, self.ty(of), self.env)) {
                     let dest = self.place_of(dest, expr)
                     self.push(dest, Rvalue.Lend(global), node)
                     return
@@ -2842,7 +2838,7 @@ impl Lowerer {
             let of = ty
             ty = Projection.ty_of(self.program, of, &[step])
             let is_of_slice = self.program.types[of] is .Slice(..) | .StrTy
-            if (!is_of_slice || !(step is .Index(..) | .Range(..))) {
+            if !is_of_slice || !(step is .Index(..) | .Range(..)) {
                 continue
             }
             self.projection.clear()

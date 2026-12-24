@@ -94,7 +94,7 @@ impl Dataflow {
         for local in mir.locals.ids() {
             let is_param = Run.new(1, mir.param_count + 1).contains(local.index())
             let is_unit = program.types[mir.locals[local].ty] == TyKind.Unit
-            let set = if (is_param || is_unit) {
+            let set = if is_param || is_unit {
                 &mut start.maybe_init
             } else {
                 &mut start.maybe_uninit
@@ -119,7 +119,7 @@ impl Dataflow {
                 let slot = next.index()
                 let is_new = !replace(&mut is_reached[slot], true)
                 let is_grown = flow.entry[slot].join(&state)
-                if ((is_new || is_grown)) && !replace(&mut is_queued[slot], true) {
+                if (is_new || is_grown) && !replace(&mut is_queued[slot], true) {
                     queue.push(next)
                 }
             })

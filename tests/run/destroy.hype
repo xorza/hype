@@ -17,7 +17,7 @@ struct Loud { n: i64, say: &fn(i64) }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        self.say(self.n)
+        (self.say)(self.n)
     }
 }
 
@@ -25,7 +25,7 @@ struct Pair { a: Loud, b: Loud, tag: i64, say: &fn(i64) }
 
 impl Destroy for Pair {
     fn destroy(self: &mut Self) {
-        self.say(self.tag)
+        (self.say)(self.tag)
     }
 }
 
@@ -66,7 +66,7 @@ struct Boxed[T] { held: T }
 struct Tagged[T] { tag: T, say: &fn(i64) }
 impl Destroy for Tagged[i64] {
     fn destroy(self: &mut Self) {
-        self.say(self.tag)
+        (self.say)(self.tag)
     }
 }
 

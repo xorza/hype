@@ -77,9 +77,9 @@ pub(parent) fn mixed_operator(
 ) -> Option[DefId] {
     let left = checker.resolved(left)
     let right = checker.resolved(right)
-    if (is_builtin_operand(checker, right) ||
-        checker.kind(right) is .Infer(..) ||
-        !(checker.kind(left) is .Int(..) | .Float(..))) {
+    if is_builtin_operand(checker, right) ||
+            checker.kind(right) is .Infer(..) ||
+            !(checker.kind(left) is .Int(..) | .Float(..)) {
         return None
     }
     let OperatorMethod(item:, name: method) = operator.method()?

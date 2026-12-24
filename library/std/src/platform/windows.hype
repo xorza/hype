@@ -466,7 +466,7 @@ pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
     mut units: Array[u16, 2048] = Array.filled(0)
     mut left = Units.new(text.as_bytes())
     mut len = 0_usize
-    while true {
+    loop {
         let unit = left.next()
         if unit is Some(unit) {
             units[len] = unit

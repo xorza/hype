@@ -198,7 +198,7 @@ fn entry_instance(
             _ => false,
         })
     let ends = entry_result(program, entry, signature.ret)
-    if (!is_taken || ends is None) {
+    if !is_taken || ends is None {
         program.errors.push(SemaError.Instance(InstanceError.EntrySignature(entry:, at:)))
     }
     match ends {

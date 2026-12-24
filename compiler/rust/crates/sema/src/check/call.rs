@@ -904,6 +904,9 @@ impl Checker<'_> {
                 continue;
             }
             if let Some(callee) = self.fn_field(receiver, name) {
+                let at = self.names.at_token(name);
+                self.names
+                    .error(SemaError::Check(CheckError::FieldCalled { at }));
                 return self.call_fn(callee, base, args, node);
             }
             if self.names.token_text(name) == "field" && args.len() == 1 {

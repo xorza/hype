@@ -55,7 +55,7 @@ fn deferred() uses Fs {
 }
 
 // A type in parentheses is the type.
-effect Count { fn next(self: (&Self)) -> i64 }
+effect Count { fn next(self: &Self) -> i64 }
 
 fn counted(count: &dyn Count) -> i64 uses Count { count.next() }
 

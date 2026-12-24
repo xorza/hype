@@ -961,7 +961,7 @@ pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) 
     for back in 0..checker.walk.closure_frames.len() {
         let nth = checker.walk.closure_frames.len() - 1 - back
         let frame = &checker.walk.closure_frames[nth]
-        if (binding.index() >= frame.first || frame.captured(binding) is Some(_)) {
+        if binding.index() >= frame.first || frame.captured(binding) is Some(_) {
             return
         }
         // What is passed for an effect is copied, whatever a `move` says.
