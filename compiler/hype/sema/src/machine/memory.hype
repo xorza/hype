@@ -64,7 +64,8 @@ pub(parent) struct Allocation {
     /// reaches nothing, though the slot holds another.
     life: u64,
     /// Each pointer written to it, at its offset: its 8 bytes hold the offset, and what it
-    /// points into stands here.
+    /// points into stands here. Sorted by `at`, and no two overlap, so those of a range are
+    /// found by binary search, as rustc's `ProvenanceMap`.
     pointers: Vec[Written],
 }
 
@@ -149,20 +150,38 @@ impl Allocation {
         )
     }
 
-    /// Forgets every pointer whose bytes `range` writes over, part of them or all.
-    fn forget(self: &mut Self, start: u64, size: u64) {
+    /// The pointers of which a byte is among the `size` bytes from `start` on.
+    fn pointers_in(self: &Self, start: u64, size: u64) -> Run {
+        let pointers = self.pointers.as_slice()
+        let first = pointers.count_before(|pointer| pointer.at + POINTER_SIZE <= start)
         if size == 0 {
-            return
+            return Run.new(first, first)
         }
-        mut kept = 0_usize
-        for nth in 0..self.pointers.len() {
-            let pointer = self.pointers[nth]
-            if pointer.at >= start + size || pointer.at + POINTER_SIZE <= start {
-                self.pointers[kept] = pointer
-                kept += 1
+        Run.new(first, pointers.count_before(|pointer| pointer.at < start + size))
+    }
+
+    /// Has `carried` stand among the `size` bytes from `start` on, sorted and whole among
+    /// them, instead of each pointer that had a byte there.
+    fn replace_pointers(self: &mut Self, start: u64, size: u64, carried: &[Written]) {
+        let gone = self.pointers_in(start, size)
+        let count = self.pointers.len()
+        let after = count - gone.end()
+        let dest = gone.start() + carried.len()
+        if carried.len() > gone.len() {
+            // Room at the end, of any value: each is written over below.
+            self.pointers.push_all(&carried[..carried.len() - gone.len()])
+            for nth in 0..after {
+                let moved = self.pointers[count - 1 - nth]
+                self.pointers[dest + after - 1 - nth] = moved
             }
+        } else if carried.len() < gone.len() {
+            for nth in 0..after {
+                let moved = self.pointers[gone.end() + nth]
+                self.pointers[dest + nth] = moved
+            }
+            self.pointers.truncate(dest + after)
         }
-        self.pointers.truncate(kept)
+        self.pointers[gone.start()..dest].copy_from(carried)
     }
 }
 
@@ -250,7 +269,7 @@ impl Memory {
 
     /// Holds `bytes`, every one set, aligned to `align`, for as long as the memory is, as an
     /// executable holds its data: outside the calls' bound, as that is outside its stack.
-    /// `pointers` are those among the bytes, each at its offset.
+    /// `pointers` are those among the bytes, each at its offset, sorted by it.
     pub(parent) fn data(
         self: &mut Self,
         bytes: &[u8],
@@ -260,6 +279,9 @@ impl Memory {
         let id = AllocationId.new(self.data.len())
         let life = self.begin_life()
         mut bytes = Vec.from_slice(self.on, bytes)
+        for nth in 1..pointers.len() {
+            assert(pointers[nth - 1].at + POINTER_SIZE <= pointers[nth].at)
+        }
         for pointer in &pointers {
             mut left = pointer.to.offset
             for at in pointer.at..pointer.at + POINTER_SIZE {
@@ -557,7 +579,7 @@ impl Memory {
             allocation.is_set[nth] = true
             left = left >> 8
         }
-        allocation.forget(at.offset, size)
+        allocation.replace_pointers(at.offset, size, &[])
         Ok(())
     }
 
@@ -574,7 +596,7 @@ impl Memory {
         for is_set in &mut allocation.is_set[range.start()..range.end()] {
             *is_set = true
         }
-        allocation.forget(at.offset, size)
+        allocation.replace_pointers(at.offset, size, &[])
         Ok(())
     }
 
@@ -598,8 +620,10 @@ impl Memory {
     /// The pointers whole among the `size` bytes from `at` on, each at its offset from there.
     pub(parent) fn pointers(self: &Self, at: Pointer, size: u64) -> Vec[Written] {
         let end = at.offset + size
+        let allocation = self.allocation(at.base)
+        let found = allocation.pointers_in(at.offset, size)
         mut whole = Vec.new(self.on)
-        for pointer in &self.allocation(at.base).pointers {
+        for pointer in &allocation.pointers[found.start()..found.end()] {
             if pointer.at >= at.offset && pointer.at + POINTER_SIZE <= end {
                 whole.push(Written(at: pointer.at - at.offset, to: pointer.to))
             }
@@ -630,26 +654,21 @@ impl Memory {
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
     pub(parent) fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
-        let end = at.offset + size
-        for pointer in &self.allocation(at.base).pointers {
-            if pointer.at < end && pointer.at + POINTER_SIZE > at.offset {
-                return true
-            }
-        }
-        false
+        !self.allocation(at.base).pointers_in(at.offset, size).is_empty()
     }
 
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
     /// a pointer is none.
     pub(parent) fn read_pointer(self: &Self, at: Pointer) -> Result[Pointer, Undefined] {
         self.set_range(at, POINTER_SIZE)?.drop()
-        for pointer in &self.allocation(at.base).pointers {
-            if pointer.at == at.offset {
-                return Ok(pointer.to)
+        let allocation = self.allocation(at.base)
+        let found = allocation.pointers_in(at.offset, POINTER_SIZE)
+        if !found.is_empty() {
+            let pointer = allocation.pointers[found.start()]
+            if pointer.at != at.offset {
+                fail Undefined.NoPointer
             }
-        }
-        if self.has_pointers(at, POINTER_SIZE) {
-            fail Undefined.NoPointer
+            return Ok(pointer.to)
         }
         Ok(Pointer(base: Base.Number, life: 0, offset: self.read(at, POINTER_SIZE)?))
     }
@@ -661,11 +680,10 @@ impl Memory {
         pointer: Pointer,
     ) -> Result[(), Undefined] {
         self.write(at, POINTER_SIZE, pointer.offset)?
-        if pointer.base == Base.Number {
-            return Ok(())
+        if pointer.base != Base.Number {
+            let written = [Written(at: at.offset, to: pointer)]
+            self.allocation_mut(at.base).replace_pointers(at.offset, POINTER_SIZE, &written)
         }
-        let allocation = self.allocation_mut(at.base)
-        allocation.pointers.push(Written(at: at.offset, to: pointer))
         Ok(())
     }
 
@@ -685,7 +703,9 @@ impl Memory {
         let end = from.offset + size
         mut carried = replace(&mut self.carried, Vec.new(self.on))
         carried.clear()
-        for pointer in &self.allocation(from.base).pointers {
+        let allocation = self.allocation(from.base)
+        let found = allocation.pointers_in(from.offset, size)
+        for pointer in &allocation.pointers[found.start()..found.end()] {
             if pointer.at >= from.offset && pointer.at + POINTER_SIZE <= end {
                 let at = pointer.at - from.offset + to.offset
                 carried.push(Written(at:, to: pointer.to))
@@ -700,9 +720,7 @@ impl Memory {
             Allocation.copy_between(self.allocation(from.base), source, &mut written, dest)
             *self.allocation_mut(to.base) = written.move()
         }
-        let allocation = self.allocation_mut(to.base)
-        allocation.forget(to.offset, size)
-        allocation.pointers.push_all(carried.as_slice())
+        self.allocation_mut(to.base).replace_pointers(to.offset, size, carried.as_slice())
         self.carried = carried.move()
         Ok(())
     }
@@ -726,6 +744,17 @@ fn place_in(memory: &Memory, allocation: AllocationId, offset: u64) -> Pointer {
     mut at = memory.start(allocation)
     at.offset = offset
     at
+}
+
+/// Whether the pointers of a live allocation are kept as `offsets` says, in that order.
+@when(test)
+fn stand_at(memory: &Memory, allocation: AllocationId, offsets: &[u64]) -> bool {
+    let pointers = &memory.allocations[allocation.index()].pointers
+    mut is_as_said = pointers.len() == offsets.len()
+    for nth in 0..offsets.len() {
+        is_as_said = is_as_said && pointers[nth].at == offsets[nth]
+    }
+    is_as_said
 }
 
 test "a value is read as written low byte first" fn(heap: Heap) {
@@ -831,6 +860,31 @@ test "a pointer is copied with its bytes and reaches nothing past its life" fn(h
     assert(memory.allocations[1].pointers.len() == 1)
     assert(memory.write(place_in(&memory, b, 23), 1, 0) == Ok(()))
     assert(memory.allocations[1].pointers.is_empty())
+
+    // Written in any order they stand sorted, and one over parts of two takes the place of both.
+    let d = pushed(&mut memory, 40)
+    for at in &[24_u64, 0, 8, 32] {
+        assert(memory.write_pointer(place_in(&memory, d, *at), target) == Ok(()))
+    }
+    assert(stand_at(&memory, d, &[0, 8, 24, 32]))
+    let start = place_in(&memory, d, 0)
+    assert(memory.write_pointer(place_in(&memory, d, 28), start) == Ok(()))
+    assert(stand_at(&memory, d, &[0, 8, 28]))
+    assert(memory.read_pointer(place_in(&memory, d, 28)) == Ok(start))
+    // Two carried over none, before one that stays, and none over one of the middle.
+    assert(memory.write(start, 8, 0) == Ok(()))
+    assert(stand_at(&memory, d, &[8, 28]))
+    let e = pushed(&mut memory, 24)
+    assert(memory.copy(start, place_in(&memory, e, 0), 16) == Ok(()))
+    assert(memory.write_pointer(place_in(&memory, e, 16), start) == Ok(()))
+    assert(stand_at(&memory, e, &[8, 16]))
+    assert(memory.write(place_in(&memory, d, 8), 8, 0) == Ok(()))
+    assert(memory.copy(place_in(&memory, e, 8), start, 16) == Ok(()))
+    assert(stand_at(&memory, d, &[0, 8, 28]))
+    assert(memory.read_pointer(start) == Ok(target))
+    assert(memory.read_pointer(place_in(&memory, d, 8)) == Ok(start))
+    // No byte is none of a pointer, inside of it too.
+    assert(memory.bytes(place_in(&memory, d, 4), 0) is Ok(_))
 
     // Where the target's storage ends, the pointer reaches nothing.
     memory.renew(a)

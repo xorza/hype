@@ -1,5 +1,6 @@
 //! The pieces a text is made of.
 
+use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
@@ -346,18 +347,7 @@ impl TokenKind {
 export struct Token { export kind: TokenKind, export start: usize }
 
 /// The place of a token among those of its text.
-@derive(Copy, Eq, Hash)
-export struct TokenId { index: u32 }
-
-impl TokenId {
-    export fn new(index: usize) -> TokenId {
-        TokenId(index: u32.from(index))
-    }
-
-    export fn index(self: Self) -> usize {
-        usize.from(self.index)
-    }
-}
+export comptime TokenId = Id[Token]
 
 test "a word is its keyword or a name" {
     assert(TokenKind.of_word("fn") == TokenKind.KwFn)

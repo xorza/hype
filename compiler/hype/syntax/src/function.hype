@@ -3,7 +3,7 @@
 use ast.Ast
 use core.marker.Copy
 use core.panic.panic
-use node.{Asyncness, Linkage, NodeId, NodeList, Safety}
+use node.{Asyncness, Linkage, NO_NODES, NodeId, NodeList, Safety}
 use token.TokenId
 
 /// A function or a test: a test takes no generic parameters, has a body, and is neither `unsafe` nor
@@ -65,7 +65,7 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
             params:,
             variadic: None,
             ret:,
-            from: NodeList.new(0, 0),
+            from: NO_NODES,
             used_effects:,
             body: Some(body),
         ),

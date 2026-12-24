@@ -60,7 +60,8 @@ pub(crate) struct Allocation {
     /// reaches nothing, though the slot holds another.
     life: u64,
     /// Each pointer written to it, at its offset: its 8 bytes hold the offset, and what it
-    /// points into stands here.
+    /// points into stands here. Sorted by the offset, and no two overlap, so those of a range are
+    /// found by binary search, as rustc's `ProvenanceMap`.
     pointers: Vec<(u64, Pointer)>,
 }
 
@@ -123,13 +124,22 @@ impl Allocation {
         to.is_set[dest].copy_from_slice(&from.is_set[source]);
     }
 
-    /// Forgets every pointer whose bytes `range` writes over, part of them or all.
-    fn forget(&mut self, range: Range<u64>) {
+    /// The pointers of which a byte is in `range`.
+    fn pointers_in(&self, range: Range<u64>) -> Range<usize> {
+        let first = self
+            .pointers
+            .partition_point(|&(at, _)| at + Memory::POINTER_SIZE <= range.start);
         if range.is_empty() {
-            return;
+            return first..first;
         }
-        self.pointers
-            .retain(|&(at, _)| at >= range.end || at + Memory::POINTER_SIZE <= range.start);
+        first..self.pointers.partition_point(|&(at, _)| at < range.end)
+    }
+
+    /// Has `carried` stand in `range`, sorted and whole in it, instead of each pointer that had a
+    /// byte there.
+    fn replace_pointers(&mut self, range: Range<u64>, carried: &[(u64, Pointer)]) {
+        let gone = self.pointers_in(range);
+        self.pointers.splice(gone, carried.iter().copied());
     }
 }
 
@@ -191,13 +201,16 @@ impl Memory {
 
     /// Holds `bytes`, every one set, aligned to `align`, for as long as the memory is, as an
     /// executable holds its data: outside the calls' bound, as that is outside its stack.
-    /// `pointers` are those among the bytes, each at its offset.
+    /// `pointers` are those among the bytes, each at its offset, sorted by it.
     pub(crate) fn data(
         &mut self,
         bytes: &[u8],
         align: u64,
         pointers: Vec<(u64, Pointer)>,
     ) -> Pointer {
+        assert!(
+            pointers.is_sorted_by(|&(first, _), &(next, _)| first + Self::POINTER_SIZE <= next)
+        );
         let mut bytes = bytes.to_vec();
         for &(at, pointer) in &pointers {
             let at = usize::try_from(at).expect("inside the bytes");
@@ -505,7 +518,7 @@ impl Memory {
         let allocation = self.allocation_mut(at.base);
         allocation.bytes[range.clone()].copy_from_slice(&bits.to_le_bytes()[..range.len()]);
         allocation.is_set[range].fill(true);
-        allocation.forget(at.offset..at.offset + size);
+        allocation.replace_pointers(at.offset..at.offset + size, &[]);
         Ok(())
     }
 
@@ -516,7 +529,7 @@ impl Memory {
         let allocation = self.allocation_mut(at.base);
         allocation.bytes[range.clone()].copy_from_slice(bytes);
         allocation.is_set[range].fill(true);
-        allocation.forget(at.offset..at.offset + size);
+        allocation.replace_pointers(at.offset..at.offset + size, &[]);
         Ok(())
     }
 
@@ -541,8 +554,8 @@ impl Memory {
     /// The pointers whole among the `size` bytes from `at` on, each at its offset from there.
     pub(crate) fn pointers(&self, at: Pointer, size: u64) -> impl Iterator<Item = (u64, Pointer)> {
         let end = at.offset + size;
-        self.allocation(at.base)
-            .pointers
+        let allocation = self.allocation(at.base);
+        allocation.pointers[allocation.pointers_in(at.offset..end)]
             .iter()
             .filter(move |&&(offset, _)| offset >= at.offset && offset + Self::POINTER_SIZE <= end)
             .map(move |&(offset, pointer)| (offset - at.offset, pointer))
@@ -561,25 +574,20 @@ impl Memory {
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
     pub(crate) fn has_pointers(&self, at: Pointer, size: u64) -> bool {
         let allocation = self.allocation(at.base);
-        let end = at.offset + size;
-        allocation
-            .pointers
-            .iter()
-            .any(|&(offset, _)| offset < end && offset + Self::POINTER_SIZE > at.offset)
+        !allocation
+            .pointers_in(at.offset..at.offset + size)
+            .is_empty()
     }
 
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
     /// a pointer is none.
     pub(crate) fn read_pointer(&self, at: Pointer) -> Result<Pointer, Undefined> {
         self.set_range(at, Self::POINTER_SIZE)?;
-        let found = self
-            .allocation(at.base)
-            .pointers
-            .iter()
-            .find(|&&(offset, _)| offset == at.offset);
-        match found {
-            Some(&(_, pointer)) => Ok(pointer),
-            None if self.has_pointers(at, Self::POINTER_SIZE) => Err(Undefined::NoPointer),
+        let allocation = self.allocation(at.base);
+        let found = allocation.pointers_in(at.offset..at.offset + Self::POINTER_SIZE);
+        match allocation.pointers[found].first() {
+            Some(&(offset, pointer)) if offset == at.offset => Ok(pointer),
+            Some(_) => Err(Undefined::NoPointer),
             None => Ok(Pointer {
                 base: Base::Number,
                 life: 0,
@@ -591,11 +599,11 @@ impl Memory {
     /// Writes `pointer` at `at`.
     pub(crate) fn write_pointer(&mut self, at: Pointer, pointer: Pointer) -> Result<(), Undefined> {
         self.write(at, Self::POINTER_SIZE, pointer.offset)?;
-        if pointer.base == Base::Number {
-            return Ok(());
+        if pointer.base != Base::Number {
+            let range = at.offset..at.offset + Self::POINTER_SIZE;
+            self.allocation_mut(at.base)
+                .replace_pointers(range, &[(at.offset, pointer)]);
         }
-        let allocation = self.allocation_mut(at.base);
-        allocation.pointers.push((at.offset, pointer));
         Ok(())
     }
 
@@ -609,8 +617,8 @@ impl Memory {
         let end = from.offset + size;
         let mut carried = mem::take(&mut self.carried);
         carried.clear();
-        let pointers = &self.allocation(from.base).pointers;
-        let inside = pointers
+        let allocation = self.allocation(from.base);
+        let inside = allocation.pointers[allocation.pointers_in(from.offset..end)]
             .iter()
             .filter(|&&(at, _)| at >= from.offset && at + Self::POINTER_SIZE <= end);
         carried.extend(inside.map(|&(at, pointer)| (at - from.offset + to.offset, pointer)));
@@ -658,9 +666,8 @@ impl Memory {
                 unreachable!("no byte is copied where a number points")
             }
         }
-        let allocation = self.allocation_mut(to.base);
-        allocation.forget(to.offset..to.offset + size);
-        allocation.pointers.extend_from_slice(&carried);
+        self.allocation_mut(to.base)
+            .replace_pointers(to.offset..to.offset + size, &carried);
         self.carried = carried;
         Ok(())
     }
@@ -833,6 +840,35 @@ mod tests {
         assert_eq!(memory.allocations[1].pointers, [(16, target)]);
         assert_eq!(memory.write(at(&memory, b, 23), 1, 0), Ok(()));
         assert!(memory.allocations[1].pointers.is_empty());
+
+        // Written in any order they stand sorted, and one over parts of two takes the place of
+        // both.
+        let d = memory.push(bytes(40)).unwrap();
+        let start = at(&memory, d, 0);
+        for offset in [24, 0, 8, 32] {
+            let place = at(&memory, d, offset);
+            assert_eq!(memory.write_pointer(place, target), Ok(()));
+        }
+        let four = [0, 8, 24, 32].map(|offset| (offset, target));
+        assert_eq!(memory.allocations[3].pointers, four);
+        assert_eq!(memory.write_pointer(at(&memory, d, 28), start), Ok(()));
+        assert_eq!(
+            memory.allocations[3].pointers,
+            [(0, target), (8, target), (28, start)]
+        );
+        // One carried before one that stays, over one.
+        assert_eq!(memory.write(start, 8, 0), Ok(()));
+        assert_eq!(memory.copy(at(&memory, d, 8), start, 8), Ok(()));
+        assert_eq!(
+            memory.copy(at(&memory, d, 28), at(&memory, d, 8), 8),
+            Ok(())
+        );
+        assert_eq!(
+            memory.allocations[3].pointers,
+            [(0, target), (8, start), (28, start)]
+        );
+        // No byte is none of a pointer, inside of it too.
+        assert_eq!(memory.bytes(at(&memory, d, 4), 0), Ok(&[][..]));
 
         // Where the target's storage ends, the pointer reaches nothing, and the storage that
         // begins in its slot is reached from its start.

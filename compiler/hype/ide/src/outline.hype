@@ -9,7 +9,7 @@ use core.string.String
 use core.vec.Vec
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{NodeId, NodeList}
+use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use syntax.tokens.token_text
 
@@ -91,7 +91,7 @@ impl Outline {
             .ComptimeLet(docs:, name:, ..) => {
                 self.named(id, docs, name, SymbolKind.Constant, None)
             },
-            .Entry(key:, ..) => self.named(id, NodeList.new(0, 0), key, SymbolKind.Entry, None),
+            .Entry(key:, ..) => self.named(id, NO_NODES, key, SymbolKind.Entry, None),
             .Impl(docs:, implemented:, ty:, items:, ..) => {
                 mut name = String.from(self.heap, "impl ")
                 if implemented is Some(implemented) {

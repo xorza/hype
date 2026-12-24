@@ -1,5 +1,6 @@
 //! The tree of a text.
 
+use collections.list_pool.ListPool
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
@@ -25,7 +26,7 @@ export struct Ast {
     words: Vec[u32],
     first_tokens: Vec[TokenId],
     last_tokens: Vec[TokenId],
-    list_nodes: Vec[NodeId],
+    lists: ListPool[Node],
     errors: Vec[SyntaxError],
     /// The items that hold an error themselves, and not in an item inside: from the first token of each to
     /// the end of its last. In the order of the text, none in another.
@@ -71,7 +72,7 @@ impl Ast {
             words: Vec.new(heap),
             first_tokens: Vec.new(heap),
             last_tokens: Vec.new(heap),
-            list_nodes: Vec.new(heap),
+            lists: ListPool.new(heap),
             errors: errors.move(),
             broken: Vec.new(heap),
         )
@@ -89,11 +90,7 @@ impl Ast {
     }
 
     pub fn push_list(self: &mut Self, nodes: &[NodeId]) -> NodeList {
-        let start = self.list_nodes.len()
-        for node in nodes {
-            self.list_nodes.push(*node)
-        }
-        NodeList.new(start, nodes.len())
+        self.lists.push(nodes)
     }
 
     /// Takes `items`, which hold an error themselves, in any order.
@@ -186,7 +183,7 @@ impl Ast {
     }
 
     export fn list(self: &Self, list: NodeList) -> &[NodeId] {
-        &self.list_nodes[list.start()..list.end()]
+        self.lists.get(list)
     }
 
     export fn first_token(self: &Self, id: NodeId) -> TokenId {

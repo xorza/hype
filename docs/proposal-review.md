@@ -163,19 +163,6 @@ impl Tables {
 - Whether a trait has a `dyn` is asked where the type is written: `resolve/types.hype` notes each, `struct DynWritten { ty: DynTy, at: Location }`,
   and the end of the signatures' pass asks `dyn_refusal`. What comes after may rely on it.
 
-### Pointers in the machine: `sema/machine/memory.hype`
-
-```
-/// Each pointer written to it, by where it is: sorted by `at`, and no two overlap.
-pointers: Vec[Written],
-/// Those of which a byte is in the range, by binary search.
-fn pointers_in(self: &Self, start: u64, size: u64) -> Run
-fn replace_pointers(self: &mut Self, start: u64, size: u64, carried: &[Written])
-```
-
-- The five scans become calls of it. Measured: 32,000 pushes of a `&Str` take 0.77 s against 0.14 s of a `u64`, and four times as long for each
-  doubling, which the bound on steps does not see.
-
 ### Errors by stage: `sema/program/error/*.hype`
 
 ```
@@ -304,15 +291,6 @@ struct Root { len: usize, is_absolute: bool }
 fn root(path: &[u8]) -> Root
 /// Whether `path` is `folder` or lies in it, by names, with either separator on Windows.
 export fn is_inside(folder: &Str, path: &Str) -> bool
-```
-
-### Ids: `compiler/hype/syntax`
-
-```
-export comptime NodeId = Id[Node]
-export comptime NodeList = IdList[Node]
-export comptime TokenId = Id[Token]
-lists: ListPool[Node]                   // of `Ast`
 ```
 
 ### The optimizer: `compiler/hype/ir`
@@ -522,28 +500,8 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
 
-### 4. Files and packages
-
-- [ ] `driver/format_run.hype:173`, `executable.hype:83`: a source file is emptied before it is written, and an executable is gone while another run
-      starts it. `whole_file`.
-- [ ] `driver/package_files.hype:109`: a link to nothing under `src/` stops every command (*shown*). Names that start with a `.` are passed over, in both
-      compilers, and `DESIGN.md` says so beside "Every `.hype` file under `src/`".
-- [ ] `driver/cache.hype:45`: a kept package that was changed is built. `ContentList`.
-- [ ] `ide/rename.hype:91`: each rename in a workspace is refused on Windows. `core.path.is_inside(folder, path)`.
-- [ ] `lsp/server.hype:201`: a rename puts edits at old places of a file that changed. It is read again first where the editor tells of no files.
-- [ ] `driver/release_error.hype:38`: a stranger's file name reaches the terminal as it is. By the rule of `source/diagnostic.hype`.
-- [ ] `lsp/documents.hype:56`: a file opened before its folder is there stays in no package. `Place.Nowhere` splits into `NoPath` and `Missing(path)`.
-- [ ] `driver/git.hype:189`: `ssh` through `insteadOf` may ask for a password, and one that stalls is waited for (*likely*). `BatchMode` always, and
-      `ServerAliveInterval`.
-- [ ] `driver/package_graph.hype:431`: a build with nothing to fetch needs a cache. Opened at its first use.
-- [ ] `manifest/folder_path.hype:12`: `aux` and `Game` beside `game` pass as members. `PortableNames`, and `Reader.new`.
-- [ ] `syntax/parser/expression.hype:559`, `manifest/dependency.hype:170`: other trees and errors than the reference's. `syntax/lexer/block.hype:41`:
-      `""" """` is an empty text in both.
-
 ### 8. Shape
 
-- [ ] `sema/machine/memory.hype:68`: `pointers`, sorted.
-- [ ] `syntax`: `Id`, `IdList` and `ListPool` of `collections`, whose bound its copies lost.
 - [ ] `sema/program/error.hype`: a file a stage, and `Unbuilt`.
 - [ ] `sema/check/body.hype`: `Body` and `Flow`.
 - [ ] `sema/borrowck.hype:1336`, `:1482`: each point goes through every loan: 1.0 s for 8,000 lines that lend, against 0.07 s, and 36% of

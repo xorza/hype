@@ -5,23 +5,32 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use id.Id
+use id.{Id, NO_RUN, Run, items_of}
 
 /// A run of a `ListPool`: the children of one node, the arguments of one call.
-export struct IdList[@unsized T] { start: u32, len: u32 }
+export struct IdList[@unsized T] { run: Run }
 
 /// The list of nothing.
 export fn no_ids[@unsized T]() -> IdList[T] {
-    IdList(start: 0, len: 0)
+    IdList(run: NO_RUN)
 }
 
 impl[@unsized T] IdList[T] {
-    pub fn len(self: Self) -> usize {
-        usize.from(self.len)
+    /// The list that is `run` of a pool, as where it is stored apart from it.
+    export fn of(run: Run) -> IdList[T] {
+        IdList(run:)
     }
 
-    pub fn is_empty(self: Self) -> bool {
-        self.len == 0
+    export fn run(self: Self) -> Run {
+        self.run
+    }
+
+    export fn len(self: Self) -> usize {
+        self.run.len()
+    }
+
+    export fn is_empty(self: Self) -> bool {
+        self.run.is_empty()
     }
 }
 
@@ -29,7 +38,7 @@ impl[@unsized T] Copy for IdList[T] { }
 
 impl[@unsized T] Eq for IdList[T] {
     fn eq(self: &Self, other: &Self) -> bool {
-        self.start == other.start && self.len == other.len
+        self.run == other.run
     }
 }
 
@@ -42,14 +51,13 @@ impl[@unsized T] ListPool[T] {
     }
 
     export fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
-        let start = u32.from(self.ids.len())
+        let start = self.ids.len()
         self.ids.push_all(ids)
-        IdList(start:, len: u32.from(ids.len()))
+        IdList(run: Run.new(start, self.ids.len()))
     }
 
     export fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
-        let start = usize.from(list.start)
-        &self.ids[start..start + list.len()]
+        items_of(self.ids.as_slice(), list.run)
     }
 }
 

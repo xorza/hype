@@ -1,5 +1,7 @@
 //! The nodes of a tree, and how each is stored as words.
 
+use collections.id.{Id, Run}
+use collections.list_pool.{IdList, no_ids}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
@@ -10,47 +12,13 @@ use core.vec.Vec
 use token.TokenId
 
 /// The place of a node in its tree.
-@derive(Copy, Eq, Hash)
-export struct NodeId { index: u32 }
-
-impl NodeId {
-    export fn new(index: usize) -> NodeId {
-        NodeId(index: u32.from(index))
-    }
-
-    pub fn index(self: Self) -> usize {
-        usize.from(self.index)
-    }
-}
+export comptime NodeId = Id[Node]
 
 /// Nodes one after another in a tree's lists.
-@derive(Copy, Eq)
-export struct NodeList { start: u32, len: u32 }
+export comptime NodeList = IdList[Node]
 
 /// The list of no node.
-export comptime NO_NODES = NodeList(start: 0, len: 0)
-
-impl NodeList {
-    export fn new(start: usize, len: usize) -> NodeList {
-        NodeList(start: u32.from(start), len: u32.from(len))
-    }
-
-    pub fn start(self: Self) -> usize {
-        usize.from(self.start)
-    }
-
-    pub fn end(self: Self) -> usize {
-        usize.from(self.start + self.len)
-    }
-
-    export fn len(self: Self) -> usize {
-        usize.from(self.len)
-    }
-
-    export fn is_empty(self: Self) -> bool {
-        self.len == 0
-    }
-}
+export comptime NO_NODES: NodeList = no_ids()
 
 /// A value a node holds, as the words it is stored in: a node's fields are written one after
 /// another, and read back in the same order. Derived for an enum with no data, it is the place of
@@ -135,11 +103,11 @@ impl Field for TokenId {
 
 impl Field for NodeId {
     fn write(self: &Self, words: &mut Vec[u32]) {
-        words.push(self.index)
+        words.push(u32.from(self.index()))
     }
 
     fn read(words: &mut Words) -> Self {
-        NodeId(index: words.next())
+        NodeId.new(usize.from(words.next()))
     }
 
     fn shown(self: &Self) -> Shown from static {
@@ -170,7 +138,7 @@ impl Field for Option[TokenId] {
 impl Field for Option[NodeId] {
     fn write(self: &Self, words: &mut Vec[u32]) {
         words.push(match *self {
-            Some(id) => id.index + 1,
+            Some(id) => u32.from(id.index()) + 1,
             None => 0,
         })
     }
@@ -189,13 +157,13 @@ impl Field for Option[NodeId] {
 
 impl Field for NodeList {
     fn write(self: &Self, words: &mut Vec[u32]) {
-        words.push(self.start)
-        words.push(self.len)
+        words.push(u32.from(self.run().start()))
+        words.push(u32.from(self.run().end()))
     }
 
     fn read(words: &mut Words) -> Self {
-        let start = words.next()
-        NodeList(start:, len: words.next())
+        let start = usize.from(words.next())
+        NodeList.of(Run.new(start, usize.from(words.next())))
     }
 
     fn shown(self: &Self) -> Shown from static {
@@ -648,7 +616,7 @@ impl Node {
 
 test "a node is read back as it was written" fn(heap: Heap) {
     let token = TokenId.new(4)
-    let list = NodeList.new(7, 2)
+    let list = NodeList.of(Run.new(7, 9))
     let cases = [
         // No field, no word.
         (node: Node.Wildcard, words: 0_usize),
