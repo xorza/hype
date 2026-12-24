@@ -1,4 +1,4 @@
-src/main.hype:10:35: error: the compiler does not check this yet
+src/main.hype:10:35: error: the compiler does not check this yet: this before a dot
     fn twice(self: Self) -> i32 { Self.abs(self) }
                                   ^^^^
 src/main.hype:14:7: error: `i32` has no method `missing`

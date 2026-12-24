@@ -7,6 +7,10 @@ use source::Location;
 use syntax::{Node, NodeId, NodeList};
 
 use crate::program::error::SemaError;
+
+use crate::program::error::package_error::PackageError;
+
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::module::{Entity, Import, ModuleId};
 use crate::program::package::{Package, Symbol};
 use crate::program::reported::Reported;
@@ -50,7 +54,10 @@ impl Resolver<'_> {
             }
         }
         for (at, module) in clashes {
-            self.error(SemaError::DependencyNamesModule { at, module });
+            self.error(SemaError::Package(PackageError::DependencyNamesModule {
+                at,
+                module,
+            }));
         }
         for module in self.program.modules.ids() {
             self.enter(module);
@@ -81,7 +88,10 @@ impl Resolver<'_> {
         if let Some(&def) = self.program.modules[parent].items.get(&name) {
             let at = self.program.def_location(def);
             let module = self.module;
-            self.error(SemaError::SharesModuleName { at, module });
+            self.error(SemaError::Package(PackageError::SharesModuleName {
+                at,
+                module,
+            }));
         }
     }
 
@@ -144,7 +154,7 @@ impl Resolver<'_> {
         } else if let Some(&parent) = modules.get(&parent) {
             self.item_of(parent, last).map(Entity::Def)
         } else {
-            Err(self.error(SemaError::UnresolvedPath { at }))
+            Err(self.error(SemaError::Resolve(ResolveError::UnresolvedPath { at })))
         };
 
         if self.declarable(last).is_err() {
@@ -152,7 +162,7 @@ impl Resolver<'_> {
         }
         if let Some(first) = self.declared(name) {
             let at = self.at_token(last);
-            self.error(SemaError::Redeclared { at, first });
+            self.error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
             return;
         }
         let import = Import { target, name: last };

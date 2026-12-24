@@ -9,6 +9,7 @@ use source::{FileId, Location};
 
 use crate::program::Program;
 use crate::program::error::SemaError;
+use crate::program::error::package_error::PackageError;
 use crate::program::package::{Package, PackageId, Role, Symbol};
 use crate::program::reported::Reported;
 
@@ -82,12 +83,12 @@ impl Program {
                 {
                     continue;
                 }
-                errors.push(SemaError::UnsafeNotAllowed {
+                errors.push(SemaError::Package(PackageError::UnsafeNotAllowed {
                     package,
                     file,
                     list: allowed.map(|allowed| allowed.at),
                     taken: self.dependency_location(from, name),
-                });
+                }));
             }
         }
     }

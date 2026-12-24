@@ -13,7 +13,10 @@ use core.string.String
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
 use program.audience.{Audience, audience, sees}
 use program.def.{Def, DefId}
-use program.error.{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError}
+use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
+use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser}
+use program.error.resolve_error.ResolveError
 use program.member_key.MemberKey
 use program.names.def_path
 use program.package.Symbol
@@ -110,7 +113,9 @@ pub(parent) fn in_force(
         _, _ => { },
     }
     let at = checker.names.at(node)
-    fail checker.names.error(SemaError.EffectUndeclared(effect_def:, callee:, user:, at:))
+    fail checker.names.error(
+        SemaError.Effect(EffectError.EffectUndeclared(effect_def:, callee:, user:, at:)),
+    )
 }
 
 /// What the code being checked passes for `effect`, as an expression at `node`.
@@ -165,7 +170,7 @@ pub(parent) fn reference_to_effect(
     if !is_shared_effect(checker.names.program, effect_def) {
         let at = checker.names.at(node)
         let why = EffectDynWhy.Changed
-        checker.names.error(SemaError.EffectDyn(effect_def:, why:, at:)).drop()
+        checker.names.error(SemaError.Effect(EffectError.EffectDyn(effect_def:, why:, at:))).drop()
         return checker.error_expr(node)
     }
     match effect_as_pair(checker, effect_def, EffectCallee.Reference, node) {
@@ -189,7 +194,7 @@ fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result[()
     let at = checker.names.at_token(name)
     let declared = program.def_location(def)
     let seen = audience(program, module, visibility)
-    fail checker.names.error(SemaError.Unseen(at:, declared:, seen:))
+    fail checker.names.error(SemaError.Resolve(ResolveError.Unseen(at:, declared:, seen:)))
 }
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
@@ -288,7 +293,7 @@ fn operation_receiver(
 ) -> Result[(def: DefId, args: ArgsId, value: ExprId), Reported] {
     if written is Some(_) {
         let at = checker.names.at(node)
-        fail checker.names.error(SemaError.NotGeneric(at))
+        fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
     }
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
@@ -300,7 +305,7 @@ fn operation_receiver(
     }
     let def = item else {
         let of = FieldsOwner.Def(effect_def)
-        fail checker.names.error(SemaError.NoMethod(of:, at:))
+        fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     sees_operation(checker, def, name)?
     checker.names.used(def, at)

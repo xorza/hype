@@ -26,7 +26,10 @@ use crate::program::comptime_value::{Comptime, Global, GlobalLink};
 use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
-use crate::program::error::{DynWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::package_error::PackageError;
+use crate::program::error::trait_error::DynWhy;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
@@ -103,6 +106,7 @@ mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
 pub(crate) mod types;
+pub(crate) mod unbuilt;
 mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;
@@ -449,7 +453,7 @@ impl Program {
     fn add_manifest_errors(&mut self, file: FileId, errors: Vec<ManifestError>) {
         let errors = errors.into_iter();
         self.errors
-            .extend(errors.map(|error| SemaError::Manifest { file, error }));
+            .extend(errors.map(|error| SemaError::Package(PackageError::Manifest { file, error })));
     }
 
     /// Adds a package by its manifest, which is parsed and read here, and its place. One
@@ -491,7 +495,11 @@ impl Program {
             entry: None,
         });
         if let Some(first) = first {
-            self.errors.push(SemaError::PackageTwice { package, first });
+            self.errors
+                .push(SemaError::Package(PackageError::PackageTwice {
+                    package,
+                    first,
+                }));
         } else if is_core {
             self.core = Some(package);
         }
@@ -539,11 +547,16 @@ impl Program {
         self.add_ast(file, ast, Some(module));
         for (&part, name) in symbols.iter().zip(names) {
             if !is_name(name) {
-                self.errors.push(SemaError::ModuleName { module, part });
+                self.errors
+                    .push(SemaError::Package(PackageError::ModuleName {
+                        module,
+                        part,
+                    }));
             }
         }
         if names[0] == Dependency::CORE {
-            self.errors.push(SemaError::CoreModule { module });
+            self.errors
+                .push(SemaError::Package(PackageError::CoreModule { module }));
         }
         let path = self.modules[module].path;
         let modules = &mut self.packages[package].modules;
@@ -551,7 +564,8 @@ impl Program {
             let first = self.modules[first].file;
             let manifest = self.packages[package].manifest_file;
             assert_eq!(first, manifest, "a package has one module at a path");
-            self.errors.push(SemaError::OptionsModule { module });
+            self.errors
+                .push(SemaError::Package(PackageError::OptionsModule { module }));
         } else {
             modules.insert(path, module);
         }
@@ -827,16 +841,21 @@ impl Program {
         match self.comptimes[def] {
             Lazy::Done(done) => return done,
             Lazy::Running => {
-                self.errors.push(SemaError::ComptimeCycle { def, at });
+                self.errors
+                    .push(SemaError::Comptime(ComptimeError::ComptimeCycle {
+                        def,
+                        at,
+                    }));
                 return Err(Reported(()));
             }
             Lazy::Pending => {}
         }
         if self.comptime_chain.len() == Self::COMPTIME_DEPTH_MAX {
-            self.errors.push(SemaError::ComptimeTooDeep {
-                max: Self::COMPTIME_DEPTH_MAX,
-                at,
-            });
+            self.errors
+                .push(SemaError::Comptime(ComptimeError::ComptimeTooDeep {
+                    max: Self::COMPTIME_DEPTH_MAX,
+                    at,
+                }));
             return Err(Reported(()));
         }
         self.comptimes[def] = Lazy::Running;

@@ -163,23 +163,6 @@ impl Tables {
 - Whether a trait has a `dyn` is asked where the type is written: `resolve/types.hype` notes each, `struct DynWritten { ty: DynTy, at: Location }`,
   and the end of the signatures' pass asks `dyn_refusal`. What comes after may rely on it.
 
-### Errors by stage: `sema/program/error/*.hype`
-
-```
-pub enum SemaError {
-    Resolve(ResolveError), Check(CheckError), Effect(EffectError), Borrow(BorrowError),
-    Trait(TraitError), Lang(LangError), Comptime(ComptimeError), Instance(InstanceError),
-}
-pub struct Told { pub message: String, pub at: Location, pub notes: Vec[Note] }
-impl CheckError { pub(parent) fn tell(self: &Self, program: &Program) -> Told }        // and one for each of the others
-
-CheckError.Unsupported(what: Unbuilt, at: Location)
-/// What is decided and not built, each with a line in `unbuilt.md`.
-pub enum Unbuilt { … }
-```
-
-- One enum of 263 variants and one function of 2,400 lines become a file a stage. `Unsupported` says what it is of.
-
 ### A body's tables: `sema/check/body.hype`, new
 
 ```
@@ -463,6 +446,10 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 ## Changed
 
+- **An error's file** is of what it is wrong with and not of its stage, as most are found by two: twelve enums, `package`, `marker`, `pattern` and
+  `place` beside those planned. Each gives its `Diagnostic` itself, as `Told` would hold the same fields. `SemaError.Unbuilt(what, at)` stands beside
+  them, as every stage has one, and the enum itself is the list of what is not built. Arguments of what takes none, written in a pattern or twice, are the
+  error every other such place gives.
 - **The errors no case showed** are found by their texts and not by their variants: a test holds each text of an `error.hype` to stand in what some test
   expects, but for five, each with why. One case, `err_async_tasks`, had been checked without the library it names, and so held nothing: a check that
   reads a file which is not there now fails.
@@ -502,7 +489,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 
 ### 8. Shape
 
-- [ ] `sema/program/error.hype`: a file a stage, and `Unbuilt`.
 - [ ] `sema/check/body.hype`: `Body` and `Flow`.
 - [ ] `sema/borrowck.hype:1336`, `:1482`: each point goes through every loan: 1.0 s for 8,000 lines that lend, against 0.07 s, and 36% of
       the 1.57 s that a check of `sema` takes. The set bits alone, and the loans of a local by the local.

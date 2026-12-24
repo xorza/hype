@@ -8,7 +8,10 @@ use program.adt.is_option_of
 use program.audience.{audience_of, both}
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
-use program.error.{OperationWhy, SemaError}
+use program.error.SemaError
+use program.error.effect_error.{EffectError, OperationWhy}
+use program.error.lang_error.LangError
+use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
 use program.hint.{Hint, bare_marker, hint}
 use program.intrinsic.Intrinsic
@@ -120,7 +123,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
                     Some((node: first, ..)) {
                 let at = resolver.at(marker)
                 let first = resolver.at(*first)
-                resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:))).drop()
             }
             hints.push((hint:, node: marker))
             continue
@@ -140,7 +143,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     if operation_of is Some(_) && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
         let why = OperationWhy.Uses
-        resolver.error(SemaError.OperationForm(why:, at:)).drop()
+        resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
     }
     mut receiver = Ok(false)
     resolver.tys.clear()
@@ -164,7 +167,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
         }
         receiver = match at {
-            Some(at) => Err(resolver.error(SemaError.Receiver(at))),
+            Some(at) => Err(resolver.error(SemaError.Resolve(ResolveError.Receiver(at)))),
             None => match receiver {
                 Ok(_) => Ok(true),
                 Err(reported) => Err(reported),
@@ -242,7 +245,7 @@ pub(parent) fn intrinsic(
         Some(.Impl(..) | .Trait) => None,
     }
     let intrinsic = found else {
-        let reported = resolver.error(SemaError.UnknownIntrinsic(at))
+        let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
         resolver.program.intrinsics.insert(def, Err(reported)).drop()
         fail reported
     }
@@ -275,7 +278,7 @@ pub(parent) fn intrinsic(
         return if is_shape {
             Ok(())
         } else {
-            fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
+            fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
         }
     }
     let is_copied = match self_ty {
@@ -576,7 +579,7 @@ pub(parent) fn intrinsic(
         _, _ => panic("an intrinsic is found where it is declared"),
     }
     if !is_shape {
-        fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
+        fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
     }
     Ok(())
 }

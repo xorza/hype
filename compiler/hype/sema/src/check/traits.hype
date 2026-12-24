@@ -14,6 +14,8 @@ use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
+use program.error.trait_error.TraitError
 use program.lang.LANG_ITEMS
 use program.member_key.MemberKey
 use program.module.ModuleId
@@ -55,7 +57,13 @@ pub(parent) fn trait_method(
         let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
         let second = checker.names.program.def_location(second.def)
-        return Some(Err(checker.names.error(SemaError.MethodAmbiguous(at:, first:, second:))))
+        return Some(
+            Err(
+                checker.names.error(
+                    SemaError.Trait(TraitError.MethodAmbiguous(at:, first:, second:)),
+                ),
+            ),
+        )
     }
     let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
         { panic("a candidate has the method") })
@@ -258,7 +266,7 @@ pub(parent) fn trait_call(
         None => None,
     }) else {
         let of = FieldsOwner.Def(trait_def)
-        fail checker.names.error(SemaError.NoMethod(of:, at:))
+        fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     checker.names.used(def, at)
     let params = checker.names.program.generics[trait_def]

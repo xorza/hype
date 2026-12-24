@@ -15,6 +15,8 @@ use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::condition::ConditionId;
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::instance::Instance;
 use crate::program::instances::RunBy;
 use crate::program::lang::LangItem;
@@ -24,6 +26,7 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
@@ -77,7 +80,7 @@ impl Checker<'_> {
                         program.moved_behind(ty)
                     };
                     if let Some(kept) = kept {
-                        SemaError::ComptimeMoved { def, ty: kept }
+                        SemaError::Comptime(ComptimeError::ComptimeMoved { def, ty: kept })
                     } else {
                         for BlockData { align, data } in &blocks {
                             program.push_block(*align, data);
@@ -87,15 +90,18 @@ impl Checker<'_> {
                         return Ok(Comptime { ty, value });
                     }
                 }
-                Err(Unkept::Reference) => SemaError::Unsupported {
+                Err(Unkept::Reference) => SemaError::Unbuilt {
+                    what: Unbuilt::HeldFn,
                     at: program.def_location(def),
                 },
-                Err(Unkept::Held) => SemaError::ComptimeHeld { def },
-                Err(Unkept::Undefined(what)) => SemaError::ComptimeUndefined {
-                    def,
-                    what,
-                    inside: program.def_location(def),
-                },
+                Err(Unkept::Held) => SemaError::Comptime(ComptimeError::ComptimeHeld { def }),
+                Err(Unkept::Undefined(what)) => {
+                    SemaError::Comptime(ComptimeError::ComptimeUndefined {
+                        def,
+                        what,
+                        inside: program.def_location(def),
+                    })
+                }
             },
             Outcome::Panicked { kind, at } => {
                 let written = String::from_utf8_lossy(machine.panic_text());
@@ -112,26 +118,32 @@ impl Checker<'_> {
                     }
                     _ => kind.to_string(),
                 };
-                SemaError::ComptimePanicked {
+                SemaError::Comptime(ComptimeError::ComptimePanicked {
                     def,
                     what: program.symbols.intern(&what),
                     panicked: at,
-                }
+                })
             }
-            Outcome::Undefined { what, at } => SemaError::ComptimeUndefined {
-                def,
-                what,
-                inside: at,
-            },
+            Outcome::Undefined { what, at } => {
+                SemaError::Comptime(ComptimeError::ComptimeUndefined {
+                    def,
+                    what,
+                    inside: at,
+                })
+            }
             Outcome::Extern(ExternCall::Function { callee }) => {
-                SemaError::ComptimeExtern { def, callee }
+                SemaError::Comptime(ComptimeError::ComptimeExtern { def, callee })
             }
-            Outcome::Extern(ExternCall::Syscall) => SemaError::ComptimeSyscall { def },
-            Outcome::OutOfFuel => SemaError::ComptimeOutOfFuel {
+            Outcome::Extern(ExternCall::Syscall) => {
+                SemaError::Comptime(ComptimeError::ComptimeSyscall { def })
+            }
+            Outcome::OutOfFuel => SemaError::Comptime(ComptimeError::ComptimeOutOfFuel {
                 def,
                 fuel: program.limits.fuel,
-            },
-            Outcome::TooDeep { at } => SemaError::ComptimeTooDeepCalls { def, at },
+            }),
+            Outcome::TooDeep { at } => {
+                SemaError::Comptime(ComptimeError::ComptimeTooDeepCalls { def, at })
+            }
         };
         program.errors.push(error);
         Err(Reported(()))
@@ -245,7 +257,9 @@ impl Checker<'_> {
         ];
         if let Some(more) = more.into_iter().flatten().next() {
             let at = self.names.at(more);
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         }
         let param = self.names.nth(params, 0);
         let at = self.names.at(param);
@@ -255,7 +269,9 @@ impl Checker<'_> {
             ty,
         } = self.names.node(param)
         else {
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         };
         let heap = self.names.ty(ty, audience);
         let is_heap = match self.kind(heap) {
@@ -267,7 +283,9 @@ impl Checker<'_> {
             _ => false,
         };
         if !is_heap {
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         }
         self.declare(name, heap, mutability);
         let ret = ret.map_or(self.unit, |ret| self.names.ty(ret, audience));
@@ -368,7 +386,8 @@ impl Checker<'_> {
             }
             if self.names.head(value) == Head::Type {
                 let at = self.names.at(value);
-                self.names.error(SemaError::TypeNameInBody { at });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::TypeNameInBody { at }));
                 if self.names.declarable(name).is_ok() {
                     let error = Local::Reflected(Reflected::Type(self.error));
                     self.names.declare_local(symbol, error);

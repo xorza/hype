@@ -16,7 +16,9 @@ use core.marker.Copy
 use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
-use program.error.{LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
 use program.solve.solve
@@ -219,7 +221,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         return Some(Through.IntoIterator)
     }
     let at = checker.names.at(iterable)
-    checker.names.error(SemaError.NotIterable(ty:, at:)).drop()
+    checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:))).drop()
     None
 }
 

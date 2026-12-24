@@ -19,12 +19,18 @@ use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr
 use program.NO_POSITIONS
 use program.audience.Audience
 use program.def.{Def, DefId, DefKind, Parent}
-use program.error.{CaptureWhy, EffectCallee, Expected, SemaError}
+use program.error.SemaError
+use program.error.borrow_error.BorrowError
+use program.error.check_error.CheckError
+use program.error.effect_error.EffectCallee
+use program.error.place_error.{CaptureWhy, PlaceError}
+use program.error.resolve_error.Expected
 use program.lazy.Lazy
 use program.reported.Reported
 use program.result_source.{ResultSource, past_captures}
 use program.signature.{Arity, Signature}
 use program.ty.{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind}
+use program.unbuilt.Unbuilt
 use program.used_effect.{
     Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
     passed_effects, written_count, written_generic_count,
@@ -75,12 +81,16 @@ pub(parent) fn closure(
 ) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
     if !closures_allowed(checker) {
-        return checker.unsupported(node)
+        return checker.unbuilt(Unbuilt.ComptimeClosure, node)
     }
     if asyncness != taken.fn_ty.head.asyncness {
         let at = checker.names.at(node)
         checker.names
-            .error(SemaError.ClosureAsyncness(expected: taken.fn_ty.head.asyncness, at:))
+            .error(
+                SemaError.Check(
+                    CheckError.ClosureAsyncness(expected: taken.fn_ty.head.asyncness, at:),
+                ),
+            )
             .drop()
         return checker.error_expr(node)
     }
@@ -88,7 +98,11 @@ pub(parent) fn closure(
     if declared != params.len() {
         let at = checker.names.at(node)
         checker.names
-            .error(SemaError.ClosureParams(expected: declared, found: params.len(), at:))
+            .error(
+                SemaError.Check(
+                    CheckError.ClosureParams(expected: declared, found: params.len(), at:),
+                ),
+            )
             .drop()
         return checker.error_expr(node)
     }
@@ -111,13 +125,17 @@ pub(parent) fn closure(
             if !fits(checker, written, declared) {
                 let at = checker.names.at(ty)
                 checker.names
-                    .error(SemaError.Mismatch(expected: declared, found: written, at:))
+                    .error(
+                        SemaError.Check(
+                            CheckError.Mismatch(expected: declared, found: written, at:),
+                        ),
+                    )
                     .drop()
             }
         }
         // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
         if !(checker.names.node(pattern) is .Name | .Wildcard) {
-            checker.names.unsupported(pattern).drop()
+            checker.names.unbuilt(Unbuilt.PatternForm, pattern).drop()
         }
         let token = checker.names.first_token(pattern)
         checker.declare(token, declared, Mutability.Shared).drop()
@@ -144,15 +162,16 @@ pub(parent) fn function_value(
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
     // One of other code, and one with parameters of its own, are not values yet.
     let program = &*checker.names.program
-    if (program.defs[def].kind != DefKind.Fn ||
-        written_generic_count(program, def) != 0 ||
-        !closures_allowed(checker)) {
-        return checker.unsupported(node)
+    if program.defs[def].kind != DefKind.Fn || written_generic_count(program, def) != 0 {
+        return checker.unbuilt(Unbuilt.FnValue, node)
+    }
+    if !closures_allowed(checker) {
+        return checker.unbuilt(Unbuilt.ComptimeClosure, node)
     }
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if signature.safety == Safety.Unsafe {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.UnsafeFnValue(at)).drop()
+        checker.names.error(SemaError.Check(CheckError.UnsafeFnValue(at))).drop()
         return checker.error_expr(node)
     }
     // What each uses is not held to the other's here: the closure passes the function what
@@ -171,7 +190,9 @@ pub(parent) fn function_value(
     if !program.positions.get(given).is_empty() &&
             !program.result_sources.get(signature.result_from).is_empty() {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.FnGivesArgument(function: def, at:)).drop()
+        checker.names
+            .error(SemaError.Borrow(BorrowError.FnGivesArgument(function: def, at:)))
+            .drop()
         return checker.error_expr(node)
     }
     if !borrows_within(checker, signature, taken.fn_ty) {
@@ -253,10 +274,12 @@ fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> F
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
 fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
-    let error = SemaError.Mismatch(
-        expected: checker.names.intern(TyKind.Fn(expected)),
-        found: checker.names.intern(TyKind.Fn(found)),
-        at:,
+    let error = SemaError.Check(
+        CheckError.Mismatch(
+            expected: checker.names.intern(TyKind.Fn(expected)),
+            found: checker.names.intern(TyKind.Fn(found)),
+            at:,
+        ),
     )
     checker.names.error(error).drop()
     checker.error_expr(node)
@@ -316,7 +339,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
 fn not_taken(checker: &mut Checker, expect: Expect, node: NodeId) -> ExprId {
     match expect.ty() {
         Some(ty) if checker.resolved(ty) == checker.error => { checker.error_expr(node) },
-        _ => checker.unsupported(node),
+        _ => checker.unbuilt(Unbuilt.FnUnstated, node),
     }
 }
 
@@ -541,7 +564,7 @@ pub(parent) fn out_of_capture(
     at: Location,
 ) -> SemaError {
     let name = checker.bindings[binding].name
-    SemaError.MoveOutOfCapture(name:, why:, at:)
+    SemaError.Place(PlaceError.MoveOutOfCapture(name:, why:, at:))
 }
 
 /// Notes that the code being checked uses a binding: each closure around it that the binding
@@ -613,7 +636,7 @@ pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Lo
         let nth = checker.closure_frames[at_frame].captured(binding) else { return }
         if checker.closure_frames[at_frame].env == Env.Shared {
             let name = checker.bindings[binding].name
-            checker.names.error(SemaError.ClosureChanges(name:, at:)).drop()
+            checker.names.error(SemaError.Place(PlaceError.ClosureChanges(name:, at:))).drop()
             return
         }
         match checker.closure_frames[at_frame].captures[nth].by {
@@ -668,7 +691,7 @@ pub(parent) fn call_fn(
             checker.push(Expr.Ref(borrow: Borrow.TwoPhase, place: value), ty, callee)
         } else {
             let at = checker.names.at(callee)
-            checker.names.error(SemaError.RunBehindShared(at)).drop()
+            checker.names.error(SemaError.Place(PlaceError.RunBehindShared(at))).drop()
             arguments_alone(checker, args)
             return checker.error_expr(node)
         },
@@ -677,7 +700,11 @@ pub(parent) fn call_fn(
     let count = fn_written_count(checker.names.program, fn_ty.params)
     if args.len() != count {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected: count, found: args.len(), at:)).drop()
+        checker.names
+            .error(
+                SemaError.Check(CheckError.ArgumentCount(expected: count, found: args.len(), at:)),
+            )
+            .drop()
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -688,7 +715,7 @@ pub(parent) fn call_fn(
         match checker.names.node(arg) {
             .Labeled(value:, ..) => {
                 let at = checker.names.at(arg)
-                checker.names.error(SemaError.LabeledArgument(at)).drop()
+                checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
                 arg = value
                 param = None
             },

@@ -15,7 +15,9 @@ use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
-use program.error.{FallibleForm, LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.{CheckError, FallibleForm}
+use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
 use resolve.adts.enum_variants
@@ -238,7 +240,12 @@ pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> Expr
     let token = checker.names.first_token(node)
     jump_from_defer(checker, EVERY_LOOP, token)
     let at = checker.names.at_token(token)
-    let ret = exit_result(checker, LangItem.ResultTy, SemaError.FailOutsideResult(at), at) else {
+    let ret = exit_result(
+        checker,
+        LangItem.ResultTy,
+        SemaError.Check(CheckError.FailOutsideResult(at)),
+        at,
+    ) else {
         checker.expr(value, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)
     }
@@ -256,7 +263,7 @@ pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprI
         return checker.error_expr(node)
     }
     let at = checker.names.at_token(token)
-    let other = SemaError.TryReturn(item: held.item, at:)
+    let other = SemaError.Check(CheckError.TryReturn(item: held.item, at:))
     let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
     jump_from_defer(checker, EVERY_LOOP, token)
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
@@ -275,7 +282,7 @@ fn exit_result(
     }
     let ty = checker.resolved(checker.ret)
     let error = if checker.kind(ty) is .Infer(..) {
-        SemaError.ClosureResult(at)
+        SemaError.Check(CheckError.ClosureResult(at))
     } else {
         other.move()
     }
@@ -341,7 +348,9 @@ fn taken_apart(
     if checker.kind(ty) != TyKind.Error {
         let is_other = fallible is Some(_)
         let at = checker.names.at(value)
-        checker.names.error(SemaError.NotFallible(form:, is_other:, ty:, at:)).drop()
+        checker.names
+            .error(SemaError.Check(CheckError.NotFallible(form:, is_other:, ty:, at:)))
+            .drop()
     }
     None
 }

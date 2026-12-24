@@ -1,0 +1,592 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.def.{Def, DefId}
+use program.error.{FieldsOwner, note, text_at, told}
+use program.lang.LangItem
+use program.names.{def_path, step_note, trait_name, ty_name, ty_phrase}
+use program.package.Symbol
+use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
+use program.trait_ref.TraitRef
+use program.ty.TyId
+use program.types.NODES_MAX
+use program.used_effect.{is_effect, operation_of}
+use source.diagnostic.{Diagnostic, Note}
+use source.span.Location
+use syntax.node.{Asyncness, Safety}
+
+/// What is wrong with a trait, or with an `impl` block.
+@derive(Copy, Eq)
+pub enum TraitError {
+    /// A method two traits give a type, `first` and `second`, neither its own. `at` is its
+    /// name.
+    MethodAmbiguous(at: Location, first: Location, second: Location),
+    /// A call that a method of the type itself, declared at `own`, fits as a trait's does, the
+    /// trait `given_by`'s.
+    MethodOwnAndTrait(at: Location, of: FieldsOwner, own: Location, given_by: DefId),
+    /// An associated type of an impl of a trait that states no type. `at` is its name.
+    AssocTypeUnset(at: Location),
+    /// An associated type of an impl, at `at`, with a bound or a marker, which are the trait's to
+    /// state.
+    AssocBoundInImpl(at: Location),
+    /// An associated type of a trait, at `at`, that states a type, which each impl does.
+    AssocTypeSet(at: Location),
+    /// An associated type, at `at`, that an impl gives `ty`, of no size of its own, where the trait
+    /// declares it, at `declared`, with no `@unsized`.
+    AssocUnsized(ty: TyId, at: Location, declared: Location),
+    /// An impl of `IntoIterator`, whose trait is at `at`, that fits a type with the impl of
+    /// `Iterator` at `iterator_at`.
+    IteratorConverted(at: Location, iterator_at: Location),
+    /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
+    /// bodies may drop it. `at` is the trait written.
+    ImplMustClose(ty: TyId, at: Location, trait_at: Location),
+    /// An impl for a type of no size of its own, `ty`, of a trait not marked `@unsized`, whose
+    /// default bodies may hold one. `at` is the trait written.
+    ImplUnsized(ty: TyId, at: Location, trait_at: Location),
+    /// An associated type an impl states as a must-close type, `ty`, which a body generic
+    /// over the trait may drop. `at` is its name.
+    AssocMustClose(ty: TyId, at: Location),
+    /// A trait its own bounds lead back to. `at` is its name.
+    TraitCycle(at: Location),
+    /// An impl of a trait written in neither the trait's module nor that of a struct or an
+    /// enum its header names before any bare parameter. `at` is the trait written.
+    ImplOrphan(at: Location, trait_at: Location),
+    /// A parameter of an impl of a trait that its header does not name, so no use of the
+    /// trait tells its argument. `at` is the parameter.
+    ImplParamUnused(at: Location),
+    /// An impl of a trait whose header some type fits as well as an earlier one's, `first`.
+    /// `at` is the trait written.
+    ImplOverlap(at: Location, first: Location),
+    /// An impl of the trait of an operator that fits a number or a `bool`, which has it from
+    /// the compiler. `at` is the trait written.
+    ImplOfBuiltin(at: Location),
+    /// An impl of a trait, or a block of functions, for a tuple with fields. `at` is the tuple.
+    ImplOfTuple(at: Location),
+    /// An item of an impl of a trait that the trait does not declare. `at` is its name.
+    ImplItemNotInTrait(at: Location, trait_def: DefId),
+    /// An item a trait declares with no default, `declared`, missing from an impl of it,
+    /// `at`.
+    ImplItemMissing(at: Location, declared: DefId),
+    /// A function of an impl of a trait whose parameters, own parameters, bounds or result
+    /// are not the trait's, with the impl's arguments put in. `at` is its name.
+    ImplSignature(at: Location, declared: DefId),
+    /// An impl of `Copy` for a type that is no struct and no enum, `ty`, whose copying the
+    /// language decides. `at` is the trait written.
+    CopyOfBuiltin(ty: TyId, at: Location),
+    /// An impl of `Copy` for a must-close type, `ty`. `at` is the trait written.
+    CopyOfMustClose(ty: TyId, at: Location),
+    /// An impl of `Copy` for a type with a field, `field_at`, of a type that is not copied,
+    /// `ty`. `at` is the trait written.
+    CopyField(ty: TyId, at: Location, field_at: Location),
+    /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
+    /// associated type. `at` is the name.
+    NoAssocType(ty: TyId, at: Location),
+    /// A name after a type, `T.Item`, that the traits of two of the type's bounds each declare as an
+    /// associated type. `at` is the name.
+    AssocOfTwo(ty: TyId, first: TraitRef, second: TraitRef, at: Location),
+    /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
+    /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
+    /// outermost first.
+    Unmet(
+        goal: TraitRef,
+        at: Location,
+        bound_at: Option[Location],
+        chain_start: usize,
+        chain_end: usize,
+        why: UnmetWhy,
+    ),
+    /// An `unsafe impl` of no `unsafe trait`. `at` is its trait, or the block of one of none.
+    ImplUnsafe(at: Location),
+    /// An impl of an `unsafe trait`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
+    ImplSafe(trait_def: DefId, at: Location),
+    /// An `unsafe impl` of `Send` or `Sync` for a type, `ty`, that is no struct and no enum.
+    ThreadImplOfBuiltin(ty: TyId, at: Location),
+    /// A trait after a `+` at the end of a `fn` or a `dyn` type that is neither `Send` nor `Sync`.
+    NoThreadMark(at: Location),
+    /// An `impl` block with no trait for a struct of another module. `at` is the type
+    /// written, and `declared` the struct.
+    ImplElsewhere(at: Location, declared: Location),
+    /// An `impl` block with no trait for a type of the language: a number, `bool`, `()`,
+    /// `Never` or a reference. `at` is the type written.
+    ImplBuiltin(ty: TyId, at: Location),
+    /// An external function in an `impl` block. `at` is its name.
+    ExternInImpl(at: Location),
+    /// An impl of `Copy` for `ty`, a struct or an enum with a destructor. `at` is the header.
+    CopyOfDestroyed(ty: TyId, at: Location),
+    /// An impl of `Destroy` for `ty`, no struct or enum. `at` is the header.
+    DestroyOfBuiltin(ty: TyId, at: Location),
+    /// An impl of `Destroy` for `ty`, a must-close type. `at` is the header.
+    DestroyOfMustClose(ty: TyId, at: Location),
+    /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
+    /// builds on, a table cannot hold, as `why` says.
+    NotDynCompatible(dyn_def: DefId, function: DefId, why: DynWhy, at: Location),
+    /// A struct with a `comptime if` or a `comptime for`, `at`, among its members, and no
+    /// generic parameter for one to ask of.
+    DerivedOfNothing(at: Location),
+    /// A field, named at `at`, by something else than a name or the `name` of a field or a
+    /// variant.
+    DerivedName(at: Location),
+    /// A field of the name another has, `first`, where a member gives it the name.
+    DerivedTwice(name: Symbol, at: Location, first: Location),
+    /// A function of an impl of a trait written `fn` where the trait's is an `unsafe fn`, or
+    /// the other way. `at` is its name.
+    ImplSafety(declared: Safety, at: Location, declared_at: Location),
+    /// A function of an impl of a trait written `fn` where the trait's is an `async fn`, or the
+    /// other way. `at` is its name.
+    ImplAsyncness(declared: Asyncness, at: Location, declared_at: Location),
+}
+
+impl TraitError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .MethodAmbiguous(at:, first:, second:) => {
+                notes = Vec.from(
+                    program.heap,
+                    [
+                        Note(
+                            message: String.from(program.heap, "one trait that gives it"),
+                            location: Some(first),
+                        ),
+                        Note(message: String.from(program.heap, "another"), location: Some(second)),
+                    ],
+                )
+                let message = String.from(
+                    program.heap,
+                    "two traits give `${text_at(program, at)}`: name the one called, `Trait.${text_at(program, at)}(value)`",
+                )
+                (message: message.move(), location: at)
+            },
+            .MethodOwnAndTrait(at:, of:, own:, given_by:) => {
+                let declared = program.def_location(given_by)
+                notes = Vec.from(
+                    program.heap,
+                    [
+                        Note(
+                            message: String.from(program.heap, "the type's own"),
+                            location: Some(own),
+                        ),
+                        Note(
+                            message: String.from(program.heap, "the trait that gives another"),
+                            location: Some(declared),
+                        ),
+                    ],
+                )
+                let name = text_at(program, at)
+                let of_trait = program.name(given_by)
+                // The type of a slice, an array or a pointer has no name before a dot.
+                let own_name = match of {
+                    .Ty(ty) if program.types[ty] is .ArrayTy(..) | .Slice(..) | .Ptr(..) => {
+                        String.new(program.heap)
+                    },
+                    .Ty(ty) => String.from(
+                        program.heap,
+                        "`${ty_name(program, ty)}.${name}(value)` or ",
+                    ),
+                    .Def(def) | .Variant(def:, ..) => String.from(
+                        program.heap,
+                        "`${program.name(def)}.${name}(value)` or ",
+                    ),
+                }
+                let message = String.from(
+                    program.heap,
+                    "${of.phrase(program)} has its own `${name}`, and `${of_trait}` gives it one: name the one called, ${own_name}`${of_trait}.${name}(value)`",
+                )
+                (message: message.move(), location: at)
+            },
+            .AssocTypeUnset(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` of an impl states its type: `type ${text_at(program, at)} = ...`",
+                ),
+                location: at,
+            ),
+            .AssocBoundInImpl(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is bounded and marked where its trait declares it, and an impl states its type alone: `type ${text_at(program, at)} = ...`",
+                ),
+                location: at,
+            ),
+            .AssocTypeSet(at) => (
+                message: String.from(
+                    program.heap,
+                    "each impl states the type `${text_at(program, at)}` is, and the trait none",
+                ),
+                location: at,
+            ),
+            .AssocUnsized(ty:, at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let message = String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no size of its own, and `${text_at(program, at)}` is no such type: one that may be is declared `@unsized type`",
+                )
+                (message: message.move(), location: at)
+            },
+            .IteratorConverted(at:, iterator_at:) => {
+                notes = note(program, "it is an iterator by this", iterator_at)
+                let message = String.from(
+                    program.heap,
+                    "this impl of `${text_at(program, at)}` fits an iterator, which is made one by itself: another way through its values is a method with a name",
+                )
+                (message: message.move(), location: at)
+            },
+            .ImplMustClose(ty:, at:, trait_at:) => {
+                notes = note(program, "the trait is declared here", trait_at)
+                let message = String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, and `${text_at(program, at)}` takes none: a trait that does is marked `@must_close`",
+                )
+                (message: message.move(), location: at)
+            },
+            .ImplUnsized(ty:, at:, trait_at:) => {
+                notes = note(program, "the trait is declared here", trait_at)
+                let message = String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no size of its own, and `${text_at(program, at)}` takes no such type: a trait that does is marked `@unsized`",
+                )
+                (message: message.move(), location: at)
+            },
+            .AssocMustClose(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is ${ty_phrase(program, ty)}, which is must-close, and a body generic over the trait may drop it",
+                ),
+                location: at,
+            ),
+            .TraitCycle(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is bounded by itself, through its own bounds",
+                ),
+                location: at,
+            ),
+            .ImplOrphan(at:, trait_at:) => {
+                notes = note(program, "the trait is declared here", trait_at)
+                let message = String.from(
+                    program.heap,
+                    "an impl of a trait is written in the module of the trait, or of a struct or an enum its header names before any bare parameter",
+                )
+                (message: message.move(), location: at)
+            },
+            .ImplParamUnused(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is a parameter of the impl that its header does not name",
+                ),
+                location: at,
+            ),
+            .ImplOverlap(at:, first:) => {
+                notes = note(program, "the other impl", first)
+                let message = String.from(
+                    program.heap,
+                    "this impl of `${text_at(program, at)}` overlaps another: some type fits both",
+                )
+                (message: message.move(), location: at)
+            },
+            .ImplOfBuiltin(at) => (
+                message: String.from(
+                    program.heap,
+                    "this impl of `${text_at(program, at)}` fits a number or a `bool`, which has the trait from the language",
+                ),
+                location: at,
+            ),
+            .ImplOfTuple(at) => (
+                message: String.from(
+                    program.heap,
+                    "a tuple with fields has no traits and no methods of its own: a struct does",
+                ),
+                location: at,
+            ),
+            .ImplItemNotInTrait(at:, trait_def:) => {
+                let what = trait_word(program, trait_def)
+                notes = note(
+                    program,
+                    String.from(program.heap, "the ${what} is declared here").as_str(),
+                    program.def_location(trait_def),
+                )
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${text_at(program, at)}` is no item of the ${what}",
+                    ),
+                    location: at,
+                )
+            },
+            .ImplItemMissing(at:, declared:) => {
+                notes = note(program, "declared here", program.def_location(declared))
+                let lacks = String.from(
+                    program.heap,
+                    "the impl lacks `${program.name(declared)}`, which the",
+                )
+                // An operation has no default to speak of.
+                let message = match operation_of(program, declared) {
+                    Some(_) => String.from(program.heap, "${lacks} effect declares"),
+                    None => String.from(program.heap, "${lacks} trait declares with no default"),
+                }
+                (message: message.move(), location: at)
+            },
+            .ImplSignature(at:, declared:) => {
+                notes = note(program, "declared here", program.def_location(declared))
+                let of = match operation_of(program, declared) {
+                    Some(effect_def) => trait_word(program, effect_def),
+                    None => "trait",
+                }
+                let message = String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is not of the shape its ${of} declares, with the impl's arguments put in",
+                )
+                (message: message.move(), location: at)
+            },
+            .CopyOfBuiltin(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`Copy` is implemented for a struct or an enum: the language decides whether ${ty_phrase(program, ty)} is copied",
+                ),
+                location: at,
+            ),
+            .CopyOfMustClose(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, and a must-close value is not copied",
+                ),
+                location: at,
+            ),
+            .CopyField(ty:, at:, field_at:) => {
+                notes = note(program, "this field", field_at)
+                let message = String.from(
+                    program.heap,
+                    "`Copy` is implemented where every field is copied, and ${ty_phrase(program, ty)} is not",
+                )
+                (message: message.move(), location: at)
+            },
+            .NoAssocType(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no associated type `${text_at(program, at)}` of its bounds",
+                ),
+                location: at,
+            ),
+            .AssocOfTwo(ty:, first:, second:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "two bounds of ${ty_phrase(program, ty)} have an associated type `${text_at(program, at)}`, ${trait_name(program, first)} and ${trait_name(program, second)}, and nothing tells which is meant",
+                ),
+                location: at,
+            ),
+            .Unmet(goal:, at:, bound_at:, chain_start:, chain_end:, why:) => {
+                if bound_at is Some(bound_at) {
+                    notes = note(program, "required by this bound", bound_at)
+                }
+                for step in &program.unmet_chains[chain_start..chain_end] {
+                    notes.push(step_note(program, *step))
+                }
+                let self_ty = self_arg(program, goal)
+                let ty = ty_phrase(program, self_ty)
+                let of = trait_name(program, goal)
+                let message = match why {
+                    .TooDeep => String.from(
+                        program.heap,
+                        "finding whether ${ty} implements ${of} follows more than ${SOLVE_DEPTH_MAX} impls",
+                    ),
+                    .TooLarge => String.from(
+                        program.heap,
+                        "finding whether ${ty} implements ${of} asks it of one written with more than ${NODES_MAX} types",
+                    ),
+                    .Uses(effect_def) => String.from(
+                        program.heap,
+                        "a closure that uses `${program.name(effect_def)}` does not implement ${of}: an operation of the effect changes what implements it",
+                    ),
+                    .Narrow => String.from(
+                        program.heap,
+                        "${ty} implements ${of} for one reference alone, and a bound that writes a reference asks it of any",
+                    ),
+                    .Open => String.from(
+                        program.heap,
+                        "whether ${ty} implements ${of} is not known here: which fields it has, its arguments say",
+                    ),
+                    .MustClose => String.from(
+                        program.heap,
+                        "${ty} does not implement ${of}: a parameter of the impl is given a must-close type, and is not marked `@must_close`",
+                    ),
+                    .Absent => {
+                        let is_thread = program.lang.item_of(goal.def)
+                        let is_thread = (match is_thread {
+                            Some(each) => LangItem.thread_trait(each),
+                            None => None,
+                        }) is
+                            Some(_)
+                        // What such a type hides, it says itself.
+                        let says = match program.types[self_ty] {
+                            .Fn(..) | .Dyn(..) if is_thread => {
+                                String.from(
+                                    program.heap,
+                                    ", as it does not end with `+ ${program.name(goal.def)}`",
+                                )
+                            },
+                            _ => String.new(program.heap),
+                        }
+                        String.from(program.heap, "${ty} does not implement ${of}${says}")
+                    },
+                }
+                (message: message.move(), location: at)
+            },
+            .ImplUnsafe(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `unsafe impl` is of an `unsafe trait` alone",
+                ),
+                location: at,
+            ),
+            .ImplSafe(trait_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${program.name(trait_def)}` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds",
+                ),
+                location: at,
+            ),
+            .ThreadImplOfBuiltin(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`Send` and `Sync` are implemented for a struct or an enum: what ${ty_phrase(program, ty)} holds says whether it is so",
+                ),
+                location: at,
+            ),
+            .NoThreadMark(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone",
+                ),
+                location: at,
+            ),
+            .ImplElsewhere(at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let message = String.from(
+                    program.heap,
+                    "the functions of a type or an effect are written in the module that declares it, and `${text_at(program, at)}` is declared in another",
+                )
+                (message: message.move(), location: at)
+            },
+            .ImplBuiltin(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module",
+                ),
+                location: at,
+            ),
+            .ExternInImpl(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of",
+                ),
+                location: at,
+            ),
+            .CopyOfDestroyed(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has a destructor, so it is not copied",
+                ),
+                location: at,
+            ),
+            .DestroyOfBuiltin(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "a destructor is a struct's or an enum's, not ${ty_phrase(program, ty)}'s",
+                ),
+                location: at,
+            ),
+            .DestroyOfMustClose(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, so it has no destructor: it is closed by a call written for it",
+                ),
+                location: at,
+            ),
+            .NotDynCompatible(dyn_def:, function:, why:, at:) => {
+                notes = note(program, "declared here", program.def_location(function))
+                let does = match why {
+                    .Generic => "has parameters of its own",
+                    .NoSelf => "takes no `self`",
+                    .SelfType => "names `Self` past its `self`",
+                    .Effect => "uses an effect with no `dyn`, compiled for each",
+                    .Async =>
+                        "is `async`, and each implementation needs room of its own size to run",
+                }
+                let message = String.from(
+                    program.heap,
+                    "`dyn ${program.name(dyn_def)}` calls its trait's functions through a table, and `${def_path(program, function)}` ${does}",
+                )
+                (message: message.move(), location: at)
+            },
+            .DerivedOfNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "`comptime` in a struct's body asks something of its generic parameters, and this one has none",
+                ),
+                location: at,
+            ),
+            .DerivedName(at) => (
+                message: String.from(
+                    program.heap,
+                    "a field is named by a name, or by the `name` of a type's field or variant",
+                ),
+                location: at,
+            ),
+            .DerivedTwice(name:, at:, first:) => {
+                notes = note(program, "declared here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "the field `${program.symbols.text(name)}` is declared twice",
+                    ),
+                    location: at,
+                )
+            },
+            .ImplSafety(declared:, at:, declared_at:) => {
+                notes = note(program, "declared here", declared_at)
+                let message = match declared {
+                    .Unsafe => {
+                        "the trait declares this an `unsafe fn`, and the impl writes it `fn`"
+                    },
+                    .Safe => {
+                        "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
+                    },
+                }
+                (message: String.from(program.heap, message), location: at)
+            },
+            .ImplAsyncness(declared:, at:, declared_at:) => {
+                notes = note(program, "declared here", declared_at)
+                let message = match declared {
+                    .Async => "the trait declares this an `async fn`, and the impl writes it `fn`",
+                    .Plain => "the trait declares this a `fn`, and the impl writes it `async fn`",
+                }
+                (message: String.from(program.heap, message), location: at)
+            },
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
+/// rules say
+/// ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
+@derive(Copy, Eq)
+pub enum DynWhy {
+    /// It has parameters of its own, a table a slot for each of their arguments.
+    Generic,
+    /// It takes no `self`, which a call through a `dyn` is given.
+    NoSelf,
+    /// It names `Self` past its `self`, which a `dyn` hides.
+    SelfType,
+    /// It uses an effect as no `dyn`, compiled for each implementation.
+    Effect,
+    /// It may wait, and the room of its run is of a size that every implementation adds to.
+    Async,
+}
+
+/// What a message calls the trait or the effect `def`.
+fn trait_word(program: &Program, def: DefId) -> &Str from static {
+    if is_effect(program, def) { "effect" } else { "trait" }
+}

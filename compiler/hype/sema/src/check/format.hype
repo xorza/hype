@@ -12,7 +12,9 @@ use core.panic.{assert, panic}
 use core.string.String
 use hir.{Expr, ExprId}
 use program.NO_ARGS
-use program.error.{FormatPart, LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.{CheckError, FormatPart}
+use program.error.lang_error.LangUse
 use program.lang.{LangItem, PieceKind}
 use program.ownership.is_unsized
 use program.reported.Reported
@@ -149,7 +151,7 @@ fn substitution(
             let text = text.strip_prefix(':') else { panic("a format starts with one") }
             let format = Format.read(text) else {
                 let at = checker.names.at_token(token)
-                fail checker.names.error(SemaError.FormatForm(at))
+                fail checker.names.error(SemaError.Check(CheckError.FormatForm(at)))
             }
             format
         },
@@ -180,7 +182,7 @@ fn substitution(
     match unfit, spec {
         Some(part), Some(token) => {
             let at = checker.names.at_token(token)
-            let error = SemaError.FormatOf(part:, ty:, at:)
+            let error = SemaError.Check(CheckError.FormatOf(part:, ty:, at:))
             fail checker.names.error(error)
         },
         _, _ => { },

@@ -27,7 +27,11 @@ use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.entry.Tests
-use program.error.{DynWhy, RingStep, SemaError}
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.instance_error.RingStep
+use program.error.package_error.PackageError
+use program.error.trait_error.DynWhy
 use program.field.Field
 use program.frame.Frame
 use program.generic_param.GenericParam
@@ -501,7 +505,7 @@ impl Program {
 
     fn add_manifest_errors(self: &mut Self, file: FileId, errors: &[ManifestError]) {
         for error in errors {
-            self.errors.push(SemaError.Manifest(file:, error: *error))
+            self.errors.push(SemaError.Package(PackageError.Manifest(file:, error: *error)))
         }
     }
 
@@ -553,7 +557,7 @@ impl Program {
             ),
         )
         if first is Some(first) {
-            self.errors.push(SemaError.PackageTwice(package:, first:))
+            self.errors.push(SemaError.Package(PackageError.PackageTwice(package:, first:)))
         } else if is_core {
             self.core = Some(package)
         }
@@ -618,17 +622,17 @@ impl Program {
             let part = symbols[nth]
             let name = &names[nth]
             if !is_name(self.heap, *name) {
-                self.errors.push(SemaError.ModuleName(module:, part:))
+                self.errors.push(SemaError.Package(PackageError.ModuleName(module:, part:)))
             }
         }
         if names[0] == CORE {
-            self.errors.push(SemaError.CoreModule(module))
+            self.errors.push(SemaError.Package(PackageError.CoreModule(module)))
         }
         let path = self.modules[module].path
         if self.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
             assert(self.modules[*first].file == self.packages[package].manifest_file)
-            self.errors.push(SemaError.OptionsModule(module))
+            self.errors.push(SemaError.Package(PackageError.OptionsModule(module)))
         } else {
             self.packages[package].modules.insert(path, module).drop()
         }
@@ -871,13 +875,15 @@ impl Program {
         match self.comptimes[def] {
             .Done(done) => return done,
             .Running => {
-                self.errors.push(SemaError.ComptimeCycle(def:, at:))
+                self.errors.push(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
                 fail Reported()
             },
             .Pending => { },
         }
         if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
-            self.errors.push(SemaError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:))
+            self.errors.push(
+                SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
+            )
             fail Reported()
         }
         self.comptimes[def] = Lazy.Running

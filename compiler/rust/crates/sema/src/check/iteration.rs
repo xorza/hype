@@ -12,7 +12,9 @@ use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, Matched};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat};
 use crate::program::def::DefId;
-use crate::program::error::{LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
@@ -234,7 +236,8 @@ impl Checker<'_> {
             return Some(Through::IntoIterator);
         }
         let at = self.names.at(iterable);
-        self.names.error(SemaError::NotIterable { ty, at });
+        self.names
+            .error(SemaError::Check(CheckError::NotIterable { ty, at }));
         None
     }
 

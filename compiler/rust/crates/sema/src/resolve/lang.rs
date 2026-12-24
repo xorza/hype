@@ -9,7 +9,8 @@ use syntax::{IntType, Mutability, NodeId, Safety, TokenId};
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::lang_error::{LangError, LangUse};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::lang::{LangItem, LangMarker, LangTy};
@@ -30,7 +31,7 @@ impl Resolver<'_> {
     ) -> Result<DefId, Reported> {
         match self.program.lang.get(item) {
             Some(def) => Ok(def),
-            None => Err(self.error(SemaError::LangMissing { item, by, at })),
+            None => Err(self.error(SemaError::Lang(LangError::LangMissing { item, by, at }))),
         }
     }
 
@@ -155,7 +156,7 @@ impl Resolver<'_> {
                 Ok(true) => {}
                 Ok(false) => {
                     let at = self.program.def_location(def);
-                    shapes = Err(self.error(SemaError::LangShape { item, at }));
+                    shapes = Err(self.error(SemaError::Lang(LangError::LangShape { item, at })));
                 }
                 Err(reported) => shapes = Err(reported),
             }

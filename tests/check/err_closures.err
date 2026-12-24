@@ -40,19 +40,19 @@ src/main.hype:63:16: error: expected `i32`, found `i64`
 src/main.hype:64:9: error: expected `fn(i32, i32) -> i32`, found `fn(i32) -> i32`
     add(half)
         ^^^^
-src/main.hype:65:9: error: the compiler does not check this yet
+src/main.hype:65:9: error: the compiler does not check this yet: a function with generic parameters, or of another language, as a `fn`
     add(generic)
         ^^^^^^^
 src/main.hype:68:5: error: expected a function
     n()
     ^
-src/main.hype:69:13: error: the compiler does not check this yet
+src/main.hype:69:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
     let f = |x| x
             ^^^^^
-src/main.hype:70:9: error: the compiler does not check this yet
+src/main.hype:70:9: error: the compiler does not check this yet: a function with generic parameters, or of another language, as a `fn`
     run(tell)
         ^^^^
-src/main.hype:71:11: error: the compiler does not check this yet
+src/main.hype:71:11: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
     each(&|p| { })
           ^^^^^^^
 src/main.hype:77:27: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
@@ -67,7 +67,7 @@ src/main.hype:81:37: error: the closure moves `other` out, so it is called once:
 src/main.hype:90:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     mut v = [1, 2, 3]
              ^
-src/main.hype:95:15: error: the compiler does not check this yet
+src/main.hype:95:15: error: the compiler does not check this yet: a reference to a `fn` that is held by value
     each_unit(&f)
               ^^
 src/main.hype:124:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call

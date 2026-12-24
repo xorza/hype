@@ -7,7 +7,9 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use program.def.DefId
-use program.error.{FromWhy, SemaError}
+use program.error.SemaError
+use program.error.borrow_error.{BorrowError, FromWhy}
+use program.error.resolve_error.ResolveError
 use program.regions.{params_in, region_count}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
@@ -58,7 +60,7 @@ pub(parent) fn named_sources(
     }
     if (resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0) {
         let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
-        fail resolver.error(SemaError.From(why: FromWhy.NoResult, at:))
+        fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoResult, at:)))
     }
     mut sources: Vec[ResultSource] = Vec.new(resolver.program.heap)
     mut nodes: Vec[NodeId] = Vec.new(resolver.program.heap)
@@ -67,13 +69,17 @@ pub(parent) fn named_sources(
         let at = resolver.at(written)
         let (node:, names_inner:) = match resolver.node(written) {
             .Static if from.len() == 1 => { return Ok(Some(NO_SOURCES)) },
-            .Static => { fail resolver.error(SemaError.From(why: FromWhy.StaticBeside, at:)) },
+            .Static => {
+                fail resolver.error(
+                    SemaError.Borrow(BorrowError.From(why: FromWhy.StaticBeside, at:)),
+                )
+            },
             .Inner(param) => (node: param, names_inner: true),
             _ => (node: written, names_inner: false),
         }
         let position = position_of(resolver, params, node) else {
             let name = resolver.symbol(resolver.first_token(node))
-            fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
+            fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.NoParam(name), at:)))
         }
         let token = resolver.first_token(node)
         if position >= params.names.len() {
@@ -84,10 +90,10 @@ pub(parent) fn named_sources(
         }
         if sources.iter().position(|source| source.param() == position) is Some(first) {
             let first = resolver.at(nodes[first])
-            fail resolver.error(SemaError.WrittenTwice(at:, first:))
+            fail resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)))
         }
         if refused(resolver, params, node, names_inner, position) is Some(why) {
-            fail resolver.error(SemaError.From(why:, at:))
+            fail resolver.error(SemaError.Borrow(BorrowError.From(why:, at:)))
         }
         sources.push(
             if names_inner { ResultSource.Inner(position) } else { ResultSource.Param(position) },
@@ -194,7 +200,7 @@ pub(parent) fn declared_sources(
         return Ok(named)
     }
     let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
-    fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
+    fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Known, at:)))
 }
 
 /// Reports a declaration of the parameters `params` and the result `returned`, which writes no
@@ -213,7 +219,9 @@ pub(parent) fn reports_several(
         return false
     }
     let file = resolver.file
-    resolver.error(SemaError.SeveralSources(file:, params:, ret:, sources:)).drop()
+    resolver
+        .error(SemaError.Borrow(BorrowError.SeveralSources(file:, params:, ret:, sources:)))
+        .drop()
     true
 }
 
@@ -235,7 +243,7 @@ pub(parent) fn fn_from(
         let sources = resolver.program.result_sources.get(named else { NO_SOURCES })
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
-            fail resolver.error(SemaError.From(why: FromWhy.Unnamed, at:))
+            fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Unnamed, at:)))
         }
     }
     declared_sources(resolver, from, named, &tys[..names.len()], ret, ResultOf.Function)

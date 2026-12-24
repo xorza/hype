@@ -10,7 +10,10 @@ use crate::check::{Checker, Expect, FieldName, FieldsOf, StatedArgs};
 use crate::hir::{Expr, ExprId};
 use crate::program::Program;
 use crate::program::def::DefId;
-use crate::program::error::{ArgOf, FieldsOwner, SemaError};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::pattern_error::PatternError;
+use crate::program::error::resolve_error::{ArgOf, ResolveError};
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::ty::{ArgsId, Marks, TupleField, TyId, TyKind, VarKind};
@@ -45,7 +48,8 @@ impl Checker<'_> {
         if self.has_fields(def, variant) {
             let at = self.names.at(node);
             let of = FieldsOwner::Variant { def, variant };
-            self.names.error(SemaError::VariantForm { of, at });
+            self.names
+                .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
             return self.error_expr(node);
         }
         let Ok(args) = self.item_args(def, written, node) else {
@@ -82,7 +86,8 @@ impl Checker<'_> {
             (Some(elem), _) => elem,
             (None, 0) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::EmptyArray { at });
+                self.names
+                    .error(SemaError::Check(CheckError::EmptyArray { at }));
                 return self.error_expr(node);
             }
             (None, _) => {
@@ -147,7 +152,8 @@ impl Checker<'_> {
                 .any(|field| field.name == symbol)
             {
                 let at = self.names.at_token(name);
-                self.names.error(SemaError::SetTwice { name: symbol, at });
+                self.names
+                    .error(SemaError::Check(CheckError::SetTwice { name: symbol, at }));
                 is_whole = false;
                 continue;
             }
@@ -185,7 +191,8 @@ impl Checker<'_> {
         // `..` says itself what is wrong with it.
         if self.names.node(field) != Node::Rest {
             let at = self.names.at(field);
-            self.names.error(SemaError::UnlabeledField { at });
+            self.names
+                .error(SemaError::Check(CheckError::UnlabeledField { at }));
         }
         self.expr(field, Expect::Type(self.error));
     }
@@ -207,7 +214,9 @@ impl Checker<'_> {
         let ty = self.resolved(ty);
         if !self.names.program.is_concrete(ty) {
             let at = self.names.at(node);
-            return Err(self.names.error(SemaError::FieldsUnknown { ty, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::FieldsUnknown { ty, at })));
         }
         let def = self.names.program.shape(ty)?;
         let args = Program::NO_ARGS;
@@ -250,17 +259,19 @@ impl Checker<'_> {
     pub(super) fn positional_arg(&mut self, args: NodeList, node: NodeId) -> Option<NodeId> {
         if args.len() != 1 {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected: 1,
-                found: args.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ArgumentCount {
+                    expected: 1,
+                    found: args.len(),
+                    at,
+                }));
             return None;
         }
         let arg = self.names.nth(args, 0);
         if let Node::Labeled { name, .. } = self.names.node(arg) {
             let at = self.names.at_token(name);
-            self.names.error(SemaError::LabeledVariant { at });
+            self.names
+                .error(SemaError::Check(CheckError::LabeledVariant { at }));
             return None;
         }
         Some(arg)
@@ -340,11 +351,11 @@ impl Checker<'_> {
         if let Some(found) = found {
             return Ok(index::from_usize(found));
         }
-        Err(self.names.error(SemaError::NoField {
+        Err(self.names.error(SemaError::Check(CheckError::NoField {
             of: owner,
             name: symbol,
             at,
-        }))
+        })))
     }
 
     /// The type of the field at a position of a struct, a variant or a tuple, which the
@@ -378,11 +389,11 @@ impl Checker<'_> {
             return Ok(field);
         }
         let of = FieldsOwner::Def(owner);
-        Err(self.names.error(SemaError::NoField {
+        Err(self.names.error(SemaError::Check(CheckError::NoField {
             of,
             name: symbol,
             at,
-        }))
+        })))
     }
 
     /// The type of a field of the struct `owner` with the arguments `args`, which the module
@@ -410,14 +421,14 @@ impl Checker<'_> {
                 is_written,
             } = name;
             return Err(self.names.error(if is_written {
-                SemaError::Unseen { at, declared, seen }
+                SemaError::Resolve(ResolveError::Unseen { at, declared, seen })
             } else {
-                SemaError::UnseenField {
+                SemaError::Resolve(ResolveError::UnseenField {
                     name,
                     at,
                     declared,
                     seen,
-                }
+                })
             }));
         }
         Ok(self.declared(field.ty, args))
@@ -467,7 +478,8 @@ impl Checker<'_> {
         if !self.has_fields(def, variant) {
             let at = self.names.at(node);
             let of = FieldsOwner::Variant { def, variant };
-            self.names.error(SemaError::VariantForm { of, at });
+            self.names
+                .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
             self.arguments_alone(args);
             return self.error_expr(node);
         }
@@ -539,7 +551,8 @@ impl Checker<'_> {
                 if !self.set_fields[set_mark + index::to_usize(field)] {
                     let name = self.field_symbol(of, field);
                     let at = self.names.at(node);
-                    self.names.error(SemaError::MissingField { name, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::MissingField { name, at }));
                 }
             }
         }
@@ -618,7 +631,8 @@ impl Checker<'_> {
             let FieldName {
                 symbol: name, at, ..
             } = name;
-            self.names.error(SemaError::SetTwice { name, at });
+            self.names
+                .error(SemaError::Check(CheckError::SetTwice { name, at }));
             return Ok(());
         }
         let init = self.push(Expr::Init { field, value }, ty, node);

@@ -7,9 +7,11 @@ use core.panic.{assert, panic}
 use program.condition.condition_of
 use program.def.DefId
 use program.error.SemaError
+use program.error.marker_error.MarkerError
 use program.hint.misplaced_marker
 use program.member_key.NodeKey
 use program.reported.Reported
+use program.unbuilt.Unbuilt
 use resolve.Resolver
 use syntax.node.NodeId
 
@@ -20,7 +22,7 @@ pub(parent) fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
     if misplaced_marker(resolver.program, file, attribute) is Some(error) {
         resolver.error(error).drop()
     } else {
-        resolver.unsupported(attribute).drop()
+        resolver.unbuilt(Unbuilt.Marker, attribute).drop()
     }
 }
 
@@ -59,7 +61,7 @@ pub(parent) fn own_marker(
         let file = resolver.program.modules[resolver.module].file
         let error = misplaced_marker(resolver.program, file, attribute)
         let at = resolver.at(attribute)
-        fail resolver.error(error else SemaError.MarkerUnknown(at))
+        fail resolver.error(error else SemaError.Marker(MarkerError.MarkerUnknown(at)))
     }
     let name = resolver.symbol(name)
     let known = condition_of(resolver.program, owner)

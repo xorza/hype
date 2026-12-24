@@ -10,7 +10,9 @@ use check.place.{box_get, field_of, place, through_references}
 use core.panic.panic
 use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
-use program.error.{Expected, SemaError}
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.resolve_error.Expected
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
@@ -147,7 +149,9 @@ pub(parent) fn get(
             return Some(payload_part(checker, of, first, nth, node))
         }
         let at = checker.names.at(node)
-        checker.names.error(SemaError.GetOfOther(of: fields, found: of, at:)).drop()
+        checker.names
+            .error(SemaError.Comptime(ComptimeError.GetOfOther(of: fields, found: of, at:)))
+            .drop()
         return Some(checker.error_expr(node))
     }
     mut base = place(checker, base, Expect.Anything)
@@ -165,7 +169,13 @@ pub(parent) fn get(
     }
     if FieldsIn.Ty(found) != fields {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.GetOfOther(of: fields, found: FieldsIn.Ty(found), at:)).drop()
+        checker.names
+            .error(
+                SemaError.Comptime(
+                    ComptimeError.GetOfOther(of: fields, found: FieldsIn.Ty(found), at:),
+                ),
+            )
+            .drop()
         return Some(checker.error_expr(node))
     }
     let ty = match checker.kind(found) {
@@ -305,5 +315,5 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Re
         },
         _ => { },
     }
-    fail checker.names.error(SemaError.FieldNameUnknown(at))
+    fail checker.names.error(SemaError.Comptime(ComptimeError.FieldNameUnknown(at)))
 }

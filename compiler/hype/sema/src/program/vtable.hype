@@ -11,7 +11,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
-use program.error.DynWhy
+use program.error.trait_error.DynWhy
 use program.instance.InstanceId
 use program.intrinsic.Intrinsic
 use program.signature.Signature

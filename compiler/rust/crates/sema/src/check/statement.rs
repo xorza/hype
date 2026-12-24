@@ -11,6 +11,10 @@ use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
 use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
 use crate::program::audience::Audience;
 use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::pattern_error::PatternError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
@@ -112,7 +116,8 @@ impl Checker<'_> {
             Expect::Discard
         } else {
             let at = self.names.at(value);
-            self.names.error(SemaError::DeferForm { at });
+            self.names
+                .error(SemaError::Check(CheckError::DeferForm { at }));
             // What else is deferred is reported, and its value is not held to anything.
             Expect::Type(self.error)
         };
@@ -129,7 +134,8 @@ impl Checker<'_> {
             .is_some_and(|loops| self.loops.len() - loops < loops_left)
         {
             let at = self.names.at_token(token);
-            self.names.error(SemaError::JumpFromDefer { at });
+            self.names
+                .error(SemaError::Check(CheckError::JumpFromDefer { at }));
         }
     }
 
@@ -310,11 +316,12 @@ impl Checker<'_> {
                 self.names.nth(patterns, first),
                 self.names.nth(patterns, last),
             );
-            self.names.error(SemaError::ArmPatterns {
-                expected,
-                found,
-                at,
-            });
+            self.names
+                .error(SemaError::Pattern(PatternError::ArmPatterns {
+                    expected,
+                    found,
+                    at,
+                }));
         }
         let (names, bindings) = (self.pat_names.len(), self.bindings.len());
         let mark = self.pat_stack.len();
@@ -342,7 +349,8 @@ impl Checker<'_> {
             let at = self
                 .names
                 .at_token(self.binding_tokens[index::to_usize(bindings)]);
-            self.names.error(SemaError::ComptimeArmBinds { at });
+            self.names
+                .error(SemaError::Comptime(ComptimeError::ComptimeArmBinds { at }));
         }
         let guard = guard.map(|guard| {
             self.guards.push(bindings..self.bindings.len());
@@ -381,7 +389,8 @@ impl Checker<'_> {
     pub(super) fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
         if self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(self.names.first_token(node));
-            self.names.error(SemaError::UnsafeRefused { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::UnsafeRefused { at }));
         }
         self.unsafe_depth += 1;
         let body = self.expr(body, expect);
@@ -465,7 +474,8 @@ impl Checker<'_> {
         if let Some(&Bound { binding, .. }) = bound.first() {
             let token = self.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
-            self.names.error(SemaError::BoundUnread { at });
+            self.names
+                .error(SemaError::Pattern(PatternError::BoundUnread { at }));
         }
         let scrutinee = self.scrutinee(scrutinee, &[pat]);
         let rest = self.rest_of(pat, node);
@@ -519,11 +529,13 @@ impl Checker<'_> {
             Some(LoopFrame::Runs { has_break }) => *has_break |= jump == Expr::Break,
             Some(LoopFrame::Unrolled) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::LeaveUnrolled { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::LeaveUnrolled { at }));
             }
             None => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::OutsideLoop { at });
+                self.names
+                    .error(SemaError::Check(CheckError::OutsideLoop { at }));
             }
         }
         self.push(jump, self.never, node)
@@ -534,11 +546,11 @@ impl Checker<'_> {
         let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
         if value.is_none() && !self.fits(self.unit, self.ret) {
             let at = self.names.at(node);
-            self.names.error(SemaError::Mismatch {
+            self.names.error(SemaError::Check(CheckError::Mismatch {
                 expected: self.ret,
                 found: self.unit,
                 at,
-            });
+            }));
         }
         self.push(Expr::Return(value), self.never, node)
     }

@@ -5,7 +5,7 @@ use collections::{Id, Interner, SideTable, index};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::DynWhy;
+use crate::program::error::trait_error::DynWhy;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lazy::Lazy;

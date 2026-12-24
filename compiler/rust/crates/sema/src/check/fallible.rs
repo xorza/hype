@@ -10,7 +10,9 @@ use syntax::{Mutability, NodeId, TokenId, TokenKind};
 
 use crate::check::{Checker, Expect, FieldsOf, Use};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
-use crate::program::error::{FallibleForm, LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::{CheckError, FallibleForm};
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
@@ -254,7 +256,7 @@ impl Checker<'_> {
         self.jump_from_defer(usize::MAX, self.names.first_token(node));
         let token = self.names.first_token(node);
         let Some(ret) = self.exit_result(LangItem::Result, token, |at| {
-            SemaError::FailOutsideResult { at }
+            SemaError::Check(CheckError::FailOutsideResult { at })
         }) else {
             self.expr(value, Expect::Type(self.error));
             return self.error_expr(node);
@@ -273,8 +275,9 @@ impl Checker<'_> {
             return self.error_expr(node);
         };
         let item = fallible.item;
-        let Some(ret) = self.exit_result(item, token, |at| SemaError::TryReturn { item, at })
-        else {
+        let Some(ret) = self.exit_result(item, token, |at| {
+            SemaError::Check(CheckError::TryReturn { item, at })
+        }) else {
             return self.error_expr(node);
         };
         self.jump_from_defer(usize::MAX, token);
@@ -295,7 +298,7 @@ impl Checker<'_> {
             let at = self.names.at_token(token);
             let ty = self.resolved(self.ret);
             self.names.error(match self.kind(ty) {
-                TyKind::Infer(_) => SemaError::ClosureResult { at },
+                TyKind::Infer(_) => SemaError::Check(CheckError::ClosureResult { at }),
                 _ => other(at),
             });
         }
@@ -364,12 +367,12 @@ impl Checker<'_> {
         if self.kind(ty) != TyKind::Error {
             let is_other = fallible.is_some();
             let at = self.names.at(value);
-            self.names.error(SemaError::NotFallible {
+            self.names.error(SemaError::Check(CheckError::NotFallible {
                 form,
                 is_other,
                 ty,
                 at,
-            });
+            }));
         }
         None
     }

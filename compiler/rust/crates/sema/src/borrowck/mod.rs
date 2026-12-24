@@ -28,7 +28,11 @@ use crate::mir::{
 use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
 use crate::program::def::DefId;
-use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredBy};
+use crate::program::error::SemaError;
+use crate::program::error::borrow_error::{
+    Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy,
+};
+use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
@@ -893,14 +897,14 @@ impl<'a> Borrowck<'a> {
         let mir = self.mir;
         let mut check = |same: &Same, node| {
             if let Some(goal) = same.narrow {
-                errors.push(SemaError::Unmet {
+                errors.push(SemaError::Trait(TraitError::Unmet {
                     goal,
                     at: self.location(node),
                     bound_at: None,
                     chain_start: 0,
                     chain_end: 0,
                     why: UnmetWhy::Narrow,
-                });
+                }));
             }
         };
         for block in mir.blocks.ids() {
@@ -998,12 +1002,12 @@ impl<'a> Borrowck<'a> {
                         // where nothing changes its implementation.
                         let passed = program.passed_effect(self.body.signature, local.index() - 1);
                         let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
-                        SemaError::ResultSource {
+                        SemaError::Borrow(BorrowError::ResultSource {
                             at,
                             from: self.holder_name(holder),
                             rule,
                             can_name: is_named && rule.gives_way(),
-                        }
+                        })
                     } else {
                         self.outlives_owner(at, self.holder_name(holder), short)
                     });
@@ -1023,7 +1027,7 @@ impl<'a> Borrowck<'a> {
                 continue;
             };
             let at = self.location(self.node(self.blame(long, short)));
-            let is_reported = |error: &SemaError| matches!(*error, SemaError::OutlivesOwner { at: other, .. } if other == at);
+            let is_reported = |error: &SemaError| matches!(*error, SemaError::Borrow(BorrowError::OutlivesOwner { at: other, .. }) if other == at);
             if !errors.iter().any(is_reported) {
                 errors.push(self.outlives_owner(at, self.param_name(param), short));
             }
@@ -1052,12 +1056,12 @@ impl<'a> Borrowck<'a> {
                     rule => rule,
                 };
                 let can_name = rule.gives_way();
-                SemaError::ResultSource {
+                SemaError::Borrow(BorrowError::ResultSource {
                     at,
                     from,
                     rule,
                     can_name,
-                }
+                })
             } else {
                 self.outlives_owner(at, from, short)
             });
@@ -1065,7 +1069,7 @@ impl<'a> Borrowck<'a> {
     }
 
     fn outlives_owner(&self, at: Location, stored: Symbol, short: RegionId) -> SemaError {
-        SemaError::OutlivesOwner {
+        SemaError::Borrow(BorrowError::OutlivesOwner {
             at,
             stored,
             owner: self.holder_name(self.holder(short, short)),
@@ -1073,7 +1077,7 @@ impl<'a> Borrowck<'a> {
                 Root::Function { .. } => StoredBy::Function,
                 Root::Closure(_) => StoredBy::Closure,
             },
-        }
+        })
     }
 
     /// What the source names that `region`, one of the signature's, is of, where it reaches the
@@ -1637,7 +1641,7 @@ impl<'a> Borrowck<'a> {
                                 at: self.end_location(self.node(at)),
                             }
                         };
-                        errors.push(SemaError::EndedWhileLent {
+                        errors.push(SemaError::Borrow(BorrowError::EndedWhileLent {
                             lent,
                             ended,
                             outlived,
@@ -1646,7 +1650,7 @@ impl<'a> Borrowck<'a> {
                                 .uncopied
                                 .contains(&place.local)
                                 .then(|| self.mir.locals[place.local].ty),
-                        });
+                        }));
                         return;
                     }
                     UseKind::Read => Access::Read,
@@ -1675,7 +1679,7 @@ impl<'a> Borrowck<'a> {
                     return;
                 }
                 reported.push((node, loan));
-                errors.push(SemaError::LentConflict {
+                errors.push(SemaError::Borrow(BorrowError::LentConflict {
                     at: if used.kind == UseKind::Destroy {
                         self.end_location(node)
                     } else {
@@ -1683,7 +1687,7 @@ impl<'a> Borrowck<'a> {
                     },
                     access,
                     lent,
-                });
+                }));
             });
         }
     }

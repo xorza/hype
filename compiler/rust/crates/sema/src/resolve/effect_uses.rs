@@ -8,7 +8,9 @@ use syntax::{EffectForm, Mutability, Node, NodeId, NodeList};
 
 use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{DynWhy, EffectFormWhy, OperationWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::effect_error::{EffectError, EffectFormWhy, OperationWhy};
+use crate::program::error::trait_error::DynWhy;
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplId, ImplOf};
 use crate::program::reported::Reported;
@@ -58,18 +60,20 @@ impl Resolver<'_> {
                 (UsesOf::ExternFn, EffectForm::Plain) => Passing::Nothing,
                 (UsesOf::ExternFn, EffectForm::Dyn) => {
                     let why = EffectFormWhy::Extern;
-                    result = Err(self.error(SemaError::EffectForm { why, at }));
+                    result =
+                        Err(self.error(SemaError::Effect(EffectError::EffectForm { why, at })));
                     Passing::Nothing
                 }
                 (UsesOf::FnTy, EffectForm::Plain) => {
                     let why = EffectFormWhy::FnTy;
-                    result = Err(self.error(SemaError::EffectForm { why, at }));
+                    result =
+                        Err(self.error(SemaError::Effect(EffectError::EffectForm { why, at })));
                     Passing::Table
                 }
             };
             match self.effect_named(effect, audience) {
                 Ok(def) if found.iter().any(|used| used.def == def) => {
-                    result = Err(self.error(SemaError::EffectTwice { at }));
+                    result = Err(self.error(SemaError::Effect(EffectError::EffectTwice { at })));
                 }
                 Ok(def) => found.push(UsedEffect { def, passing }),
                 Err(reported) => result = Err(reported),
@@ -189,7 +193,7 @@ impl Resolver<'_> {
             }
         };
         if let Some(why) = why {
-            self.error(SemaError::OperationForm { why, at });
+            self.error(SemaError::Effect(EffectError::OperationForm { why, at }));
         }
     }
 
@@ -220,18 +224,18 @@ impl Resolver<'_> {
             _ => false,
         };
         if !self.program.is_effect(header.def) || !has_no_field {
-            self.error(SemaError::DefaultForm { at });
+            self.error(SemaError::Effect(EffectError::DefaultForm { at }));
             return;
         }
         if let Some(&first) = self.program.effect_defaults.get(&header.def) {
             let first = self.program.header_location(first);
-            self.error(SemaError::DefaultTwice { at, first });
+            self.error(SemaError::Effect(EffectError::DefaultTwice { at, first }));
             return;
         }
         let known = self.program.condition_of(header.def);
         let needed = self.program.condition_of_impl(block);
         if !self.program.conditions.implies(known, needed) {
-            self.error(SemaError::WhenOfDefault { at });
+            self.error(SemaError::Effect(EffectError::WhenOfDefault { at }));
             return;
         }
         self.program.effect_defaults.insert(header.def, block);

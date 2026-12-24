@@ -9,6 +9,8 @@ use syntax::{NodeId, NodeList, TokenId};
 use crate::check::{Checker, Crossing, Inference, Obligation};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::module::Entity;
 use crate::program::package::Symbol;
@@ -46,11 +48,9 @@ impl Checker<'_> {
                 self.names.program.def_location(first.def),
                 self.names.program.def_location(second.def),
             );
-            return Some(Err(self.names.error(SemaError::MethodAmbiguous {
-                at,
-                first,
-                second,
-            })));
+            return Some(Err(self.names.error(SemaError::Trait(
+                TraitError::MethodAmbiguous { at, first, second },
+            ))));
         }
         let def = *self
             .names
@@ -250,7 +250,9 @@ impl Checker<'_> {
             .copied();
         let Some(def) = item.filter(|&def| self.names.program.defs[def].kind == DefKind::Fn) else {
             let of = FieldsOwner::Def(trait_def);
-            return Err(self.names.error(SemaError::NoMethod { of, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         self.names.used(def, at);
         let params = self.names.program.generics[trait_def].clone();

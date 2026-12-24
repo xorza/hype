@@ -9,7 +9,9 @@ use crate::check::Checker;
 use crate::check::Expect;
 use crate::check::fallible::{ABSENT, PRESENT};
 use crate::hir::{Expr, ExprId, Pat};
-use crate::program::error::{LangUse, NumberFunction, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::{CheckError, NumberFunction};
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::bin_op::BinOp;
@@ -116,9 +118,9 @@ impl Checker<'_> {
             let at = self.names.at(self.node(value));
             let error = match (target, self.kind(from)) {
                 (_, TyKind::Error | TyKind::Never) => return self.error_expr(node),
-                (ConvertTy::Char, _) => SemaError::CharNotOfInteger { ty, at },
-                (_, TyKind::Char) => SemaError::ConvertedChar { at },
-                _ => SemaError::ConvertedNotNumber { function, ty, at },
+                (ConvertTy::Char, _) => SemaError::Check(CheckError::CharNotOfInteger { ty, at }),
+                (_, TyKind::Char) => SemaError::Check(CheckError::ConvertedChar { at }),
+                _ => SemaError::Check(CheckError::ConvertedNotNumber { function, ty, at }),
             };
             self.names.error(error);
             return self.error_expr(node);
@@ -131,7 +133,8 @@ impl Checker<'_> {
                     .find(|&(ty, _)| self.is_float(ty));
                 if let Some((ty, at)) = float {
                     let at = self.names.at(at);
-                    self.names.error(SemaError::WrappingFloat { ty, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::WrappingFloat { ty, at }));
                     return self.error_expr(node);
                 }
                 Conversion::Wrapping
@@ -242,7 +245,8 @@ impl Checker<'_> {
             // A number whose type nothing states yet is reported here, and is the error from here on.
             TyKind::Infer(var) => {
                 let at = self.names.at(self.node(value));
-                self.names.error(SemaError::LiteralWithoutType { at });
+                self.names
+                    .error(SemaError::Check(CheckError::LiteralWithoutType { at }));
                 self.infer.bind(var, self.error);
                 return self.error_expr(node);
             }
@@ -281,11 +285,12 @@ impl Checker<'_> {
         let is_right = args.len() == expected;
         if !is_right {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected,
-                found: args.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ArgumentCount {
+                    expected,
+                    found: args.len(),
+                    at,
+                }));
             self.arguments_alone(args);
         }
         is_right
@@ -297,7 +302,8 @@ impl Checker<'_> {
         let arg = match self.names.node(arg) {
             Node::Labeled { value, .. } => {
                 let at = self.names.at(arg);
-                self.names.error(SemaError::LabeledArgument { at });
+                self.names
+                    .error(SemaError::Check(CheckError::LabeledArgument { at }));
                 value
             }
             _ => arg,

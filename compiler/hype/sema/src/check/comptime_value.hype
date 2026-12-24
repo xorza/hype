@@ -18,6 +18,8 @@ use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
 use program.def.DefId
 use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.resolve_error.ResolveError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
@@ -30,6 +32,7 @@ use program.reported.Reported
 use program.result_source.NO_SOURCES
 use program.signature.{Arity, Signature}
 use program.ty.{TyId, TyKind}
+use program.unbuilt.Unbuilt
 use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
@@ -70,7 +73,7 @@ pub fn evaluate(
                 Ok(.Constant(value:, blocks:)) => {
                     let kept = if blocks.is_empty() { None } else { moved_behind(program, ty) }
                     if kept is Some(kept) {
-                        SemaError.ComptimeMoved(def:, ty: kept)
+                        SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept))
                     } else {
                         for block in &blocks {
                             program.push_block(block.align, &block.data)
@@ -80,12 +83,13 @@ pub fn evaluate(
                         return Comptime(ty:, value:)
                     }
                 },
-                Err(.Reference) => SemaError.Unsupported(program.def_location(def)),
-                Err(.Held) => SemaError.ComptimeHeld(def),
-                Err(.Undefined(what)) => SemaError.ComptimeUndefined(
-                    def:,
-                    what:,
-                    inside: program.def_location(def),
+                Err(.Reference) => SemaError.Unbuilt(
+                    what: Unbuilt.HeldFn,
+                    at: program.def_location(def),
+                ),
+                Err(.Held) => SemaError.Comptime(ComptimeError.ComptimeHeld(def)),
+                Err(.Undefined(what)) => SemaError.Comptime(
+                    ComptimeError.ComptimeUndefined(def:, what:, inside: program.def_location(def)),
                 ),
             }
         },
@@ -115,17 +119,25 @@ pub fn evaluate(
                 },
                 _ => String.from(program.heap, kind),
             }
-            SemaError.ComptimePanicked(
-                def:,
-                what: program.symbols.intern(what.as_str()),
-                panicked: at,
+            SemaError.Comptime(
+                ComptimeError.ComptimePanicked(
+                    def:,
+                    what: program.symbols.intern(what.as_str()),
+                    panicked: at,
+                ),
             )
         },
-        .Undefined(what:, at:) => SemaError.ComptimeUndefined(def:, what:, inside: at),
-        .Extern(.Function(callee)) => { SemaError.ComptimeExtern(def:, callee:) },
-        .Extern(.Syscall) => SemaError.ComptimeSyscall(def),
-        .OutOfFuel => SemaError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
-        .TooDeep(at) => SemaError.ComptimeTooDeepCalls(def:, at:),
+        .Undefined(what:, at:) => SemaError.Comptime(
+            ComptimeError.ComptimeUndefined(def:, what:, inside: at),
+        ),
+        .Extern(.Function(callee)) => {
+            SemaError.Comptime(ComptimeError.ComptimeExtern(def:, callee:))
+        },
+        .Extern(.Syscall) => SemaError.Comptime(ComptimeError.ComptimeSyscall(def)),
+        .OutOfFuel => SemaError.Comptime(
+            ComptimeError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
+        ),
+        .TooDeep(at) => SemaError.Comptime(ComptimeError.ComptimeTooDeepCalls(def:, at:)),
     }
     program.errors.push(error)
     fail Reported()
@@ -244,13 +256,13 @@ fn comptime_fn(
     }
     if more is Some(more) {
         let at = checker.names.at(more)
-        fail checker.names.error(SemaError.ComptimeFnShape(at))
+        fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at)))
     }
     let param = checker.names.nth(params, 0)
     let at = checker.names.at(param)
     let (mutability:, name:, ty:) = match checker.names.node(param) {
         .Param(mutability:, name:, ty:) => (mutability:, name:, ty:),
-        _ => { fail checker.names.error(SemaError.ComptimeFnShape(at)) },
+        _ => { fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at))) },
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
@@ -262,7 +274,7 @@ fn comptime_fn(
         _ => false,
     }
     if !is_heap {
-        fail checker.names.error(SemaError.ComptimeFnShape(at))
+        fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at)))
     }
     checker.declare(name, heap_ty, mutability).drop()
     let ret = match ret {
@@ -351,7 +363,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
         }
         if head(&mut checker.names, value) is .Ty {
             let at = checker.names.at(value)
-            checker.names.error(SemaError.TypeNameInBody(at)).drop()
+            checker.names.error(SemaError.Resolve(ResolveError.TypeNameInBody(at))).drop()
             if checker.names.declarable(name) is Ok(_) {
                 let error = Local.Reflected(Reflected.Ty(checker.error))
                 checker.names.declare_local(symbol, error)

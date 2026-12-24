@@ -9,12 +9,19 @@ use syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 use crate::check::{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{Expected, FieldsOwner, LangUse, OrDiffers, SemaError};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::lang_error::LangUse;
+use crate::program::error::pattern_error::{OrDiffers, PatternError};
+use crate::program::error::place_error::PlaceError;
+use crate::program::error::resolve_error::{Expected, ResolveError};
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::package::Symbol;
 use crate::program::reflected::FieldsIn;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Local, Named};
 use crate::value::Value;
 
@@ -243,7 +250,8 @@ impl Checker<'_> {
                     if !self.has_fields(def, variant) {
                         let at = self.names.at(node);
                         let of = FieldsOwner::Variant { def, variant };
-                        self.names.error(SemaError::VariantForm { of, at });
+                        self.names
+                            .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
                         self.patterns_alone(args);
                         return self.push_pat(Pat::Wild, self.error, node);
                     }
@@ -266,14 +274,15 @@ impl Checker<'_> {
                     Ok(Constructor::Struct { def, .. }) => {
                         let at = self.names.at(node);
                         let of = FieldsOwner::Def(def);
-                        self.names.error(SemaError::VariantForm { of, at });
+                        self.names
+                            .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
                         self.push_pat(Pat::Wild, self.error, node)
                     }
                     Err(Reported(())) => self.push_pat(Pat::Wild, self.error, node),
                 }
             }
             _ => {
-                self.names.unsupported(node);
+                self.names.unbuilt(Unbuilt::PatternForm, node);
                 self.push_pat(Pat::Wild, self.error, node)
             }
         }
@@ -295,7 +304,8 @@ impl Checker<'_> {
         if self.has_fields(def, variant) {
             let at = self.names.at(node);
             let of = FieldsOwner::Variant { def, variant };
-            self.names.error(SemaError::VariantForm { of, at });
+            self.names
+                .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
             return self.push_pat(Pat::Wild, self.error, node);
         }
         let fields = IdList::default();
@@ -315,11 +325,11 @@ impl Checker<'_> {
             return named;
         }
         let at = self.names.at(node);
-        self.names.error(SemaError::Mismatch {
+        self.names.error(SemaError::Check(CheckError::Mismatch {
             expected: ty,
             found: named,
             at,
-        });
+        }));
         self.error
     }
 
@@ -382,7 +392,9 @@ impl Checker<'_> {
             }
             _ => {
                 let at = self.names.at(callee);
-                Err(self.names.error(SemaError::VariantOfNoEnum { ty, at }))
+                Err(self
+                    .names
+                    .error(SemaError::Pattern(PatternError::VariantOfNoEnum { ty, at })))
             }
         }
     }
@@ -410,7 +422,10 @@ impl Checker<'_> {
                     };
                     // A variant takes no arguments of its own.
                     if written.is_some() {
-                        return Err(self.names.unsupported(callee));
+                        let at = self.names.at(callee);
+                        return Err(self
+                            .names
+                            .error(SemaError::Resolve(ResolveError::NotGeneric { at })));
                     }
                     return match owner? {
                         Named::Def(def) if self.names.program.defs[def].kind == DefKind::Enum => {
@@ -428,7 +443,7 @@ impl Checker<'_> {
                     };
                 }
             }
-            _ => return Err(self.names.unsupported(callee)),
+            _ => return Err(self.names.unbuilt(Unbuilt::PatternForm, callee)),
         };
         match named {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {
@@ -437,13 +452,20 @@ impl Checker<'_> {
                     (Some(args), None) => StatedArgs::First(args),
                     (Some(_), Some(_)) => {
                         let at = self.names.at(callee);
-                        return Err(self.names.error(SemaError::NotGeneric { at }));
+                        return Err(self
+                            .names
+                            .error(SemaError::Resolve(ResolveError::NotGeneric { at })));
                     }
                 };
                 Ok(Constructor::Struct { def, written })
             }
             // A variant takes no arguments of its own.
-            Named::Variant { .. } if written.is_some() => Err(self.names.unsupported(callee)),
+            Named::Variant { .. } if written.is_some() => {
+                let at = self.names.at(callee);
+                Err(self
+                    .names
+                    .error(SemaError::Resolve(ResolveError::NotGeneric { at })))
+            }
             Named::Variant { def, variant } => Ok(Constructor::Variant {
                 def,
                 variant,
@@ -465,7 +487,9 @@ impl Checker<'_> {
             self.names.used_variant(def, variant, at);
             return Ok(variant);
         }
-        Err(self.names.error(SemaError::NoVariant { def, at }))
+        Err(self
+            .names
+            .error(SemaError::Pattern(PatternError::NoVariant { def, at })))
     }
 
     /// A number literal pattern, written at `literal` with `-` before it where
@@ -493,11 +517,11 @@ impl Checker<'_> {
             TyKind::Infer(_) if self.is_same(found, ty) => Vec::from([ty]),
             _ => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::Mismatch {
+                self.names.error(SemaError::Check(CheckError::Mismatch {
                     expected: ty,
                     found,
                     at,
-                });
+                }));
                 return self.push_pat(Pat::Wild, self.error, node);
             }
         };
@@ -533,11 +557,11 @@ impl Checker<'_> {
             _ if self.is_same(found, ty) => ty,
             _ => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::Mismatch {
+                self.names.error(SemaError::Check(CheckError::Mismatch {
                     expected: ty,
                     found,
                     at,
-                });
+                }));
                 self.fits(found, self.error);
                 self.tys[literal] = self.error;
                 self.error
@@ -557,7 +581,8 @@ impl Checker<'_> {
             TyKind::Error | TyKind::Never => {}
             _ => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::TuplePattern { ty, at });
+                self.names
+                    .error(SemaError::Pattern(PatternError::TuplePattern { ty, at }));
             }
         }
         self.patterns_alone(fields);
@@ -607,14 +632,16 @@ impl Checker<'_> {
                     rest = Some(field);
                     if nth + 1 < fields.len() {
                         let at = self.names.at(field);
-                        self.names.error(SemaError::RestNotLast { at });
+                        self.names
+                            .error(SemaError::Pattern(PatternError::RestNotLast { at }));
                         is_whole = false;
                     }
                     continue;
                 }
                 _ => {
                     let at = self.names.at(field);
-                    self.names.error(SemaError::UnlabeledField { at });
+                    self.names
+                        .error(SemaError::Check(CheckError::UnlabeledField { at }));
                     self.pattern(field, Part::given(self.error));
                     is_labeled = false;
                     continue;
@@ -636,7 +663,8 @@ impl Checker<'_> {
             let slot = &mut self.pat_slots[slots + index::to_usize(position)];
             if slot.replace(pat).is_some() {
                 let (name, at) = (name.symbol, name.at);
-                self.names.error(SemaError::SetTwice { name, at });
+                self.names
+                    .error(SemaError::Check(CheckError::SetTwice { name, at }));
                 is_whole = false;
             }
         }
@@ -652,8 +680,10 @@ impl Checker<'_> {
                 let symbol = self.field_symbol(of, position);
                 let at = self.names.at(rest.unwrap_or(node));
                 let Some(rest) = rest else {
-                    self.names
-                        .error(SemaError::MissingField { name: symbol, at });
+                    self.names.error(SemaError::Check(CheckError::MissingField {
+                        name: symbol,
+                        at,
+                    }));
                     is_whole = false;
                     continue;
                 };
@@ -711,7 +741,8 @@ impl Checker<'_> {
             Some((_, Node::MutBind { name })) => Some((name, Mutability::Mutable)),
             _ => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::PayloadForm { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::PayloadForm { at }));
                 self.patterns_alone(args);
                 return self.push_pat(Pat::Wild, self.error, node);
             }
@@ -719,7 +750,8 @@ impl Checker<'_> {
         if let Some((token, _)) = bound {
             let at = self.names.at_token(token);
             if !self.or_frames.is_empty() {
-                self.names.error(SemaError::PayloadInOr { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::PayloadInOr { at }));
                 return self.push_pat(Pat::Wild, self.error, node);
             }
             let name = self.names.symbol(token);
@@ -774,7 +806,8 @@ impl Checker<'_> {
         };
         if let (Some(_), Mutability::Mutable) = (lent, mutability) {
             let at = self.names.at_token(token);
-            self.names.error(SemaError::MutOfReference { ty, at });
+            self.names
+                .error(SemaError::Pattern(PatternError::MutOfReference { ty, at }));
         }
         (lent, ty)
     }
@@ -786,7 +819,8 @@ impl Checker<'_> {
             return false;
         };
         let (at, first) = (self.names.at_token(token), self.names.at_token(first));
-        self.names.error(SemaError::Redeclared { at, first });
+        self.names
+            .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
         true
     }
 
@@ -848,11 +882,12 @@ impl Checker<'_> {
                 let OrName { name, seen, .. } = self.or_names[at];
                 if seen.is_none() {
                     let at = self.names.at(side);
-                    self.names.error(SemaError::OrBinding {
-                        name,
-                        differs: OrDiffers::Missing,
-                        at,
-                    });
+                    self.names
+                        .error(SemaError::Pattern(PatternError::OrBinding {
+                            name,
+                            differs: OrDiffers::Missing,
+                            at,
+                        }));
                 }
             }
         }
@@ -893,11 +928,12 @@ impl Checker<'_> {
             let at = self.names.at_token(token);
             let found = (frame.first..end).find(|&at| self.or_names[at].name == name);
             let Some(slot) = found else {
-                self.names.error(SemaError::OrBinding {
-                    name,
-                    differs: OrDiffers::Extra,
-                    at,
-                });
+                self.names
+                    .error(SemaError::Pattern(PatternError::OrBinding {
+                        name,
+                        differs: OrDiffers::Extra,
+                        at,
+                    }));
                 return self.push_pat(Pat::Wild, self.error, node);
             };
             let OrName {
@@ -907,24 +943,26 @@ impl Checker<'_> {
             } = self.or_names[slot];
             if let Some(seen) = seen {
                 let first = self.names.at_token(seen);
-                self.names.error(SemaError::Redeclared { at, first });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
                 return self.push_pat(Pat::Wild, self.error, node);
             }
             self.or_names[slot].seen = Some(token);
             if self.bindings[first].mutability != mutability {
-                self.names.error(SemaError::OrBinding {
-                    name,
-                    differs: OrDiffers::Mutability,
-                    at,
-                });
+                self.names
+                    .error(SemaError::Pattern(PatternError::OrBinding {
+                        name,
+                        differs: OrDiffers::Mutability,
+                        at,
+                    }));
             }
             let expected = self.resolved(self.bindings[first].ty);
             if !self.fits(ty, expected) {
-                self.names.error(SemaError::Mismatch {
+                self.names.error(SemaError::Check(CheckError::Mismatch {
                     expected,
                     found: ty,
                     at,
-                });
+                }));
             }
             binding = Some(first);
             break;
@@ -1114,9 +1152,11 @@ impl Checker<'_> {
     /// `at` out of the place reached as `reach` says.
     pub(super) fn not_bound(&self, ty: TyId, reach: Reach, at: Location) -> SemaError {
         match reach {
-            Reach::Owned => SemaError::MoveInPattern { ty, at },
-            Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
-            Reach::Indexed => SemaError::MoveOutOfIndex { at },
+            Reach::Owned => SemaError::Pattern(PatternError::MoveInPattern { ty, at }),
+            Reach::Borrowed(through) => {
+                SemaError::Place(PlaceError::MoveOutOfReference { through, at })
+            }
+            Reach::Indexed => SemaError::Place(PlaceError::MoveOutOfIndex { at }),
             Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
             Reach::Guarded(binding) => self.taken_in_guard(binding, at),
         }

@@ -1,0 +1,362 @@
+use collections.id.Id
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.error.{note, text_at, told}
+use program.names.{ty_name, ty_phrase}
+use program.package.Symbol
+use program.result_source.ResultSource
+use program.ty.TyId
+use source.diagnostic.{Diagnostic, Note}
+use source.source_file.FileId
+use source.span.Location
+use syntax.node.{Mutability, NodeId, NodeList}
+
+/// What is wrong with a reference: what it is lent from, and until when.
+@derive(Copy, Eq)
+pub enum BorrowError {
+    /// A use of a place that a loan of it still in use forbids: any while it is lent as
+    /// `&mut`, and one that changes, moves or lends it as `&mut` while it is lent as `&`.
+    /// `at` is what uses it.
+    LentConflict(at: Location, access: Access, lent: Lent),
+    /// A place that ends while a reference to it may still be used.
+    EndedWhileLent(
+        lent: Lent,
+        ended: Ended,
+        outlived: Outlived,
+        /// Its type, where it is a constant that would last if that were `Copy`.
+        uncopied: Option[TyId],
+    ),
+    /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
+    /// which no signature can show: the caller would have to keep `stored` as long as
+    /// `owner`. `at` is what stores it.
+    OutlivesOwner(at: Location, stored: Symbol, owner: Symbol, by: StoredBy),
+    /// A result, of the type at `ret`, that may borrow from each of `sources`, several of the
+    /// parameters `params` written in `file`, with no `from` to say which.
+    SeveralSources(file: FileId, params: NodeList, ret: NodeId, sources: Id[[ResultSource]]),
+    /// `from` after a result's type, or a parameter's name it leaves out of a `fn` type.
+    From(why: FromWhy, at: Location),
+    /// A result that refers to what the parameter `from` refers to, which the function's
+    /// result does not depend on by `rule`. `at` is what gives the result.
+    ResultSource(
+        at: Location,
+        from: Symbol,
+        rule: ResultRule,
+        /// Whether `from` after the result's type may name it.
+        can_name: bool,
+    ),
+    /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
+    /// is a type parameter's: it holds none of the call's arguments.
+    FnGivesArgument(function: DefId, at: Location),
+}
+
+impl BorrowError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .LentConflict(at:, access:, lent:) => {
+                notes = note(program, "lent here", lent.at)
+                let does = match access {
+                    .Read => "reads it",
+                    .Assign => "assigns to it",
+                    .Lend => "lends it",
+                    .LendMut => "lends it as `&mut`",
+                    .Move => "moves it",
+                    .Destroy => "runs a destructor, which may change it",
+                }
+                let message = String.from(
+                    program.heap,
+                    "${lent_place(program, lent)} is lent${lent_as(lent)}, and the loan is still used: this ${does}",
+                )
+                (message: message.move(), location: at)
+            },
+            .EndedWhileLent(lent:, ended:, outlived:, uncopied:) => {
+                let place = lent_place(program, lent)
+                let message = match outlived {
+                    .Use => String.from(
+                        program.heap,
+                        "${place} ends while a reference to it is still used",
+                    ),
+                    .ResultTy => {
+                        String.from(
+                            program.heap,
+                            "the result refers to ${place}, which ends with the call",
+                        )
+                    },
+                }
+                notes = match ended {
+                    .Scope(at) => note(program, "it ends here", at),
+                    .Statement(at) => {
+                        note(program, "a value in no place ends with its statement", at)
+                    },
+                }
+                if uncopied is Some(ty) {
+                    let message = String.from(
+                        program.heap,
+                        "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)} is not",
+                    )
+                    notes.push(Note(message: message.move(), location: None))
+                }
+                (message: message.move(), location: lent.at)
+            },
+            .OutlivesOwner(at:, stored:, owner:, by:) => {
+                let (kind:, body:) = match by {
+                    .Function => (kind: "signature", body: "function"),
+                    .Closure => (kind: "`fn` type", body: "closure"),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "a reference from `${program.symbols.text(stored)}` is stored in what `${program.symbols.text(owner)}` reaches, which no ${kind} can show: the ${body} returns a new value instead",
+                    ),
+                    location: at,
+                )
+            },
+            .SeveralSources(file:, params:, ret:, sources:) => {
+                let ast = &program.asts[file]
+                let written = ast.list(params)
+                let sources = program.result_sources.get(sources)
+                mut names = String.new(program.heap)
+                for place in 0..sources.len() {
+                    let param = written[sources[place].param()]
+                    let at = match ast.node(param) {
+                        .Param(name:, ..) => program.token_location(file, name),
+                        // One of a `fn` type, which has no name yet.
+                        _ => program.node_location(file, param),
+                    }
+                    names.append(match sources.len() - place {
+                        _ if place == 0 => "",
+                        1 => " or ",
+                        _ => ", ",
+                    })
+                    names.append("`${text_at(program, at)}`")
+                    for shown in note(program, "one that it may borrow from", at) {
+                        notes.push(shown.move())
+                    }
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "the result may borrow from ${names}: `from` after its type says which",
+                    ),
+                    location: program.node_location(file, ret),
+                )
+            },
+            .From(why:, at:) => (
+                message: match why {
+                    .NoParam(name) => String.from(
+                        program.heap,
+                        "the function has no parameter `${program.symbols.text(name)}`",
+                    ),
+                    .NoResult => String.from(
+                        program.heap,
+                        "the type of the result writes no reference, so it borrows from nothing",
+                    ),
+                    .NoReference(ty) => String.from(
+                        program.heap,
+                        "`${ty_name(program, ty)}` holds no reference for the result to borrow from",
+                    ),
+                    .Implementation => String.from(
+                        program.heap,
+                        "an operation's result borrows nothing from the implementation, which the next operation may change",
+                    ),
+                    .Effect(effect_def) => String.from(
+                        program.heap,
+                        "nothing refers to the implementation of `${program.name(effect_def)}`, which its next operation may change",
+                    ),
+                    .InnerEffect(effect_def) => String.from(
+                        program.heap,
+                        "`inner` names what a parameter refers to, and `${program.name(effect_def)}` is an effect",
+                    ),
+                    .InnerByValue(name) => String.from(
+                        program.heap,
+                        "`${program.symbols.text(name)}` is given by value, and lends what it refers to with no `inner`",
+                    ),
+                    .StaticBeside => String.from(
+                        program.heap,
+                        "`static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well",
+                    ),
+                    .Known => String.from(
+                        program.heap,
+                        "a result with no `from` borrows from the same, so none is written",
+                    ),
+                    .Unnamed => String.from(
+                        program.heap,
+                        "a parameter of a `fn` type has a name only for `from` to name it",
+                    ),
+                },
+                location: at,
+            ),
+            .ResultSource(at:, from:, rule:, can_name:) => {
+                let unless = if can_name {
+                    ", unless `from` after its type names others"
+                } else {
+                    ""
+                }
+                let rule = match rule {
+                    .Params => {
+                        "a function's result depends on its one parameter that holds a reference"
+                    },
+                    .SelfBorrow => "a method's result depends on `self` alone",
+                    .From => "a result with a `from` depends on what that names alone",
+                    .Static => "`from static` says that it refers to nothing lent",
+                    .Closure => "a closure's result depends on what its `fn` type says alone",
+                    .SelfInner => {
+                        "the result of a method that takes `self` by value depends on what that refers to alone"
+                    },
+                    .Assoc => {
+                        "a trait's associated type depends on what `self` and the trait's arguments refer to alone"
+                    },
+                    .Unseen => {
+                        "the trait's signature, which a caller goes by, does not show that"
+                    },
+                    .Param => {
+                        "what a result holds of a type parameter comes from the values given of that type alone"
+                    },
+                    .Operation => {
+                        "an operation's result depends on its one other parameter that holds a reference"
+                    },
+                    .Given => {
+                        "what a closure gives for a type parameter depends on what it captures by reference alone"
+                    },
+                    .Constant => {
+                        "a result with no parameter that holds a reference refers to the program's constant data alone"
+                    },
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "the result refers to `${program.symbols.text(from)}`, and ${rule}${unless}",
+                    ),
+                    location: at,
+                )
+            },
+            .FnGivesArgument(function:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the result of `${program.symbols.text(program.defs[function].name)}` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// What a body does to a place that a loan forbids.
+@derive(Copy, Eq)
+pub enum Access { Read, Assign, Lend, LendMut, Move, Destroy }
+
+/// A loan an error is about.
+@derive(Copy, Eq)
+pub struct Lent {
+    /// The place lent, as the body names it: none for a value in no place.
+    pub place: Option[Location],
+    /// What lends it.
+    pub at: Location,
+    pub mutability: Mutability,
+}
+
+/// Where a place that a reference outlives ends.
+@derive(Copy, Eq)
+pub enum Ended {
+    /// A binding's, where its block ends, or a parameter's, where the function does: `at` is
+    /// the end.
+    Scope(at: Location),
+    /// A value in no place's, where its statement ends: `at` is the value.
+    Statement(at: Location),
+}
+
+/// Whose body stores a reference where it may not.
+@derive(Copy, Eq)
+pub enum StoredBy { Function, Closure }
+
+/// What a reference to a place that ends is still used as.
+@derive(Copy, Eq)
+pub enum Outlived {
+    /// By what comes after the place's end in the body.
+    Use,
+    /// As the function's result, or what the result refers to.
+    ResultTy,
+}
+
+/// The rule of `DESIGN.md` that says what a function's result depends on.
+@derive(Copy, Eq)
+pub enum ResultRule {
+    /// A function's: every reference parameter.
+    Params,
+    /// A method's: `self`.
+    SelfBorrow,
+    /// A method's that takes `self` by value: what that refers to.
+    SelfInner,
+    /// What an impl gives for the associated type its trait's function gives, which a caller
+    /// that knows the trait alone sees no reference in: what `self` and the trait's arguments
+    /// refer to.
+    Assoc,
+    /// A part of a type parameter's type, in one instance or in an impl of the parameter's trait:
+    /// the values given of the type.
+    Param,
+    /// Either of the two, of what is taken out of a value of a type parameter: nothing.
+    Unseen,
+    /// An operation's of an effect: the one other parameter that holds a reference.
+    Operation,
+    /// A closure's: what the `fn` type it is given as says.
+    Closure,
+    /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
+    Given,
+    /// What `from` after its type names.
+    From,
+    /// One of `from static`: nothing lent.
+    Static,
+    /// One with nothing to depend on: the program's constant data.
+    Constant,
+}
+
+impl ResultRule {
+    /// Whether `from` may name a parameter in place of what the rule says.
+    pub fn gives_way(self: Self) -> bool {
+        self is .Params | .SelfBorrow | .SelfInner | .Constant
+    }
+}
+
+/// Why `from` after a result's type does not say what the result borrows from.
+@derive(Copy, Eq)
+pub enum FromWhy {
+    /// The function has no parameter of the name.
+    NoParam(name: Symbol),
+    /// The result holds no reference that its type writes.
+    NoResult,
+    /// The parameter, of the type, holds no reference.
+    NoReference(ty: TyId),
+    /// It names the `self` of an operation, whose implementation the next operation may change.
+    Implementation,
+    /// It names an effect whose implementation the next operation may change.
+    Effect(def: DefId),
+    /// `inner` names an effect, which is no parameter.
+    InnerEffect(def: DefId),
+    /// `inner` names a parameter given by value, whose name alone says what it refers to.
+    InnerByValue(name: Symbol),
+    /// The rule of `DESIGN.md` says the same.
+    Known,
+    /// It does not name a parameter of a `fn` type that has a name.
+    Unnamed,
+    /// `static` stands beside a name, which lets the program's constant data back already.
+    StaticBeside,
+}
+
+fn lent_place(program: &Program, lent: Lent) -> String {
+    match lent.place {
+        Some(place) => String.from(program.heap, "`${text_at(program, place)}`"),
+        None => String.from(program.heap, "this value"),
+    }
+}
+
+fn lent_as(lent: Lent) -> &Str {
+    match lent.mutability {
+        .Shared => "",
+        .Mutable => " as `&mut`",
+    }
+}

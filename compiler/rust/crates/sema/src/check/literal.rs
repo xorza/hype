@@ -8,6 +8,7 @@ use syntax::{Node, NodeId, NodeList, NumberLiteral, NumberType, Signedness};
 use crate::check::{Checker, Expect, Inferred, Literal, Marks};
 use crate::hir::{Expr, ExprId};
 use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::Value;
@@ -122,7 +123,8 @@ impl Checker<'_> {
                 }
                 TyKind::Infer(var) => {
                     let at = self.names.at(self.node(expr));
-                    self.names.error(SemaError::LiteralWithoutType { at });
+                    self.names
+                        .error(SemaError::Check(CheckError::LiteralWithoutType { at }));
                     self.infer.bind(var, self.error);
                     self.exprs[expr] = Expr::Error;
                     continue;
@@ -137,7 +139,8 @@ impl Checker<'_> {
                 Ok(value) => Expr::Literal(self.names.program.types.values.intern(value)),
                 Err(ty) => {
                     let at = self.names.at(self.node(expr));
-                    self.names.error(SemaError::LiteralOutOfRange { ty, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::LiteralOutOfRange { ty, at }));
                     Expr::Error
                 }
             };
@@ -151,7 +154,8 @@ impl Checker<'_> {
                 && int.signedness() == Signedness::Unsigned
             {
                 let at = self.names.at(self.node(operand));
-                self.names.error(SemaError::Operand { ty, at });
+                self.names
+                    .error(SemaError::Check(CheckError::Operand { ty, at }));
             }
         }
         self.negations.truncate(marks.negations);
@@ -194,7 +198,8 @@ impl Checker<'_> {
                     let slot = index::to_usize(start) + position;
                     let name = self.names.program.generic_params[slot].name;
                     let at = self.names.at(node);
-                    self.names.error(SemaError::CannotInfer { name, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::CannotInfer { name, at }));
                 }
             }
         }

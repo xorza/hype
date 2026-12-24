@@ -1,0 +1,191 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use manifest.error.ManifestError
+use program.Program
+use program.error.{note, text_at, told}
+use program.module.{FOLDER, ModuleId}
+use program.package.{PackageId, Symbol}
+use source.diagnostic.{Diagnostic, Place, Severity}
+use source.source_file.FileId
+use source.span.{Location, Span}
+
+/// What is wrong with the packages of a build, their manifests, options and files.
+@derive(Copy, Eq)
+pub enum PackageError {
+    Manifest(file: FileId, error: ManifestError),
+    /// A package that declares the name of `first`, one added before it from another folder.
+    PackageTwice(package: PackageId, first: PackageId),
+    /// A package that may have `unsafe` code, by its own word, where `file`, what is built or its
+    /// workspace, does not list it: in `list`, where it has one.
+    UnsafeNotAllowed(
+        package: PackageId,
+        file: FileId,
+        list: Option[Span],
+        /// Where a manifest names it as a dependency.
+        taken: Location,
+    ),
+    /// A package that has `unsafe` code, and is in the list, from a repository that only other packages
+    /// name.
+    UnsafeOfOthers(package: PackageId, list: Location, taken: Location),
+    /// A file or a folder of a module's path that is not named as a name is written:
+    /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
+    ModuleName(module: ModuleId, part: Symbol),
+    /// A file at the module that the options of its package are.
+    OptionsModule(module: ModuleId),
+    /// A module at `core`, or below a folder of that name, which starts a path in the package.
+    CoreModule(module: ModuleId),
+    /// An option set that `package` does not declare. `at` is its name.
+    OptionUnknown(at: Location, package: PackageId),
+    /// An option set a second time, by another entry of the same package. `at` is its name.
+    OptionTwice(at: Location, first: Location),
+    /// An option set by a package that is not what is built. `at` is its name.
+    OptionOfDependency(at: Location),
+    /// A dependency named as the first part of the path of a module of its package, `module`,
+    /// so a `use` path that starts with the name could lead to either. `at` is the name in the
+    /// manifest.
+    DependencyNamesModule(at: Location, module: ModuleId),
+    /// An item with the name of a module beside it. `at` is the item's name.
+    SharesModuleName(at: Location, module: ModuleId),
+}
+
+impl PackageError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .Manifest(file:, error:) => return error.diagnostic(program.heap, file),
+            .PackageTwice(package:, first:) => {
+                let (name:, at:) = named(program, package)
+                notes = note(program, "the first is here", named(program, first).at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "another package of this build has the name `${name}`",
+                    ),
+                    location: at,
+                )
+            },
+            .UnsafeNotAllowed(package:, file:, list:, taken:) => {
+                let name = named(program, package).name
+                let message = String.from(
+                    program.heap,
+                    "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = [\"${name}\"]`",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: match list {
+                        Some(span) => Place.Span(Location(file:, span:)),
+                        None => Place.File(file),
+                    },
+                    notes: note(program, "it is taken here", taken),
+                )
+            },
+            .UnsafeOfOthers(package:, list:, taken:) => {
+                notes = note(program, "it is taken here", taken)
+                let name = named(program, package).name
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` may have `unsafe` code, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
+                    ),
+                    location: list,
+                )
+            },
+            .ModuleName(module:, part:) => {
+                let message = String.from(
+                    program.heap,
+                    "`${program.symbols.text(part)}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: Place.File(program.module(module).file()),
+                    notes: notes.move(),
+                )
+            },
+            .OptionsModule(module) => {
+                let message = String.from(
+                    program.heap,
+                    "the module `options` is the options that `package.hype` declares, so no file is it too",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: Place.File(program.module(module).file()),
+                    notes: notes.move(),
+                )
+            },
+            .CoreModule(module) => {
+                let message = String.from(
+                    program.heap,
+                    "`core` starts a path in the package that every other one sees, so no module of a package's own is named so",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: Place.File(program.module(module).file()),
+                    notes: notes.move(),
+                )
+            },
+            .OptionUnknown(at:, package:) => (
+                message: String.from(
+                    program.heap,
+                    "`${named(program, package).name}` has no option `${text_at(program, at)}`",
+                ),
+                location: at,
+            ),
+            .OptionTwice(at:, first:) => {
+                notes = note(program, "the first is here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "the option `${text_at(program, at)}` is set twice",
+                    ),
+                    location: at,
+                )
+            },
+            .OptionOfDependency(at) => (
+                message: String.from(
+                    program.heap,
+                    "the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are",
+                ),
+                location: at,
+            ),
+            .DependencyNamesModule(at:, module:) => {
+                let file = program.files()[program.module(module).file()].name()
+                let message = String.from(
+                    program.heap,
+                    "the dependency `${text_at(program, at)}` has the name the module in `${file}` starts with",
+                )
+                (message: message.move(), location: at)
+            },
+            .SharesModuleName(at:, module:) => {
+                let file = program.files()[program.module(module).file()].name()
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${text_at(program, at)}` is also the module in `${file}`",
+                    ),
+                    location: at,
+                )
+            },
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// The name a package declares, and where.
+fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
+    let package = &program.packages[package]
+    let manifest = match package.manifest() {
+        Ok(manifest) => manifest,
+        Err(_) => { panic("a package with a name") },
+    }
+    (
+        name: manifest.name().text.as_str(),
+        at: Location(file: package.manifest_file, span: manifest.name_at()),
+    )
+}

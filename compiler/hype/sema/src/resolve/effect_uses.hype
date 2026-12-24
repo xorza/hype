@@ -11,7 +11,8 @@ use program.adt.adt_fields
 use program.audience.Audience
 use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}
-use program.error.{EffectFormWhy, OperationWhy, SemaError}
+use program.error.SemaError
+use program.error.effect_error.{EffectError, EffectFormWhy, OperationWhy}
 use program.generic_param.GenericParam
 use program.impl_block.ImplId
 use program.reported.Reported
@@ -64,18 +65,18 @@ pub(parent) fn used_effects(
             .ExternFn, .Plain => Passing.Nothing,
             .ExternFn, .Dyn => {
                 let why = EffectFormWhy.Extern
-                result = Err(resolver.error(SemaError.EffectForm(why:, at:)))
+                result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
                 Passing.Nothing
             },
             .FnTy, .Plain => {
                 let why = EffectFormWhy.FnTy
-                result = Err(resolver.error(SemaError.EffectForm(why:, at:)))
+                result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
                 Passing.Table
             },
         }
         match effect_named(resolver, effect_def, audience) {
             Ok(def) => if found.iter().any(|used| used.def == def) {
-                result = Err(resolver.error(SemaError.EffectTwice(at)))
+                result = Err(resolver.error(SemaError.Effect(EffectError.EffectTwice(at))))
             } else {
                 found.push(UsedEffect(def:, passing:))
             },
@@ -215,7 +216,7 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
         }
     }
     if why is Some(why) {
-        resolver.error(SemaError.OperationForm(why:, at:)).drop()
+        resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
     }
 }
 
@@ -248,18 +249,18 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         _ => false,
     }
     if (!is_effect(resolver.program, header.def) || !has_no_field) {
-        resolver.error(SemaError.DefaultForm(at)).drop()
+        resolver.error(SemaError.Effect(EffectError.DefaultForm(at))).drop()
         return
     }
     if resolver.program.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
-        resolver.error(SemaError.DefaultTwice(at:, first:)).drop()
+        resolver.error(SemaError.Effect(EffectError.DefaultTwice(at:, first:))).drop()
         return
     }
     let known = condition_of(resolver.program, header.def)
     let needed = condition_of_impl(resolver.program, block)
     if !resolver.program.conditions.implies(known, needed) {
-        resolver.error(SemaError.WhenOfDefault(at)).drop()
+        resolver.error(SemaError.Effect(EffectError.WhenOfDefault(at))).drop()
         return
     }
     resolver.program.effect_defaults.insert(header.def, block).drop()

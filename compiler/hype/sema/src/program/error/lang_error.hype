@@ -1,0 +1,186 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.entry.Entry
+use program.error.{note, text_at, told}
+use program.intrinsic.Intrinsic
+use program.lang.LangItem
+use source.diagnostic.Diagnostic
+use source.span.Location
+
+/// What is wrong with a declaration of `core` that the language names.
+@derive(Copy, Eq)
+pub enum LangError {
+    /// `@lang(name)` with a name no lang item has. `at` is the name.
+    LangUnknown(at: Location),
+    /// `@lang(name)` on an item of another kind than the lang item `item`. `at` is the name.
+    LangKind(item: LangItem, at: Location),
+    /// `@lang(name)` on an item that is not named as the lang item `item`. `at` is the item's
+    /// name.
+    LangName(item: LangItem, at: Location),
+    /// The lang item `item` declared a second time, at `at`, after `first`.
+    LangTwice(item: LangItem, at: Location, first: Location),
+    /// The lang item `item`, declared at `at`, of another shape than the compiler's.
+    LangShape(item: LangItem, at: Location),
+    /// The lang item `item`, which what is written at `at` takes as `by` says, and no
+    /// package of the program declares.
+    LangMissing(item: LangItem, by: LangUse, at: Location),
+    /// `@lang` with something else than one name, or a second on one item, or bare on an item
+    /// that is no `impl` block. `at` is the marker.
+    LangForm(at: Location),
+    /// An `@lang` block for a struct or an enum, whose functions its own block holds. `at` is
+    /// the type.
+    LangImplOfType(at: Location),
+    /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
+    UnknownIntrinsic(at: Location),
+    /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
+    /// takes. `at` is its name.
+    IntrinsicShape(intrinsic: Intrinsic, at: Location),
+    /// A function marked `@intrinsic` with a body. `at` is the body.
+    IntrinsicBody(at: Location),
+}
+
+impl LangError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .LangUnknown(at) => (
+                message: String.from(program.heap, "`${text_at(program, at)}` names no lang item"),
+                location: at,
+            ),
+            .LangKind(item:, at:) => {
+                let shown = match program.lang_shapes.kind(item) {
+                    .Enum => "an enum",
+                    .Struct => "a struct",
+                    .Trait => "a trait",
+                    .Fn => "a function",
+                    kind => panic("no lang item is a ${kind}"),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "`@lang(${program.lang_shapes.marker(item)})` marks ${shown}",
+                    ),
+                    location: at,
+                )
+            },
+            .LangName(item:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the item `@lang(${program.lang_shapes.marker(item)})` marks is named `${program.lang_shapes.name(item)}`",
+                ),
+                location: at,
+            ),
+            .LangTwice(item:, at:, first:) => {
+                notes = note(program, "declared here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${program.lang_shapes.name(item)}` is already declared",
+                    ),
+                    location: at,
+                )
+            },
+            .LangShape(item:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`@lang(${program.lang_shapes.marker(item)})` marks an item of another shape: ${program.lang_shapes.shape(item)}",
+                ),
+                location: at,
+            ),
+            .LangMissing(item:, by:, at:) => {
+                let what = match by {
+                    .Operator => "this operator calls the trait",
+                    .Pattern => "a text is matched by the trait",
+                    .Name => "this names the item",
+                    .Checked => "`checked_from` gives the item",
+                    .Range => "this range is the item",
+                    .Box => "the value of a `Box` is changed by the item",
+                    .Literal => "a literal with a substitution is the item",
+                    .Show => "a number is shown by the item",
+                    .Parse => "a number is read by the item",
+                    .EntryError(.Main) => { "the error `main` returns is printed by the item" },
+                    .EntryError(.Test) => { "the error a test returns is printed by the item" },
+                    .AsyncEntry(.Main) => "a `main` that may wait is run by the item",
+                    .AsyncEntry(.Test) => "a test that may wait is run by the item",
+                    .Test => "a run of the tests calls the item",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${what} marked `@lang(${program.lang_shapes.marker(item)})`, which no package of the program declares",
+                    ),
+                    location: at,
+                )
+            },
+            .LangForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone",
+                ),
+                location: at,
+            ),
+            .LangImplOfType(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker",
+                ),
+                location: at,
+            ),
+            .UnknownIntrinsic(at) => (
+                message: String.from(
+                    program.heap,
+                    "the compiler supplies no function `${text_at(program, at)}` here: `@intrinsic` marks one it does",
+                ),
+                location: at,
+            ),
+            .IntrinsicShape(intrinsic:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the compiler supplies `${text_at(program, at)}` as `${intrinsic.form()}`",
+                ),
+                location: at,
+            ),
+            .IntrinsicBody(at) => (
+                message: String.from(
+                    program.heap,
+                    "a function marked `@intrinsic` has no body: the compiler supplies it",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// How what is written takes a lang item.
+@derive(Copy, Eq)
+pub enum LangUse {
+    /// An operator, as `+` and `?`, calls the trait's function.
+    Operator,
+    /// A string literal pattern is compared by the trait's function.
+    Pattern,
+    /// A name, as `Option` and `Some`, names it.
+    Name,
+    /// `T.checked_from(x)` gives an `Option`.
+    Checked,
+    /// `a..b` is a `Range`, and `a..=b` a `RangeInclusive`.
+    Range,
+    /// The value of a `Box` is changed by it.
+    Box,
+    /// A literal with substitutions is a `Fmt`.
+    Literal,
+    /// A number is shown by it.
+    Show,
+    /// A number is read by it.
+    Parse,
+    /// The error a `main` or a test returns is printed by it.
+    EntryError(entry: Entry),
+    /// A `main` or a test that may wait is run by it.
+    AsyncEntry(entry: Entry),
+    /// A run of tests asks it which one to run.
+    Test,
+}

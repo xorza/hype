@@ -8,6 +8,7 @@ use syntax::NodeId;
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::package_error::PackageError;
 use crate::program::module::Module;
 use crate::program::package::{PackageId, PackagePlace, Role, Symbol};
 
@@ -67,7 +68,8 @@ impl Program {
                         file,
                         span: option.at,
                     };
-                    self.errors.push(SemaError::OptionOfDependency { at });
+                    self.errors
+                        .push(SemaError::Package(PackageError::OptionOfDependency { at }));
                     break;
                 }
             }
@@ -107,7 +109,11 @@ impl Program {
             span: option.at,
         };
         if !manifest.options().iter().any(|it| it.name == option.name) {
-            self.errors.push(SemaError::OptionUnknown { at, package });
+            self.errors
+                .push(SemaError::Package(PackageError::OptionUnknown {
+                    at,
+                    package,
+                }));
             return;
         }
         // One with a name of the language's is reported, and is not declared.
@@ -122,7 +128,8 @@ impl Program {
         match self.options.set.get(&def) {
             Some(first) => {
                 let first = first.at;
-                self.errors.push(SemaError::OptionTwice { at, first });
+                self.errors
+                    .push(SemaError::Package(PackageError::OptionTwice { at, first }));
             }
             None => {
                 self.options.set.insert(def, set);

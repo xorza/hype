@@ -16,6 +16,7 @@ use program.adt.{field, variant_fields, variants_of}
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
+use program.error.marker_error.MarkerError
 use program.impl_block.Owner
 use program.member_key.{NodeKey, OwnedName}
 use program.package.Symbol
@@ -46,7 +47,7 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
         Ok(.Struct(def:, written:)) => { struct_value(checker, def, written, args, value) },
         Ok(.Variant(..)) => {
             let at = checker.names.at(value)
-            checker.names.error(SemaError.MarkerForm(at)).drop()
+            checker.names.error(SemaError.Marker(MarkerError.MarkerForm(at))).drop()
             checker.error_expr(value)
         },
         Err(_) => checker.error_expr(value),
@@ -70,7 +71,7 @@ pub(parent) fn markers(checker: &mut Checker) {
             let ty = computed.ty
             if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
-                program.errors.push(SemaError.MarkerTwice(ty:, at:, first:))
+                program.errors.push(SemaError.Marker(MarkerError.MarkerTwice(ty:, at:, first:)))
             }
             found.push((ty:, def: marker))
         }
@@ -159,7 +160,7 @@ pub(parent) fn marker_read(
         .Value, Some(marker) => comptime_value(checker, marker, node),
         .Value, None => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.NoMarker(ty:, at:)).drop()
+            checker.names.error(SemaError.Marker(MarkerError.NoMarker(ty:, at:))).drop()
             checker.error_expr(node)
         },
     })

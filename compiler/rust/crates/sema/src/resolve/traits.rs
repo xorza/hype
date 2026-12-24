@@ -12,7 +12,9 @@ use syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId};
 use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
-use crate::program::error::{Expected, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::resolve_error::{Expected, ResolveError};
+use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
 use crate::program::instance::{DefaultTaken, Instance};
@@ -23,6 +25,7 @@ use crate::program::signature::Signature;
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::{Behind, Named, Resolver, Wanted};
 
@@ -62,7 +65,7 @@ impl Resolver<'_> {
                 let module = self.module_at(base)?;
                 Named::Def(self.member(module, name)?)
             }
-            _ => return Err(self.unsupported(path)),
+            _ => return Err(self.unbuilt(Unbuilt::TypeForm, path)),
         };
         let kind = |def: DefId| {
             matches!(
@@ -80,7 +83,7 @@ impl Resolver<'_> {
                     Wanted::Either => Expected::TraitOrEffect,
                 };
                 let at = self.at(path);
-                return Err(self.error(SemaError::Expected { what, at }));
+                return Err(self.error(SemaError::Resolve(ResolveError::Expected { what, at })));
             }
         };
         self.held_to(audience, def, path);
@@ -89,7 +92,13 @@ impl Resolver<'_> {
         let found = written.map_or(0, NodeList::len);
         if found != count {
             let at = self.at(node);
-            return Err(self.error(SemaError::GenericArgCount { def, found, at }));
+            return Err(
+                self.error(SemaError::Resolve(ResolveError::GenericArgCount {
+                    def,
+                    found,
+                    at,
+                })),
+            );
         }
         args.reserve(index::to_usize(count));
         let mut result = Ok(());
@@ -162,7 +171,7 @@ impl Resolver<'_> {
                     Err(Reported(()))
                 } else if let TyKind::Tuple(_) = resolver.behind_references(self_ty) {
                     let at = resolver.at(ty);
-                    Err(resolver.error(SemaError::ImplOfTuple { at }))
+                    Err(resolver.error(SemaError::Trait(TraitError::ImplOfTuple { at })))
                 } else {
                     resolver.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
                 }
@@ -204,13 +213,13 @@ impl Resolver<'_> {
             // What it may be, the trait says.
             if !attributes.is_empty() || bounds.is_some() {
                 let at = self.program.def_location(def);
-                self.error(SemaError::AssocBoundInImpl { at });
+                self.error(SemaError::Trait(TraitError::AssocBoundInImpl { at }));
             }
             let value = if let Some(ty) = ty {
                 Ok(self.ty_behind(ty, audience, Behind::Mark))
             } else {
                 let at = self.program.def_location(def);
-                Err(self.error(SemaError::AssocTypeUnset { at }))
+                Err(self.error(SemaError::Trait(TraitError::AssocTypeUnset { at })))
             };
             self.program.assoc_values.insert(def, value);
         }
@@ -355,7 +364,7 @@ impl Resolver<'_> {
             Node::AssocType { bounds, ty, .. } if let Parent::Trait(owner) = parent => {
                 if ty.is_some() {
                     let at = self.program.def_location(def);
-                    self.error(SemaError::AssocTypeSet { at });
+                    self.error(SemaError::Trait(TraitError::AssocTypeSet { at }));
                 }
                 if let Some(bounds) = bounds
                     && let Some(args) = self.own_args(owner)
@@ -371,7 +380,7 @@ impl Resolver<'_> {
                         bound: Some(bound), ..
                     } = self.node(self.nth(generics, nth))
                     {
-                        self.unsupported(bound);
+                        self.unbuilt(Unbuilt::TypeBound, bound);
                     }
                 }
             }
@@ -443,7 +452,7 @@ impl Resolver<'_> {
             }
             if is_cycle {
                 let at = self.program.def_location(def);
-                self.error(SemaError::TraitCycle { at });
+                self.error(SemaError::Trait(TraitError::TraitCycle { at }));
             }
         }
     }
@@ -462,7 +471,7 @@ impl Resolver<'_> {
             if !self.is_placed(header, block) {
                 let at = self.program.header_location(block);
                 let trait_at = self.program.def_location(header.def);
-                self.error(SemaError::ImplOrphan { at, trait_at });
+                self.error(SemaError::Trait(TraitError::ImplOrphan { at, trait_at }));
                 continue;
             }
             let row = self.program.impl_generics[block].clone();
@@ -475,7 +484,7 @@ impl Resolver<'_> {
                 {
                     let param = self.program.generic_params[index::to_usize(row.start + nth)];
                     let at = self.at(param.node);
-                    self.error(SemaError::ImplParamUnused { at });
+                    self.error(SemaError::Trait(TraitError::ImplParamUnused { at }));
                     is_whole = false;
                 }
             }
@@ -485,7 +494,7 @@ impl Resolver<'_> {
                     .overlaps_builtin(header, index::from_usize(row.len()))
             {
                 let at = self.program.header_location(block);
-                self.error(SemaError::ImplOfBuiltin { at });
+                self.error(SemaError::Trait(TraitError::ImplOfBuiltin { at }));
                 continue;
             }
             if is_whole {
@@ -520,10 +529,10 @@ impl Resolver<'_> {
                             self.program.header_location(b),
                             self.program.header_location(a),
                         );
-                        self.error(SemaError::ImplOverlap {
+                        self.error(SemaError::Trait(TraitError::ImplOverlap {
                             at,
                             first: first_at,
-                        });
+                        }));
                         break;
                     }
                 }
@@ -565,7 +574,10 @@ impl Resolver<'_> {
             if let Some(&(other, ..)) = other {
                 let at = self.program.header_location(block);
                 let iterator_at = self.program.header_location(other);
-                self.error(SemaError::IteratorConverted { at, iterator_at });
+                self.error(SemaError::Trait(TraitError::IteratorConverted {
+                    at,
+                    iterator_at,
+                }));
                 refused.push(block);
             }
         }
@@ -673,7 +685,10 @@ impl Resolver<'_> {
                 && self.program.has_destructor(def)
             {
                 let at = self.program.header_location(block);
-                self.error(SemaError::CopyOfDestroyed { ty: self_ty, at });
+                self.error(SemaError::Trait(TraitError::CopyOfDestroyed {
+                    ty: self_ty,
+                    at,
+                }));
             }
         }
     }
@@ -685,11 +700,17 @@ impl Resolver<'_> {
         let self_ty = self.program.self_arg(header);
         let at = self.program.header_location(block);
         let TyKind::Adt { def, .. } = self.program.types[self_ty] else {
-            self.error(SemaError::DestroyOfBuiltin { ty: self_ty, at });
+            self.error(SemaError::Trait(TraitError::DestroyOfBuiltin {
+                ty: self_ty,
+                at,
+            }));
             return;
         };
         if self.program.is_must_close(self_ty) {
-            self.error(SemaError::DestroyOfMustClose { ty: self_ty, at });
+            self.error(SemaError::Trait(TraitError::DestroyOfMustClose {
+                ty: self_ty,
+                at,
+            }));
             return;
         }
         self.program.destroys.insert(def, Destroys::Own);
@@ -705,14 +726,14 @@ impl Resolver<'_> {
     ) -> Reported {
         let start = index::from_usize(self.program.unmet_chains.len());
         self.program.unmet_chains.extend(unmet.chain);
-        self.error(SemaError::Unmet {
+        self.error(SemaError::Trait(TraitError::Unmet {
             goal: unmet.goal,
             at,
             bound_at,
             chain_start: start,
             chain_end: index::from_usize(self.program.unmet_chains.len()),
             why: unmet.why,
-        })
+        }))
     }
 
     /// Holds the items of the impl `block` to its trait's.
@@ -732,7 +753,10 @@ impl Resolver<'_> {
             let kind = self.program.defs[def].kind;
             if declared == def || self.program.defs[declared].kind != kind {
                 let trait_def = header.def;
-                self.error(SemaError::ImplItemNotInTrait { at, trait_def });
+                self.error(SemaError::Trait(TraitError::ImplItemNotInTrait {
+                    at,
+                    trait_def,
+                }));
                 self.program.misfits.insert(def, ());
             } else if kind == DefKind::Fn && !self.is_fn_of_trait(def, declared, block, header) {
                 self.program.misfits.insert(def, ());
@@ -753,7 +777,10 @@ impl Resolver<'_> {
             if !self.program.has_default(item) {
                 let at = self.program.header_location(block);
                 let declared = item;
-                self.error(SemaError::ImplItemMissing { at, declared });
+                self.error(SemaError::Trait(TraitError::ImplItemMissing {
+                    at,
+                    declared,
+                }));
             } else if self.program.impl_generics[block].is_empty() {
                 let at = self.program.header_location(block);
                 let args = header.args;
@@ -787,14 +814,14 @@ impl Resolver<'_> {
         let at = self.program.def_location(def);
         let declared_at = self.program.def_location(declared);
         if signature.safety != expected.safety {
-            self.error(SemaError::ImplSafety {
+            self.error(SemaError::Trait(TraitError::ImplSafety {
                 declared: expected.safety,
                 at,
                 declared_at,
-            });
+            }));
         }
         if self.program.generics[declared].len() - trait_row != own {
-            self.error(SemaError::ImplSignature { at, declared });
+            self.error(SemaError::Trait(TraitError::ImplSignature { at, declared }));
             return false;
         }
         for nth in 0..own {
@@ -803,7 +830,7 @@ impl Resolver<'_> {
                 self.program.generic_params[index::to_usize(params.start) + row + nth].kind
             };
             if !kind(def, block_row).takes_all_of(kind(declared, trait_row)) {
-                self.error(SemaError::ImplSignature { at, declared });
+                self.error(SemaError::Trait(TraitError::ImplSignature { at, declared }));
                 return false;
             }
         }
@@ -878,7 +905,7 @@ impl Resolver<'_> {
                 || signature.result_from == expected.result_from;
         }
         if !is_same {
-            self.error(SemaError::ImplSignature { at, declared });
+            self.error(SemaError::Trait(TraitError::ImplSignature { at, declared }));
         }
         is_same
     }
@@ -918,7 +945,11 @@ impl Resolver<'_> {
         if self.self_marks(header.def).sizing == Sizing::Sized && self.program.is_unsized(ty) {
             let at = self.program.header_location(block);
             let trait_at = self.program.def_location(header.def);
-            self.error(SemaError::ImplUnsized { ty, at, trait_at });
+            self.error(SemaError::Trait(TraitError::ImplUnsized {
+                ty,
+                at,
+                trait_at,
+            }));
         }
     }
 
@@ -938,7 +969,11 @@ impl Resolver<'_> {
             let at = self.program.def_location(def);
             if self.program.is_unsized(ty) && !self.program.unsized_assocs.contains_key(&item) {
                 let declared = self.program.def_location(item);
-                self.error(SemaError::AssocUnsized { ty, at, declared });
+                self.error(SemaError::Trait(TraitError::AssocUnsized {
+                    ty,
+                    at,
+                    declared,
+                }));
             }
             for nth in self.program.own_assoc_bounds(item) {
                 let bound = self.program.predicates[index::to_usize(nth)];
@@ -983,16 +1018,16 @@ impl Resolver<'_> {
         let ty = self.program.self_arg(header);
         let error = match (self.program.trait_safety(header.def), safety) {
             (Safety::Safe, Safety::Safe) => return,
-            (Safety::Safe, Safety::Unsafe) => SemaError::ImplUnsafe { at },
-            (Safety::Unsafe, Safety::Safe) => SemaError::ImplSafe {
+            (Safety::Safe, Safety::Unsafe) => SemaError::Trait(TraitError::ImplUnsafe { at }),
+            (Safety::Unsafe, Safety::Safe) => SemaError::Trait(TraitError::ImplSafe {
                 trait_def: header.def,
                 at,
-            },
+            }),
             (Safety::Unsafe, Safety::Unsafe) => {
                 if is_thread && !matches!(self.program.types[ty], TyKind::Adt { .. }) {
-                    SemaError::ThreadImplOfBuiltin { ty, at }
+                    SemaError::Trait(TraitError::ThreadImplOfBuiltin { ty, at })
                 } else if self.program.is_unsafe_refused(module) {
-                    SemaError::UnsafeRefused { at }
+                    SemaError::Resolve(ResolveError::UnsafeRefused { at })
                 } else {
                     return;
                 }
@@ -1030,16 +1065,16 @@ impl Resolver<'_> {
         {
             let at = self.program.header_location(block);
             let trait_at = self.program.def_location(header.def);
-            self.error(SemaError::ImplMustClose {
+            self.error(SemaError::Trait(TraitError::ImplMustClose {
                 ty: self_ty,
                 at,
                 trait_at,
-            });
+            }));
         }
         for (def, ty) in self.assoc_types(block) {
             if self.program.is_must_close(ty) {
                 let at = self.program.def_location(def);
-                self.error(SemaError::AssocMustClose { ty, at });
+                self.error(SemaError::Trait(TraitError::AssocMustClose { ty, at }));
             }
         }
     }
@@ -1050,11 +1085,17 @@ impl Resolver<'_> {
         let self_ty = self.program.self_arg(header);
         let at = self.program.header_location(block);
         let TyKind::Adt { def, .. } = self.program.types[self_ty] else {
-            self.error(SemaError::CopyOfBuiltin { ty: self_ty, at });
+            self.error(SemaError::Trait(TraitError::CopyOfBuiltin {
+                ty: self_ty,
+                at,
+            }));
             return;
         };
         if self.program.is_must_close(self_ty) {
-            self.error(SemaError::CopyOfMustClose { ty: self_ty, at });
+            self.error(SemaError::Trait(TraitError::CopyOfMustClose {
+                ty: self_ty,
+                at,
+            }));
             return;
         }
         let TyKind::Adt { args, .. } = self.program.types[self_ty] else {
@@ -1068,11 +1109,11 @@ impl Resolver<'_> {
             let field_ty = self.program.subst(field.ty, args);
             if !self.program.is_copy(field_ty, env.clone()) {
                 let field_at = self.program.field_location(def, &field);
-                self.error(SemaError::CopyField {
+                self.error(SemaError::Trait(TraitError::CopyField {
                     ty: field_ty,
                     at,
                     field_at,
-                });
+                }));
             }
         }
     }
@@ -1101,7 +1142,10 @@ impl Resolver<'_> {
             // One associated type stated through another is not read yet.
             None => {
                 let at = self.at(node);
-                self.error(SemaError::Unsupported { at });
+                self.error(SemaError::Unbuilt {
+                    what: Unbuilt::AssocThroughAssoc,
+                    at,
+                });
                 self.intern(TyKind::Error)
             }
         }
@@ -1115,7 +1159,10 @@ impl Resolver<'_> {
             TyKind::Error => return base,
             _ => {
                 let at = self.at(node);
-                self.error(SemaError::Unsupported { at });
+                self.error(SemaError::Unbuilt {
+                    what: Unbuilt::AssocOfType,
+                    at,
+                });
                 return self.intern(TyKind::Error);
             }
         };
@@ -1130,12 +1177,12 @@ impl Resolver<'_> {
             }
             if let Some((_, first)) = found {
                 let at = self.at_token(name);
-                self.error(SemaError::AssocOfTwo {
+                self.error(SemaError::Trait(TraitError::AssocOfTwo {
                     ty: base,
                     first,
                     second: of,
                     at,
-                });
+                }));
                 return self.intern(TyKind::Error);
             }
             found = Some((
@@ -1169,7 +1216,7 @@ impl Resolver<'_> {
     /// Reports that `ty` has no associated type `name`.
     fn no_assoc_ty(&mut self, ty: TyId, name: TokenId) -> TyId {
         let at = self.at_token(name);
-        self.error(SemaError::NoAssocType { ty, at });
+        self.error(SemaError::Trait(TraitError::NoAssocType { ty, at }));
         self.intern(TyKind::Error)
     }
 }

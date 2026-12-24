@@ -6,6 +6,7 @@ use source::Location;
 
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::ty::DynTy;
 use crate::resolve::Resolver;
 
@@ -44,12 +45,12 @@ impl Resolver<'_> {
                 }
             }
             if let Some((function, why)) = self.program.dyn_refusal(ty) {
-                self.error(SemaError::NotDynCompatible {
+                self.error(SemaError::Trait(TraitError::NotDynCompatible {
                     dyn_def: ty.def,
                     function,
                     why,
                     at,
-                });
+                }));
             }
         }
     }

@@ -14,7 +14,11 @@ use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
+use crate::program::error::check_error::{CheckError, NumberFunction};
+use crate::program::error::place_error::PlaceError;
+use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
+use crate::program::error::trait_error::TraitError;
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
@@ -22,6 +26,7 @@ use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::{Value, ValueId};
@@ -57,7 +62,8 @@ impl Checker<'_> {
                 };
                 if !is_taken {
                     let at = self.names.at(self.node(arg));
-                    self.names.error(SemaError::VariadicType { ty, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::VariadicType { ty, at }));
                 }
             }
         }
@@ -206,7 +212,11 @@ impl Checker<'_> {
             let at = self.names.at(node);
             return Err(self
                 .names
-                .error(SemaError::GenericArgCount { def, found, at }));
+                .error(SemaError::Resolve(ResolveError::GenericArgCount {
+                    def,
+                    found,
+                    at,
+                })));
         }
         let mut result = Ok(if found < count {
             Inference::Some
@@ -385,13 +395,13 @@ impl Checker<'_> {
                     return self.call_fn(place, callee, args, node);
                 }
                 // A value indexed, which is called in no batch yet.
-                None => Err(self.names.unsupported(callee)),
+                None => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
             },
             Node::Paren { .. } => {
                 let place = self.place(callee, Expect::None);
                 return self.call_fn(place, callee, args, node);
             }
-            _ => Err(self.names.unsupported(callee)),
+            _ => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
         };
         match named {
             Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {
@@ -413,7 +423,7 @@ impl Checker<'_> {
                 return self.variant_value(def, StatedArgs::None, variant, args, node);
             }
             Ok((Named::Builtin(Builtin::Unchecked), _)) => {
-                self.names.unsupported(callee);
+                self.names.unbuilt(Unbuilt::TypeName, callee);
             }
             Ok((Named::Module(_) | Named::Builtin(_), _)) => {
                 self.expected(Expected::Function, callee);
@@ -472,7 +482,9 @@ impl Checker<'_> {
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
                     let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
-                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                    Err(self
+                        .names
+                        .error(SemaError::Check(CheckError::NoMethod { of, at })))
                 });
                 if let Ok((def, instance)) = found {
                     return self.call_function(def, None, instance, args, node, expect);
@@ -530,7 +542,9 @@ impl Checker<'_> {
             } else {
                 self.trait_method(ty, name, node).unwrap_or_else(|| {
                     let at = self.names.at_token(name);
-                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                    Err(self
+                        .names
+                        .error(SemaError::Check(CheckError::NoMethod { of, at })))
                 })
             };
             if found.is_err() {
@@ -623,7 +637,9 @@ impl Checker<'_> {
                             Ok((BeforeDot::Type(Owner::Adt(def)), written))
                         }
                         DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
-                        DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                        DefKind::Fn | DefKind::ExternFn => {
+                            Err(self.names.unbuilt(Unbuilt::BeforeDot, callee))
+                        }
                         DefKind::Closure => unreachable!("a closure has no name a program writes"),
                         DefKind::Effect => Ok((BeforeDot::Effect(def), written)),
                         DefKind::Comptime => {
@@ -661,7 +677,7 @@ impl Checker<'_> {
                 // The other types of the language take functions with the blocks of some
                 // arguments of a type.
                 Named::Module(_) | Named::Builtin(_) => {
-                    return Err(self.names.unsupported(callee));
+                    return Err(self.names.unbuilt(Unbuilt::BeforeDot, callee));
                 }
             };
             Ok((
@@ -687,7 +703,9 @@ impl Checker<'_> {
         }
         if written.first().is_some() {
             let at = self.names.at(node);
-            return Some(Err(self.names.error(SemaError::NotGeneric { at })));
+            return Some(Err(self
+                .names
+                .error(SemaError::Resolve(ResolveError::NotGeneric { at }))));
         }
         let found = self.method_named(owner, FieldsOwner::Def(effect), name);
         Some(found.and_then(|def| {
@@ -724,7 +742,9 @@ impl Checker<'_> {
         let symbol = self.names.symbol(name);
         let at = self.names.at_token(name);
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
-            return Err(self.names.error(SemaError::NoMethod { of, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         if !self.may_call(def) {
             return Err(self.names.unseen(def, at));
@@ -783,7 +803,9 @@ impl Checker<'_> {
                 _ => FieldsOwner::Ty(ty),
             };
             let at = self.names.at_token(name);
-            break Err(self.names.error(SemaError::NoMethod { of, at }));
+            break Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         let method = found.and_then(|(def, instance)| {
             if let Some(effect) = self.names.program.operation_of(def) {
@@ -795,7 +817,8 @@ impl Checker<'_> {
                 Ok(_) => {
                     let at = self.names.at_token(name);
                     let declared = self.names.program.def_location(def);
-                    self.names.error(SemaError::NoReceiver { at, declared });
+                    self.names
+                        .error(SemaError::Check(CheckError::NoReceiver { at, declared }));
                     self.forget_args(instance);
                     return Err(Reported(()));
                 }
@@ -877,12 +900,12 @@ impl Checker<'_> {
         if let Some(own) = own.filter(|&own| self.may_call(own))
             && let Some(given) = self.trait_candidates(ty, symbol).first()
         {
-            let error = SemaError::MethodOwnAndTrait {
+            let error = SemaError::Trait(TraitError::MethodOwnAndTrait {
                 at: self.names.at_token(name),
                 of,
                 own: self.names.program.def_location(own),
                 given_by: given.def,
-            };
+            });
             return Some(Err(self.names.error(error)));
         }
         let found = self.method_named(owner, of, name);
@@ -904,7 +927,8 @@ impl Checker<'_> {
         let signature = self.names.signature(def);
         if self.names.program.is_destructor(def) {
             let at = self.names.at(node);
-            self.names.error(SemaError::DestroyCalled { at });
+            self.names
+                .error(SemaError::Check(CheckError::DestroyCalled { at }));
         }
         if let Ok(Signature {
             safety: Safety::Unsafe,
@@ -913,7 +937,8 @@ impl Checker<'_> {
             && self.unsafe_depth == 0
         {
             let at = self.names.at(node);
-            self.names.error(SemaError::UnsafeCall { at });
+            self.names
+                .error(SemaError::Check(CheckError::UnsafeCall { at }));
         }
         let intrinsic = self.names.program.intrinsics.get(&def);
         if matches!(intrinsic, Some(Ok(Intrinsic::NotImplemented))) {
@@ -933,16 +958,16 @@ impl Checker<'_> {
         if !is_counted {
             let at = self.names.at(node);
             self.names.error(match arity {
-                Arity::Fixed => SemaError::ArgumentCount {
+                Arity::Fixed => SemaError::Check(CheckError::ArgumentCount {
                     expected: param_count,
                     found: args.len(),
                     at,
-                },
-                Arity::Variadic => SemaError::ArgumentCountLeast {
+                }),
+                Arity::Variadic => SemaError::Check(CheckError::ArgumentCountLeast {
                     least: param_count,
                     found: args.len(),
                     at,
-                },
+                }),
             });
         }
         // What is reported says why nothing states an argument.
@@ -972,7 +997,8 @@ impl Checker<'_> {
             });
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);
-                self.names.error(SemaError::LabeledArgument { at });
+                self.names
+                    .error(SemaError::Check(CheckError::LabeledArgument { at }));
                 (arg, param) = (value, None);
             }
             let expect = match (param, arity) {
@@ -1029,11 +1055,12 @@ impl Checker<'_> {
     fn no_arguments(&mut self, args: NodeList, node: NodeId) {
         if !args.is_empty() {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected: 0,
-                found: args.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ArgumentCount {
+                    expected: 0,
+                    found: args.len(),
+                    at,
+                }));
         }
     }
 
@@ -1062,7 +1089,8 @@ impl Checker<'_> {
         }
         let Some(reach) = self.reach(place) else {
             let at = self.names.at(base);
-            self.names.error(SemaError::MoveOfValue { at });
+            self.names
+                .error(SemaError::Place(PlaceError::MoveOfValue { at }));
             return self.error_expr(node);
         };
         self.ended(place, reach)
@@ -1077,10 +1105,12 @@ impl Checker<'_> {
             Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) | Reach::Guarded(_) => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
-                    Reach::Indexed => SemaError::EndOfIndex { at },
+                    Reach::Indexed => SemaError::Place(PlaceError::EndOfIndex { at }),
                     Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
                     Reach::Guarded(binding) => self.taken_in_guard(binding, at),
-                    Reach::Borrowed(through) => SemaError::EndBehindReference { through, at },
+                    Reach::Borrowed(through) => {
+                        SemaError::Place(PlaceError::EndBehindReference { through, at })
+                    }
                     Reach::Owned => unreachable!("matched above"),
                 });
                 self.tys[place] = self.error;

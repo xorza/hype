@@ -5,6 +5,8 @@ use core.vec.Vec
 use manifest.dependency.CORE
 use program.cursor.Slot
 use program.error.SemaError
+use program.error.package_error.PackageError
+use program.error.resolve_error.ResolveError
 use program.module.{Entity, Import, Module, ModuleId}
 use program.package.Symbol
 use program.record.Meaning
@@ -39,7 +41,7 @@ pub fn imports(resolver: &mut Resolver) {
         }
     }
     for (at:, module:) in clashes.move() {
-        resolver.error(SemaError.DependencyNamesModule(at:, module:)).drop()
+        resolver.error(SemaError.Package(PackageError.DependencyNamesModule(at:, module:))).drop()
     }
     for module in resolver.program.modules.ids() {
         resolver.enter(module)
@@ -70,7 +72,7 @@ fn shared_name(resolver: &mut Resolver) {
     if resolver.program.modules[*parent].items.get(&name) is Some(def) {
         let at = resolver.program.def_location(*def)
         let module = resolver.module
-        resolver.error(SemaError.SharesModuleName(at:, module:)).drop()
+        resolver.error(SemaError.Package(PackageError.SharesModuleName(at:, module:))).drop()
     }
 }
 
@@ -156,7 +158,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
                 Err(reported) => Err(reported),
             }
         } else {
-            Err(resolver.error(SemaError.UnresolvedPath(at)))
+            Err(resolver.error(SemaError.Resolve(ResolveError.UnresolvedPath(at))))
         }
     }
     match target {
@@ -170,7 +172,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
     }
     if resolver.declared(name) is Some(first) {
         let at = resolver.at_token(last)
-        resolver.error(SemaError.Redeclared(at:, first:)).drop()
+        resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
         return
     }
     let import = Import(target:, name: last)

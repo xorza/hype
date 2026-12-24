@@ -19,7 +19,7 @@ enum Methods { Go }
 src/main.hype:14:18: error: a variant's fields are seen wherever its enum is, and take no `pub`
 enum Pub { Field(pub x: i32) }
                  ^^^^^^^^^^
-src/main.hype:16:6: error: the compiler does not check this yet
+src/main.hype:16:6: error: the compiler does not check this yet: an enum with no variant
 enum Nothing { }
      ^^^^^^^
 src/main.hype:19:18: error: `Open` has no variant `Missing`

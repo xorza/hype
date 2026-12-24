@@ -10,6 +10,8 @@ use crate::mir::{BlockId, Callee, Mir, Operand, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::instance_error::InstanceError;
 use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
@@ -222,14 +224,21 @@ impl Program {
                         continue;
                     }
                     if depth + 1 > Self::INSTANCE_DEPTH_MAX {
-                        self.errors.push(SemaError::InstanceTooDeep { instance });
+                        self.errors
+                            .push(SemaError::Instance(InstanceError::InstanceTooDeep {
+                                instance,
+                            }));
                         reached = Err(Reported(()));
                         continue;
                     }
                     if index::to_usize(self.mirs.len()) >= self.limits.instance_count_max {
                         let at = self.location(self.instances[caller].def, node);
                         let max = self.limits.instance_count_max;
-                        self.errors.push(SemaError::TooManyInstances { at, max });
+                        self.errors
+                            .push(SemaError::Instance(InstanceError::TooManyInstances {
+                                at,
+                                max,
+                            }));
                         return Err(Reported(()));
                     }
                     let made = match self.specializations.get(&instance) {
@@ -361,7 +370,11 @@ impl Program {
         if self.types.args_facts(args).node_count > NODES_MAX {
             let at = self.location(self.instances[caller].def, node);
             self.errors
-                .push(SemaError::InstanceTooLarge { def, caller, at });
+                .push(SemaError::Instance(InstanceError::InstanceTooLarge {
+                    def,
+                    caller,
+                    at,
+                }));
             return Err(Reported(()));
         }
         self.instance_of(def, args)
@@ -429,7 +442,10 @@ impl Program {
                     .last()
                     .expect("a body is run by a comptime value");
                 self.errors
-                    .push(SemaError::ComptimeCycle { def: comptime, at });
+                    .push(SemaError::Comptime(ComptimeError::ComptimeCycle {
+                        def: comptime,
+                        at,
+                    }));
                 Err(Reported(()))
             }
             Lazy::Done(_) => Ok(()),

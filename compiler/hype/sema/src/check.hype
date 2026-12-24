@@ -46,7 +46,12 @@ use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
 use program.closure.given_params_through
 use program.def.{Def, DefId, DefKind}
-use program.error.{CaptureWhy, Expected, SemaError, Through}
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.lang_error.LangError
+use program.error.pattern_error.PatternError
+use program.error.place_error.{CaptureWhy, PlaceError, Through}
+use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
 use program.instance.Instance
 use program.layouts.prepare
@@ -61,6 +66,7 @@ use program.specialize.reflects
 use program.subst.fill
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind}
 use program.types.NODES_MAX
+use program.unbuilt.Unbuilt
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, MarkedArg, Named, Resolver}
 use resolve.dyn_types.refuse_dyns
@@ -576,12 +582,12 @@ impl Checker {
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)
-            self.names.error(SemaError.SafeExtern(at)).drop()
+            self.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
         }
         match kind, variadic {
             .Fn, Some(variadic) => {
                 let at = self.names.at_token(variadic)
-                self.names.error(SemaError.VariadicOwn(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
             },
             _, _ => { },
         }
@@ -595,22 +601,22 @@ impl Checker {
             // supplies an intrinsic's.
             .Fn, None => if is_required || is_intrinsic { } else {
                 let at = self.names.at_token(name)
-                self.names.error(SemaError.MissingBody(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
             },
             .Fn, Some(body) => if is_intrinsic {
                 let at = self.names.at(body)
-                self.names.error(SemaError.IntrinsicBody(at)).drop()
+                self.names.error(SemaError.Lang(LangError.IntrinsicBody(at))).drop()
             } else { },
             .ExternFn, Some(body) => {
                 let at = self.names.at(body)
-                self.names.error(SemaError.ExternBody(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
             },
             _, _ => { },
         }
         if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(name)
-            self.names.error(SemaError.UnsafeRefused(at)).drop()
+            self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
         let signature = signature catch _ {
             self.names.program.assert_reported()
@@ -632,12 +638,12 @@ impl Checker {
                 let first = self.binding_tokens[first.index()]
                 let at = self.names.at_token(name)
                 let first = self.names.at_token(first)
-                self.names.error(SemaError.Redeclared(at:, first:)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
             self.declare(name, ty, mutability).drop()
             if kind == DefKind.ExternFn && !is_passed_in_a_register(self, ty) {
                 let at = self.names.at(written)
-                self.names.error(SemaError.ExternType(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
             }
         }
         // A result may also be none at all.
@@ -646,7 +652,7 @@ impl Checker {
                 if !is_passed_in_a_register(self, signature.ret) &&
                         !(self.kind(signature.ret) is .Unit | .NeverTy) {
                     let at = self.names.at(written)
-                    self.names.error(SemaError.ExternType(at)).drop()
+                    self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
                 }
             },
             _, _ => { },
@@ -871,12 +877,12 @@ impl Checker {
         }
         for (node:, ty:) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {
             let at = self.names.at(node)
-            self.names.error(SemaError.MoveOutOfDestroyed(ty:, at:)).drop()
+            self.names.error(SemaError.Place(PlaceError.MoveOutOfDestroyed(ty:, at:))).drop()
         }
         for MovedUse(used:, moved:) in replace(&mut self.moved_uses, Vec.new(self.heap)) {
             let at = self.names.at(used)
             let moved = self.names.at(moved)
-            self.names.error(SemaError.UseAfterMove(at:, moved:)).drop()
+            self.names.error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:))).drop()
         }
         for nth in 0..self.unclosed.len() {
             let Unclosed(name:, ended:) = self.unclosed[nth]
@@ -888,7 +894,7 @@ impl Checker {
                 },
                 _ => self.names.at(ended),
             }
-            self.names.error(SemaError.NotClosed(name:, at:)).drop()
+            self.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
         }
         self.unclosed.clear()
         self.names.program.errors.push_all(self.borrow_errors.as_slice())
@@ -1008,7 +1014,7 @@ impl Checker {
             if held is .Is(is_of_loop:, ..) {
                 let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
                 if is_total && !is_of_loop {
-                    self.names.error(SemaError.AlwaysMatches(at)).drop()
+                    self.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
                 }
             }
             for finding in replace(&mut findings, Vec.new(self.heap)) {
@@ -1023,16 +1029,18 @@ impl Checker {
                             None => None,
                         }
                         if alone.is_empty() {
-                            SemaError.NonExhaustive(missing:, grows:, at:)
+                            SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
                         } else {
-                            SemaError.Refutable(missing:, grows:, at:)
+                            SemaError.Pattern(PatternError.Refutable(missing:, grows:, at:))
                         }
                     },
-                    .Unreachable(side:, covered:) => SemaError.Unreachable(
-                        at: self.at_side(arms.as_slice(), side),
-                        covered: self.at_side(arms.as_slice(), covered),
+                    .Unreachable(side:, covered:) => SemaError.Pattern(
+                        PatternError.Unreachable(
+                            at: self.at_side(arms.as_slice(), side),
+                            covered: self.at_side(arms.as_slice(), covered),
+                        ),
                     ),
-                    .TooComplex => SemaError.PatternTooComplex(at),
+                    .TooComplex => SemaError.Pattern(PatternError.PatternTooComplex(at)),
                 }
                 self.names.error(error).drop()
             }
@@ -1058,7 +1066,7 @@ impl Checker {
             return ty
         }
         let at = self.names.at(node)
-        self.names.error(SemaError.TypeTooLarge(at)).drop()
+        self.names.error(SemaError.Resolve(ResolveError.TypeTooLarge(at))).drop()
         self.error
     }
 
@@ -1082,8 +1090,8 @@ impl Checker {
         self.push(Expr.Error, self.error, node)
     }
 
-    pub fn unsupported(self: &mut Self, node: NodeId) -> ExprId {
-        self.names.unsupported(node).drop()
+    pub fn unbuilt(self: &mut Self, what: Unbuilt, node: NodeId) -> ExprId {
+        self.names.unbuilt(what, node).drop()
         self.error_expr(node)
     }
 
@@ -1350,7 +1358,7 @@ impl Checker {
             ),
             .Comptime(inner) => if holds_fields(self, inner) {
                 let at = self.names.at(node)
-                self.names.error(SemaError.ComptimeFields(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.ComptimeFields(at))).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
@@ -1370,7 +1378,7 @@ impl Checker {
             .Is(..) => condition_alone(self, node),
             .VariantName(_) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.VariantOutOfPattern(at)).drop()
+                self.names.error(SemaError.Pattern(PatternError.VariantOutOfPattern(at))).drop()
                 self.error_expr(node)
             },
             .While(condition:, body:) => {
@@ -1413,10 +1421,10 @@ impl Checker {
             .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
             .Rest => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.RestOutsidePattern(at)).drop()
+                self.names.error(SemaError.Pattern(PatternError.RestOutsidePattern(at))).drop()
                 self.error_expr(node)
             },
-            _ => self.unsupported(node),
+            _ => self.unbuilt(Unbuilt.Expr, node),
         }
     }
 
@@ -1434,7 +1442,7 @@ impl Checker {
             },
             Some(.Payload(..)) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.PayloadAlone(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.PayloadAlone(at))).drop()
                 return self.error_expr(node)
             },
             Some(.Comptime(def)) => {
@@ -1443,7 +1451,7 @@ impl Checker {
             },
             Some(.Outer) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.NotComptime(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.NotComptime(at))).drop()
                 return self.error_expr(node)
             },
             Some(.Reflected(reflected)) => return reflected_value(self, reflected, node),
@@ -1489,7 +1497,7 @@ impl Checker {
             .Variant(def:, variant:) => {
                 return unit_variant(self, def, StatedArgs.Unstated, variant, node)
             },
-            .Builtin(.Unchecked) => return self.unsupported(node),
+            .Builtin(.Unchecked) => return self.unbuilt(Unbuilt.TypeName, node),
             .Module(..) | .Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
@@ -1498,7 +1506,7 @@ impl Checker {
 
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
         let at = self.names.at(node)
-        self.names.error(SemaError.Expected(what:, at:)).drop()
+        self.names.error(SemaError.Resolve(ResolveError.Expected(what:, at:))).drop()
     }
 
     /// The field's name written at `token`.
@@ -1553,10 +1561,9 @@ impl Checker {
                 let (named:, stated: written) = self.named_before_dot(base)?
                 let named = match written {
                     .Unstated => named,
-                    .First(..) => Err(self.names.unsupported(base)),
-                    .Own(..) => {
+                    .First(..) | .Own(..) => {
                         let at = self.names.at(node)
-                        Err(self.names.error(SemaError.NotGeneric(at)))
+                        Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
                     },
                 }
                 Some((named:, stated: StatedArgs.First(args)))

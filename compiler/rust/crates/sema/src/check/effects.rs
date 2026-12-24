@@ -10,7 +10,10 @@ use crate::check::{Checker, Expect, Obligation};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role};
 use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::effect_error::{EffectCallee, EffectDynWhy, EffectError, EffectUser};
+use crate::program::error::resolve_error::ResolveError;
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
@@ -82,12 +85,14 @@ impl Checker<'_> {
             return Ok(in_force.binding);
         }
         let at = self.names.at(node);
-        Err(self.names.error(SemaError::EffectUndeclared {
-            effect,
-            callee,
-            user,
-            at,
-        }))
+        Err(self
+            .names
+            .error(SemaError::Effect(EffectError::EffectUndeclared {
+                effect,
+                callee,
+                user,
+                at,
+            })))
     }
 
     /// What the code being checked passes for `effect`, as an expression at `node`.
@@ -135,7 +140,11 @@ impl Checker<'_> {
     pub(super) fn effect_reference(&mut self, effect: DefId, node: NodeId) -> ExprId {
         if !self.names.program.is_shared_effect(effect) {
             let (why, at) = (EffectDynWhy::Changed, self.names.at(node));
-            self.names.error(SemaError::EffectDyn { effect, why, at });
+            self.names.error(SemaError::Effect(EffectError::EffectDyn {
+                effect,
+                why,
+                at,
+            }));
             return self.error_expr(node);
         }
         match self.effect_pair(effect, EffectCallee::Reference, node) {
@@ -159,7 +168,11 @@ impl Checker<'_> {
         let at = self.names.at_token(name);
         let declared = program.def_location(def);
         let seen = program.audience(module, visibility);
-        Err(self.names.error(SemaError::Unseen { at, declared, seen }))
+        Err(self.names.error(SemaError::Resolve(ResolveError::Unseen {
+            at,
+            declared,
+            seen,
+        })))
     }
 
     /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
@@ -247,13 +260,17 @@ impl Checker<'_> {
     ) -> Result<(DefId, ArgsId, ExprId), Reported> {
         if written.is_some() {
             let at = self.names.at(node);
-            return Err(self.names.error(SemaError::NotGeneric { at }));
+            return Err(self
+                .names
+                .error(SemaError::Resolve(ResolveError::NotGeneric { at })));
         }
         let symbol = self.names.symbol(name);
         let at = self.names.at_token(name);
         let Some(&def) = self.names.program.trait_items.get(&(effect, symbol)) else {
             let of = FieldsOwner::Def(effect);
-            return Err(self.names.error(SemaError::NoMethod { of, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         self.sees_operation(def, name)?;
         self.names.used(def, at);

@@ -1,0 +1,184 @@
+use collections.id.{Run, items_of}
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use program.{INSTANCE_DEPTH_MAX, Program}
+use program.def.DefId
+use program.entry.Entry
+use program.error.{text_at, told}
+use program.instance.InstanceId
+use program.names.{item_name, ty_name, ty_phrase}
+use program.ty.TyId
+use program.types.NODES_MAX
+use source.diagnostic.{Diagnostic, Note}
+use source.span.Location
+
+/// What is wrong with the program as it is built from its `main`: its entry, its instances and their sizes.
+@derive(Copy, Eq)
+pub enum InstanceError {
+    /// The fields of `ty`, which a member's condition needs to say which they are. `at` is the
+    /// struct's name.
+    ShapeCycle(ty: TyId, at: Location),
+    /// A struct with more bytes than a value has. `at` is its name.
+    TooLarge(at: Location),
+    /// A value of a type no struct holds, of a function at `at`, that is too large to lay
+    /// out: an array of more bytes than a value has.
+    ValueTooLarge(ty: TyId, at: Location),
+    /// A `main` or a test that takes or returns something no run starts or ends with. `at` is
+    /// its name.
+    EntrySignature(entry: Entry, at: Location),
+    /// A `main` or a test whose error, of the type `ty`, has no text. `at` is its name.
+    EntryErrorHidden(entry: Entry, ty: TyId, at: Location),
+    /// A `main` or a test whose error, of the type `ty`, is must-close. `at` is its name.
+    EntryErrorKept(entry: Entry, ty: TyId, at: Location),
+    /// A manifest names its package's executable, and the package has no `fn main`. `at` is the name.
+    ExecutableOfNothing(at: Location),
+    /// A `fn main` with generic parameters. `at` is its name.
+    GenericMain(at: Location),
+    /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
+    /// the call that makes it.
+    InstanceTooDeep(instance: InstanceId),
+    /// An instance of a generic function whose arguments have more than [`NODES_MAX`] nodes, which
+    /// the body of `caller` makes at `at`.
+    InstanceTooLarge(def: DefId, caller: InstanceId, at: Location),
+    /// The call that makes one instance more than a program may have.
+    TooManyInstances(
+        at: Location,
+        /// The most instances the program may have.
+        max: usize,
+    ),
+    /// Instances that wait for each other in a ring, a run of `Program.ring_steps`.
+    AsyncRing(ring: Run),
+    /// A function that holds more at a wait than a value has bytes. `at` is its name.
+    FrameTooLarge(at: Location),
+}
+
+impl InstanceError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .ShapeCycle(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "which fields `${ty_name(program, ty)}` has hangs on its own fields",
+                ),
+                location: at,
+            ),
+            .TooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is too large: a value has less than 2^63 bytes",
+                ),
+                location: at,
+            ),
+            .ValueTooLarge(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this function holds a value of ${ty_phrase(program, ty)}, which is too large: a value has less than 2^63 bytes",
+                ),
+                location: at,
+            ),
+            .EntrySignature(entry:, at:) => {
+                let shown = match entry {
+                    .Main => "nothing, a `u8` or a `Result` of either",
+                    .Test => "nothing or a `Result` of nothing",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${entry} takes the heap, `heap: Heap`, or nothing, and returns ${shown}",
+                    ),
+                    location: at,
+                )
+            },
+            .EntryErrorHidden(entry:, ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the error ${entry} returns is printed, and ${ty_phrase(program, ty)} has no impl of `Show`",
+                ),
+                location: at,
+            ),
+            .EntryErrorKept(entry:, ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the error ${entry} returns is dropped once it is printed, and ${ty_phrase(program, ty)} is must-close",
+                ),
+                location: at,
+            ),
+            .ExecutableOfNothing(at) => (
+                message: String.from(
+                    program.heap,
+                    "this names the executable of a program, and the package has no `fn main`",
+                ),
+                location: at,
+            ),
+            .GenericMain(at) => (
+                message: String.from(program.heap, "`main` takes no generic parameters"),
+                location: at,
+            ),
+            .InstanceTooDeep(instance) => {
+                program.note_callers(instance, &mut notes)
+                let caller = program.callers.get(&instance)
+                let at = (caller else { panic("an instance too deep is called") }).at
+                let message = String.from(
+                    program.heap,
+                    "this call makes an instance of `${item_name(program, program.instances[instance].def)}` deeper than the ${INSTANCE_DEPTH_MAX} instances a program may make inside one another",
+                )
+                (message: message.move(), location: at)
+            },
+            .InstanceTooLarge(def:, caller:, at:) => {
+                program.note_callers(caller, &mut notes)
+                let message = String.from(
+                    program.heap,
+                    "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types",
+                )
+                (message: message.move(), location: at)
+            },
+            .TooManyInstances(at:, max:) => (
+                message: String.from(
+                    program.heap,
+                    "this call makes an instance of a generic function past the ${max} a program may have",
+                ),
+                location: at,
+            ),
+            .AsyncRing(ring) => {
+                let steps = items_of(program.ring_steps.as_slice(), ring)
+                notes = Vec.new(program.heap)
+                for step in &steps[1..] {
+                    let def = program.instances[step.instance].def
+                    notes.push(
+                        Note(
+                            message: String.from(
+                                program.heap,
+                                "`${item_name(program, def)}` waits here",
+                            ),
+                            location: Some(step.at),
+                        ),
+                    )
+                }
+                let first = item_name(program, program.instances[steps[0].instance].def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${first}` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap",
+                    ),
+                    location: steps[0].at,
+                )
+            },
+            .FrameTooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "what `${text_at(program, at)}` holds as it waits is too large: a value has less than 2^63 bytes",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// A run in a ring of them: the instance, and where it waits for the next.
+@derive(Copy)
+pub struct RingStep { pub instance: InstanceId, pub at: Location }

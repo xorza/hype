@@ -7,7 +7,10 @@ use syntax::{Function, IntType, Linkage, Mutability, Node, NodeId, Safety};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
-use crate::program::error::{OperationWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::effect_error::{EffectError, OperationWhy};
+use crate::program::error::lang_error::LangError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
 use crate::program::hint::Hint;
 use crate::program::impl_block::Owner;
@@ -84,7 +87,7 @@ impl Resolver<'_> {
                     self.refuse_marker(marker);
                 } else if let Some(&(_, first)) = hints.iter().find(|&&(of, _)| of == hint) {
                     let (at, first) = (self.at(marker), self.at(first));
-                    self.error(SemaError::WrittenTwice { at, first });
+                    self.error(SemaError::Resolve(ResolveError::WrittenTwice { at, first }));
                 }
                 hints.push((hint, marker));
                 continue;
@@ -101,7 +104,7 @@ impl Resolver<'_> {
         if operation_of.is_some() && !uses.is_empty() {
             let at = self.at(self.nth(uses, 0));
             let why = OperationWhy::Uses;
-            self.error(SemaError::OperationForm { why, at });
+            self.error(SemaError::Effect(EffectError::OperationForm { why, at }));
         }
         let mut receiver = Ok(false);
         self.tys.clear();
@@ -125,7 +128,7 @@ impl Resolver<'_> {
                 (!self.is_receiver(ty, self_ty)).then(|| self.at(written))
             };
             receiver = match at {
-                Some(at) => Err(self.error(SemaError::Receiver { at })),
+                Some(at) => Err(self.error(SemaError::Resolve(ResolveError::Receiver { at }))),
                 None => receiver.map(|_| true),
             };
         }
@@ -198,7 +201,7 @@ impl Resolver<'_> {
             Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
         };
         let Some(intrinsic) = found else {
-            let reported = self.error(SemaError::UnknownIntrinsic { at });
+            let reported = self.error(SemaError::Lang(LangError::UnknownIntrinsic { at }));
             self.program.intrinsics.insert(def, Err(reported));
             return Err(reported);
         };
@@ -553,7 +556,7 @@ impl Resolver<'_> {
             _ => unreachable!("an intrinsic is found where it is declared"),
         };
         if !is_shape {
-            return Err(self.error(SemaError::IntrinsicShape { intrinsic, at }));
+            return Err(self.error(SemaError::Lang(LangError::IntrinsicShape { intrinsic, at })));
         }
         Ok(())
     }

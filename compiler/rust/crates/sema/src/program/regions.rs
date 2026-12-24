@@ -10,6 +10,7 @@ use syntax::Mutability;
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
 use crate::program::generic_param::{ExactParam, Held};
 use crate::program::ty::{
     Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
@@ -78,7 +79,8 @@ impl Program {
         for &ExactParam { param, at } in marked {
             let param = index::to_usize(param);
             if is_known[param] && self.generic_params[param].held.invariant {
-                self.errors.push(SemaError::ExactAlready { at });
+                self.errors
+                    .push(SemaError::Marker(MarkerError::ExactAlready { at }));
             }
         }
         for &ExactParam { param, .. } in marked {

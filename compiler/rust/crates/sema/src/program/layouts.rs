@@ -9,6 +9,7 @@ use crate::mir::{Mir, Projection, Slot};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::instance_error::InstanceError;
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
@@ -201,11 +202,12 @@ impl Program {
             self.fill(ty);
             if self.is_concrete(ty) && self.layout(ty).is_none() && !self.has_reported(ty) {
                 let is_new = self.errors[errors..].iter().all(
-                    |error| !matches!(*error, SemaError::ValueTooLarge { ty: found, .. } if found == ty),
+                    |error| !matches!(*error, SemaError::Instance(InstanceError::ValueTooLarge { ty: found, .. }) if found == ty),
                 );
                 if is_new {
                     let at = self.def_location(def);
-                    self.errors.push(SemaError::ValueTooLarge { ty, at });
+                    self.errors
+                        .push(SemaError::Instance(InstanceError::ValueTooLarge { ty, at }));
                 }
             }
         }
@@ -321,7 +323,8 @@ impl Program {
             Ok(None) | Err(Unlaid::TooLarge) => {
                 self.field_offsets.truncate(index::to_usize(start));
                 let at = self.def_location(def);
-                self.errors.push(SemaError::TooLarge { at });
+                self.errors
+                    .push(SemaError::Instance(InstanceError::TooLarge { at }));
             }
             Err(Unlaid::Reported) => {
                 self.assert_reported();

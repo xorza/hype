@@ -6,7 +6,9 @@ use syntax::{Mutability, Node, NodeId};
 use crate::check::{Change, Checker, Expect, Lending};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
-use crate::program::error::{LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::lang_error::{LangError, LangUse};
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
 use crate::program::reported::Reported;
@@ -321,7 +323,9 @@ impl Checker<'_> {
     ) -> Result<DefId, Reported> {
         let Some((item, method)) = operator.method() else {
             let (ty, at) = (self.ty(operand), self.names.at(self.node(operand)));
-            return Err(self.names.error(SemaError::Operand { ty, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::Operand { ty, at })));
         };
         self.lang_method(item, method, LangUse::Operator, node)
     }
@@ -337,7 +341,9 @@ impl Checker<'_> {
     ) -> Result<DefId, Reported> {
         if self.names.program.lang.get(item).is_none() {
             let at = self.names.at(node);
-            return Err(self.names.error(SemaError::LangMissing { item, by, at }));
+            return Err(self
+                .names
+                .error(SemaError::Lang(LangError::LangMissing { item, by, at })));
         }
         let function = self.lang_function(item, method);
         Ok(function.expect("a lang trait holds the functions the compiler calls"))

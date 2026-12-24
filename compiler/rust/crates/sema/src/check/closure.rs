@@ -16,12 +16,18 @@ use crate::hir::{
 use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{CaptureWhy, EffectCallee, Expected, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::borrow_error::BorrowError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::effect_error::EffectCallee;
+use crate::program::error::place_error::{CaptureWhy, PlaceError};
+use crate::program::error::resolve_error::Expected;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::result_source::ResultSource;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::program::used_effect::{Passing, UsedEffect};
 
 /// A closure whose body is being checked.
@@ -66,16 +72,17 @@ impl Checker<'_> {
             return self.not_taken(expect, node);
         };
         if !self.closures_allowed() {
-            return self.unsupported(node);
+            return self.unbuilt(Unbuilt::ComptimeClosure, node);
         }
         let declared = self.names.program.fn_written_count(taken.fn_ty.params);
         if declared != params.len() {
             let at = self.names.at(node);
-            self.names.error(SemaError::ClosureParams {
-                expected: declared,
-                found: params.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ClosureParams {
+                    expected: declared,
+                    found: params.len(),
+                    at,
+                }));
             return self.error_expr(node);
         }
         let ret = self.stated_result(taken.fn_ty.ret, body);
@@ -100,16 +107,16 @@ impl Checker<'_> {
                 let written = self.names.ty(ty, Audience::Module);
                 if !self.fits(written, declared) {
                     let at = self.names.at(ty);
-                    self.names.error(SemaError::Mismatch {
+                    self.names.error(SemaError::Check(CheckError::Mismatch {
                         expected: declared,
                         found: written,
                         at,
-                    });
+                    }));
                 }
             }
             // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
             if !matches!(self.names.node(pattern), Node::Name | Node::Wildcard) {
-                self.names.unsupported(pattern);
+                self.names.unbuilt(Unbuilt::PatternForm, pattern);
             }
             let token = self.names.first_token(pattern);
             self.declare(token, declared, Mutability::Shared);
@@ -137,18 +144,19 @@ impl Checker<'_> {
         };
         // One of other code, and one with parameters of its own, are not values yet.
         let program = &*self.names.program;
-        if program.defs[def].kind != DefKind::Fn
-            || program.written_generic_count(def) != 0
-            || !self.closures_allowed()
-        {
-            return self.unsupported(node);
+        if program.defs[def].kind != DefKind::Fn || program.written_generic_count(def) != 0 {
+            return self.unbuilt(Unbuilt::FnValue, node);
+        }
+        if !self.closures_allowed() {
+            return self.unbuilt(Unbuilt::ComptimeClosure, node);
         }
         let Ok(signature) = self.names.signature(def) else {
             return self.error_expr(node);
         };
         if signature.safety == Safety::Unsafe {
             let at = self.names.at(node);
-            self.names.error(SemaError::UnsafeFnValue { at });
+            self.names
+                .error(SemaError::Check(CheckError::UnsafeFnValue { at }));
             return self.error_expr(node);
         }
         // What each uses is not held to the other's here: the closure passes the function what
@@ -169,7 +177,10 @@ impl Checker<'_> {
         {
             let at = self.names.at(node);
             self.names
-                .error(SemaError::FnGivesArgument { function: def, at });
+                .error(SemaError::Borrow(BorrowError::FnGivesArgument {
+                    function: def,
+                    at,
+                }));
             return self.error_expr(node);
         }
         if !self.borrows_within(signature, taken.fn_ty) {
@@ -252,11 +263,11 @@ impl Checker<'_> {
     /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
     fn other_fn(&mut self, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
         let at = self.names.at(node);
-        let error = SemaError::Mismatch {
+        let error = SemaError::Check(CheckError::Mismatch {
             expected: self.names.intern(TyKind::Fn(expected)),
             found: self.names.intern(TyKind::Fn(found)),
             at,
-        };
+        });
         self.names.error(error);
         self.error_expr(node)
     }
@@ -307,7 +318,7 @@ impl Checker<'_> {
     fn not_taken(&mut self, expect: Expect, node: NodeId) -> ExprId {
         match expect.ty() {
             Some(ty) if self.resolved(ty) == self.error => self.error_expr(node),
-            _ => self.unsupported(node),
+            _ => self.unbuilt(Unbuilt::FnUnstated, node),
         }
     }
 
@@ -529,7 +540,7 @@ impl Checker<'_> {
         at: Location,
     ) -> SemaError {
         let name = self.bindings[binding].name;
-        SemaError::MoveOutOfCapture { name, why, at }
+        SemaError::Place(PlaceError::MoveOutOfCapture { name, why, at })
     }
 
     /// Notes that the code being checked uses a binding: each closure around it that the binding
@@ -611,7 +622,8 @@ impl Checker<'_> {
             };
             if env == Env::Shared {
                 let name = self.bindings[binding].name;
-                self.names.error(SemaError::ClosureChanges { name, at });
+                self.names
+                    .error(SemaError::Place(PlaceError::ClosureChanges { name, at }));
                 return;
             }
             match capture.by {
@@ -659,11 +671,12 @@ impl Checker<'_> {
         let count = self.names.program.fn_written_count(fn_ty.params);
         if args.len() != count {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected: count,
-                found: args.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ArgumentCount {
+                    expected: count,
+                    found: args.len(),
+                    at,
+                }));
             self.arguments_alone(args);
             return self.error_expr(node);
         }
@@ -674,7 +687,8 @@ impl Checker<'_> {
                 Some(self.names.program.types.lists[fn_ty.params][index::to_usize(nth)]);
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);
-                self.names.error(SemaError::LabeledArgument { at });
+                self.names
+                    .error(SemaError::Check(CheckError::LabeledArgument { at }));
                 (arg, param) = (value, None);
             }
             let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));

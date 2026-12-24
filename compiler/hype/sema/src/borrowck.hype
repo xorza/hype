@@ -33,7 +33,9 @@ use program.Program
 use program.adt_region.{DeclaredRegion, Variance}
 use program.closure.captures
 use program.def.DefId
-use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredBy}
+use program.error.SemaError
+use program.error.borrow_error.{Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy}
+use program.error.trait_error.TraitError
 use program.generic_param.ParamOrigin
 use program.ownership.has_destructor
 use program.package.Symbol
@@ -907,13 +909,15 @@ impl Borrowck {
 
     fn check_narrow(self: &Self, same: &Same, node: NodeId, errors: &mut Vec[SemaError]) {
         let goal = same.narrow else { return }
-        let error = SemaError.Unmet(
-            goal:,
-            at: self.location(node),
-            bound_at: None,
-            chain_start: 0,
-            chain_end: 0,
-            why: UnmetWhy.Narrow,
+        let error = SemaError.Trait(
+            TraitError.Unmet(
+                goal:,
+                at: self.location(node),
+                bound_at: None,
+                chain_start: 0,
+                chain_end: 0,
+                why: UnmetWhy.Narrow,
+            ),
         )
         errors.push(error)
     }
@@ -1003,7 +1007,9 @@ impl Borrowck {
                         if owner.local == RESULT {
                             let rule = self.result_rule(short)
                             let can_name = is_named && rule.gives_way()
-                            SemaError.ResultSource(at:, from: stored, rule:, can_name:)
+                            SemaError.Borrow(
+                                BorrowError.ResultSource(at:, from: stored, rule:, can_name:),
+                            )
                         } else {
                             self.outlives_owner(at, stored, short)
                         },
@@ -1019,7 +1025,7 @@ impl Borrowck {
             let short = self.kept_by(*long) else { continue }
             let at = self.location(self.node(self.blame(heap, *long, short)))
             let is_reported = errors.iter().any(|error| match *error {
-                .OutlivesOwner(at: other, ..) => other == at,
+                .Borrow(.OutlivesOwner(at: other, ..)) => other == at,
                 _ => false,
             })
             if !is_reported {
@@ -1048,7 +1054,9 @@ impl Borrowck {
                             .Assoc | .Param => ResultRule.Unseen,
                             rule => rule,
                         }
-                        SemaError.ResultSource(at:, from:, rule:, can_name: rule.gives_way())
+                        SemaError.Borrow(
+                            BorrowError.ResultSource(at:, from:, rule:, can_name: rule.gives_way()),
+                        )
                     } else {
                         self.outlives_owner(at, from, short)
                     },
@@ -1059,14 +1067,16 @@ impl Borrowck {
     }
 
     fn outlives_owner(self: &Self, at: Location, stored: Symbol, short: RegionId) -> SemaError {
-        SemaError.OutlivesOwner(
-            at:,
-            stored:,
-            owner: self.holder_name(self.holder(short, short)),
-            by: match self.body.root {
-                .Function(..) => StoredBy.Function,
-                .Closure(..) => StoredBy.Closure,
-            },
+        SemaError.Borrow(
+            BorrowError.OutlivesOwner(
+                at:,
+                stored:,
+                owner: self.holder_name(self.holder(short, short)),
+                by: match self.body.root {
+                    .Function(..) => StoredBy.Function,
+                    .Closure(..) => StoredBy.Closure,
+                },
+            ),
         )
     }
 
@@ -1612,10 +1622,16 @@ impl Borrowck {
                     reported.push((node:, loan:))
                     let is_end = used.kind == UseKind.Destroy
                     errors.push(
-                        SemaError.LentConflict(
-                            at: if is_end { self.end_location(node) } else { self.location(node) },
-                            access: access(used.kind),
-                            lent: self.lent(loan),
+                        SemaError.Borrow(
+                            BorrowError.LentConflict(
+                                at: if is_end {
+                                    self.end_location(node)
+                                } else {
+                                    self.location(node)
+                                },
+                                access: access(used.kind),
+                                lent: self.lent(loan),
+                            ),
                         ),
                     )
                 }
@@ -1642,7 +1658,9 @@ impl Borrowck {
         }
         let is_uncopied = self.lowered.uncopied.contains(&place.local)
         let uncopied = is_uncopied.then(|| self.mir.locals[place.local].ty)
-        SemaError.EndedWhileLent(lent: self.lent(loan), ended:, outlived:, uncopied:)
+        SemaError.Borrow(
+            BorrowError.EndedWhileLent(lent: self.lent(loan), ended:, outlived:, uncopied:),
+        )
     }
 
     /// The node a use of a place is written as.

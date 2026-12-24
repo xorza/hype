@@ -8,7 +8,8 @@ use program.{NO_ARGS, Program, adt}
 use program.adt.{adt_fields, fields, is_option_of, variants}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
-use program.error.{LangUse, SemaError}
+use program.error.SemaError
+use program.error.lang_error.{LangError, LangUse}
 use program.impl_block.Owner
 use program.lang.{LANG_ITEMS, LangItem, LangMarker}
 use program.lang_operator.LangOperator
@@ -37,7 +38,7 @@ pub fn lang_def(
 ) -> Result[DefId, Reported] {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
-        None => fail resolver.error(SemaError.LangMissing(item:, by:, at:)),
+        None => fail resolver.error(SemaError.Lang(LangError.LangMissing(item:, by:, at:))),
     }
 }
 
@@ -156,7 +157,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
             Ok(true) => { },
             Ok(false) => {
                 let at = resolver.program.def_location(def)
-                shapes = Err(resolver.error(SemaError.LangShape(item:, at:)))
+                shapes = Err(resolver.error(SemaError.Lang(LangError.LangShape(item:, at:))))
             },
             Err(reported) => shapes = Err(reported),
         }

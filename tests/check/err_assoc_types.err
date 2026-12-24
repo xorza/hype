@@ -31,7 +31,7 @@ impl[I: Iterator] Iterator for Wrapped[I] {
 src/main.hype:72:10: error: each impl states the type `Kind` is, and the trait none
     type Kind = i32
          ^^^^
-src/main.hype:73:5: error: the compiler does not check this yet
+src/main.hype:73:5: error: the compiler does not check this yet: a marker of the program's own here
     @must_close
     ^^^^^^^^^^^
 src/main.hype:75:17: error: `Missing` is not declared

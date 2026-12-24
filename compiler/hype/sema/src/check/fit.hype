@@ -14,6 +14,8 @@ use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.closure.{given_params_through, given_through}
 use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.place_error.PlaceError
 use program.ownership.{is_copy, is_must_close, is_unsized}
 use program.regions.region_count
 use program.solve.solve
@@ -21,6 +23,7 @@ use program.subst.is_concrete
 use program.ty.{
     ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
+use program.unbuilt.Unbuilt
 use program.used_effect.is_effect
 use program.vtable.dyn_trait_ref
 use resolve.traits
@@ -125,9 +128,9 @@ fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option[Sem
     Some(match of {
         .Given(reach) => not_copied(checker, ty, reach, at),
         .Bound(reach) => not_bound(checker, ty, reach, at),
-        .Dropped => SemaError.DropMustClose(ty:, at:),
-        .ErrorDropped => SemaError.ErrorDropped(ty:, at:),
-        .Captured => SemaError.CaptureMustClose(ty:, at:),
+        .Dropped => SemaError.Place(PlaceError.DropMustClose(ty:, at:)),
+        .ErrorDropped => SemaError.Check(CheckError.ErrorDropped(ty:, at:)),
+        .Captured => SemaError.Place(PlaceError.CaptureMustClose(ty:, at:)),
     })
 }
 
@@ -135,16 +138,16 @@ fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option[Sem
 /// another at `at` with no `.move()`.
 fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
     match checker.kind(ty) {
-        .Slice(..) => return SemaError.SliceValue(at),
-        .Dyn(..) => return SemaError.DynValue(ty:, at:),
+        .Slice(..) => return SemaError.Place(PlaceError.SliceValue(at)),
+        .Dyn(..) => return SemaError.Place(PlaceError.DynValue(ty:, at:)),
         _ => { },
     }
     match reach {
-        .Borrowed(through) => SemaError.MoveOutOfReference(through:, at:),
-        .Indexed => SemaError.MoveOutOfIndex(at),
+        .Borrowed(through) => SemaError.Place(PlaceError.MoveOutOfReference(through:, at:)),
+        .Indexed => SemaError.Place(PlaceError.MoveOutOfIndex(at)),
         .Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
         .Guarded(binding) => taken_in_guard(checker, binding, at),
-        .Owned => SemaError.NotCopyable(ty:, at:),
+        .Owned => SemaError.Place(PlaceError.NotCopyable(ty:, at:)),
     }
 }
 
@@ -173,7 +176,7 @@ pub(parent) fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
         return ty
     }
     let at = checker.names.at(node)
-    checker.names.error(SemaError.TypeNotKnown(at)).drop()
+    checker.names.error(SemaError.Check(CheckError.TypeNotKnown(at))).drop()
     checker.infer.bind(var, checker.error)
     checker.error
 }
@@ -215,9 +218,9 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
 fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
     if is_must_close(checker.names.program, ty) {
         // `.drop()` does not end it.
-        SemaError.NotClosed(name: None, at:)
+        SemaError.Place(PlaceError.NotClosed(name: None, at:))
     } else {
-        SemaError.UnusedResult(at)
+        SemaError.Check(CheckError.UnusedResult(at))
     }
 }
 
@@ -234,7 +237,9 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
             }
             if fits(checker, found, expected) {
                 if expect is .Returned(..) && is_err_returned(checker, expr, expected) {
-                    checker.names.error(SemaError.ErrReturned(checker.names.at(at))).drop()
+                    checker.names
+                        .error(SemaError.Check(CheckError.ErrReturned(checker.names.at(at))))
+                        .drop()
                 }
                 return expr
             }
@@ -247,10 +252,12 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
             if is_pointer_to(checker, found, expected) {
                 return checker.push(Expr.Pointer(expr), expected, at)
             }
-            SemaError.Mismatch(
-                expected: checker.resolved(expected),
-                found: checker.resolved(found),
-                at: checker.names.at(at),
+            SemaError.Check(
+                CheckError.Mismatch(
+                    expected: checker.resolved(expected),
+                    found: checker.resolved(found),
+                    at: checker.names.at(at),
+                ),
             )
         },
         .Discard => match checker.kind(found) {
@@ -321,7 +328,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
                 return false
             }
             let at = checker.names.at(at)
-            checker.names.error(SemaError.Unsupported(at)).drop()
+            checker.names.error(SemaError.Unbuilt(what: Unbuilt.DynOfOther, at:)).drop()
             true
         },
         // A value of no size the type states has no table of it, and a reference to it no room for
@@ -433,7 +440,7 @@ pub(parent) fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
         .Value(..) => true,
     })
     if !is_plain {
-        checker.names.error(SemaError.Unsupported(at)).drop()
+        checker.names.error(SemaError.Unbuilt(what: Unbuilt.DynArgs, at:)).drop()
     }
 }
 

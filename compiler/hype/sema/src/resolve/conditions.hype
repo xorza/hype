@@ -8,6 +8,7 @@ use core.vec.Vec
 use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of, condition_of_impl}
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
+use program.error.resolve_error.ResolveError
 use program.impl_block.ImplBlock
 use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
@@ -49,7 +50,7 @@ pub fn conditions(resolver: &mut Resolver) {
         } else if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
-                resolver.error(SemaError.WhenOfPart(at)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
                 continue
             }
             let stated = stated(resolver, when, Under.Block)
@@ -93,7 +94,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     if when is Some(when) {
         if is_part {
             let at = resolver.at(when)
-            resolver.error(SemaError.WhenOfPart(at)).drop()
+            resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
             return
         }
         let stated = stated(resolver, when, Under.Def(def))
@@ -112,7 +113,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
 fn always(resolver: &mut Resolver, def: DefId) {
     if condition_of(resolver.program, def) != ALWAYS {
         let at = resolver.program.def_location(def)
-        resolver.error(SemaError.WhenOfLanguage(at)).drop()
+        resolver.error(SemaError.Resolve(ResolveError.WhenOfLanguage(at))).drop()
     }
 }
 

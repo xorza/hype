@@ -6,6 +6,7 @@ use core.iter.Iterator
 use core.panic.panic
 use hir.{Expr, ExprId}
 use program.error.SemaError
+use program.error.check_error.CheckError
 use program.reported.Reported
 use program.ty.{TyId, TyKind, VarKind}
 use resolve.types.marked_arg
@@ -48,7 +49,7 @@ pub(parent) fn character(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.text.clear()
     let token = checker.names.first_token(node)
     checker.names.push_text(token, &mut checker.text)
-    let read = checker.text.as_str().chars().next() else { return checker.unsupported(node) }
+    let read = checker.text.as_str().chars().next() else { return checker.error_expr(node) }
     let value = Value.Char(read)
     let ty = checker.names.intern(TyKind.Char)
     constant(checker, value, ty, node)
@@ -64,7 +65,7 @@ pub(parent) fn literal(
     expect: Expect,
 ) -> ExprId {
     // The text has an error, which is told.
-    let number = number(checker, literal) else { return checker.unsupported(node) }
+    let number = number(checker, literal) else { return checker.error_expr(node) }
     let ty = match number.suffix {
         Some(.Int(ty)) => checker.names.intern(TyKind.Int(ty)),
         Some(.Float(ty)) => checker.names.intern(TyKind.Float(ty)),
@@ -123,7 +124,7 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             },
             .Infer(var) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(SemaError.LiteralWithoutType(at)).drop()
+                checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
                 checker.infer.bind(var, checker.error)
                 checker.exprs[expr] = Expr.Error
                 continue
@@ -138,7 +139,7 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             Ok(value) => Expr.Literal(checker.names.program.types.values.intern(value)),
             Err(ty) => {
                 let at = checker.names.at(checker.node(expr))
-                checker.names.error(SemaError.LiteralOutOfRange(ty:, at:)).drop()
+                checker.names.error(SemaError.Check(CheckError.LiteralOutOfRange(ty:, at:))).drop()
                 Expr.Error
             },
         }
@@ -153,7 +154,7 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             .Int(int) => {
                 if int.signedness() == Signedness.Unsigned {
                     let at = checker.names.at(checker.node(operand))
-                    checker.names.error(SemaError.Operand(ty:, at:)).drop()
+                    checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
                 }
             },
             _ => { },
@@ -198,7 +199,7 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
                 let slot = start + position
                 let name = checker.names.program.generic_params[slot].name
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.CannotInfer(name:, at:)).drop()
+                checker.names.error(SemaError.Check(CheckError.CannotInfer(name:, at:))).drop()
             }
         }
     }

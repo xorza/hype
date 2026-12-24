@@ -5,7 +5,9 @@ use syntax::{IntType, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
 use crate::hir::{BindingId, Expr, ExprId};
-use crate::program::error::{Expected, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::resolve_error::Expected;
 use crate::program::module::ModuleId;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
@@ -140,11 +142,12 @@ impl Checker<'_> {
                 return Some(self.payload_part(of, first, nth, node));
             }
             let at = self.names.at(node);
-            self.names.error(SemaError::GetOfOther {
-                of: fields,
-                found: of,
-                at,
-            });
+            self.names
+                .error(SemaError::Comptime(ComptimeError::GetOfOther {
+                    of: fields,
+                    found: of,
+                    at,
+                }));
             return Some(self.error_expr(node));
         }
         let mut base = self.place(base, Expect::None);
@@ -164,11 +167,12 @@ impl Checker<'_> {
         }
         if FieldsIn::Type(found) != fields {
             let at = self.names.at(node);
-            self.names.error(SemaError::GetOfOther {
-                of: fields,
-                found: FieldsIn::Type(found),
-                at,
-            });
+            self.names
+                .error(SemaError::Comptime(ComptimeError::GetOfOther {
+                    of: fields,
+                    found: FieldsIn::Type(found),
+                    at,
+                }));
             return Some(self.error_expr(node));
         }
         let ty = if let TyKind::Adt { def, args } = self.kind(found) {
@@ -290,6 +294,8 @@ impl Checker<'_> {
                 is_written: false,
             });
         }
-        Err(self.names.error(SemaError::FieldNameUnknown { at }))
+        Err(self
+            .names
+            .error(SemaError::Comptime(ComptimeError::FieldNameUnknown { at })))
     }
 }

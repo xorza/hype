@@ -1,6 +1,6 @@
 //! What a name after a dot, or among the fields of a value, may be, as an editor's cursor asks it.
 
-use check.{BeforeDot, Checker, Expect, FieldsOf, StatedArgs}
+use check.{Checker, Expect, FieldsOf, StatedArgs}
 use check.call.{declared, forget_args, item_args, may_call, owner_of, type_before_dot}
 use check.construct.fields_len
 use check.place.{box_get, place}
@@ -17,13 +17,14 @@ use program.audience.sees
 use program.cursor.{OfferedField, OfferedFunction, Slot}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
+use program.error.resolve_error.ResolveError
 use program.impl_block.Owner
 use program.member_key.NodeKey
-use program.ty.{ArgsId, TyId, TyKind}
+use program.ty.{TyId, TyKind}
 use program.used_effect.written_count
 use resolve.adts
 use resolve.signatures.signature
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 
 /// What a function is offered on.
@@ -42,7 +43,7 @@ pub(parent) fn after_dot(
     node: NodeId,
 ) -> ExprId {
     let at = checker.names.at_token(name)
-    checker.names.error(SemaError.Unresolved(at)).drop()
+    checker.names.error(SemaError.Resolve(ResolveError.Unresolved(at))).drop()
     if checker.module_before_dot(base) is Some(module) {
         checker.names.program.offer(Slot.Module(module)).drop()
         return checker.error_expr(node)

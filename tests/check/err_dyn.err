@@ -16,7 +16,7 @@ src/main.hype:55:17: error: `dyn Based` calls its trait's functions through a ta
 src/main.hype:18:8: note: declared here
     fn same(self: &Self, other: &Self) -> bool
        ^^^^
-src/main.hype:56:34: error: the compiler does not check this yet
+src/main.hype:56:34: error: the compiler does not check this yet: a `dyn` whose arguments hold a reference or a type parameter
     let held: &dyn Holds[&i64] = square
                                  ^^^^^^
 src/main.hype:59:40: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
@@ -37,7 +37,7 @@ src/main.hype:65:35: error: expected `&mut dyn Shape`, found `&Square`
 src/main.hype:68:23: error: `dyn Shape` has no size of its own, so it is held behind a reference or a pointer
 fn unsupported(shape: dyn Shape) { }
                       ^^^^^^^^^
-src/main.hype:73:29: error: the compiler does not check this yet
+src/main.hype:73:29: error: the compiler does not check this yet: a `dyn` taken as one of another trait
     let shape: &dyn Shape = area
                             ^^^^
 src/main.hype:79:28: error: the result refers to `square`, which ends with the call

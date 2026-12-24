@@ -1,0 +1,151 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.adt.variants
+use program.error.{note, text_at, told}
+use program.names.ty_name
+use program.ty.TyId
+use source.diagnostic.Diagnostic
+use source.span.Location
+
+/// What is wrong with a marker.
+@derive(Copy, Eq)
+pub enum MarkerError {
+    /// `@layout` naming another layout than `c`, or none.
+    LayoutMarker(at: Location),
+    /// `@layout(c)` on an enum.
+    LayoutOfEnum(at: Location),
+    /// A marker in lower case that the compiler does not know where it is written.
+    MarkerUnknown(at: Location),
+    /// `@exact` on a parameter whose fields make it so.
+    ExactAlready(at: Location),
+    /// `@exact` on anything but a type parameter of a struct or an enum.
+    ExactPlace(at: Location),
+    /// `@inline` or `@cold` on anything but a function with a body.
+    HintPlace(at: Location),
+    /// A marker on a test.
+    TestMarker(at: Location),
+    /// A test in an item of its module.
+    TestPlace(at: Location),
+    /// `@deprecated` without one text that says what to use.
+    DeprecatedForm(at: Location),
+    /// `@deprecated` on what has no name of its own.
+    DeprecatedPlace(at: Location),
+    /// A marker that is no value of a struct. `at` is what it is.
+    MarkerForm(at: Location),
+    /// Two markers of the type `ty` on one field, variant, type or function.
+    MarkerTwice(ty: TyId, at: Location, first: Location),
+    /// The marker of the type `ty` asked of a field or a type that has none.
+    NoMarker(ty: TyId, at: Location),
+    /// `@non_exhaustive` on what is no `export enum`.
+    NonExhaustiveMarker(at: Location),
+}
+
+impl MarkerError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .LayoutMarker(at) => (
+                message: String.from(
+                    program.heap,
+                    "the one layout a marker names is C's: `@layout(c)`",
+                ),
+                location: at,
+            ),
+            .LayoutOfEnum(at) => (
+                message: String.from(
+                    program.heap,
+                    "an enum's layout is the compiler's: `@layout(c)` marks a struct",
+                ),
+                location: at,
+            ),
+            .MarkerUnknown(at) => (
+                message: String.from(
+                    program.heap,
+                    "the compiler has no marker `${text_at(program, at)}` here, and one of the program's own is a struct, named with a capital",
+                ),
+                location: at,
+            ),
+            .ExactAlready(at) => (
+                message: String.from(
+                    program.heap,
+                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it",
+                ),
+                location: at,
+            ),
+            .ExactPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@exact` stands on a type parameter of a struct or an enum",
+                ),
+                location: at,
+            ),
+            .HintPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` hints how fast a function should be, and stands on one with a body",
+                ),
+                location: at,
+            ),
+            .TestMarker(at) => (
+                message: String.from(program.heap, "a test takes no marker"),
+                location: at,
+            ),
+            .TestPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "a test stands in a module, and in no other item",
+                ),
+                location: at,
+            ),
+            .DeprecatedForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@deprecated` takes one text, which says what to use and has no `\${}`: `@deprecated(\"use `push`\")`",
+                ),
+                location: at,
+            ),
+            .DeprecatedPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant",
+                ),
+                location: at,
+            ),
+            .MarkerForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "a marker is a value of a struct: `@Range(min: 0, max: 100)`",
+                ),
+                location: at,
+            ),
+            .MarkerTwice(ty:, at:, first:) => {
+                notes = note(program, "the first is here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "two markers of the type `${ty_name(program, ty)}`",
+                    ),
+                    location: at,
+                )
+            },
+            .NoMarker(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "there is no marker of the type `${ty_name(program, ty)}` here: `has` asks whether there is",
+                ),
+                location: at,
+            ),
+            .NonExhaustiveMarker(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}

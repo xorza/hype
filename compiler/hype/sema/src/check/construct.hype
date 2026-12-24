@@ -17,7 +17,10 @@ use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
 use program.def.{Def, DefId}
 use program.deprecated.note_use
-use program.error.{ArgOf, FieldsOwner, SemaError}
+use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
+use program.error.pattern_error.PatternError
+use program.error.resolve_error.{ArgOf, ResolveError}
 use program.member_key.MemberKey
 use program.package.Symbol
 use program.record.Meaning
@@ -57,7 +60,7 @@ pub(parent) fn unit_variant(
     if has_fields(checker, def, variant) {
         let at = checker.names.at(node)
         let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.VariantForm(of:, at:)).drop()
+        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
         return checker.error_expr(node)
     }
     let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
@@ -98,7 +101,7 @@ pub(parent) fn array_value(
         Some(elem), _ => elem,
         None, 0 => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.EmptyArray(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.EmptyArray(at))).drop()
             return checker.error_expr(node)
         },
         None, _ => {
@@ -182,7 +185,7 @@ pub(parent) fn tuple_value(
             .iter()
             .any(|field| field.name == symbol) {
             let at = checker.names.at_token(name)
-            checker.names.error(SemaError.SetTwice(name: symbol, at:)).drop()
+            checker.names.error(SemaError.Check(CheckError.SetTwice(name: symbol, at:))).drop()
             is_whole = false
             continue
         }
@@ -219,7 +222,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
     // `..` says itself what is wrong with it.
     if checker.names.node(field) != Node.Rest {
         let at = checker.names.at(field)
-        checker.names.error(SemaError.UnlabeledField(at)).drop()
+        checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
     }
     checker.expr(field, Expect.Ty(checker.error)).drop()
     Reported()
@@ -242,7 +245,7 @@ pub(parent) fn struct_fields(
     let ty = checker.resolved(ty)
     if !is_concrete(checker.names.program, ty) {
         let at = checker.names.at(node)
-        fail checker.names.error(SemaError.FieldsUnknown(ty:, at:))
+        fail checker.names.error(SemaError.Check(CheckError.FieldsUnknown(ty:, at:)))
     }
     let def = shape(checker.names.program, ty)?
     let args = NO_ARGS
@@ -290,14 +293,16 @@ pub(parent) fn positional_arg(
 ) -> Option[NodeId] {
     if args.len() != 1 {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected: 1, found: args.len(), at:)).drop()
+        checker.names
+            .error(SemaError.Check(CheckError.ArgumentCount(expected: 1, found: args.len(), at:)))
+            .drop()
         return None
     }
     let arg = checker.names.nth(args, 0)
     match checker.names.node(arg) {
         .Labeled(name:, ..) => {
             let at = checker.names.at_token(name)
-            checker.names.error(SemaError.LabeledVariant(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.LabeledVariant(at))).drop()
             return None
         },
         _ => { },
@@ -383,7 +388,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
     if found is Some(found) {
         return found
     }
-    fail checker.names.error(SemaError.NoField(of: owner, name: symbol, at:))
+    fail checker.names.error(SemaError.Check(CheckError.NoField(of: owner, name: symbol, at:)))
 }
 
 /// The type of the field at a position of a struct, a variant or a tuple, which the
@@ -418,7 +423,7 @@ fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result[u
         return *field
     }
     let of = FieldsOwner.Def(owner)
-    fail checker.names.error(SemaError.NoField(of:, name: symbol, at:))
+    fail checker.names.error(SemaError.Check(CheckError.NoField(of:, name: symbol, at:)))
 }
 
 /// The type of a field of the struct `owner` with the arguments `args`, which the module
@@ -443,9 +448,9 @@ pub(parent) fn field_ty(
         let FieldName(symbol: name, at:, is_written:) = name
         fail checker.names.error(
             if is_written {
-                SemaError.Unseen(at:, declared:, seen:)
+                SemaError.Resolve(ResolveError.Unseen(at:, declared:, seen:))
             } else {
-                SemaError.UnseenField(name:, at:, declared:, seen:)
+                SemaError.Resolve(ResolveError.UnseenField(name:, at:, declared:, seen:))
             },
         )
     }
@@ -493,7 +498,7 @@ pub(parent) fn variant_value(
     if !has_fields(checker, def, variant) {
         let at = checker.names.at(node)
         let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.VariantForm(of:, at:)).drop()
+        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -575,7 +580,7 @@ fn named_inits(
             if !checker.set_fields[set_mark + field] {
                 let name = field_symbol(checker, of, field)
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.MissingField(name:, at:)).drop()
+                checker.names.error(SemaError.Check(CheckError.MissingField(name:, at:))).drop()
             }
         }
     }
@@ -658,7 +663,7 @@ fn init_node(
     let is_set = &mut checker.set_fields[set_mark + field]
     if replace(is_set, true) {
         let FieldName(symbol: name, at:, ..) = name
-        checker.names.error(SemaError.SetTwice(name:, at:)).drop()
+        checker.names.error(SemaError.Check(CheckError.SetTwice(name:, at:))).drop()
         return Ok(())
     }
     let init = checker.push(Expr.Init(field:, value:), ty, node)

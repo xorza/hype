@@ -8,9 +8,12 @@ use syntax::{Mutability, NodeId};
 use crate::check::{Asked, Change, Checker, Expect, Question, Reach, Use};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::place_error::PlaceError;
 use crate::program::ty::{
     Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 };
+use crate::program::unbuilt::Unbuilt;
 use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
@@ -109,9 +112,9 @@ impl Checker<'_> {
         (!is_allowed).then(|| match of {
             Use::Given(reach) => self.not_copied(ty, reach, at),
             Use::Bound(reach) => self.not_bound(ty, reach, at),
-            Use::Dropped => SemaError::DropMustClose { ty, at },
-            Use::ErrorDropped => SemaError::ErrorDropped { ty, at },
-            Use::Captured => SemaError::CaptureMustClose { ty, at },
+            Use::Dropped => SemaError::Place(PlaceError::DropMustClose { ty, at }),
+            Use::ErrorDropped => SemaError::Check(CheckError::ErrorDropped { ty, at }),
+            Use::Captured => SemaError::Place(PlaceError::CaptureMustClose { ty, at }),
         })
     }
 
@@ -119,13 +122,19 @@ impl Checker<'_> {
     /// another at `at` with no `.move()`.
     fn not_copied(&self, ty: TyId, reach: Reach, at: Location) -> SemaError {
         match reach {
-            _ if matches!(self.kind(ty), TyKind::Slice(_)) => SemaError::SliceValue { at },
-            _ if matches!(self.kind(ty), TyKind::Dyn(_)) => SemaError::DynValue { ty, at },
-            Reach::Borrowed(through) => SemaError::MoveOutOfReference { through, at },
-            Reach::Indexed => SemaError::MoveOutOfIndex { at },
+            _ if matches!(self.kind(ty), TyKind::Slice(_)) => {
+                SemaError::Place(PlaceError::SliceValue { at })
+            }
+            _ if matches!(self.kind(ty), TyKind::Dyn(_)) => {
+                SemaError::Place(PlaceError::DynValue { ty, at })
+            }
+            Reach::Borrowed(through) => {
+                SemaError::Place(PlaceError::MoveOutOfReference { through, at })
+            }
+            Reach::Indexed => SemaError::Place(PlaceError::MoveOutOfIndex { at }),
             Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
             Reach::Guarded(binding) => self.taken_in_guard(binding, at),
-            Reach::Owned => SemaError::NotCopyable { ty, at },
+            Reach::Owned => SemaError::Place(PlaceError::NotCopyable { ty, at }),
         }
     }
 
@@ -153,7 +162,8 @@ impl Checker<'_> {
             return ty;
         }
         let at = self.names.at(node);
-        self.names.error(SemaError::TypeNotKnown { at });
+        self.names
+            .error(SemaError::Check(CheckError::TypeNotKnown { at }));
         self.infer.bind(var, self.error);
         self.error
     }
@@ -193,9 +203,9 @@ impl Checker<'_> {
     fn discarded(&self, ty: TyId, at: Location) -> SemaError {
         if self.names.program.is_must_close(ty) {
             // `.drop()` does not end it.
-            SemaError::NotClosed { name: None, at }
+            SemaError::Place(PlaceError::NotClosed { name: None, at })
         } else {
-            SemaError::UnusedResult { at }
+            SemaError::Check(CheckError::UnusedResult { at })
         }
     }
 
@@ -219,7 +229,8 @@ impl Checker<'_> {
                         && self.is_err_returned(expr, expected)
                     {
                         let at = self.names.at(at);
-                        self.names.error(SemaError::ErrReturned { at });
+                        self.names
+                            .error(SemaError::Check(CheckError::ErrReturned { at }));
                     }
                     return expr;
                 }
@@ -232,11 +243,11 @@ impl Checker<'_> {
                 if self.is_pointer_to(found, expected) {
                     return self.push(Expr::Pointer(expr), expected, at);
                 }
-                SemaError::Mismatch {
+                SemaError::Check(CheckError::Mismatch {
                     expected: self.resolved(expected),
                     found: self.resolved(found),
                     at: self.names.at(at),
-                }
+                })
             }
             Expect::Discard => match self.kind(found) {
                 TyKind::Unit | TyKind::Never | TyKind::Error => return expr,
@@ -319,7 +330,10 @@ impl Checker<'_> {
             }
             (TyKind::Dyn(_), TyKind::Dyn(_)) => {
                 let at = self.names.at(at);
-                self.names.error(SemaError::Unsupported { at });
+                self.names.error(SemaError::Unbuilt {
+                    what: Unbuilt::DynOfOther,
+                    at,
+                });
                 true
             }
             // A value of no size the type states has no table of it, and a reference to it no room
@@ -450,7 +464,10 @@ impl Checker<'_> {
                 Arg::Value(_) => true,
             });
         if !is_plain {
-            self.names.error(SemaError::Unsupported { at });
+            self.names.error(SemaError::Unbuilt {
+                what: Unbuilt::DynArgs,
+                at,
+            });
         }
     }
 

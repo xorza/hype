@@ -4,6 +4,7 @@ use core.iter.Iterator
 use core.vec.Vec
 use program.def.DefKind
 use program.error.SemaError
+use program.error.trait_error.TraitError
 use program.ty.DynTy
 use program.vtable.{dyn_refusal, dyn_traits}
 use resolve.Resolver
@@ -38,7 +39,13 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
             }
         }
         if dyn_refusal(resolver.program, ty) is Some((def: function, why:)) {
-            resolver.error(SemaError.NotDynCompatible(dyn_def: ty.def, function:, why:, at:)).drop()
+            resolver
+                .error(
+                    SemaError.Trait(
+                        TraitError.NotDynCompatible(dyn_def: ty.def, function:, why:, at:),
+                    ),
+                )
+                .drop()
         }
     }
 }

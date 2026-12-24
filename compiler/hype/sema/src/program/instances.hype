@@ -13,6 +13,8 @@ use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
 use program.def.{DefId, DefKind}
 use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.instance_error.InstanceError
 use program.frame.names_room
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
@@ -127,7 +129,7 @@ impl Reach {
             // every instance.
             if self.run_by == RunBy.Compiler && holds_room(program, mir) {
                 let at = program.def_location(program.instances[caller].def)
-                program.errors.push(SemaError.ComptimeAsync(at))
+                program.errors.push(SemaError.Comptime(ComptimeError.ComptimeAsync(at)))
                 self.reached = Err(Reported())
                 continue
             }
@@ -306,14 +308,18 @@ impl Reach {
                         continue
                     }
                     if depth + 1 > INSTANCE_DEPTH_MAX {
-                        program.errors.push(SemaError.InstanceTooDeep(instance))
+                        program.errors.push(
+                            SemaError.Instance(InstanceError.InstanceTooDeep(instance)),
+                        )
                         self.reached = Err(Reported())
                         continue
                     }
                     if program.mirs.len() >= program.limits.instance_count_max {
                         let at = program.location(program.instances[caller].def, node)
                         let max = program.limits.instance_count_max
-                        program.errors.push(SemaError.TooManyInstances(at:, max:))
+                        program.errors.push(
+                            SemaError.Instance(InstanceError.TooManyInstances(at:, max:)),
+                        )
                         return Some(Err(Reported()))
                     }
                     let made = match program.specializations.get(&instance) {
@@ -469,7 +475,7 @@ fn called_of(
 ) -> Result[Called, Reported] {
     if program.types.args_facts(args).node_count > NODES_MAX {
         let at = program.location(program.instances[caller].def, node)
-        program.errors.push(SemaError.InstanceTooLarge(def:, caller:, at:))
+        program.errors.push(SemaError.Instance(InstanceError.InstanceTooLarge(def:, caller:, at:)))
         fail Reported()
     }
     instance_of(program, def, args)
@@ -539,7 +545,7 @@ fn body(
             let computed = *(program.comptime_chain.last() else {
                 panic("a body is run by a comptime value")
             })
-            program.errors.push(SemaError.ComptimeCycle(def: computed, at:))
+            program.errors.push(SemaError.Comptime(ComptimeError.ComptimeCycle(def: computed, at:)))
             fail Reported()
         },
         .Done(..) => Ok(()),

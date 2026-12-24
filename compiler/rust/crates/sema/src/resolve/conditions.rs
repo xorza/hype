@@ -11,6 +11,7 @@ use target::{Arch, Os};
 use crate::program::condition::{ConditionId, Conditions, Fact, Stated, Under};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lang::LangItem;
 use crate::program::module::{Entity, ModuleId};
@@ -63,7 +64,7 @@ impl Resolver<'_> {
             {
                 if let ImplOf::Trait { .. } = of {
                     let at = self.at(when);
-                    self.error(SemaError::WhenOfPart { at });
+                    self.error(SemaError::Resolve(ResolveError::WhenOfPart { at }));
                     continue;
                 }
                 let stated = self.stated(when, Under::Block);
@@ -114,7 +115,7 @@ impl Resolver<'_> {
         if let Some(when) = when {
             if is_part {
                 let at = self.at(when);
-                self.error(SemaError::WhenOfPart { at });
+                self.error(SemaError::Resolve(ResolveError::WhenOfPart { at }));
                 return;
             }
             let stated = self.stated(when, Under::Def(def));
@@ -133,7 +134,7 @@ impl Resolver<'_> {
     fn always(&mut self, def: DefId) {
         if self.program.condition_of(def) != Conditions::ALWAYS {
             let at = self.program.def_location(def);
-            self.error(SemaError::WhenOfLanguage { at });
+            self.error(SemaError::Resolve(ResolveError::WhenOfLanguage { at }));
         }
     }
 

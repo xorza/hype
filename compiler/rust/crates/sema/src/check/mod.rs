@@ -26,7 +26,12 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{CaptureWhy, Expected, SemaError, Through};
+use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::lang_error::LangError;
+use crate::program::error::pattern_error::PatternError;
+use crate::program::error::place_error::{CaptureWhy, PlaceError, Through};
+use crate::program::error::resolve_error::{Expected, ResolveError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::instance::Instance;
@@ -39,6 +44,7 @@ use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind,
 };
 use crate::program::types::NODES_MAX;
+use crate::program::unbuilt::Unbuilt;
 use crate::program::used_effect::Passing;
 use crate::resolve::{Local, MarkedArg, Named, Resolver};
 use crate::value::Value;
@@ -590,11 +596,13 @@ impl<'p> Checker<'p> {
         if kind == DefKind::ExternFn && safety == Safety::Safe {
             let word = self.names.token_of(node, TokenKind::KwExtern);
             let at = self.names.at_token(word);
-            self.names.error(SemaError::SafeExtern { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::SafeExtern { at }));
         }
         if let (DefKind::Fn, Some(variadic)) = (kind, variadic) {
             let at = self.names.at_token(variadic);
-            self.names.error(SemaError::VariadicOwn { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::VariadicOwn { at }));
         }
         let is_required = matches!(self.names.program.defs[def].parent, Parent::Trait(_));
         // Read first: it finds whether the compiler supplies the function.
@@ -607,15 +615,18 @@ impl<'p> Checker<'p> {
             (DefKind::Fn, None) if is_required || is_intrinsic => {}
             (DefKind::Fn, Some(body)) if is_intrinsic => {
                 let at = self.names.at(body);
-                self.names.error(SemaError::IntrinsicBody { at });
+                self.names
+                    .error(SemaError::Lang(LangError::IntrinsicBody { at }));
             }
             (DefKind::Fn, None) => {
                 let at = self.names.at_token(name);
-                self.names.error(SemaError::MissingBody { at });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::MissingBody { at }));
             }
             (DefKind::ExternFn, Some(body)) => {
                 let at = self.names.at(body);
-                self.names.error(SemaError::ExternBody { at });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::ExternBody { at }));
             }
             _ => {}
         }
@@ -623,7 +634,8 @@ impl<'p> Checker<'p> {
             && self.names.program.is_unsafe_refused(self.names.module())
         {
             let at = self.names.at_token(name);
-            self.names.error(SemaError::UnsafeRefused { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::UnsafeRefused { at }));
         }
         let Ok(signature) = signature else {
             self.names.program.assert_reported();
@@ -646,12 +658,14 @@ impl<'p> Checker<'p> {
             if let Some(first) = self.binding_named(symbol) {
                 let first = self.binding_tokens[index::to_usize(first.index())];
                 let (at, first) = (self.names.at_token(name), self.names.at_token(first));
-                self.names.error(SemaError::Redeclared { at, first });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
             }
             self.declare(name, ty, mutability);
             if kind == DefKind::ExternFn && !self.is_passed_in_a_register(ty) {
                 let at = self.names.at(written);
-                self.names.error(SemaError::ExternType { at });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::ExternType { at }));
             }
         }
         // A result may also be none at all.
@@ -660,7 +674,8 @@ impl<'p> Checker<'p> {
             && !matches!(self.kind(signature.ret), TyKind::Unit | TyKind::Never)
         {
             let at = self.names.at(written);
-            self.names.error(SemaError::ExternType { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::ExternType { at }));
         }
         // The body of one that asks what its parameters are is each instance's own.
         if self.names.program.reflects(def) {
@@ -874,11 +889,13 @@ impl<'p> Checker<'p> {
         }
         for (node, ty) in self.destroyed_moves.drain(..) {
             let at = self.names.at(node);
-            self.names.error(SemaError::MoveOutOfDestroyed { ty, at });
+            self.names
+                .error(SemaError::Place(PlaceError::MoveOutOfDestroyed { ty, at }));
         }
         for MovedUse { used, moved } in self.moved_uses.drain(..) {
             let (at, moved) = (self.names.at(used), self.names.at(moved));
-            self.names.error(SemaError::UseAfterMove { at, moved });
+            self.names
+                .error(SemaError::Place(PlaceError::UseAfterMove { at, moved }));
         }
         for nth in 0..self.unclosed.len() {
             let Unclosed { name, ended } = self.unclosed[nth];
@@ -891,7 +908,8 @@ impl<'p> Checker<'p> {
                 }
                 _ => self.names.at(ended),
             };
-            self.names.error(SemaError::NotClosed { name, at });
+            self.names
+                .error(SemaError::Place(PlaceError::NotClosed { name, at }));
         }
         self.unclosed.clear();
         self.names.program.errors.append(&mut self.borrow_errors);
@@ -1018,7 +1036,8 @@ impl<'p> Checker<'p> {
                     matches!(finding, Finding::Missing { .. } | Finding::TooComplex)
                 });
                 if is_total && !is_of_loop {
-                    self.names.error(SemaError::AlwaysMatches { at });
+                    self.names
+                        .error(SemaError::Pattern(PatternError::AlwaysMatches { at }));
                 }
                 findings.retain(|finding| !matches!(finding, Finding::Missing { .. }));
             }
@@ -1032,9 +1051,9 @@ impl<'p> Checker<'p> {
                         let missing = self.names.program.symbols.intern(&value);
                         let grows = grows.map(|def| self.names.program.def_location(def));
                         if alone.is_none() {
-                            SemaError::NonExhaustive { missing, grows, at }
+                            SemaError::Pattern(PatternError::NonExhaustive { missing, grows, at })
                         } else {
-                            SemaError::Refutable { missing, grows, at }
+                            SemaError::Pattern(PatternError::Refutable { missing, grows, at })
                         }
                     }
                     Finding::Unreachable { side, covered } => {
@@ -1047,12 +1066,14 @@ impl<'p> Checker<'p> {
                                     .at_run(self.pat_nodes[first], self.pat_nodes[last])
                             }
                         };
-                        SemaError::Unreachable {
+                        SemaError::Pattern(PatternError::Unreachable {
                             at: at_of(side),
                             covered: at_of(covered),
-                        }
+                        })
                     }
-                    Finding::TooComplex => SemaError::PatternTooComplex { at },
+                    Finding::TooComplex => {
+                        SemaError::Pattern(PatternError::PatternTooComplex { at })
+                    }
                 };
                 self.names.error(error);
             }
@@ -1066,7 +1087,8 @@ impl<'p> Checker<'p> {
             return ty;
         }
         let at = self.names.at(node);
-        self.names.error(SemaError::TypeTooLarge { at });
+        self.names
+            .error(SemaError::Resolve(ResolveError::TypeTooLarge { at }));
         self.error
     }
 
@@ -1090,8 +1112,8 @@ impl<'p> Checker<'p> {
         self.push(Expr::Error, self.error, node)
     }
 
-    fn unsupported(&mut self, node: NodeId) -> ExprId {
-        self.names.unsupported(node);
+    fn unbuilt(&mut self, what: Unbuilt, node: NodeId) -> ExprId {
+        self.names.unbuilt(what, node);
         self.error_expr(node)
     }
 
@@ -1374,7 +1396,8 @@ impl<'p> Checker<'p> {
             } => self.if_else(condition, then, otherwise, node, expect),
             Node::Comptime { inner } if self.holds_fields(inner) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::ComptimeFields { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::ComptimeFields { at }));
                 self.error_expr(node)
             }
             Node::Comptime { inner } => match self.names.node(inner) {
@@ -1391,7 +1414,8 @@ impl<'p> Checker<'p> {
             Node::Is { .. } => self.condition_alone(node),
             Node::VariantName { .. } => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::VariantOutOfPattern { at });
+                self.names
+                    .error(SemaError::Pattern(PatternError::VariantOutOfPattern { at }));
                 self.error_expr(node)
             }
             Node::While { condition, body } => {
@@ -1440,10 +1464,11 @@ impl<'p> Checker<'p> {
             } => self.catch(value, name, handler, node),
             Node::Rest => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::RestOutsidePattern { at });
+                self.names
+                    .error(SemaError::Pattern(PatternError::RestOutsidePattern { at }));
                 self.error_expr(node)
             }
-            _ => self.unsupported(node),
+            _ => self.unbuilt(Unbuilt::Expr, node),
         }
     }
 
@@ -1461,13 +1486,15 @@ impl<'p> Checker<'p> {
             }
             Some(Local::Payload { .. }) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::PayloadAlone { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::PayloadAlone { at }));
                 return self.error_expr(node);
             }
             Some(Local::Comptime(def)) => return self.comptime_value(def, node),
             Some(Local::Outer) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::NotComptime { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::NotComptime { at }));
                 return self.error_expr(node);
             }
             Some(Local::Reflected(reflected)) => return self.reflected_value(reflected, node),
@@ -1512,7 +1539,7 @@ impl<'p> Checker<'p> {
             Named::Variant { def, variant } => {
                 return self.unit_variant(def, StatedArgs::None, variant, node);
             }
-            Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
+            Named::Builtin(Builtin::Unchecked) => return self.unbuilt(Unbuilt::TypeName, node),
             Named::Module(_) | Named::Builtin(_) => {}
         }
         self.expected(Expected::Value, node);
@@ -1521,7 +1548,8 @@ impl<'p> Checker<'p> {
 
     fn expected(&mut self, what: Expected, node: NodeId) {
         let at = self.names.at(node);
-        self.names.error(SemaError::Expected { what, at });
+        self.names
+            .error(SemaError::Resolve(ResolveError::Expected { what, at }));
     }
 
     /// The field's name written at `token`.
@@ -1569,10 +1597,17 @@ impl<'p> Checker<'p> {
                 let (named, written) = self.named_before_dot(base)?;
                 let named = match written {
                     StatedArgs::None => named,
-                    StatedArgs::First(_) => Err(self.names.unsupported(base)),
+                    StatedArgs::First(_) => {
+                        let at = self.names.at(node);
+                        Err(self
+                            .names
+                            .error(SemaError::Resolve(ResolveError::NotGeneric { at })))
+                    }
                     StatedArgs::Own(_) => {
                         let at = self.names.at(node);
-                        Err(self.names.error(SemaError::NotGeneric { at }))
+                        Err(self
+                            .names
+                            .error(SemaError::Resolve(ResolveError::NotGeneric { at })))
                     }
                 };
                 Some((named, StatedArgs::First(args)))

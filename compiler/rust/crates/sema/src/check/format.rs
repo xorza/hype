@@ -11,7 +11,9 @@ use syntax::{
 use crate::check::{Checker, Expect};
 use crate::hir::{Expr, ExprId};
 use crate::program::Program;
-use crate::program::error::{FormatPart, LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::{CheckError, FormatPart};
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::{LangItem, PieceKind};
 use crate::program::reported::Reported;
 use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind};
@@ -151,7 +153,9 @@ impl Checker<'_> {
                 let text = text.strip_prefix(':').expect("a format starts with one");
                 let Some(format) = Format::read(text) else {
                     let at = self.names.at_token(token);
-                    return Err(self.names.error(SemaError::FormatForm { at }));
+                    return Err(self
+                        .names
+                        .error(SemaError::Check(CheckError::FormatForm { at })));
                 };
                 format
             }
@@ -178,7 +182,7 @@ impl Checker<'_> {
         };
         if let (Some(part), Some(token)) = (unfit, spec) {
             let at = self.names.at_token(token);
-            let error = SemaError::FormatOf { part, ty, at };
+            let error = SemaError::Check(CheckError::FormatOf { part, ty, at });
             return Err(self.names.error(error));
         }
 

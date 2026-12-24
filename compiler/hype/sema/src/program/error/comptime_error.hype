@@ -1,0 +1,328 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use machine.STACK_BYTES_MAX
+use program.{COMPTIME_CALLS_MAX, Program}
+use program.adt.variants
+use program.def.DefId
+use program.error.{note, text_at, told}
+use program.names.{item_name, ty_name, ty_phrase}
+use program.package.Symbol
+use program.reflected.FieldsIn
+use program.ty.TyId
+use source.diagnostic.Diagnostic
+use source.span.Location
+use value.undefined.Undefined
+
+/// What is wrong with what is computed, or unrolled, as the program is compiled.
+@derive(Copy, Eq)
+pub enum ComptimeError {
+    /// The `comptime` binding named at `at`, or a part of it, assigned to or lent as `&mut`.
+    ComptimeChanged(at: Location),
+    /// A `break` or a `continue` in a `comptime for`, and in no loop inside it.
+    LeaveUnrolled(at: Location),
+    /// A `comptime for` over something else than the fields or the variants of a type.
+    ComptimeFor(at: Location),
+    /// A `comptime for` whose turns are more, with those of the body's loops before it, than
+    /// a body is unrolled to.
+    TooManyTurns(max: usize, at: Location),
+    /// The pattern of a loop's variant with anything but one name in its parentheses.
+    PayloadForm(at: Location),
+    /// A name for all that a variant holds, in a side of `|`.
+    PayloadInOr(at: Location),
+    /// The name of all that a variant holds, where a value is written.
+    PayloadAlone(at: Location),
+    /// A `comptime` block of fields among the arguments of a function.
+    ComptimeFields(at: Location),
+    /// The fields of an enum, `ty`, asked at `at`.
+    FieldsOfEnum(ty: TyId, at: Location),
+    /// The name at `at`, read of a `what`, which has nothing of the name.
+    NoReflection(what: Reflecting, at: Location),
+    /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
+    GetOfOther(of: FieldsIn, found: FieldsIn, at: Location),
+    /// `x.field(name)` with a name known only as the program runs.
+    FieldNameUnknown(at: Location),
+    /// A binding of a body, named at `at` where a value the program is compiled with is
+    /// needed: in a comptime value, or in a type.
+    NotComptime(at: Location),
+    /// A comptime value, `def`, that needs its own value to be computed, named at `at`.
+    ComptimeCycle(def: DefId, at: Location),
+    /// A comptime value, named at `at`, under more than `max` others that wait on it.
+    ComptimeTooDeep(max: usize, at: Location),
+    /// A function a comptime value runs, whose name is at `at`, that holds an `async` closure.
+    ComptimeAsync(at: Location),
+    /// A comptime value, `def`, whose computing panicked at `panicked`.
+    ComptimePanicked(
+        def: DefId,
+        /// What the panic says.
+        what: Symbol,
+        panicked: Location,
+    ),
+    /// A comptime value, `def`, whose computing did what no checked program does, in the
+    /// `unsafe` code at `inside`.
+    ComptimeUndefined(def: DefId, what: Undefined, inside: Location),
+    /// A comptime value, `def`, whose computing calls `callee`, an external function, which
+    /// the compiler does not run.
+    ComptimeExtern(def: DefId, callee: DefId),
+    /// A comptime value, `def`, whose computing makes a system call.
+    ComptimeSyscall(def: DefId),
+    /// A comptime value, `def`, that has a pointer or a `&mut` to a block of the heap.
+    ComptimeHeld(def: DefId),
+    /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
+    ComptimeMoved(def: DefId, ty: TyId),
+    /// What the function of a `comptime` value has beside its heap and its result, or the function,
+    /// where it takes no heap.
+    ComptimeFnShape(at: Location),
+    /// A comptime value, `def`, whose computing takes more than `fuel` steps.
+    ComptimeOutOfFuel(def: DefId, fuel: u64),
+    /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
+    /// the call `at`.
+    ComptimeTooDeepCalls(def: DefId, at: Location),
+    /// A name an arm of a `comptime match` binds.
+    ComptimeArmBinds(at: Location),
+}
+
+impl ComptimeError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .ComptimeChanged(at) => {
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is known at compile time and never changes: `mut copy = ${name}` makes a value that does",
+                    ),
+                    location: at,
+                )
+            },
+            .LeaveUnrolled(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` does not leave a `comptime for`, which is unrolled as the program is compiled",
+                ),
+                location: at,
+            ),
+            .ComptimeFor(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `comptime for` goes through the `fields` or the `variants` of a type",
+                ),
+                location: at,
+            ),
+            .TooManyTurns(max:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the `comptime for` loops of one body take more than ${max} turns",
+                ),
+                location: at,
+            ),
+            .PayloadForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "the pattern of a loop's variant takes one name for all it holds, as `v(a)`",
+                ),
+                location: at,
+            ),
+            .PayloadInOr(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` stands for all that one variant holds, and the sides of `|` bind the same names",
+                ),
+                location: at,
+            ),
+            .PayloadAlone(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is no value: it stands for all that a variant holds, read by `${text_at(program, at)}.get(f)` and `${text_at(program, at)}.field(name)`",
+                ),
+                location: at,
+            ),
+            .ComptimeFields(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own",
+                ),
+                location: at,
+            ),
+            .FieldsOfEnum(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${ty_name(program, ty)}` is an enum: which fields a value of it has, its variant says",
+                ),
+                location: at,
+            ),
+            .NoReflection(what:, at:) => {
+                let shown = match what {
+                    .Ty => "a type",
+                    .Field => "a field of a type",
+                    .Variant => "a variant of a type",
+                    .List => "a list of fields or of variants",
+                }
+                let has = match what {
+                    .Ty => {
+                        "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one"
+                    },
+                    .Field => "`name` and `type` are read of one",
+                    .Variant => "`name`, `index` and `fields` are read of one",
+                    .List => "`len()` counts one, and a `comptime for` goes through it",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${shown} has no `${text_at(program, at)}`: ${has}",
+                    ),
+                    location: at,
+                )
+            },
+            .GetOfOther(of:, found:, at:) => {
+                let shown = match found {
+                    .Ty(ty) => ty_phrase(program, ty),
+                    .Variant(..) => String.from(program.heap, "of `${found.name(program)}`"),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "this reads a field of `${of.name(program)}`, and the value is ${shown}: `field` reads one by its name",
+                    ),
+                    location: at,
+                )
+            },
+            .FieldNameUnknown(at) => (
+                message: String.from(
+                    program.heap,
+                    "`field` takes a name known as the program is compiled, as a field's `name`",
+                ),
+                location: at,
+            ),
+            .NotComptime(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is no comptime value: it is known only as the program runs",
+                ),
+                location: at,
+            ),
+            .ComptimeCycle(def:, at:) => {
+                notes = note(program, "declared here", program.def_location(def))
+                let message = String.from(
+                    program.heap,
+                    "${computed_name(program, def)} needs its own value",
+                )
+                (message: message.move(), location: at)
+            },
+            .ComptimeTooDeep(max:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "more than ${max} comptime values wait on this one",
+                ),
+                location: at,
+            ),
+            .ComptimeAsync(at) => (
+                message: String.from(
+                    program.heap,
+                    "a comptime value is computed by this function, which holds an `async` closure: the bytes of one are known once every function is checked",
+                ),
+                location: at,
+            ),
+            .ComptimePanicked(def:, what:, panicked:) => {
+                notes = note(program, "panicked here", panicked)
+                let message = String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} panicked: ${program.symbols.text(what)}",
+                )
+                (message: message.move(), location: program.def_location(def))
+            },
+            .ComptimeUndefined(def:, what:, inside:) => {
+                notes = note(program, "here", inside)
+                let message = String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)}: ${what}",
+                )
+                (message: message.move(), location: program.def_location(def))
+            },
+            .ComptimeExtern(def:, callee:) => {
+                notes = note(program, "declared here", program.def_location(callee))
+                let message = String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} calls `${item_name(program, callee)}`, an `extern fn`, which runs only in the program",
+                )
+                (message: message.move(), location: program.def_location(def))
+            },
+            .ComptimeSyscall(def) => (
+                message: String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} asks the system, which runs only in the program",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeHeld(def) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeMoved(def:, ty:) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} refers to ${ty_phrase(program, ty)} that comptime code made, which is no data of the program, as it is not `Copy`",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeFnShape(at) => (
+                message: String.from(
+                    program.heap,
+                    "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
+                ),
+                location: at,
+            ),
+            .ComptimeOutOfFuel(def:, fuel:) => (
+                message: String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} takes more than ${fuel} steps",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeTooDeepCalls(def:, at:) => {
+                notes = note(program, "called here", at)
+                let message = String.from(
+                    program.heap,
+                    "computing ${computed_name(program, def)} makes more than ${COMPTIME_CALLS_MAX} calls inside one another, or more than ${STACK_BYTES_MAX / (1024 * 1024)} MiB of their locals",
+                )
+                (message: message.move(), location: program.def_location(def))
+            },
+            .ComptimeArmBinds(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` would be a new name here, and an arm of a `comptime match` binds none",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// What a program reads something of as it is compiled.
+@derive(Copy, Eq)
+pub enum Reflecting {
+    Ty,
+    Field,
+    Variant,
+    /// The fields or the variants of a type.
+    List,
+}
+
+/// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
+/// match` have no name of their own.
+fn computed_name(program: &Program, def: DefId) -> String {
+    let ast = &program.asts[program.def_file(def)]
+    match ast.node(program.defs[def].node) {
+        .Comptime(inner) if ast.node(inner) is .Match(..) => {
+            String.from(program.heap, "what this matches")
+        },
+        .Comptime(..) | .If(..) => { String.from(program.heap, "this condition") },
+        _ => String.from(program.heap, "`${item_name(program, def)}`"),
+    }
+}

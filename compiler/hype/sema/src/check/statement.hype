@@ -17,6 +17,10 @@ use core.vec.Vec
 use hir.{Binding, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.comptime_error.ComptimeError
+use program.error.pattern_error.PatternError
+use program.error.resolve_error.ResolveError
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.types
@@ -144,7 +148,7 @@ fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
         Expect.Discard
     } else {
         let at = checker.names.at(value)
-        checker.names.error(SemaError.DeferForm(at)).drop()
+        checker.names.error(SemaError.Check(CheckError.DeferForm(at))).drop()
         // What else is deferred is reported, and its value is not held to anything.
         Expect.Ty(checker.error)
     }
@@ -164,7 +168,7 @@ pub(parent) fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: 
         None => false,
     }) {
         let at = checker.names.at_token(token)
-        checker.names.error(SemaError.JumpFromDefer(at)).drop()
+        checker.names.error(SemaError.Check(CheckError.JumpFromDefer(at))).drop()
     }
 }
 
@@ -285,7 +289,7 @@ fn arm_node(checker: &mut Checker, run: &mut Arms, node: NodeId) -> Result[(), R
             run.loop_ends(checker.stack.len())
             result
         },
-        _ => fail checker.names.unsupported(node),
+        _ => fail Reported(),
     }
 }
 
@@ -356,7 +360,7 @@ fn arm(
     }
     if names_read == Names.Unread && checker.bindings.len() > bindings {
         let at = checker.names.at_token(checker.binding_tokens[bindings])
-        checker.names.error(SemaError.ComptimeArmBinds(at)).drop()
+        checker.names.error(SemaError.Comptime(ComptimeError.ComptimeArmBinds(at))).drop()
     }
     let guard = match guard {
         Some(guard) => {
@@ -405,7 +409,9 @@ fn arm_patterns(
         let first = checker.names.nth(patterns, 0)
         let last = checker.names.nth(patterns, found - 1)
         let at = checker.names.at_run(first, last)
-        checker.names.error(SemaError.ArmPatterns(expected:, found:, at:)).drop()
+        checker.names
+            .error(SemaError.Pattern(PatternError.ArmPatterns(expected:, found:, at:)))
+            .drop()
     }
     let names = checker.pat_names.len()
     let mark = checker.pat_stack.len()
@@ -432,7 +438,7 @@ pub(parent) fn unsafe_block(
 ) -> ExprId {
     if checker.names.program.is_unsafe_refused(checker.names.module()) {
         let at = checker.names.at_token(checker.names.first_token(node))
-        checker.names.error(SemaError.UnsafeRefused(at)).drop()
+        checker.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
     }
     checker.unsafe_depth += 1
     let body = checker.expr(body, expect)
@@ -506,7 +512,7 @@ fn is_(
         let binding = bound[0].binding
         let token = checker.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
-        checker.names.error(SemaError.BoundUnread(at)).drop()
+        checker.names.error(SemaError.Pattern(PatternError.BoundUnread(at))).drop()
     }
     let scrutinee = scrutinee(checker, of, &[pat])
     let rest = rest_of(checker, pat, node)
@@ -563,11 +569,11 @@ pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
         },
         Some(.Unrolled) => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.LeaveUnrolled(at)).drop()
+            checker.names.error(SemaError.Comptime(ComptimeError.LeaveUnrolled(at))).drop()
         },
         None => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.OutsideLoop(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.OutsideLoop(at))).drop()
         },
     }
     checker.push(jump, checker.never, node)
@@ -582,7 +588,11 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
     if value is None && !fits(checker, checker.unit, checker.ret) {
         let at = checker.names.at(node)
         checker.names
-            .error(SemaError.Mismatch(expected: checker.ret, found: checker.unit, at:))
+            .error(
+                SemaError.Check(
+                    CheckError.Mismatch(expected: checker.ret, found: checker.unit, at:),
+                ),
+            )
             .drop()
     }
     checker.push(Expr.Return(value), checker.never, node)

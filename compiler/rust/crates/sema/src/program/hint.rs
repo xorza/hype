@@ -3,6 +3,7 @@ use syntax::{Node, NodeId};
 
 use crate::program::Program;
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
 
 /// A marker that hints how fast a function should be, and changes nothing it does. Nothing keeps
 /// it: it is held to where it stands until an optimizer reads it.
@@ -39,11 +40,11 @@ impl Program {
     pub(crate) fn misplaced_marker(&self, file: FileId, attribute: NodeId) -> Option<SemaError> {
         let at = self.node_location(file, attribute);
         if self.is_deprecated(file, attribute) {
-            return Some(SemaError::DeprecatedPlace { at });
+            return Some(SemaError::Marker(MarkerError::DeprecatedPlace { at }));
         }
         match self.bare_marker(file, attribute)? {
-            "inline" | "cold" => Some(SemaError::HintPlace { at }),
-            "exact" => Some(SemaError::ExactPlace { at }),
+            "inline" | "cold" => Some(SemaError::Marker(MarkerError::HintPlace { at })),
+            "exact" => Some(SemaError::Marker(MarkerError::ExactPlace { at })),
             _ => None,
         }
     }

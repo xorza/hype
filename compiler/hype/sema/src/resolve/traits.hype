@@ -13,7 +13,9 @@ use program.audience.{Audience, audience_of, both}
 use program.condition.condition_of_impl
 use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
-use program.error.{Expected, SemaError}
+use program.error.SemaError
+use program.error.resolve_error.{Expected, ResolveError}
+use program.error.trait_error.TraitError
 use program.impl_block.{ImplBlock, ImplId, ImplOf}
 use program.instance.{DefaultTaken, Instance}
 use program.lang.LangItem
@@ -31,6 +33,7 @@ use program.solve.{
 use program.subst.{subst, subst_args}
 use program.trait_ref.{Bound, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait, TyId, TyKind}
+use program.unbuilt.Unbuilt
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
@@ -76,7 +79,7 @@ pub(parent) fn trait_written(
             let module = resolver.module_at(base)?
             Named.Def(resolver.member(module, name)?)
         },
-        _ => fail resolver.unsupported(path),
+        _ => fail resolver.unbuilt(Unbuilt.TypeForm, path),
     }
     let def = match named {
         .Def(def) if is_wanted(resolver, def, wanted) => { def },
@@ -87,7 +90,7 @@ pub(parent) fn trait_written(
                 .Either => Expected.TraitOrEffect,
             }
             let at = resolver.at(path)
-            fail resolver.error(SemaError.Expected(what:, at:))
+            fail resolver.error(SemaError.Resolve(ResolveError.Expected(what:, at:)))
         },
     }
     held_to(resolver, audience, def, path)
@@ -99,7 +102,7 @@ pub(parent) fn trait_written(
     }
     if found != count {
         let at = resolver.at(node)
-        fail resolver.error(SemaError.GenericArgCount(def:, found:, at:))
+        fail resolver.error(SemaError.Resolve(ResolveError.GenericArgCount(def:, found:, at:)))
     }
     args.reserve(count)
     mut result = Ok(())
@@ -162,7 +165,7 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
                 fail Reported()
             } else if behind_references(resolver.program, self_ty) is .Tuple(..) {
                 let at = resolver.at(ty)
-                fail resolver.error(SemaError.ImplOfTuple(at))
+                fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))
             } else {
                 trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
             }
@@ -188,13 +191,13 @@ pub fn assoc_values(resolver: &mut Resolver) {
         // What it may be, the trait says.
         if !attributes.is_empty() || bounds is Some(_) {
             let at = resolver.program.def_location(def)
-            resolver.error(SemaError.AssocBoundInImpl(at)).drop()
+            resolver.error(SemaError.Trait(TraitError.AssocBoundInImpl(at))).drop()
         }
         let value = if ty is Some(ty) {
             Ok(ty_behind(resolver, ty, audience, Behind.Mark))
         } else {
             let at = resolver.program.def_location(def)
-            Err(resolver.error(SemaError.AssocTypeUnset(at)))
+            Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
         }
         resolver.program.assoc_values.insert(def, value).drop()
     }
@@ -356,7 +359,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
             if parent is .Trait(owner) {
                 if ty is Some(_) {
                     let at = resolver.program.def_location(def)
-                    resolver.error(SemaError.AssocTypeSet(at)).drop()
+                    resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
                 }
                 if bounds is Some(bounds) && own_args(resolver, owner) is Some(args) {
                     let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
@@ -368,7 +371,9 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
         .Struct(generics:, ..) | .Enum(generics:, ..) => {
             for nth in 0..generics.len() {
                 match resolver.node(resolver.nth(generics, nth)) {
-                    .TypeParam(bound: Some(bound), ..) => { resolver.unsupported(bound).drop() },
+                    .TypeParam(bound: Some(bound), ..) => {
+                        resolver.unbuilt(Unbuilt.TypeBound, bound).drop()
+                    },
                     _ => { },
                 }
             }
@@ -438,7 +443,7 @@ fn trait_cycles(resolver: &mut Resolver) {
         }
         if is_cycle {
             let at = resolver.program.def_location(def)
-            resolver.error(SemaError.TraitCycle(at)).drop()
+            resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
         }
     }
 }
@@ -455,7 +460,7 @@ pub fn coherence(resolver: &mut Resolver) {
         if !is_placed(resolver, header, block) {
             let at = resolver.program.header_location(block)
             let trait_at = resolver.program.def_location(header.def)
-            resolver.error(SemaError.ImplOrphan(at:, trait_at:)).drop()
+            resolver.error(SemaError.Trait(TraitError.ImplOrphan(at:, trait_at:))).drop()
             continue
         }
         let row = resolver.program.impl_generics[block]
@@ -467,13 +472,13 @@ pub fn coherence(resolver: &mut Resolver) {
                 .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
                 let param = resolver.program.generic_params[row.start() + nth]
                 let at = resolver.at(param.node)
-                resolver.error(SemaError.ImplParamUnused(at)).drop()
+                resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
                 is_whole = false
             }
         }
         if is_whole && overlaps_builtin(resolver.program, header, row.len()) {
             let at = resolver.program.header_location(block)
-            resolver.error(SemaError.ImplOfBuiltin(at)).drop()
+            resolver.error(SemaError.Trait(TraitError.ImplOfBuiltin(at))).drop()
             continue
         }
         if is_whole {
@@ -500,7 +505,9 @@ pub fn coherence(resolver: &mut Resolver) {
                 if overlaps(resolver.program, header_a.args, count_a, header_b.args, count_b) {
                     let at = resolver.program.header_location(b)
                     let first_at = resolver.program.header_location(a)
-                    resolver.error(SemaError.ImplOverlap(at:, first: first_at)).drop()
+                    resolver
+                        .error(SemaError.Trait(TraitError.ImplOverlap(at:, first: first_at)))
+                        .drop()
                     break
                 }
             }
@@ -527,7 +534,9 @@ fn converted_iterators(resolver: &mut Resolver) {
             if overlaps(resolver.program, header.args, count, iterated.args, other_count) {
                 let at = resolver.program.header_location(block)
                 let iterator_at = resolver.program.header_location(*other)
-                resolver.error(SemaError.IteratorConverted(at:, iterator_at:)).drop()
+                resolver
+                    .error(SemaError.Trait(TraitError.IteratorConverted(at:, iterator_at:)))
+                    .drop()
                 refused.push(block)
                 break
             }
@@ -650,7 +659,9 @@ pub fn trait_impls(resolver: &mut Resolver) {
                 .Adt(def:, ..) => {
                     if has_destructor(resolver.program, def) {
                         let at = resolver.program.header_location(block)
-                        resolver.error(SemaError.CopyOfDestroyed(ty: self_ty, at:)).drop()
+                        resolver
+                            .error(SemaError.Trait(TraitError.CopyOfDestroyed(ty: self_ty, at:)))
+                            .drop()
                     }
                 },
                 _ => { },
@@ -668,12 +679,12 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let def = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => def,
         _ => {
-            resolver.error(SemaError.DestroyOfBuiltin(ty: self_ty, at:)).drop()
+            resolver.error(SemaError.Trait(TraitError.DestroyOfBuiltin(ty: self_ty, at:))).drop()
             return
         },
     }
     if is_must_close(resolver.program, self_ty) {
-        resolver.error(SemaError.DestroyOfMustClose(ty: self_ty, at:)).drop()
+        resolver.error(SemaError.Trait(TraitError.DestroyOfMustClose(ty: self_ty, at:))).drop()
         return
     }
     resolver.program.destroys.insert(def, Destroys.Own).drop()
@@ -690,13 +701,15 @@ pub fn unmet(
     let start = resolver.program.unmet_chains.len()
     resolver.program.unmet_chains.push_all(unmet.chain.as_slice())
     resolver.error(
-        SemaError.Unmet(
-            goal: unmet.goal,
-            at:,
-            bound_at:,
-            chain_start: start,
-            chain_end: resolver.program.unmet_chains.len(),
-            why: unmet.why,
+        SemaError.Trait(
+            TraitError.Unmet(
+                goal: unmet.goal,
+                at:,
+                bound_at:,
+                chain_start: start,
+                chain_end: resolver.program.unmet_chains.len(),
+                why: unmet.why,
+            ),
         ),
     )
 }
@@ -723,7 +736,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         let kind = resolver.program.defs[def].kind
         if (declared == def || resolver.program.defs[declared].kind != kind) {
             let trait_def = header.def
-            resolver.error(SemaError.ImplItemNotInTrait(at:, trait_def:)).drop()
+            resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
             resolver.program.misfits.insert(def, ()).drop()
         } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
             resolver.program.misfits.insert(def, ()).drop()
@@ -743,7 +756,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         if !resolver.program.has_default(item) {
             let at = resolver.program.header_location(block)
             let declared = item
-            resolver.error(SemaError.ImplItemMissing(at:, declared:)).drop()
+            resolver.error(SemaError.Trait(TraitError.ImplItemMissing(at:, declared:))).drop()
         } else if resolver.program.impl_generics[block].is_empty() {
             let at = resolver.program.header_location(block)
             let args = header.args
@@ -776,14 +789,22 @@ fn is_fn_of_trait(
     let at = resolver.program.def_location(def)
     let declared_at = resolver.program.def_location(declared)
     if signature.safety != expected.safety {
-        resolver.error(SemaError.ImplSafety(declared: expected.safety, at:, declared_at:)).drop()
+        resolver
+            .error(
+                SemaError.Trait(
+                    TraitError.ImplSafety(declared: expected.safety, at:, declared_at:),
+                ),
+            )
+            .drop()
     }
     if signature.asyncness != expected.asyncness {
         let declared = expected.asyncness
-        resolver.error(SemaError.ImplAsyncness(declared:, at:, declared_at:)).drop()
+        resolver
+            .error(SemaError.Trait(TraitError.ImplAsyncness(declared:, at:, declared_at:)))
+            .drop()
     }
     if resolver.program.generics[declared].len() - trait_row != own {
-        resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
+        resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
         return false
     }
     for nth in 0..own {
@@ -791,7 +812,7 @@ fn is_fn_of_trait(
         let given = params[resolver.program.generics[def].start() + block_row + nth].kind
         let asked = params[resolver.program.generics[declared].start() + trait_row + nth].kind
         if !given.takes_all_of(asked) {
-            resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
+            resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
             return false
         }
     }
@@ -884,7 +905,7 @@ fn is_fn_of_trait(
         is_same = false
     }
     if !is_same {
-        resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
+        resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
     }
     is_same
 }
@@ -925,7 +946,7 @@ fn unsized_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     if self_marks(resolver, header.def).sizing == Sizing.Sized && is_unsized(resolver.program, ty) {
         let at = resolver.program.header_location(block)
         let trait_at = resolver.program.def_location(header.def)
-        resolver.error(SemaError.ImplUnsized(ty:, at:, trait_at:)).drop()
+        resolver.error(SemaError.Trait(TraitError.ImplUnsized(ty:, at:, trait_at:))).drop()
     }
 }
 
@@ -942,13 +963,13 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
     let ty = self_arg(resolver.program, header)
     let error = match resolver.program.trait_safety(header.def), safety {
         .Safe, .Safe => return,
-        .Safe, .Unsafe => SemaError.ImplUnsafe(at),
-        .Unsafe, .Safe => SemaError.ImplSafe(trait_def: header.def, at:),
+        .Safe, .Unsafe => SemaError.Trait(TraitError.ImplUnsafe(at)),
+        .Unsafe, .Safe => SemaError.Trait(TraitError.ImplSafe(trait_def: header.def, at:)),
         .Unsafe, .Unsafe => {
             if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
-                SemaError.ThreadImplOfBuiltin(ty:, at:)
+                SemaError.Trait(TraitError.ThreadImplOfBuiltin(ty:, at:))
             } else if resolver.program.is_unsafe_refused(module) {
-                SemaError.UnsafeRefused(at)
+                SemaError.Resolve(ResolveError.UnsafeRefused(at))
             } else {
                 return
             }
@@ -1003,7 +1024,7 @@ fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run
         let at = resolver.program.def_location(def)
         if is_unsized(resolver.program, ty) && !resolver.program.unsized_assocs.contains(&item) {
             let declared = resolver.program.def_location(item)
-            resolver.error(SemaError.AssocUnsized(ty:, at:, declared:)).drop()
+            resolver.error(SemaError.Trait(TraitError.AssocUnsized(ty:, at:, declared:))).drop()
         }
         for nth in own_assoc_bounds(resolver.program, item) {
             let bound = resolver.program.predicates[nth]
@@ -1047,12 +1068,14 @@ fn must_close_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             is_must_close(resolver.program, self_ty) {
         let at = resolver.program.header_location(block)
         let trait_at = resolver.program.def_location(header.def)
-        resolver.error(SemaError.ImplMustClose(ty: self_ty, at:, trait_at:)).drop()
+        resolver
+            .error(SemaError.Trait(TraitError.ImplMustClose(ty: self_ty, at:, trait_at:)))
+            .drop()
     }
     for (def:, ty:) in assoc_types(resolver, block) {
         if is_must_close(resolver.program, ty) {
             let at = resolver.program.def_location(def)
-            resolver.error(SemaError.AssocMustClose(ty:, at:)).drop()
+            resolver.error(SemaError.Trait(TraitError.AssocMustClose(ty:, at:))).drop()
         }
     }
 }
@@ -1065,12 +1088,12 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run)
     let def = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => def,
         _ => {
-            resolver.error(SemaError.CopyOfBuiltin(ty: self_ty, at:)).drop()
+            resolver.error(SemaError.Trait(TraitError.CopyOfBuiltin(ty: self_ty, at:))).drop()
             return
         },
     }
     if is_must_close(resolver.program, self_ty) {
-        resolver.error(SemaError.CopyOfMustClose(ty: self_ty, at:)).drop()
+        resolver.error(SemaError.Trait(TraitError.CopyOfMustClose(ty: self_ty, at:))).drop()
         return
     }
     let args = match resolver.program.types[self_ty] {
@@ -1083,7 +1106,9 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run)
         let field_ty = subst(resolver.program, field.ty, args)
         if !is_copy(resolver.program, field_ty, env) {
             let field_at = resolver.program.field_location(def, &field)
-            resolver.error(SemaError.CopyField(ty: field_ty, at:, field_at:)).drop()
+            resolver
+                .error(SemaError.Trait(TraitError.CopyField(ty: field_ty, at:, field_at:)))
+                .drop()
         }
     }
 }
@@ -1120,7 +1145,7 @@ pub(parent) fn own_assoc_ty(
         // One associated type stated through another is not read yet.
         None => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Unsupported(at)).drop()
+            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocThroughAssoc, at:)).drop()
             resolver.intern(TyKind.Error)
         },
     }
@@ -1134,7 +1159,7 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
         .Error => return base,
         _ => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Unsupported(at)).drop()
+            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocOfType, at:)).drop()
             return resolver.intern(TyKind.Error)
         },
     }
@@ -1148,7 +1173,9 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
         }
         if found is Some((of: first, ..)) {
             let at = resolver.at_token(name)
-            resolver.error(SemaError.AssocOfTwo(ty: base, first:, second: of, at:)).drop()
+            resolver
+                .error(SemaError.Trait(TraitError.AssocOfTwo(ty: base, first:, second: of, at:)))
+                .drop()
             return resolver.intern(TyKind.Error)
         }
         found = Some((assoc: AssocTy(item: *item, args: of.args), of:))
@@ -1175,7 +1202,7 @@ fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec[TraitRef] {
 /// Reports that `ty` has no associated type `name`.
 fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
     let at = resolver.at_token(name)
-    resolver.error(SemaError.NoAssocType(ty:, at:)).drop()
+    resolver.error(SemaError.Trait(TraitError.NoAssocType(ty:, at:))).drop()
     resolver.intern(TyKind.Error)
 }
 

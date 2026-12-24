@@ -1,0 +1,598 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.error.{FieldsOwner, note, text_at, told}
+use program.lang.LangItem
+use program.names.{item_name, ty_name, ty_path, ty_phrase}
+use program.package.Symbol
+use program.ty.{TyId, TyKind}
+use source.diagnostic.Diagnostic
+use source.span.Location
+use syntax.node.Asyncness
+use syntax.number_type.NumberType
+
+/// What is wrong with an expression or a statement.
+@derive(Copy, Eq)
+pub enum CheckError {
+    /// What stands after the `:` of a substitution, at `at`, and is no format.
+    FormatForm(at: Location),
+    /// A format with a part a value of `ty` does not have. `at` is the format.
+    FormatOf(part: FormatPart, ty: TyId, at: Location),
+    /// `at` is the method's name.
+    NoMethod(of: FieldsOwner, at: Location),
+    /// A function of a type that takes no `self`, called on a value. `at` is its name.
+    NoReceiver(at: Location, declared: Location),
+    Mismatch(expected: TyId, found: TyId, at: Location),
+    /// A call of a destructor by its name. `at` is the call.
+    DestroyCalled(at: Location),
+    /// Fewer arguments than a variadic function's parameters.
+    ArgumentCountLeast(least: usize, found: usize, at: Location),
+    /// An argument past `...` of a type a variadic function does not take.
+    VariadicType(ty: TyId, at: Location),
+    /// A number literal with no suffix, in a place that states no type.
+    LiteralWithoutType(at: Location),
+    LiteralOutOfRange(ty: NumberType, at: Location),
+    /// An operand of a type its operator does not take.
+    Operand(ty: TyId, at: Location),
+    /// A closure of `found` parameters where its `fn` takes `expected`.
+    ClosureParams(expected: usize, found: usize, at: Location),
+    /// A closure that waits where its `fn` does not, or the other way: the `fn` is `expected`.
+    ClosureAsyncness(expected: Asyncness, at: Location),
+    /// A call at `at` of `callee`, which may wait, with no `.await()` after it.
+    NotAwaited(callee: AwaitCallee, at: Location),
+    /// `.await()` after a call at `at` of `callee`, which does not wait.
+    AwaitOfPlain(callee: AwaitCallee, at: Location),
+    /// `.await()` at `at` after what is no call of a function.
+    AwaitOfValue(at: Location),
+    /// A call at `at` of `callee`, which may wait, where none may.
+    AwaitPlace(callee: AwaitCallee, why: AwaitWhy, at: Location),
+    /// `?` or `fail` in a closure whose result nothing states yet.
+    ClosureResult(at: Location),
+    /// An index of other than one position or one range.
+    IndexArgs(at: Location),
+    /// An index of a value of the type `ty`, which is no array or slice.
+    NotIndexable(ty: TyId, at: Location),
+    /// `[]` where no type states what its values are.
+    EmptyArray(at: Location),
+    /// `at` is the field's name.
+    NoField(of: FieldsOwner, name: Symbol, at: Location),
+    /// A struct, tuple or variant value or pattern that leaves a field out. `at` is the
+    /// value or the pattern.
+    MissingField(name: Symbol, at: Location),
+    /// `at` is where the field `name` is written again.
+    SetTwice(name: Symbol, at: Location),
+    /// A value with no name in a struct, tuple or variant value, or a pattern with none in
+    /// such a pattern.
+    UnlabeledField(at: Location),
+    /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
+    /// `is_other` where it is the other of the two.
+    NotFallible(form: FallibleForm, is_other: bool, ty: TyId, at: Location),
+    /// The value a number type's `function` converts, of `ty`, which is no number.
+    ConvertedNotNumber(function: NumberFunction, ty: TyId, at: Location),
+    /// What `char`'s function is given, of `ty`, which is no integer.
+    CharNotOfInteger(ty: TyId, at: Location),
+    /// A `char` given to a function of a number type that is not `u32.from`.
+    ConvertedChar(at: Location),
+    /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
+    WrappingFloat(ty: TyId, at: Location),
+    /// The value a `for` loop is given, of `ty`, which it goes through no way.
+    NotIterable(ty: TyId, at: Location),
+    /// `fail` in a function or a closure that returns no `Result`.
+    FailOutsideResult(at: Location),
+    /// `?` on a value of the library's `item`, in a function or a closure that returns none.
+    TryReturn(item: LangItem, at: Location),
+    /// `catch _` on a `Result` whose error type, `ty`, is must-close.
+    ErrorDropped(ty: TyId, at: Location),
+    /// An `Err(…)` written as what a function or a closure returns.
+    ErrReturned(at: Location),
+    /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
+    LabeledVariant(at: Location),
+    /// A named value among a call's arguments.
+    LabeledArgument(at: Location),
+    ArgumentCount(expected: usize, found: usize, at: Location),
+    UnusedResult(at: Location),
+    /// The fields of `ty`, a struct whose members say by its arguments which it has, asked at
+    /// `at` where one is not known.
+    FieldsUnknown(ty: TyId, at: Location),
+    /// A `break` or a `continue` outside every loop.
+    OutsideLoop(at: Location),
+    /// A call of an `unsafe fn` outside an `unsafe` block.
+    UnsafeCall(at: Location),
+    /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
+    UnsafeDeref(at: Location),
+    /// An `unsafe fn` given where a `fn` type is taken, which is called outside a block.
+    UnsafeFnValue(at: Location),
+    /// A generic argument left out of an expression that nothing in its statement states:
+    /// the parameter's `name`.
+    CannotInfer(name: Symbol, at: Location),
+    /// A value read by what its type is, a method called on it or a field named, before
+    /// anything in the body states that type.
+    TypeNotKnown(at: Location),
+    /// `defer` of what is no call.
+    DeferForm(at: Location),
+    /// A `break`, a `continue` or a `return` in a deferred call, which would leave it at
+    /// the block's exit.
+    JumpFromDefer(at: Location),
+}
+
+impl CheckError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .FormatForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535",
+                ),
+                location: at,
+            ),
+            .FormatOf(part:, ty:, at:) => {
+                let what = match part {
+                    .Width => "a width is for a number, a `bool`, a `char` and a text",
+                    .Precision => "digits after the point are for a float",
+                    .Hex => "`x` is for an integer",
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${what}, and this is ${ty_phrase(program, ty)}",
+                    ),
+                    location: at,
+                )
+            },
+            .NoMethod(of:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${of.phrase(program)} has no method `${text_at(program, at)}`",
+                ),
+                location: at,
+            ),
+            .NoReceiver(at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let message = String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` takes no `self`: it is called on the type, and on no value",
+                )
+                (message: message.move(), location: at)
+            },
+            .Mismatch(expected:, found:, at:) => {
+                // Two types that read the same name types of one name: their modules tell
+                // them apart.
+                let is_same = ty_phrase(program, expected) == ty_phrase(program, found)
+                let expected = mismatched(program, expected, is_same)
+                let found = mismatched(program, found, is_same)
+                let text = if expected == found {
+                    // What parts them is not written: whose the regions of a `fn`'s result and of
+                    // its parameters are.
+                    String.from(
+                        program.heap,
+                        "expected ${expected}, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call",
+                    )
+                } else {
+                    String.from(program.heap, "expected ${expected}, found ${found}")
+                }
+                (message: text.move(), location: at)
+            },
+            .DestroyCalled(at) => (
+                message: String.from(
+                    program.heap,
+                    "a destructor is not called by its name: it runs where the value ends, as at `.drop()`",
+                ),
+                location: at,
+            ),
+            .ArgumentCountLeast(least:, found:, at:) => {
+                let arguments = if least == 1 { "argument" } else { "arguments" }
+                (
+                    message: String.from(
+                        program.heap,
+                        "expected at least ${least} ${arguments}, found ${found}",
+                    ),
+                    location: at,
+                )
+            },
+            .VariadicType(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .LiteralWithoutType(at) => (
+                message: String.from(
+                    program.heap,
+                    "a number needs a type here: a suffix, as `5_i32`, or a place that states one",
+                ),
+                location: at,
+            ),
+            .LiteralOutOfRange(ty:, at:) => (
+                message: String.from(program.heap, "this number does not fit `${ty}`"),
+                location: at,
+            ),
+            .Operand(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this operator does not take ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .ClosureParams(expected:, found:, at:) => {
+                let parameters = if found == 1 { "parameter" } else { "parameters" }
+                (
+                    message: String.from(
+                        program.heap,
+                        "the closure takes ${found} ${parameters} where its `fn` takes ${expected}",
+                    ),
+                    location: at,
+                )
+            },
+            .ClosureAsyncness(expected:, at:) => (
+                message: String.from(program.heap, match expected {
+                    .Async => "an `async fn` is taken here, whose closure is written `async ||`",
+                    .Plain =>
+                        "a `fn` that is not `async` is taken here, and nothing awaits this closure",
+                }),
+                location: at,
+            ),
+            .NotAwaited(callee:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${await_callee(program, callee)} is `async`, and is called with `.await()` after the call",
+                ),
+                location: at,
+            ),
+            .AwaitOfPlain(callee:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${await_callee(program, callee)} is not `async`, and is called with no `.await()`",
+                ),
+                location: at,
+            ),
+            .AwaitOfValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "`.await()` stands after a call of an `async` function, and this makes a value",
+                ),
+                location: at,
+            ),
+            .AwaitPlace(callee:, why:, at:) => {
+                let callee = await_callee(program, callee)
+                let why = match why {
+                    .Function(user) => {
+                        let user = item_name(program, user)
+                        String.from(program.heap, "`${user}`, which calls it, is not")
+                    },
+                    .Closure => String.from(
+                        program.heap,
+                        "the closure that calls it is not: one is written `async ||`",
+                    ),
+                    .Comptime => String.from(
+                        program.heap,
+                        "nothing waits as the program is compiled",
+                    ),
+                    .Defer => String.from(program.heap, "what is deferred does not wait"),
+                }
+                let message = String.from(program.heap, "${callee} is `async`, and ${why}")
+                (message: message.move(), location: at)
+            },
+            .ClosureResult(at) => (
+                message: String.from(
+                    program.heap,
+                    "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`",
+                ),
+                location: at,
+            ),
+            .IndexArgs(at) => (
+                message: String.from(
+                    program.heap,
+                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`",
+                ),
+                location: at,
+            ),
+            .NotIndexable(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is no array or slice, and has no values to index",
+                ),
+                location: at,
+            ),
+            .EmptyArray(at) => (
+                message: String.from(
+                    program.heap,
+                    "nothing states the type of this array's values: state it, as `let a: Array[u8, 0] = []`",
+                ),
+                location: at,
+            ),
+            .NoField(of:, name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${of.phrase(program)} has no field `${program.symbols.text(name)}`",
+                ),
+                location: at,
+            ),
+            .MissingField(name:, at:) => {
+                (
+                    message: String.from(
+                        program.heap,
+                        "the field `${program.symbols.text(name)}` is missing",
+                    ),
+                    location: at,
+                )
+            },
+            .SetTwice(name:, at:) => {
+                (
+                    message: String.from(
+                        program.heap,
+                        "the field `${program.symbols.text(name)}` is written twice",
+                    ),
+                    location: at,
+                )
+            },
+            .UnlabeledField(at) => (
+                message: String.from(
+                    program.heap,
+                    "each field is written with its name, as `x: 0`, and `x:` is short for `x: x`",
+                ),
+                location: at,
+            ),
+            .NotFallible(form:, is_other:, ty:, at:) => {
+                let takes = match form {
+                    .Try => "an `Option` or a `Result`",
+                    .Else => "an `Option`",
+                    .Catch => "a `Result`",
+                }
+                let instead = match form {
+                    .Else if is_other => ", which `catch _ { ... }` takes",
+                    .Catch if is_other => ", which `else` takes",
+                    _ => "",
+                }
+                let message = String.from(
+                    program.heap,
+                    "${form.text()} takes ${takes}, and this is ${ty_phrase(program, ty)}${instead}",
+                )
+                (message: message.move(), location: at)
+            },
+            .ConvertedNotNumber(function:, ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${function.text()} converts a number, and this is ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .CharNotOfInteger(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "a `char` is made of its number, an integer, and this is ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .ConvertedChar(at) => (
+                message: String.from(program.heap, "a `char` becomes a number by `u32.from` alone"),
+                location: at,
+            ),
+            .WrappingFloat(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`wrapping_from` keeps the low bits of an integer, and ${ty_phrase(program, ty)} is a float",
+                ),
+                location: at,
+            ),
+            .NotIterable(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`for` takes a range of integers, a reference to an array or a slice, or a value whose type implements `Iterator` or `IntoIterator`, and this is ${ty_phrase(program, ty)}",
+                ),
+                location: at,
+            ),
+            .FailOutsideResult(at) => (
+                message: String.from(
+                    program.heap,
+                    "`fail` returns an error, and what it leaves returns no `Result`",
+                ),
+                location: at,
+            ),
+            .TryReturn(item:, at:) => {
+                let message = match item {
+                    .ResultTy => {
+                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
+                    },
+                    _ => {
+                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
+                    },
+                }
+                (message: String.from(program.heap, message), location: at)
+            },
+            .ErrorDropped(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`catch _` drops the error, and ${ty_phrase(program, ty)} is must-close: `catch e` names it",
+                ),
+                location: at,
+            ),
+            .ErrReturned(at) => (
+                message: String.from(
+                    program.heap,
+                    "an error is returned by `fail`, as `fail e` in place of `Err(e)`",
+                ),
+                location: at,
+            ),
+            .LabeledVariant(at) => (
+                message: String.from(
+                    program.heap,
+                    "a variant of one field is written without its name, as `Some(x)`",
+                ),
+                location: at,
+            ),
+            .LabeledArgument(at) => {
+                (
+                    message: String.from(program.heap, "a call does not name its arguments"),
+                    location: at,
+                )
+            },
+            .ArgumentCount(expected:, found:, at:) => {
+                let arguments = if expected == 1 { "argument" } else { "arguments" }
+                (
+                    message: String.from(
+                        program.heap,
+                        "expected ${expected} ${arguments}, found ${found}",
+                    ),
+                    location: at,
+                )
+            },
+            .UnusedResult(at) => (
+                message: String.from(program.heap, "this value is not used: `.drop()` discards it"),
+                location: at,
+            ),
+            .FieldsUnknown(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "which fields `${ty_name(program, ty)}` has is known once each of its arguments is",
+                ),
+                location: at,
+            ),
+            .OutsideLoop(at) => (
+                message: String.from(program.heap, "`${text_at(program, at)}` is outside a loop"),
+                location: at,
+            ),
+            .UnsafeCall(at) => (
+                message: String.from(program.heap, "an `unsafe fn` is called in an `unsafe` block"),
+                location: at,
+            ),
+            .UnsafeDeref(at) => (
+                message: String.from(
+                    program.heap,
+                    "what a pointer points to is read and written in an `unsafe` block",
+                ),
+                location: at,
+            ),
+            .UnsafeFnValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block",
+                ),
+                location: at,
+            ),
+            .CannotInfer(name:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "nothing here states the argument of `${program.symbols.text(name)}`: write it in `[]`",
+                ),
+                location: at,
+            ),
+            .TypeNotKnown(at) => (
+                message: String.from(
+                    program.heap,
+                    "nothing before this states its type: write it where the value is made",
+                ),
+                location: at,
+            ),
+            .DeferForm(at) => (
+                message: String.from(program.heap, "`defer` takes a call"),
+                location: at,
+            ),
+            .JumpFromDefer(at) => {
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${text_at(program, at)}` cannot leave a deferred call",
+                    ),
+                    location: at,
+                )
+            },
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// What a call that may wait, or is awaited, calls.
+@derive(Copy, Eq)
+pub enum AwaitCallee {
+    Function(def: DefId),
+    /// What a `fn` holds or refers to.
+    Fn,
+}
+
+/// Why a call may not wait where it is.
+@derive(Copy, Eq)
+pub enum AwaitWhy {
+    /// The body is of the function `user`, or of a test, which does not wait itself.
+    Function(user: DefId),
+    /// The body is a closure's, which does not wait itself.
+    Closure,
+    /// It is computed as the program is compiled.
+    Comptime,
+    /// It is deferred.
+    Defer,
+}
+
+/// A part of a substitution's format.
+@derive(Copy, Eq)
+pub enum FormatPart { Width, Precision, Hex }
+
+/// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
+/// names them.
+@derive(Copy, Eq)
+pub enum NumberFunction { From, WrappingFrom, CheckedFrom }
+
+impl NumberFunction {
+    /// The function of a type of the kind `of` that `name` names, where it names one.
+    pub fn of(of: TyKind, name: &Str) -> Option[Self] {
+        match of, name {
+            .Int(..) | .Float(..) | .Char, "from" => Some(NumberFunction.From),
+            .Int(..) | .Float(..) | .Char, "checked_from" => { Some(NumberFunction.CheckedFrom) },
+            .Int(..) | .Float(..), "wrapping_from" => Some(NumberFunction.WrappingFrom),
+            _, _ => None,
+        }
+    }
+
+    pub(parent) fn text(self: Self) -> &Str {
+        match self {
+            .From => "`from`",
+            .WrappingFrom => "`wrapping_from`",
+            .CheckedFrom => "`checked_from`",
+        }
+    }
+}
+
+/// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
+@derive(Copy, Eq)
+pub enum FallibleForm { Try, Else, Catch }
+
+impl FallibleForm {
+    pub(parent) fn text(self: Self) -> &Str {
+        match self {
+            .Try => "`?`",
+            .Else => "`else`",
+            .Catch => "`catch`",
+        }
+    }
+
+    /// The one type it takes apart; `None` where it takes either.
+    pub fn takes(self: Self) -> Option[LangItem] {
+        match self {
+            .Try => None,
+            .Else => Some(LangItem.OptionTy),
+            .Catch => Some(LangItem.ResultTy),
+        }
+    }
+}
+
+/// What an error of a call that may wait names it.
+fn await_callee(program: &Program, callee: AwaitCallee) -> String {
+    match callee {
+        .Function(def) => String.from(program.heap, "`${item_name(program, def)}`"),
+        .Fn => String.from(program.heap, "this `fn`"),
+    }
+}
+
+/// What a mismatch calls one of its types: with each name in it by its module's path where
+/// `is_same`, as the other type reads the same.
+fn mismatched(program: &Program, ty: TyId, is_same: bool) -> String {
+    if is_same {
+        String.from(program.heap, "`${ty_path(program, ty)}`")
+    } else {
+        ty_phrase(program, ty)
+    }
+}

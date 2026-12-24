@@ -25,7 +25,7 @@ src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, 
 src/main.hype:18:22: error: an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of
     unsafe extern fn open(fd: i32) -> i32
                      ^^^^
-src/main.hype:19:5: error: the compiler does not check this yet
+src/main.hype:19:5: error: the compiler does not check this yet: an item of this kind here
     struct Inner { }
     ^^^^^^^^^^^^^^^^
 src/main.hype:23:8: error: `hp` is already declared
@@ -49,7 +49,7 @@ impl Tile { fn mine() { } }
 src/world.hype:1:12: note: declared here
 pub struct Tile { }
            ^^^^
-src/main.hype:30:9: error: the compiler does not check this yet
+src/main.hype:30:9: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
 impl[T] Player { fn generic() { } }
         ^^^^^^
 src/main.hype:31:6: error: `Shape` is not declared
@@ -82,7 +82,7 @@ src/main.hype:40:15: error: expected `&Player`, found `bool`
 src/main.hype:41:9: error: `i32` has no method `max`
     i32.max()
         ^^^
-src/main.hype:42:5: error: the compiler does not check this yet
+src/main.hype:42:5: error: the compiler does not check this yet: this before a dot
     calls.now()
     ^^^^^^^^^
 src/main.hype:43:5: error: `p` is not declared `mut`

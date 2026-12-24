@@ -9,6 +9,7 @@ use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
 use program.error.SemaError
+use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
 use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use syntax.node.Mutability
@@ -66,7 +67,7 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
         if is_known[*param] && program.generic_params[*param].held.invariant {
-            program.errors.push(SemaError.ExactAlready(*at))
+            program.errors.push(SemaError.Marker(MarkerError.ExactAlready(*at)))
         }
     }
     for ExactParam(param:, ..) in marked {

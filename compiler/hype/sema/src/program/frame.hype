@@ -16,7 +16,8 @@ use mir.held.{Held, is_behind_address}
 use program.Program
 use program.adt.{adt_field_ty, adt_fields}
 use program.closure.captures
-use program.error.{RingStep, SemaError}
+use program.error.SemaError
+use program.error.instance_error.{InstanceError, RingStep}
 use program.instance.{Instance, InstanceId}
 use program.layouts.{known_layout, lay_out, layout}
 use program.reported.Reported
@@ -320,7 +321,7 @@ impl Framer {
             self.program.ring_steps.push(RingStep(instance: going.instance, at:))
         }
         let ring = Run.new(first, self.program.ring_steps.len())
-        self.program.errors.push(SemaError.AsyncRing(ring))
+        self.program.errors.push(SemaError.Instance(InstanceError.AsyncRing(ring)))
     }
 
     /// Finds the layout of a type whose own has the room of a run in it.
@@ -383,7 +384,7 @@ impl Framer {
     fn too_large(self: &mut Self) -> Reported {
         let instance = self.going[self.going.len() - 1].instance
         let at = self.program.def_location(self.program.instances[instance].def)
-        self.program.errors.push(SemaError.FrameTooLarge(at))
+        self.program.errors.push(SemaError.Instance(InstanceError.FrameTooLarge(at)))
         Reported()
     }
 

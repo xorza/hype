@@ -76,6 +76,6 @@ src/main.hype:23:1: error: `@inline` hints how fast a function should be, and st
 src/main.hype:24:7: error: `@lang(option)` marks an enum
 @lang(option) comptime G = 1_i32
       ^^^^^^
-src/main.hype:25:1: error: the compiler does not check this yet
+src/main.hype:25:1: error: the compiler does not check this yet: a marker of the program's own here
 @Range(1) comptime H = 1_i32
 ^^^^^^^^^

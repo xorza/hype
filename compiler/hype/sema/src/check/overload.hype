@@ -12,7 +12,9 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
-use program.error.{LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.lang_error.{LangError, LangUse}
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.member_key.MemberKey
@@ -320,7 +322,7 @@ fn operator_method(
     let OperatorMethod(item:, name: method) = operator.method() else {
         let ty = checker.ty(operand)
         let at = checker.names.at(checker.node(operand))
-        fail checker.names.error(SemaError.Operand(ty:, at:))
+        fail checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:)))
     }
     lang_method(checker, item, method, LangUse.Operator, node)
 }
@@ -336,7 +338,7 @@ pub(parent) fn lang_method(
 ) -> Result[DefId, Reported] {
     if checker.names.program.lang.get(item) is None {
         let at = checker.names.at(node)
-        fail checker.names.error(SemaError.LangMissing(item:, by:, at:))
+        fail checker.names.error(SemaError.Lang(LangError.LangMissing(item:, by:, at:)))
     }
     let function = lang_function(checker, item, method)
     Ok(function else { panic("a lang trait holds the functions the compiler calls") })
