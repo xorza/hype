@@ -843,7 +843,10 @@ impl<'a> Borrowck<'a> {
                 DeclaredRegion::Param(param) => {
                     let own = &self.groups[index::to_usize(param)].regions;
                     let each = (next..next + count).zip(own);
-                    found.extend(each.map(|(position, &region)| OfRegion { position, region }));
+                    found.extend(each.map(|(position, &region)| OfRegion {
+                        position,
+                        region: Some(region),
+                    }));
                 }
                 DeclaredRegion::Assoc { declared, ty } => {
                     declared.regions(program, ty, &self.groups, next, &mut found);
@@ -873,6 +876,7 @@ impl<'a> Borrowck<'a> {
         debug_assert_eq!(next, regions.len());
         for &OfRegion { position, region } in &found {
             let own = self.regions.nth(regions, position);
+            let region = region.unwrap_or(Regions::CONSTANT);
             let (long, short) = match side {
                 Side::Argument => (own, region),
                 Side::Result => (region, own),
@@ -947,6 +951,9 @@ impl<'a> Borrowck<'a> {
         for (nth, outlived) in (0..).zip(&mut known) {
             outlived.insert(RegionId::new(nth));
         }
+        for outlived in (0..universal_count).map(RegionId::new) {
+            known[index::to_usize(Regions::CONSTANT.index())].insert(outlived);
+        }
         let signature_locals = (0..=mir.param_count).map(LocalId::new);
         for local in signature_locals.clone() {
             let regions = self.regions.of_local(local);
@@ -999,6 +1006,11 @@ impl<'a> Borrowck<'a> {
                     if is_stated || !value.contains(self.points.end(short)) {
                         continue;
                     }
+                    if short == Regions::CONSTANT {
+                        let from = self.holder_name(self.holder(long, short));
+                        self.not_constant(long, from, errors);
+                        continue;
+                    }
                     let (holder, owner) = (self.holder(long, short), self.holder(short, short));
                     if reported.contains(&(holder, owner)) {
                         continue;
@@ -1031,10 +1043,16 @@ impl<'a> Borrowck<'a> {
             let value = &self.regions.values[index::to_usize(long.index())];
             let ends = (0..universal_count).map(RegionId::new);
             let mut kept = ends.filter(|&short| value.contains(self.points.end(short)));
-            let short = kept.find(|&short| self.regions.local_of(short) != Mir::RESULT);
+            let short = kept.find(|&short| {
+                short == Regions::CONSTANT || self.regions.local_of(short) != Mir::RESULT
+            });
             let Some(short) = short else {
                 continue;
             };
+            if short == Regions::CONSTANT {
+                self.not_constant(long, self.param_name(param), errors);
+                continue;
+            }
             let at = self.location(self.node(self.blame(long, short)));
             let is_reported = |error: &SemaError| matches!(*error, SemaError::Borrow(BorrowError::OutlivesOwner { at: other, .. }) if other == at);
             if !errors.iter().any(is_reported) {
@@ -1052,11 +1070,16 @@ impl<'a> Borrowck<'a> {
         for &(param, long) in &self.taken {
             let value = &self.regions.values[index::to_usize(long.index())];
             let mut kept = ends.clone().filter(|&short| {
-                value.contains(self.points.end(short)) && !self.may_hold_taken(short, param)
+                value.contains(self.points.end(short))
+                    && (short == Regions::CONSTANT || !self.may_hold_taken(short, param))
             });
             let Some(short) = kept.next() else {
                 continue;
             };
+            if short == Regions::CONSTANT {
+                self.not_constant(long, self.param_name(param), errors);
+                continue;
+            }
             let at = self.location(self.node(self.blame(long, short)));
             let from = self.param_name(param);
             errors.push(if self.regions.local_of(short) == Mir::RESULT {
@@ -1074,6 +1097,16 @@ impl<'a> Borrowck<'a> {
             } else {
                 self.outlives_owner(at, from, short)
             });
+        }
+    }
+
+    /// Reports that `region`, of what `from` names, goes where the program's constant data alone
+    /// may: once a place, as a reference and what it refers to may both go there.
+    fn not_constant(&self, region: RegionId, from: Symbol, errors: &mut Vec<SemaError>) {
+        let at = self.location(self.node(self.blame(region, Regions::CONSTANT)));
+        let is_reported = |error: &SemaError| matches!(*error, SemaError::Borrow(BorrowError::NotConstant { at: other, .. }) if other == at);
+        if !errors.iter().any(is_reported) {
+            errors.push(SemaError::Borrow(BorrowError::NotConstant { at, from }));
         }
     }
 
@@ -1693,6 +1726,8 @@ impl<'a> Borrowck<'a> {
                             .any(|result| region.contains(self.points.end(result)))
                         {
                             Outlived::Result
+                        } else if region.contains(self.points.end(Regions::CONSTANT)) {
+                            Outlived::Constant
                         } else {
                             Outlived::Use
                         };

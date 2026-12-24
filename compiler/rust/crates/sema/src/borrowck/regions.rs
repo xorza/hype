@@ -31,16 +31,16 @@ pub(crate) struct Points {
     starts: Vec<u32>,
 }
 
-/// The regions of one body: those of each local's type, the result's and the parameters'
-/// first, which are the signature's, then one each loan, and those of what a call's generic
+/// The regions of one body: that of the program's constant data, those of each local's type, the
+/// result's and the parameters' first, which are the signature's, then one each loan, and those of what a call's generic
 /// arguments are. A type has them in the order of [`Program::region_variances`].
 #[derive(Debug)]
 pub(crate) struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
     /// have.
     local_starts: Vec<u32>,
-    /// How many are the signature's: those of the result's and the parameters' types, the
-    /// first of all. Each holds every point and its own end.
+    /// How many outlive the body, the first of all: the constant data's, and those of the
+    /// result's and the parameters' types. Each holds every point and its own end.
     universal_count: u32,
     /// The locals', the loans' and the calls'.
     count: u32,
@@ -127,10 +127,13 @@ impl PlaceRegions {
 }
 
 impl Regions {
+    /// The region of the program's constant data, which outlives every other.
+    pub(crate) const CONSTANT: RegionId = RegionId::new(0);
+
     /// The regions of the locals' types, with no constraint.
     pub(crate) fn new(program: &Program, mir: &Mir) -> Self {
         let mut local_starts = Vec::with_capacity(index::to_usize(mir.locals.len()) + 1);
-        let mut count = 0;
+        let mut count = Self::CONSTANT.index() + 1;
         for local in &mir.locals {
             local_starts.push(count);
             count += program.region_count(local.ty);
@@ -272,7 +275,7 @@ impl Regions {
     }
 
     pub(crate) fn outlives(&mut self, long: RegionId, short: RegionId, at: Point) {
-        if long != short {
+        if long != short && long != Self::CONSTANT {
             self.constraints.push(Outlives { long, short, at });
         }
     }
@@ -311,7 +314,7 @@ impl Regions {
         debug_assert_eq!(nth, place.len);
     }
 
-    /// Finds what each region holds: the signature's every point and their own end, a local's
+    /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
     pub(crate) fn solve(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
         debug_assert!(self.values.is_empty());

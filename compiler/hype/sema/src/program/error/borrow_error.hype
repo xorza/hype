@@ -48,6 +48,9 @@ pub enum BorrowError {
         /// Whether `from` after the result's type may name it.
         can_name: bool,
     ),
+    /// A reference from the parameter `from` given for a type that an `impl` gives with one to
+    /// the program's constant data. `at` is what gives it.
+    NotConstant(at: Location, from: Symbol),
     /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
     /// is a type parameter's: it holds none of the call's arguments.
     FnGivesArgument(function: DefId, at: Location),
@@ -86,6 +89,10 @@ impl BorrowError {
                             "the result refers to ${place}, which ends with the call",
                         )
                     },
+                    .Constant => String.from(
+                        program.heap,
+                        "${place} ends, and a reference to it is given for a type that an `impl` gives as one to constant data",
+                    ),
                 }
                 notes = match ended {
                     .Scope(at) => note(program, "it ends here", at),
@@ -234,6 +241,13 @@ impl BorrowError {
                     location: at,
                 )
             },
+            .NotConstant(at:, from:) => (
+                message: String.from(
+                    program.heap,
+                    "a reference from `${program.symbols.text(from)}` is given for a type that an `impl` gives as one to constant data",
+                ),
+                location: at,
+            ),
             .FnGivesArgument(function:, at:) => (
                 message: String.from(
                     program.heap,
@@ -281,6 +295,8 @@ pub enum Outlived {
     Use,
     /// As the function's result, or what the result refers to.
     ResultTy,
+    /// As a reference that lasts as long as the program.
+    Constant,
 }
 
 /// The rule of `DESIGN.md` that says what a function's result depends on.

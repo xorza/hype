@@ -8,7 +8,7 @@
 
 use borrowck.effects.check_effects
 use borrowck.instance.{declared, known_by_params, param_region}
-use borrowck.regions.{Element, PlaceRegions, Points, Region, RegionId, Regions}
+use borrowck.regions.{CONSTANT, Element, PlaceRegions, Points, Region, RegionId, Regions}
 use borrowck.same_regions.{Erased, Same, SameRegions, erased_by}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
@@ -826,7 +826,7 @@ impl Borrowck {
                 .Param(param) => {
                     let own = &self.groups[param].regions
                     for nth in 0..min(count, own.len()) {
-                        found.push(OfRegion(position: next + nth, region: own[nth]))
+                        found.push(OfRegion(position: next + nth, region: Some(own[nth])))
                     }
                 },
                 .Assoc(declared:, ty:) => {
@@ -868,9 +868,10 @@ impl Borrowck {
         assert(next == regions.len())
         for item in &found {
             let own = self.regions.nth(regions, item.position)
+            let region = item.region else CONSTANT
             let (long:, short:) = match side {
-                .Argument => (long: own, short: item.region),
-                .ResultTy => (long: item.region, short: own),
+                .Argument => (long: own, short: region),
+                .ResultTy => (long: region, short: own),
             }
             self.regions.outlives(long, short, at)
             if variances[item.position] == Variance.Invariant {
@@ -941,6 +942,9 @@ impl Borrowck {
             outlived.insert(RegionId.new(nth))
             known.push(outlived.move())
         }
+        for outlived in 0..universal_count {
+            known[CONSTANT.index()].insert(RegionId.new(outlived))
+        }
         for each in 0..=mir.param_count {
             let local = LocalId.new(each)
             let regions = self.regions.of_local(local)
@@ -994,6 +998,11 @@ impl Borrowck {
                     if is_stated || !value.contains(self.points.end(short)) {
                         continue
                     }
+                    if short == CONSTANT {
+                        let from = self.holder_name(self.holder(*long, short))
+                        self.not_constant(heap, *long, from, errors)
+                        continue
+                    }
                     let holder = self.holder(*long, short)
                     let owner = self.holder(short, short)
                     if reported.iter().any(|pair| pair.holder == holder && pair.owner == owner) {
@@ -1029,6 +1038,10 @@ impl Borrowck {
         // the same place is reported for both.
         for (param:, region: long) in &self.lent {
             let short = self.kept_by(*long) else { continue }
+            if short == CONSTANT {
+                self.not_constant(heap, *long, self.param_name(*param), errors)
+                continue
+            }
             let at = self.location(self.node(self.blame(heap, *long, short)))
             let is_reported = errors.iter().any(|error| match *error {
                 .Borrow(.OutlivesOwner(at: other, ..)) => other == at,
@@ -1049,8 +1062,12 @@ impl Borrowck {
             for each in 0..self.regions.universal_count() {
                 let short = RegionId.new(each)
                 if !self.regions.values[long.index()].contains(self.points.end(short)) ||
-                        self.may_hold_taken(short, *param) {
+                        short != CONSTANT && self.may_hold_taken(short, *param) {
                     continue
+                }
+                if short == CONSTANT {
+                    self.not_constant(heap, *long, self.param_name(*param), errors)
+                    break
                 }
                 let at = self.location(self.node(self.blame(heap, *long, short)))
                 let from = self.param_name(*param)
@@ -1069,6 +1086,25 @@ impl Borrowck {
                 )
                 break
             }
+        }
+    }
+
+    /// Reports that `region`, of what `from` names, goes where the program's constant data alone
+    /// may: once a place, as a reference and what it refers to may both go there.
+    fn not_constant(
+        self: &Self,
+        heap: Heap,
+        region: RegionId,
+        from: Symbol,
+        errors: &mut Vec[SemaError],
+    ) {
+        let at = self.location(self.node(self.blame(heap, region, CONSTANT)))
+        let is_reported = errors.iter().any(|error| match *error {
+            .Borrow(.NotConstant(at: other, ..)) => other == at,
+            _ => false,
+        })
+        if !is_reported {
+            errors.push(SemaError.Borrow(BorrowError.NotConstant(at:, from:)))
         }
     }
 
@@ -1214,12 +1250,12 @@ impl Borrowck {
         }
     }
 
-    /// The first region of a parameter that `long` holds the end of.
+    /// The first region that outlives the body, but the result's, that `long` holds the end of.
     fn kept_by(self: &Self, long: RegionId) -> Option[RegionId] {
         for each in 0..self.regions.universal_count() {
             let short = RegionId.new(each)
             if self.regions.values[long.index()].contains(self.points.end(short)) &&
-                    self.regions.local_of(short) != RESULT {
+                    (short == CONSTANT || self.regions.local_of(short) != RESULT) {
                 return Some(short)
             }
         }
@@ -1723,6 +1759,8 @@ impl Borrowck {
         let results = self.regions.listed(self.regions.of_local(RESULT))
         let outlived = if results.iter().any(|result| region.contains(self.points.end(*result))) {
             Outlived.ResultTy
+        } else if region.contains(self.points.end(CONSTANT)) {
+            Outlived.Constant
         } else {
             Outlived.Use
         }

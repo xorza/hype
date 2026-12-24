@@ -2,6 +2,7 @@
 //! found through the impl, where a signature names `I.Item` alone.
 
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use collections::index;
 
@@ -22,11 +23,13 @@ pub(crate) struct ArgRegions<R> {
     pub(crate) lent: Vec<R>,
 }
 
-/// A region at a position of a type's, and one it is of.
+/// A region at a position of a type's, and one it is of: `None` where an impl gives the type as
+/// one of no value's, `type Item = &Str` in an `impl Iterator for Digits`, whose references are to
+/// the program's constant data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct OfRegion<R> {
     pub(crate) position: u32,
-    pub(crate) region: R,
+    pub(crate) region: Option<R>,
 }
 
 impl<R> ArgRegions<R> {
@@ -40,6 +43,24 @@ impl<R> ArgRegions<R> {
     }
 }
 
+impl<R: Copy> OfRegion<R> {
+    /// Adds to `found` that each of `positions` is of every one of `regions`.
+    fn of_each(positions: Range<u32>, regions: &[R], found: &mut Vec<Self>) {
+        for position in positions {
+            if regions.is_empty() {
+                found.push(Self {
+                    position,
+                    region: None,
+                });
+            }
+            found.extend(regions.iter().map(|&region| Self {
+                position,
+                region: Some(region),
+            }));
+        }
+    }
+}
+
 impl AssocTy {
     /// How many impls an associated type is found through, each one's given by the next: past
     /// it, a region is of everything it could be.
@@ -48,7 +69,7 @@ impl AssocTy {
     /// What each region of `ty`, the type this one is for the arguments `env` of the parameters
     /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
     /// argument where the impl gives the argument, and of each one the impl's header writes
-    /// where the impl writes a reference.
+    /// where the impl writes a reference, or of none where the header writes none.
     pub(crate) fn regions<R: Copy>(
         self,
         program: &Program,
@@ -81,17 +102,15 @@ impl AssocTy {
                 match region {
                     DeclaredRegion::Param(param) => {
                         let regions = &args[index::to_usize(param)].regions;
-                        found.extend(
-                            (next..next + count)
-                                .zip(regions)
-                                .map(|(position, &region)| OfRegion { position, region }),
-                        );
+                        found.extend((next..next + count).zip(regions).map(
+                            |(position, &region)| OfRegion {
+                                position,
+                                region: Some(region),
+                            },
+                        ));
                     }
                     DeclaredRegion::Written { .. } => {
-                        for position in next..next + count {
-                            let each = written.iter();
-                            found.extend(each.map(|&region| OfRegion { position, region }));
-                        }
+                        OfRegion::of_each(next..next + count, &written, found);
                     }
                     DeclaredRegion::Assoc { declared, ty } => {
                         declared.regions_at(program, ty, &args, next, depth + 1, found);
@@ -102,12 +121,9 @@ impl AssocTy {
             });
             return;
         }
-        for position in first..first + count {
-            for arg in env {
-                let each = arg.regions.iter();
-                found.extend(each.map(|&region| OfRegion { position, region }));
-            }
-        }
+        let every = env.iter().flat_map(|arg| &arg.regions);
+        let every: Vec<R> = every.copied().collect();
+        OfRegion::of_each(first..first + count, &every, found);
     }
 
     /// What the impl gives this type, the impl's arguments with their regions, and the regions

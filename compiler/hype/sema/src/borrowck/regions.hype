@@ -33,15 +33,18 @@ pub(parent) struct Points {
     starts: Vec[usize],
 }
 
-/// The regions of one body: those of each local's type, the result's and the parameters'
-/// first, which are the signature's, then one each loan, and those of what a call's generic
+/// That of the program's constant data, which outlives every other.
+pub(parent) comptime CONSTANT: RegionId = Id.new(0)
+
+/// The regions of one body: [`CONSTANT`], those of each local's type, the result's and the
+/// parameters' first, which are the signature's, then one each loan, and those of what a call's generic
 /// arguments are. A type has them in the order of [`Program::region_variances`].
 pub struct Regions {
     /// The first region of each local's type, by the local's index, then how many the locals
     /// have.
     local_starts: Vec[usize],
-    /// How many are the signature's: those of the result's and the parameters' types, the
-    /// first of all. Each holds every point and its own end.
+    /// How many outlive the body, the first of all: [`CONSTANT`], and those of the result's and
+    /// the parameters' types. Each holds every point and its own end.
     universal_count: usize,
     /// The locals', the loans' and the calls'.
     count: usize,
@@ -125,7 +128,7 @@ impl Regions {
     /// The regions of the locals' types, with no constraint.
     pub(parent) fn new(program: &Program, mir: &Mir) -> Self {
         mut local_starts = Vec.new(program.heap)
-        mut count = 0_usize
+        mut count = CONSTANT.index() + 1
         for local in &mir.locals {
             local_starts.push(count)
             count += region_count(program, local.ty)
@@ -257,7 +260,7 @@ impl Regions {
     }
 
     pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
-        if long != short {
+        if long != short && long != CONSTANT {
             self.constraints.push(Outlives(long:, short:, at:))
         }
     }
@@ -298,7 +301,7 @@ impl Regions {
         assert(nth == place.len)
     }
 
-    /// Finds what each region holds: the signature's every point and their own end, a local's
+    /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
     pub(parent) fn solve(
         self: &mut Self,

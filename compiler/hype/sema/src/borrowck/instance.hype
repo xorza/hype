@@ -4,7 +4,7 @@
 //! argument, as a call holds it.
 
 use borrowck.{Body, Borrowck}
-use borrowck.regions.{Region, RegionId}
+use borrowck.regions.{CONSTANT, Region, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
 use core.alloc.Heap
@@ -105,7 +105,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
                 .Param(param) => {
                     let own = &groups[param].regions
                     for nth in 0..min(count, own.len()) {
-                        found.push(OfRegion(position: position + nth, region: own[nth]))
+                        found.push(OfRegion(position: position + nth, region: Some(own[nth])))
                     }
                 },
                 .Assoc(declared:, ty:) => {
@@ -144,7 +144,14 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
         })
         for item in &found {
             let region = borrowck.regions.nth(regions, item.position)
-            let held = Held(region:, of: same.first(item.region))
+            let of = item.region else {
+                // A caller gives no other for it.
+                if !is_result {
+                    known[region.index()].insert(CONSTANT)
+                }
+                continue
+            }
+            let held = Held(region:, of: same.first(of))
             if is_result {
                 shorts.push(held)
             } else {

@@ -1,0 +1,24 @@
+src/main.hype:63:36: error: `other` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+        fill(&Digits(), &mut slot, other.as_str())
+                                   ^^^^^
+src/main.hype:65:5: note: it ends here
+    }
+    ^
+src/main.hype:64:25: error: `text` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+        pick(&Digits(), text.as_str())
+                        ^^^^
+src/main.hype:65:5: note: it ends here
+    }
+    ^
+src/main.hype:72:5: error: `text` is lent, and the loan is still used: this assigns to it
+    text = String.from(heap, "other")
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:71:21: note: lent here
+    pick(&Digits(), text.as_str()).drop()
+                    ^^^^
+src/main.hype:75:36: error: a reference from `text` is given for a type that an `impl` gives as one to constant data
+fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
+                                   ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:77:40: error: a reference from `value` is given for a type that an `impl` gives as one to constant data
+fn hidden[T: Show](value: &T) -> i32 { pick(&Shown(), value).show() }
+                                       ^^^^^^^^^^^^^^^^^^^^^

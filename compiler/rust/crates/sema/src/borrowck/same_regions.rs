@@ -249,16 +249,7 @@ impl Classes {
                     regions.push(any);
                 }
             }
-            // One that may be of several is taken for each.
-            DeclaredRegion::Assoc { declared, ty } => {
-                let first = index::from_usize(regions.len());
-                regions.extend((0..count).map(|_| self.add()));
-                let mut found = Vec::new();
-                declared.regions(program, ty, env, first, &mut found);
-                for of in found {
-                    self.join(regions[index::to_usize(of.position)], of.region);
-                }
-            }
+            DeclaredRegion::Assoc { .. } => unreachable!("a bound names no associated type"),
             DeclaredRegion::Inferred => unreachable!("a bound is declared"),
         });
         regions

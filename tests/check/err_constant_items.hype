@@ -1,0 +1,87 @@
+//- package
+name = "corpus.err_constant_items"
+//- main
+use core.alloc.Heap
+use core.marker.Copy
+use core.string.String
+
+trait Keep {
+    type Item: Copy
+
+    fn pick(self: &Self, item: Self.Item) -> Self.Item
+}
+
+struct Digits { }
+
+// Its header writes no reference, so what it gives is constant data.
+impl Keep for Digits {
+    type Item = &Str
+
+    fn pick(self: &Self, item: &Str) -> &Str { item }
+}
+
+struct Again { }
+
+// A caller gives it constant data alone, so its body may give that on.
+impl Keep for Again {
+    type Item = &Str
+
+    fn pick(self: &Self, item: &Str) -> &Str { pick(&Digits(), item) }
+}
+
+struct One[T] { value: T }
+
+// Its header writes one, which an item is as long as.
+impl[T] Keep for One[&T] {
+    type Item = &T
+
+    fn pick(self: &Self, item: &T) -> &T { item }
+}
+
+trait Show {
+    fn show(self: &Self) -> i32
+}
+
+impl Show for i32 {
+    fn show(self: &Self) -> i32 { *self }
+}
+
+struct Shown { }
+
+impl Keep for Shown {
+    type Item = &dyn Show
+
+    fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
+}
+
+fn pick[K: Keep](keep: &K, item: K.Item) -> K.Item { keep.pick(item) }
+
+fn fill[K: Keep](keep: &K, slot: &mut K.Item, item: K.Item) { *slot = keep.pick(item) }
+
+fn local(heap: Heap) -> usize {
+    mut slot = "none"
+    let kept = {
+        let text = String.from(heap, "text")
+        let other = String.from(heap, "other")
+        fill(&Digits(), &mut slot, other.as_str())
+        pick(&Digits(), text.as_str())
+    }
+    slot.len() + kept.len()
+}
+
+fn changed(heap: Heap) {
+    mut text = String.from(heap, "text")
+    pick(&Digits(), text.as_str()).drop()
+    text = String.from(heap, "other")
+}
+
+fn of_param(text: &Str) -> usize { pick(&Digits(), text).len() }
+
+fn hidden[T: Show](value: &T) -> i32 { pick(&Shown(), value).show() }
+
+fn fits(value: &i32) -> i32 {
+    let one = 1_i32
+    let of_one = pick(&One(value:), &one)
+    pick(&Digits(), "text").drop()
+    *of_one
+}

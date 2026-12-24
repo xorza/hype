@@ -6,6 +6,7 @@ use core.cmp.{Eq, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.range.Range
 use core.vec.Vec
 use program.Program
 use program.member_key.ImplItemKey
@@ -30,9 +31,11 @@ impl[R] ArgRegions[R] {
     }
 }
 
-/// A region at a position of a type's, and one it is of.
+/// A region at a position of a type's, and one it is of: `None` where an impl gives the type as
+/// one of no value's, `type Item = &Str` in an `impl Iterator for Digits`, whose references are to
+/// the program's constant data.
 @derive(Copy, Eq)
-pub struct OfRegion[R] { pub position: usize, pub region: R }
+pub struct OfRegion[R] { pub position: usize, pub region: Option[R] }
 
 /// How many impls an associated type is found through, each one's given by the next: past
 /// it, a region is of everything it could be.
@@ -41,7 +44,7 @@ comptime DEPTH_MAX: usize = 32
 /// What each region of `ty`, the type this one is for the arguments `env` of the parameters
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
-/// where the impl writes a reference.
+/// where the impl writes a reference, or of none where the header writes none.
 pub fn regions[R: Copy](
     assocty: AssocTy,
     program: &Program,
@@ -74,17 +77,10 @@ fn regions_at[R: Copy](
                     .Param(param) => {
                         let regions = &args[param].regions
                         for nth in 0..min(count, regions.len()) {
-                            found.push(OfRegion(position: next + nth, region: regions[nth]))
+                            found.push(OfRegion(position: next + nth, region: Some(regions[nth])))
                         }
                     },
-                    .Written(..) => {
-                        for position in next..next + count {
-                            for region in &written {
-                                let item = OfRegion(position:, region: *region)
-                                found.push(item)
-                            }
-                        }
-                    },
+                    .Written(..) => of_each(next..next + count, written.as_slice(), found),
                     .Assoc(declared:, ty:) => {
                         regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found)
                     },
@@ -95,12 +91,21 @@ fn regions_at[R: Copy](
             return
         }
     }
-    for position in first..first + count {
-        for arg in env {
-            for region in &arg.regions {
-                let item = OfRegion(position:, region: *region)
-                found.push(item)
-            }
+    mut every: Vec[R] = Vec.new(program.heap)
+    for arg in env {
+        every.push_all(arg.regions.as_slice())
+    }
+    of_each(first..first + count, every.as_slice(), found)
+}
+
+/// Adds to `found` that each of `positions` is of every one of `regions`.
+fn of_each[R: Copy](positions: Range[usize], regions: &[R], found: &mut Vec[OfRegion[R]]) {
+    for position in positions.move() {
+        if regions.is_empty() {
+            found.push(OfRegion(position:, region: None))
+        }
+        for region in regions {
+            found.push(OfRegion(position:, region: Some(*region)))
         }
     }
 }

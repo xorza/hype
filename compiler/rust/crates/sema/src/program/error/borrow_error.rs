@@ -60,6 +60,9 @@ pub(crate) enum BorrowError {
         /// Whether `from` after the result's type may name it.
         can_name: bool,
     },
+    /// A reference from the parameter `from` given for a type that an `impl` gives with one to
+    /// the program's constant data. `at` is what gives it.
+    NotConstant { at: Location, from: Symbol },
     /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
     /// is a type parameter's: it holds none of the call's arguments.
     FnGivesArgument { function: DefId, at: Location },
@@ -98,6 +101,10 @@ impl BorrowError {
                     Outlived::Result => {
                         format!("the result refers to {place}, which ends with the call")
                     }
+                    Outlived::Constant => format!(
+                        "{place} ends, and a reference to it is given for a type that an `impl` \
+                         gives as one to constant data"
+                    ),
                 };
                 notes = match ended {
                     Ended::Scope { at } => note("it ends here", at),
@@ -265,6 +272,14 @@ impl BorrowError {
                     at,
                 )
             }
+            Self::NotConstant { at, from } => (
+                format!(
+                    "a reference from `{}` is given for a type that an `impl` gives as one to \
+                     constant data",
+                    &program.symbols[from],
+                ),
+                at,
+            ),
             Self::FnGivesArgument { function, at } => (
                 format!(
                     "the result of `{}` refers to what it is given, and what a `fn` gives for a \
@@ -323,6 +338,8 @@ pub(crate) enum Outlived {
     Use,
     /// As the function's result, or what the result refers to.
     Result,
+    /// As a reference that lasts as long as the program.
+    Constant,
 }
 
 /// The rule of `DESIGN.md` that says what a function's result depends on.

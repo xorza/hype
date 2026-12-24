@@ -15,8 +15,8 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use mir.{Mir, Statement}
-use program.{Program, assoc_regions}
-use program.assoc_regions.{ArgRegions, OfRegion}
+use program.Program
+use program.assoc_regions.ArgRegions
 use program.def.DefId
 use program.instance.Instance
 use program.regions.{declared_regions, region_count}
@@ -244,18 +244,7 @@ impl Classes {
                         regions.push(any)
                     }
                 },
-                // One that may be of several is taken for each.
-                .Assoc(declared:, ty:) => {
-                    let first = regions.len()
-                    for _ in 0..count {
-                        regions.push(self.add())
-                    }
-                    mut found: Vec[OfRegion[RegionId]] = Vec.new(program.heap)
-                    assoc_regions.regions(declared, program, ty, env, first, &mut found)
-                    for of in &found {
-                        self.join(regions[of.position], of.region)
-                    }
-                },
+                .Assoc(..) => panic("a bound names no associated type"),
                 .Inferred => panic("a bound is declared"),
             }
         })

@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 
 use collections::{BitSet, index};
 
-use crate::borrowck::regions::{Region, RegionId};
+use crate::borrowck::regions::{Region, RegionId, Regions};
 use crate::borrowck::{Body, Borrowck};
 use crate::mir::{LocalId, Mir};
 use crate::program::Program;
@@ -103,7 +103,10 @@ impl Borrowck<'_> {
                     DeclaredRegion::Param(param) => {
                         let own = &groups[index::to_usize(param)].regions;
                         let each = (position..position + count).zip(own);
-                        found.extend(each.map(|(position, &region)| OfRegion { position, region }));
+                        found.extend(each.map(|(position, &region)| OfRegion {
+                            position,
+                            region: Some(region),
+                        }));
                     }
                     DeclaredRegion::Assoc { declared, ty } => {
                         declared.regions(program, ty, &groups, position, &mut found);
@@ -129,6 +132,14 @@ impl Borrowck<'_> {
                 position += count;
             });
             for OfRegion { position, region } in found {
+                let Some(region) = region else {
+                    // A caller gives no other for it.
+                    if !is_result {
+                        let long = self.regions.nth(regions, position);
+                        known[index::to_usize(long.index())].insert(Regions::CONSTANT);
+                    }
+                    continue;
+                };
                 let held = Held {
                     region: self.regions.nth(regions, position),
                     of: same.first(region),
