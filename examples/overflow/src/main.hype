@@ -1,0 +1,20 @@
+// What a panic is: an operation past the ends of its type ends the program, with a line on the
+// standard error that names the place, and the status 101. From this folder:
+//
+//     hype run
+use std.out.Out
+
+fn main()
+        uses Out {
+    // A `u7` holds 0 to 127.
+    mut n = 27_u7
+    while n != 1 {
+        Out.print(n)
+        if n % 2 == 0 {
+            n /= 2
+        } else {
+            // 47 * 3 is past 127.
+            n = n * 3 + 1
+        }
+    }
+}

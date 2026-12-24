@@ -13,18 +13,3 @@ takes `hype` 2.1 s, where 4,000 take 0.7 s. Each closure's lowering goes over ev
 ### What an `async` body holds takes memory by its square
 
 `mir/held.hype` has a bit for each local of the body at each block.
-
-### Two sections differ on a private field read by reflection
-
-[Reflection](DESIGN.md#reflection) says that `x.get(f)` of another module's private field is the error that `x.hp` is.
-[Attributes](DESIGN.md#attributes) says that a function of another module "reads a private field and no more".
-
-### An index with no end takes no trailing comma
-
-`&xs[1..,]` gives "expected an expression, found `,`", where `&xs[1..3,]`, `&xs[..3,]` and `xs[1,]` are accepted.
-[Syntax](DESIGN.md#syntax) lets a list between brackets end with a comma, whatever it lists.
-
-### The tour and the echo server end with the wrong status
-
-`examples/tour` ends with status 101, by an overflow made on purpose. `examples/echo` given `x`, `-1` or `65536` as its port prints
-the error on the standard output and ends with status 0.

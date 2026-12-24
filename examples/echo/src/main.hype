@@ -6,6 +6,7 @@
 //
 // Each connection is a task: `async` functions that wait by `.await()` and read as if they were alone.
 use core.alloc.Heap
+use core.fmt.{Show, Writer}
 use core.number.Parse
 use core.vec.Vec
 use std.clock.Duration
@@ -24,16 +25,22 @@ comptime QUIET_MAX: Duration = Duration(ns: 60_000_000_000)
 
 comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
 
-async fn main(heap: Heap)
+// Why the server did not start: `main` prints it on the standard error, and the status is 1.
+enum StartError { NotAPort, Listen(address: Address, error: NetError) }
+
+impl Show for StartError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NotAPort => out.write("a port is a number up to 65535"),
+            .Listen(address:, error:) => out.write("${address}: ${error}"),
+        }
+    }
+}
+
+async fn main(heap: Heap) -> Result[(), StartError]
         uses Net, Tasks, Env, Out {
-    let port = port() else {
-        Out.print("a port is a number up to 65535")
-        return
-    }
-    let listener = Net.listen(Address.local(port)) catch e {
-        Out.print("${Address.local(port)}: ${e}")
-        return
-    }
+    let address = Address.local(port()?)
+    let listener = Net.listen(address) catch error { fail StartError.Listen(address:, error:) }
     Out.print("listening at ${listener.address()}")
     Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
         // It is over with the connection either way.
@@ -43,14 +50,14 @@ async fn main(heap: Heap)
     listener.close()
 }
 
-// The port the command line names, or 0, by which the system chooses one. `None` where it is no number.
-fn port() -> Option[u16]
+// The port the command line names, or 0, by which the system chooses one.
+fn port() -> Result[u16, StartError]
         uses Env {
-    let args = Env.args() catch _ { return None }
+    let args = Env.args() catch _ { fail StartError.NotAPort }
     if args.len() < 2 {
-        return Some(0)
+        return 0
     }
-    Some(u16.parse(args[1]) catch _ { return None })
+    u16.parse(args[1]) catch _ { fail StartError.NotAPort }
 }
 
 // The next connection, or `None`, after which the server ends once those it has are done.

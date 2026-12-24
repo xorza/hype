@@ -66,8 +66,6 @@ fn main()
         Out.print(1_i64)
     }
 
+    // From 27 the ninth step is past 127, which ends a program: `examples/overflow` shows it.
     Out.print(steps_to_one(6))
-    // An operation past the ends of its type ends the program: a line on the standard error
-    // that names this place, and the status 101.
-    Out.print(steps_to_one(27))
 }

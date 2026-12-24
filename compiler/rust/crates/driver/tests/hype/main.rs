@@ -929,20 +929,28 @@ fn a_program_runs_from_inside_its_package() {
     }
 }
 
-/// The package of `examples/tour` runs as its comments say. In the interpreter alone, which
-/// writes nothing into the folder: `tests/run` holds an executable to the same.
+/// The packages of `examples` that need no network run as their comments say. In the interpreter
+/// alone, which writes nothing into the folder: `tests/run` holds an executable to the same.
 #[test]
-fn the_tour_runs() {
+fn the_examples_run() {
     let examples = repository().join("examples");
     assert_eq!(
         bootstrap(&examples, &["interpret", "tour"]),
         Run {
-            status: Some(101),
+            status: Some(0),
             // Eleven Fibonacci numbers, the areas 4 * 3 and 6 * 5, the largest square in
             // 30, a square found, and the eight steps from 6 to 1.
             stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
-            // From 27 the ninth step is 47 * 3, past 127.
-            stderr: String::from("src/main.hype:27:17: panic: integer overflow\n"),
+            stderr: String::new(),
+        }
+    );
+    assert_eq!(
+        bootstrap(&examples, &["interpret", "overflow"]),
+        Run {
+            status: Some(101),
+            // 27 * 3 + 1 is 82, its half 41, 41 * 3 + 1 is 124, and 47 * 3 is 141.
+            stdout: String::from("27\n82\n41\n124\n62\n31\n94\n47\n"),
+            stderr: String::from("src/main.hype:17:17: panic: integer overflow\n"),
         }
     );
 }
