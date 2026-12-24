@@ -1,11 +1,10 @@
 #include "float.h"
-#include "hir.h"
 #include <stdlib.h>
 #include <string.h>
 
-static const Type unit = {UNIT, 0, "()"}, never = {NEVER, 0, "Never"},
-                  character = {CHARACTER, 32, "char"}, boolean = {BOOLEAN, 1, "bool"},
-                  unknown = {UNKNOWN, 0, "?"};
+static const Type unit = {UNIT, 0, "()", NULL}, never = {NEVER, 0, "Never", NULL},
+                  character = {CHARACTER, 32, "char", NULL}, boolean = {BOOLEAN, 1, "bool", NULL},
+                  unknown = {UNKNOWN, 0, "?", NULL};
 typedef struct Use Use;
 struct Use {
     const char *name;
@@ -56,10 +55,10 @@ static Type primitive(const char *name) {
         return character;
     }
     if (!strcmp(name, "f32")) {
-        return (Type){FLOAT, 32, name};
+        return (Type){FLOAT, 32, name, NULL};
     }
     if (!strcmp(name, "f64")) {
-        return (Type){FLOAT, 64, name};
+        return (Type){FLOAT, 64, name, NULL};
     }
     if (!strcmp(name, "bool")) {
         return boolean;
@@ -72,7 +71,7 @@ static Type primitive(const char *name) {
     }
     const TypeKind kind = name[0] == 'u' ? UNSIGNED : SIGNED;
     if (!strcmp(name + 1, "size")) {
-        return (Type){kind, 64, name};
+        return (Type){kind, 64, name, NULL};
     }
     if (name[1] < '1' || name[1] > '9') {
         return unknown;
@@ -87,7 +86,7 @@ static Type primitive(const char *name) {
             return unknown;
         }
     }
-    return (Type){kind, bits, name};
+    return (Type){kind, bits, name, NULL};
 }
 static bool integer(Type type) {
     return type.kind == UNSIGNED || type.kind == SIGNED;
@@ -98,9 +97,101 @@ static bool unbound(Type type) {
 static bool numeric(Type type) {
     return integer(type) || type.kind == FLOAT || unbound(type);
 }
+
+static size_t count(const Node *nodes);
+static const Member *find_member(Checker *c, Type type, const Token *at) {
+    const char *name = text(c, at);
+    const Member *field = member_of(type, name);
+    if (!field && type.kind != UNKNOWN) {
+        const char *prefix = combine(c->arena, "`", type.name, "` has no field `");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span, .text = combine(c->arena, prefix, name, "`")});
+    }
+    return field;
+}
+static const char *field_name(Checker *c, const Node *n) {
+    if (n->kind != N_LABELED) {
+        error(c, n, "each field is written with its name, as `x: 0`, and `x:` is short for `x: x`");
+        return NULL;
+    }
+    return text(c, n->first);
+}
+static void duplicate_field(Checker *c, const Token *at, const char *name) {
+    diagnose(c->syntax,
+             (Problem){.span = at->span,
+                       .text = combine(c->arena, "the field `", name, "` is written twice")});
+}
+static Type read_type(Checker *c, const Node *n);
+static Expr *check_expr(Checker *c, const Node *n, Type want);
+static int member_order(const void *a, const void *b) {
+    const Member *left = a, *right = b;
+    const int order = strcmp(left->name, right->name);
+    if (order) {
+        return order;
+    }
+    return (left->index > right->index) - (left->index < right->index);
+}
+static Type tuple(Checker *c, const Node *n, Expr *value, Type want) {
+    const Node *fields = child(n, R_FIELDS);
+    const size_t total = count(fields);
+    Member *items = NEW(c->arena, Member, total);
+    Expr **expressions = value ? (Expr **)NEW(c->arena, Expr *, total) : NULL;
+    size_t length = 0;
+    Expr **tail = value ? &value->first : NULL;
+    for (const Node *field = fields; field; field = field->next) {
+        const char *name = field_name(c, field);
+        if (!name) {
+            continue;
+        }
+        Member *m = &items[length];
+        *m = (Member){.name = name, .at = field->first, .index = length};
+        const Node *element = required(field, R_VALUE);
+        if (value) {
+            const Member *hint = member_of(want, name);
+            Expr *item = check_expr(c, element, hint ? hint->type : unknown);
+            expressions[length] = item;
+            m->type = item->type;
+            *tail = item;
+            tail = &item->next;
+        } else {
+            m->type = read_type(c, element);
+        }
+        ++length;
+    }
+    if (!length) {
+        return unknown;
+    }
+    qsort(items, length, sizeof(Member), member_order);
+    // Inferred fields can double the expanded type at every binding.
+    enum { NAME_LIMIT = 1024 * 1024 };
+    size_t bytes = 0;
+    bool valid = total == length;
+    for (size_t i = 0; i < length; i++) {
+        Member *m = &items[i];
+        if (i && !strcmp(items[i - 1].name, m->name)) {
+            duplicate_field(c, m->at, m->name);
+            valid = false;
+        }
+        if (m->type.kind == UNKNOWN) {
+            valid = false;
+        }
+        bytes += strlen(m->name) + 4 + strlen(m->type.name);
+        if (bytes > NAME_LIMIT) {
+            error(c, n, "the expanded tuple type exceeds the C bootstrap's 1 MiB limit");
+            return unknown;
+        }
+        if (value) {
+            expressions[m->index]->label = m;
+        }
+    }
+    return valid ? tuple_type(c->arena, items, length) : unknown;
+}
 static Type read_type(Checker *c, const Node *n) {
     if (!n) {
         return unknown;
+    }
+    if (n->kind == N_TUPLE) {
+        return tuple(c, n, NULL, unknown);
     }
     if (n->kind == N_UNIT) {
         return unit;
@@ -324,8 +415,6 @@ static Binding *lookup(const Checker *c, const char *name) {
     }
     return NULL;
 }
-static Expr *check_expr(Checker *c, const Node *n, Type want);
-
 static unsigned digit_value(char ch) {
     if (ch >= '0' && ch <= '9') {
         return (unsigned)(ch - '0');
@@ -403,8 +492,8 @@ static Expr *literal(Checker *c, const Node *n, Type want, Sign sign) {
     const Number parsed = number(c, token);
     const Type type = parsed.suffix.kind == UNKNOWN ? want : parsed.suffix;
     const bool floating = token->kind == N_FLOAT || parsed.suffix.kind == FLOAT;
-    const Type inferred =
-        floating ? (Type){UNBOUND_FLOAT, 0, "a float"} : (Type){UNBOUND_INT, 0, "an integer"};
+    const Type inferred = floating ? (Type){UNBOUND_FLOAT, 0, "a float", NULL}
+                                   : (Type){UNBOUND_INT, 0, "an integer", NULL};
     if (type.kind == UNKNOWN || type.kind == UNIT) {
         error(c, n, "a number needs a type here: a suffix, as `5_i32`, or a place that states one");
         return make(c, n, LITERAL, inferred, NULL);
@@ -530,6 +619,12 @@ static Builtin method(Text name) {
     }
     return BUILTIN_COUNT;
 }
+static Binding *root_binding(const Expr *e) {
+    while (e->kind == PROJECT) {
+        e = e->first;
+    }
+    return e->kind == BINDING ? e->value.binding : NULL;
+}
 static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type want) {
     const Node *base = required(callee, R_BASE);
     const Token *at = token_of(callee, R_NAME);
@@ -556,7 +651,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return make(c, n, CALL, unknown, NULL);
         }
         Expr *value = check_expr(c, base, unknown);
-        if (value->kind == BINDING) {
+        if (value->kind == BINDING || value->kind == PROJECT) {
             value = make(c, base, TAKE, value->type, value);
         } else if (!drop && value->type.kind != UNKNOWN) {
             error(c, base, "this value is in no place, and is given away without `.move()`");
@@ -603,7 +698,7 @@ static Expr *call(Checker *c, const Node *n, Type want) {
         }
     }
     Function *f = lookup_call(c, callee);
-    if (!f || !arguments(c, n, f->arity)) {
+    if (!f || !f->result.name || !arguments(c, n, f->arity)) {
         return make(c, n, CALL, unknown, NULL);
     }
     Expr *e = make(c, n, CALL, f->result, NULL);
@@ -652,7 +747,7 @@ static Type hint(Checker *c, const Node *n) {
     if (n->kind == N_CALL && required(n, R_CALLEE)->kind == N_NAME) {
         const Function *f =
             find(c->checked, c->function->package, c->function->module->name, text(c, n->first));
-        if (f) {
+        if (f && f->result.name) {
             return f->result;
         }
     }
@@ -675,10 +770,10 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
     Expr *rhs = check_expr(c, right, logic ? boolean : lhs->type);
     lhs->next = rhs;
     if (assign) {
-        if (lhs->kind != BINDING) {
+        Binding *b = root_binding(lhs);
+        if (!b) {
             error(c, left, "expected a place");
-        } else if (lhs->value.binding && !lhs->value.binding->mutable) {
-            Binding *b = lhs->value.binding;
+        } else if (!b->mutable) {
             diagnose(c->syntax,
                      (Problem){.span = span_of(left),
                                .text = combine(c->arena, "`", b->name, "` is not declared `mut`"),
@@ -713,7 +808,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want) {
         *tail = e;
         tail = &e->next;
         if (value || e->type.kind == NEVER) {
-            block->type = e->type;
+            block->type = e->kind == UNPACK ? unit : e->type;
         }
     }
     c->bindings = outer;
@@ -722,35 +817,132 @@ static Expr *check_block(Checker *c, const Node *n, Type want) {
     }
     return block;
 }
+static Binding *bind_local(Checker *c, const Node *pat, Type type) {
+    const Token *at = pat->kind == N_MUT_BIND ? token_of(pat, R_NAME) : pat->first;
+    Binding *b = NEW(c->arena, Binding, 1);
+    *b = (Binding){.name = text(c, at),
+                   .at = at,
+                   .type = type,
+                   .mutable = pat->kind == N_MUT_BIND,
+                   .outer = c->bindings};
+    for (const Binding *older = c->history; older; older = older->previous) {
+        if (!strcmp(older->name, b->name)) {
+            b->occurrence = older->occurrence + 1;
+            break;
+        }
+    }
+    b->previous = c->history;
+    c->history = b;
+    c->bindings = b;
+    return b;
+}
+static Expr *tuple_pattern(Checker *c, const Node *pat, Type type, const Binding *outer) {
+    Expr *out = make(c, pat, TUPLE, type, NULL);
+    if (type.kind == UNKNOWN) {
+        return out;
+    }
+    if (type.kind != TUPLE_TYPE) {
+        error(c, pat,
+              combine(c->arena, "`", type.name, "` is no tuple, and this pattern matches one"));
+        return out;
+    }
+    const Record *record = type.record;
+    const Node **patterns = (const Node **)NEW(c->arena, const Node *, record->count);
+    for (size_t i = 0; i < record->count; i++) {
+        patterns[i] = NULL;
+    }
+    bool rest = false;
+    for (const Node *field = child(pat, R_FIELDS); field; field = field->next) {
+        if (field->kind == N_REST && !rest && !field->next) {
+            rest = true;
+            continue;
+        }
+        const char *name = field_name(c, field);
+        if (!name) {
+            continue;
+        }
+        const Member *m = find_member(c, type, field->first);
+        if (!m) {
+            continue;
+        }
+        if (patterns[m->index]) {
+            duplicate_field(c, field->first, name);
+            continue;
+        }
+        patterns[m->index] = required(field, R_VALUE);
+    }
+    Expr **tail = &out->first;
+    for (size_t i = 0; i < record->count; i++) {
+        const Member *m = &record->members[i];
+        const Node *binding = patterns[i];
+        if (!binding) {
+            if (!rest) {
+                error(c, pat, combine(c->arena, "the field `", m->name, "` is missing"));
+            }
+            continue;
+        }
+        if (binding->kind == N_TUPLE) {
+            *tail = tuple_pattern(c, binding, m->type, outer);
+        } else if (binding->kind == N_WILDCARD) {
+            *tail = make(c, binding, WILD, m->type, NULL);
+        } else if (binding->kind == N_NAME || binding->kind == N_MUT_BIND) {
+            *tail = make(c, binding, BINDING, m->type, NULL);
+            Binding *b = bind_local(c, binding, m->type);
+            (*tail)->value.binding = b;
+            for (const Binding *prev = b->outer; prev != outer; prev = prev->outer) {
+                if (!strcmp(prev->name, b->name)) {
+                    const bool earlier = prev->at->span.start < b->at->span.start;
+                    diagnose(
+                        c->syntax,
+                        (Problem){.span = earlier ? b->at->span : prev->at->span,
+                                  .text = combine(c->arena, "`", b->name, "` is already declared"),
+                                  .note_file = &c->syntax->file,
+                                  .note_span = earlier ? prev->at->span : b->at->span,
+                                  .note = "declared here"});
+                    break;
+                }
+            }
+        } else {
+            unsupported(c, binding);
+            continue;
+        }
+        (*tail)->label = m;
+        tail = &(*tail)->next;
+    }
+    return out;
+}
 static Expr *check_inner(Checker *c, const Node *n, Type want) {
     switch (n->kind) {
     case N_BLOCK:
         return check_block(c, n, want);
     case N_LET: {
         const Node *pat = required(n, R_PATTERN);
-        if (pat->kind != N_NAME && pat->kind != N_MUT_BIND) {
+        if (pat->kind != N_NAME && pat->kind != N_MUT_BIND && pat->kind != N_TUPLE) {
             break;
         }
-        const Token *at = pat->kind == N_NAME ? pat->first : token_of(pat, R_NAME);
         const Type ty = read_type(c, child(n, R_TY));
         Expr *value = check_expr(c, required(n, R_VALUE), ty);
-        Binding *b = NEW(c->arena, Binding, 1);
-        *b = (Binding){.name = text(c, at),
-                       .at = at,
-                       .type = ty.kind == UNKNOWN ? value->type : ty,
-                       .mutable = pat->kind == N_MUT_BIND,
-                       .outer = c->bindings};
-        for (const Binding *older = c->history; older; older = older->previous) {
-            if (!strcmp(older->name, b->name)) {
-                b->occurrence = older->occurrence + 1;
-                break;
-            }
+        const Type type = ty.kind == UNKNOWN ? value->type : ty;
+        if (pat->kind == N_TUPLE) {
+            Expr *shape = tuple_pattern(c, pat, type, c->bindings);
+            shape->next = value;
+            return make(c, n, UNPACK, type, shape);
         }
-        b->previous = c->history;
-        c->history = b;
-        c->bindings = b;
+        Binding *b = bind_local(c, pat, type);
         Expr *e = make(c, n, LET, unit, value);
         e->value.binding = b;
+        return e;
+    }
+    case N_TUPLE: {
+        Expr *value = make(c, n, TUPLE, unknown, NULL);
+        value->type = tuple(c, n, value, want);
+        return value;
+    }
+    case N_FIELD: {
+        Expr *base = check_expr(c, required(n, R_BASE), unknown);
+        const Member *field = find_member(c, base->type, token_of(n, R_NAME));
+        Expr *e = make(c, n, PROJECT, field ? field->type : unknown, base);
+        e->value.member = field;
         return e;
     }
     case N_NAME: {
@@ -893,7 +1085,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want) {
 
 static Expr *check_expr(Checker *c, const Node *n, Type want) {
     Expr *e = check_inner(c, n, want);
-    if (e->kind != BLOCK && !(e->kind == IF && e->first->next->next)) {
+    if (e->kind != UNPACK && e->kind != BLOCK && !(e->kind == IF && e->first->next->next)) {
         require_type(c, n, want, e->type);
     }
     return e;
@@ -961,7 +1153,7 @@ static void declare(Checker *c, Function *f, size_t built) {
     }
 }
 
-bool check(Checked *checked) {
+void check(Checked *checked) {
     Program *program = checked->program;
     Checker state = {.checked = checked, .arena = program->arena};
     Checker *c = &state;
@@ -994,12 +1186,11 @@ bool check(Checked *checked) {
                 tail = &fn->next;
             }
         }
-    }
-    for (Package *p = program->first; p; p = p->following) {
-        for (Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.problem_count) {
-                return false;
-            }
+        if (p->manifest.executable && !find(checked, p, "main", "main")) {
+            diagnose(&p->manifest.syntax,
+                     (Problem){.span = p->manifest.executable_span,
+                               .text = "this names the executable of a program, and the package "
+                                       "has no `fn main`"});
         }
     }
     Function *f = checked->functions;
@@ -1013,6 +1204,10 @@ bool check(Checked *checked) {
                 }
             }
             while (f && f->module == m) {
+                if (!f->result.name) {
+                    f = f->next;
+                    continue;
+                }
                 c->function = f;
                 c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
                 f->body = check_expr(c, required(f->node, R_BODY), f->result);
@@ -1020,5 +1215,4 @@ bool check(Checked *checked) {
             }
         }
     }
-    return true;
 }

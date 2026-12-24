@@ -92,8 +92,8 @@ static int compile(Program *program, const Command *command, const Request *requ
             return EXIT_FAILURE;
         }
     }
-    const bool valid = check(&checked);
-    if (report_errors(program) || !valid) {
+    check(&checked);
+    if (report_errors(program)) {
         return EXIT_FAILURE;
     }
     lower(&checked);

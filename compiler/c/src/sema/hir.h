@@ -1,23 +1,7 @@
 #pragma once
 #include "driver/program.h"
+#include "type.h"
 
-typedef enum {
-    UNKNOWN,
-    UNIT,
-    NEVER,
-    BOOLEAN,
-    CHARACTER,
-    SIGNED,
-    UNSIGNED,
-    FLOAT,
-    UNBOUND_INT,
-    UNBOUND_FLOAT
-} TypeKind;
-typedef struct {
-    TypeKind kind;
-    unsigned bits;
-    const char *name;
-} Type;
 typedef enum {
     EXACT,
     WRAPPING,
@@ -52,6 +36,10 @@ typedef enum {
     LITERAL,
     BINDING,
     LET,
+    TUPLE,
+    PROJECT,
+    UNPACK,
+    WILD,
     BLOCK,
     BINARY,
     UNARY,
@@ -72,9 +60,11 @@ struct Expr {
     Type type;
     const Node *node;
     Expr *first, *next;
+    const Member *label;
     union {
         uint64_t bits;
         Binding *binding;
+        const Member *member;
         Tag op;
         Builtin builtin;
         Function *callee;
@@ -102,6 +92,6 @@ void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
 Tag assignment_op(Tag op);
-bool check(Checked *checked);
+void check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

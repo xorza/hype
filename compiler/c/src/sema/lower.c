@@ -95,16 +95,34 @@ static void unwind(Builder *b, Cleanup *mark) {
     }
     b->cleanup = mark;
 }
+static Operand project(Builder *b, Operand base, const Member *field) {
+    Projection *path = NEW(b->arena, Projection, 1);
+    *path = (Projection){field, field->offset + (base.field ? base.field->offset : 0), base.field};
+    base.type = field->type;
+    base.field = path;
+    return base;
+}
 static Operand operand(Builder *b, const Expr *e) {
     if (e->kind == LITERAL) {
         return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
     }
-    if (e->kind == BINDING || e->kind == TAKE) {
-        if (e->kind == TAKE) {
-            b->mir->has_moves = true;
+    if (e->kind == TAKE) {
+        b->mir->has_moves = true;
+        Operand taken = operand(b, e->first);
+        if (taken.use) {
+            taken.use = e;
         }
-        const Binding *binding = e->kind == TAKE ? e->first->value.binding : e->value.binding;
-        return (Operand){.type = e->type, .slot = binding->slot, .use = e};
+        return taken;
+    }
+    if (e->kind == PROJECT) {
+        Operand member = project(b, operand(b, e->first), e->value.member);
+        if (member.use) {
+            member.use = e;
+        }
+        return member;
+    }
+    if (e->kind == BINDING) {
+        return (Operand){.type = e->type, .slot = e->value.binding->slot, .use = e};
     }
     const size_t slot = local(b, e->type, NULL);
     into(b, e, slot);
@@ -123,13 +141,14 @@ static bool mutates(const Expr *e) {
 }
 static Operand capture(Builder *b, const Expr *e) {
     Operand value = operand(b, e);
-    if (e->kind == TAKE || e->kind == BINDING) {
+    if (value.use) {
         for (const Expr *next = e->next; next; next = next->next) {
-            if (mutates(next)) {
+            if (value.use->kind == TAKE || mutates(next)) {
                 const size_t slot = local(b, e->type, NULL);
                 emit(b, (Instruction){.kind = COPY, .dest = slot, .left = value});
                 value.slot = slot;
                 value.use = NULL;
+                value.field = NULL;
                 break;
             }
         }
@@ -230,21 +249,58 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         place(b, end);
         return;
     }
+    const Projection *field = NULL;
     if (op >= V_ASSIGN) {
-        dest = lhs->value.binding->slot;
+        const Operand target = operand(b, lhs);
+        dest = target.slot;
+        field = target.field;
         if (op == V_ASSIGN) {
             const Operand value = operand(b, rhs);
-            emit(b, (Instruction){.kind = COPY, .left = value, .dest = dest});
+            emit(b, (Instruction){.kind = COPY, .left = value, .dest = dest, .field = field});
             return;
         }
         op = assignment_op(op);
     }
     const Operand a = capture(b, lhs);
     const Operand other = operand(b, rhs);
-    emit(b, (Instruction){
-                .kind = CALCULATE, .at = expr, .left = a, .right = other, .dest = dest, .op = op});
+    emit(b, (Instruction){.kind = CALCULATE,
+                          .at = expr,
+                          .left = a,
+                          .right = other,
+                          .dest = dest,
+                          .field = field,
+                          .op = op});
 }
 
+static void bind_storage(Builder *b, const Expr *shape, Cleanup *oldest_defer) {
+    if (shape->kind == WILD) {
+        return;
+    }
+    if (shape->kind == TUPLE) {
+        for (const Expr *item = shape->first; item; item = item->next) {
+            bind_storage(b, item, oldest_defer);
+        }
+        return;
+    }
+    Binding *binding = shape->value.binding;
+    binding->slot = local(b, binding->type, binding->name);
+    // All locals outlive every deferred call in their own block.
+    if (oldest_defer) {
+        Cleanup *storage = b->cleanup;
+        b->cleanup = storage->outer;
+        storage->outer = oldest_defer->outer;
+        oldest_defer->outer = storage;
+    }
+}
+static void unpack(Builder *b, const Expr *shape, Operand value) {
+    if (shape->kind == BINDING) {
+        emit(b, (Instruction){.kind = COPY, .dest = shape->value.binding->slot, .left = value});
+        return;
+    }
+    for (const Expr *item = shape->first; item; item = item->next) {
+        unpack(b, item, project(b, value, item->label));
+    }
+}
 static void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
@@ -263,18 +319,29 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
                 continue;
             }
             Cleanup *mark = b->cleanup;
-            if (stmt->kind == LET) {
-                Binding *binding = stmt->value.binding;
-                binding->slot = local(b, binding->type, binding->name);
-                // All locals outlive every deferred call in their own block.
-                if (oldest_defer) {
-                    Cleanup *storage = b->cleanup;
-                    b->cleanup = storage->outer;
-                    storage->outer = oldest_defer->outer;
-                    oldest_defer->outer = storage;
-                }
+            if (stmt->kind == LET || stmt->kind == UNPACK) {
+                bind_storage(b, stmt->kind == LET ? stmt : stmt->first, oldest_defer);
                 mark = b->cleanup;
-                into(b, stmt->first, binding->slot);
+                if (stmt->kind == LET) {
+                    into(b, stmt->first, stmt->value.binding->slot);
+                } else {
+                    const Expr *source = stmt->first->next;
+                    Operand value;
+                    if (source->kind == TAKE) {
+                        // A move gives away even fields omitted by the pattern.
+                        const size_t slot = local(b, source->type, NULL);
+                        into(b, source, slot);
+                        value = (Operand){.slot = slot, .type = source->type};
+                    } else {
+                        value = operand(b, source);
+                    }
+                    unpack(b, stmt->first, value);
+                    if (b->block) {
+                        BasicBlock *next = fresh(b);
+                        jump(b, next);
+                        place(b, next);
+                    }
+                }
             } else {
                 into(b, stmt, stmt->next ? SIZE_MAX : dest);
             }
@@ -336,9 +403,24 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
     case BINARY:
         binary(b, expr, dest);
         break;
+    case TUPLE: {
+        if (dest == SIZE_MAX) {
+            dest = local(b, expr->type, NULL);
+        }
+        Operand *args = NEW(b->arena, Operand, expr->type.record->count);
+        for (const Expr *item = arg; item; item = item->next) {
+            args[item->label->index] = capture(b, item);
+        }
+        emit(b, (Instruction){.kind = ASSEMBLE, .at = expr, .args = args, .dest = dest});
+        break;
+    }
+    case PROJECT:
     case LITERAL:
     case TAKE:
     case BINDING:
+        if (expr->kind == PROJECT && dest == SIZE_MAX) {
+            dest = local(b, expr->type, NULL);
+        }
         if (dest != SIZE_MAX && (expr->type.kind != UNIT || expr->kind != LITERAL)) {
             const Operand value = operand(b, expr);
             emit(b, (Instruction){.kind = COPY, .dest = dest, .left = value});
@@ -377,6 +459,8 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
         emit(b, (Instruction){.kind = RET});
         break;
     case LET:
+    case UNPACK:
+    case WILD:
     case DEFER:
         abort();
     }
@@ -395,5 +479,15 @@ void lower(Checked *checked) {
         place(&b, fresh(&b));
         into(&b, f->body, 0);
         emit(&b, (Instruction){.kind = RET});
+        Mir *m = f->mir;
+        m->offsets = NEW(arena, size_t, m->count + 1);
+        for (const Local *l = m->locals; l; l = l->next) {
+            m->offsets[l->slot] = m->word_count;
+            if (words(l->type) > SIZE_MAX - m->word_count) {
+                longjmp(*arena->exhausted, 1);
+            }
+            m->word_count += words(l->type);
+        }
+        m->offsets[m->count] = m->word_count;
     }
 }

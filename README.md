@@ -26,8 +26,9 @@ compiler; rustup installs it on first use.
 
 The [C bootstrap](compiler/c/AGENTS.md) checks and interprets a subset of Hype and writes
 standalone x86-64 Linux executables. It supports integers, floats, booleans, characters,
-functions, modules and control flow. It cannot build the compiler in Hype yet. To build and test
-it with TinyCC, CMake 4.5 or newer and Make, run these commands from the repository root.
+named tuples, functions, modules and control flow. It cannot build the compiler in Hype yet.
+To build and test it with TinyCC, CMake 4.5 or newer and Make, run these commands from the
+repository root.
 
 ```sh
 cd compiler/c

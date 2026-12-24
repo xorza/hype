@@ -1,11 +1,20 @@
 #include "float.h"
 #include "mir.h"
 #include <stdlib.h>
+#include <string.h>
 
-static uint64_t read_value(const uint64_t *slots, Operand op) {
-    return op.slot == SIZE_MAX ? op.value : slots[op.slot];
+static uint64_t read_value(const Mir *mir, const uint64_t *slots, Operand op) {
+    return op.slot == SIZE_MAX ? op.value : slots[word_at(mir, op.slot, op.field)];
 }
 
+static void copy_value(uint64_t *dest, const Mir *mir, const uint64_t *slots, Operand value) {
+    if (value.slot == SIZE_MAX) {
+        *dest = value.value;
+    } else {
+        memmove(dest, slots + word_at(mir, value.slot, value.field),
+                words(value.type) * sizeof(*dest));
+    }
+}
 static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *result) {
     const Type type = i->left.type;
     if (type.kind == FLOAT) {
@@ -111,11 +120,12 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
     return true;
 }
 
-static bool intrinsic(const Instruction *i, const uint64_t *slots, uint64_t *result) {
+static bool intrinsic(const Mir *mir, const Instruction *i, const uint64_t *slots,
+                      uint64_t *result) {
     const Builtin op = i->at->value.builtin;
     const Type to = i->at->type, from = i->left.type;
-    const uint64_t a = read_value(slots, i->left);
-    const uint64_t b = method_arity(op) ? read_value(slots, i->right) : 0;
+    const uint64_t a = read_value(mir, slots, i->left);
+    const uint64_t b = method_arity(op) ? read_value(mir, slots, i->right) : 0;
     const uint64_t mask = mask_of(to);
     switch (op) {
     case EXACT:
@@ -163,7 +173,7 @@ static bool intrinsic(const Instruction *i, const uint64_t *slots, uint64_t *res
     }
     default:
         *result =
-            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(slots, i->third) : 0);
+            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(mir, slots, i->third) : 0);
         break;
     }
     return true;
@@ -182,27 +192,37 @@ int interpret(const Function *entry, Buffer *diagnostics) {
     size_t depth = 0, base = 0;
     const Function *function = entry;
     const Instruction *i = entry->mir->blocks->first;
-    if (entry->mir->count > STACK_BYTES / sizeof(uint64_t)) {
+    if (entry->mir->word_count > STACK_BYTES / sizeof(uint64_t)) {
         trap_text(diagnostics, entry, entry->body, STACK_FULL);
         return 1;
     }
     memory[0] = 0;
     for (;;) {
         uint64_t *slots = memory + base;
+        const Mir *mir = function->mir;
+        const size_t dest = word_at(mir, i->dest, i->field);
         switch (i->kind) {
         case LIVE:
-            slots[i->dest] = 0;
+            memset(slots + dest, 0, (mir->offsets[i->dest + 1] - dest) * sizeof(*slots));
             break;
         case DEAD:
             break;
         case COPY:
             if (i->dest != SIZE_MAX) {
-                slots[i->dest] = read_value(slots, i->left);
+                copy_value(slots + dest, mir, slots, i->left);
             }
             break;
+        case ASSEMBLE: {
+            const Record *type = i->at->type.record;
+            for (size_t j = 0; j < type->count; j++) {
+                copy_value(slots + dest + type->members[j].offset, mir, slots, i->args[j]);
+            }
+            break;
+        }
         case CALCULATE: {
-            const uint64_t a = read_value(slots, i->left);
-            const uint64_t b = i->op == V_NEG || i->op == V_NOT ? 0 : read_value(slots, i->right);
+            const uint64_t a = read_value(mir, slots, i->left);
+            const uint64_t b =
+                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, slots, i->right);
             uint64_t result = 0;
             if (!calculate(i, a, b, &result)) {
                 const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
@@ -210,34 +230,35 @@ int interpret(const Function *entry, Buffer *diagnostics) {
                 return 101;
             }
             if (i->dest != SIZE_MAX) {
-                slots[i->dest] = result;
+                slots[dest] = result;
             }
             break;
         }
         case INTRINSIC: {
             uint64_t result = 0;
-            if (!intrinsic(i, slots, &result)) {
+            if (!intrinsic(mir, i, slots, &result)) {
                 trap_text(diagnostics, function, i->at,
                           i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW);
                 return 101;
             }
             if (i->dest != SIZE_MAX) {
-                slots[i->dest] = result;
+                slots[dest] = result;
             }
             break;
         }
         case INVOKE: {
-            const size_t next = base + function->mir->count;
-            if ((next + i->callee->mir->count) * sizeof(*slots) + (depth + 1) * sizeof(Frame) >
-                STACK_BYTES) {
+            const size_t next = base + mir->word_count;
+            const size_t used = next * sizeof(*slots) + (depth + 1) * sizeof(Frame);
+            if (used > STACK_BYTES ||
+                i->callee->mir->word_count > (STACK_BYTES - used) / sizeof(*slots)) {
                 trap_text(diagnostics, function, i->at, STACK_FULL);
                 return 1;
             }
             frames[depth++] = (Frame){function, i, base};
             function = i->callee;
-            memory[next] = 0;
+            memset(memory + next, 0, words(function->result) * sizeof(*memory));
             for (size_t a = 0; a < function->arity; a++) {
-                memory[next + a + 1] = read_value(slots, i->args[a]);
+                copy_value(memory + next + function->mir->offsets[a + 1], mir, slots, i->args[a]);
             }
             base = next;
             i = function->mir->blocks->first;
@@ -247,7 +268,7 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             i = i->target->first;
             continue;
         case SWITCH:
-            i = (read_value(slots, i->left) ? i->other : i->target)->first;
+            i = (read_value(mir, slots, i->left) ? i->other : i->target)->first;
             continue;
         case RET: {
             const uint64_t result = function->result.kind == UNIT ? 0 : slots[0];
@@ -257,7 +278,8 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             const Frame caller = frames[--depth];
             base = caller.base;
             function = caller.function;
-            memory[base + caller.call->dest] = result;
+            memcpy(memory + base + function->mir->offsets[caller.call->dest], slots,
+                   mir->offsets[1] * sizeof(*memory));
             i = caller.call->target->first;
             continue;
         }

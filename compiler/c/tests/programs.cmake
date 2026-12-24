@@ -2,7 +2,6 @@ cmake_minimum_required(VERSION 4.5)
 set(cases "${CMAKE_CURRENT_LIST_DIR}/../../../tests")
 set(work "${CMAKE_CURRENT_BINARY_DIR}/programs/${suite}.${name}")
 file(MAKE_DIRECTORY "${work}/src")
-file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\n")
 
 function(expect result stdout stderr)
     execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${work}" TIMEOUT 3
@@ -23,6 +22,7 @@ function(run_both status err)
 endfunction()
 
 if(suite STREQUAL "check" OR suite STREQUAL "mir")
+    file(WRITE "${work}/package.hype" "name = \"corpus.answer\"\n")
     if(suite STREQUAL "check")
         set(dump hir)
     else()
@@ -44,6 +44,7 @@ if(suite STREQUAL "check" OR suite STREQUAL "mir")
     return()
 endif()
 
+file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\n")
 if(name STREQUAL "packages")
     expect(0 "" "" "${compiler}" check "${cases}/packages/clean")
     expect(21 "" "" "${compiler}" interpret "${cases}/packages/own_core" -- --target unused)
@@ -56,6 +57,11 @@ if(name STREQUAL "packages")
     expect(1 "" "src/main.hype:1:23: error: the interpreter's stack is full: 8 MiB\n" "${compiler}" interpret)
     file(WRITE "${work}/src/main.hype" "fn main() -> u8 { 256 }\n")
     expect(1 "" "src/main.hype:1:19: error: this number does not fit `u8`\nfn main() -> u8 { 256 }\n                  ^^^\n" "${compiler}" check)
+    file(WRITE "${work}/src/main.hype" "fn start() { }\n")
+    expect(1 "" [=[package.hype:2:14: error: this names the executable of a program, and the package has no `fn main`
+executable = "answer"
+             ^^^^^^^^
+]=] "${compiler}" check)
     file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nunsafe = maybe\n")
     expect(1 "" "package.hype:2:10: error: expected `true` or `false`\nunsafe = maybe\n         ^^^^^\n" "${compiler}" check)
     file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\ndependencies = (again: (path: \".\"))\n")
@@ -123,6 +129,79 @@ fn main() -> u8 {
 }
 ]=])
     run_both(65 "")
+elseif(name STREQUAL "tuples")
+    file(WRITE "${work}/src/main.hype" [=[
+fn swap(p: (left: u8, right: u8)) -> (right: u8, left: u8) {
+    (right: p.left, left: p.right)
+}
+fn pair(n: u8) -> (nested: (left: u8, right: u8), tag: bool) {
+    (tag: true, nested: swap((left: n, right: n + 1)))
+}
+fn main() -> u8 {
+    mut t = pair(3)
+    let a = t.nested.left.move()
+    t.nested.left = a + t.nested.right
+    t.nested.right += 2
+    let (tag:, nested: (right: y, left: x)) = t
+    if !tag { return 1 }
+    if pair(10).nested.left.move() != 11 { return 2 }
+    let (nested: (right: _, left: z), ..) = t.move()
+    if z != x { return 3 }
+    mut i = 3_u8
+    let p = (z: i, a: { i = 8
+                        i })
+    x + y + p.z + p.a
+}
+]=])
+    run_both(23 "")
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() {
+    let t = (x: 1_u8, y: 2_u8)
+    t.x.drop()
+    let b = t
+}
+]=])
+    expect(1 "" [=[src/main.hype:4:13: error: `t.x` was moved, and holds no value here
+    let b = t
+            ^
+src/main.hype:3:5: note: moved here
+    t.x.drop()
+    ^^^
+]=] "${compiler}" check)
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() {
+    let a = 1_u8
+    let t = (z: a.move(), a: a)
+}
+]=])
+    expect(1 "" [=[src/main.hype:3:30: error: `a` was moved, and holds no value here
+    let t = (z: a.move(), a: a)
+                             ^
+src/main.hype:3:17: note: moved here
+    let t = (z: a.move(), a: a)
+                ^
+]=] "${compiler}" check)
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() {
+    let t = (x: 1_u8, y: 2_u8)
+    let (x: a, y: a) = t
+}
+]=])
+    expect(1 "" [=[src/main.hype:3:19: error: `a` is already declared
+    let (x: a, y: a) = t
+                  ^
+src/main.hype:3:13: note: declared here
+    let (x: a, y: a) = t
+            ^
+]=] "${compiler}" check)
+    # Each step adds 10 bytes to two copies of the previous type. At step 17,
+    # 12 * 2^17 - 10 bytes crosses 1 MiB for the first time.
+    string(REPEAT "    let t = (a: t, b: t)\n" 17 grow)
+    file(WRITE "${work}/src/main.hype" "fn main() {\n    let t = 0_u8\n${grow}}\n")
+    expect(1 "" [=[src/main.hype:19:13: error: the expanded tuple type exceeds the C bootstrap's 1 MiB limit
+    let t = (a: t, b: t)
+            ^^^^^^^^^^^^
+]=] "${compiler}" check)
 elseif(name STREQUAL "moves")
     file(WRITE "${work}/src/main.hype" [=[
 fn main() -> u8 {

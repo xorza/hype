@@ -365,6 +365,7 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
             break;
         case KEY_EXECUTABLE:
             m->executable = string_value(s, v);
+            m->executable_span = span_of(v);
             if (m->executable && !part(m->executable, strlen(m->executable))) {
                 wrong(s, v,
                       "an executable is named as `\"game\"`: a lowercase letter, then lowercase "

@@ -1,7 +1,17 @@
 #include "mir.h"
 #include <string.h>
 
-static void slot(Buffer *out, size_t index) {
+size_t word_at(const Mir *mir, size_t slot_index, const Projection *field) {
+    return slot_index == SIZE_MAX ? SIZE_MAX
+                                  : mir->offsets[slot_index] + (field ? field->offset : 0);
+}
+static void slot(Buffer *out, size_t index, const Projection *field) {
+    if (field) {
+        slot(out, index, field->parent);
+        repeat(out, '.', 1);
+        write_string(out, field->member->name);
+        return;
+    }
     write_string(out, "_");
     decimal(out, index);
 }
@@ -14,7 +24,7 @@ static void value(Buffer *out, Operand op) {
         write_string(out, "move ");
     }
     if (op.slot != SIZE_MAX) {
-        slot(out, op.slot);
+        slot(out, op.slot, op.field);
         return;
     }
     show_literal(out, op.type, op.value);
@@ -25,19 +35,33 @@ static void value(Buffer *out, Operand op) {
 }
 static void instruction(Buffer *out, const Instruction *i) {
     if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
-        slot(out, i->dest);
+        slot(out, i->dest, i->field);
         write_string(out, " = ");
     }
     switch (i->kind) {
     case LIVE:
     case DEAD:
         write_string(out, i->kind == LIVE ? "StorageLive(" : "StorageDead(");
-        slot(out, i->dest);
+        slot(out, i->dest, i->field);
         write_string(out, ")");
         break;
     case COPY:
         value(out, i->left);
         break;
+    case ASSEMBLE: {
+        const Record *tuple = i->at->type.record;
+        repeat(out, '(', 1);
+        for (size_t j = 0; j < tuple->count; j++) {
+            if (j) {
+                write_string(out, ", ");
+            }
+            write_string(out, tuple->members[j].name);
+            write_string(out, ": ");
+            value(out, i->args[j]);
+        }
+        repeat(out, ')', 1);
+        break;
+    }
     case CALCULATE:
         write_string(out, op_name(i->op));
         write_string(out, "(");
@@ -108,7 +132,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
         write_string(out, "\n");
         for (const Local *l = f->mir->locals; l; l = l->next) {
             write_string(out, "    ");
-            slot(out, l->slot);
+            slot(out, l->slot, NULL);
             write_string(out, ": ");
             write_string(out, l->type.name);
             if (l->name) {

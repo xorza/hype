@@ -1,4 +1,3 @@
-#include "hir.h"
 #include "float.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -158,12 +157,18 @@ static void binding_name(Buffer *out, const Binding *b) {
 }
 static void show(Buffer *out, const Expr *expr, size_t indent, const char *label) {
     static const char *const names[] = {
-        [LITERAL] = "Literal ", [BINDING] = "Binding ", [LET] = "Let ",    [BLOCK] = "Block",
-        [CALL] = "Call ",       [TAKE] = "Move",        [DROP] = "Drop",   [IF] = "If",
-        [WHILE] = "While",      [LOOP] = "Loop",        [BREAK] = "Break", [CONTINUE] = "Continue",
-        [RETURN] = "Return",    [DEFER] = "Defer"};
+        [LITERAL] = "Literal ",  [BINDING] = "Binding ", [LET] = "Let ",
+        [UNPACK] = "Let",        [WILD] = "Wild",        [TUPLE] = "Tuple",
+        [PROJECT] = "Field ",    [BLOCK] = "Block",      [CALL] = "Call ",
+        [TAKE] = "Move",         [DROP] = "Drop",        [IF] = "If",
+        [WHILE] = "While",       [LOOP] = "Loop",        [BREAK] = "Break",
+        [CONTINUE] = "Continue", [RETURN] = "Return",    [DEFER] = "Defer"};
     repeat(out, ' ', indent);
     write_string(out, label);
+    if (expr->label) {
+        write_string(out, expr->label->name);
+        write_string(out, ": ");
+    }
     if (expr->kind == BUILTIN) {
         const Builtin op = expr->value.builtin;
         if (op == EXACT || op == WRAPPING) {
@@ -188,6 +193,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     case LITERAL:
         show_literal(out, expr->type, expr->value.bits);
         break;
+    case PROJECT:
+        write_string(out, expr->value.member->name);
+        break;
     case BINDING:
         show_binding(out, expr->value.binding);
         break;
@@ -207,7 +215,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     write_string(out, "\n");
     for (const Expr *item = expr->first; item; item = item->next) {
         const char *prefix = "";
-        if (expr->kind == BLOCK && !item->next && item->kind != LET && item->kind != DEFER) {
+        if (expr->kind == BLOCK && !item->next && item->kind != LET && item->kind != UNPACK &&
+            item->kind != DEFER) {
             prefix = "value: ";
         }
         if (expr->kind == WHILE) {

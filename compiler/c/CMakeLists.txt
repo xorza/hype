@@ -45,6 +45,7 @@ add_executable(bootstrap-c
     src/codegen/image.c
     src/codegen/x86.c
     src/sema/check.c
+    src/sema/type.c
     src/sema/hir.c
     src/sema/float.c
     src/sema/mir.c
@@ -96,9 +97,9 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 10)
         endforeach()
     endfunction()
-    program_tests(check empty control statements operators err_loops err_defer err_literals err_numbers err_generic_main)
+    program_tests(check empty control statements operators tuples err_tuples err_loops err_defer err_literals err_numbers err_generic_main)
     program_tests(mir branches loops defer straight)
-    program_tests(programs packages arithmetic numbers moves conversion_errors integer_errors)
+    program_tests(programs packages arithmetic numbers tuples moves conversion_errors integer_errors)
 
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"

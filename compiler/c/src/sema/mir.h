@@ -1,11 +1,19 @@
 #pragma once
 #include "hir.h"
 
+typedef struct Projection Projection;
+struct Projection {
+    const Member *member;
+    size_t offset;
+    const Projection *parent;
+};
+
 typedef struct {
     Type type;
     size_t slot;
     uint64_t value;
     const Expr *use;
+    const Projection *field;
 } Operand;
 
 typedef struct Local Local;
@@ -16,13 +24,25 @@ struct Local {
     Local *next;
 };
 
-typedef enum { LIVE, DEAD, COPY, CALCULATE, INTRINSIC, INVOKE, GOTO, SWITCH, RET } InstructionKind;
+typedef enum {
+    LIVE,
+    DEAD,
+    COPY,
+    ASSEMBLE,
+    CALCULATE,
+    INTRINSIC,
+    INVOKE,
+    GOTO,
+    SWITCH,
+    RET
+} InstructionKind;
 typedef struct Instruction Instruction;
 typedef struct BasicBlock BasicBlock;
 struct Instruction {
     InstructionKind kind;
     const Expr *at;
     size_t dest;
+    const Projection *field;
     Operand left, right, third;
     Tag op;
     Function *callee;
@@ -38,9 +58,11 @@ struct BasicBlock {
 struct Mir {
     size_t count, block_count;
     bool has_moves;
+    size_t *offsets, word_count;
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
+size_t word_at(const Mir *mir, size_t slot, const Projection *field);
 void lower(Checked *checked);
 bool check_moves(const Checked *checked);
 void dump_mir(const Checked *checked, Buffer *out);

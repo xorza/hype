@@ -18,6 +18,7 @@ typedef struct {
     Syntax syntax;
     const char *missing;
     const char *name, *executable;
+    Span executable_span;
     bool unsafe_code;
     Dependency *dependencies;
     Entry *members, *allowed, *options;

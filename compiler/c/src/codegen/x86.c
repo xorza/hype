@@ -35,7 +35,8 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     resolve(out, skip, out->length);
 }
 
-static void load(Buffer *out, Operand value) {
+static void load_word(const Emitter *e, Operand value, size_t index) {
+    Buffer *out = e->code;
     if (value.slot == SIZE_MAX) {
         uint64_t bits = value.value;
         if (negative(value.type, bits)) {
@@ -45,8 +46,11 @@ static void load(Buffer *out, Operand value) {
         little(out, bits, 8);
     } else {
         BYTES(out, "\x48\x8b\x85");
-        little(out, 0U - 8U * (value.slot + 1), 4);
+        little(out, 0U - 8U * (word_at(e->function->mir, value.slot, value.field) + index + 1), 4);
     }
+}
+static void load(const Emitter *e, Operand value) {
+    load_word(e, value, 0);
 }
 static void store(Buffer *out, size_t slot) {
     if (slot == SIZE_MAX) {
@@ -148,10 +152,10 @@ static void calculate(Emitter *e, const Instruction *i) {
     const Type type = i->left.type;
     const bool sign = type.kind == SIGNED;
     if (i->op != V_NEG && i->op != V_NOT) {
-        load(out, i->right);
+        load(e, i->right);
         BYTES(out, "\x48\x89\xc1");
     }
-    load(out, i->left);
+    load(e, i->left);
     if (type.kind == FLOAT) {
         floating(out, i->op, type.bits);
         return;
@@ -326,15 +330,15 @@ static void intrinsic(Emitter *e, const Instruction *i) {
     const Builtin op = i->at->value.builtin;
     const Type type = i->left.type;
     if (op == MUL_ADD) {
-        load(out, i->third);
+        load(e, i->third);
         BYTES(out, "\x66\x48\x0f\x6e\xd0");
-        load(out, i->right);
+        load(e, i->right);
         BYTES(out, "\x66\x48\x0f\x6e\xc8");
     } else if (method_arity(op)) {
-        load(out, i->right);
+        load(e, i->right);
         BYTES(out, "\x48\x89\xc1");
     }
-    load(out, i->left);
+    load(e, i->left);
     switch (op) {
     case EXACT:
     case WRAPPING:
@@ -390,52 +394,92 @@ static void jump(Emitter *e, const BasicBlock *block) {
     BYTES(e->code, "\xe9");
     relative(e, &e->blocks[block->id]);
 }
+static void copy_value(const Emitter *e, size_t dest, Operand arg) {
+    for (size_t j = 0; j < words(arg.type); j++) {
+        load_word(e, arg, j);
+        store(e->code, dest + j);
+    }
+}
+
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
+    const size_t dest = word_at(e->function->mir, i->dest, i->field);
     switch (i->kind) {
     case LIVE:
     case DEAD:
         break;
     case COPY:
-        load(out, i->left);
-        store(out, i->dest);
+        if (dest != SIZE_MAX) {
+            copy_value(e, dest, i->left);
+        }
         break;
+    case ASSEMBLE: {
+        const Record *type = i->at->type.record;
+        for (size_t j = 0; j < type->count; j++) {
+            copy_value(e, dest + type->members[j].offset, i->args[j]);
+        }
+        break;
+    }
     case CALCULATE:
         calculate(e, i);
-        store(out, i->dest);
+        store(out, dest);
         break;
     case INTRINSIC:
         intrinsic(e, i);
-        store(out, i->dest);
+        store(out, dest);
         break;
-    case INVOKE:
+    case INVOKE: {
+        size_t pushed = 0;
         for (size_t a = i->callee->arity; a; a--) {
-            load(out, i->args[a - 1]);
+            const Operand arg = i->args[a - 1];
+            for (size_t j = words(arg.type); j; j--) {
+                load_word(e, arg, j - 1);
+                BYTES(out, "\x50");
+                ++pushed;
+            }
+        }
+        // Multiword results are returned to a caller-owned stack slot.
+        const bool indirect = words(i->callee->result) > 1;
+        if (indirect) {
+            BYTES(out, "\x48\x8d\x85");
+            little(out, 0U - 8U * (dest + 1), 4);
             BYTES(out, "\x50");
+            ++pushed;
         }
         BYTES(out, "\xe8");
         relative(e, &e->entries[i->callee->index]);
-        if (i->callee->arity) {
+        if (pushed) {
             BYTES(out, "\x48\x81\xc4");
-            little(out, 8 * i->callee->arity, 4);
+            little(out, pushed * 8, 4);
         }
-        store(out, i->dest);
+        if (!indirect) {
+            store(out, dest);
+        }
         jump(e, i->target);
         break;
+    }
     case GOTO:
         jump(e, i->target);
         break;
     case SWITCH:
-        load(out, i->left);
+        load(e, i->left);
         BYTES(out, "\x48\x85\xc0\x0f\x84");
         relative(e, &e->blocks[i->target->id]);
         jump(e, i->other);
         break;
     case RET:
-        if (e->function->result.kind == UNIT) {
+        if (words(e->function->result) > 1) {
+            BYTES(out, "\x48\x8b\x4d\x10");
+            const Operand result = {.type = e->function->result, .slot = 0};
+            for (size_t j = 0; j < words(result.type); j++) {
+                load_word(e, result, j);
+                BYTES(out, "\x48\x89\x81");
+                little(out, 0U - 8U * j, 4);
+            }
+        } else if (e->function->result.kind == UNIT) {
             BYTES(out, "\x31\xc0");
         } else {
-            load(out, (Operand){.type = e->function->result, .slot = 0});
+            load(e, (Operand){.type = e->function->result, .slot = 0});
         }
         BYTES(out, "\xc9\xc3");
         break;
@@ -448,18 +492,20 @@ bool x86_linux(const Checked *checked, Buffer *image) {
     relative(&e, &e.entries[checked->entry->index]);
     BYTES(image, "\x89\xc7\xb8\x3c\0\0\0\x0f\x05");
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (f->mir->count > (INT32_MAX - 16) / 8) {
+        if (f->mir->word_count > (INT32_MAX - 24) / 8) {
             return false;
         }
         e.function = f;
         e.entries[f->index] = image->length;
         e.blocks = NEW(image->arena, size_t, f->mir->block_count);
         BYTES(image, "\x55\x48\x89\xe5\x48\x81\xec");
-        little(image, f->mir->count * 8, 4);
-        for (size_t a = 0; a < f->arity; a++) {
+        little(image, f->mir->word_count * 8, 4);
+        const size_t result_words = words(f->result);
+        const size_t start = result_words > 1 ? 24 : 16;
+        for (size_t word = result_words; word < f->mir->offsets[f->arity + 1]; word++) {
             BYTES(image, "\x48\x8b\x85");
-            little(image, 16 + a * 8, 4);
-            store(image, a + 1);
+            little(image, start + (word - result_words) * 8, 4);
+            store(image, word);
         }
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
             e.blocks[block->id] = image->length;
