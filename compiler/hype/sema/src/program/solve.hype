@@ -64,6 +64,14 @@ pub enum Step {
     Shared(def: DefId),
 }
 
+/// The impls an associated type has led through, each stating it as one of another type.
+@derive(Copy, Eq)
+pub struct AssocWalk {
+    pub depth: usize,
+    /// Whether it led further than [`SOLVE_DEPTH_MAX`], and is being left.
+    pub is_endless: bool,
+}
+
 @derive(Copy, Eq)
 pub enum UnmetWhy {
     /// Nothing gives the type the trait.
@@ -609,14 +617,51 @@ fn builtin_copy(
 
 /// Whether a bound of `env`, or a trait one of them is bounded by in turn, is `goal`.
 fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
-    mut open: Vec[TraitRef] = Vec.new(program.heap)
+    let held = bounds_for(program, self_arg(program, goal), env)
+    bounds_hold(program, held.move(), goal)
+}
+
+/// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
+fn bounds_for(program: &mut Program, ty: TyId, env: &Run) -> Vec[TraitRef] {
+    mut held: Vec[TraitRef] = Vec.new(program.heap)
     for bound in &program.predicates[env.start()..env.end()] {
-        open.push(bound.trait_ref)
+        held.push(bound.trait_ref)
     }
-    if program.types[self_arg(program, goal)] is .Assoc(assoc) {
-        assoc_bounds(program, assoc, &mut open)
+    if program.types[ty] is .Assoc(assoc) {
+        assoc_bounds(program, assoc, &mut held)
     }
-    bounds_hold(program, open.move(), goal)
+    held
+}
+
+/// Whether something may give the trait of `goal` to its type, by what the trait's other arguments,
+/// which are not known yet, turn out to be. Where nothing does, none will.
+pub fn may_hold(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
+    let ty = self_arg(program, goal)
+    if program.types.facts(ty).holds_infer || program.types[ty] is .Dyn(..) {
+        return true
+    }
+    // What the language gives a type itself.
+    if program.lang.item_of(goal.def) is Some(item) {
+        if item.thread_trait() is Some(_) {
+            return true
+        }
+        if item is .Copy | .IntoIterator || is_builtin(program, item, ty) {
+            return true
+        }
+    }
+    let held = bounds_for(program, ty, env)
+    for held in with_supertraits(program, held.move()) {
+        if held.def == goal.def && self_arg(program, held) == ty {
+            return true
+        }
+    }
+    for (block:, header:) in impls_of(program, goal.def) {
+        mut bindings = Vec.filled(program.heap, program.impl_generics[block].len(), None)
+        if match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()) {
+            return true
+        }
+    }
+    false
 }
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
@@ -1093,7 +1138,7 @@ pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> O
 /// What [`normalize`] gives where the bounds `env` hold as well. A parameter's is what its bound
 /// leaves it, itself, as every impl gives its own. With no bound by the trait it is what the impl for
 /// every type states, and a type `env` makes an iterator is its own `IntoIter`, as one with an impl
-/// is.
+/// is. Of a type that has not the trait it is the error: what asks for the trait is told of that.
 pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
     let ty = normalize(program, assoc)
     let (item:, args:) = match program.types[ty] {
@@ -1112,6 +1157,9 @@ pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
             None => ty,
         },
         Ok(.Builtin) if program.lang.get(LangItem.IntoIterator) == Some(goal.def) => self_ty,
+        Err(_) if !program.types.args_facts(args).holds_infer => {
+            program.types.intern(TyKind.Error)
+        },
         _ => ty,
     }
 }
@@ -1129,6 +1177,35 @@ fn trait_of_assoc(program: &Program, assoc: AssocTy) -> TraitRef {
 fn assoc_value(program: &Program, item: DefId, block: ImplId) -> Option[Result[TyId, Reported]] {
     let value = program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
     Some(*program.assoc_values.get(value)?)
+}
+
+/// The type `value`, which an impl states `assoc` as, with the arguments `args` of its parameters put
+/// in. Two impls for every type may each state the other's, which has no end: `assoc` stays itself
+/// then, and the solver, which goes round by the bounds they need for it, says so.
+fn assoc_in(program: &mut Program, assoc: AssocTy, value: TyId, args: ArgsId) -> TyId {
+    if !program.types.facts(value).holds_assoc {
+        return subst(program, value, args)
+    }
+    // One no end was found of is left at once by all it is in, or each part of a tuple would look
+    // for its own.
+    if program.assoc_walk.depth > SOLVE_DEPTH_MAX ||
+            program.types.args_facts(args).node_count > NODES_MAX {
+        program.assoc_walk.is_endless = true
+    }
+    if program.assoc_walk.is_endless {
+        if program.assoc_walk.depth == 0 {
+            program.assoc_walk.is_endless = false
+        }
+        return program.types.intern(TyKind.Assoc(assoc))
+    }
+    program.assoc_walk.depth += 1
+    let ty = subst(program, value, args)
+    program.assoc_walk.depth -= 1
+    if program.assoc_walk.depth == 0 && program.assoc_walk.is_endless {
+        program.assoc_walk.is_endless = false
+        return program.types.intern(TyKind.Assoc(assoc))
+    }
+    ty
 }
 
 /// The type an associated type is where its arguments name an impl: the impl's, with its
@@ -1152,7 +1229,7 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
     if !is_open {
         if impl_of(program, goal) is Some((block:, args:)) {
             match assoc_value(program, assoc.item, block) {
-                Some(Ok(value)) => return subst(program, value, args),
+                Some(Ok(value)) => return assoc_in(program, assoc, value, args),
                 Some(Err(_)) => return program.types.intern(TyKind.Error),
                 None => { },
             }

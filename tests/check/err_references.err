@@ -37,9 +37,6 @@ src/main.hype:14:6: error: a number needs a type here: a suffix, as `5_i32`, or 
 src/main.hype:15:5: error: this value is not used: `.drop()` discards it
     &b
     ^^
-src/main.hype:17:5: error: this value is not used: `.drop()` discards it
-    -r
-    ^^
 src/main.hype:17:5: error: `&i32` does not implement `Neg`
     -r
     ^^

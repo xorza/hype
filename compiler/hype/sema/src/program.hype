@@ -53,7 +53,7 @@ use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.shape.Shape
 use program.signature.{Arity, Signature}
-use program.solve.{Goal, Source, Step, Unmet}
+use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
 use program.trait_ref.{Bound, UnreadBound}
@@ -139,6 +139,7 @@ export struct Program {
     pub impl_bounds: SideTable[ImplBlock, Run],
     /// What asked in turn for a trait not met, each error's a run.
     pub unmet_chains: Vec[Step],
+    pub assoc_walk: AssocWalk,
     /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
     /// the goal and the run of `predicates` that held: found once every impl is listed.
     pub solutions: Map[Goal, Result[Source, Unmet]],
@@ -384,6 +385,7 @@ impl Program {
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
             unmet_chains: Vec.new(heap),
+            assoc_walk: AssocWalk(depth: 0, is_endless: false),
             solutions: Map.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),

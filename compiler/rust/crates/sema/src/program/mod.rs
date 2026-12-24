@@ -46,7 +46,7 @@ use crate::program::reported::Reported;
 use crate::program::result_source::ResultSource;
 use crate::program::shape::Shape;
 use crate::program::signature::{Arity, Signature};
-use crate::program::solve::{Source, Step, Unmet};
+use crate::program::solve::{AssocWalk, Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef, UnreadBound};
 use crate::program::ty::{
@@ -163,6 +163,7 @@ pub struct Program {
     pub(crate) impl_bounds: SideTable<ImplBlock, Range<u32>>,
     /// What asked in turn for a trait not met, each error's a run.
     pub(crate) unmet_chains: Vec<Step>,
+    pub(crate) assoc_walk: AssocWalk,
     /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
     /// the goal and the run of `predicates` that held: found once every impl is listed.
     pub(crate) solutions: IndexMap<(TraitRef, u32, u32), Result<Source, Unmet>>,
@@ -368,6 +369,7 @@ impl Program {
             bounds: SideTable::default(),
             impl_bounds: SideTable::default(),
             unmet_chains: Vec::new(),
+            assoc_walk: AssocWalk::default(),
             solutions: IndexMap::default(),
             lang: LangItems::default(),
             effects: SliceInterner::default(),

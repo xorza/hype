@@ -1,5 +1,6 @@
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use crate::program::Program;
@@ -64,6 +65,14 @@ pub(crate) enum Step {
     Captured { closure: DefId, name: Symbol },
     /// An effect made for sharing, whose implementation is `Sync`.
     Shared(DefId),
+}
+
+/// The impls an associated type has led through, each stating it as one of another type.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct AssocWalk {
+    depth: u32,
+    /// Whether it led further than [`Program::SOLVE_DEPTH_MAX`], and is being left.
+    is_endless: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -588,15 +597,51 @@ impl Program {
 
     /// Whether a bound of `env`, or a trait one of them is bounded by in turn, is `goal`.
     fn env_holds(&mut self, goal: TraitRef, env: &Range<u32>) -> bool {
-        let mut open: Vec<TraitRef> = self.predicates
+        let held = self.bounds_for(self.self_arg(goal), env);
+        self.bounds_hold(&held, goal)
+    }
+
+    /// The bounds `env`, and where `ty` is an associated type what its trait bounds it by.
+    fn bounds_for(&mut self, ty: TyId, env: &Range<u32>) -> Vec<TraitRef> {
+        let mut held: Vec<TraitRef> = self.predicates
             [index::to_usize(env.start)..index::to_usize(env.end)]
             .iter()
             .map(|bound| bound.trait_ref)
             .collect();
-        if let TyKind::Assoc(assoc) = self.types[self.self_arg(goal)] {
-            self.assoc_bounds(assoc, &mut open);
+        if let TyKind::Assoc(assoc) = self.types[ty] {
+            self.assoc_bounds(assoc, &mut held);
         }
-        self.bounds_hold(&open, goal)
+        held
+    }
+
+    /// Whether something may give the trait of `goal` to its type, by what the trait's other
+    /// arguments, which are not known yet, turn out to be. Where nothing does, none will.
+    pub(crate) fn may_hold(&mut self, goal: TraitRef, env: &Range<u32>) -> bool {
+        let ty = self.self_arg(goal);
+        if self.types.facts(ty).holds_infer || matches!(self.types[ty], TyKind::Dyn(_)) {
+            return true;
+        }
+        // What the language gives a type itself.
+        if let Some(item) = self.lang.item_of(goal.def)
+            && (item.thread_trait().is_some()
+                || matches!(item, LangItem::Copy | LangItem::IntoIterator)
+                || self.is_builtin(item, ty))
+        {
+            return true;
+        }
+        let held = self.bounds_for(ty, env);
+        let held = self.with_supertraits(&held);
+        if held
+            .iter()
+            .any(|&held| held.def == goal.def && self.self_arg(held) == ty)
+        {
+            return true;
+        }
+        self.impls_of(goal.def).any(|(block, header)| {
+            let mut bindings = vec![None; self.impl_generics[block].len()];
+            let own = self.self_arg(header);
+            self.match_ty(own, ty, &mut bindings)
+        })
     }
 
     /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
@@ -1112,7 +1157,8 @@ impl Program {
     /// What [`normalize`](Self::normalize) gives where the bounds `env` hold as well. A parameter's
     /// is what its bound leaves it, itself, as every impl gives its own. With no bound by the trait
     /// it is what the impl for every type states, and a type `env` makes an iterator is its own
-    /// `IntoIter`, as one with an impl is.
+    /// `IntoIter`, as one with an impl is. Of a type that has not the trait it is the error: what
+    /// asks for the trait is told of that.
     pub(crate) fn normalize_in(&mut self, assoc: AssocTy, env: &Range<u32>) -> TyId {
         let ty = self.normalize(assoc);
         let TyKind::Assoc(AssocTy { item, args }) = self.types[ty] else {
@@ -1132,6 +1178,7 @@ impl Program {
             Ok(Source::Builtin) if self.lang.get(LangItem::IntoIterator) == Some(goal.def) => {
                 self_ty
             }
+            Err(_) if !self.types.args_facts(args).holds_infer => self.types.intern(TyKind::Error),
             Ok(_) | Err(_) => ty,
         }
     }
@@ -1152,6 +1199,33 @@ impl Program {
     fn assoc_value(&self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
         let value = self.impl_items.get(&(block, self.defs[item].name))?;
         self.assoc_values.get(value).copied()
+    }
+
+    /// The type `value`, which an impl states `assoc` as, with the arguments `args` of its parameters
+    /// put in. Two impls for every type may each state the other's, which has no end: `assoc` stays
+    /// itself then, and the solver, which goes round by the bounds they need for it, says so.
+    fn assoc_in(&mut self, assoc: AssocTy, value: TyId, args: ArgsId) -> TyId {
+        if !self.types.facts(value).holds_assoc {
+            return self.subst(value, args);
+        }
+        let is_too_far = self.assoc_walk.depth > Self::SOLVE_DEPTH_MAX
+            || self.types.args_facts(args).node_count > NODES_MAX;
+        // One no end was found of is left at once by all it is in, or each part of a tuple would
+        // look for its own.
+        self.assoc_walk.is_endless |= is_too_far;
+        if self.assoc_walk.is_endless {
+            if self.assoc_walk.depth == 0 {
+                self.assoc_walk.is_endless = false;
+            }
+            return self.types.intern(TyKind::Assoc(assoc));
+        }
+        self.assoc_walk.depth += 1;
+        let ty = self.subst(value, args);
+        self.assoc_walk.depth -= 1;
+        if self.assoc_walk.depth == 0 && mem::take(&mut self.assoc_walk.is_endless) {
+            return self.types.intern(TyKind::Assoc(assoc));
+        }
+        ty
     }
 
     /// The type an associated type is where its arguments name an impl: the impl's, with its
@@ -1179,7 +1253,7 @@ impl Program {
         );
         if !is_open && let Some((block, args)) = self.impl_of(goal) {
             match self.assoc_value(assoc.item, block) {
-                Some(Ok(value)) => return self.subst(value, args),
+                Some(Ok(value)) => return self.assoc_in(assoc, value, args),
                 Some(Err(Reported(()))) => return self.types.intern(TyKind::Error),
                 None => {}
             }

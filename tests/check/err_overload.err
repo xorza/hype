@@ -79,3 +79,15 @@ src/main.hype:195:5: error: `counted` is not declared `mut`
 src/main.hype:194:9: note: declared here
     let counted = Counted(reads: 0, at:)
         ^^^^^^^
+src/main.hype:201:18: error: `T` does not implement `Add[T]`
+    let one: T = a.move() + b.move()
+                 ^^^^^^^^^^^^^^^^^^^
+src/main.hype:202:18: error: `T` does not implement `Add[{integer}]`
+    let two: T = c.move() + 1
+                 ^^^^^^^^^^^^
+src/main.hype:203:22: error: `Point` does not implement `Neg`
+    let three: i32 = -d.move()
+                     ^^^^^^^^^
+src/main.hype:204:23: error: `Point` does not implement `Index[{integer}]`
+    let four: &i32 = &at[0]
+                      ^^^^^

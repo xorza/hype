@@ -121,3 +121,57 @@ impl[T: Missing] Kept[T] {
 src/main.hype:187:14: error: `Missing` is not declared
 trait Leads: Missing {
              ^^^^^^^
+src/main.hype:200:18: error: `Row` does not implement `Iterator`
+    let a: i32 = first_of(row)
+                 ^^^^^^^^^^^^^
+src/main.hype:197:16: note: required by this bound
+fn first_of[I: Iterator](from: &mut I) -> Option[I.Item] { from.next() }
+               ^^^^^^^^
+src/main.hype:201:18: error: `Text` does not implement `Index[{integer}]`
+    let b: i32 = text[0]
+                 ^^^^^^^
+src/main.hype:202:18: error: `Text` does not implement `Iterator`
+    let c: i32 = pair_of(&text)
+                 ^^^^^^^^^^^^^^
+src/main.hype:164:15: note: required by this bound
+fn pair_of[P: Paired](from: &P) -> P.Out { from.paired() }
+              ^^^^^^
+src/main.hype:149:19: note: required by this impl
+impl[I: Iterator] Paired for I {
+                  ^^^^^^
+src/main.hype:236:18: error: finding whether `Kept[u8]` implements `There` follows more than 128 impls
+    let a: i32 = here_of(&from)
+                 ^^^^^^^^^^^^^^
+src/main.hype:233:15: note: required by this bound
+fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+              ^^^^
+src/main.hype:223:24: note: required by this impl
+impl[T: Plain + There] Here for T {
+                       ^^^^
+src/main.hype:228:23: note: required by this impl
+impl[T: Plain + Here] There for T {
+                      ^^^^^
+src/main.hype:223:24: note: required by this impl
+impl[T: Plain + There] Here for T {
+                       ^^^^
+src/main.hype:228:23: note: required by this impl
+impl[T: Plain + Here] There for T {
+                      ^^^^^
+src/main.hype:223:24: note: required by this impl
+impl[T: Plain + There] Here for T {
+                       ^^^^
+src/main.hype:228:23: note: required by this impl
+impl[T: Plain + Here] There for T {
+                      ^^^^^
+src/main.hype:223:24: note: required by this impl
+impl[T: Plain + There] Here for T {
+                       ^^^^
+src/main.hype:228:23: note: required by this impl
+impl[T: Plain + Here] There for T {
+                      ^^^^^
+src/main.hype:237:18: error: expected `i32`, found `Kept[{integer}].Out`
+    let b: i32 = here_of(&Kept(value: 1))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:237:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b: i32 = here_of(&Kept(value: 1))
+                                      ^

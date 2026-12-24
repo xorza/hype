@@ -194,3 +194,48 @@ trait Leads: Missing {
 fn led[T: Leads](a: T) { a.go() }
 
 fn other[S: Set](a: S.Other) { a.go() }
+
+// What a type without the trait has for its associated type is not told of: that it has not the trait
+// is, once.
+fn first_of[I: Iterator](from: &mut I) -> Option[I.Item] { from.next() }
+
+fn of_none(row: &mut Row, text: Text) {
+    let a: i32 = first_of(row)
+    let b: i32 = text[0]
+    let c: i32 = pair_of(&text)
+}
+
+// Two impls for every type, each stating the other's type, have no end, which is told of where one is
+// used. With a number of no type in it the search ends as well, and the number is what is told of.
+trait Here {
+    type Out
+    fn here(self: &Self) -> Self.Out
+}
+
+trait There {
+    type Out
+    fn there(self: &Self) -> Self.Out
+}
+
+trait Plain { }
+
+impl Plain for u8 { }
+
+impl[T: Plain] Plain for Kept[T] { }
+
+impl[T: Plain + There] Here for T {
+    type Out = (a: T.Out, b: Kept[T.Out])
+    fn here(self: &Self) -> (a: T.Out, b: Kept[T.Out]) { loop { } }
+}
+
+impl[T: Plain + Here] There for T {
+    type Out = (a: T.Out, b: T.Out)
+    fn there(self: &Self) -> (a: T.Out, b: T.Out) { loop { } }
+}
+
+fn here_of[T: Here](from: &T) -> T.Out { from.here() }
+
+fn endless(from: Kept[u8]) {
+    let a: i32 = here_of(&from)
+    let b: i32 = here_of(&Kept(value: 1))
+}

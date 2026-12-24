@@ -3,7 +3,7 @@
 
 use check.{Checker, Inference}
 use check.body_tables.{Crossing, Obligation}
-use check.call.{push_args, take_args}
+use check.call.{forget_args, push_args, take_args}
 use check.fit.dyn_made
 use collections.id.Run
 use core.cmp.Eq
@@ -23,8 +23,8 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SUPERTRAITS_MAX, assoc_bounds, is_given, iterator_bound, self_arg, solve, thread_goal,
-    with_supertraits,
+    SUPERTRAITS_MAX, Unmet, assoc_bounds, is_given, iterator_bound, may_hold, self_arg, solve,
+    thread_goal, with_supertraits,
 }
 use program.subst.subst_args
 use program.trait_ref.TraitRef
@@ -353,11 +353,69 @@ fn own_args(
 }
 
 /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
-/// the body's types are known.
+/// the body's types are known. One that nothing meets, whatever those not known yet are, is
+/// reported at once, as a number with no type would else be told of in its place.
 pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
-    for nth in checker.names.program.bounds[def] {
-        checker.body.obligations.push(Obligation(bound: nth, callee: def, args:, node:))
+    let is_open = match checker.resolved_args(args) {
+        Ok(args) => checker.names.program.types.args_facts(args).holds_infer,
+        Err(_) => false,
     }
+    for nth in checker.names.program.bounds[def] {
+        let obligation = Obligation(bound: nth, callee: def, args:, node:)
+        if is_open && unmet_by_any(checker, obligation) is Some(unmet) {
+            bound_unmet(checker, obligation, unmet.move())
+            forget_args(checker, args)
+            return
+        }
+        checker.body.obligations.push(obligation)
+    }
+}
+
+/// What is wrong with the bound `obligation` where nothing meets it, whatever the call's arguments
+/// that are not known yet are.
+fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
+    let goal = goal_of(checker, obligation)?
+    let env = checker.names.env()
+    let program = &mut *checker.names.program
+    if is_effect(program, goal.def) || may_hold(program, goal, &env) {
+        return None
+    }
+    match solve(program, goal, env) {
+        Err(unmet) => Some(unmet.move()),
+        Ok(_) => None,
+    }
+}
+
+/// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
+/// where one is an error, which is reported, and where it asks for an effect, which what is in
+/// force for it implements, as its `with` is held to.
+fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[TraitRef] {
+    let args = checker.resolved_args(obligation.args) catch _ { return None }
+    let program = &mut *checker.names.program
+    let TraitRef(def:, args: asked) = program.predicates[obligation.bound].trait_ref
+    if is_effect(program, def) && obligation.callee != def {
+        return None
+    }
+    Some(TraitRef(def:, args: subst_args(program, asked, args)))
+}
+
+/// Whether a bound of a call is the one a trait's function has by its trait, which the goal names.
+fn is_of_own_trait(program: &Program, obligation: Obligation) -> bool {
+    program.defs[obligation.callee].parent is .Trait(..) &&
+        program.bounds[obligation.callee].start() == obligation.bound
+}
+
+/// Reports that the bound `obligation` is not met, and where it is written, but for one the goal
+/// names.
+fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
+    let program = &*checker.names.program
+    let bound = program.predicates[obligation.bound]
+    let is_with = obligation.callee == bound.trait_ref.def
+    let bound_at = (!is_with && !is_of_own_trait(program, obligation)).then(
+        || program.location(obligation.callee, bound.node),
+    )
+    let at = checker.names.at(obligation.node)
+    traits.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
 }
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
@@ -366,42 +424,14 @@ pub(parent) fn settle_obligations(checker: &mut Checker) {
     let env = checker.names.env()
     let obligations = replace(&mut checker.body.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
-        // An argument that is an error is reported.
-        let args = checker.resolved_args(obligation.args) catch _ { continue }
-        let program = &mut *checker.names.program
-        let bound = program.predicates[obligation.bound]
-        // What is in force for an effect implements it, which its `with` is held to.
-        let is_with = obligation.callee == bound.trait_ref.def
-        if is_effect(program, bound.trait_ref.def) && !is_with {
-            continue
-        }
-        let goal = TraitRef(
-            def: bound.trait_ref.def,
-            args: subst_args(program, bound.trait_ref.args, args),
-        )
-        // A trait's function is bound by its trait first, which the goal names.
-        let is_own_trait = program.defs[obligation.callee].parent is .Trait(..) &&
-            program.bounds[obligation.callee].start() == obligation.bound
-        let found = solve(program, goal, env)
-        if is_own_trait {
-            match found {
-                Ok(.Dyn(dyn_ty)) => {
-                    let at = checker.names.at(obligation.node)
-                    dyn_made(checker, dyn_ty, at)
-                },
-                _ => { },
-            }
-        }
-        match found.move() {
-            Err(unmet) => {
-                let program = &*checker.names.program
-                let bound_at = (!is_own_trait && !is_with).then(
-                    || program.location(obligation.callee, bound.node),
-                )
+        let goal = goal_of(checker, *obligation) else { continue }
+        match solve(checker.names.program, goal, env) {
+            Ok(.Dyn(dyn_ty)) if is_of_own_trait(checker.names.program, *obligation) => {
                 let at = checker.names.at(obligation.node)
-                traits.unmet(&mut checker.names, unmet.move(), at, bound_at).drop()
+                dyn_made(checker, dyn_ty, at)
             },
-            _ => { },
+            Ok(_) => { },
+            Err(unmet) => { bound_unmet(checker, *obligation, unmet.move()) },
         }
     }
     checker.body.obligations = obligations.move()

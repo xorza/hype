@@ -197,3 +197,12 @@ fn written(mut grid: Grid, at: &mut i32) {
     let counted = Counted(reads: 0, at:)
     *counted[0] = 5
 }
+
+// An operator with no impl is told of once, with a number beside it too, which has no type to take
+// from it.
+fn absent[T](a: T, b: T, c: T, d: Point, at: &Point) {
+    let one: T = a.move() + b.move()
+    let two: T = c.move() + 1
+    let three: i32 = -d.move()
+    let four: &i32 = &at[0]
+}

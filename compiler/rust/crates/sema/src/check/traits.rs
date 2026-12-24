@@ -16,7 +16,7 @@ use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::module::Entity;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::solve::Source;
+use crate::program::solve::{Source, Unmet};
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ThreadMarks, ThreadTrait, TyId, TyKind};
 
@@ -285,16 +285,70 @@ impl Checker<'_> {
     }
 
     /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
-    /// the body's types are known.
+    /// the body's types are known. One that nothing meets, whatever those not known yet are, is
+    /// reported at once, as a number with no type would else be told of in its place.
     pub(super) fn oblige(&mut self, def: DefId, args: ArgsId, node: NodeId) {
+        let is_open = self
+            .resolved_args(args)
+            .is_ok_and(|args| self.names.program.types.args_facts(args).holds_infer);
         for nth in self.names.program.bounds[def].clone() {
-            self.body.obligations.push(Obligation {
+            let obligation = Obligation {
                 bound: nth,
                 callee: def,
                 args,
                 node,
-            });
+            };
+            if is_open
+                && let Some(goal) = self.goal_of(&obligation)
+                && !self.names.program.is_effect(goal.def)
+            {
+                let env = self.names.env();
+                let program = &mut *self.names.program;
+                if !program.may_hold(goal, &env)
+                    && let Err(unmet) = program.solve(goal, env)
+                {
+                    self.bound_unmet(&obligation, unmet);
+                    self.forget_args(args);
+                    return;
+                }
+            }
+            self.body.obligations.push(obligation);
         }
+    }
+
+    /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
+    /// where one is an error, which is reported, and where it asks for an effect, which what is in
+    /// force for it implements, as its `with` is held to.
+    fn goal_of(&mut self, obligation: &Obligation) -> Option<TraitRef> {
+        let args = self.resolved_args(obligation.args).ok()?;
+        let program = &mut *self.names.program;
+        let TraitRef { def, args: asked } =
+            program.predicates[index::to_usize(obligation.bound)].trait_ref;
+        if program.is_effect(def) && obligation.callee != def {
+            return None;
+        }
+        let args = program.subst_args(asked, args);
+        Some(TraitRef { def, args })
+    }
+
+    /// Whether a bound of a call is the one a trait's function has by its trait, which the goal
+    /// names.
+    fn is_of_own_trait(&self, obligation: &Obligation) -> bool {
+        let program = &*self.names.program;
+        matches!(program.defs[obligation.callee].parent, Parent::Trait(_))
+            && program.bounds[obligation.callee].start == obligation.bound
+    }
+
+    /// Reports that the bound `obligation` is not met, and where it is written, but for one the goal
+    /// names.
+    fn bound_unmet(&mut self, obligation: &Obligation, unmet: Unmet) {
+        let program = &*self.names.program;
+        let bound = program.predicates[index::to_usize(obligation.bound)];
+        let is_with = obligation.callee == bound.trait_ref.def;
+        let bound_at = (!is_with && !self.is_of_own_trait(obligation))
+            .then(|| program.location(obligation.callee, bound.node));
+        let at = self.names.at(obligation.node);
+        self.names.unmet(unmet, at, bound_at);
     }
 
     /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
@@ -303,35 +357,16 @@ impl Checker<'_> {
         let env = self.names.env();
         let obligations = core::mem::take(&mut self.body.obligations);
         for obligation in &obligations {
-            // An argument that is an error is reported.
-            let Ok(args) = self.resolved_args(obligation.args) else {
+            let Some(goal) = self.goal_of(obligation) else {
                 continue;
             };
-            let program = &mut *self.names.program;
-            let bound = program.predicates[index::to_usize(obligation.bound)];
-            // What is in force for an effect implements it, which its `with` is held to.
-            let is_with = obligation.callee == bound.trait_ref.def;
-            if program.is_effect(bound.trait_ref.def) && !is_with {
-                continue;
-            }
-            let goal = TraitRef {
-                def: bound.trait_ref.def,
-                args: program.subst_args(bound.trait_ref.args, args),
-            };
-            // A trait's function is bound by its trait first, which the goal names.
-            let is_own_trait = matches!(program.defs[obligation.callee].parent, Parent::Trait(_))
-                && program.bounds[obligation.callee].start == obligation.bound;
-            let found = program.solve(goal, env.clone());
-            if is_own_trait && let Ok(Source::Dyn(dyn_ty)) = found {
-                let at = self.names.at(obligation.node);
-                self.dyn_made(dyn_ty, at);
-            }
-            if let Err(unmet) = found {
-                let program = &*self.names.program;
-                let bound_at = (!is_own_trait && !is_with)
-                    .then(|| program.location(obligation.callee, bound.node));
-                let at = self.names.at(obligation.node);
-                self.names.unmet(unmet, at, bound_at);
+            match self.names.program.solve(goal, env.clone()) {
+                Ok(Source::Dyn(dyn_ty)) if self.is_of_own_trait(obligation) => {
+                    let at = self.names.at(obligation.node);
+                    self.dyn_made(dyn_ty, at);
+                }
+                Ok(_) => {}
+                Err(unmet) => self.bound_unmet(obligation, unmet),
             }
         }
         self.body.obligations = obligations;
