@@ -61,6 +61,7 @@ pub(crate) enum LangItem {
     Box,
     BoxGet,
     BoxGetMut,
+    Shared,
     Show,
     Writer,
     Fmt,
@@ -557,6 +558,8 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "box_get_mut",
         "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
     ),
+    // What may change behind a `&`, so no tag is hidden in it.
+    LangSpec::structure("shared", "Shared", &["T"], &[field("value", LangTy::Param(0))]),
     LangSpec::traits(
         "show",
         "Show",
@@ -711,7 +714,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 61] = [
+    pub(crate) const ALL: [Self; 62] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -760,6 +763,7 @@ impl LangItem {
         Self::Box,
         Self::BoxGet,
         Self::BoxGetMut,
+        Self::Shared,
         Self::Show,
         Self::Writer,
         Self::Fmt,
@@ -1296,6 +1300,10 @@ mod tests {
         assert_eq!(
             LangItem::Box.shape().to_string(),
             "`Box[T, A]` is a struct with the fields `pointer: *mut T` and `alloc: A`"
+        );
+        assert_eq!(
+            LangItem::Shared.shape().to_string(),
+            "`Shared[T]` is a struct with the fields `value: T`"
         );
         assert_eq!(
             LangItem::Writer.shape().to_string(),

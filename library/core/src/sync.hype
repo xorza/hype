@@ -3,28 +3,27 @@
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, lock, unlock}
 use marker.{Copy, Send, Sync}
 use ops.{AddAssign, SubAssign}
+use shared.Shared
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
 export struct Mutex[@exact T] {
     /// The system's lock, zero where nobody holds it.
-    word: u64,
-    value: T,
+    word: Shared[u64],
+    value: Shared[T],
 }
 
 impl[T] Mutex[T] {
     export fn new(value: T) -> Mutex[T] {
-        Mutex(word: 0, value: value.move())
+        Mutex(word: Shared.new(0), value: Shared.new(value.move()))
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
     export fn lock[R](self: &Self, f: fn(&mut T) -> R) -> R {
-        let word: *u64 = &self.word
-        let word = word.cast_mut()
-        let value: *T = &self.value
+        let word = self.word.at()
         unsafe {
             lock(word)
-            let result = f(&mut *value.cast_mut())
+            let result = f(&mut *self.value.at())
             unlock(word)
             result.move()
         }
@@ -33,7 +32,7 @@ impl[T] Mutex[T] {
     /// The value, once nobody shares it.
     export fn into_value(self: Self) -> T {
         let Mutex(word:, value:) = self.move()
-        value.move()
+        value.into_value()
     }
 }
 
@@ -43,7 +42,7 @@ unsafe impl[T: Send] Sync for Mutex[T] { }
 
 /// A number or a `bool` that several threads change, with no lock. Every operation on every
 /// `Atomic` runs in one order for all threads.
-export struct Atomic[T] { word: u64 }
+export struct Atomic[T] { word: Shared[u64] }
 
 /// What an `Atomic` holds: each value as a `u64` of its own.
 export trait AtomicValue {
@@ -55,32 +54,27 @@ export trait AtomicValue {
 
 impl[T: AtomicValue] Atomic[T] {
     export fn new(value: T) -> Atomic[T] {
-        Atomic(word: value.to_word())
+        Atomic(word: Shared.new(value.to_word()))
     }
 
     export fn load(self: &Self) -> T {
-        T.from_word(unsafe { atomic_load(self.at()) })
+        T.from_word(unsafe { atomic_load(self.word.at()) })
     }
 
     export fn store(self: &Self, value: T) {
-        unsafe { atomic_store(self.at(), value.to_word()) }
+        unsafe { atomic_store(self.word.at(), value.to_word()) }
     }
 
     /// The value it held, and `value` in its place.
     export fn swap(self: &Self, value: T) -> T {
-        T.from_word(unsafe { atomic_swap(self.at(), value.to_word()) })
+        T.from_word(unsafe { atomic_swap(self.word.at(), value.to_word()) })
     }
 
     /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
     export fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
         let expected = expected.to_word()
-        let held = unsafe { atomic_compare_swap(self.at(), expected, new.to_word()) }
+        let held = unsafe { atomic_compare_swap(self.word.at(), expected, new.to_word()) }
         if held == expected { Ok(()) } else { fail T.from_word(held) }
-    }
-
-    fn at(self: &Self) -> *mut u64 {
-        let word: *u64 = &self.word
-        word.cast_mut()
     }
 }
 

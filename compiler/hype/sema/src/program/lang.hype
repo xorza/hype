@@ -73,6 +73,7 @@ export enum LangItem {
     Box,
     BoxGet,
     BoxGetMut,
+    Shared,
     Show,
     Writer,
     FmtTy,
@@ -89,7 +90,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 65] = [
+pub comptime LANG_ITEMS: Array[LangItem, 66] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -142,6 +143,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 65] = [
     LangItem.Box,
     LangItem.BoxGet,
     LangItem.BoxGetMut,
+    LangItem.Shared,
     LangItem.Show,
     LangItem.Writer,
     LangItem.FmtTy,

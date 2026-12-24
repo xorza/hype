@@ -2,8 +2,8 @@
 library_internals/src/main.hype:8:49: error: the field `value` is private to its module
         comptime if f.name == "value" { return &x.get(f) }
                                                 ^^^^^^^^
-hype.core/src/sync.hype:12:5: note: declared here
-    value: T,
+hype.core/src/sync.hype:13:5: note: declared here
+    value: Shared[T],
     ^^^^^
 library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i32]]`
     let lent = look(&m)

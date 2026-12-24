@@ -1,4 +1,4 @@
 2
 --- stderr
-hype.core/src/sync.hype:26:13: error: a lock is taken again inside itself, which would wait for ever
+hype.core/src/sync.hype:25:13: error: a lock is taken again inside itself, which would wait for ever
 --- status 1

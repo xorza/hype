@@ -1,0 +1,24 @@
+//! What several threads change behind a `&`.
+
+/// A value that changes behind a `&`, where nothing else does. The compiler takes nothing from
+/// what one held before, and hides no tag in it. For `core` alone: another package has a `Mutex` or an
+/// `Atomic`, which hold one.
+@lang(shared)
+pub struct Shared[@exact T] { value: T }
+
+impl[T] Shared[T] {
+    pub fn new(value: T) -> Shared[T] {
+        Shared(value: value.move())
+    }
+
+    /// Where the value is. Who reads or writes there sees to it that no other thread does.
+    pub fn at(self: &Self) -> *mut T {
+        let value: *T = &self.value
+        value.cast_mut()
+    }
+
+    pub fn into_value(self: Self) -> T {
+        let Shared(value:) = self.move()
+        value.move()
+    }
+}

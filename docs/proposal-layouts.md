@@ -29,9 +29,7 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## Decided by the language as it is
 
-- **Memory changed behind a `&` is a field of `Shared[T]`, a type of `core` that the compiler knows and no other package names.** `Mutex` and `Atomic`
-  hold one in place of a plain field. No tag is hidden in it, as another thread may write there while the tag is read. That no package may use one of
-  its own is [decided](DESIGN.md#unsafe-code).
+- **The rule on null comes after the hidden tags**, as an `Option[*T]` in an external function has to be 8 bytes first.
 - **The optimizer takes nothing from a `&` yet.** It could once `Shared` is there. It was worth 2% to the compiler by LLVM, so it is measured in this
   compiler's own steps first.
 
@@ -47,8 +45,7 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## Batches
 
-1. The rule on null in `DESIGN.md`, `from_address`, and `std`.
-2. `Shared[T]`, and `Mutex` and `Atomic` over it.
-3. The hidden tags, in both compilers, with a case of sizes and one that has each kind of tag read, written, matched and kept at `comptime`.
-4. The order of fields, in both.
-5. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
+1. The hidden tags but a raw pointer's, in both compilers, with a case of sizes and one that has each kind of tag read, written, matched and kept at `comptime`.
+2. The rule on null in `DESIGN.md`, `from_address`, a tag hidden in a raw pointer, and `std`.
+3. The order of fields, in both.
+4. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
