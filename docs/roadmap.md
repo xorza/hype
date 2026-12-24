@@ -14,8 +14,7 @@ what an editor and a debugger lack.
 2. **[An executable at a random address, on Linux](proposal-random-address.md)**, a static one too. Before musl, so that its loader is
    tried once, with the start code that stays.
 3. **[Upper and lower case of all of Unicode](proposal-letter-case.md).**
-4. **[The rest of C](proposal-c-interop.md)**: musl, a library's data, a function that C calls back, and a struct by value. After the [hidden
-   tags](proposal-layouts.md).
+4. **[The rest of C](proposal-c-interop.md)**: musl, a library's data, a function that C calls back, and a struct by value.
 5. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
    a function that C calls back.
 6. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each

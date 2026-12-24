@@ -16,8 +16,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **Only what holds of every program.** A local whose address goes nowhere is changed by nothing else, and data known at
   compile time is never written. A store through a pointer, a call and an atomic operation end what was known of all other
   memory.
-- **Nothing is taken from a `&` or a `&mut`**, as nothing tells the compiler yet what is changed behind a `&`, as in a
-  `Mutex`. All that references promise is worth 2% to the compiler in Rust.
+- **Nothing is taken from a `&` or a `&mut` yet.** What is changed behind a `&` lies in a `Shared`, so it could be. All that
+  references promise is worth 2% to the compiler in Rust, so it is measured in this compiler's own steps first.
 - **A NaN is computed where the program runs**, as machines give it different bits, and a build is the same on all.
 
 ## The form
@@ -38,6 +38,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   debugger steps to differ, and both come from the node.
 - **What a value is made of is said once, by `leaves`**: its scalars, at their offsets, where no two overlap in part. It
   decides which copies become loads and stores, and how a value is passed. A value of many is copied as memory.
+- **A switch on an enum tests the number that is stored**, and not the variant's position made from it, so a match on a hidden
+  tag is as short as on one of its own.
 - **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[u64]` is two. Refused: the address
   of a copy, a store and a load for each `next()`; System V's classes, which are for C.
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.

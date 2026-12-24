@@ -37,7 +37,7 @@ functions, and to come the parameters, the locals and their types. What debugger
 
 - **A type has the name that Hype gives it**, `world.Shape` and `Vec[i64]`, but for those that a debugger knows by their name: a text is `&str` and a
   slice `&[T]`, with fields `data_ptr` and `length`. Refused: Rust's names for all, `Option` in `core::option`.
-- **An enum in DWARF is a structure with a variant part**, whose tag is where the [layout](proposal-layouts.md) puts it, in what a field never holds
+- **An enum in DWARF is a structure with a variant part**, whose tag is where the [layout](../compiler/rust/crates/sema/AGENTS.md#layouts) puts it, in what a field never holds
   too. In a PDB it is a union with a line for each variant, and the rules that show the right one stand [in the PDB
   itself](https://learn.microsoft.com/en-us/cpp/build/reference/natvis-add-natvis-to-pdb), so no one installs them.
 - **A type is written once a program**, and only if a local, a parameter or a field has it.
@@ -65,7 +65,7 @@ batch measures it here before the locals come.
 1. **The file beside, on each system**, and `--strip` gone. It stands alone, and is best done before the first release, which would else ship an
    option that goes. The debuggers' tests in CI hold it, LLDB's on Linux among them if a machine there has it.
 2. **The saved registers**, and the same stack as before in each debugger.
-3. **Types and parameters**, right where a function starts, and the size measured. After [hidden tags](proposal-layouts.md).
+3. **Types and parameters**, right where a function starts, and the size measured.
 4. **Locals in DWARF**: the marks in `ir`, and the places from `codegen`. The bytes of the code are held to be those of the batch before.
 5. **The same in the PDB.**
 

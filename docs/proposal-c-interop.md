@@ -33,7 +33,7 @@ Mine, to be refused:
   an external function may. It captures nothing and has no type parameters. Refused: a closure in its place, which has two words where C has room for
   one; what a closure would hold goes through the pointer that C hands back, as such libraries have one for it.
 - **It is not `unsafe` to write, and to call a value of its type is**, as C may have given it.
-- **One that may be missing is an `Option[extern fn(...)]`**, with [hidden tags](proposal-layouts.md).
+- **One that may be missing is an `Option[extern fn(...)]`**, 8 bytes as [one of a pointer](DESIGN.md#unsafe-code).
 - **It is given no implementation of an effect, as [an external function](DESIGN.md#side-effects).** One that asks an effect through a reference it is
   handed says `uses`, as by [the rule of a `with`](proposal-handles.md), and who names it as a value has that effect in force, as if calling it.
   Otherwise C is a way around `uses`.
