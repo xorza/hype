@@ -758,7 +758,7 @@ impl Mir {
                             def,
                             args: program.subst_args(inner, args),
                         },
-                        Callee::Fn(fn_ty) => Callee::Fn(program.subst_fn(fn_ty, args)),
+                        Callee::Fn(fn_ty) => Callee::Fn(program.subst_fn(fn_ty, args, None)),
                         Callee::Instance(_) | Callee::Virtual { .. } => {
                             unreachable!("a generic body's calls are as lowered")
                         }

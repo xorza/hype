@@ -12,6 +12,8 @@ fn moved(name: Name) {
 }
 fn other() {
     let bytes: Array[u8, 2] = Array.filled(true)
+    let flags: Array[bool, 2] = Array.filled(1)
+    let each: bool = Array.filled(1)
 }
 fn first(all: &Array[&i32, 2]) -> i32 {
     *all[0]

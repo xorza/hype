@@ -21,7 +21,7 @@ use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
 use program.shape.{held_fields, is_derived}
-use program.subst.{is_concrete, subst, subst_args}
+use program.subst.{is_concrete, subst, subst_args, subst_in}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.types.NODES_MAX
@@ -1090,36 +1090,53 @@ pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> O
     bounds_hold(program, held.move(), TraitRef(def:, args:)).then(|| TraitRef(def: into, args:))
 }
 
-/// What [`normalize`] gives where the bounds `env` hold as well: a type they make an iterator is
-/// its own `IntoIter`, as one with an impl is.
+/// What [`normalize`] gives where the bounds `env` hold as well. A parameter's is what its bound
+/// leaves it, itself, as every impl gives its own. With no bound by the trait it is what the impl for
+/// every type states, and a type `env` makes an iterator is its own `IntoIter`, as one with an impl
+/// is.
 pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
     let ty = normalize(program, assoc)
-    let open = match program.types[ty] {
-        .Assoc(open) => open,
+    let (item:, args:) = match program.types[ty] {
+        .Assoc(AssocTy(item:, args:)) => (item:, args:),
         _ => return ty,
     }
-    let trait_def = match program.defs[open.item].parent {
-        .Trait(trait_def) => trait_def,
-        _ => { panic("an associated type is a trait's") },
-    }
-    if program.lang.get(LangItem.IntoIterator) != Some(trait_def) {
+    let goal = trait_of_assoc(program, AssocTy(item:, args:))
+    let self_ty = self_arg(program, goal)
+    if program.types[self_ty] is .Infer(..) {
         return ty
     }
-    let def = program.lang.get(LangItem.Iterator) else { return ty }
-    let goal = TraitRef(def:, args: open.args)
-    if env_holds(program, goal, env) { self_arg(program, goal) } else { ty }
+    match solve(program, goal, *env) {
+        Ok(.Impl(block:, args:)) => match assoc_value(program, item, block) {
+            Some(Ok(value)) => subst_in(program, value, args, Some(env)),
+            Some(Err(_)) => program.types.intern(TyKind.Error),
+            None => ty,
+        },
+        Ok(.Builtin) if program.lang.get(LangItem.IntoIterator) == Some(goal.def) => self_ty,
+        _ => ty,
+    }
+}
+
+/// The trait an associated type is of, with its arguments.
+fn trait_of_assoc(program: &Program, assoc: AssocTy) -> TraitRef {
+    match program.defs[assoc.item].parent {
+        .Trait(def) => TraitRef(def:, args: assoc.args),
+        _ => panic("an associated type is a trait's"),
+    }
+}
+
+/// What the impl `block` states the associated type `item` of its trait as, in its own parameters:
+/// `None` before it is read, and where it is missing, which is reported.
+fn assoc_value(program: &Program, item: DefId, block: ImplId) -> Option[Result[TyId, Reported]] {
+    let value = program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
+    Some(*program.assoc_values.get(value)?)
 }
 
 /// The type an associated type is where its arguments name an impl: the impl's, with its
 /// arguments put in. One whose arguments name none stays itself.
 pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
-    let trait_def = match program.defs[assoc.item].parent {
-        .Trait(trait_def) => trait_def,
-        _ => { panic("an associated type is a trait's") },
-    }
-    let goal = TraitRef(def: trait_def, args: assoc.args)
+    let goal = trait_of_assoc(program, assoc)
     if has_builtin(program, goal) {
-        if program.lang.get(LangItem.Parse) == Some(trait_def) {
+        if program.lang.get(LangItem.Parse) == Some(goal.def) {
             let def = program.lang.get(LangItem.ParseError)
             return program.types.intern(match def {
                 Some(def) => TyKind.Adt(def:, args: NO_ARGS),
@@ -1134,14 +1151,10 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
     let is_open = program.types[self_arg(program, goal)] is .Param(..) | .Assoc(..) | .Infer(..)
     if !is_open {
         if impl_of(program, goal) is Some((block:, args:)) {
-            let name = program.defs[assoc.item].name
-            if program.impl_items.get(&ImplItemKey(block:, name:)) is Some(value) {
-                match program.assoc_values.get(value) {
-                    Some(Ok(ty)) => return subst(program, *ty, args),
-                    // An impl that states none is reported.
-                    Some(Err(_)) => return program.types.intern(TyKind.Error),
-                    None => { },
-                }
+            match assoc_value(program, assoc.item, block) {
+                Some(Ok(value)) => return subst(program, value, args),
+                Some(Err(_)) => return program.types.intern(TyKind.Error),
+                None => { },
             }
         }
     }

@@ -23,7 +23,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::solve::{Step, Unmet};
-use crate::program::trait_ref::{Bound, TraitRef};
+use crate::program::trait_ref::{Bound, BoundsOf, TraitRef, UnreadBound};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
 use crate::program::unbuilt::Unbuilt;
 use crate::resolve::borrowed_from::Returned;
@@ -295,7 +295,7 @@ impl Resolver<'_> {
                 let Node::Impl { generics, .. } = self.node(node) else {
                     unreachable!("a written block's node is its `impl`");
                 };
-                self.param_bounds(generics, 0, Audience::Module);
+                self.param_bounds(generics, 0, BoundsOf::Impl(block), Audience::Module);
             }
         }
     }
@@ -306,6 +306,14 @@ impl Resolver<'_> {
         let row = index::from_usize(self.program.generics[owner].len());
         let args: Result<Vec<Arg>, Reported> = (0..row).map(|nth| self.param_arg(nth)).collect();
         Some(self.program.types.args.intern(&args.ok()?))
+    }
+
+    /// `Self` of the trait whose scope, or whose item's, is entered.
+    fn trait_self(&mut self) -> TyId {
+        let Ok(Arg::Ty(ty)) = self.param_arg(0) else {
+            unreachable!("a trait's first parameter is its type, `Self`");
+        };
+        ty
     }
 
     fn def_bounds(&mut self, def: DefId) {
@@ -330,6 +338,10 @@ impl Resolver<'_> {
                         trait_ref: TraitRef { def: owner, args },
                         node: owner_node,
                     });
+                } else {
+                    let ty = self.trait_self();
+                    let of = BoundsOf::Def(def);
+                    self.program.unread_bounds.push(UnreadBound { of, ty });
                 }
                 self.program.bounds[owner].clone()
             }
@@ -347,19 +359,17 @@ impl Resolver<'_> {
         match self.node(node) {
             Node::Test { uses, .. } => self.read_uses(def, uses, before, audience),
             Node::Fn { generics, uses, .. } => {
-                self.param_bounds(generics, before, audience);
+                self.param_bounds(generics, before, BoundsOf::Def(def), audience);
                 self.read_uses(def, uses, before + generics.len(), audience);
             }
             Node::Trait {
                 generics, bounds, ..
             } => {
                 if let Some(bounds) = bounds {
-                    let Ok(Arg::Ty(self_ty)) = self.param_arg(0) else {
-                        unreachable!("a trait's first parameter is its type, `Self`");
-                    };
-                    self.bounds_of(bounds, self_ty, audience);
+                    let self_ty = self.trait_self();
+                    self.bounds_of(bounds, self_ty, BoundsOf::Def(def), audience);
                 }
-                self.param_bounds(generics, 1, audience);
+                self.param_bounds(generics, 1, BoundsOf::Def(def), audience);
             }
             Node::AssocType { bounds, ty, .. } if let Parent::Trait(owner) = parent => {
                 if ty.is_some() {
@@ -370,7 +380,8 @@ impl Resolver<'_> {
                     && let Some(args) = self.own_args(owner)
                 {
                     let ty = self.intern(TyKind::Assoc(AssocTy { item: def, args }));
-                    self.bounds_of(bounds, ty, self.program.audience_of(owner));
+                    let audience = self.program.audience_of(owner);
+                    self.bounds_of(bounds, ty, BoundsOf::Def(def), audience);
                 }
             }
             // A bound of a type's parameter is not checked yet where the type is named.
@@ -395,8 +406,8 @@ impl Resolver<'_> {
     }
 
     /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
-    /// scope's run, as an item that `audience` sees states them.
-    fn param_bounds(&mut self, list: NodeList, first: u32, audience: Audience) {
+    /// scope's run, as `of`, an item that `audience` sees, states them.
+    fn param_bounds(&mut self, list: NodeList, first: u32, of: BoundsOf, audience: Audience) {
         for nth in 0..list.len() {
             let Node::TypeParam {
                 bound: Some(bound), ..
@@ -407,20 +418,21 @@ impl Resolver<'_> {
             let Ok(Arg::Ty(ty)) = self.param_arg(first + nth) else {
                 continue;
             };
-            self.bounds_of(bound, ty, audience);
+            self.bounds_of(bound, ty, of, audience);
         }
     }
 
-    /// Reads the bound written at `node`, traits joined by `+`, of the type `ty`.
-    fn bounds_of(&mut self, node: NodeId, ty: TyId, audience: Audience) {
+    /// Reads the bound written at `node`, traits joined by `+`, which `of` states of the type `ty`.
+    fn bounds_of(&mut self, node: NodeId, ty: TyId, of: BoundsOf, audience: Audience) {
         let mut traits = Vec::new();
         self.bound_list(node, &mut traits);
         for written in traits {
-            if let Ok(trait_ref) = self.trait_ref(written, ty, audience, Wanted::Trait) {
-                self.program.predicates.push(Bound {
+            match self.trait_ref(written, ty, audience, Wanted::Trait) {
+                Ok(trait_ref) => self.program.predicates.push(Bound {
                     trait_ref,
                     node: written,
-                });
+                }),
+                Err(Reported(())) => self.program.unread_bounds.push(UnreadBound { of, ty }),
             }
         }
     }
@@ -717,13 +729,17 @@ impl Resolver<'_> {
     }
 
     /// Reports a trait not met, at `at`, with the chain of what asked for it and the bound
-    /// that did first, `bound_at`, where one did.
+    /// that did first, `bound_at`, where one did. Not of a type a bound of which is unread: that
+    /// one may lead to the trait.
     pub(crate) fn unmet(
         &mut self,
         unmet: Unmet,
         at: Location,
         bound_at: Option<Location>,
     ) -> Reported {
+        if self.has_unread_bound(self.program.self_arg(unmet.goal)) {
+            return Reported(());
+        }
         let start = index::from_usize(self.program.unmet_chains.len());
         self.program.unmet_chains.extend(unmet.chain);
         self.error(SemaError::Trait(TraitError::Unmet {
@@ -843,18 +859,19 @@ impl Resolver<'_> {
             }
         }
         let args = self.program.types.args.intern(&args);
+        let env = self.program.bounds[def].clone();
         let params = self.program.types.lists[expected.params].to_vec();
         let mut is_same = params.len() == self.program.types.lists[signature.params].len()
             && expected.has_receiver == signature.has_receiver;
         let count = index::from_usize(self.program.generics[def].len());
         let mut stated = Vec::with_capacity(params.len());
         for (nth, param) in params.into_iter().enumerate() {
-            let param = self.program.subst(param, args);
+            let param = self.program.subst_in(param, args, Some(&env));
             let written = self.program.types.lists[signature.params].get(nth);
             is_same &= written.is_some_and(|&ty| self.program.is_written_alike(ty, param, count));
             stated.push(param);
         }
-        let ret = self.program.subst(expected.ret, args);
+        let ret = self.program.subst_in(expected.ret, args, Some(&env));
         is_same &= self.program.is_written_alike(signature.ret, ret, count);
         // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
         // is what a caller knows: the impl can only write the argument there.
@@ -882,7 +899,7 @@ impl Resolver<'_> {
         for (bound, expected) in own_bounds.into_iter().zip(expected_bounds) {
             let expected = TraitRef {
                 def: expected.def,
-                args: self.program.subst_args(expected.args, args),
+                args: self.program.subst_args_in(expected.args, args, Some(&env)),
             };
             is_same &= bound == expected;
         }
@@ -1221,14 +1238,53 @@ impl Resolver<'_> {
         bounds
     }
 
-    /// Reports that `ty` has no associated type `name`. Where a value parameter in scope has an
-    /// error, which is reported, a trait it is of bounds nothing.
+    /// Whether a bound of `ty` is unread, so that what `ty` lacks may be what that one gives: a
+    /// bound of the item being read, of its block or of its trait, or one of a trait that a bound of
+    /// `ty` leads to.
+    pub(crate) fn has_unread_bound(&mut self, ty: TyId) -> bool {
+        if self.program.unread_bounds.is_empty() {
+            return false;
+        }
+        if let Some(item) = self.item {
+            let item = self
+                .program
+                .specialized(item)
+                .map_or(item, |instance| instance.def);
+            let around = match self.program.defs[item].parent {
+                Parent::Impl(block) => Some(BoundsOf::Impl(block)),
+                Parent::Trait(owner) => Some(BoundsOf::Def(owner)),
+                Parent::Module | Parent::Body(_) => None,
+            };
+            for nth in 0..self.program.unread_bounds.len() {
+                let UnreadBound { of, ty: bounded } = self.program.unread_bounds[nth];
+                let is_around = of == BoundsOf::Def(item) || Some(of) == around;
+                if is_around && self.in_instance(bounded) == ty {
+                    return true;
+                }
+            }
+        }
+        if let TyKind::Assoc(assoc) = self.program.types[ty] {
+            let of = BoundsOf::Def(assoc.item);
+            if self
+                .program
+                .unread_bounds
+                .iter()
+                .any(|unread| unread.of == of)
+            {
+                return true;
+            }
+        }
+        let bounds = self.stated_bounds(ty);
+        let held = self.program.with_supertraits(&bounds);
+        self.program.unread_bounds.iter().any(|unread| {
+            self.program.is_self(unread.ty)
+                && held.iter().any(|held| unread.of == BoundsOf::Def(held.def))
+        })
+    }
+
+    /// Reports that `ty` has no associated type `name`.
     fn no_assoc_ty(&mut self, ty: TyId, name: TokenId) -> TyId {
-        let is_in_doubt = self.generic_scope.clone().any(|param| {
-            let kind = self.program.generic_params[index::to_usize(param)].kind;
-            matches!(kind, GenericKind::Value(Err(_)))
-        });
-        if !is_in_doubt {
+        if !self.has_unread_bound(ty) {
             let at = self.at_token(name);
             self.error(SemaError::Trait(TraitError::NoAssocType { ty, at }));
         }

@@ -2,6 +2,7 @@
 //! which regions of a `fn`'s result and of its parameters are given.
 
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
@@ -33,19 +34,25 @@ impl Program {
         self.closure_tuples.insert(closure, captures);
     }
 
-    /// Each of a list of types with the arguments `args` put in.
-    pub(crate) fn subst_tys(&mut self, tys: TysId, args: ArgsId) -> TysId {
+    /// Each of a list of types with the arguments `args` put in, as [`subst_in`](Self::subst_in)
+    /// does.
+    pub(crate) fn subst_tys(
+        &mut self,
+        tys: TysId,
+        args: ArgsId,
+        env: Option<&Range<u32>>,
+    ) -> TysId {
         let mut substituted = Vec::with_capacity(self.types.lists[tys].len());
         for nth in 0..self.types.lists[tys].len() {
-            substituted.push(self.subst(self.types.lists[tys][nth], args));
+            substituted.push(self.subst_in(self.types.lists[tys][nth], args, env));
         }
         self.types.lists.intern(&substituted)
     }
 
-    /// A `fn` type with the arguments `args` put in.
-    pub(crate) fn subst_fn(&mut self, fn_ty: FnTy, args: ArgsId) -> FnTy {
-        let ret = self.subst(fn_ty.ret, args);
-        let params = self.subst_tys(fn_ty.params, args);
+    /// A `fn` type with the arguments `args` put in, as [`subst_in`](Self::subst_in) does.
+    pub(crate) fn subst_fn(&mut self, fn_ty: FnTy, args: ArgsId, env: Option<&Range<u32>>) -> FnTy {
+        let ret = self.subst_in(fn_ty.ret, args, env);
+        let params = self.subst_tys(fn_ty.params, args, env);
         FnTy {
             head: fn_ty.head,
             params,

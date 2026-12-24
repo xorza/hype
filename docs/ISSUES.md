@@ -1,9 +1,7 @@
 # Open issues
 
-- An impl for a bare type parameter whose associated type stands in the signature of one of the trait's functions is refused: with
-  `trait Paired { type Out; fn paired(self: &mut Self) -> Self.Out }`, `impl[I: Iterator] Paired for I { type Out = i32; fn paired(self: &mut Self) -> i32 { 1 } }`
-  says that `paired` is not of the shape its trait declares.
-- A call whose generic argument the place states, but whose own argument is of a wrong type, is told of twice: with `struct Of[T, comptime N: usize]`,
-  `let x: Of[u8, 2] = Of.new(true)` says that nothing states `N` as well as that a `bool` is no `u8`.
-- A bound that names no trait is told of three times: `fn f[T: Missing](t: T.Item) { t.go() }` says that `Missing` is not declared, that `T` has no associated
-  type `Item`, and that `T` has no method `go`.
+- Two impls for a bare type parameter whose associated types are stated by each other end the compiler by a stack overflow: with traits `A` and `B` of
+  a `type Out` each, `impl[T: B] A for T { type Out = T.Out … }` and `impl[T: A] B for T { type Out = T.Out … }`, where `fn f[T: A](t: T) -> T.Out` is
+  called with an `i32`.
+- An operator on a type with no impl of it is told of twice: `fn plus[T](t: T, u: T) -> T { t.move() + u.move() }` says that `T` does not implement
+  `Add[T]` as well as that a `T.Output` is no `T`.

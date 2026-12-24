@@ -113,7 +113,7 @@ impl Program {
                                 let params = self.types.lists[signature.params][1..].to_vec();
                                 let params = self.types.lists.intern(&params);
                                 let (params, ret) = (
-                                    self.subst_tys(params, args),
+                                    self.subst_tys(params, args, None),
                                     self.subst(signature.ret, args),
                                 );
                                 self.virtual_callee(params, ret, slot)

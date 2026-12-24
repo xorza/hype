@@ -91,3 +91,33 @@ impl[I: Iterator] Held[I.Item] { }
 src/main.hype:136:25: error: a value parameter is of an integer type
 trait Sized[comptime N: Missing] {
                         ^^^^^^^
+src/main.hype:146:44: error: expected `Self.Out`, found an integer
+    fn standing(self: &Self) -> Self.Out { 1 }
+                                           ^
+src/main.hype:161:8: error: `wrong` is not of the shape its trait declares, with the impl's arguments put in
+    fn wrong(self: &Self) -> Option[u8] { None }
+       ^^^^^
+src/main.hype:156:8: note: declared here
+    fn wrong(self: &Self) -> Option[Self.Out]
+       ^^^^^
+src/main.hype:168:44: error: expected `i32`, found `P.Out`
+fn of_paired[P: Paired](from: &P) -> i32 { from.paired() }
+                                           ^^^^^^^^^^^^^
+src/main.hype:172:12: error: `Missing` is not declared
+fn lost[T: Missing](a: T.Item, b: T) {
+           ^^^^^^^
+src/main.hype:179:13: error: `Missing` is not declared
+fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
+            ^^^^^^^
+src/main.hype:179:42: error: `U` has no associated type `Missing` of its bounds
+fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
+                                         ^^^^^^^
+src/main.hype:179:61: error: `U` has no method `go`
+fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
+                                                            ^^
+src/main.hype:183:9: error: `Missing` is not declared
+impl[T: Missing] Kept[T] {
+        ^^^^^^^
+src/main.hype:187:14: error: `Missing` is not declared
+trait Leads: Missing {
+             ^^^^^^^

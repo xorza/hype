@@ -2,7 +2,8 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use program.def.DefId
-use program.ty.ArgsId
+use program.impl_block.ImplId
+use program.ty.{ArgsId, TyId}
 use syntax.node.NodeId
 
 /// A trait with an argument for each of its parameters, `Self` the first: what a bound asks of
@@ -18,3 +19,11 @@ pub struct Bound {
     /// Where it is written, in the tree of the file of what states it.
     pub node: NodeId,
 }
+
+/// A bound that names no trait, which is reported: what it would give the type `ty` is not known.
+@derive(Copy, Eq)
+pub struct UnreadBound { pub of: BoundsOf, pub ty: TyId }
+
+/// What states a bound.
+@derive(Copy, Eq)
+pub enum BoundsOf { Def(def: DefId), Impl(block: ImplId) }

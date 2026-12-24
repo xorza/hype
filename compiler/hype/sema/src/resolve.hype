@@ -65,7 +65,7 @@ pub struct Resolver {
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
     pub self_of: Option[Result[SelfOf, Reported]],
     /// The item being read, where one is.
-    item: Option[DefId],
+    pub item: Option[DefId],
     /// The bounds that hold where the item is being read, a run of the program's
     /// `predicates`.
     pub env: Run,

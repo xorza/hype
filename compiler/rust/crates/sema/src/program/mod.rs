@@ -48,7 +48,7 @@ use crate::program::shape::Shape;
 use crate::program::signature::{Arity, Signature};
 use crate::program::solve::{Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
-use crate::program::trait_ref::{Bound, TraitRef};
+use crate::program::trait_ref::{Bound, TraitRef, UnreadBound};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId,
 };
@@ -155,6 +155,8 @@ pub struct Program {
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
     pub(crate) predicates: Vec<Bound>,
+    /// The bounds that name no trait, which are reported.
+    pub(crate) unread_bounds: Vec<UnreadBound>,
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub(crate) bounds: SideTable<Def, Range<u32>>,
     /// Each `impl` block's run of `predicates`.
@@ -362,6 +364,7 @@ impl Program {
             trait_functions: Vec::new(),
             trait_impls: Vec::new(),
             predicates: Vec::new(),
+            unread_bounds: Vec::new(),
             bounds: SideTable::default(),
             impl_bounds: SideTable::default(),
             unmet_chains: Vec::new(),

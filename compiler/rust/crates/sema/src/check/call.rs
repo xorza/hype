@@ -481,6 +481,9 @@ impl Checker<'_> {
             }
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
+                    if self.names.has_unread_bound(ty) {
+                        return Err(Reported(()));
+                    }
                     let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
                     Err(self
                         .names
@@ -800,6 +803,9 @@ impl Checker<'_> {
             }
             if self.names.token_text(name) == "field" && args.len() == 1 {
                 return self.field_by_name(receiver, self.names.nth(args, 0), node);
+            }
+            if self.names.has_unread_bound(ty) {
+                break Err(Reported(()));
             }
             let of = match self.kind(ty) {
                 TyKind::Adt { def, .. } => FieldsOwner::Def(def),

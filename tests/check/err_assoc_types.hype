@@ -140,3 +140,57 @@ trait Sized[comptime N: Missing] {
     type Item
     fn first(self: &Self) -> Self.Item
 }
+
+// An impl for every iterator gives its associated type to an iterator, and to no other parameter: a
+// bound by the trait leaves it open, as does the trait itself.
+trait Paired {
+    type Out
+    fn paired(self: &Self) -> Self.Out
+    fn standing(self: &Self) -> Self.Out { 1 }
+}
+
+impl[I: Iterator] Paired for I {
+    type Out = i32
+    fn paired(self: &Self) -> i32 { 1 }
+}
+
+trait Wrong {
+    type Out
+    fn wrong(self: &Self) -> Option[Self.Out]
+}
+
+impl[I: Iterator] Wrong for I {
+    type Out = i32
+    fn wrong(self: &Self) -> Option[u8] { None }
+}
+
+fn pair_of[P: Paired](from: &P) -> P.Out { from.paired() }
+
+fn of_iterator[I: Iterator](from: &I) -> i32 { pair_of(from) }
+
+fn of_paired[P: Paired](from: &P) -> i32 { from.paired() }
+
+// A bound that names no trait is told of alone, wherever it is stated: what it would give is not
+// known. Another parameter's is.
+fn lost[T: Missing](a: T.Item, b: T) {
+    a.go()
+    b.go()
+    T.go()
+    pair_of(&b).drop()
+}
+
+fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
+
+struct Kept[T] { value: T }
+
+impl[T: Missing] Kept[T] {
+    fn go(self: &Self) { self.value.go() }
+}
+
+trait Leads: Missing {
+    fn lead(self: &Self) { self.go() }
+}
+
+fn led[T: Leads](a: T) { a.go() }
+
+fn other[S: Set](a: S.Other) { a.go() }

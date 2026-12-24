@@ -56,7 +56,7 @@ use program.signature.{Arity, Signature}
 use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.Bound
+use program.trait_ref.{Bound, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
@@ -131,6 +131,8 @@ export struct Program {
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
     pub predicates: Vec[Bound],
+    /// The bounds that name no trait, which are reported.
+    pub unread_bounds: Vec[UnreadBound],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub bounds: SideTable[Def, Run],
     /// Each `impl` block's run of `predicates`.
@@ -378,6 +380,7 @@ impl Program {
             assoc_values: Map.new(heap),
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
+            unread_bounds: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
             unmet_chains: Vec.new(heap),

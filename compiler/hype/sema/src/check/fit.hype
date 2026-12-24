@@ -254,13 +254,16 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
             if is_pointer_to(checker, found, expected) {
                 return checker.push(Expr.Pointer(expr), expected, at)
             }
-            SemaError.Check(
-                CheckError.Mismatch(
-                    expected: checker.resolved(expected),
-                    found: checker.resolved(found),
-                    at: checker.names.at(at),
-                ),
-            )
+            let expected = checker.resolved(expected)
+            let found = checker.resolved(found)
+            // What the other type would have stated is not told of again. A number alone is: it may
+            // need a type for the two to be one.
+            for ty in &[expected, found] {
+                if !(checker.kind(*ty) is .Infer(..)) {
+                    forget_ty(checker, *ty)
+                }
+            }
+            SemaError.Check(CheckError.Mismatch(expected:, found:, at: checker.names.at(at)))
         },
         .Discard => match checker.kind(found) {
             .Unit | .NeverTy | .Error => return expr,

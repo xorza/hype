@@ -30,8 +30,9 @@ use program.solve.{
     Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize, overlaps,
     overlaps_builtin, own_assoc_bounds, self_arg, solve, thread_goal, with_supertraits,
 }
-use program.subst.{subst, subst_args}
-use program.trait_ref.{Bound, TraitRef}
+use program.specialize.specialized
+use program.subst.{subst, subst_args, subst_args_in, subst_in}
+use program.trait_ref.{Bound, BoundsOf, TraitRef, UnreadBound}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait, TyId, TyKind}
 use program.unbuilt.Unbuilt
 use program.used_effect.{is_effect, is_shared_effect}
@@ -292,7 +293,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId) {
                 .Impl(generics:, ..) => generics,
                 _ => { panic("a written block's node is its `impl`") },
             }
-            param_bounds(resolver, generics, 0, Audience.Module)
+            param_bounds(resolver, generics, 0, BoundsOf.Impl(block), Audience.Module)
         },
     }
 }
@@ -305,6 +306,14 @@ fn own_args(resolver: &mut Resolver, owner: DefId) -> Option[ArgsId] {
         args.push(resolver.param_arg(nth) catch _ { return None })
     }
     Some(resolver.program.types.args.intern(args.as_slice()))
+}
+
+/// `Self` of the trait whose scope, or whose item's, is entered.
+fn trait_self(resolver: &mut Resolver) -> TyId {
+    match resolver.param_arg(0) {
+        Ok(.Ty(ty)) => ty,
+        _ => panic("a trait's first parameter is its type, `Self`"),
+    }
 }
 
 fn def_bounds(resolver: &mut Resolver, def: DefId) {
@@ -326,6 +335,9 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
                 resolver.program.predicates.push(
                     Bound(trait_ref: TraitRef(def: owner, args:), node: owner_node),
                 )
+            } else {
+                let ty = trait_self(resolver)
+                resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
             }
             resolver.program.bounds[owner]
         },
@@ -342,18 +354,15 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
     match resolver.node(node) {
         .Test(used_effects:, ..) => read_uses(resolver, def, used_effects, before, audience),
         .Fn(generics:, used_effects:, ..) => {
-            param_bounds(resolver, generics, before, audience)
+            param_bounds(resolver, generics, before, BoundsOf.Def(def), audience)
             read_uses(resolver, def, used_effects, before + generics.len(), audience)
         },
         .Trait(generics:, bounds:, ..) => {
             if bounds is Some(bounds) {
-                let self_ty = match resolver.param_arg(0) {
-                    Ok(.Ty(self_ty)) => self_ty,
-                    _ => { panic("a trait's first parameter is its type, `Self`") },
-                }
-                bounds_of(resolver, bounds, self_ty, audience)
+                let self_ty = trait_self(resolver)
+                bounds_of(resolver, bounds, self_ty, BoundsOf.Def(def), audience)
             }
-            param_bounds(resolver, generics, 1, audience)
+            param_bounds(resolver, generics, 1, BoundsOf.Def(def), audience)
         },
         .AssocType(bounds:, ty:, ..) => {
             if parent is .Trait(owner) {
@@ -363,7 +372,8 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
                 }
                 if bounds is Some(bounds) && own_args(resolver, owner) is Some(args) {
                     let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
-                    bounds_of(resolver, bounds, ty, audience_of(resolver.program, owner))
+                    let audience = audience_of(resolver.program, owner)
+                    bounds_of(resolver, bounds, ty, BoundsOf.Def(def), audience)
                 }
             }
         },
@@ -389,8 +399,14 @@ pub(parent) fn enter_function_scope(resolver: &mut Resolver, def: DefId) {
 }
 
 /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
-/// scope's run, as an item that `audience` sees states them.
-fn param_bounds(resolver: &mut Resolver, list: NodeList, first: usize, audience: Audience) {
+/// scope's run, as `of`, an item that `audience` sees, states them.
+fn param_bounds(
+    resolver: &mut Resolver,
+    list: NodeList,
+    first: usize,
+    of: BoundsOf,
+    audience: Audience,
+) {
     for nth in 0..list.len() {
         let bound = match resolver.node(resolver.nth(list, nth)) {
             .TypeParam(bound: Some(bound), ..) => bound,
@@ -400,17 +416,18 @@ fn param_bounds(resolver: &mut Resolver, list: NodeList, first: usize, audience:
             Ok(.Ty(ty)) => ty,
             _ => { continue },
         }
-        bounds_of(resolver, bound, ty, audience)
+        bounds_of(resolver, bound, ty, of, audience)
     }
 }
 
-/// Reads the bound written at `node`, traits joined by `+`, of the type `ty`.
-fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: TyId, audience: Audience) {
+/// Reads the bound written at `node`, traits joined by `+`, which `of` states of the type `ty`.
+fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: TyId, of: BoundsOf, audience: Audience) {
     mut traits = Vec.new(resolver.program.heap)
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
-        if trait_ref(resolver, written, ty, audience, Wanted.Trait) is Ok(trait_ref) {
-            resolver.program.predicates.push(Bound(trait_ref:, node: written))
+        match trait_ref(resolver, written, ty, audience, Wanted.Trait) {
+            Ok(trait_ref) => resolver.program.predicates.push(Bound(trait_ref:, node: written)),
+            Err(_) => resolver.program.unread_bounds.push(UnreadBound(of:, ty:)),
         }
     }
 }
@@ -698,6 +715,9 @@ pub fn unmet(
     at: Location,
     bound_at: Option[Location],
 ) -> Reported {
+    if has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
+        return Reported()
+    }
     let start = resolver.program.unmet_chains.len()
     resolver.program.unmet_chains.push_all(unmet.chain.as_slice())
     resolver.error(
@@ -825,6 +845,7 @@ fn is_fn_of_trait(
         }
     }
     let args = resolver.program.types.args.intern(args.as_slice())
+    let env = resolver.program.bounds[def]
     let params = Vec.from_slice(
         resolver.program.heap,
         resolver.program.types.lists.get(expected.params),
@@ -835,7 +856,7 @@ fn is_fn_of_trait(
     mut stated = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
         let param = &params[nth]
-        let param = subst(resolver.program, *param, args)
+        let param = subst_in(resolver.program, *param, args, Some(&env))
         let written = resolver.program.types.lists.get(signature.params).get(nth)
         if !(match written {
             Some(ty) => is_written_alike(resolver.program, *ty, param, count),
@@ -845,7 +866,7 @@ fn is_fn_of_trait(
         }
         stated.push(param)
     }
-    let ret = subst(resolver.program, expected.ret, args)
+    let ret = subst_in(resolver.program, expected.ret, args, Some(&env))
     if !(is_written_alike(resolver.program, signature.ret, ret, count)) {
         is_same = false
     }
@@ -879,7 +900,7 @@ fn is_fn_of_trait(
     if own_bounds.len() == expected_bounds.len() {
         for nth in 0..own_bounds.len() {
             let expected = expected_bounds[nth]
-            let args = subst_args(resolver.program, expected.args, args)
+            let args = subst_args_in(resolver.program, expected.args, args, Some(&env))
             if own_bounds[nth] != TraitRef(def: expected.def, args:) {
                 is_same = false
             }
@@ -1204,16 +1225,51 @@ fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec[TraitRef] {
     bounds
 }
 
-/// Reports that `ty` has no associated type `name`. Where a value parameter in scope has an error,
-/// which is reported, a trait it is of bounds nothing.
-fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
-    for param in resolver.generic_scope {
-        if resolver.program.generic_params[param].kind is .Value(Err(_)) {
-            return resolver.intern(TyKind.Error)
+/// Whether a bound of `ty` is unread, so that what `ty` lacks may be what that one gives: a bound of
+/// the item being read, of its block or of its trait, or one of a trait that a bound of `ty` leads
+/// to.
+pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
+    if resolver.program.unread_bounds.is_empty() {
+        return false
+    }
+    if resolver.item is Some(item) {
+        let item = match specialized(resolver.program, item) {
+            Some(Instance(def:, ..)) => def,
+            None => item,
+        }
+        let around = match resolver.program.defs[item].parent {
+            .Impl(block) => Some(BoundsOf.Impl(block)),
+            .Trait(owner) => Some(BoundsOf.Def(owner)),
+            .Module | .Body(..) => None,
+        }
+        for nth in 0..resolver.program.unread_bounds.len() {
+            let UnreadBound(of:, ty: bounded) = resolver.program.unread_bounds[nth]
+            let is_around = of == BoundsOf.Def(item) || Some(of) == around
+            if is_around && resolver.in_instance(bounded) == ty {
+                return true
+            }
         }
     }
-    let at = resolver.at_token(name)
-    resolver.error(SemaError.Trait(TraitError.NoAssocType(ty:, at:))).drop()
+    if resolver.program.types[ty] is .Assoc(assoc) {
+        let of = BoundsOf.Def(assoc.item)
+        if resolver.program.unread_bounds.iter().any(|unread| unread.of == of) {
+            return true
+        }
+    }
+    let bounds = stated_bounds(resolver, ty)
+    let held = with_supertraits(resolver.program, bounds.move())
+    let program = &*resolver.program
+    program.unread_bounds.iter().any(|unread| {
+        is_self(program, unread.ty) && held.iter().any(|held| unread.of == BoundsOf.Def(held.def))
+    })
+}
+
+/// Reports that `ty` has no associated type `name`.
+fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
+    if !has_unread_bound(resolver, ty) {
+        let at = resolver.at_token(name)
+        resolver.error(SemaError.Trait(TraitError.NoAssocType(ty:, at:))).drop()
+    }
     resolver.intern(TyKind.Error)
 }
 

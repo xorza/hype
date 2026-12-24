@@ -206,7 +206,7 @@ pub(parent) fn signature_with(
     }
     Ok(
         Signature(
-            params: subst_tys(program, signature.params, args),
+            params: subst_tys(program, signature.params, args, None),
             ret: subst(program, signature.ret, args),
             has_receiver: signature.has_receiver,
             safety: signature.safety,

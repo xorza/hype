@@ -1109,35 +1109,57 @@ impl Program {
             .then_some(TraitRef { def: into, args })
     }
 
-    /// What [`normalize`](Self::normalize) gives where the bounds `env` hold as well: a type they
-    /// make an iterator is its own `IntoIter`, as one with an impl is.
+    /// What [`normalize`](Self::normalize) gives where the bounds `env` hold as well. A parameter's
+    /// is what its bound leaves it, itself, as every impl gives its own. With no bound by the trait
+    /// it is what the impl for every type states, and a type `env` makes an iterator is its own
+    /// `IntoIter`, as one with an impl is.
     pub(crate) fn normalize_in(&mut self, assoc: AssocTy, env: &Range<u32>) -> TyId {
         let ty = self.normalize(assoc);
         let TyKind::Assoc(AssocTy { item, args }) = self.types[ty] else {
             return ty;
         };
-        let into = self.lang.get(LangItem::IntoIterator).map(Parent::Trait);
-        if into == Some(self.defs[item].parent)
-            && let Some(def) = self.lang.get(LangItem::Iterator)
-            && self.env_holds(TraitRef { def, args }, env)
-        {
-            return self.self_arg(TraitRef { def, args });
+        let goal = self.trait_of_assoc(AssocTy { item, args });
+        let self_ty = self.self_arg(goal);
+        if let TyKind::Infer(_) = self.types[self_ty] {
+            return ty;
         }
-        ty
+        match self.solve(goal, env.clone()) {
+            Ok(Source::Impl { block, args }) => match self.assoc_value(item, block) {
+                Some(Ok(value)) => self.subst_in(value, args, Some(env)),
+                Some(Err(Reported(()))) => self.types.intern(TyKind::Error),
+                None => ty,
+            },
+            Ok(Source::Builtin) if self.lang.get(LangItem::IntoIterator) == Some(goal.def) => {
+                self_ty
+            }
+            Ok(_) | Err(_) => ty,
+        }
+    }
+
+    /// The trait an associated type is of, with its arguments.
+    fn trait_of_assoc(&self, assoc: AssocTy) -> TraitRef {
+        let Parent::Trait(def) = self.defs[assoc.item].parent else {
+            unreachable!("an associated type is a trait's");
+        };
+        TraitRef {
+            def,
+            args: assoc.args,
+        }
+    }
+
+    /// What the impl `block` states the associated type `item` of its trait as, in its own
+    /// parameters: `None` before it is read, and where it is missing, which is reported.
+    fn assoc_value(&self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
+        let value = self.impl_items.get(&(block, self.defs[item].name))?;
+        self.assoc_values.get(value).copied()
     }
 
     /// The type an associated type is where its arguments name an impl: the impl's, with its
     /// arguments put in. One whose arguments name none stays itself.
     pub(crate) fn normalize(&mut self, assoc: AssocTy) -> TyId {
-        let Parent::Trait(trait_def) = self.defs[assoc.item].parent else {
-            unreachable!("an associated type is a trait's");
-        };
-        let goal = TraitRef {
-            def: trait_def,
-            args: assoc.args,
-        };
+        let goal = self.trait_of_assoc(assoc);
         if self.has_builtin(goal) {
-            if self.lang.get(LangItem::Parse) == Some(trait_def) {
+            if self.lang.get(LangItem::Parse) == Some(goal.def) {
                 let def = self.lang.get(LangItem::ParseError);
                 return self
                     .types
@@ -1156,14 +1178,10 @@ impl Program {
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_)
         );
         if !is_open && let Some((block, args)) = self.impl_of(goal) {
-            let name = self.defs[assoc.item].name;
-            if let Some(&value) = self.impl_items.get(&(block, name)) {
-                match self.assoc_values.get(&value) {
-                    Some(&Ok(ty)) => return self.subst(ty, args),
-                    // An impl that states none is reported.
-                    Some(&Err(Reported(()))) => return self.types.intern(TyKind::Error),
-                    None => {}
-                }
+            match self.assoc_value(assoc.item, block) {
+                Some(Ok(value)) => return self.subst(value, args),
+                Some(Err(Reported(()))) => return self.types.intern(TyKind::Error),
+                None => {}
             }
         }
         self.types.intern(TyKind::Assoc(assoc))

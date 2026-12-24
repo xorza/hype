@@ -42,7 +42,7 @@ use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId
 use program.unbuilt.Unbuilt
 use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
-use resolve.{MarkedArg, Named, types}
+use resolve.{MarkedArg, Named, traits, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
@@ -482,9 +482,13 @@ fn call_on_type(
         },
         Ok((before: .Param(ty), ..)) => {
             let found = trait_method(checker, ty, name, node) else {
-                let of = FieldsOwner.Ty(ty)
-                let at = checker.names.at_token(name)
-                Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
+                if traits.has_unread_bound(&mut checker.names, ty) {
+                    Err(Reported())
+                } else {
+                    let of = FieldsOwner.Ty(ty)
+                    let at = checker.names.at_token(name)
+                    Err(checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:))))
+                }
             }
             if found is Ok((def:, args: instance)) {
                 return call_function(checker, def, None, instance, args, node, expect)
@@ -822,6 +826,9 @@ fn method_call(
         }
         if checker.names.token_text(name) == "field" && args.len() == 1 {
             return field_by_name(checker, receiver, checker.names.nth(args, 0), node)
+        }
+        if traits.has_unread_bound(&mut checker.names, ty) {
+            break
         }
         let of = match checker.kind(ty) {
             .Adt(def:, ..) => FieldsOwner.Def(def),

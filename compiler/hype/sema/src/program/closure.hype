@@ -1,12 +1,13 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
 //! which regions of a `fn`'s result and of its parameters are given.
 
+use collections.id.Run
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.regions.declared_regions
-use program.subst.subst
+use program.subst.{subst, subst_in}
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
 
 /// The captures of a closure type a body holds, as a tuple of them, or `()`.
@@ -33,19 +34,24 @@ pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
     program.closure_tuples.insert(closure, captures).drop()
 }
 
-/// Each of a list of types with the arguments `args` put in.
-pub(parent) fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> TysId {
+/// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
+pub(parent) fn subst_tys(
+    program: &mut Program,
+    tys: TysId,
+    args: ArgsId,
+    env: Option[&Run],
+) -> TysId {
     mut substituted = Vec.new(program.heap)
     for nth in 0..program.types.lists.get(tys).len() {
-        substituted.push(subst(program, program.types.lists.get(tys)[nth], args))
+        substituted.push(subst_in(program, program.types.lists.get(tys)[nth], args, env))
     }
     program.types.lists.intern(substituted.as_slice())
 }
 
-/// A `fn` type with the arguments `args` put in.
-pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
-    let ret = subst(program, fn_ty.ret, args)
-    let params = subst_tys(program, fn_ty.params, args)
+/// A `fn` type with the arguments `args` put in, as [`subst_in`] does.
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, env: Option[&Run]) -> FnTy {
+    let ret = subst_in(program, fn_ty.ret, args, env)
+    let params = subst_tys(program, fn_ty.params, args, env)
     FnTy(
         head: fn_ty.head,
         params:,

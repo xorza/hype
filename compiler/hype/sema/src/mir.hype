@@ -626,7 +626,7 @@ impl Mir {
                             def:,
                             args: subst_args(program, inner, args),
                         ),
-                        .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args)),
+                        .Fn(fn_ty) => Callee.Fn(subst_fn(program, fn_ty, args, None)),
                         .Instance(..) | .Virtual(..) => {
                             panic("a generic body's calls are as lowered")
                         },

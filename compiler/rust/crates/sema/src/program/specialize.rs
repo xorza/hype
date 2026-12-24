@@ -166,7 +166,7 @@ impl Program {
         };
         let signature = signature?;
         Ok(Signature {
-            params: self.subst_tys(signature.params, args),
+            params: self.subst_tys(signature.params, args, None),
             ret: self.subst(signature.ret, args),
             ..signature
         })

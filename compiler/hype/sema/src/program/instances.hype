@@ -181,7 +181,7 @@ impl Reach {
                                     &program.types.lists.get(signature.params)[1..],
                                 )
                                 let params = program.types.lists.intern(params.as_slice())
-                                let params = subst_tys(program, params, *args)
+                                let params = subst_tys(program, params, *args, None)
                                 let ret = subst(program, signature.ret, *args)
                                 let asyncness = signature.asyncness
                                 virtual_callee(program, asyncness, params, ret, slot)

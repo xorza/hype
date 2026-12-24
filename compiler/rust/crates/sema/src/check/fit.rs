@@ -244,9 +244,17 @@ impl Checker<'_> {
                 if self.is_pointer_to(found, expected) {
                     return self.push(Expr::Pointer(expr), expected, at);
                 }
+                let types = [expected, found].map(|ty| self.resolved(ty));
+                // What the other type would have stated is not told of again. A number alone is: it
+                // may need a type for the two to be one.
+                for ty in types {
+                    if !matches!(self.kind(ty), TyKind::Infer(_)) {
+                        self.forget_ty(ty);
+                    }
+                }
                 SemaError::Check(CheckError::Mismatch {
-                    expected: self.resolved(expected),
-                    found: self.resolved(found),
+                    expected: types[0],
+                    found: types[1],
                     at: self.names.at(at),
                 })
             }
