@@ -189,7 +189,7 @@ pub(parent) fn held(
 
 /// Whether a value of any region of `from` may have gone to a place of any of `to`.
 fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions) -> bool {
-    mut is_seen: BitSet[Region] = BitSet.new(heap, borrowck.regions.values.len())
+    mut is_seen: BitSet[Region] = BitSet.new(heap, borrowck.regions.count())
     mut open: Vec[RegionId] = Vec.new(heap)
     for region in borrowck.regions.listed(from) {
         is_seen.insert(*region)

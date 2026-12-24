@@ -2,6 +2,7 @@
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
 //! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -1117,6 +1118,41 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     write("libs/workspace.hype", "members = [\"lib\"]\n");
     same(&root, &["check"]);
     same(&root.join("libs"), &["check"]);
+}
+
+/// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
+/// in 64 MB, and twice as many in twice that. Only Linux holds a process to such a limit.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_check_of_a_long_function_takes_memory_by_its_length() {
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    library_beside("self/long");
+    for (write_count, limit_mb) in [(4000, 64), (8000, 128)] {
+        let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
+        for nth in 0..write_count {
+            writeln!(
+                text,
+                "    let a{nth} = 1_i64\n    out.write(\"${{a{nth}}}\")"
+            )
+            .unwrap();
+        }
+        text.push_str("}\n\nfn main() { }\n");
+        let program = Program::new("self/long", &format!("writes_{write_count}"), &text);
+        for compiler in [Path::new(env!("CARGO_BIN_EXE_bootstrap")), &COMPILER] {
+            let limited = format!(
+                "ulimit -c 0 && ulimit -d {} && exec \"$@\"",
+                limit_mb * 1024
+            );
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", &limited, "sh"])
+                .arg(compiler)
+                .args(["check", "."]);
+            assert_eq!(ended(&mut command, &program.folder()), printed(""));
+        }
+    }
 }
 
 /// Changed copies of the cases that name no library, as a program is wrong in more ways than the

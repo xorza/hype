@@ -652,7 +652,7 @@ impl<'p> Checker<'p> {
         let lowered = Lowerer::run(program, file, hir, root, env.clone(), Branches::All);
         program.prepare(&lowered.mir, def).ok()?;
         // A body that neither moves nor ends a value has nothing to hold it to.
-        let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
+        let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(&lowered.mir));
         // A body with no end has no drop.
         let mut destroying = BitSet::new(lowered.mir.blocks.len());
         if let Some(flow) = &flow {
@@ -680,8 +680,7 @@ impl<'p> Checker<'p> {
             let (mir, flow) = if lowered.has_unchosen {
                 // What no `comptime` chooses has nothing wrong with it, and is left out.
                 let chosen = Lowerer::run(program, file, hir, root, env, Branches::Chosen);
-                let flow =
-                    MovePaths::has_ends(&chosen.mir).then(|| Dataflow::run(program, &chosen.mir));
+                let flow = MovePaths::has_ends(&chosen.mir).then(|| Dataflow::run(&chosen.mir));
                 (chosen.mir, flow)
             } else {
                 (lowered.mir, flow)

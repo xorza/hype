@@ -14,24 +14,15 @@ nothing. [Errors](DESIGN.md#errors) names no end of a program but a return from 
 `v.reserve(18446744073709551000)` of a `Vec[u8]` panics with `memory allocation failed` at `hype.core/src/alloc.hype` under
 `bootstrap interpret`, and with `integer overflow` at `hype.std/src/pool.hype:190:6` as an executable.
 
-### The check of one long function takes memory by its square
+### The check of a long `match` and of many closures takes time by its square
 
-One function of `n` times the lines below, in both checkers, peak memory and time. The machine is a 16-thread x86-64 desktop.
+A `match` of a `&Str` with 8,000 and 16,000 literals takes `bootstrap` 1.3 and 6 s, and one function that gives 8,000 closures as arguments
+takes `hype` 2.1 s, where 4,000 take 0.7 s. Each closure's lowering goes over every binding of the function around it. The machine is a
+16-thread x86-64 desktop.
 
-```hype
-let a0 = 1_i64
-out.write("${a0}")
-```
+### What an `async` body holds takes memory by its square
 
-| `n` | `bootstrap check` | `hype check` |
-| ---: | ---: | ---: |
-| 2,000 | 201 MB, 0.16 s | 249 MB, 0.29 s |
-| 4,000 | 771 MB, 0.52 s | 908 MB, 1.12 s |
-| 8,000 | 3,037 MB, 1.92 s | 3,211 MB, 3.94 s |
-
-So do 8,000 loans, `{ let r = &mut x  if *r > 0 { u(r) } }`, 0.9 GB, 8,000 closures given as arguments, 1 GB, and 6,000 `for` loops,
-0.8 GB. A `match` of a `&Str` with 4,000, 8,000 and 16,000 literals takes `bootstrap` 0.38, 1.31 and 5.95 s, and `hype`
-0.22, 0.71 and 2.65 s. 32,000 plain `let` lines take 0.2 s and 50 MB.
+`mir/held.hype` has a bit for each local of the body at each block.
 
 ### `Duration` has no text
 

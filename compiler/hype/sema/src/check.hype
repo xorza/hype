@@ -674,7 +674,8 @@ impl Checker {
             return None
         }
         // A body that neither moves nor ends a value has nothing to hold it to.
-        let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
+        let flow = MovePaths.has_ends(&lowered.mir)
+            .then(|| Dataflow.run(program.heap, &lowered.mir))
         // A body with no end has no drop.
         mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
         if &flow is Some(flow) {
@@ -698,7 +699,7 @@ impl Checker {
                 // What no `comptime` chooses has nothing wrong with it, and is left out.
                 let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
                 let flow = MovePaths.has_ends(&chosen.mir)
-                    .then(|| Dataflow.run(program, &chosen.mir))
+                    .then(|| Dataflow.run(program.heap, &chosen.mir))
                 (mir: chosen.mir.move(), flow: flow.move())
             } else {
                 (mir: lowered.mir.move(), flow: flow.move())

@@ -6,7 +6,7 @@
 
 use alloc::vec::Vec;
 
-use collections::{BitSet, index};
+use collections::BitSet;
 
 use crate::borrowck::Borrowck;
 use crate::borrowck::regions::{PlaceRegions, Region, RegionId};
@@ -196,7 +196,7 @@ impl Borrowck<'_> {
 
     /// Whether a value of any region of `from` may have gone to a place of any of `to`.
     fn reaches(&self, from: PlaceRegions, to: PlaceRegions) -> bool {
-        let mut is_seen: BitSet<Region> = BitSet::new(index::from_usize(self.regions.values.len()));
+        let mut is_seen: BitSet<Region> = BitSet::new(self.regions.count());
         let mut open: Vec<RegionId> = Vec::new();
         for region in self.regions.iter(from) {
             is_seen.insert(region);

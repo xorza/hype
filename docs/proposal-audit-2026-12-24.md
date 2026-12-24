@@ -75,15 +75,6 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## What needs no decision
 
-### The cost of the check
-
-- **What a region holds is kept as runs of points**, as rustc's
-  [`SparseIntervalMatrix`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_index/interval/struct.SparseIntervalMatrix.html), which its `RegionValues` has. It is the
-  largest of the four tables.
-- **A block's state lists what may hold a value there, and no bit for what does not**: the moves of what is moved or ended somewhere, the live locals and the loans in scope. A local out of scope
-  costs nothing. All lists lie in one buffer, a range a block. My own choice. Refused: sets in parts that blocks share, which count their holders.
-- **A test holds 4,000 formatted writes to a stated number of bytes**, and twice as many to about twice that.
-
 ### The library
 
 - **`[T].copy_from` is a copy of bytes the backend writes**, in the pieces it copies a struct by, and `Vec.push_all` and `Vec.filled` go by the like. A loop by `u8` takes 23 ms for 100 MB, by `u64` 9.6 ms, and
@@ -121,10 +112,9 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. The cost of the check.
-2. The library: decisions 3, 6 and 12, the copy and `find`.
-3. Decision 2, and the warning of decision 8.
-4. The document, the errors and the examples.
+1. The library: decisions 3, 6 and 12, the copy and `find`.
+2. Decision 2, and the warning of decision 8.
+3. The document, the errors and the examples.
 
 ## Changed
 
@@ -141,3 +131,7 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
   a capital name that a pattern binds. They were chosen by asking the compiler for about a hundred doubtful spellings.
 - **Left as it is among them, my own choice**: hex digits of either case, uneven `_`, an escape that is not needed, `== true`, an empty `else { }` and the case of declared names. None
   reads as another thing, and `f(a: a)` is written `f(a:)` by the formatter. Waits for the user: whether `a || b && c` and `a << b + c` take parentheses, which *Syntax* refuses and which is common here.
+- **A block that only the one before it leads to keeps no list of what holds where it starts**: the state is carried on into it. My own choice: with a list for each, 4,000 values alive to the end took
+  133 MB, where the bits took 22, and now it is 11.
+- **The memory a check takes is held by a limit on the process**, `ulimit -d`, on Linux alone: 64 MB for 4,000 formatted writes and 128 for 8,000. It took 776 and 907 MB in the two compilers, and takes 32
+  and 44. Refused: an allocator that counts, which is unsafe code, and the workspace [forbids that](https://doc.rust-lang.org/rustc/lints/levels.html#forbid).

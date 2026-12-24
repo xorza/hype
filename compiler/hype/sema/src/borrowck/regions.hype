@@ -1,5 +1,7 @@
+use borrowck.liveness.live_runs
+use borrowck.region_values.RegionValues
 use collections.bit_set.BitSet
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -7,7 +9,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, RESULT, Statement}
+use mir.{Block, LocalId, Mir, Place, Point, Projection}
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.Variance
@@ -55,8 +57,7 @@ pub struct Regions {
     /// What each region of the part being read is of.
     found: Vec[OfRegion[usize]],
     pub(parent) constraints: Vec[Outlives],
-    /// What each region holds, once [`solve`](Self::solve) has found it.
-    pub(parent) values: Vec[BitSet[Element]],
+    values: Option[RegionValues],
 }
 
 /// A region that lives at least as long as another, where a value of one goes to a place of
@@ -151,8 +152,12 @@ impl Regions {
                 }
                 found.move()
             },
-            values: Vec.new(program.heap),
+            values: None,
         )
+    }
+
+    pub(parent) fn count(self: &Self) -> usize {
+        self.count
     }
 
     pub(parent) fn universal_count(self: &Self) -> usize {
@@ -161,7 +166,7 @@ impl Regions {
 
     /// A region of its own, for a loan or a generic argument of a call.
     pub(parent) fn add(self: &mut Self) -> RegionId {
-        assert(self.values.is_empty())
+        assert(self.values is None)
         self.count += 1
         RegionId.new(self.count - 1)
     }
@@ -332,231 +337,33 @@ impl Regions {
         destroying: &BitSet[Block],
         points: &Points,
     ) {
-        assert(self.values.is_empty())
-        let element_count = points.count() + self.universal_count
-        for nth in 0..self.count {
-            mut value: BitSet[Element] = BitSet.new(heap, element_count)
-            if nth < self.universal_count {
-                for point in 0..points.count() {
-                    value.insert(Id[Element].new(point))
-                }
-                value.insert(points.end(RegionId.new(nth)))
+        assert(self.values is None)
+        let live = live_runs(heap, mir, destroying, points, self)
+        let local_region_count = self.local_starts[mir.locals.len()]
+        let constraints = self.constraints.as_slice()
+        let values = RegionValues.solve(heap, self.count, constraints, |region, runs| {
+            if region.index() < self.universal_count {
+                let end = points.end(region).index()
+                runs.push(Run.new(0, points.count()))
+                runs.push(Run.new(end, end + 1))
+            } else if region.index() < local_region_count {
+                runs.push_all(live.of(self.local_of(region)))
             }
-            self.values.push(value.move())
-        }
-        self.add_liveness(heap, mir, destroying, points)
+        })
+        self.values = Some(values.move())
+    }
 
-        // Each region's value goes to every region that outlives it, until none grows. A
-        // region is queued again only when its value grew, which it does at most once an
-        // element.
-        let region_count = self.count
-        // The constraints by the region they hold to be short: each one's run ends where the
-        // next one's starts.
-        mut starts = Vec.filled(heap, region_count + 1, 0_usize)
-        for constraint in &self.constraints {
-            starts[constraint.short.index() + 1] += 1
-        }
-        for slot in 1..=region_count {
-            let before = starts[slot - 1]
-            starts[slot] += before
-        }
-        mut ends = Vec.from_slice(heap, starts.as_slice())
-        mut longs = Vec.filled(heap, self.constraints.len(), RegionId.new(0))
-        for constraint in &self.constraints {
-            let slot = constraint.short.index()
-            longs[ends[slot]] = constraint.long
-            ends[slot] += 1
-        }
-        mut queue: Vec[RegionId] = Vec.new(heap)
-        for nth in 0..region_count {
-            queue.push(RegionId.new(nth))
-        }
-        mut is_queued = Vec.filled(heap, region_count, true)
-        mut short_value: BitSet[Element] = BitSet.new(heap, element_count)
-        loop {
-            let short = queue.pop() else { break }
-            let slot = short.index()
-            is_queued[slot] = false
-            short_value.set(&self.values[slot])
-            for nth in starts[slot]..starts[slot + 1] {
-                let long = longs[nth]
-                if self.values[long.index()].union(&short_value) &&
-                        !replace(&mut is_queued[long.index()], true) {
-                    queue.push(long)
-                }
-            }
+    /// What each region holds, once [`solve`](Self::solve) has found it.
+    pub(parent) fn values(self: &Self) -> &RegionValues {
+        match &self.values {
+            Some(values) => values,
+            None => { panic("the regions are solved") },
         }
     }
 
-    /// Adds to the regions of each local's type the points where the local is live: where
-    /// what it holds is used later, with no assignment of the whole local before. A drop uses
-    /// its local where its block is one of `destroying`.
-    fn add_liveness(
-        self: &mut Self,
-        heap: Heap,
-        mir: &Mir,
-        destroying: &BitSet[Block],
-        points: &Points,
-    ) {
-        let local_count = mir.locals.len()
-        let block_count = mir.blocks.len()
-        mut entry: Vec[BitSet[Local]] = Vec.new(heap)
-        for _ in 0..block_count {
-            entry.push(BitSet.new(heap, local_count))
-        }
-        mut state = BitSet.new(heap, local_count)
-        // Each round but the last adds a local to some block's set, and a block's set holds
-        // each local once.
-        let round_count = block_count * local_count + 1
-        mut is_done = false
-        for _ in 0..=round_count {
-            mut is_changed = false
-            for back in 0..mir.blocks.len() {
-                let each = mir.blocks.len() - 1 - back
-                let block = BlockId.new(each)
-                Regions.live_out(mir, block, entry.as_slice(), &mut state)
-                // Its end, then its statements, the last first.
-                let last = mir.blocks[block].statements.len()
-                for back in 0..=last {
-                    let at = Point(block:, statement: last - back)
-                    Regions.transfer(mir, at, destroying, &mut state)
-                }
-                if entry[block.index()].union(&state) {
-                    is_changed = true
-                }
-            }
-            if !is_changed {
-                is_done = true
-                break
-            }
-        }
-        assert(is_done)
-
-        for block in mir.blocks.ids() {
-            Regions.live_out(mir, block, entry.as_slice(), &mut state)
-            let last = mir.blocks[block].statements.len()
-            for back in 0..=last {
-                let at = Point(block:, statement: last - back)
-                Regions.transfer(mir, at, destroying, &mut state)
-                let element = points.element(at)
-                for local in &state {
-                    if local.index() <= mir.param_count {
-                        continue
-                    }
-                    // A local's regions are listed at their own positions.
-                    let PlaceRegions(start:, len:) = self.of_local(local)
-                    for region in start..start + len {
-                        self.values[region].insert(element)
-                    }
-                }
-            }
-        }
-    }
-
-    /// The locals live where a block's end leaves it: those live where a block after it starts.
-    fn live_out(mir: &Mir, block: BlockId, entry: &[BitSet[Local]], state: &mut BitSet[Local]) {
-        state.clear()
-        mir.successors(block, |next| { state.union(&entry[next.index()]).drop() })
-    }
-
-    /// The locals live before a point, from those live after it: a drop uses its local where
-    /// its block is one of `destroying`.
-    fn transfer(mir: &Mir, at: Point, destroying: &BitSet[Block], state: &mut BitSet[Local]) {
-        if at.statement < mir.statements(at.block).len() {
-            Regions.transfer_statement(mir, mir.statements(at.block)[at.statement], state)
-            return
-        }
-        match mir.blocks[at.block].terminator {
-            .Switch(value:, ..) | .Assert(cond: value, ..) => read(mir, value, state),
-            .Call(args:, dest:, ..) => {
-                write(mir, dest, state)
-                for operand in mir.operands(args) {
-                    read(mir, *operand, state)
-                }
-            },
-            .Return => state.insert(RESULT),
-            .Drop(place:, ..) => if destroying.contains(at.block) {
-                state.insert(place.local)
-            } else { },
-            .Goto(..) => { },
-        }
-    }
-
-    fn transfer_statement(mir: &Mir, statement: Statement, state: &mut BitSet[Local]) {
-        let (place:, value:) = match statement {
-            .Assign(place:, value:) => (place:, value:),
-            .StorageLive(local) | .StorageDead(local) => {
-                state.remove(local)
-                return
-            },
-            // Ends what the local holds, as a drop does, and reads nothing.
-            .Deinit(..) => return,
-        }
-        write(mir, place, state)
-        match value {
-            .Use(operand) |
-            .Unary(operand:, ..) |
-            .Convert(operand:, ..) |
-            .Unsize(operand) |
-            .Pointer(operand) |
-            .Cast(operand) |
-            .Address(operand) |
-            .FromAddress(operand) |
-            .MeasureOf(pointer: operand, ..) |
-            .Repeat(value: operand, ..) |
-            .Erase(operand:, ..) => read(mir, operand, state),
-            .MulAdd(floats) => {
-                for float in &floats {
-                    read(mir, *float, state)
-                }
-            },
-            .Binary(lhs:, rhs:, ..) |
-            .Offset(pointer: lhs, count: rhs, ..) |
-            .Parts(pointer: lhs, len: rhs) |
-            .Distance(pointer: lhs, origin: rhs) => {
-                read(mir, lhs, state)
-                read(mir, rhs, state)
-            },
-            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
-            .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => use_place(
-                mir,
-                place,
-                state,
-            ),
-            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                for operand in mir.operands(fields) {
-                    read(mir, *operand, state)
-                }
-            },
-        }
-    }
-}
-
-/// A place assigned whole gives its local a value; one assigned through a reference uses the
-/// local that holds the reference. Either reads the positions of its indexes.
-fn write(mir: &Mir, place: Place, state: &mut BitSet[Local]) {
-    let projection = mir.projection(place)
-    if projection.is_empty() {
-        state.remove(place.local)
-    } else if projection.contains(&Projection.Deref) {
-        state.insert(place.local)
-    }
-    for local in mir.index_locals(place) {
-        state.insert(local)
-    }
-}
-
-/// Uses the local of a place, and those that hold the positions of its indexes.
-fn use_place(mir: &Mir, place: Place, state: &mut BitSet[Local]) {
-    state.insert(place.local)
-    for local in mir.index_locals(place) {
-        state.insert(local)
-    }
-}
-
-fn read(mir: &Mir, operand: Operand, state: &mut BitSet[Local]) {
-    match operand {
-        .Copy(place) | .Move(place) => use_place(mir, place, state),
-        .Const(..) => { },
+    /// Whether the local's type has regions that hold the points where it is live: one of the
+    /// signature's hold every point.
+    pub(parent) fn has_live_regions(self: &Self, mir: &Mir, local: LocalId) -> bool {
+        local.index() > mir.param_count && self.of_local(local).len != 0
     }
 }

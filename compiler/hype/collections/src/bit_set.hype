@@ -32,18 +32,6 @@ impl[T] BitSet[T] {
         self.words[id.index() / 64] &= !bit(id.index())
     }
 
-    /// Takes out each of `rows` that `keeps` says no to.
-    export fn retain(self: &mut Self, rows: Run, keeps: &mut fn(Id[T]) -> bool) {
-        assert(rows.end() <= self.row_count)
-        mut at = self.first(rows.start(), IN)
-        while at < rows.end() {
-            if !keeps(Id.new(at)) {
-                self.remove(Id.new(at))
-            }
-            at = self.first(at + 1, IN)
-        }
-    }
-
     export fn clear(self: &mut Self) {
         for word in &mut self.words {
             *word = 0
@@ -81,16 +69,11 @@ impl[T] BitSet[T] {
         Members(set: self, next: rows.start(), end: rows.end())
     }
 
-    /// The rows in the set as runs with a row between each two that is not in it.
-    export fn runs(self: &Self) -> Runs[T] {
-        Runs(set: self, next: 0)
-    }
-
-    /// The first row from `from` on whose bit is set once `flip` is, or how many rows there are.
-    fn first(self: &Self, from: usize, flip: u64) -> usize {
+    /// The first row in the set from `from` on, or how many rows there are.
+    fn first(self: &Self, from: usize) -> usize {
         mut at = from
         while at < self.row_count {
-            let left = (self.words[at / 64] ^ flip) >> u64.from(at % 64)
+            let left = self.words[at / 64] >> u64.from(at % 64)
             if left != 0 {
                 return min(at + usize.from(left.trailing_zeros()), self.row_count)
             }
@@ -99,10 +82,6 @@ impl[T] BitSet[T] {
         self.row_count
     }
 }
-
-/// What [`BitSet::first`] looks for: a row in the set, and one that is not.
-comptime IN: u64 = 0
-comptime OUT: u64 = !0
 
 impl[T] IntoIterator for &BitSet[T] {
     type IntoIter = Members[T]
@@ -119,28 +98,12 @@ impl[T] Iterator for Members[T] {
     type Item = Id[T]
 
     fn next(self: &mut Self) -> Option[Id[T]] {
-        let at = self.set.first(self.next, IN)
+        let at = self.set.first(self.next)
         if at >= self.end {
             return None
         }
         self.next = at + 1
         Some(Id.new(at))
-    }
-}
-
-/// The runs of a set's rows, from one on.
-export struct Runs[T] { set: &BitSet[T], next: usize }
-
-impl[T] Iterator for Runs[T] {
-    type Item = Run
-
-    fn next(self: &mut Self) -> Option[Run] {
-        let start = self.set.first(self.next, IN)
-        if start == self.set.row_count {
-            return None
-        }
-        self.next = self.set.first(start, OUT)
-        Some(Run.new(start, self.next))
     }
 }
 
@@ -167,15 +130,6 @@ test "a set holds what was put in it" fn(heap: Heap) {
     set.remove(Id.new(63))
     assert(!set.contains(Id.new(63)))
 
-    mut asked = Vec.new(heap)
-    set.retain(Run.new(0, 130), |id| {
-        asked.push(id.index())
-        id.index() != 64
-    })
-    assert(asked.as_slice() == [0, 64, 129].as_slice())
-    assert(!set.contains(Id.new(64)))
-    assert(set.contains(Id.new(0)))
-
     mut other: BitSet[u8] = BitSet.new(heap, 130)
     other.insert(Id.new(5))
     assert(other.union(&set))
@@ -186,8 +140,8 @@ test "a set holds what was put in it" fn(heap: Heap) {
     assert(other.iter().next() is None)
 }
 
-test "the rows of a part, and the runs of all" fn(heap: Heap) {
-    // A run over a word's edge, one of one row, and one that ends as the table does.
+test "the rows of a part" fn(heap: Heap) {
+    // Some either side of a word's edge, and the last there are.
     mut set: BitSet[u8] = BitSet.new(heap, 130)
     for row in [62_usize, 63, 64, 70, 128, 129].as_slice() {
         set.insert(Id.new(*row))
@@ -205,19 +159,4 @@ test "the rows of a part, and the runs of all" fn(heap: Heap) {
         }
         assert(found.as_str() == *held)
     }
-
-    mut runs = String.new(heap)
-    for run in set.runs() {
-        runs.append("${run.start()}..${run.end()} ")
-    }
-    assert(runs.as_str() == "62..65 70..71 128..130 ")
-    let none: BitSet[u8] = BitSet.new(heap, 0)
-    assert(none.runs().next() is None)
-
-    // What is outside the part is not asked for.
-    set.retain(Run.new(63, 129), |id| id.index() == 70)
-    assert(set.iter().count() == 3)
-    assert(set.contains(Id.new(62)))
-    assert(set.contains(Id.new(70)))
-    assert(set.contains(Id.new(129)))
 }

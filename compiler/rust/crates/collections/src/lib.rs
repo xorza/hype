@@ -19,6 +19,8 @@ mod runs;
 pub mod sha256;
 mod side_table;
 mod slice_interner;
+mod sparse_map;
+mod sparse_maps;
 mod str_interner;
 mod table;
 
@@ -29,5 +31,7 @@ pub use crate::interner::Interner;
 pub use crate::list_pool::{IdList, ListPool};
 pub use crate::side_table::SideTable;
 pub use crate::slice_interner::SliceInterner;
+pub use crate::sparse_map::SparseMap;
+pub use crate::sparse_maps::SparseMaps;
 pub use crate::str_interner::StrInterner;
 pub use crate::table::Table;
