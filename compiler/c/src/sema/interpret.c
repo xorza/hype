@@ -247,6 +247,12 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             break;
         }
         case INVOKE: {
+            if (!i->callee->mir) {
+                write_string(diagnostics, "error: the interpreter has no external function `");
+                write_string(diagnostics, i->callee->name);
+                write_string(diagnostics, "` of these types\n");
+                return 1;
+            }
             const size_t next = base + mir->word_count;
             const size_t used = next * sizeof(*slots) + (depth + 1) * sizeof(Frame);
             if (used > STACK_BYTES ||
@@ -264,6 +270,7 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             i = function->mir->blocks->first;
             continue;
         }
+        case DESTROY:
         case GOTO:
             i = i->target->first;
             continue;

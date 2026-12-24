@@ -10,6 +10,7 @@ struct Entry {
 typedef struct Dependency Dependency;
 struct Dependency {
     const char *name, *path;
+    Span at;
     Entry *options;
     bool shared;
     Dependency *next;
@@ -18,7 +19,7 @@ typedef struct {
     Syntax syntax;
     const char *missing;
     const char *name, *executable;
-    Span executable_span;
+    Span name_span, executable_span, allow_span;
     bool unsafe_code;
     Dependency *dependencies;
     Entry *members, *allowed, *options;

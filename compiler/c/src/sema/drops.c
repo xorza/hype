@@ -1,0 +1,209 @@
+#include "paths.h"
+#include <assert.h>
+#include <string.h>
+
+static const Type boolean = {BOOLEAN, 1, "bool", NULL};
+
+typedef struct Step Step;
+struct Step {
+    const Projection *field;
+    const Path *guard;
+    Step *previous;
+};
+typedef struct {
+    Step *last;
+    Path *result;
+} Run;
+
+static void push(Arena *arena, Run *run, const Projection *field, Path *guard) {
+    if (guard) {
+        guard->flagged = true;
+    }
+    Step *step = NEW(arena, Step, 1);
+    *step = (Step){field, guard, run->last};
+    run->last = step;
+}
+static void decide(Arena *arena, Run *run, Path *p, const Holding *states, Operand place) {
+    Holding any = UNREACHED;
+    for (size_t index = 0; index < p->end - p->index; index++) {
+        any = (Holding)(any | states[index]);
+    }
+    if (any == FULL) {
+        push(arena, run, place.field, NULL);
+    } else if (any == CONDITIONAL) {
+        if (!p->inner) {
+            push(arena, run, place.field, p);
+            return;
+        }
+        const Record *record = place.type.record;
+        for (size_t index = 0; index < record->count; index++) {
+            const Member *member = &record->members[index];
+            if (!needs_drop(member->type)) {
+                continue;
+            }
+            Path *child = inner_path(p, member);
+            const Operand part = project(arena, place, member);
+            if (child) {
+                decide(arena, run, child, &states[child->index - p->index], part);
+            } else if (states[0] == FULL || states[0] == CONDITIONAL) {
+                push(arena, run, part.field, states[0] == CONDITIONAL ? p : NULL);
+            }
+        }
+    }
+}
+static Run *plan(const Flow *flow) {
+    const Mir *mir = flow->function->mir;
+    Run *runs = NEW(flow->arena, Run, mir->block_count);
+    memset(runs, 0, mir->block_count * sizeof(Run));
+    for (const BasicBlock *b = mir->blocks; b; b = b->next) {
+        const Instruction *i = b->last;
+        if (i->kind == INVOKE) {
+            runs[i->target->id].result = &flow->locals[i->dest];
+        } else if (i->kind == DESTROY) {
+            const Drop drop = flow->drops[b->id];
+            if (drop.path) {
+                const Type type = i->field ? i->field->member->type : drop.path->local->type;
+                decide(flow->arena, &runs[b->id], drop.path, drop.states,
+                       (Operand){.slot = i->dest, .field = i->field, .type = type});
+            } else {
+                push(flow->arena, &runs[b->id], i->field, NULL);
+            }
+        }
+    }
+    return runs;
+}
+static Instruction *emit(Arena *arena, BasicBlock *block, Instruction value) {
+    Instruction *i = NEW(arena, Instruction, 1);
+    *i = value;
+    append_instruction(block, i);
+    return i;
+}
+static void set_flags(const Flow *flow, BasicBlock *block, const Path *p, bool value) {
+    for (size_t j = p->index; j < p->end; j++) {
+        const Path *part = flow->paths[j];
+        if (part->flagged) {
+            emit(flow->arena, block,
+                 (Instruction){.kind = COPY,
+                               .dest = part->flag,
+                               .left = {.type = boolean, .slot = SIZE_MAX, .value = value}});
+        }
+    }
+}
+static void moved_flags(const Flow *flow, BasicBlock *block, const Instruction *i) {
+    for (size_t index = 0; index < input_count(i); index++) {
+        const Operand arg = input_at(i, index);
+        if (arg.moving) {
+            set_flags(flow, block, find_path(&flow->locals[arg.slot], arg.field).path, false);
+        }
+    }
+}
+static BasicBlock *additional(Arena *arena, Mir *extra) {
+    BasicBlock *block = NEW(arena, BasicBlock, 1);
+    *block = (BasicBlock){0};
+    append_block(extra, block);
+    return block;
+}
+static bool has_flag(const Flow *flow, const Path *path) {
+    if (path) {
+        for (size_t j = path->index; j < path->end; ++j) {
+            if (flow->paths[j]->flagged) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instruction *i,
+                     const Step *last, const Path *path) {
+    Arena *arena = flow->arena;
+    BasicBlock *after = i->target;
+    if (has_flag(flow, path)) {
+        after = additional(arena, extra);
+        set_flags(flow, after, path, false);
+        emit(arena, after, (Instruction){.kind = GOTO, .target = i->target});
+    }
+    for (const Step *step = last; step; step = step->previous) {
+        Instruction end = {.kind = DESTROY, .dest = i->dest, .field = step->field, .target = after};
+        if (step->guard) {
+            BasicBlock *drop = additional(arena, extra);
+            emit(arena, drop, end);
+            end = (Instruction){.kind = SWITCH,
+                                .left = {.type = boolean, .slot = step->guard->flag},
+                                .target = after,
+                                .other = drop};
+        }
+        after = step->previous ? additional(arena, extra) : out;
+        emit(arena, after, end);
+    }
+}
+void elaborate_drops(const Flow *flow) {
+    Mir *mir = flow->function->mir;
+    const size_t locals = mir->count;
+    Run *runs = plan(flow);
+    bool flags = false;
+    for (size_t index = 0; index < flow->count; index++) {
+        Path *path = flow->paths[index];
+        if (path->flagged) {
+            path->flag = add_local(flow->arena, mir, boolean, NULL);
+            flags = true;
+        }
+    }
+    BasicBlock *source = mir->blocks, *out = NULL;
+    mir->blocks = mir->end = NULL;
+    mir->block_count = 0;
+    Mir extra = {0};
+    while (source) {
+        BasicBlock *next = source->next;
+        Instruction *i = source->first;
+        const size_t index = source->id;
+        const Run *run = &runs[index];
+        if (!out) {
+            out = source;
+            out->first = out->last = NULL;
+            append_block(mir, out);
+        }
+        if (!index && flags) {
+            for (size_t j = 1; j < locals; j++) {
+                set_flags(flow, out, &flow->locals[j], j <= flow->function->arity);
+            }
+        }
+        if (flags && run->result) {
+            set_flags(flow, out, run->result, true);
+        }
+        while (i->kind < INVOKE) {
+            Instruction *following = i->next;
+            append_instruction(out, i);
+            if (flags) {
+                moved_flags(flow, out, i);
+                if (i->kind >= COPY && i->dest != SIZE_MAX) {
+                    const Found write = find_path(&flow->locals[i->dest], i->field);
+                    if (write.exact) {
+                        set_flags(flow, out, write.path, true);
+                    }
+                }
+            }
+            i = following;
+        }
+        if (i->kind == DESTROY) {
+            // Only this drop leads to the next block, so an empty drop joins them.
+            assert(i->target == next);
+            if (run->last) {
+                end_drop(flow, out, &extra, i, run->last, flow->drops[index].path);
+                out = NULL;
+            }
+        } else {
+            if (flags) {
+                moved_flags(flow, out, i);
+            }
+            append_instruction(out, i);
+            out = NULL;
+        }
+        source = next;
+    }
+    assert(!out);
+    for (BasicBlock *block = extra.blocks; block;) {
+        BasicBlock *next = block->next;
+        append_block(mir, block);
+        block = next;
+    }
+}

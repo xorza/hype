@@ -283,7 +283,7 @@ static void dependencies(Manifest *m, const Node *value, Standing standing,
         const Node *v = required(f, R_VALUE);
         const Dependency *shared = workspace ? find_dependency(workspace, name) : NULL;
         Dependency *d = NEW(s->arena, Dependency, 1);
-        *d = (Dependency){.name = name};
+        *d = (Dependency){.name = name, .at = f->first->span};
         if (standing != WORKSPACE && v->kind == N_NAME &&
             equals(spelling(s, v->first), "workspace")) {
             if (standing == PACKAGE) {
@@ -299,6 +299,7 @@ static void dependencies(Manifest *m, const Node *value, Standing standing,
             }
             d->shared = true;
             d->path = shared->path;
+            d->options = shared->options;
         } else {
             if (shared) {
                 wrong(s, v,
@@ -356,6 +357,7 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
         switch (k) {
         case KEY_NAME:
             m->name = string_value(s, v);
+            m->name_span = span_of(v);
             if (m->name && !package_name(m->name)) {
                 wrong(s, v, wrong_name);
             }
@@ -383,6 +385,7 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
             break;
         case KEY_ALLOW:
             m->allowed = array(s, v, k);
+            m->allow_span = span_of(v);
             if (standing == MEMBER) {
                 issue(s, entries[k]->first->span, of_workspace);
             }

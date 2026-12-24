@@ -192,6 +192,7 @@ typedef struct {
     Span note_span;
     const char *note;
     size_t order;
+    enum { AT_SPAN, AT_FILE } place;
 } Problem;
 typedef struct {
     Arena *arena;

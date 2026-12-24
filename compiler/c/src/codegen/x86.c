@@ -415,6 +415,10 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case ASSEMBLE: {
         const Record *type = i->at->type.record;
+        if (!type->count) {
+            BYTES(out, "\x31\xc0");
+            store(out, dest);
+        }
         for (size_t j = 0; j < type->count; j++) {
             copy_value(e, dest + type->members[j].offset, i->args[j]);
         }
@@ -458,6 +462,7 @@ static void emit(Emitter *e, const Instruction *i) {
         jump(e, i->target);
         break;
     }
+    case DESTROY:
     case GOTO:
         jump(e, i->target);
         break;
@@ -486,12 +491,15 @@ static void emit(Emitter *e, const Instruction *i) {
     }
 }
 
-bool x86_linux(const Checked *checked, Buffer *image) {
+bool x86_linux(const Checked *checked, const bool *reachable, Buffer *image) {
     Emitter e = {.code = image, .entries = NEW(image->arena, size_t, checked->count)};
     BYTES(image, "\xe8");
     relative(&e, &e.entries[checked->entry->index]);
     BYTES(image, "\x89\xc7\xb8\x3c\0\0\0\x0f\x05");
     for (const Function *f = checked->functions; f; f = f->next) {
+        if (!reachable[f->index]) {
+            continue;
+        }
         if (f->mir->word_count > (INT32_MAX - 24) / 8) {
             return false;
         }

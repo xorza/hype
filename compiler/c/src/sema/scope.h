@@ -1,0 +1,29 @@
+#pragma once
+#include "hir.h"
+
+struct Item {
+    const char *name;
+    const Token *at;
+    Module *module;
+    const Node *node;
+    union {
+        Function *function;
+        Record *record;
+    } value;
+    Item *next;
+};
+
+struct Scope {
+    Package *package;
+    Item *first;
+    Item *slots;
+    size_t capacity;
+};
+
+void resolve(Checked *checked);
+const Item *item_named(const Module *module, const char *name);
+const Item *lookup_item(Module *here, const Node *path);
+void check_name(Syntax *s, const Token *at, const char *name);
+void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous);
+void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+                      const Token *declared);

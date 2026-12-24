@@ -1,25 +1,24 @@
-#include "mir.h"
+#include "paths.h"
 #include <assert.h>
 #include <string.h>
 
-// A block's incoming state matters only up to the first assignment or move.
+// Only reads before the first write or move depend on how a block was reached.
 typedef struct Read Read;
 struct Read {
     const Expr *use;
+    Holding *drop;
     Read *next;
 };
-typedef struct Effect Effect;
 struct Effect {
     const BasicBlock *block;
     Read *reads;
-    bool defined;
+    Holding final;
     const Expr *moved;
     Effect *previous;
 };
 typedef struct {
+    Flow *flow;
     Syntax *syntax;
-    const Mir *mir;
-    Effect **slots;
     const BasicBlock *block;
 } Scan;
 typedef struct {
@@ -66,133 +65,202 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
                                            ? "moved here"
                                            : "moved here, in an earlier turn of the loop"});
 }
-static Effect *effect(Scan *scan, size_t slot) {
-    Effect *old = scan->slots[slot];
+static Effect *effect(Scan *scan, Path *path) {
+    Effect *old = path->effects;
     if (old && old->block == scan->block) {
         return old;
     }
-    Effect *current = NEW(scan->syntax->arena, Effect, 1);
+    Effect *current = NEW(scan->flow->arena, Effect, 1);
     *current = (Effect){.block = scan->block, .previous = old};
-    scan->slots[slot] = current;
+    path->effects = current;
     return current;
 }
-static void observe(Scan *scan, Operand arg) {
-    const Expr *use = arg.use;
-    if (!use) {
+static void apply(Syntax *syntax, const Read *read, Holding state, const Expr *moved) {
+    if (read->drop) {
+        *read->drop = (Holding)(*read->drop | state);
+    } else if (moved) {
+        report_move(syntax, read->use, moved);
+    }
+}
+static void observe(Scan *scan, Effect *state, Read read) {
+    if (state->final) {
+        apply(scan->syntax, &read, state->final, state->moved);
+    } else {
+        Read *r = NEW(scan->flow->arena, Read, 1);
+        *r = read;
+        r->next = state->reads;
+        state->reads = r;
+    }
+}
+static void use_operand(Scan *scan, Operand arg) {
+    if (!arg.use && !arg.moving) {
         return;
     }
-    const size_t start = word_at(scan->mir, arg.slot, arg.field);
-    for (size_t j = 0; j < words(arg.type); j++) {
-        Effect *state = effect(scan, start + j);
-        if (!state->defined) {
-            Read *read = NEW(scan->syntax->arena, Read, 1);
-            *read = (Read){use, state->reads};
-            state->reads = read;
-        } else if (state->moved) {
-            report_move(scan->syntax, use, state->moved);
+    Flow *flow = scan->flow;
+    const Found found = find_path(&flow->locals[arg.slot], arg.field);
+    const Path *p = found.path;
+    const size_t end = found.exact ? p->end : p->index + 1;
+    for (size_t j = p->index; j < end; j++) {
+        Effect *state = effect(scan, flow->paths[j]);
+        if (arg.use) {
+            observe(scan, state, (Read){.use = arg.use});
         }
-        if (use->kind == TAKE) {
-            state->defined = true;
-            state->moved = use;
+        if (arg.moving) {
+            assert(found.exact);
+            state->final = EMPTY;
+            state->moved = arg.use;
         }
+    }
+}
+static void write_place(Scan *scan, const Instruction *i) {
+    Flow *flow = scan->flow;
+    Path *local = &flow->locals[i->dest];
+    if (i->field && i->at && i->at->kind == BINARY) {
+        Path *parent = find_path(local, i->field->parent).path;
+        observe(scan, effect(scan, parent), (Read){.use = i->at});
+    }
+    const Found found = find_path(local, i->field);
+    if (!found.exact) {
+        return;
+    }
+    Path *p = found.path;
+    Holding *states = NULL;
+    if (i->kind == DESTROY) {
+        const size_t count = p->end - p->index;
+        states = NEW(flow->arena, Holding, count);
+        memset(states, 0, count * sizeof(Holding));
+        flow->drops[scan->block->id] = (Drop){p, states};
+    }
+    for (size_t j = p->index; j < p->end; j++) {
+        Effect *state = effect(scan, flow->paths[j]);
+        if (states) {
+            observe(scan, state, (Read){.drop = &states[j - p->index]});
+        }
+        state->final = states || i->kind == LIVE || i->kind == DEAD ? EMPTY : FULL;
+        state->moved = NULL;
     }
 }
 static void scan_block(Scan *scan) {
     for (const Instruction *i = scan->block->first; i; i = i->next) {
-        if (i->kind == INVOKE || i->kind == ASSEMBLE) {
-            const size_t count = i->kind == INVOKE ? i->callee->arity : i->at->type.record->count;
-            for (size_t j = 0; j < count; j++) {
-                observe(scan, i->args[j]);
-            }
-        } else {
-            observe(scan, i->left);
-            observe(scan, i->right);
-            observe(scan, i->third);
+        for (size_t j = 0; j < input_count(i); j++) {
+            use_operand(scan, input_at(i, j));
         }
-        if (i->kind <= INVOKE && i->dest != SIZE_MAX) {
-            const size_t start = word_at(scan->mir, i->dest, i->field);
-            const size_t end =
-                i->field ? start + words(i->field->member->type) : scan->mir->offsets[i->dest + 1];
-            for (size_t j = start; j < end; j++) {
-                Effect *state = effect(scan, j);
-                state->defined = true;
-                state->moved = NULL;
-            }
+        if (i->kind <= DESTROY && i->dest != SIZE_MAX) {
+            write_place(scan, i);
         }
     }
 }
-static void enqueue(Edge *queue, size_t *count, BlockState *entries, size_t slot, Edge edge) {
-    BlockState *entry = &entries[edge.block->id];
-    if (entry->visited != slot) {
-        entry->visited = slot;
-        queue[(*count)++] = edge;
+typedef struct {
+    Edge *queue;
+    size_t count, stamp;
+    BlockState *entries;
+} Work;
+static void enqueue(Work *work, Edge edge) {
+    BlockState *entry = &work->entries[edge.block->id];
+    if (entry->visited != work->stamp) {
+        entry->visited = work->stamp;
+        work->queue[work->count++] = edge;
     }
 }
-static void successors(Edge *queue, size_t *count, BlockState *entries, size_t slot, Edge edge) {
+static void successors(Work *work, Edge edge) {
     const Instruction *end = edge.block->last;
     if (end->target) {
-        enqueue(queue, count, entries, slot, (Edge){end->target, edge.moved});
+        enqueue(work, (Edge){end->target, edge.moved});
     }
     if (end->other) {
-        enqueue(queue, count, entries, slot, (Edge){end->other, edge.moved});
+        enqueue(work, (Edge){end->other, edge.moved});
     }
 }
-static void propagate(Scan *scan, const Mir *mir) {
-    Arena *arena = scan->syntax->arena;
-    BlockState *entries = NEW(arena, BlockState, mir->block_count);
-    memset(entries, 0, mir->block_count * sizeof(*entries));
-    Edge *queue = NEW(arena, Edge, mir->block_count);
-    // Each word outside the return slot can reach a block with a missing
-    // value only once, including across a loop back edge.
-    for (size_t slot = mir->offsets[1]; slot < mir->word_count; slot++) {
-        size_t count = 0;
-        for (const Effect *s = scan->slots[slot]; s; s = s->previous) {
-            entries[s->block->id].effect = s;
-            if (s->moved) {
-                successors(queue, &count, entries, slot, (Edge){s->block, s->moved});
+// The two possible states of a path each reach a block at most once.
+static void propagate(Scan *scan) {
+    Flow *flow = scan->flow;
+    const Mir *mir = flow->function->mir;
+    Work work = {.entries = NEW(flow->arena, BlockState, mir->block_count),
+                 .queue = NEW(flow->arena, Edge, mir->block_count)};
+    memset(work.entries, 0, mir->block_count * sizeof(BlockState));
+    const size_t param_end = flow->locals[flow->function->arity].end;
+    for (size_t index = flow->locals[0].end; index < flow->count; index++) {
+        const Effect *effects = flow->paths[index]->effects;
+        bool needs_input = false;
+        for (const Effect *s = effects; s; s = s->previous) {
+            if (s->reads) {
+                needs_input = true;
+                break;
             }
         }
-        for (size_t j = 0; j < count; j++) {
-            assert(count <= mir->block_count);
-            const Edge edge = queue[j];
-            const Effect *s = entries[edge.block->id].effect;
-            if (s) {
-                for (const Read *r = s->reads; r; r = r->next) {
-                    report_move(scan->syntax, r->use, edge.moved);
-                }
-                if (s->defined) {
-                    continue;
+        if (!needs_input) {
+            continue;
+        }
+        for (const Effect *s = effects; s; s = s->previous) {
+            work.entries[s->block->id].effect = s;
+        }
+        const Holding initial = index < param_end ? FULL : EMPTY;
+        for (unsigned pass = 0; pass < 2; pass++) {
+            const Holding state = pass ? FULL : EMPTY;
+            work.count = 0;
+            work.stamp++;
+            if (initial == state) {
+                enqueue(&work, (Edge){mir->blocks, NULL});
+            }
+            for (const Effect *s = effects; s; s = s->previous) {
+                if (s->final == state) {
+                    successors(&work, (Edge){s->block, s->moved});
                 }
             }
-            successors(queue, &count, entries, slot, edge);
+            for (size_t j = 0; j < work.count; j++) {
+                assert(work.count <= mir->block_count);
+                const Edge edge = work.queue[j];
+                const Effect *s = work.entries[edge.block->id].effect;
+                if (s) {
+                    for (const Read *r = s->reads; r; r = r->next) {
+                        apply(scan->syntax, r, state, edge.moved);
+                    }
+                    if (s->final) {
+                        continue;
+                    }
+                }
+                successors(&work, edge);
+            }
         }
-        for (const Effect *s = scan->slots[slot]; s; s = s->previous) {
-            entries[s->block->id].effect = NULL;
+        for (const Effect *s = effects; s; s = s->previous) {
+            work.entries[s->block->id].effect = NULL;
         }
     }
+}
+static void layout(Mir *mir, Arena *arena) {
+    mir->offsets = NEW(arena, size_t, mir->count + 1);
+    for (const Local *l = mir->locals; l; l = l->next) {
+        mir->offsets[l->slot] = mir->word_count;
+        if (words(l->type) > SIZE_MAX - mir->word_count) {
+            longjmp(*arena->exhausted, 1);
+        }
+        mir->word_count += words(l->type);
+    }
+    mir->offsets[mir->count] = mir->word_count;
 }
 bool check_moves(const Checked *checked) {
     bool valid = true;
-    for (const Function *f = checked->functions; f; f = f->next) {
-        const Mir *mir = f->mir;
-        if (!mir->has_moves) {
+    for (Function *f = checked->functions; f; f = f->next) {
+        Mir *mir = f->mir;
+        if (!mir) {
             continue;
         }
-        Scan scan = {.mir = mir,
-                     .syntax = &f->module->syntax,
-                     .slots = (Effect **)NEW(checked->program->arena, Effect *, mir->word_count)};
-        for (size_t i = 0; i < mir->word_count; ++i) {
-            scan.slots[i] = NULL;
+        Arena *arena = checked->program->arena;
+        if (mir->has_moves) {
+            Flow flow = {.arena = arena, .function = f};
+            collect_paths(&flow);
+            Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
+            for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+                scan_block(&scan);
+            }
+            propagate(&scan);
+            if (scan.syntax->problem_count) {
+                valid = false;
+                continue;
+            }
+            elaborate_drops(&flow);
         }
-        for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
-            scan_block(&scan);
-        }
-        if (mir->block_count > 1) {
-            propagate(&scan, mir);
-        }
-        if (scan.syntax->problem_count) {
-            valid = false;
-        }
+        layout(mir, arena);
     }
     return valid;
 }

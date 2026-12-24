@@ -1,7 +1,7 @@
 #include "codegen/image.h"
 #include "host.h"
+#include "prepare.h"
 #include "program.h"
-#include "sema/mir.h"
 #include <errno.h>
 
 #include <stdio.h>
@@ -80,35 +80,12 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     Checked checked = {.program = program};
-    for (Package *p = program->packages; p; p = p->next) {
-        bool wrong = !manifest_valid(&p->manifest);
-        for (Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.problem_count) {
-                wrong = true;
-            }
-        }
-        if (wrong) {
-            report_errors(program);
-            return EXIT_FAILURE;
-        }
-    }
-    check(&checked);
-    if (report_errors(program)) {
-        return EXIT_FAILURE;
-    }
-    lower(&checked);
-    if (!check_moves(&checked)) {
-        report_errors(program);
+    if (!prepare(&checked)) {
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_CHECK) {
         Buffer dump = {.arena = program->arena};
-        if (command->options.dump == DUMP_HIR) {
-            dump_hir(&checked, &dump);
-        }
-        if (command->options.dump == DUMP_MIR) {
-            dump_mir(&checked, &dump);
-        }
+        dump_checked(&checked, command->options.dump, &dump);
         if (dump.length &&
             (fwrite(dump.data, 1, dump.length, stdout) != dump.length || fflush(stdout))) {
             return EXIT_FAILURE;
@@ -144,7 +121,7 @@ static int compile(Program *program, const Command *command, const Request *requ
         const char *base = join(program->arena, folder, "build");
         path = join(program->arena, join(program->arena, base, target.data), name);
     }
-    if (!write_executable(program->arena, path, (Text){image.data, image.length})) {
+    if (!write_file(program->arena, path, (Text){image.data, image.length}, EXECUTABLE_FILE)) {
         const int saved = errno;
         write_string(&program->diagnostics, path);
         write_string(&program->diagnostics, ": error: ");

@@ -45,6 +45,28 @@ static void elf(Buffer *out, Arch arch) {
     assert(out->length == ENTRY);
 }
 
+static const bool *reachable_functions(const Checked *checked) {
+    Arena *arena = checked->program->arena;
+    bool *seen = NEW(arena, bool, checked->count);
+    memset(seen, 0, checked->count * sizeof(*seen));
+    const Function **queue = (const Function **)NEW(arena, const Function *, checked->count);
+    size_t count = 1;
+    queue[0] = checked->entry;
+    seen[checked->entry->index] = true;
+    for (size_t i = 0; i < count; ++i) {
+        const Mir *mir = queue[i]->mir;
+        for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
+            const Function *called = b->last->callee;
+            if (called && !seen[called->index]) {
+                assert(count < checked->count);
+                seen[called->index] = true;
+                queue[count++] = called;
+            }
+        }
+    }
+    return seen;
+}
+
 bool executable(const Checked *checked, Buffer *image) {
     Program *p = checked->program;
     const Target t = p->target;
@@ -57,8 +79,18 @@ bool executable(const Checked *checked, Buffer *image) {
         write_string(error, "` yet\n");
         return false;
     }
+    const bool *reachable = reachable_functions(checked);
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (reachable[f->index] && !f->body) {
+            write_string(error, "error: an external function names its library on Linux, as "
+                                "`extern \"libc.so.6\"`, and `");
+            write_string(error, f->name);
+            write_string(error, "` names none\n");
+            return false;
+        }
+    }
     elf(image, t.arch);
-    if (!x86_linux(checked, image)) {
+    if (!x86_linux(checked, reachable, image)) {
         write_string(error, "error: the executable is too large\n");
         return false;
     }

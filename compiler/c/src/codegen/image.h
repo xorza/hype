@@ -16,5 +16,5 @@ typedef struct {
 
 void little(Buffer *out, uint64_t value, size_t bytes);
 void patch(Buffer *out, size_t at, uint64_t value, size_t bytes);
-bool x86_linux(const Checked *checked, Buffer *image);
+bool x86_linux(const Checked *checked, const bool *reachable, Buffer *image);
 bool executable(const Checked *checked, Buffer *image);

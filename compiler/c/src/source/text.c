@@ -122,3 +122,12 @@ void hex_code(Buffer *out, uint32_t code) {
         code /= 16;
     }
 }
+
+const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
+    Buffer out = {.arena = arena};
+    write_string(&out, a);
+    write_string(&out, b);
+    write_string(&out, c);
+    repeat(&out, 0, 1);
+    return out.data;
+}

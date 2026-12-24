@@ -322,8 +322,15 @@ void report(Syntax *s, Buffer *out) {
         } else {
             message(s, s->problems[i], &text);
         }
-        render(&s->file, s->problems[i].span, "error", (Text){text.data, text.length}, out);
         const Problem *issue = &s->problems[i];
+        if (issue->place == AT_FILE) {
+            write_string(out, s->file.path);
+            write_string(out, ": error: ");
+            append(out, (Text){text.data, text.length});
+            repeat(out, '\n', 1);
+        } else {
+            render(&s->file, issue->span, "error", (Text){text.data, text.length}, out);
+        }
         if (issue->note) {
             render(issue->note_file, issue->note_span, "note",
                    (Text){issue->note, strlen(issue->note)}, out);

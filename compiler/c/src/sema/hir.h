@@ -37,6 +37,7 @@ typedef enum {
     BINDING,
     LET,
     TUPLE,
+    STRUCT,
     PROJECT,
     UNPACK,
     WILD,
@@ -92,6 +93,7 @@ void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
 Tag assignment_op(Tag op);
+void check_packages(Program *program);
 void check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

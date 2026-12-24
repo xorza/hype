@@ -3,16 +3,18 @@
 #include "manifest/manifest.h"
 
 typedef struct Module Module;
+typedef struct Scope Scope;
 struct Module {
     Syntax syntax;
     const char *name;
     const Node *root;
+    Scope *scope;
     Module *next;
 };
 typedef struct Package Package;
 typedef struct Import Import;
 struct Import {
-    const char *name;
+    const Dependency *dependency;
     Package *package;
     Import *next;
 };
@@ -30,6 +32,7 @@ struct Package {
     Module *modules;
     Import *imports;
     bool built;
+    size_t index;
     Package *next, *following;
 };
 typedef struct {
@@ -37,6 +40,7 @@ typedef struct {
     Target target;
     Workspace *workspaces;
     Package *packages, *core, *first, *last;
+    size_t package_count;
     Buffer diagnostics;
 } Program;
 typedef struct Request Request;
@@ -46,5 +50,10 @@ struct Request {
 };
 const char *join(Arena *arena, const char *base, const char *part);
 bool packages_for(Program *program, const Command *command, Request **out);
+bool omitted(const Syntax *s);
+Module **module_add(Module **tail, Syntax syntax, const char *name);
+void append_package(Program *program, Package *p);
+void finish_package(Program *program, Package *finished);
+void embed_core(Program *program);
 bool load_packages(Program *program, const Request *requests);
 bool report_errors(Program *program);

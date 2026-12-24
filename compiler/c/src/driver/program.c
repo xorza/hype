@@ -272,7 +272,7 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     return true;
 }
 
-static bool omitted(const Syntax *s) {
+bool omitted(const Syntax *s) {
     for (size_t i = 0; i + 1 < s->count; i++) {
         const Kind k = s->tokens[i].kind;
         if (k == T_ASYNC || k == T_AWAIT ||
@@ -283,7 +283,7 @@ static bool omitted(const Syntax *s) {
     return false;
 }
 
-static Module **module_add(Module **tail, Syntax syntax, const char *name) {
+Module **module_add(Module **tail, Syntax syntax, const char *name) {
     Module *module = NEW(syntax.arena, Module, 1);
     *module = (Module){.syntax = syntax, .name = name};
     module->root = parse(&module->syntax, MODULE);
@@ -400,11 +400,12 @@ static Package *loaded(const Program *program, const char *real) {
     }
     return NULL;
 }
-static void append_package(Program *program, Package *p) {
+void append_package(Program *program, Package *p) {
     Package **tail = &program->packages;
     while (*tail) {
         tail = &(*tail)->next;
     }
+    p->index = program->package_count++;
     *tail = p;
     if (manifest_valid(&p->manifest) && p->manifest.name &&
         !strcmp(p->manifest.name, "hype.core")) {
@@ -433,6 +434,23 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
     return open;
 }
 
+void finish_package(Program *program, Package *finished) {
+    if (finished == program->core) {
+        finished->following = program->first;
+        program->first = finished;
+        if (!program->last) {
+            program->last = finished;
+        }
+    } else {
+        if (program->last) {
+            program->last->following = finished;
+        } else {
+            program->first = finished;
+        }
+        program->last = finished;
+    }
+}
+
 static bool load(Program *program, const char *folder) {
     Arena *arena = program->arena;
     const char *real = canonical(arena, folder);
@@ -451,21 +469,7 @@ static bool load(Program *program, const char *folder) {
     while (open) {
         const Dependency *d = open->dependency;
         if (!d) {
-            Package *finished = open->package;
-            if (finished == program->core) {
-                finished->following = program->first;
-                program->first = finished;
-                if (!program->last) {
-                    program->last = finished;
-                }
-            } else {
-                if (program->last) {
-                    program->last->following = finished;
-                } else {
-                    program->first = finished;
-                }
-                program->last = finished;
-            }
+            finish_package(program, open->package);
             open = open->parent;
             continue;
         }
@@ -492,7 +496,7 @@ static bool load(Program *program, const char *folder) {
             to = next->package;
         }
         Import *import = NEW(arena, Import, 1);
-        *import = (Import){d->name, to, NULL};
+        *import = (Import){d, to, NULL};
         *open->tail = import;
         open->tail = &import->next;
         open = next;
@@ -500,7 +504,7 @@ static bool load(Program *program, const char *folder) {
     return true;
 }
 
-static void embedded(Program *program) {
+void embed_core(Program *program) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = "hype.core", .real = "hype.core"};
@@ -564,7 +568,7 @@ bool load_packages(Program *program, const Request *requests) {
             }
         }
     }
-    embedded(program);
+    embed_core(program);
     return true;
 }
 
@@ -592,7 +596,6 @@ static void module_name(const Module *m, Buffer *out) {
             append(out, part);
             write_string(out, "` names no module: a file or a folder under `src` is named as a "
                               "name is written, and no keyword\n");
-            return;
         }
         name += n;
         if (*name) {

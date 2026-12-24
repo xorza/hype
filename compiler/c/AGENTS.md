@@ -37,6 +37,11 @@ run-clang-tidy -p build/debug &&
 cmake --workflow release
 ```
 
+For the full shared corpus, configure with `cmake --preset debug -B build/parity -DHYPE_FULL_CORPUS=ON`,
+then run `cmake --build build/parity` and `ctest --test-dir build/parity`. This includes cases the C
+compiler still fails. As in the [Rust gate](../rust/AGENTS.md#verification), the compiler in Hype
+alone runs cases with a file the bootstrap leaves out.
+
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks and
 `cmake --workflow tsan` for data races. The two runtimes need separate executables.
 Use `release-dev` for quick optimized builds and `release` for measurements. Both use LLD.

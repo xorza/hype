@@ -14,6 +14,7 @@ typedef struct {
     Arena *arena;
 } Buffer;
 
+const char *combine(Arena *arena, const char *a, const char *b, const char *c);
 char *copy_text(Arena *arena, Text text);
 bool equals(Text text, const char *string);
 bool utf8_valid(Text text);

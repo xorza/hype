@@ -21,26 +21,16 @@ function(run_both status err)
     endif()
 endfunction()
 
-if(suite STREQUAL "check" OR suite STREQUAL "mir")
+if(name STREQUAL "lowering")
     file(WRITE "${work}/package.hype" "name = \"corpus.answer\"\n")
-    if(suite STREQUAL "check")
-        set(dump hir)
-    else()
-        set(dump mir)
-    endif()
-    file(COPY_FILE "${cases}/${suite}/${name}.hype" "${work}/src/main.hype")
-    if(name MATCHES "^err_")
-        file(READ "${cases}/check/${name}.err" expected)
-        expect(1 "" "${expected}" "${compiler}" check --dump hir)
-    else()
-        file(READ "${cases}/${suite}/${name}.${dump}" expected)
-        expect(0 "${expected}" "" "${compiler}" check --dump "${dump}")
-        if(name MATCHES "^(loops|branches|defer|statements)$")
-            run_both(0 "")
-        else()
-            expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" build)
-        endif()
-    endif()
+    foreach(case IN ITEMS mir/loops mir/branches mir/defer mir/structs check/statements)
+        file(COPY_FILE "${cases}/${case}.hype" "${work}/src/main.hype")
+        run_both(0 "")
+    endforeach()
+    foreach(case IN ITEMS check/empty check/control check/operators check/tuples mir/straight)
+        file(COPY_FILE "${cases}/${case}.hype" "${work}/src/main.hype")
+        expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" build)
+    endforeach()
     return()
 endif()
 
@@ -66,6 +56,14 @@ executable = "answer"
     expect(1 "" "package.hype:2:10: error: expected `true` or `false`\nunsafe = maybe\n         ^^^^^\n" "${compiler}" check)
     file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\ndependencies = (again: (path: \".\"))\n")
     expect(1 "" "package.hype: error: the package depends on itself: . -> .\n" "${compiler}" check)
+    file(WRITE "${work}/package.hype" "name = \"corpus.answer\"\nunsafe = true\n")
+    file(WRITE "${work}/src/main.hype" "unsafe extern fn tell()\nfn unused() { unsafe { tell() } }\nfn main() { }\n")
+    run_both(0 "")
+    file(WRITE "${work}/src/main.hype" "unsafe extern fn tell()\nfn main() { unsafe { tell() } }\n")
+    expect(1 "" "error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `tell` names none\n" "${compiler}" build --target x86_64-linux)
+    expect(1 "" "error: the interpreter has no external function `tell` of these types\n" "${compiler}" interpret)
+    file(WRITE "${work}/src/main.hype" "unsafe extern fn main()\n")
+    expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" interpret)
 elseif(name STREQUAL "arithmetic")
     file(WRITE "${work}/src/main.hype" [=[
 fn fib(n: u8) -> u8 {
@@ -201,6 +199,55 @@ src/main.hype:3:13: note: declared here
     expect(1 "" [=[src/main.hype:19:13: error: the expanded tuple type exceeds the C bootstrap's 1 MiB limit
     let t = (a: t, b: t)
             ^^^^^^^^^^^^
+]=] "${compiler}" check)
+elseif(name STREQUAL "structs")
+    file(WRITE "${work}/src/main.hype" [=[
+struct Point { x: u8, y: u8 }
+struct Line { start: Point, end: Point }
+fn swap(mut p: Point) -> Point {
+    p = Point(x: p.y, y: p.x)
+    p
+}
+fn score(flag: bool, mut line: Line) -> u8 {
+    if flag { line.start.drop() }
+    line.start = swap(line.end.move())
+    line.start.x + 2 * line.start.y
+}
+fn main() -> u8 {
+    mut p = Point(y: 5, x: 7)
+    let q = p.move()
+    p = Point(x: 1, y: 2)
+    let a = score(true, Line(end: q.move(), start: p.move()))
+    score(false, Line(start: Point(x: 0, y: 1), end: Point(x: 2, y: a)))
+}
+]=])
+    # (5 + 2 * 7) + 2 * 2
+    run_both(23 "")
+    file(WRITE "${work}/src/main.hype" [=[
+struct Point { x: u8 }
+fn main() {
+    let a = Point(x: 1)
+    let b = a
+}
+]=])
+    expect(1 "" [=[src/main.hype:4:13: error: `Point` is not copyable: `.move()` gives it away
+    let b = a
+            ^
+]=] "${compiler}" check)
+    file(WRITE "${work}/src/main.hype" [=[
+struct Point { x: u8 }
+fn main() {
+    mut p = Point(x: 1)
+    p.drop()
+    p.x = 4
+}
+]=])
+    expect(1 "" [=[src/main.hype:5:5: error: `p` was moved, and holds no value here
+    p.x = 4
+    ^^^^^^^
+src/main.hype:4:5: note: moved here
+    p.drop()
+    ^
 ]=] "${compiler}" check)
 elseif(name STREQUAL "moves")
     file(WRITE "${work}/src/main.hype" [=[

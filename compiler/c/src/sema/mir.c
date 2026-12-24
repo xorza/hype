@@ -1,5 +1,74 @@
 #include "mir.h"
+#include <assert.h>
 #include <string.h>
+
+Operand project(Arena *arena, Operand base, const Member *field) {
+    Projection *path = NEW(arena, Projection, 1);
+    *path = (Projection){field, field->offset + (base.field ? base.field->offset : 0), base.field};
+    base.type = field->type;
+    base.field = path;
+    base.moving = !copyable(field->type);
+    return base;
+}
+size_t add_local(Arena *arena, Mir *m, Type type, const char *name) {
+    Local *l = NEW(arena, Local, 1);
+    *l = (Local){type, name, m->count++, NULL};
+    if (m->last) {
+        m->last->next = l;
+    } else {
+        m->locals = l;
+    }
+    m->last = l;
+    return l->slot;
+}
+void append_block(Mir *mir, BasicBlock *block) {
+    block->id = mir->block_count++;
+    block->next = NULL;
+    if (mir->end) {
+        mir->end->next = block;
+    } else {
+        mir->blocks = block;
+    }
+    mir->end = block;
+}
+void append_instruction(BasicBlock *block, Instruction *i) {
+    i->next = NULL;
+    if (block->last) {
+        block->last->next = i;
+    } else {
+        block->first = i;
+    }
+    block->last = i;
+}
+size_t input_count(const Instruction *i) {
+    switch (i->kind) {
+    case ASSEMBLE:
+        return i->at->type.record->count;
+    case INVOKE:
+        return i->callee->arity;
+    case INTRINSIC:
+        return 1 + method_arity(i->at->value.builtin);
+    case CALCULATE:
+        return i->op == V_NEG || i->op == V_NOT ? 1 : 2;
+    case COPY:
+    case SWITCH:
+        return 1;
+    case LIVE:
+    case DEAD:
+    case DESTROY:
+    case GOTO:
+    case RET:
+        return 0;
+    }
+    return 0;
+}
+Operand input_at(const Instruction *i, size_t index) {
+    assert(index < input_count(i));
+    if (i->kind == ASSEMBLE || i->kind == INVOKE) {
+        return i->args[index];
+    }
+    return index == 0 ? i->left : index == 1 ? i->right : i->third;
+}
 
 size_t word_at(const Mir *mir, size_t slot_index, const Projection *field) {
     return slot_index == SIZE_MAX ? SIZE_MAX
@@ -20,7 +89,7 @@ static void label(Buffer *out, const BasicBlock *block) {
     decimal(out, block->id);
 }
 static void value(Buffer *out, Operand op) {
-    if (op.use && op.use->kind == TAKE) {
+    if (op.moving) {
         write_string(out, "move ");
     }
     if (op.slot != SIZE_MAX) {
@@ -50,6 +119,9 @@ static void instruction(Buffer *out, const Instruction *i) {
         break;
     case ASSEMBLE: {
         const Record *tuple = i->at->type.record;
+        if (i->at->type.kind == STRUCT_TYPE) {
+            write_string(out, i->at->type.name);
+        }
         repeat(out, '(', 1);
         for (size_t j = 0; j < tuple->count; j++) {
             if (j) {
@@ -104,6 +176,12 @@ static void instruction(Buffer *out, const Instruction *i) {
         write_string(out, ") -> ");
         label(out, i->target);
         break;
+    case DESTROY:
+        write_string(out, "drop ");
+        slot(out, i->dest, i->field);
+        write_string(out, " -> ");
+        label(out, i->target);
+        break;
     case GOTO:
         write_string(out, "goto ");
         label(out, i->target);
@@ -125,7 +203,7 @@ static void instruction(Buffer *out, const Instruction *i) {
 }
 void dump_mir(const Checked *checked, Buffer *out) {
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (!f->package->built && f->package == checked->program->core) {
+        if (!f->mir || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
         write_string(out, f->qualified);

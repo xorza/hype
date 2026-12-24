@@ -156,13 +156,25 @@ static void binding_name(Buffer *out, const Binding *b) {
     write_string(out, b->type.name);
 }
 static void show(Buffer *out, const Expr *expr, size_t indent, const char *label) {
-    static const char *const names[] = {
-        [LITERAL] = "Literal ",  [BINDING] = "Binding ", [LET] = "Let ",
-        [UNPACK] = "Let",        [WILD] = "Wild",        [TUPLE] = "Tuple",
-        [PROJECT] = "Field ",    [BLOCK] = "Block",      [CALL] = "Call ",
-        [TAKE] = "Move",         [DROP] = "Drop",        [IF] = "If",
-        [WHILE] = "While",       [LOOP] = "Loop",        [BREAK] = "Break",
-        [CONTINUE] = "Continue", [RETURN] = "Return",    [DEFER] = "Defer"};
+    static const char *const names[] = {[LITERAL] = "Literal ",
+                                        [BINDING] = "Binding ",
+                                        [LET] = "Let ",
+                                        [UNPACK] = "Let",
+                                        [WILD] = "Wild",
+                                        [TUPLE] = "Tuple",
+                                        [STRUCT] = "Struct",
+                                        [PROJECT] = "Field ",
+                                        [BLOCK] = "Block",
+                                        [CALL] = "Call ",
+                                        [TAKE] = "Move",
+                                        [DROP] = "Drop",
+                                        [IF] = "If",
+                                        [WHILE] = "While",
+                                        [LOOP] = "Loop",
+                                        [BREAK] = "Break",
+                                        [CONTINUE] = "Continue",
+                                        [RETURN] = "Return",
+                                        [DEFER] = "Defer"};
     repeat(out, ' ', indent);
     write_string(out, label);
     if (expr->label) {
@@ -232,7 +244,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
 }
 void dump_hir(const Checked *checked, Buffer *out) {
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (!f->package->built && f->package == checked->program->core) {
+        if (!f->body || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
         write_string(out, f->qualified);

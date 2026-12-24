@@ -13,6 +13,7 @@ typedef struct {
     size_t slot;
     uint64_t value;
     const Expr *use;
+    bool moving;
     const Projection *field;
 } Operand;
 
@@ -32,6 +33,7 @@ typedef enum {
     CALCULATE,
     INTRINSIC,
     INVOKE,
+    DESTROY,
     GOTO,
     SWITCH,
     RET
@@ -62,6 +64,12 @@ struct Mir {
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
+Operand project(Arena *arena, Operand base, const Member *field);
+size_t add_local(Arena *arena, Mir *m, Type type, const char *name);
+void append_block(Mir *mir, BasicBlock *block);
+void append_instruction(BasicBlock *block, Instruction *i);
+size_t input_count(const Instruction *i);
+Operand input_at(const Instruction *i, size_t index);
 size_t word_at(const Mir *mir, size_t slot, const Projection *field);
 void lower(Checked *checked);
 bool check_moves(const Checked *checked);

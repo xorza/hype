@@ -12,4 +12,5 @@ PathKind path_kind(const char *path);
 const char *canonical(Arena *arena, const char *path);
 bool directory_read(Arena *arena, const char *path, Directory *dir);
 void system_error(Buffer *out, int number);
-bool write_executable(Arena *arena, const char *path, Text bytes);
+typedef enum { SOURCE_FILE, EXECUTABLE_FILE } FileMode;
+bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode);

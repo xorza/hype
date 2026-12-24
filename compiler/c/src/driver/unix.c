@@ -81,7 +81,7 @@ void system_error(Buffer *out, int number) {
     write_string(out, ")");
 }
 
-bool write_executable(Arena *arena, const char *path, Text bytes) {
+bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     const size_t n = strlen(path);
     char *temp = NEW(arena, char, n + 12);
     memcpy(temp, path, n + 1);
@@ -111,7 +111,8 @@ bool write_executable(Arena *arena, const char *path, Text bytes) {
         }
         offset += (size_t)count;
     }
-    const bool finished = offset == bytes.length && fchmod(fd, 0755) == 0;
+    const bool finished =
+        offset == bytes.length && fchmod(fd, mode == EXECUTABLE_FILE ? 0755 : 0644) == 0;
     int saved = errno;
     const int result = close(fd);
     if (finished) {
