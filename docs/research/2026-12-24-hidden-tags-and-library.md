@@ -56,6 +56,7 @@ before a tag is asked for is not joined to the load behind it.
 
 - **An ordered map of 100,000 random `u64`** takes 6.8 ms to fill and 6.2 to ask for each, where a `Map` takes 2.1 and 0.5; a walk through all takes
   0.22 ms, and 0.04 of a `Map`.
+- **A random number of 64 bits** takes 156 ns from the system, on Linux by a call for each, and 6 ns from a `SeededRandom`.
 - **An iterator over another is a method of the trait today**, `fn numbered(self: Self) -> Numbered[Self]`, with nothing new in the compiler.
 - **One that holds a closure lives as long as its statement**: `for x in xs.iter().map(|x| x + n)` works, and
   `mut it = xs.iter().map(|x| x + n)` is an error until the closure has a name.

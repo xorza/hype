@@ -17,8 +17,8 @@ use net.names.{hosts, message, servers}
 use net.names.message.{Record, Reply}
 use net.names.servers.Servers
 use net.net_error.NetError
-use platform.random.runtime_random
 use platform.system
+use random.runtime_random
 use tasks.Tasks
 use tasks.source.Source
 

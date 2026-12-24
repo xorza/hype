@@ -143,6 +143,15 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **A `Date` is in UTC, and its text is RFC 3339's with a `Z`**, one text for each date, written and read. Refused: `Time` alone, by which each program
   computes the calendar; time zones, whose table changes some times a year and is another on Windows; a text with an offset, `+02:00`, of
   which the date would not be the one written.
+- **Random numbers are one effect, `Random`, with one operation, 64 bits**, and `below`, `fraction`, `pick`, `shuffle` and `fill` are written over it once. A
+  program starts with the system's, which nobody can guess, and a test or a game puts a `SeededRandom` in the place. Refused: an effect for secrets and a
+  generator passed by hand, as [Go](https://go.dev/blog/randv2) and [Rust](https://docs.rs/rand/latest/rand/) part them, two ways to ask for a number;
+  a buffer of the system's numbers, global state. Cost: a caller can hand a library that makes a key numbers that can be guessed, and each of the
+  system's is a call to it.
+- **A `SeededRandom` is [SplitMix64](https://doi.org/10.1145/2660193.2660195), and its numbers and what is made of them stay as they are for good.** Its state is
+  one count, so threads share it with no lock. Refused: PCG and xoshiro, as [NumPy](https://numpy.org/doc/stable/reference/random/bit_generators/index.html) and
+  Rust have, whose state of 128 bits and more asks for one; a choice of generators. Cost: no number comes twice in 2^64, which a simulation of
+  some 2^32 draws could tell from chance.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
   function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
   for a folder.
