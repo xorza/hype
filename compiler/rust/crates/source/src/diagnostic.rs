@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 use core::cmp::Ordering;
 use core::fmt::Write;
 use core::iter;
+use core::ops::Range;
 
 use collections::{Table, index};
 
@@ -72,6 +73,15 @@ pub struct Note {
 impl Diagnostic {
     const TAB: &'static str = "    ";
 
+    /// The most cells of a source line that print, as rustc's: a longer line prints in part, or many errors
+    /// in one print it as many times.
+    const CELLS_MAX: usize = 140;
+
+    /// What stands for the rest of it.
+    const CUT: &'static str = "...";
+
+    const PART_CELLS: usize = Self::CELLS_MAX - 2 * Self::CUT.len();
+
     /// Appends `path:line:col: error: message`, or `warning` by its severity, the source line and
     /// a line of carets under the span, then each note the same way under `note`. Lines and
     /// columns print from 1. What is about a file itself is `path: error: message` alone.
@@ -81,7 +91,8 @@ impl Diagnostic {
     /// message too, which may quote one, so a file's bytes can neither drive the terminal nor show a line
     /// in another order than it is read in. Carets are counted in the cells a terminal gives each
     /// character, so they stay under East Asian wide characters; a character with no cell, as a
-    /// combining mark, is marked with the one it follows.
+    /// combining mark, is marked with the one it follows. Of a line longer than `CELLS_MAX` the part around
+    /// the place prints, with `...` for the rest.
     pub fn render(&self, files: &Table<SourceFile>, out: &mut String) {
         let label = self.severity.label();
         match self.place {
@@ -120,7 +131,6 @@ impl Diagnostic {
 
         let line_span = file.line_span(at.line);
         let line = file.slice(line_span);
-        Self::push_line(line, out);
 
         // The marked bytes of `line`. A span that starts in the line's end starts where the text
         // stops.
@@ -128,36 +138,87 @@ impl Diagnostic {
         let end = span.end().clamp(start, line_span.end());
         let start = index::to_usize(start - line_span.start());
         let end = index::to_usize(end - line_span.start());
-        let mut carets = 0;
-        let mut chars = line.char_indices().peekable();
-        while let Some((at, c)) = chars.next() {
-            // What is drawn in one place: a character and those after it that have no cell.
-            let cells = Self::cells(c);
-            let mut group_end = at + c.len_utf8();
-            while let Some((at, c)) = chars.next_if(|&(_, c)| Self::cells(c) == 0) {
-                group_end = at + c.len_utf8();
-            }
+        Self::push_marked(line, start..end, out);
+    }
+
+    /// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them.
+    fn push_marked(line: &str, marked: Range<usize>, out: &mut String) {
+        let (mut before, mut marked_cells, mut total) = (0, 0, 0);
+        for (bytes, cells) in Self::groups(line) {
             // A group the span starts inside is marked whole.
-            let mark = if group_end <= start {
-                ' '
-            } else if at < end {
-                carets += cells;
-                '^'
-            } else {
-                break;
-            };
-            out.extend(iter::repeat_n(mark, cells));
+            if bytes.end <= marked.start {
+                before += cells;
+            } else if bytes.start < marked.end {
+                marked_cells += cells;
+            }
+            total += cells;
         }
-        // An empty span, one at the line's end, and one of characters with no cell before the
-        // line's first that has any.
-        if carets == 0 {
-            out.push('^');
+        let part = if total <= Self::CELLS_MAX {
+            0..total
+        } else {
+            let shown = marked_cells.clamp(1, Self::PART_CELLS);
+            let start = before.saturating_sub((Self::PART_CELLS - shown) / 2);
+            let start = start.min(total - Self::PART_CELLS);
+            start..start + Self::PART_CELLS
+        };
+
+        // A character that the part cuts in two is left out.
+        let mut at = 0;
+        let mut shown_bytes = None::<Range<usize>>;
+        let mut shown_cells = 0..0;
+        for (bytes, cells) in Self::groups(line) {
+            let end = at + cells;
+            if at >= part.start && end <= part.end {
+                if let Some(shown) = &mut shown_bytes {
+                    shown.end = bytes.end;
+                } else {
+                    shown_bytes = Some(bytes);
+                    shown_cells.start = at;
+                }
+                shown_cells.end = end;
+            }
+            at = end;
+        }
+        let mut lead = before - shown_cells.start;
+        if part.start > 0 {
+            out.push_str(Self::CUT);
+            lead += Self::CUT.len();
+        }
+        Self::push_text(&line[shown_bytes.unwrap_or_default()], out);
+        if part.end < total {
+            out.push_str(Self::CUT);
         }
         out.push('\n');
+        out.extend(iter::repeat_n(' ', lead));
+        // One for an empty span, one at the line's end, and one of characters with no cell before the
+        // line's first that has any.
+        let carets = marked_cells.min(shown_cells.end - before).max(1);
+        out.extend(iter::repeat_n('^', carets));
+        out.push('\n');
+    }
+
+    /// The bytes and the cells of what is drawn in one place each: a character and those after it that
+    /// have no cell.
+    fn groups(line: &str) -> impl Iterator<Item = (Range<usize>, usize)> {
+        let mut chars = line.char_indices().peekable();
+        iter::from_fn(move || {
+            let (start, c) = chars.next()?;
+            let mut end = start + c.len_utf8();
+            while let Some((at, c)) = chars.next_if(|&(_, c)| Self::cells(c) == 0) {
+                end = at + c.len_utf8();
+            }
+            Some((start..end, Self::cells(c)))
+        })
     }
 
     /// Appends `text` as it prints, and a line end.
     fn push_line(text: &str, out: &mut String) {
+        Self::push_text(text, out);
+        out.push('\n');
+    }
+
+    /// Appends `text` as it prints.
+    fn push_text(text: &str, out: &mut String) {
         for c in text.chars() {
             match c {
                 '\t' => out.push_str(Self::TAB),
@@ -168,7 +229,6 @@ impl Diagnostic {
                 _ => out.push(c),
             }
         }
-        out.push('\n');
     }
 
     /// The cells of what `c` prints as.
@@ -389,6 +449,58 @@ mod tests {
         // Each side of the two runs is a character like any other: these four have no cell.
         for c in "\u{2029}\u{202f}\u{2065}\u{206a}".chars() {
             assert!(!hidden_char::is_hidden(c));
+        }
+    }
+
+    #[test]
+    fn a_long_line_is_cut_around_the_marked_part() {
+        let a = |count| "a".repeat(count);
+        let c = |count| "c".repeat(count);
+        let wide = |count| "名".repeat(count);
+        // The text, the marked bytes, the line that prints, and the spaces and the carets under it.
+        let cases = [
+            // 140 cells are whole, and of 141 the first 134 are shown.
+            (a(140), 0..1, a(140), 0, 1),
+            (a(141), 0..1, a(134) + "...", 0, 1),
+            // 65 cells of the 131 that are left stand before the mark, after the dots' 3.
+            (
+                a(100) + "bad" + &c(100),
+                100..103,
+                alloc::format!("...{}bad{}...", a(65), c(66)),
+                68,
+                3,
+            ),
+            // The line's end: the last 134.
+            (a(200), 200..200, "...".to_owned() + &a(134), 137, 1),
+            // More is marked than is shown.
+            (
+                a(10) + &c(190),
+                10..200,
+                alloc::format!("...{}...", c(134)),
+                3,
+                134,
+            ),
+            // 201 cells, of which 67 are cut, half of a character with them: 66 are left, of 2 cells each.
+            (
+                wide(100) + "a",
+                300..301,
+                alloc::format!("...{}a", wide(66)),
+                3 + 132,
+                1,
+            ),
+        ];
+        for (text, marked, line, spaces, carets) in cases {
+            let (files, ids) = files(&[("a.hype", &text)]);
+            let col = text[..marked.start].chars().count() + 1;
+            let [start, end] = [marked.start, marked.end].map(|at| u32::try_from(at).unwrap());
+            assert_eq!(
+                rendered(&error(ids[0], start, end), &files),
+                alloc::format!(
+                    "a.hype:1:{col}: error: wrong\n{line}\n{}{}\n",
+                    " ".repeat(spaces),
+                    "^".repeat(carets)
+                )
+            );
         }
     }
 

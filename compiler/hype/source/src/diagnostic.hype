@@ -2,7 +2,7 @@
 
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord, Ordering, max, min}
 use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
@@ -16,6 +16,15 @@ use width
 
 /// What a tab prints as.
 comptime TAB: &Str = "    "
+
+/// The most cells of a source line that print, as rustc's: a longer line prints in part, or many errors in
+/// one print it as many times.
+comptime CELLS_MAX = 140_usize
+
+/// What stands for the rest of it.
+comptime CUT: &Str = "..."
+
+comptime PART_CELLS: usize = CELLS_MAX - 2 * CUT.len()
 
 /// What a person or a tool reads about one error or one warning.
 export struct Diagnostic {
@@ -95,7 +104,8 @@ impl Diagnostic {
     /// message too, which may quote one, so a file's bytes can neither drive the terminal nor show a line
     /// in another order than it is read in. Carets are counted in the cells a terminal gives each
     /// character, so they stay under East Asian wide characters; a character with no cell, as a
-    /// combining mark, is marked with the one it follows.
+    /// combining mark, is marked with the one it follows. Of a line longer than `CELLS_MAX` the part around
+    /// the place prints, with `...` for the rest.
     export fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
         let label = self.severity.label()
         match self.place {
@@ -127,7 +137,6 @@ fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: 
 
     let line_span = file.line_span(file.line_col(span.start()).line)
     let line = file.slice(line_span)
-    push_line(line, out)
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
     // stops.
@@ -135,47 +144,107 @@ fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: 
         line_span.start()
     let last = if span.end() < line_span.end() { span.end() } else { line_span.end() }
     let end = if last < line_span.start() + start { start } else { last - line_span.start() }
-    push_carets(line, Span.new(start, end), out)
+    push_marked(line, Span.new(start, end), out)
 }
 
-/// Appends the carets under the bytes `marked` of `line`, and a line end.
-fn push_carets(line: &Str, marked: Span, out: &mut String) {
-    mut caret_count = 0_usize
-    mut chars = line.chars()
-    loop {
-        // What is drawn in one place: a character and those after it that have no cell.
-        let group_start = line.len() - chars.as_str().len()
-        let c = chars.next() else break
-        loop {
-            let next = chars.as_str().chars().next() else break
-            if cells(next) != 0 {
-                break
-            }
-            chars.next().drop()
-        }
-        let group_end = line.len() - chars.as_str().len()
+/// Appends `line` and the carets under its bytes `marked`, or the part of a long one that has them.
+fn push_marked(line: &Str, marked: Span, out: &mut String) {
+    mut before = 0_usize
+    mut marked_cells = 0_usize
+    mut total = 0_usize
+    mut groups = Groups(line:, at: 0)
+    while groups.next() is Some(group) {
         // A group the span starts inside is marked whole.
-        let is_before = group_end <= marked.start()
-        if !is_before && group_start >= marked.end() {
-            break
+        if group.end <= marked.start() {
+            before += group.cells
+        } else if group.start < marked.end() {
+            marked_cells += group.cells
         }
-        for _ in 0..cells(c) {
-            out.append(if is_before { " " } else { "^" })
-            if !is_before {
-                caret_count += 1
-            }
-        }
+        total += group.cells
     }
-    // An empty span, one at the line's end, and one of characters with no cell before the line's
+    mut part_start = 0_usize
+    mut part_end = total
+    if total > CELLS_MAX {
+        let shown = max(min(marked_cells, PART_CELLS), 1)
+        let room = (PART_CELLS - shown) / 2
+        part_start = min(before - min(before, room), total - PART_CELLS)
+        part_end = part_start + PART_CELLS
+    }
+
+    // A character that the part cuts in two is left out.
+    mut at = 0_usize
+    mut shown: Option[Span] = None
+    mut shown_start = 0_usize
+    mut shown_end = 0_usize
+    mut groups = Groups(line:, at: 0)
+    while groups.next() is Some(group) {
+        let end = at + group.cells
+        if at >= part_start && end <= part_end {
+            let start = match shown {
+                Some(shown) => shown.start(),
+                None => {
+                    shown_start = at
+                    group.start
+                },
+            }
+            shown = Some(Span.new(start, group.end))
+            shown_end = end
+        }
+        at = end
+    }
+    mut lead = before - shown_start
+    if part_start > 0 {
+        out.append(CUT)
+        lead += CUT.len()
+    }
+    if shown is Some(shown) {
+        push_text(&line[shown.start()..shown.end()], out)
+    }
+    if part_end < total {
+        out.append(CUT)
+    }
+    out.append("\n")
+    for _ in 0..lead {
+        out.append(" ")
+    }
+    // One for an empty span, one at the line's end, and one of characters with no cell before the line's
     // first that has any.
-    if caret_count == 0 {
+    for _ in 0..max(min(marked_cells, shown_end - before), 1) {
         out.append("^")
     }
     out.append("\n")
 }
 
+/// What is drawn in one place: a character and those after it that have no cell.
+struct Group { start: usize, end: usize, cells: usize }
+
+/// The groups of `line` from the byte `at` on.
+struct Groups { line: &Str, at: usize }
+
+impl Groups {
+    fn next(self: &mut Self) -> Option[Group] {
+        let start = self.at
+        mut chars = self.line[start..].chars()
+        let first = chars.next()?
+        loop {
+            self.at = self.line.len() - chars.as_str().len()
+            let next = chars.next() else break
+            if cells(next) != 0 {
+                break
+            }
+        }
+        Some(Group(start:, end: self.at, cells: cells(first)))
+    }
+}
+
 /// Appends `text` as it prints, and a line end.
 fn push_line(text: &Str, out: &mut String) {
+    push_text(text, out)
+    out.append("\n")
+}
+
+/// Appends `text` as it prints.
+fn push_text(text: &Str, out: &mut String) {
     for c in text.chars() {
         if c == '\t' {
             out.append(TAB)
@@ -185,7 +254,6 @@ fn push_line(text: &Str, out: &mut String) {
             out.append(c)
         }
     }
-    out.append("\n")
 }
 
 /// The cells of what `c` prints as.
@@ -265,6 +333,87 @@ test "a caret stands under its character" fn(heap: Heap) {
     // A combining mark, bytes 1..3, is marked with the letter it is drawn over.
     renders(heap, "e\u{301}x", 1, 3, "a.hype:1:2: error: the number has no digit\ne\u{301}x\n^\n")
     renders(heap, "e\u{301}x", 3, 4, "a.hype:1:3: error: the number has no digit\ne\u{301}x\n ^\n")
+}
+
+/// `count` times `text`.
+@when(test)
+fn times(heap: Heap, text: &Str, count: usize) -> String {
+    mut out = String.new(heap)
+    for _ in 0..count {
+        out.append(text)
+    }
+    out
+}
+
+test "a long line is cut around the marked part" fn(heap: Heap) {
+    let a = |count: usize| times(heap, "a", count)
+    let c = |count: usize| times(heap, "c", count)
+    let wide = |count: usize| times(heap, "名", count)
+    let cases = [
+        // 140 cells are whole, and of 141 the first 134 are shown.
+        (
+            text: a(140),
+            start: 0_usize,
+            end: 1_usize,
+            line: a(140),
+            spaces: 0_usize,
+            carets: 1_usize,
+        ),
+        (
+            text: a(141),
+            start: 0,
+            end: 1,
+            line: String.from(heap, "${a(134)}..."),
+            spaces: 0,
+            carets: 1,
+        ),
+        // 65 cells of the 131 that are left stand before the mark, after the dots' 3.
+        (
+            text: String.from(heap, "${a(100)}bad${c(100)}"),
+            start: 100,
+            end: 103,
+            line: String.from(heap, "...${a(65)}bad${c(66)}..."),
+            spaces: 68,
+            carets: 3,
+        ),
+        // The line's end: the last 134.
+        (
+            text: a(200),
+            start: 200,
+            end: 200,
+            line: String.from(heap, "...${a(134)}"),
+            spaces: 137,
+            carets: 1,
+        ),
+        // More is marked than is shown.
+        (
+            text: String.from(heap, "${a(10)}${c(190)}"),
+            start: 10,
+            end: 200,
+            line: String.from(heap, "...${c(134)}..."),
+            spaces: 3,
+            carets: 134,
+        ),
+        // 201 cells, of which 67 are cut, half of a character with them: 66 are left, of 2 cells each.
+        (
+            text: String.from(heap, "${wide(100)}a"),
+            start: 300,
+            end: 301,
+            line: String.from(heap, "...${wide(66)}a"),
+            spaces: 135,
+            carets: 1,
+        ),
+    ]
+    for (text:, start:, end:, line:, spaces:, carets:) in &cases {
+        let col = text.as_str()[..*start].chars().count() + 1
+        let spaces = times(heap, " ", *spaces)
+        let carets = times(heap, "^", *carets)
+        let expected = String.from(
+            heap,
+            "a.hype:1:${col}: error: the number has no digit\n${line}\n${spaces}${carets}\n",
+        )
+        renders(heap, text.as_str(), *start, *end, expected.as_str())
+    }
 }
 
 test "a note follows with a place or without" fn(heap: Heap) {
