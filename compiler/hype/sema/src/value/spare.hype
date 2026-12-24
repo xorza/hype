@@ -1,0 +1,126 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use syntax.number_type.{FloatType, IntType, Signedness, U8}
+use value.int.named
+use value.layout.POINTER
+use value.scalar.Scalar
+
+/// A scalar inside the values of a type and numbers it never holds, by which an enum around the
+/// type tells its other variants. As rustc's
+/// [`Niche`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_abi/struct.Niche.html).
+@derive(Copy, Eq)
+export struct Spare {
+    /// Where the scalar is.
+    export offset: u64 = 0,
+    export scalar: Scalar,
+    /// The first of the numbers, which follow one another, as the scalar's bytes with zeros above.
+    export first: u64,
+    /// How many there are: one at the least.
+    export count: u64,
+}
+
+/// That of an address of a value, which is never zero.
+pub comptime OF_ADDRESS = Spare(scalar: Scalar.Pointer, first: 0, count: 1)
+
+impl Spare {
+    /// What a scalar alone never is, or `None` where each number its bytes hold is a value.
+    pub fn of(scalar: Scalar) -> Option[Spare] {
+        // The values are the numbers below `first`, and as many as `held` with those past the spare
+        // ones, which stand for what is below zero.
+        let (first:, held:) = match scalar {
+            .Bool => (first: 2_u64, held: 2_u64),
+            .Char => (first: 0x11_0000, held: 0x11_0000),
+            .Int(ty) => {
+                if ty.bits() == 8 * scalar.size() {
+                    return None
+                }
+                let held = 1_u64 << ty.bits()
+                match ty.signedness() {
+                    .Unsigned => (first: held, held:),
+                    .Signed => (first: held / 2, held:),
+                }
+            },
+            .Float(..) | .Pointer | .Unit => return None,
+        }
+        Some(Spare(scalar:, first:, count: mask(scalar) - held + 1))
+    }
+
+    /// What an integer that numbers `count` variants never is.
+    pub fn of_position(scalar: Scalar, count: u64) -> Option[Spare] {
+        Spare(scalar:, first: 0, count: mask(scalar) + 1).past(count)
+    }
+
+    /// In a value that has this one's at `offset`.
+    pub fn moved(self: Self, offset: u64) -> Spare {
+        mut moved = self
+        moved.offset += offset
+        moved
+    }
+
+    /// What is left once the first `count` numbers are taken.
+    pub fn past(self: Self, count: u64) -> Option[Spare] {
+        if self.count <= count {
+            return None
+        }
+        mut rest = self
+        rest.first += count
+        rest.count -= count
+        Some(rest)
+    }
+}
+
+/// The one with the most numbers, and of two with as many the first.
+pub fn most(first: Option[Spare], second: Option[Spare]) -> Option[Spare] {
+    match first, second {
+        Some(one), Some(other) if other.count > one.count => second,
+        None, _ => second,
+        _, _ => first,
+    }
+}
+
+/// The largest number a scalar's bytes hold.
+pub fn mask(scalar: Scalar) -> u64 {
+    0xffff_ffff_ffff_ffff >> 8 * (POINTER.size - scalar.size())
+}
+
+test "a scalar has the numbers that are none of its values" {
+    let cases = [
+        (scalar: Scalar.Bool, first: 2_u64, count: 254_u64),
+        // 2^32 - 0x11_0000.
+        (scalar: Scalar.Char, first: 0x11_0000, count: 0xffef_0000),
+        (scalar: Scalar.Int(named("u7")), first: 0x80, count: 0x80),
+        // From -64 to 63 is 0xc0 to 0xff and 0 to 0x3f.
+        (scalar: Scalar.Int(named("i7")), first: 0x40, count: 0x80),
+        (scalar: Scalar.Int(named("i1")), first: 1, count: 254),
+        (scalar: Scalar.Int(named("u63")), first: 1 << 63, count: 1 << 63),
+        (scalar: Scalar.Int(named("i33")), first: 1 << 32, count: 0xffff_fffe_0000_0000),
+    ]
+    for (scalar:, first:, count:) in &cases {
+        assert(Spare.of(*scalar) == Some(Spare(scalar: *scalar, first: *first, count: *count)))
+    }
+    for scalar in &[Scalar.Int(named("u8")), Scalar.Int(named("i64")), Scalar.Int(IntType.Usize)] {
+        assert(Spare.of(*scalar) is None)
+    }
+    assert(Spare.of(Scalar.Float(FloatType.F32)) is None)
+    assert(Spare.of(Scalar.Unit) is None)
+}
+
+test "numbers are taken from the first on" {
+    let of_bool = Spare.of(Scalar.Bool)
+    let spare = of_bool else { panic("a `bool` has some") }
+    let rest = spare.past(3) else { panic("251 are left") }
+    let rest = rest.moved(8)
+    assert(rest == Spare(offset: 8, scalar: Scalar.Bool, first: 5, count: 251))
+    assert(spare.past(254) is None)
+    assert(OF_ADDRESS.past(1) is None)
+    let byte = Scalar.Int(U8)
+    assert(Spare.of_position(byte, 3) == Some(Spare(scalar: byte, first: 3, count: 253)))
+    assert(Spare.of_position(byte, 256) is None)
+    let second = Some(spare.moved(1))
+    assert(most(of_bool, second) == of_bool)
+    assert(most(Some(OF_ADDRESS), second) == second)
+    assert(most(second, Some(rest)) == second)
+    assert(most(None, second) == second)
+    assert(most(second, None) == second)
+}

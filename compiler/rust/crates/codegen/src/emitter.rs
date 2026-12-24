@@ -3,9 +3,9 @@ use alloc::vec::Vec;
 use collections::index;
 use link::{FunctionId, ImportId, SymbolRef};
 use sema::{
-    BlockId, Callee, Conversion, ConvertTy, InstanceId, Intrinsic, LocalId, Measure, Mir, Operand,
-    PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord, Statement, Step,
-    Terminator, TyId, Value,
+    BinOp, BlockId, Callee, Conversion, ConvertTy, HiddenTag, InstanceId, Intrinsic, LocalId,
+    Measure, Mir, Operand, PanicKind, Place, Program, Projection, Repr, Rvalue, Scalar, SecondWord,
+    Spare, Statement, Step, Tag, Terminator, TyId, Value,
 };
 use syntax::{FloatType, IntType, NodeId, NumberType, Signedness};
 
@@ -303,6 +303,49 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         }
     }
 
+    /// `LHS` is the position of the variant that the enum at `from`, with a tag hidden in it, holds:
+    /// what [`HiddenTag::variant`] gives.
+    fn hidden_variant(&mut self, tag: HiddenTag, from: Mem<M::Reg>, node: NodeId) {
+        let word = Scalar::Int(IntType::Usize);
+        let Spare { offset, scalar, .. } = tag.spare;
+        let from = Mem {
+            offset: from.offset + offset,
+            ..from
+        };
+        let width = Width::of(scalar.size());
+        self.asm.load(width, Extension::Zero, M::LHS, from);
+        self.asm.mov_imm(M::RHS, tag.spare.first);
+        if tag.variant_count == 2 {
+            let op = if tag.holder == 0 {
+                BinOp::Eq
+            } else {
+                BinOp::Ne
+            };
+            self.asm.binary(op, word, self.buffers.checks.at(node));
+            return;
+        }
+        let [is_holder, end] = [(); 2].map(|()| self.asm.code_mut().label());
+        // One below the first is past every other, as it wraps.
+        self.asm
+            .binary(BinOp::SubWrapping, word, self.buffers.checks.at(node));
+        self.asm.mov(M::FROM, M::LHS);
+        self.asm.mov_imm(M::RHS, u64::from(tag.variant_count) - 1);
+        self.asm
+            .binary(BinOp::Lt, word, self.buffers.checks.at(node));
+        self.asm.branch_if_zero(is_holder);
+        self.asm.mov(M::LHS, M::FROM);
+        self.asm.mov_imm(M::RHS, u64::from(tag.holder) + 1);
+        self.asm
+            .binary(BinOp::AddWrapping, word, self.buffers.checks.at(node));
+        self.asm.mov_imm(M::RHS, u64::from(tag.variant_count));
+        self.asm
+            .binary(BinOp::Rem, word, self.buffers.checks.at(node));
+        self.asm.branch(end);
+        self.asm.code_mut().bind(is_holder);
+        self.asm.mov_imm(M::LHS, u64::from(tag.holder));
+        self.asm.code_mut().bind(end);
+    }
+
     /// `rt` holds an operand that is a scalar, which is returned.
     fn operand(&mut self, operand: Operand, rt: M::Reg) -> Scalar {
         match operand {
@@ -447,16 +490,25 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 }
                 return;
             }
-            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            // The bytes of the other variants' fields stay as they were.
             Rvalue::Variant {
                 ty,
                 variant,
                 fields,
             } => {
-                let tag = Scalar::Int(program.tag(ty));
-                self.asm.mov_imm(M::LHS, u64::from(variant));
-                let (to, _) = self.place(place, M::TO);
-                self.store_scalar(tag, M::LHS, to);
+                let number = match program.tag(ty) {
+                    Tag::Stated(tag) => Some((0, Scalar::Int(tag), u64::from(variant))),
+                    Tag::Hidden(tag) => {
+                        let Spare { offset, scalar, .. } = tag.spare;
+                        tag.number(variant).map(|number| (offset, scalar, number))
+                    }
+                };
+                if let Some((offset, scalar, number)) = number {
+                    self.asm.mov_imm(M::LHS, number);
+                    let (mut to, _) = self.place(place, M::TO);
+                    to.offset += offset;
+                    self.store_scalar(scalar, M::LHS, to);
+                }
                 for (nth, &operand) in (0..).zip(mir.operands(fields)) {
                     let field = program.variant_field_slot(ty, variant, nth);
                     self.write(place, field.offset, field.ty, operand);
@@ -465,9 +517,11 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             }
             Rvalue::Discriminant(of) => {
                 let (from, ty) = self.place(of, M::FROM);
-                let tag = Scalar::Int(program.tag(ty));
-                self.load_scalar(tag, M::LHS, from);
-                tag
+                match program.tag(ty) {
+                    Tag::Stated(tag) => self.load_scalar(Scalar::Int(tag), M::LHS, from),
+                    Tag::Hidden(tag) => self.hidden_variant(tag, from, node),
+                }
+                Scalar::Int(program.position(ty))
             }
             Rvalue::Binary { op, lhs, rhs } => {
                 let scalar = self.operand(lhs, M::LHS);

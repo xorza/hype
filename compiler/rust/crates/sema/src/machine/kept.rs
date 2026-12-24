@@ -14,7 +14,6 @@ use crate::program::comptime_value::{Constant, GlobalId, GlobalLink, LinkTarget}
 
 use crate::program::ty::{TyId, TyKind};
 use crate::value::scalar::{Repr, Scalar};
-use crate::value::undefined::Undefined;
 
 /// The result of a run and each block of the heap that it refers to, through however many others: as
 /// much of one as the references to it say.
@@ -166,12 +165,8 @@ impl<'a> Kept<'a> {
                 return Ok(None);
             }
             TyKind::Adt { .. } if program.is_enum(ty) => {
-                let tag = Scalar::Int(program.tag(ty));
-                let variant = memory.read(at, tag.size())?;
-                let variant = u32::try_from(variant).expect("a tag is of 32 bits at most");
-                let variants = program.variants_of(ty);
-                let fields = variants.get(index::to_usize(variant));
-                let fields = &fields.ok_or(Undefined::Invalid)?.fields;
+                let variant = memory.variant(at, program, ty)?;
+                let fields = &program.variants_of(ty)[index::to_usize(variant)].fields;
                 open.extend(
                     (0..fields.end - fields.start)
                         .map(|field| part(program.variant_field_slot(ty, variant, field))),

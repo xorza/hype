@@ -33,9 +33,11 @@ use sema.value.int
 use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
+use sema.value.spare.Spare
+use sema.value.tag.{HiddenTag, Tag}
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
-use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U8}
+use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness, U8}
 use target.platform.Os
 
 /// Where the `Mir` starts.
@@ -74,6 +76,18 @@ pub struct Building {
     result: Option[ValueId],
     /// Of a function that may wait, which is built as its `run`.
     frame: Option[&Frame],
+    /// The hidden tag last read, up to the switch by which its block ends.
+    hidden: Option[HiddenRead],
+}
+
+/// A hidden tag that was read to tell the variant of an enum.
+@derive(Copy)
+struct HiddenRead {
+    /// Where the variant's position would be, which the switch alone reads.
+    position: LocalId,
+    tag: HiddenTag,
+    /// What the scalar with the tag is, as a load gives it.
+    held: ValueId,
 }
 
 /// A place: its address, and how many values it has where it is a slice or a text.
@@ -122,6 +136,7 @@ impl Builder {
             origin:,
             result: None,
             frame: program.frames.get(&instance),
+            hidden: None,
         )
         building.function()?
         Ok(building.out.move())
@@ -329,6 +344,7 @@ impl Building {
         self.written_at(if statements.is_empty() { node } else { mir.nodes[statements.start()] })
         let started = self.out.start_block(&[], self.origin)
         assert(started == self.target(block))
+        self.hidden = None
         for nth in statements {
             // A local has its memory for the whole call.
             match mir.statements[nth] {
@@ -344,13 +360,17 @@ impl Building {
             // A drop that is left ends a value whose type has nothing to run.
             .Goto(next) | .Drop(next:, ..) => self.goto(next),
             .Switch(value:, cases:, otherwise:) => {
+                let hidden = self.hidden_read(value)
                 let value = self.scalar(value).value
                 let cases = mir.cases(cases)
                 if cases.is_empty() {
                     self.goto(otherwise)
                 }
                 for nth in 0..cases.len() {
-                    let test = Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value))
+                    let test = match hidden {
+                        Some(read) => self.variant_test(read, usize.from(cases[nth].value)),
+                        None => Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value)),
+                    }
                     let is_last = nth + 1 == cases.len()
                     // The next case's block is the one written next.
                     let no = if is_last {
@@ -684,6 +704,49 @@ impl Building {
         }
     }
 
+    /// Has the enum at a place hold `variant`, whose fields are written apart: where one has the tag
+    /// in it, that says the variant.
+    fn write_variant(self: &mut Self, to: Place, tag: Tag, variant: usize) {
+        match tag {
+            .Stated(ty) => {
+                let number = self.word(u64.from(variant))
+                self.write_scalar(to, Scalar.Int(ty), number)
+            },
+            .Hidden(tag) => if tag.number(variant) is Some(number) {
+                let Spare(offset:, scalar:, ..) = tag.spare
+                let to = self.place(to)
+                let number = self.word(as_held(scalar, number))
+                self.store_at(to.base, to.offset + offset, tag_access(scalar), number)
+            },
+        }
+    }
+
+    /// The hidden tag whose variant's position a switch on `value` is by, where that is one.
+    fn hidden_read(self: &Self, value: Operand) -> Option[HiddenRead] {
+        let read = self.hidden?
+        match value {
+            .Copy(place) | .Move(place) if place.local == read.position => Some(read),
+            _ => None,
+        }
+    }
+
+    /// The test that an enum holds `variant`, by its hidden tag.
+    fn variant_test(self: &mut Self, read: HiddenRead, variant: usize) -> Test {
+        let HiddenRead(tag:, held:, ..) = read
+        if tag.number(variant) is Some(number) {
+            let number = self.word(as_held(tag.spare.scalar, number))
+            return Test(cond: Cond.Eq, lhs: held, rhs: number)
+        }
+        // The holder, whose scalar is none of the numbers of the others.
+        let first = self.word(as_held(tag.spare.scalar, tag.spare.first))
+        if tag.variant_count == 2 {
+            return Test(cond: Cond.Ne, lhs: held, rhs: first)
+        }
+        let nth = self.int(BinOp.SubWrapping, held, first)
+        let others = self.word(u64.from(tag.variant_count) - 1)
+        Test(cond: Cond.BelowEq, lhs: others, rhs: nth)
+    }
+
     /// Writes a reference of two words to a place.
     fn write_pair(self: &mut Self, to: Place, first: ValueId, second: ValueId) {
         let to = self.place(to)
@@ -748,10 +811,9 @@ impl Building {
                 }
             },
             .Repeat(ty:, value:) => self.repeat(place, ty, value),
-            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            // The bytes of the other variants' fields stay as they were.
             .Variant(ty:, variant:, fields:) => {
-                let number = self.word(u64.from(variant))
-                self.write_scalar(place, Scalar.Int(tag(program, ty)), number)
+                self.write_variant(place, tag(program, ty), variant)
                 let operands = mir.operands(fields)
                 for nth in 0..operands.len() {
                     let field = variant_field_slot(program, ty, variant, nth)
@@ -765,10 +827,19 @@ impl Building {
             },
             .Discriminant(of) => {
                 let at = self.place(of)
-                let tag = Scalar.Int(tag(program, at.ty))
-                let access = Access.of(tag) else { panic("a tag has bytes") }
-                let value = self.load_at(at.base, at.offset, access)
-                self.write_scalar(place, tag, value)
+                match tag(program, at.ty) {
+                    .Stated(ty) => {
+                        let tag = Scalar.Int(ty)
+                        let value = self.load_at(at.base, at.offset, tag_access(tag))
+                        self.write_scalar(place, tag, value)
+                    },
+                    .Hidden(tag) => {
+                        let Spare(offset:, scalar:, ..) = tag.spare
+                        let held = self.load_at(at.base, at.offset + offset, tag_access(scalar))
+                        // The switch tests what is held, so its position is written nowhere.
+                        self.hidden = Some(HiddenRead(position: place.local, tag:, held:))
+                    },
+                }
             },
             .Binary(op:, lhs:, rhs:) => {
                 let lhs = self.scalar(lhs)
@@ -1407,5 +1478,22 @@ fn inverse(odd: u64) -> u64 {
 test "a product with the inverse is one" {
     for odd in &[1_u64, 3, 5, 24_681, 0xffff_ffff_ffff_ffff] {
         assert(inverse(*odd).wrapping_mul(*odd) == 1)
+    }
+}
+
+/// How a scalar that tells a variant lies.
+fn tag_access(scalar: Scalar) -> Access {
+    Access.of(scalar) else { panic("a tag has bytes") }
+}
+
+/// A number of a scalar's bytes as a load of the scalar gives it.
+fn as_held(scalar: Scalar, number: u64) -> u64 {
+    match scalar {
+        .Int(ty) => {
+            let width = BitWidth.new(8 * tag_access(scalar).bytes())
+            let width = width else { panic("a scalar is of 1, 2, 4 or 8 bytes") }
+            int.extend(IntType.Bits(signedness: ty.signedness(), width:), number)
+        },
+        _ => number,
     }
 }

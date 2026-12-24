@@ -68,6 +68,18 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   taking the others out of the `Mir`, a second way to number its blocks. Cost: a body with a branch not chosen is lowered
   twice.
 
+## Layouts
+
+- **An enum's tag is hidden in its payload where every variant but one takes no bytes**, and that one holds a scalar with a
+  number it never is for each of the others, as rustc's
+  [niches](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_abi/enum.TagEncoding.html). Of several such scalars the one with
+  the most numbers has it, and what is left is there for an enum around. Refused, until measured: a tag hidden where two
+  variants have fields.
+- **A closure and a `Shared` have no such number**: one that waits writes over what it captured, and another thread may write
+  what a `Shared` holds while the tag is read. Cost: an `Option` of one keeps a tag of its own.
+- **Which numbers are which variants is `Spare` and `HiddenTag`, and all that reads or writes a tag asks them**: the
+  interpreter, the constants and each backend.
+
 ## Mir
 
 - **A check that can panic is part of its operation**, an index's aside: no edge leaves for the panic, as

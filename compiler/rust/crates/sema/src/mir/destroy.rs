@@ -214,7 +214,7 @@ impl<'a> Destroyer<'a> {
         if cases.is_empty() {
             return next;
         }
-        let tag = self.mir.push_local(self.program.tag_ty(ty));
+        let tag = self.mir.push_local(self.program.position_ty(ty));
         let read = Statement::Assign(tag, Rvalue::Discriminant(place));
         let switch = Terminator::Switch {
             value: Operand::Copy(tag),

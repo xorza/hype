@@ -13,7 +13,7 @@ use machine.memory.{Memory, Pointer}
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
-use program.layouts.{array_len, elem, field_slot, known_layout, tag, variant_field_slot}
+use program.layouts.{array_len, elem, field_slot, known_layout, variant_field_slot}
 use program.ty.{TyId, TyKind}
 use syntax.node.Mutability
 use syntax.number_type.IntType
@@ -161,13 +161,8 @@ impl Kept {
                 return Ok(None)
             },
             .Adt(..) if is_enum(program, ty) => {
-                let tag = Scalar.Int(tag(program, ty))
-                let variant = usize.from(memory.read(at, tag.size())?)
-                let variants = variants_of(program, ty)
-                if variant >= variants.len() {
-                    fail Unkept.Undefined(Undefined.Invalid)
-                }
-                for field in 0..variants[variant].fields.len() {
+                let variant = memory.variant(at, program, ty)?
+                for field in 0..variants_of(program, ty)[variant].fields.len() {
                     let slot = variant_field_slot(program, ty, variant, field)
                     open.push(Reached(of:, at: at.moved(slot.offset), ty: slot.ty, count: 1))
                 }

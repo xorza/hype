@@ -289,7 +289,8 @@ pub enum Rvalue {
         variant: u32,
         fields: OperandsId,
     },
-    /// The position of the variant an enum holds, of the enum's tag type.
+    /// The position of the variant an enum holds, of the type that numbers its variants. Only the
+    /// switch that ends the block reads it, so a backend may test a hidden tag as it is.
     Discriminant(Place),
     /// The number of values of an array or a slice, or of the bytes of a `Str`, a `usize`.
     Len(Place),

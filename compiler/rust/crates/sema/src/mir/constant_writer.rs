@@ -8,6 +8,8 @@ use crate::program::comptime_value::{Constant, GlobalData, GlobalId, GlobalLink,
 use crate::program::ty::{ClosureTy, TyKind};
 use crate::value::Value;
 use crate::value::scalar::Scalar;
+use crate::value::spare::Spare;
+use crate::value::tag::Tag;
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
@@ -129,8 +131,18 @@ impl<'a> ConstantWriter<'a> {
                 }
             }
             Expr::Variant { variant, inits } => {
-                let tag = Scalar::Int(program.tag(ty));
-                self.value.put(at, tag.size(), u64::from(variant));
+                match program.tag(ty) {
+                    Tag::Stated(tag) => {
+                        let size = Scalar::Int(tag).size();
+                        self.value.put(at, size, u64::from(variant));
+                    }
+                    Tag::Hidden(tag) => {
+                        if let Some(number) = tag.number(variant) {
+                            let Spare { offset, scalar, .. } = tag.spare;
+                            self.value.put(at + offset, scalar.size(), number);
+                        }
+                    }
+                }
                 for &init in &hir.lists[inits] {
                     let (field, value) = self.init(init);
                     let slot = self.program.variant_field_slot(ty, variant, field);

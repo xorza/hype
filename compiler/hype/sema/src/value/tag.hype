@@ -1,0 +1,75 @@
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.panic.{assert, panic}
+use syntax.number_type.IntType
+use value.scalar.Scalar
+use value.spare.{OF_ADDRESS, Spare, mask}
+
+/// How an enum says which of its variants it holds.
+@derive(Copy, Eq)
+export enum Tag {
+    /// By the variant's position, in an integer of its own at the enum's start.
+    Stated(ty: IntType),
+    Hidden(tag: HiddenTag),
+}
+
+/// A tag in a scalar of the one variant that has bytes, the holder: a number the scalar never is
+/// there is another variant. As rustc's
+/// [`TagEncoding::Niche`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_abi/enum.TagEncoding.html).
+///
+/// The others have the numbers in the order they are in after the holder, the first variant after
+/// the last, so a number tells its variant with no table.
+@derive(Copy, Eq)
+export struct HiddenTag {
+    /// The scalar in the enum, and the first of the numbers taken.
+    export spare: Spare,
+    export holder: usize,
+    /// How many variants there are: two at the least.
+    export variant_count: usize,
+}
+
+impl HiddenTag {
+    /// What the scalar's bytes are where the enum holds `variant`, or `None` for the holder, whose
+    /// own value they are.
+    export fn number(self: Self, variant: usize) -> Option[u64] {
+        assert(variant < self.variant_count)
+        let count = self.variant_count
+        let nth = (variant + count - self.holder - 1) % count
+        if nth == count - 1 { None } else { Some(self.spare.first + u64.from(nth)) }
+    }
+
+    /// The variant an enum holds whose scalar's bytes are `number`.
+    pub fn variant(self: Self, number: u64) -> usize {
+        let nth = number.wrapping_sub(self.spare.first) & mask(self.spare.scalar)
+        let last = self.variant_count - 1
+        (usize.from(min(nth, u64.from(last))) + self.holder + 1) % self.variant_count
+    }
+}
+
+test "a number tells the variant it was given" {
+    let spare = Spare.of(Scalar.Bool) else { panic("a `bool` has some") }
+    // The numbers of the four variants, the holder's its own.
+    let cases = [
+        (holder: 0_usize, numbers: [None, Some(2_u64), Some(3), Some(4)]),
+        (holder: 1, numbers: [Some(4), None, Some(2), Some(3)]),
+        (holder: 3, numbers: [Some(2), Some(3), Some(4), None]),
+    ]
+    for (holder:, numbers:) in &cases {
+        let tag = HiddenTag(spare:, holder: *holder, variant_count: 4)
+        for variant in 0..4_usize {
+            assert(tag.number(variant) == numbers[variant])
+            match numbers[variant] {
+                Some(number) => assert(tag.variant(number) == variant),
+                // Both of the holder's values, and what is past the numbers taken.
+                None => for number in &[0, 1, 5, 255] {
+                    assert(tag.variant(*number) == variant)
+                },
+            }
+        }
+    }
+    let missing = HiddenTag(spare: OF_ADDRESS, holder: 0, variant_count: 2)
+    assert(missing.number(0) is None)
+    assert(missing.number(1) == Some(0))
+    assert(missing.variant(0) == 1)
+    assert(missing.variant(8) == 0)
+}

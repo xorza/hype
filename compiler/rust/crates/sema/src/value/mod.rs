@@ -12,6 +12,8 @@ pub(crate) mod int;
 pub(crate) mod layout;
 pub(crate) mod panic_kind;
 pub(crate) mod scalar;
+pub(crate) mod spare;
+pub(crate) mod tag;
 pub(crate) mod un_op;
 pub(crate) mod undefined;
 

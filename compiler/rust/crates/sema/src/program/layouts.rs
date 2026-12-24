@@ -10,6 +10,7 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::error::instance_error::InstanceError;
+use crate::program::lang::LangItem;
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::reported::Reported;
 use crate::program::second_word::SecondWord;
@@ -17,6 +18,8 @@ use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
 use crate::value::layout::Layout;
 use crate::value::scalar::{Repr, Scalar};
+use crate::value::spare::Spare;
+use crate::value::tag::{HiddenTag, Tag};
 
 impl Program {
     /// How a value of a type in a checked body is held.
@@ -100,24 +103,30 @@ impl Program {
     /// Where the field at a position of the run of a struct's or an enum's fields, `ty`,
     /// which has a layout, starts in it.
     fn field_offset(&self, ty: TyId, field: u32) -> u64 {
-        let run = self
-            .offsets
-            .get(&ty)
-            .expect("a type of a body that runs is laid out");
-        self.field_offsets[index::to_usize(run.start + field)]
+        self.field_offsets[index::to_usize(self.laid(ty).field_offsets.start + field)]
     }
 
-    /// The type of the integer an enum, `ty`, holds the position of its variant in.
-    pub(crate) fn tag_ty(&self, ty: TyId) -> TyId {
-        let tag = TyKind::Int(self.tag(ty));
-        self.types
-            .get(&tag)
-            .expect("each tag's type is interned as the check starts")
+    fn laid(&self, ty: TyId) -> &Laid {
+        let laid = self.laid.get(&ty);
+        laid.expect("a type of a body that runs is laid out")
     }
 
-    /// The integer an enum, `ty`, holds the position of its variant in, at its start: the
-    /// narrowest of 8, 16 and 32 bits that numbers every variant.
-    pub fn tag(&self, ty: TyId) -> IntType {
+    /// How an enum, `ty`, says which variant it holds.
+    pub fn tag(&self, ty: TyId) -> Tag {
+        let hidden = self.laid(ty).tag;
+        hidden.map_or_else(|| Tag::Stated(self.position(ty)), Tag::Hidden)
+    }
+
+    /// The type of the integer a body reads the position of the variant of an enum, `ty`, as.
+    pub(crate) fn position_ty(&self, ty: TyId) -> TyId {
+        let position = TyKind::Int(self.position(ty));
+        let position = self.types.get(&position);
+        position.expect("each such type is interned as the check starts")
+    }
+
+    /// The integer that numbers the variants of an enum, `ty`: the narrowest of 8, 16 and 32
+    /// bits.
+    pub fn position(&self, ty: TyId) -> IntType {
         let count = self.variants_of(ty).len();
         let bits = if count <= 1 << 8 {
             8
@@ -141,7 +150,7 @@ impl Program {
             TyKind::Int(ty) => Some(Layout::int(ty)),
             TyKind::Float(ty) => Some(Layout::float(ty)),
             TyKind::Unit | TyKind::Never => Some(Layout::EMPTY),
-            TyKind::Adt { .. } => self.layouts.get(&ty).copied(),
+            TyKind::Adt { .. } => self.laid.get(&ty).map(|laid| laid.layout),
             TyKind::Param(_) | TyKind::Assoc(_) => None,
             TyKind::Tuple(fields) => {
                 let mut layout = Layout::EMPTY;
@@ -166,6 +175,28 @@ impl Program {
             // One held as a value, `Option[Str]`, is reported where it is written.
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) => None,
             TyKind::Infer(_) | TyKind::Error => None,
+        }
+    }
+
+    /// What the values of a type, which has a layout, never are, or `None` where the compiler knows of
+    /// nothing such. A closure has none, as one that waits writes over what it captured, nor has a
+    /// `Shared`, where another thread may write while a tag is read.
+    pub(crate) fn spare(&self, ty: TyId) -> Option<Spare> {
+        match self.types[ty] {
+            TyKind::Adt { .. } => self.laid(ty).spare,
+            TyKind::Tuple(fields) => {
+                let count = index::from_usize(self.types.tuples[fields].len());
+                let slots = (0..count).map(|field| self.field_slot(ty, field));
+                Spare::most(slots.filter_map(|slot| Some(self.spare(slot.ty)?.moved(slot.offset))))
+            }
+            TyKind::Array { elem, .. } if self.array_len(ty) != Some(0) => self.spare(elem),
+            TyKind::Bool | TyKind::Char | TyKind::Int(_) => match self.repr(ty) {
+                Repr::Scalar(scalar) => Spare::of(scalar),
+                _ => unreachable!("it is one scalar"),
+            },
+            // The first word of one of two is an address too.
+            TyKind::Ref { .. } | TyKind::Fn(_) => Some(Spare::of_address()),
+            _ => None,
         }
     }
 
@@ -286,10 +317,11 @@ impl Program {
     }
 
     /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it
-    /// too large: a struct's fields lie at their alignment, in the order declared; an enum
-    /// is its tag, then each variant's fields so, all from one offset, the tag's end at the
-    /// largest alignment of them. One with a field of no layout, as its type is an error,
-    /// has none either.
+    /// too large: a struct's fields lie at their alignment, in the order declared. An enum
+    /// is each variant's fields so, all from one offset: from its start where the one variant
+    /// that has bytes never holds a number for each of the others, and else from the end of a
+    /// tag, at the largest alignment of them. One with a field of no layout, as its type is an
+    /// error, has none either.
     pub(crate) fn lay_out(&mut self, ty: TyId) {
         let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a struct or an enum is laid out");
@@ -299,11 +331,20 @@ impl Program {
             DefKind::Struct => self.lay_out_fields(ty, 0..self.field_count(ty), 0),
             _ => self.lay_out_enum(ty),
         };
-        match layout.map(Layout::pad_to_align) {
-            Ok(Some(layout)) => {
-                self.layouts.insert(ty, layout);
-                let end = index::from_usize(self.field_offsets.len());
-                self.offsets.insert(ty, start..end);
+        let padded = layout.map(|parts| {
+            let layout = parts.layout.pad_to_align()?;
+            Some(Parts { layout, ..parts })
+        });
+        match padded {
+            Ok(Some(Parts { layout, spare, tag })) => {
+                let is_shared = self.lang.get(LangItem::Shared) == Some(def);
+                let laid = Laid {
+                    layout,
+                    field_offsets: start..index::from_usize(self.field_offsets.len()),
+                    spare: spare.filter(|_| !is_shared),
+                    tag,
+                };
+                self.laid.insert(ty, laid);
             }
             Ok(None) | Err(Unlaid::TooLarge) => {
                 self.field_offsets.truncate(index::to_usize(start));
@@ -320,14 +361,10 @@ impl Program {
 
     /// Lays out the fields at the positions `fields` of the run of a struct's or an enum's,
     /// `ty`, one after another as a struct's, each at `base` and its offset in the run, its
-    /// offset pushed: the struct, not padded at its end.
-    fn lay_out_fields(
-        &mut self,
-        ty: TyId,
-        fields: Range<u32>,
-        base: u64,
-    ) -> Result<Layout, Unlaid> {
+    /// offset pushed: the struct, not padded at its end, and what it never is.
+    fn lay_out_fields(&mut self, ty: TyId, fields: Range<u32>, base: u64) -> Result<Parts, Unlaid> {
         let mut layout = Layout::EMPTY;
+        let mut most: Option<Spare> = None;
         for field in fields {
             let field_ty = self.adt_field_ty(ty, field);
             let Some(of_field) = self.layout(field_ty) else {
@@ -340,8 +377,14 @@ impl Program {
             let (extended, offset) = layout.extend(of_field).ok_or(Unlaid::TooLarge)?;
             self.field_offsets.push(base + offset);
             layout = extended;
+            let spare = self.spare(field_ty).map(|spare| spare.moved(base + offset));
+            most = Spare::most(most.into_iter().chain(spare));
         }
-        Ok(layout)
+        Ok(Parts {
+            layout,
+            spare: most,
+            tag: None,
+        })
     }
 
     /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
@@ -362,36 +405,62 @@ impl Program {
         }
     }
 
-    fn lay_out_enum(&mut self, ty: TyId) -> Result<Layout, Unlaid> {
-        let tag = Layout::int(self.tag(ty));
-        let variants = self.variants_of(ty).len();
-        let runs = |program: &Self, nth: usize| {
-            let TyKind::Adt { def, .. } = program.types[ty] else {
-                unreachable!("an enum is laid out");
-            };
-            let all = program
-                .adt_fields(def)
-                .expect("an enum whose variants are read");
-            let fields = &program.variants_of(ty)[nth].fields;
-            fields.start - all.start..fields.end - all.start
-        };
-        // Each payload apart first, for the alignment they share: their offsets are pushed
-        // again below, from where the payload starts.
+    fn lay_out_enum(&mut self, ty: TyId) -> Result<Parts, Unlaid> {
+        let variant_count = index::from_usize(self.variants_of(ty).len());
+        // Each payload from the enum's start first, for the alignment they share.
         let start = self.field_offsets.len();
         let mut payload = Layout::EMPTY;
-        for nth in 0..variants {
-            let of_variant = self.lay_out_fields(ty, runs(self, nth), 0)?;
+        let mut with_bytes = 0_u32;
+        let mut hidden = None;
+        for variant in 0..variant_count {
+            let own = self.lay_out_fields(ty, self.own_fields(ty, variant), 0)?;
             payload = Layout {
-                size: payload.size.max(of_variant.size),
-                align: payload.align.max(of_variant.align),
+                size: payload.size.max(own.layout.size),
+                align: payload.align.max(own.layout.align),
             };
+            if own.layout.size > 0 {
+                with_bytes += 1;
+                hidden = own.spare.map(|spare| HiddenTag {
+                    spare,
+                    holder: variant,
+                    variant_count,
+                });
+            }
         }
+        let others = u64::from(variant_count.saturating_sub(1));
+        if let Some(tag) = hidden
+            && with_bytes == 1
+            && (1..=tag.spare.count).contains(&others)
+        {
+            return Ok(Parts {
+                layout: payload,
+                spare: tag.spare.past(others),
+                tag: Some(tag),
+            });
+        }
+        // Again, from where the tag ends.
         self.field_offsets.truncate(start);
-        let (layout, base) = tag.extend(payload).ok_or(Unlaid::TooLarge)?;
-        for nth in 0..variants {
-            self.lay_out_fields(ty, runs(self, nth), base)?;
+        let tag = self.position(ty);
+        let (layout, base) = Layout::int(tag).extend(payload).ok_or(Unlaid::TooLarge)?;
+        for variant in 0..variant_count {
+            self.lay_out_fields(ty, self.own_fields(ty, variant), base)?;
         }
-        Ok(layout)
+        Ok(Parts {
+            layout,
+            spare: Spare::of_position(Scalar::Int(tag), u64::from(variant_count)),
+            tag: None,
+        })
+    }
+
+    /// The fields of a variant of an enum, `ty`, by their positions in the run of all of its.
+    fn own_fields(&self, ty: TyId, variant: u32) -> Range<u32> {
+        let TyKind::Adt { def, .. } = self.types[ty] else {
+            unreachable!("an enum is laid out");
+        };
+        let all = self.adt_fields(def);
+        let all = all.expect("an enum whose variants are read");
+        let fields = &self.variants_of(ty)[index::to_usize(variant)].fields;
+        fields.start - all.start..fields.end - all.start
     }
 
     /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct
@@ -407,6 +476,26 @@ impl Program {
             .iter()
             .any(|&attribute| LayoutMarker::read(ast, text, attribute) == LayoutMarker::C)
     }
+}
+
+/// How a struct or an enum lies in memory.
+#[derive(Debug)]
+pub(crate) struct Laid {
+    layout: Layout,
+    /// Where each field starts, a run of [`Program::field_offsets`] in the order of the fields'
+    /// run.
+    field_offsets: Range<u32>,
+    /// What a value of it never is.
+    spare: Option<Spare>,
+    /// An enum's tag, where that is no integer of its own.
+    tag: Option<HiddenTag>,
+}
+
+/// What a struct or an enum is found to be, its fields' offsets apart.
+struct Parts {
+    layout: Layout,
+    spare: Option<Spare>,
+    tag: Option<HiddenTag>,
 }
 
 /// Why a struct or an enum has no layout.

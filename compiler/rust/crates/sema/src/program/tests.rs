@@ -7,8 +7,11 @@ use super::*;
 use crate::mir::{Callee, Terminator};
 use crate::program::adt_region::Variance;
 use crate::value::int;
+use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
+use crate::value::spare::Spare;
+use crate::value::tag::{HiddenTag, Tag};
 use syntax::Mutability;
 
 fn file(name: &str, text: &str) -> SourceFile {
@@ -381,7 +384,10 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
             })
             .take(2)
             .collect();
-        (program.tag(ty).bits(), program.layout(ty), offsets)
+        let Tag::Stated(tag) = program.tag(ty) else {
+            panic!("`{name}` has a tag of its own");
+        };
+        (tag.bits(), program.layout(ty), offsets)
     };
     let none = Vec::new;
 
@@ -442,6 +448,82 @@ struct Holder { t: (b: bool, a: i32), c: u8 }
     assert_eq!(slots.map(|slot| slot.offset), [0, 4]);
     assert_eq!(&program.symbols[program.field_symbol(tuple, 0)], "a");
     assert_eq!(&program.symbols[program.field_symbol(tuple, 1)], "b");
+}
+
+#[test]
+fn a_tag_is_hidden_where_the_one_variant_with_bytes_never_holds_enough_numbers() {
+    let (mut program, package) = package(&named(""));
+    let main = "
+enum Small { A, B, C }
+enum Middle { X, Held(of: Pair, a: u16), Y(none: ()), Z }
+enum Outer { A(of: Middle), B, C }
+struct Pair { number: u32, flag: bool, other: bool }
+enum Two { A(a: bool), B(b: bool) }
+enum Full { A(a: u8), B }
+enum Refs { A(a: &u8), B, C }
+struct Holder { a: &u8, of: Outer, t: (a: u64, b: Small), list: Array[bool, 2], none: Array[bool, 0] }
+";
+    program.add_module(package, &["main"], file("src/main.hype", main));
+    program.check();
+    assert_eq!(program.diagnostics(), []);
+    let mut ty = |name: &str| {
+        let def = program.defs.ids().find(|&def| program.name(def) == name);
+        program.types.intern(TyKind::Adt {
+            def: def.unwrap(),
+            args: Program::NO_ARGS,
+        })
+    };
+    let holder = ty("Holder");
+    let names = ["Small", "Middle", "Outer", "Two", "Full", "Refs"];
+    let enums = names.map(ty);
+    let tag = |name: &str| {
+        let ty = enums[names.iter().position(|&each| each == name).unwrap()];
+        (program.tag(ty), program.spare(ty), program.layout(ty))
+    };
+    let layout = |size, align| Some(Layout { size, align });
+    let byte = Scalar::Int(IntType::U8);
+    let spare = |offset, scalar, first, count| Spare {
+        offset,
+        scalar,
+        first,
+        count,
+    };
+    let hidden = |spare, holder, variant_count| {
+        Tag::Hidden(HiddenTag {
+            spare,
+            holder,
+            variant_count,
+        })
+    };
+
+    // Three variants of a tag of 256 numbers leave 253.
+    let left = spare(0, byte, 3, 253);
+    assert_eq!(
+        tag("Small"),
+        (Tag::Stated(IntType::U8), Some(left), layout(1, 1))
+    );
+    // The first of the two `bool`s, 4 bytes into `Pair` at 0, tells three others by 2, 3 and 4.
+    let taken = spare(4, Scalar::Bool, 2, 254);
+    let left = spare(4, Scalar::Bool, 5, 251);
+    let middle = (hidden(taken, 1, 4), Some(left), layout(12, 4));
+    assert_eq!(tag("Middle"), middle);
+    // And two more by 5 and 6, in the same byte.
+    let rest = spare(4, Scalar::Bool, 7, 249);
+    let outer = (hidden(left, 0, 3), Some(rest), layout(12, 4));
+    assert_eq!(tag("Outer"), outer);
+    // Two variants with bytes, one that holds every number of its byte, and one that has a number
+    // less than there are others.
+    let own = |spare, layout| (Tag::Stated(IntType::U8), Some(spare), layout);
+    let left = spare(0, byte, 2, 254);
+    assert_eq!(tag("Two"), own(left, layout(2, 1)));
+    assert_eq!(tag("Full"), own(left, layout(2, 1)));
+    let left = spare(0, byte, 3, 253);
+    assert_eq!(tag("Refs"), own(left, layout(16, 8)));
+    // Of its fields' the one with the most: `list`'s, 40 bytes in: `a` ends at 8, `of` at 20, `t` is
+    // 16 bytes at 24.
+    let most = program.spare(holder);
+    assert_eq!(most, Some(spare(40, Scalar::Bool, 2, 254)));
+    assert_eq!(program.layout(holder), layout(48, 8));
 }
 
 /// A program of one module, `main`, checked within `limits`.

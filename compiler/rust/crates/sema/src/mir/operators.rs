@@ -368,7 +368,11 @@ impl Mir {
             return mir;
         };
 
-        let tag = mir.push_local(program.types.intern(TyKind::Int(program.tag(result_ty))));
+        let tag = mir.push_local(
+            program
+                .types
+                .intern(TyKind::Int(program.position(result_ty))),
+        );
         let error = mir.push_local(error);
         let shown = mir.push_local(shown);
         let unit = mir.push_local(program.types.intern(TyKind::Unit));

@@ -10,8 +10,12 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{Local, Step}
 use program.Program
-use program.layouts.layout
+use program.adt.variants_of
+use program.layouts.{layout, tag}
+use program.ty.TyId
 use value.layout.{Layout, POINTER}
+use value.scalar.Scalar
+use value.tag.Tag
 use value.undefined.Undefined
 
 pub(parent) comptime AllocationId = Id[Allocation]
@@ -660,6 +664,51 @@ impl Memory {
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
     pub(parent) fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
         !self.allocation(at.base).pointers_in(at.offset, size).is_empty()
+    }
+
+    /// The position of the variant the enum at `at`, of the type `ty`, holds.
+    pub(parent) fn variant(
+        self: &Self,
+        at: Pointer,
+        program: &Program,
+        ty: TyId,
+    ) -> Result[usize, Undefined] {
+        match tag(program, ty) {
+            .Stated(tag) => {
+                let variant = usize.from(self.read(at, Scalar.Int(tag).size())?)
+                if variant >= variants_of(program, ty).len() {
+                    fail Undefined.Invalid
+                }
+                Ok(variant)
+            },
+            .Hidden(tag) => {
+                let at = at.moved(tag.spare.offset)
+                if tag.spare.scalar == Scalar.Pointer && !self.read_pointer(at)?.is_number() {
+                    return Ok(tag.holder)
+                }
+                Ok(tag.variant(self.read(at, tag.spare.scalar.size())?))
+            },
+        }
+    }
+
+    /// Has the enum at `at` hold `variant`, whose fields are written apart: where one has the tag
+    /// in it, that says the variant.
+    pub(parent) fn write_variant(
+        self: &mut Self,
+        at: Pointer,
+        tag: Tag,
+        variant: usize,
+    ) -> Result[(), Undefined] {
+        match tag {
+            .Stated(tag) => self.write(at, Scalar.Int(tag).size(), u64.from(variant)),
+            .Hidden(tag) => match tag.number(variant) {
+                Some(number) => {
+                    let at = at.moved(tag.spare.offset)
+                    self.write(at, tag.spare.scalar.size(), number)
+                },
+                None => Ok(()),
+            },
+        }
     }
 
     /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of

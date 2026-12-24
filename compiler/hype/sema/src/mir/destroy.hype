@@ -12,7 +12,7 @@ use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
 use program.def.{DefId, DefKind}
 use program.instances.virtual_callee
 use program.lang.LangItem
-use program.layouts.tag_ty
+use program.layouts.position_ty
 use program.member_key.MemberKey
 use program.ownership.{has_destructor, may_destroy}
 use program.solve.solve
@@ -218,7 +218,7 @@ impl Destroyer {
         if cases.is_empty() {
             return next
         }
-        let tag = self.mir.push_local(tag_ty(self.program, ty))
+        let tag = self.mir.push_local(position_ty(self.program, ty))
         let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(place))
         let switch = Terminator.Switch(
             value: Operand.Copy(tag),

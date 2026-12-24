@@ -2445,7 +2445,7 @@ impl<'a> Lowerer<'a> {
             }
             Pat::Fields(fields) => fields,
             Pat::Variant { variant, fields } => {
-                let tag = self.flag_local(self.program.tag_ty(ty));
+                let tag = self.flag_local(self.program.position_ty(ty));
                 self.note_read(place, read_node);
                 self.push(tag, Rvalue::Discriminant(place), node);
                 self.switch_to(Operand::Copy(tag), u64::from(variant), fail, node);

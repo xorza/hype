@@ -1,0 +1,175 @@
+//- package
+name = "corpus.hidden_tags"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A tag that lies in a value the payload cannot take: the size of each kind, and each written,
+// read, matched, changed in place and kept from compile time.
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.mem.{replace, size_of}
+use core.sync.{Atomic, Mutex}
+use std.out.Out
+
+@derive(Copy, Eq, Show)
+enum Small { A, B, C }
+
+/// The variant with bytes is the first, one between others and the last.
+@derive(Copy, Eq, Show)
+enum First { Held(value: bool), X, Y, Z }
+
+@derive(Copy, Eq, Show)
+enum Middle { X, Held(value: Small), Y, Z }
+
+@derive(Copy, Eq, Show)
+enum Last { X, Y, Held(value: char) }
+
+/// Two variants with bytes have a tag of their own.
+@derive(Copy, Eq, Show)
+enum Two { X(of: bool), Y(of: bool) }
+
+/// What lies in it are two numbers, and the tag is in the one with more to spare.
+@derive(Copy, Eq, Show)
+struct Holder { number: u64, flag: bool, letter: char }
+
+/// More variants than a `bool` has numbers for, less one: 254 and no more.
+@derive(Copy, Eq, Show)
+struct Narrow { low: i7, high: u8 }
+
+struct Node { value: i32, next: Option[&Node] }
+
+comptime KEPT: Array[Option[&Str], 3] = [Some("kept"), None, Some("")]
+comptime KEPT_FLAGS: Array[Option[Option[bool]], 4] = [
+    Some(Some(true)),
+    Some(None),
+    None,
+    Some(Some(false)),
+]
+comptime KEPT_MIDDLE: Array[Middle, 5] = [
+    Middle.X,
+    Middle.Held(Small.C),
+    Middle.Y,
+    Middle.Z,
+    Middle.Held(Small.A),
+]
+comptime COMPUTED: Array[Option[Holder], 2] = computed()
+
+fn computed() -> Array[Option[Holder], 2] {
+    mut out: Array[Option[Holder], 2] = Array.filled(None)
+    out[1] = Some(Holder(number: 7, flag: true, letter: 'q'))
+    out
+}
+
+fn sum(first: &Node) -> i32 {
+    mut sum = 0_i32
+    mut at = Some(first)
+    while at is Some(node) {
+        sum += node.value
+        at = node.next
+    }
+    sum
+}
+
+/// Which it is, told by a call that is not inlined, given and returned.
+@cold
+fn turned(of: Middle) -> Middle {
+    match of {
+        .X => Middle.Held(Small.A),
+        .Held(.A) => Middle.Held(Small.B),
+        .Held(.B) => Middle.Y,
+        .Held(.C) => Middle.X,
+        .Y => Middle.Z,
+        .Z => Middle.Held(Small.C),
+    }
+}
+
+@cold
+fn text_or(of: Option[&Str], other: &Str) -> &Str from (of, other) {
+    of else other
+}
+
+@cold
+fn found(at: usize, in_list: &[i32]) -> Option[&i32] {
+    if at < in_list.len() { Some(&in_list[at]) } else { None }
+}
+
+fn main()
+        uses Out {
+    Out.print("${size_of[Option[&i32]]()} ${size_of[Option[&Str]]()} ${size_of[Option[&[u8]]]()}")
+    Out.print(
+        "${size_of[Option[bool]]()} ${size_of[Option[Option[bool]]]()} ${size_of[Option[char]]()}",
+    )
+    Out.print(
+        "${size_of[Option[u7]]()} ${size_of[Option[i7]]()} ${size_of[Option[u8]]()} ${size_of[Option[u63]]()}",
+    )
+    Out.print(
+        "${size_of[Option[Small]]()} ${size_of[First]()} ${size_of[Middle]()} ${size_of[Last]()} ${size_of[Two]()}",
+    )
+    Out.print("${size_of[Option[Two]]()} ${size_of[Option[Holder]]()} ${size_of[Holder]()}")
+    Out.print(
+        "${size_of[Option[(a: u64, b: bool)]]()} ${size_of[Option[Array[bool, 3]]]()} ${size_of[Option[Array[bool, 0]]]()}",
+    )
+    Out.print(
+        "${size_of[Result[&i32, ()]]()} ${size_of[Result[&i32, bool]]()} ${size_of[Option[()]]()}",
+    )
+    // Another thread may write what a tag would lie in.
+    Out.print(
+        "${size_of[Option[Atomic[bool]]]()} ${size_of[Option[Mutex[bool]]]()} ${size_of[Mutex[bool]]()}",
+    )
+
+    let last = Node(value: 3, next: None)
+    let second = Node(value: 20, next: Some(&last))
+    Out.print("${sum(&Node(value: 100, next: Some(&second)))}")
+
+    for each in &[First.Held(true), First.Held(false), First.X, First.Y, First.Z] {
+        Out.print(each)
+    }
+    mut middle = Middle.X
+    for _ in 0..7_i32 {
+        middle = turned(middle)
+        Out.print("${middle} ${middle == Middle.Y} ${middle == Middle.Held(Small.B)}")
+    }
+    for each in &[Last.X, Last.Y, Last.Held('\0'), Last.Held('\u{10ffff}')] {
+        Out.print("${*each == Last.X} ${*each == Last.Y} ${*each is .Held(..)}")
+    }
+    for low in &[-64_i7, -1, 0, 63] {
+        let held = Some(Narrow(low: *low, high: 255))
+        let none: Option[Narrow] = None
+        Out.print("${held} ${none} ${held == none} ${held is Some(_)}")
+    }
+
+    Out.print("${text_or(Some("a"), "b")} ${text_or(None, "b")} [${text_or(Some(""), "b")}]")
+    let list = [5_i32, 6]
+    Out.print("${found(1, &list)} ${found(2, &list)}")
+
+    // Changed in place, from each to the other.
+    mut flag: Option[Option[bool]] = None
+    Out.print("${replace(&mut flag, Some(None))} ${replace(&mut flag, Some(Some(true)))} ${flag}")
+    if flag is Some(Some(value)) {
+        flag = Some(Some(!value))
+    }
+    Out.print("${flag}")
+    mut holder = Some(Holder(number: 1, flag: false, letter: 'x'))
+    match &mut holder {
+        Some(held) => {
+            held.letter = '\u{10ffff}'
+            held.flag = true
+        },
+        None => { },
+    }
+    Out.print("${holder} ${holder is None}")
+    holder = None
+    Out.print("${holder} ${holder is None}")
+
+    for each in &KEPT {
+        Out.print("${*each}")
+    }
+    for each in &KEPT_FLAGS {
+        Out.print("${*each}")
+    }
+    for each in &KEPT_MIDDLE {
+        Out.print("${*each} ${turned(*each)}")
+    }
+    Out.print("${COMPUTED[0]} ${COMPUTED[1]}")
+}

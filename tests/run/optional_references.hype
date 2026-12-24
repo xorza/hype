@@ -1,0 +1,133 @@
+//- package
+name = "corpus.optional_references"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A reference to a value of no bytes has an address that is not 0, which is `None`.
+use core.alloc.Heap
+use core.marker.Copy
+use core.mem.size_of
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+@derive(Copy)
+struct Nothing { }
+trait Named {
+    fn name(self: &Self) -> i32
+}
+impl Named for Nothing {
+    fn name(self: &Self) -> i32 {
+        11
+    }
+}
+impl Named for i64 {
+    fn name(self: &Self) -> i32 {
+        12
+    }
+}
+
+struct Has {
+    a: Option[&Nothing],
+    b: Option[&()],
+    c: Option[&dyn Named],
+    d: Option[&[Nothing]],
+    e: Option[&[u64]],
+    f: Option[&Str],
+    g: Option[&fn(i64) -> i64],
+}
+
+// A digit for each that is there: times what the trait object gives, one more than a length, and what the function gives.
+@cold
+fn count(has: &Has) -> i32 {
+    mut n = 0_i32
+    if has.a is Some(_) {
+        n += 1
+    }
+    if has.b is Some(_) {
+        n += 10
+    }
+    if has.c is Some(it) {
+        n += 100 * it.name()
+    }
+    if has.d is Some(it) {
+        n += 10_000 * (1 + i32.from(it.len()))
+    }
+    if has.e is Some(it) {
+        n += 100_000 * (1 + i32.from(it.len()))
+    }
+    if has.f is Some(it) {
+        n += 1_000_000 * (1 + i32.from(it.len()))
+    }
+    if has.g is Some(run) {
+        n += 10_000_000 * i32.from(run(1))
+    }
+    n
+}
+
+comptime NOTHINGS: Array[Nothing, 0] = []
+comptime NUMBERS: Array[u64, 0] = []
+comptime NOTHING_SLICE: &[Nothing] = &NOTHINGS
+comptime NUMBER_SLICE: &[u64] = &NUMBERS
+comptime KEPT = Has(
+    a: Some(&Nothing()),
+    b: Some(&()),
+    c: None,
+    d: Some(NOTHING_SLICE),
+    e: Some(NUMBER_SLICE),
+    f: Some(""),
+    g: None,
+)
+
+fn main(heap: Heap)
+        uses Out {
+    Out.print(
+        "${size_of[Option[&dyn Named]]()} ${size_of[Option[&[u8]]]()} ${size_of[Option[&fn(i64) -> i64]]()}",
+    )
+    Out.print("${count(&KEPT)}")
+    let none = Has(a: None, b: None, c: None, d: None, e: None, f: None, g: None)
+    Out.print("${count(&none)}")
+    let nothing = Nothing()
+    let unit = ()
+    mut list: Vec[u64] = Vec.new(heap)
+    mut nothings: Vec[Nothing] = Vec.new(heap)
+    let text = String.new(heap)
+    let by = 3_i64
+    let plain = |n: i64| n * 2
+    let holds = |n: i64| n * by
+    let named: &dyn Named = &nothing
+    let run: &fn(i64) -> i64 = &plain
+    let all = Has(
+        a: Some(&nothing),
+        b: Some(&unit),
+        c: Some(named),
+        d: Some(nothings.as_slice()),
+        e: Some(list.as_slice()),
+        f: Some(text.as_str()),
+        g: Some(run),
+    )
+    Out.print("${count(&all)}")
+    let named: &dyn Named = &by
+    let run: &fn(i64) -> i64 = &holds
+    let other = Has(
+        a: Some(&Nothing()),
+        b: Some(&()),
+        c: Some(named),
+        d: Some(NOTHING_SLICE),
+        e: Some(NUMBER_SLICE),
+        f: Some(""),
+        g: Some(run),
+    )
+    Out.print("${count(&other)}")
+    nothings.push(Nothing())
+    let last = Has(
+        a: nothings.as_slice().get(0),
+        b: None,
+        c: None,
+        d: Some(nothings.as_slice()),
+        e: Some(&list.as_slice()[0..0]),
+        f: Some(&"ab"[1..1]),
+        g: None,
+    )
+    Out.print("${count(&last)}")
+}

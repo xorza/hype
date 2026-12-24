@@ -1,0 +1,49 @@
+8 16 16
+1 1 4
+1 1 2 8
+1 1 1 4 2
+2 16 16
+16 3 1
+8 16 1
+16 24 16
+123
+Held(true)
+Held(false)
+X
+Y
+Z
+Held(A) false false
+Held(B) false true
+Y true false
+Z false false
+Held(C) false false
+X false false
+Held(A) false false
+true false false
+false true false
+false false true
+false false true
+Some(Narrow(low: -64, high: 255)) None false true
+Some(Narrow(low: -1, high: 255)) None false true
+Some(Narrow(low: 0, high: 255)) None false true
+Some(Narrow(low: 63, high: 255)) None false true
+a b []
+Some(6) None
+None Some(None) Some(Some(true))
+Some(Some(false))
+Some(Holder(number: 1, flag: true, letter: 􏿿)) false
+None true
+Some(kept)
+None
+Some()
+Some(Some(true))
+Some(None)
+None
+Some(Some(false))
+X Held(A)
+Held(C) X
+Y Z
+Z Held(C)
+Held(A) Held(B)
+None Some(Holder(number: 7, flag: true, letter: q))
+--- status 0

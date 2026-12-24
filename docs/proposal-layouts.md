@@ -35,17 +35,19 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## How
 
-- **A tag is hidden where every variant but one takes no bytes**, and the one that does has a value it never takes for each of them: 0 of a reference and
-  of a raw pointer, what is past `true` in a `bool`, past the last variant in a tag, past the last character in a `char`, and past the largest of an integer narrower than its bytes, `u7`.
-  Else the tag stands before the fields, as today. Refused, until measured: a tag hidden where two variants have fields.
 - **A struct's fields, and a variant's, lie from the largest alignment to the smallest**, those of one alignment in the order written. `Show`, patterns and
   reflection go by the order written, as they do today.
-- **A tag is read and written by two functions of `layouts`**, which the interpreter, the constants and the backend call, in place of the integer each reads itself.
 - **It comes before the debug info has types**, so that says a layout once.
+
+## Decisions
+
+- **A switch tests the number that is stored**, not the variant's position made from it, so a match on a hidden tag is as short as on one of its own. The
+  reference makes the position, as it need not be fast.
+- **A closure and a `Shared` hide no tag.** A closure that waits writes over what it captured. Another thread may write what a `Shared` holds, as Rust's
+  [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html#memory-layout) hides none for the same reason.
 
 ## Batches
 
-1. The hidden tags but a raw pointer's, in both compilers, with a case of sizes and one that has each kind of tag read, written, matched and kept at `comptime`.
-2. The rule on null in `DESIGN.md`, `from_address`, a tag hidden in a raw pointer, and `std`.
-3. The order of fields, in both.
-4. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
+1. The rule on null in `DESIGN.md`, `from_address`, a tag hidden in a raw pointer, and `std`.
+2. The order of fields, in both.
+3. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).

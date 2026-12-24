@@ -247,7 +247,7 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
     for nth in 0..framer.program.types.len() {
         let ty = TyId.new(nth)
         let is_laid_out = match framer.program.types[ty] {
-            .Adt(..) => framer.program.layouts.contains(&ty),
+            .Adt(..) => framer.program.laid.contains(&ty),
             .Closure(..) => framer.program.closure_tuples.contains(&ty) &&
                 is_concrete(framer.program, ty),
             _ => false,
@@ -336,9 +336,9 @@ impl Framer {
                     for field in 0..fields.len() {
                         self.settle(adt_field_ty(self.program, ty, field))?
                     }
-                    self.program.layouts.remove(&ty).drop()
+                    self.program.laid.remove(&ty).drop()
                     lay_out(self.program, ty)
-                    if !self.program.layouts.contains(&ty) {
+                    if !self.program.laid.contains(&ty) {
                         fail Reported()
                     }
                 },

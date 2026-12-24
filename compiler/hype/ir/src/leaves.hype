@@ -80,7 +80,9 @@ impl Leaves {
     /// `start`: whether that one still has a form.
     fn add(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
         if is_enum(program, ty) {
-            if !self.add_scalar(Scalar.Int(tag(program, ty)), offset, start) {
+            // One that is hidden is in a scalar of the variant that holds it.
+            if tag(program, ty) is .Stated(tag) &&
+                    !self.add_scalar(Scalar.Int(tag), offset, start) {
                 return false
             }
             for variant in 0..variants_of(program, ty).len() {
@@ -159,6 +161,8 @@ comptime TYPES: &Str = "
     enum Alike { A(a: i64), B(a: f64), C(a: &u8) }
     enum Mixed { A(a: i8, b: f32), B(a: bool, b: i32) }
     enum InPart { A(a: u32, b: u32), B(a: u64) }
+    enum Hidden { A, Held(a: u16, b: &u8), B(a: ()) }
+    enum Most { A(a: &u8, b: bool), B, C }
     struct Holds { a: InPart }
 
     fn number(a: i9) { }
@@ -176,6 +180,8 @@ comptime TYPES: &Str = "
     fn alike(a: Alike) { }
     fn mixed(a: Mixed) { }
     fn in_part(a: InPart) { }
+    fn hidden(a: Hidden) { }
+    fn most(a: Most) { }
     fn holds(a: Holds) { }
 
     fn once(f: fn() -> i32) -> i32 { f() }
@@ -256,6 +262,11 @@ test "a type is taken apart into its scalars" fn(heap: Heap) {
     taken_apart(&of, "alike", Held.Apart, &[tag, leaf(8, Access.Word)])
     let mixed = [tag, leaf(4, Access.U8), leaf(8, Access.U32)]
     taken_apart(&of, "mixed", Held.Apart, &mixed)
+    // An address is never zero alone, so three variants have a tag of their own, and a `bool` has
+    // numbers for two others.
+    let hidden = [tag, leaf(8, Access.U16), leaf(16, Access.Word)]
+    taken_apart(&of, "hidden", Held.Apart, &hidden)
+    taken_apart(&of, "most", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.U8)])
     // One variant's 8 bytes lie on two fields of 4 of the other.
     taken_apart(&of, "in_part", Held.InMemory, &[])
     taken_apart(&of, "holds", Held.InMemory, &[])

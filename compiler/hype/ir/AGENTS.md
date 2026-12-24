@@ -38,7 +38,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   debugger steps to differ, and both come from the node.
 - **What a value is made of is said once, by `leaves`**: its scalars, at their offsets, where no two overlap in part. It
   decides which copies become loads and stores, and how a value is passed. A value of many is copied as memory.
-- **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[&T]` is two. Refused: the address
+- **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[u64]` is two. Refused: the address
   of a copy, a store and a load for each `next()`; System V's classes, which are for C.
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as

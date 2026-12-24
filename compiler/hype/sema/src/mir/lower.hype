@@ -23,7 +23,7 @@ use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_operator.LangOperator
-use program.layouts.tag_ty
+use program.layouts.position_ty
 use program.names.{run_place, ty_phrase}
 use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use program.package.Symbol
@@ -2330,7 +2330,7 @@ impl Lowerer {
             },
             .Fields(fields) => fields,
             .Variant(variant:, fields:) => {
-                let tag = self.flag_local(tag_ty(self.program, ty))
+                let tag = self.flag_local(position_ty(self.program, ty))
                 self.note_read(place, read_node)
                 self.push(tag, Rvalue.Discriminant(place), node)
                 self.switch_to(Operand.Copy(tag), u64.from(variant), fail_, node)

@@ -1197,14 +1197,13 @@ impl Machine {
                     written += next;
                 }
             }
-            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            // The bytes of the other variants' fields stay as they were.
             Rvalue::Variant {
                 ty,
                 variant,
                 fields,
             } => {
-                let tag = Scalar::Int(program.tag(ty));
-                self.memory.write(to, tag.size(), u64::from(variant))?;
+                self.memory.write_variant(to, program.tag(ty), variant)?;
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {
                     let field = program.variant_field_slot(ty, variant, nth);
                     let mut to = to;
@@ -1214,15 +1213,9 @@ impl Machine {
             }
             Rvalue::Discriminant(place) => {
                 let of = self.place(program, mir, locals, place)?;
-                let tag = Scalar::Int(program.tag(of.ty));
-                let bits = self.memory.read(of.at, tag.size())?;
-                if bits
-                    >= u64::try_from(program.variants_of(of.ty).len())
-                        .expect("a `usize` is 64 bits at most")
-                {
-                    return Err(Undefined::Invalid.into());
-                }
-                self.memory.write(to, tag.size(), bits)?;
+                let variant = self.memory.variant(of.at, program, of.ty)?;
+                let position = Scalar::Int(program.position(of.ty));
+                self.memory.write(to, position.size(), u64::from(variant))?;
             }
             Rvalue::Pointer(operand) | Rvalue::Cast(operand) => {
                 self.store(program, mir, locals, operand, to, ty)?;
@@ -1345,16 +1338,16 @@ impl Machine {
                 };
                 let to = self.place(program, mir, locals, dest)?;
                 let option = to.ty;
-                let tag = Scalar::Int(program.tag(option));
+                let tag = program.tag(option);
                 let (some, none) = program.option_variants();
                 match self.memory.heap_alloc(layout) {
                     Ok(block) => {
-                        self.memory.write(to.at, tag.size(), u64::from(some))?;
+                        self.memory.write_variant(to.at, tag, some)?;
                         let mut at = to.at;
                         at.offset += program.variant_field_slot(option, some, 0).offset;
                         self.memory.write_pointer(at, block)
                     }
-                    Err(Full) => self.memory.write(to.at, tag.size(), u64::from(none)),
+                    Err(Full) => self.memory.write_variant(to.at, tag, none),
                 }
             }
             Intrinsic::HeapFree => {

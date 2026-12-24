@@ -6,7 +6,11 @@ use core::ops::Range;
 use collections::{Id, index};
 
 use crate::mir::Step;
+use crate::program::Program;
+use crate::program::ty::TyId;
 use crate::value::layout::Layout;
+use crate::value::scalar::Scalar;
+use crate::value::tag::Tag;
 use crate::value::undefined::Undefined;
 
 pub(crate) type AllocationId = Id<Allocation>;
@@ -525,6 +529,50 @@ impl Memory {
         allocation.is_set[range].fill(true);
         allocation.replace_pointers(at.offset..at.offset + size, &[]);
         Ok(())
+    }
+
+    /// The position of the variant the enum at `at`, of the type `ty`, holds.
+    pub(crate) fn variant(
+        &self,
+        at: Pointer,
+        program: &Program,
+        ty: TyId,
+    ) -> Result<u32, Undefined> {
+        match program.tag(ty) {
+            Tag::Stated(tag) => {
+                let variant = self.read(at, Scalar::Int(tag).size())?;
+                let variant = u32::try_from(variant).expect("a tag is of 32 bits at most");
+                let is_one = index::to_usize(variant) < program.variants_of(ty).len();
+                is_one.then_some(variant).ok_or(Undefined::Invalid)
+            }
+            Tag::Hidden(tag) => {
+                let at = at.moved(tag.spare.offset);
+                if tag.spare.scalar == Scalar::Pointer && !self.read_pointer(at)?.is_number() {
+                    return Ok(tag.holder);
+                }
+                Ok(tag.variant(self.read(at, tag.spare.scalar.size())?))
+            }
+        }
+    }
+
+    /// Has the enum at `at` hold `variant`, whose fields are written apart: where one has the tag
+    /// in it, that says the variant.
+    pub(crate) fn write_variant(
+        &mut self,
+        at: Pointer,
+        tag: Tag,
+        variant: u32,
+    ) -> Result<(), Undefined> {
+        match tag {
+            Tag::Stated(tag) => self.write(at, Scalar::Int(tag).size(), u64::from(variant)),
+            Tag::Hidden(tag) => match tag.number(variant) {
+                Some(number) => {
+                    let at = at.moved(tag.spare.offset);
+                    self.write(at, tag.spare.scalar.size(), number)
+                }
+                None => Ok(()),
+            },
+        }
     }
 
     /// Writes `bytes` from `at` on, every one set, over any pointer there.

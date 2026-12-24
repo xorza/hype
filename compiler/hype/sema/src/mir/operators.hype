@@ -18,7 +18,7 @@ use program.entry.StartError
 use program.instance.{Instance, InstanceId}
 use program.lang.{LangItem, PieceKind}
 use program.lang_operator.LangOperator
-use program.layouts.tag
+use program.layouts.position
 use program.solve.builtin_operator
 use program.ty.{TyId, TyKind}
 use syntax.node.{Mutability, NodeId}
@@ -336,7 +336,7 @@ pub fn of_start(
         return mir.move()
     }
 
-    let tag = mir.push_local(program.types.intern(TyKind.Int(tag(program, result_ty))))
+    let tag = mir.push_local(program.types.intern(TyKind.Int(position(program, result_ty))))
     let error = mir.push_local(error)
     let shown = mir.push_local(shown)
     let unit = mir.push_local(program.types.intern(TyKind.Unit))

@@ -36,6 +36,7 @@ use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
 use crate::program::instances::RunBy;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems, LangTy};
+use crate::program::layouts::Laid;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
@@ -61,7 +62,6 @@ use crate::program::warning::Warning;
 use crate::resolve::collect::Collector;
 use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::{Local, Resolver};
-use crate::value::layout::Layout;
 use crate::value::{Value, ValueId};
 
 mod adt;
@@ -243,12 +243,9 @@ pub struct Program {
     /// one of those by value.
     pub(crate) broken_tys: IndexMap<TyId, ()>,
     pub(crate) substituted: Vec<TyId>,
-    /// The layout of each struct and enum of no parameter that has one. Any other type has
+    /// How each struct and enum of no parameter that has a layout lies. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
-    pub(crate) layouts: IndexMap<TyId, Layout>,
-    /// Where each field of a struct or an enum that has a layout starts in it, as a run of
-    /// `field_offsets` in the order of its fields' run.
-    pub(crate) offsets: IndexMap<TyId, Range<u32>>,
+    pub(crate) laid: IndexMap<TyId, Laid>,
     pub(crate) field_offsets: Vec<u64>,
     /// Every instance of a function a body without an error is, or calls.
     pub(crate) instances: Interner<Instance>,
@@ -432,8 +429,7 @@ impl Program {
             field_tys: IndexMap::default(),
             broken_tys: IndexMap::default(),
             substituted: Vec::new(),
-            layouts: IndexMap::default(),
-            offsets: IndexMap::default(),
+            laid: IndexMap::default(),
             field_offsets: Vec::new(),
             instances: Interner::default(),
             callers: IndexMap::default(),
