@@ -13,20 +13,20 @@ languages = ["Hype"]
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
 [grammars.hype]
 repository = "https://github.com/xorza/hype"
-rev = "69226c2be549930eb963232682599b1d05246251"
+rev = "b69df582701ba5c17ecceea0428e7b036886f78b"
 path = "editors/tree-sitter-hype"
 
 [grammars.hype_ast]
 repository = "https://github.com/xorza/hype"
-rev = "69226c2be549930eb963232682599b1d05246251"
+rev = "b69df582701ba5c17ecceea0428e7b036886f78b"
 path = "editors/tree-sitter-hype-ast"
 
 [grammars.hype_mir]
 repository = "https://github.com/xorza/hype"
-rev = "69226c2be549930eb963232682599b1d05246251"
+rev = "b69df582701ba5c17ecceea0428e7b036886f78b"
 path = "editors/tree-sitter-hype-mir"
 
 [grammars.hype_hir]
 repository = "https://github.com/xorza/hype"
-rev = "69226c2be549930eb963232682599b1d05246251"
+rev = "b69df582701ba5c17ecceea0428e7b036886f78b"
 path = "editors/tree-sitter-hype-hir"
