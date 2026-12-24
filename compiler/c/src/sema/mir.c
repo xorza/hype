@@ -1,0 +1,148 @@
+#include "mir.h"
+#include <string.h>
+
+static void slot(Buffer *out, size_t index) {
+    write_string(out, "_");
+    decimal(out, index);
+}
+static void label(Buffer *out, const BasicBlock *block) {
+    write_string(out, "bb");
+    decimal(out, block->id);
+}
+static void value(Buffer *out, Operand op) {
+    if (op.slot != SIZE_MAX) {
+        slot(out, op.slot);
+        return;
+    }
+    if (op.type.kind == UNIT) {
+        write_string(out, "()");
+    } else if (op.type.kind == BOOLEAN) {
+        write_string(out, op.value ? "true" : "false");
+    } else {
+        if (negative(op.type, op.value)) {
+            write_string(out, "-");
+            op.value = (0 - op.value) & mask_of(op.type);
+        }
+        decimal(out, (size_t)op.value);
+        write_string(out, "_");
+        write_string(out, op.type.name);
+    }
+}
+static void instruction(Buffer *out, const Instruction *i) {
+    if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
+        slot(out, i->dest);
+        write_string(out, " = ");
+    }
+    switch (i->kind) {
+    case LIVE:
+    case DEAD:
+        write_string(out, i->kind == LIVE ? "StorageLive(" : "StorageDead(");
+        slot(out, i->dest);
+        write_string(out, ")");
+        break;
+    case COPY:
+    case MOVE:
+        if (i->kind == MOVE) {
+            write_string(out, "move ");
+        }
+        value(out, i->left);
+        break;
+    case CALCULATE:
+        write_string(out, op_name(i->op));
+        write_string(out, "(");
+        value(out, i->left);
+        if (i->op != V_NEG && i->op != V_NOT) {
+            write_string(out, ", ");
+            value(out, i->right);
+        }
+        write_string(out, ")");
+        break;
+    case INVOKE:
+        write_string(out, "call ");
+        write_string(out, i->callee->qualified);
+        write_string(out, "(");
+        for (size_t a = 0; a < i->callee->arity; a++) {
+            if (a) {
+                write_string(out, ", ");
+            }
+            value(out, i->args[a]);
+        }
+        write_string(out, ") -> ");
+        label(out, i->target);
+        break;
+    case GOTO:
+        write_string(out, "goto ");
+        label(out, i->target);
+        break;
+    case SWITCH:
+        write_string(out, "switch ");
+        value(out, i->left);
+        write_string(out, " [0: ");
+        label(out, i->target);
+        write_string(out, ", else: ");
+        label(out, i->other);
+        write_string(out, "]");
+        break;
+    case RET:
+        write_string(out, "return");
+        break;
+    }
+    write_string(out, "\n");
+}
+void dump_mir(const Checked *checked, Buffer *out) {
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (!f->package->built && f->package == checked->program->core) {
+            continue;
+        }
+        write_string(out, f->qualified);
+        write_string(out, "\n");
+        for (const Local *l = f->mir->locals; l; l = l->next) {
+            write_string(out, "    ");
+            slot(out, l->slot);
+            write_string(out, ": ");
+            write_string(out, l->type.name);
+            if (l->name) {
+                write_string(out, " ");
+                write_string(out, l->name);
+            }
+            write_string(out, "\n");
+        }
+        for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
+            label(out, block);
+            write_string(out, ":\n");
+            for (const Instruction *i = block->first; i; i = i->next) {
+                write_string(out, "    ");
+                instruction(out, i);
+            }
+        }
+    }
+}
+
+void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
+    const Source *file = &f->module->syntax.file;
+    const size_t offset = at->node->first->span.start;
+    size_t line = 0;
+    while (line + 1 < file->count && file->lines[line + 1] <= offset) {
+        line++;
+    }
+    size_t col = 1;
+    for (size_t i = file->lines[line]; i < offset; col++) {
+        (void)scalar(file->text.data, &i);
+    }
+    if (!f->package->built) {
+        write_string(out, f->package->manifest.name);
+        write_string(out, "/");
+    }
+    write_string(out, "src/");
+    write_string(out, f->module->name);
+    write_string(out, ".hype:");
+    decimal(out, line + 1);
+    write_string(out, ":");
+    decimal(out, col);
+    if (trap == STACK_FULL) {
+        write_string(out, ": error: the interpreter's stack is full: 8 MiB\n");
+    } else {
+        write_string(out, trap == OVERFLOW ? ": panic: integer overflow\n"
+                                           : ": panic: division by zero\n");
+    }
+}

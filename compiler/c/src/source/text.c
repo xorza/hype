@@ -1,0 +1,124 @@
+#include "text.h"
+#include <string.h>
+char *copy_text(Arena *arena, Text text) {
+    char *data = NEW(arena, char, text.length + 1);
+    if (text.length) {
+        memcpy(data, text.data, text.length);
+    }
+    data[text.length] = 0;
+    return data;
+}
+bool equals(Text text, const char *string) {
+    return text.length == strlen(string) &&
+           (text.length == 0 || memcmp(text.data, string, text.length) == 0);
+}
+static unsigned trailing(unsigned char first) {
+    if (first < 128) {
+        return 0;
+    }
+    if (first < 194 || first > 244) {
+        return 4;
+    }
+    if (first < 224) {
+        return 1;
+    }
+    return first < 240 ? 2 : 3;
+}
+
+bool utf8_valid(Text text) {
+    for (size_t i = 0; i < text.length;) {
+        const unsigned char c = (unsigned char)text.data[i++];
+        const unsigned n = trailing(c);
+        if (n == 0) {
+            continue;
+        }
+        if (n == 4 || text.length - i < n) {
+            return false;
+        }
+        const unsigned char d = (unsigned char)text.data[i];
+        if ((c == 224 && d < 160) || (c == 237 && d >= 160) || (c == 240 && d < 144) ||
+            (c == 244 && d >= 144)) {
+            return false;
+        }
+        for (unsigned j = 0; j < n; j++) {
+            if (((unsigned char)text.data[i++] & 192U) != 128) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+uint32_t scalar(const char *input, size_t *offset) {
+    const unsigned char c = (unsigned char)input[(*offset)++];
+    if (c < 128) {
+        return c;
+    }
+    const unsigned n = trailing(c);
+    uint32_t value = c & (63U >> n);
+    for (unsigned j = 0; j < n; j++) {
+        value = value * 64 + ((unsigned char)input[(*offset)++] & 63U);
+    }
+    return value;
+}
+
+bool direction(uint32_t code) {
+    return (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
+}
+bool hidden(uint32_t code) {
+    return code < 32 || (code >= 127 && code < 160) || code == 0xfeff || direction(code);
+}
+
+static char *extend(Buffer *out, size_t n) {
+    if (n > SIZE_MAX - out->length) {
+        longjmp(*out->arena->exhausted, 1);
+    }
+    const size_t end = out->length + n;
+    if (end > out->capacity) {
+        size_t cap = out->capacity ? out->capacity : 256;
+        while (cap < end && cap <= SIZE_MAX / 2) {
+            cap *= 2;
+        }
+        if (cap < end) {
+            cap = end;
+        }
+        char *data = NEW(out->arena, char, cap);
+        if (out->length) {
+            memcpy(data, out->data, out->length);
+        }
+        out->data = data;
+        out->capacity = cap;
+    }
+    char *start = out->data + out->length;
+    out->length = end;
+    return start;
+}
+void append(Buffer *out, Text text) {
+    if (text.length) {
+        memcpy(extend(out, text.length), text.data, text.length);
+    }
+}
+void write_string(Buffer *out, const char *string) {
+    append(out, (Text){string, strlen(string)});
+}
+void repeat(Buffer *out, char byte, size_t count) {
+    if (count) {
+        memset(extend(out, count), byte, count);
+    }
+}
+void decimal(Buffer *out, size_t value) {
+    char digits[3 * sizeof(size_t)];
+    size_t i = sizeof digits;
+    do {
+        digits[--i] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value);
+    append(out, (Text){digits + i, sizeof digits - i});
+}
+void hex_code(Buffer *out, uint32_t code) {
+    char *digits = extend(out, 4);
+    for (size_t i = 4; i > 0; --i) {
+        digits[i - 1] = "0123456789ABCDEF"[code % 16];
+        code /= 16;
+    }
+}

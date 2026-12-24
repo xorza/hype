@@ -24,13 +24,17 @@ compiler; rustup installs it on first use.
 
 ### Experimental C bootstrap
 
-The [C bootstrap](compiler/c/AGENTS.md) has a command-line driver only. To build and test
+The [C bootstrap](compiler/c/AGENTS.md) checks and interprets a subset of Hype and writes
+standalone x86-64 Linux executables. It supports integer and boolean expressions, functions,
+modules and control flow. It cannot build the compiler in Hype yet. To build and test
 it with TinyCC, CMake 4.5 or newer and Make, run these commands from the repository root.
 
 ```sh
 cd compiler/c
 cmake --workflow tcc
 build/tcc/bootstrap-c help
+build/tcc/bootstrap-c check ../../tests/packages/clean
+build/tcc/bootstrap-c interpret ../../tests/packages/clean
 ```
 
 ## Use

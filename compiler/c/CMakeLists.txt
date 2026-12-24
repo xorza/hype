@@ -12,11 +12,81 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 include(cmake/checks.cmake)
 
-add_executable(bootstrap-c src/driver/main.c)
-target_link_libraries(bootstrap-c PRIVATE checks)
+add_library(frontend OBJECT
+    src/base/arena.c
+    src/manifest/manifest.c
+    src/source/text.c
+    src/source/source.c
+    src/syntax/token.c
+    src/syntax/lexer.c
+    src/syntax/parser.c
+    src/syntax/expression.c
+    src/syntax/item.c
+    src/syntax/unclosed.c)
+target_include_directories(frontend PUBLIC src)
+target_link_libraries(frontend PRIVATE checks)
+
+set(core "${CMAKE_CURRENT_SOURCE_DIR}/../../library/core")
+file(GLOB_RECURSE modules RELATIVE "${core}" CONFIGURE_DEPENDS "${core}/src/*.hype")
+set(sources)
+foreach(module IN LISTS modules)
+    list(APPEND sources "${core}/${module}")
+endforeach()
+add_executable(embed tools/embed.c)
+target_link_libraries(embed PRIVATE checks)
+add_custom_command(OUTPUT core.inc
+    COMMAND embed "${CMAKE_CURRENT_BINARY_DIR}/core.inc" package.hype ${modules}
+    WORKING_DIRECTORY "${core}"
+    DEPENDS embed "${core}/package.hype" ${sources}
+    VERBATIM)
+
+add_executable(bootstrap-c
+    core.inc
+    src/codegen/image.c
+    src/codegen/x86.c
+    src/sema/check.c
+    src/sema/hir.c
+    src/sema/mir.c
+    src/sema/lower.c
+    src/sema/interpret.c
+    src/driver/command.c
+    src/driver/input.c
+    src/driver/main.c
+    src/driver/program.c
+    src/driver/unix.c
+    src/target/host.c
+    src/target/platform.c)
+set_source_files_properties(src/driver/unix.c PROPERTIES COMPILE_DEFINITIONS "_XOPEN_SOURCE=700")
+target_include_directories(bootstrap-c PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(bootstrap-c PRIVATE frontend checks)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(corpus tests/corpus.c tests/dump.c src/driver/input.c)
+    target_link_libraries(corpus PRIVATE frontend checks)
+    foreach(suite IN ITEMS syntax manifest)
+        file(GLOB cases CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
+        foreach(source IN LISTS cases)
+            cmake_path(GET source STEM name)
+            cmake_path(REPLACE_EXTENSION source .err OUTPUT_VARIABLE expected)
+            if(NOT EXISTS "${expected}")
+                cmake_path(REPLACE_EXTENSION source .ast OUTPUT_VARIABLE expected)
+            endif()
+            add_test(NAME "${suite}.${name}" COMMAND corpus "${suite}" "${source}" "${expected}" BUILD_DEPENDS corpus)
+            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 5)
+        endforeach()
+    endforeach()
+
+    set(native OFF)
+    if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")
+        set(native ON)
+    endif()
+    add_test(NAME programs
+        COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs.cmake"
+        BUILD_DEPENDS bootstrap-c tests/programs.cmake)
+    set_tests_properties(programs PROPERTIES TIMEOUT 20)
+
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/driver.cmake"

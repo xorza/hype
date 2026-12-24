@@ -15,6 +15,13 @@ The [language design](../../docs/DESIGN.md#implementation) still names Rust as t
   directives. A plain build can use another compiler version without a new warning breaking it,
   as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
 
+- **Embed only the source bytes of `core` at build time.** As in the [Rust driver](../rust/crates/driver/build.rs),
+  use the library in the checkout so changes reach the executable without keeping another copy.
+  The small host tool builds with the same C compiler as the driver.
+- **Lower checked expressions once for execution and code generation.** As in the
+  [reference](../rust/ARCHITECTURE.md), using the same basic blocks keeps evaluation order
+  and cleanup independent of the target.
+
 ## Verification
 
 Run from this folder. Each workflow configures, builds and tests in `build/<preset>`.
@@ -22,7 +29,7 @@ Use clang-format 23. Both clang-tidy and clangd read the Clang debug compilation
 CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) alongside the runner's GCC and Clang.
 
 ```sh
-find src tests -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + &&
+find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + &&
 cmake --workflow tcc &&
 cmake --workflow gcc &&
 cmake --workflow debug &&

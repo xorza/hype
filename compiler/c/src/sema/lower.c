@@ -1,0 +1,371 @@
+#include "mir.h"
+#include <assert.h>
+#include <stdlib.h>
+
+typedef struct Cleanup Cleanup;
+struct Cleanup {
+    size_t slot;
+    const Expr *deferred;
+    Cleanup *outer;
+};
+typedef struct Loop Loop;
+struct Loop {
+    BasicBlock *head, *exit;
+    Cleanup *mark;
+};
+typedef struct {
+    Arena *arena;
+    Mir *mir;
+    BasicBlock *block;
+    Cleanup *cleanup;
+    Loop *loop;
+} Builder;
+static BasicBlock *fresh(Builder *b) {
+    BasicBlock *block = NEW(b->arena, BasicBlock, 1);
+    *block = (BasicBlock){.id = SIZE_MAX};
+    return block;
+}
+static void place(Builder *b, BasicBlock *block) {
+    assert(block->id == SIZE_MAX);
+    Mir *m = b->mir;
+    block->id = m->block_count++;
+    if (m->end) {
+        m->end->next = block;
+    } else {
+        m->blocks = block;
+    }
+    m->end = block;
+    b->block = block;
+}
+static Instruction *emit(Builder *b, Instruction value) {
+    if (!b->block) {
+        return NULL;
+    }
+    Instruction *i = NEW(b->arena, Instruction, 1);
+    *i = value;
+    BasicBlock *block = b->block;
+    if (block->last) {
+        block->last->next = i;
+    } else {
+        block->first = i;
+    }
+    block->last = i;
+    if (i->kind >= INVOKE) {
+        b->block = NULL;
+    }
+    return i;
+}
+static void jump(Builder *b, BasicBlock *to) {
+    emit(b, (Instruction){.kind = GOTO, .target = to});
+}
+static void cleanup(Builder *b, size_t slot, const Expr *defer) {
+    Cleanup *action = NEW(b->arena, Cleanup, 1);
+    *action = (Cleanup){slot, defer, b->cleanup};
+    b->cleanup = action;
+}
+static size_t local(Builder *b, Type type, const char *name) {
+    Mir *m = b->mir;
+    Local *l = NEW(b->arena, Local, 1);
+    *l = (Local){type, name, m->count++, NULL};
+    if (m->last) {
+        m->last->next = l;
+    } else {
+        m->locals = l;
+    }
+    m->last = l;
+    if (b->block) {
+        emit(b, (Instruction){.kind = LIVE, .dest = l->slot});
+        cleanup(b, l->slot, NULL);
+    }
+    return l->slot;
+}
+static void into(Builder *b, const Expr *expr, size_t dest);
+static void unwind(Builder *b, Cleanup *mark) {
+    while (b->block && b->cleanup != mark) {
+        Cleanup *action = b->cleanup;
+        if (!action) {
+            abort();
+        }
+        b->cleanup = action->outer;
+        if (action->deferred) {
+            into(b, action->deferred, SIZE_MAX);
+        } else {
+            emit(b, (Instruction){.kind = DEAD, .dest = action->slot});
+        }
+    }
+    b->cleanup = mark;
+}
+static Operand operand(Builder *b, const Expr *e) {
+    if (e->kind == LITERAL) {
+        return (Operand){e->type, SIZE_MAX, e->value.integer};
+    }
+    if (e->kind == BINDING) {
+        return (Operand){.type = e->type, .slot = e->value.binding->slot};
+    }
+    const size_t slot = local(b, e->type, NULL);
+    into(b, e, slot);
+    return (Operand){.type = e->type, .slot = slot};
+}
+static bool mutates(const Expr *e) {
+    if (e->kind == BINARY && e->value.op >= V_ASSIGN) {
+        return true;
+    }
+    for (const Expr *child = e->first; child; child = child->next) {
+        if (mutates(child)) {
+            return true;
+        }
+    }
+    return false;
+}
+static Operand capture(Builder *b, const Expr *e) {
+    Operand value = operand(b, e);
+    if (e->kind == BINDING && e->value.binding->mutable) {
+        for (const Expr *next = e->next; next; next = next->next) {
+            if (mutates(next)) {
+                const size_t slot = local(b, e->type, NULL);
+                emit(b, (Instruction){.kind = COPY, .dest = slot, .left = value});
+                value.slot = slot;
+                break;
+            }
+        }
+    }
+    return value;
+}
+
+static void conditional(Builder *b, const Expr *test, BasicBlock *no) {
+    Cleanup *mark = b->cleanup;
+    const Operand value = operand(b, test);
+    if (!b->block) {
+        return;
+    }
+    BasicBlock *yes = fresh(b);
+    Cleanup *temps = b->cleanup;
+    BasicBlock *clean = temps != mark ? fresh(b) : no;
+    emit(b, (Instruction){.kind = SWITCH, .left = value, .target = clean, .other = yes});
+    if (clean != no) {
+        place(b, clean);
+        unwind(b, mark);
+        jump(b, no);
+    }
+    place(b, yes);
+    b->cleanup = temps;
+    unwind(b, mark);
+}
+
+static void branch(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *test = expr->first, *then = test->next, *otherwise = then->next;
+    BasicBlock *no = fresh(b);
+    conditional(b, test, no);
+    if (!b->block) {
+        return;
+    }
+    Cleanup *mark = b->cleanup;
+    into(b, then, dest);
+    BasicBlock *join = otherwise ? fresh(b) : no;
+    const bool through = b->block != NULL;
+    jump(b, join);
+    b->cleanup = mark;
+    place(b, no);
+    if (otherwise) {
+        into(b, otherwise, dest);
+        const bool falls = b->block != NULL;
+        jump(b, join);
+        if (through || falls) {
+            place(b, join);
+        }
+        b->cleanup = mark;
+    }
+}
+static void loop_body(Builder *b, const Expr *expr) {
+    Loop *outer = b->loop;
+    Loop loop = {fresh(b), fresh(b), b->cleanup};
+    jump(b, loop.head);
+    place(b, loop.head);
+    const Expr *body = expr->first;
+    if (expr->kind == WHILE) {
+        conditional(b, body, loop.exit);
+        if (!b->block) {
+            b->cleanup = loop.mark;
+            return;
+        }
+        body = body->next;
+    }
+    if (b->block) {
+        b->loop = &loop;
+        into(b, body, SIZE_MAX);
+    }
+    jump(b, loop.head);
+    b->loop = outer;
+    b->cleanup = loop.mark;
+    if (expr->type.kind != NEVER) {
+        place(b, loop.exit);
+    }
+}
+static void binary(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *lhs = expr->first, *rhs = lhs->next;
+    Tag op = expr->value.op;
+    if (op == V_AND || op == V_OR) {
+        if (dest == SIZE_MAX) {
+            dest = local(b, expr->type, NULL);
+        }
+        into(b, lhs, dest);
+        if (!b->block) {
+            return;
+        }
+        BasicBlock *right = fresh(b), *end = fresh(b);
+        emit(b, (Instruction){.kind = SWITCH,
+                              .left = {.type = expr->type, .slot = dest},
+                              .target = op == V_AND ? end : right,
+                              .other = op == V_OR ? end : right});
+        place(b, right);
+        Cleanup *mark = b->cleanup;
+        into(b, rhs, dest);
+        unwind(b, mark);
+        jump(b, end);
+        place(b, end);
+        return;
+    }
+    if (op >= V_ASSIGN) {
+        dest = lhs->value.binding->slot;
+        if (op == V_ASSIGN) {
+            const Operand value = operand(b, rhs);
+            emit(b, (Instruction){.kind = COPY, .left = value, .dest = dest});
+            return;
+        }
+        op = assignment_op(op);
+    }
+    const Operand a = capture(b, lhs);
+    const Operand other = operand(b, rhs);
+    emit(b, (Instruction){
+                .kind = CALCULATE, .at = expr, .left = a, .right = other, .dest = dest, .op = op});
+}
+
+static void into(Builder *b, const Expr *expr, size_t dest) {
+    if (!b->block) {
+        return;
+    }
+    const Expr *arg = expr->first;
+    switch (expr->kind) {
+    case BLOCK: {
+        Cleanup *outer = b->cleanup;
+        for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
+            if (stmt->kind == DEFER) {
+                cleanup(b, 0, stmt->first);
+                continue;
+            }
+            Cleanup *mark = b->cleanup;
+            if (stmt->kind == LET) {
+                Binding *binding = stmt->value.binding;
+                binding->slot = local(b, binding->type, binding->name);
+                mark = b->cleanup;
+                into(b, stmt->first, binding->slot);
+            } else {
+                into(b, stmt, stmt->next ? SIZE_MAX : dest);
+            }
+            if (b->block) {
+                unwind(b, mark);
+            }
+        }
+        if (b->block) {
+            unwind(b, outer);
+        } else {
+            b->cleanup = outer;
+        }
+        break;
+    }
+    case CALL: {
+        const Function *callee = expr->value.callee;
+        Operand *args = NEW(b->arena, Operand, callee->arity);
+        for (size_t i = 0; i < callee->arity; i++, arg = arg->next) {
+            args[i] = capture(b, arg);
+        }
+        if (!b->block) {
+            return;
+        }
+        if (dest == SIZE_MAX) {
+            dest = local(b, expr->type, NULL);
+        }
+        BasicBlock *next = fresh(b);
+        emit(b, (Instruction){.kind = INVOKE,
+                              .dest = dest,
+                              .callee = expr->value.callee,
+                              .args = args,
+                              .target = next,
+                              .at = expr});
+        place(b, next);
+        if (expr->type.kind == NEVER) {
+            jump(b, next);
+        }
+        break;
+    }
+    case UNARY: {
+        const Operand value = operand(b, arg);
+        emit(b,
+             (Instruction){
+                 .kind = CALCULATE, .at = expr, .op = expr->value.op, .left = value, .dest = dest});
+        break;
+    }
+    case BINARY:
+        binary(b, expr, dest);
+        break;
+    case LITERAL:
+    case BINDING:
+        if (dest != SIZE_MAX && (expr->type.kind != UNIT || expr->kind == BINDING)) {
+            const Operand value = operand(b, expr);
+            emit(b, (Instruction){.kind = COPY, .dest = dest, .left = value});
+        }
+        break;
+    case DROP:
+        if (arg->kind == BINDING) {
+            const size_t slot = local(b, arg->type, NULL);
+            const Operand value = operand(b, arg);
+            emit(b, (Instruction){.kind = MOVE, .dest = slot, .left = value});
+        } else {
+            into(b, arg, SIZE_MAX);
+        }
+        break;
+    case IF:
+        branch(b, expr, dest);
+        break;
+    case LOOP:
+    case WHILE:
+        loop_body(b, expr);
+        break;
+    case BREAK:
+    case CONTINUE: {
+        Loop *loop = b->loop;
+        if (!loop) {
+            abort();
+        }
+        unwind(b, loop->mark);
+        jump(b, expr->kind == BREAK ? loop->exit : loop->head);
+        break;
+    }
+    case RETURN:
+        if (arg) {
+            into(b, arg, 0);
+        }
+        unwind(b, NULL);
+        emit(b, (Instruction){.kind = RET});
+        break;
+    case LET:
+    case DEFER:
+        abort();
+    }
+}
+
+void lower(Checked *checked) {
+    for (Function *f = checked->functions; f; f = f->next) {
+        Arena *arena = checked->program->arena;
+        f->mir = NEW(arena, Mir, 1);
+        *f->mir = (Mir){0};
+        Builder b = {.arena = arena, .mir = f->mir};
+        local(&b, f->result, NULL);
+        for (size_t i = 0; i < f->arity; i++) {
+            local(&b, f->params[i].type, f->params[i].name);
+        }
+        place(&b, fresh(&b));
+        into(&b, f->body, 0);
+        emit(&b, (Instruction){.kind = RET});
+    }
+}

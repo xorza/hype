@@ -11,7 +11,29 @@ function(expect_result status out err)
     endif()
 endfunction()
 
-set(usage "Usage: bootstrap-c help\n\nThe C bootstrap compiler cannot build packages yet.\n")
+set(usage [=[
+Usage: bootstrap <command> [package] [options] [-- arguments]
+
+Commands:
+  check        Report every error in a package
+  interpret    Run a package's program in the compiler
+  build        Compile a package's program to an executable
+  help         Print this text
+
+Options of check, interpret and build:
+  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                          where none is named
+
+Options of build:
+  --output <path>         Where the executable is written: build/<target>/<name> in the
+                          package's folder, or its workspace's, where none is named
+
+What follows `--` goes to the program that interpret runs.
+
+A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
+that has a program.
+]=])
 foreach(command IN ITEMS help --help -h)
     execute_process(COMMAND "${compiler}" "${command}" ${capture})
     expect_result(0 "${usage}" "")
@@ -20,7 +42,7 @@ endforeach()
 execute_process(COMMAND "${compiler}" ${capture})
 expect_result(2 "" "error: no command\n\n${usage}")
 
-foreach(command IN ITEMS build "" "help;extra")
+foreach(command IN ITEMS compile "" "help;extra")
     execute_process(COMMAND "${compiler}" "${command}" ${capture})
     expect_result(2 "" "error: no command `${command}`\n\n${usage}")
 endforeach()
@@ -42,3 +64,14 @@ if(IS_WRITABLE "/dev/full")
         message(FATAL_ERROR "failed diagnostic write returned ${status}")
     endif()
 endif()
+
+execute_process(COMMAND "${compiler}" check --target x86_64-bogus ${capture})
+expect_result(2 "" "error: no target `x86_64-bogus`\n\n${usage}")
+execute_process(COMMAND "${compiler}" build --output ${capture})
+expect_result(2 "" "error: `--output` names nothing\n\n${usage}")
+execute_process(COMMAND "${compiler}" check --dump ast ${capture})
+expect_result(2 "" "error: no form `ast`\n\n${usage}")
+execute_process(COMMAND "${compiler}" check --dump hir --dump mir ${capture})
+expect_result(2 "" "error: `--dump` is given twice\n\n${usage}")
+execute_process(COMMAND "${compiler}" interpret --output here ${capture})
+expect_result(2 "" "error: no option `--output`\n\n${usage}")

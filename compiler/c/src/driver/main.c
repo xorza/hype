@@ -1,36 +1,199 @@
-#include <stdbool.h>
+#include "codegen/image.h"
+#include "host.h"
+#include "program.h"
+#include "sema/mir.h"
+#include <errno.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 enum { EXIT_USAGE = 2 };
 
-static bool is_help(const char *command) {
-    return strcmp(command, "help") == 0 || strcmp(command, "--help") == 0 ||
-           strcmp(command, "-h") == 0;
-}
+static const char usage[] =
+    "Usage: bootstrap <command> [package] [options] [-- arguments]\n"
+    "\n"
+    "Commands:\n"
+    "  check        Report every error in a package\n"
+    "  interpret    Run a package's program in the compiler\n"
+    "  build        Compile a package's program to an executable\n"
+    "  help         Print this text\n"
+    "\n"
+    "Options of check, interpret and build:\n"
+    "  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine\n"
+    "                          where none is named\n"
+    "\n"
+    "Options of build:\n"
+    "  --output <path>         Where the executable is written: build/<target>/<name> in the\n"
+    "                          package's folder, or its workspace's, where none is named\n"
+    "\n"
+    "What follows `--` goes to the program that interpret runs.\n"
+    "\n"
+    "A package is a folder with a `package.hype` and a `src`: the current folder where none is "
+    "named.\n"
+    "In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes "
+    "the one\n"
+    "that has a program.\n";
 
-static bool write_usage(FILE *stream) {
-    static const char usage[] = "Usage: bootstrap-c help\n\n"
-                                "The C bootstrap compiler cannot build packages yet.\n";
-    return fputs(usage, stream) != EOF && fflush(stream) == 0;
-}
-
-int main(int argc, char **argv) {
-    int written = -1;
-    if (argc < 2) {
+static int usage_error(Usage issue) {
+    const char *const arg = issue.argument;
+    int written = 0;
+    switch (issue.error) {
+    case USAGE_NO_COMMAND:
         written = fputs("error: no command\n\n", stderr);
-    } else if (!is_help(argv[1])) {
-        written = fprintf(stderr, "error: no command `%s`\n\n", argv[1]);
-    } else if (argc == 2) {
-        return write_usage(stdout) ? EXIT_SUCCESS : EXIT_FAILURE;
-    } else if (argv[2][0] == '-') {
-        written = fprintf(stderr, "error: no option `%s`\n\n", argv[2]);
-    } else {
-        written = fprintf(stderr, "error: one argument too many: `%s`\n\n", argv[2]);
+        break;
+    case USAGE_UNKNOWN_COMMAND:
+        written = fprintf(stderr, "error: no command `%s`\n\n", arg);
+        break;
+    case USAGE_EXTRA_ARGUMENT:
+        written = fprintf(stderr, "error: one argument too many: `%s`\n\n", arg);
+        break;
+    case USAGE_UNKNOWN_OPTION:
+        written = fprintf(stderr, "error: no option `%s`\n\n", arg);
+        break;
+    case USAGE_MISSING_VALUE:
+        written = fprintf(stderr, "error: `%s` names nothing\n\n", arg);
+        break;
+    case USAGE_REPEATED_OPTION:
+        written = fprintf(stderr, "error: `%s` is given twice\n\n", arg);
+        break;
+    case USAGE_UNKNOWN_TARGET:
+        written = fprintf(stderr, "error: no target `%s`\n\n", arg);
+        break;
+    case USAGE_UNKNOWN_DUMP:
+        written = fprintf(stderr, "error: no form `%s`\n\n", arg);
+        break;
+    case USAGE_NO_HOST:
+        (void)fputs("error: this machine is no target: `--target` names one\n", stderr);
+        return EXIT_FAILURE;
+    case USAGE_OK:
+        abort();
     }
-    if (written < 0 || !write_usage(stderr)) {
+    if (written < 0 || fputs(usage, stderr) == EOF || fflush(stderr)) {
         return EXIT_FAILURE;
     }
     return EXIT_USAGE;
+}
+
+static int compile(Program *program, const Command *command, const Request *requests) {
+    if (!load_packages(program, requests)) {
+        return EXIT_FAILURE;
+    }
+    Checked checked = {.program = program};
+    for (Package *p = program->packages; p; p = p->next) {
+        bool wrong = !manifest_valid(&p->manifest);
+        for (Module *m = p->modules; m; m = m->next) {
+            if (m->syntax.problem_count) {
+                wrong = true;
+            }
+        }
+        if (wrong) {
+            report_errors(program);
+            return EXIT_FAILURE;
+        }
+    }
+    const bool valid = check(&checked);
+    if (report_errors(program) || !valid) {
+        return EXIT_FAILURE;
+    }
+    lower(&checked);
+    if (command->kind == COMMAND_CHECK) {
+        Buffer dump = {.arena = program->arena};
+        if (command->options.dump == DUMP_HIR) {
+            dump_hir(&checked, &dump);
+        }
+        if (command->options.dump == DUMP_MIR) {
+            dump_mir(&checked, &dump);
+        }
+        if (dump.length &&
+            (fwrite(dump.data, 1, dump.length, stdout) != dump.length || fflush(stdout))) {
+            return EXIT_FAILURE;
+        }
+        return EXIT_SUCCESS;
+    }
+    if (!checked.entry) {
+        write_string(&program->diagnostics,
+                     join(program->arena, program->packages->folder, "src/main.hype"));
+        write_string(&program->diagnostics, ": error: no `fn main`\n");
+        return EXIT_FAILURE;
+    }
+    if (command->kind == COMMAND_INTERPRET) {
+        return interpret(checked.entry, &program->diagnostics);
+    }
+    Buffer image = {.arena = program->arena};
+    if (!executable(&checked, &image)) {
+        return EXIT_FAILURE;
+    }
+    const Package *package = checked.entry->package;
+    const char *path = command->options.output;
+    if (!path) {
+        const char *folder = package->workspace ? package->workspace->folder : package->folder;
+        const char *name = package->manifest.executable;
+        if (!name) {
+            name = strchr(package->manifest.name, '.') + 1;
+        }
+        Buffer target = {.arena = program->arena};
+        write_string(&target, target_arch_name(program->target.arch));
+        write_string(&target, "-");
+        write_string(&target, target_os_name(program->target.os));
+        repeat(&target, 0, 1);
+        const char *base = join(program->arena, folder, "build");
+        path = join(program->arena, join(program->arena, base, target.data), name);
+    }
+    if (!write_executable(program->arena, path, (Text){image.data, image.length})) {
+        const int saved = errno;
+        write_string(&program->diagnostics, path);
+        write_string(&program->diagnostics, ": error: ");
+        system_error(&program->diagnostics, saved);
+        write_string(&program->diagnostics, "\n");
+        return EXIT_FAILURE;
+    }
+    return EXIT_SUCCESS;
+}
+
+static int run(Arena *arena, const Command *command) {
+    Program program = {.arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
+    Request *requests = NULL;
+    int status = EXIT_FAILURE;
+    if (packages_for(&program, command, &requests)) {
+        if (command->kind == COMMAND_BUILD) {
+            for (const Request *r = requests; r; r = r->next) {
+                const Request one = {.folder = r->folder};
+                Program current = {
+                    .arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
+                status = compile(&current, command, &one);
+                program.diagnostics = current.diagnostics;
+                if (status != EXIT_SUCCESS) {
+                    break;
+                }
+            }
+        } else {
+            status = compile(&program, command, requests);
+        }
+    }
+    const Buffer *out = &program.diagnostics;
+    if (out->length &&
+        (fwrite(out->data, 1, out->length, stderr) != out->length || fflush(stderr))) {
+        return EXIT_FAILURE;
+    }
+    return status;
+}
+int main(int argc, char **argv) {
+    Command command = {0};
+    const Usage issue = command_parse(argc, argv, &command);
+    if (issue.error != USAGE_OK) {
+        return usage_error(issue);
+    }
+    if (command.kind == COMMAND_HELP) {
+        return fputs(usage, stdout) != EOF && !fflush(stdout) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    jmp_buf exhausted;
+    Arena arena = {.exhausted = &exhausted};
+    if (setjmp(exhausted)) {
+        (void)fputs("error: out of memory\n", stderr);
+        return EXIT_FAILURE;
+    }
+    const int status = run(&arena, &command);
+    arena_clear(&arena);
+    return status;
 }
