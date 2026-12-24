@@ -412,15 +412,8 @@ impl Resolver<'_> {
     }
 
     fn read_bounds(&mut self, def: DefId, bounds: &mut Vec<Bound>) {
-        let Def {
-            kind, node, parent, ..
-        } = self.program.defs[def];
+        let Def { node, parent, .. } = self.program.defs[def];
         let audience = self.program.audience_of(def);
-        // Each definition's own are read where it is: a body's comptime value has its
-        // function's.
-        if kind == DefKind::Comptime {
-            return;
-        }
         self.enter_function_scope(def);
         self.reading = Some(BoundsOf::Def(def));
         let inherited = match parent {

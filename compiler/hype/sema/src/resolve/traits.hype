@@ -388,13 +388,8 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
 }
 
 fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
-    let Def(kind:, node:, parent:, ..) = resolver.program.defs[def]
+    let Def(node:, parent:, ..) = resolver.program.defs[def]
     let audience = audience_of(resolver.program, def)
-    // Each definition's own are read where it is: a body's comptime value has its
-    // function's.
-    if kind == DefKind.Comptime {
-        return
-    }
     enter_function_scope(resolver, def)
     resolver.reading = Some(BoundsOf.Def(def))
     let inherited = match parent {

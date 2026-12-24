@@ -148,6 +148,35 @@ fn of_any[T: Copy, comptime N: usize](grid: &Grid[T, N]) -> usize {
     Grid[T, N].CELLS + grid.bytes()
 }
 
+// What the block's bounds give is there for its constants.
+trait Named {
+    fn id() -> i32
+}
+
+impl Named for u8 {
+    fn id() -> i32 {
+        8
+    }
+}
+
+impl Named for u16 {
+    fn id() -> i32 {
+        16
+    }
+}
+
+struct Holds[T: Named] { held: Option[T] }
+
+impl[T: Named] Holds[T] {
+    comptime ID = T.id() + 1
+
+    comptime TWICE = twice[T]()
+}
+
+fn twice[T: Named]() -> i32 {
+    T.id() * 2
+}
+
 fn main(heap: Heap)
         uses Out {
     let player = Player(hp: Player.HP_MAX)
@@ -172,4 +201,5 @@ fn main(heap: Heap)
         "${Grid[u32, 4].steps()} ${Grid[u8, 1].none()} ${Grid[u8, 3].span()[1]} ${wide.last()}",
     )
     Out.print("${Grid[u8, 3].larger()} ${Grid[u8, 3].by_closure()}")
+    Out.print("${Holds[u8].ID} ${Holds[u16].ID} ${Holds[u8].TWICE} ${Holds[u16].TWICE}")
 }
