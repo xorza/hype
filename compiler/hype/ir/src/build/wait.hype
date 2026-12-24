@@ -3,9 +3,10 @@
 //! caller has room for it, and holds what the function is given and what it gives.
 
 use build.{Building, whole}
-use collections.id.NO_RUN
+use collections.id.{NO_RUN, Run}
 use core.marker.Copy
 use core.panic.panic
+use core.vec.Vec
 use function.{BlockId, End}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM
@@ -80,13 +81,27 @@ pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
     let wait_count = b.by.waits.len()
     if wait_count > 0 {
         let state = b.load_at(FRAME, STATE, STATE_ACCESS)
-        for nth in 0..wait_count {
-            let test = Test(cond: Cond.Eq, lhs: state, rhs: b.word(u64.from(nth)))
-            let yes = goes_on_in(b, nth)
-            let no = if nth + 1 == wait_count {
-                goes_on_in(b, wait_count)
+        // A tree of tests and no chain, which `search` would make a tree of too: a run goes on in each
+        // place from the wait before it as well, so the frontiers of a chain are as many blocks as its
+        // square. These are the runs of states left to part, each by a block, the next one last.
+        mut left: Vec[Run] = Vec.new(program.heap)
+        left.push(Run.new(0, wait_count + 1))
+        while left.pop() is Some(states) {
+            let at = b.out.blocks.len() - 1
+            let middle = (states.start() + states.end()) / 2
+            let below = middle - states.start()
+            let test = Test(cond: Cond.Below, lhs: state, rhs: b.word(u64.from(middle)))
+            let yes = if below == 1 { goes_on_in(b, states.start()) } else { BlockId.new(at + 1) }
+            let no = if states.end() - middle == 1 {
+                goes_on_in(b, middle)
             } else {
-                BlockId.new(nth + 1)
+                BlockId.new(at + below)
+            }
+            if states.end() - middle > 1 {
+                left.push(Run.new(middle, states.end()))
+            }
+            if below > 1 {
+                left.push(Run.new(states.start(), middle))
             }
             b.end(End.Branch(test:, yes:, no:))
             b.out.start_block(&[], b.origin).drop()
