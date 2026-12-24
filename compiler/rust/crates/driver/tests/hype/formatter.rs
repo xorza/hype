@@ -2,6 +2,7 @@
 //! every text there is, whose tree and comments it keeps, as it holds each result to by itself.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::fs;
 use std::process::Command;
 use std::slice;
@@ -73,37 +74,31 @@ fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
 /// What the files become in one run, over a workspace whose every manifest is a package's.
 fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, String> {
     const MAIN: &[u8] = b"fn main() { }\n";
+    let mut members = String::from("members = [\n    \"modules\",\n");
+    let mut mains = vec![String::from("modules/src/main.hype")];
     let paths: Vec<String> = (0..)
         .zip(sources)
         .map(|(nth, source)| {
             if source.is_manifest {
+                writeln!(members, "    \"p{nth}\",").unwrap();
+                mains.push(format!("p{nth}/src/main.hype"));
                 format!("p{nth}/package.hype")
             } else {
                 format!("modules/src/f{nth}.hype")
             }
         })
         .collect();
-    let mut members = String::from("members = [\n    \"modules\",\n");
-    for path in &paths {
-        if let Some(package) = path.strip_suffix("/package.hype") {
-            members.extend(["    \"", package, "\",\n"]);
-        }
-    }
     members.push_str("]\n");
     let mut files: Vec<(&str, &[u8])> = vec![
         ("workspace.hype", members.as_bytes()),
         ("modules/package.hype", b"name = \"corpus.modules\"\n"),
     ];
-    // A package has a `src`.
-    let mains: Vec<String> = paths
-        .iter()
-        .map(|path| path.replace("/package.hype", "/src/main.hype"))
-        .collect();
-    files.push(("modules/src/main.hype", MAIN));
     files.extend(mains.iter().map(|path| (path.as_str(), MAIN)));
     for (path, source) in paths.iter().zip(sources) {
         files.push((path, source.text.as_bytes()));
     }
+    let written: HashSet<_> = files.iter().map(|&(path, _)| path).collect();
+    assert_eq!(written.len(), files.len(), "a source overwrites another");
     let folder = SCRATCH.folder(folder, &files);
     let run = hype(&folder, &["fmt"]);
     let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();

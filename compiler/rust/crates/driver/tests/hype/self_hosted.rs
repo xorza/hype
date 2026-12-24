@@ -2,6 +2,7 @@
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
 //! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
+use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1356,6 +1357,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut mutator = Mutator::new(SEED);
     let mut checks = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
+        let group = format!("self/mutants/{}", suite.name());
         for path in suite.corpus().of(OF_BOTH).cases() {
             let text = fs::read_to_string(&path).unwrap();
             let name = path.file_stem().unwrap().to_str().unwrap();
@@ -1382,7 +1384,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                 let mutant = format!("{name}_{nth}");
                 let case = case.with_text(changed, &text);
                 checks.push(Check {
-                    folder: Program::of_fixture("self/mutants", &mutant, &case).folder(),
+                    folder: Program::of_fixture(&group, &mutant, &case).folder(),
                     package: String::from("."),
                     dump,
                     target: TARGETS[0].0,
@@ -1391,5 +1393,11 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
             }
         }
     }
+    let folders: HashSet<_> = checks.iter().map(|check| &check.folder).collect();
+    assert_eq!(
+        folders.len(),
+        checks.len(),
+        "one mutation overwrites another"
+    );
     hold(&checks);
 }
