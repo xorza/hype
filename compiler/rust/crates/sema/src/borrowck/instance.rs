@@ -7,12 +7,12 @@ use alloc::vec::Vec;
 
 use collections::{BitSet, index};
 
-use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
 use crate::borrowck::regions::{Region, RegionId};
 use crate::borrowck::{Body, Borrowck};
 use crate::mir::{LocalId, Mir};
 use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
+use crate::program::assoc_regions::{ArgRegions, OfRegion};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::ty::Arg;
@@ -72,7 +72,7 @@ impl Borrowck<'_> {
         let same = self.same.of_call(def, args);
         let signature = program.signature(def);
         let mut next = 0;
-        let groups: Vec<ArgRegions> = program.types.args[args]
+        let groups: Vec<ArgRegions<RegionId>> = program.types.args[args]
             .iter()
             .map(|&arg| {
                 let count = match arg {
@@ -96,7 +96,7 @@ impl Borrowck<'_> {
             program.region_variances(ty, Variance::Covariant, &mut |variance| {
                 variances.push(variance);
             });
-            let mut found: Vec<OfRegion> = Vec::new();
+            let mut found: Vec<OfRegion<RegionId>> = Vec::new();
             let mut position = 0;
             program.declared_regions(declared, ty, &mut |region, count| {
                 match region {

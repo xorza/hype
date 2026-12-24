@@ -15,7 +15,6 @@ use collections::{BitSet, Id, IndexMap, Table, index};
 use source::{FileId, Location};
 use syntax::{Mutability, NodeId};
 
-use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
 use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
 pub(crate) use crate::borrowck::same_regions::SameRegions;
 use crate::borrowck::same_regions::{Erased, Same};
@@ -27,6 +26,7 @@ use crate::mir::{
 };
 use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
+use crate::program::assoc_regions::{ArgRegions, OfRegion};
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::borrow_error::{
@@ -40,7 +40,6 @@ use crate::program::signature::Signature;
 use crate::program::solve::UnmetWhy;
 use crate::program::ty::{Arg, ArgsId, FnTy, TupleField, TyId, TyKind};
 
-mod assoc_regions;
 mod effects;
 mod instance;
 mod regions;
@@ -152,11 +151,11 @@ pub(crate) struct Borrowck<'a> {
     derefs: Vec<(RegionId, Mutability)>,
     /// What each generic parameter of the callee stands for, by its position, with regions of
     /// the call's own, for the call being read.
-    groups: Vec<ArgRegions>,
+    groups: Vec<ArgRegions<RegionId>>,
     /// How each region of the type being read relates.
     variances: Vec<Variance>,
     /// What the regions of the type being read are of.
-    found: Vec<OfRegion>,
+    found: Vec<OfRegion<RegionId>>,
     /// The region of each type parameter the body is lent a value of alone, by the
     /// parameter's position: of what such a value refers to, which the body does not see. It
     /// holds the end of each region of the signature a value is hidden in.

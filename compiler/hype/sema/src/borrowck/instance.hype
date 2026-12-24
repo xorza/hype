@@ -3,8 +3,7 @@
 //! and one instance of a function that reflects. Each region of a type parameter's is of the
 //! argument, as a call holds it.
 
-use borrowck.{Body, Borrowck, assoc_regions}
-use borrowck.assoc_regions.{ArgRegions, OfRegion}
+use borrowck.{Body, Borrowck}
 use borrowck.regions.{Region, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
@@ -15,8 +14,9 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use mir.{LocalId, RESULT}
-use program.Program
+use program.{Program, assoc_regions}
 use program.adt_region.{DeclaredRegion, Variance}
+use program.assoc_regions.{ArgRegions, OfRegion}
 use program.instance.Instance
 use program.lazy.Lazy
 use program.regions.{declared_regions, handed_params, region_count, region_variances}
@@ -70,7 +70,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
     let signature = program.signature(def)
     let mir = borrowck.mir
     mut next = 0_usize
-    mut groups: Vec[ArgRegions] = Vec.new(heap)
+    mut groups: Vec[ArgRegions[RegionId]] = Vec.new(heap)
     for arg in program.types.args.get(args) {
         groups.push({
             let count = match *arg {
@@ -98,7 +98,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
         let regions = borrowck.regions.of_local(local)
         mut variances = Vec.new(heap)
         region_variances(program, ty, Variance.Covariant, |variance| { variances.push(variance) })
-        mut found: Vec[OfRegion] = Vec.new(heap)
+        mut found: Vec[OfRegion[RegionId]] = Vec.new(heap)
         mut position = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             match region {

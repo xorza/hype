@@ -5,7 +5,6 @@ use alloc::vec::Vec;
 
 use collections::index;
 
-use crate::borrowck::regions::RegionId;
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
 use crate::program::def::Parent;
@@ -13,26 +12,26 @@ use crate::program::lazy::Lazy;
 use crate::program::ty::{Arg, AssocTy, TyId, TyKind};
 use crate::value::Value;
 
-/// A generic argument with the regions of the type it is.
+/// A generic argument with the regions of the type it is, each an `R` to who asks.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ArgRegions {
+pub(crate) struct ArgRegions<R> {
     pub(crate) arg: Arg,
-    pub(crate) regions: Vec<RegionId>,
+    pub(crate) regions: Vec<R>,
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
-    pub(crate) lent: Vec<RegionId>,
+    pub(crate) lent: Vec<R>,
 }
 
 /// A region at a position of a type's, and one it is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct OfRegion {
+pub(crate) struct OfRegion<R> {
     pub(crate) position: u32,
-    pub(crate) region: RegionId,
+    pub(crate) region: R,
 }
 
-impl ArgRegions {
+impl<R> ArgRegions<R> {
     /// An argument as itself, whatever a body hides in it.
-    pub(crate) const fn new(arg: Arg, regions: Vec<RegionId>) -> Self {
+    pub(crate) const fn new(arg: Arg, regions: Vec<R>) -> Self {
         Self {
             arg,
             regions,
@@ -50,25 +49,25 @@ impl AssocTy {
     /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
     /// argument where the impl gives the argument, and of each one the impl's header writes
     /// where the impl writes a reference.
-    pub(crate) fn regions(
+    pub(crate) fn regions<R: Copy>(
         self,
         program: &Program,
         ty: TyId,
-        env: &[ArgRegions],
+        env: &[ArgRegions<R>],
         first: u32,
-        found: &mut Vec<OfRegion>,
+        found: &mut Vec<OfRegion<R>>,
     ) {
         self.regions_at(program, ty, env, first, 0, found);
     }
 
-    fn regions_at(
+    fn regions_at<R: Copy>(
         self,
         program: &Program,
         ty: TyId,
-        env: &[ArgRegions],
+        env: &[ArgRegions<R>],
         first: u32,
         depth: u32,
-        found: &mut Vec<OfRegion>,
+        found: &mut Vec<OfRegion<R>>,
     ) {
         let count = program.region_count(ty);
         if count == 0 {
@@ -113,15 +112,15 @@ impl AssocTy {
 
     /// What the impl gives this type, the impl's arguments with their regions, and the regions
     /// its header writes: `None` where the arguments name no impl, as a `dyn`'s.
-    fn through_impl(
+    fn through_impl<R: Copy>(
         self,
         program: &Program,
-        env: &[ArgRegions],
-    ) -> Option<(TyId, Vec<ArgRegions>, Vec<RegionId>)> {
+        env: &[ArgRegions<R>],
+    ) -> Option<(TyId, Vec<ArgRegions<R>>, Vec<R>)> {
         let Parent::Trait(trait_def) = program.defs[self.item].parent else {
             unreachable!("an associated type is a trait's");
         };
-        let mut given: Vec<&ArgRegions> = Vec::new();
+        let mut given: Vec<&ArgRegions<R>> = Vec::new();
         for &arg in &program.types.args[self.args] {
             let param = match arg {
                 Arg::Ty(ty) => match program.types[ty] {
@@ -142,7 +141,7 @@ impl AssocTy {
         let Lazy::Done(Ok(value)) = *program.assoc_values.get(item)? else {
             return None;
         };
-        let mut args: Vec<ArgRegions> = bindings
+        let mut args: Vec<ArgRegions<R>> = bindings
             .into_iter()
             .map(|arg| ArgRegions::new(arg, Vec::new()))
             .collect();

@@ -3,8 +3,6 @@
 //! [Rust](https://rustc-dev-guide.rust-lang.org/variance.html) does, where a trait's arguments are
 //! invariant. Refused: an error at such an impl, as `impl[K] KeyOf[K] for K` is one.
 
-use borrowck.assoc_regions
-use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.regions.RegionId
 use collections.id.Run
 use core.alloc.Heap
@@ -17,7 +15,8 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use mir.{Mir, Statement}
-use program.Program
+use program.{Program, assoc_regions}
+use program.assoc_regions.{ArgRegions, OfRegion}
 use program.def.DefId
 use program.instance.Instance
 use program.regions.{declared_regions, region_count}
@@ -53,7 +52,7 @@ pub struct SameRegions {
 pub(parent) struct Erased { pub from: TyId, pub to: TyId }
 
 /// A trait asked of types, each with its regions.
-struct Goal { trait_ref: TraitRef, args: Vec[ArgRegions] }
+struct Goal { trait_ref: TraitRef, args: Vec[ArgRegions[RegionId]] }
 
 /// The regions that one call's goals speak of, in classes of those that are one.
 struct Classes {
@@ -182,7 +181,7 @@ impl Classes {
     }
 
     /// Generic arguments, each region of theirs one of its own.
-    fn args(self: &mut Self, program: &Program, args: ArgsId) -> Vec[ArgRegions] {
+    fn args(self: &mut Self, program: &Program, args: ArgsId) -> Vec[ArgRegions[RegionId]] {
         mut found = Vec.new(program.heap)
         for arg in program.types.args.get(args) {
             let count = match *arg {
@@ -204,7 +203,7 @@ impl Classes {
         program: &mut Program,
         bounds: Run,
         args: ArgsId,
-        env: &[ArgRegions],
+        env: &[ArgRegions[RegionId]],
         goals: &mut Vec[Goal],
     ) {
         for nth in bounds.start()..bounds.end() {
@@ -231,7 +230,7 @@ impl Classes {
         program: &Program,
         declared: TyId,
         ty: TyId,
-        env: &[ArgRegions],
+        env: &[ArgRegions[RegionId]],
         bound: TraitRef,
     ) -> Vec[RegionId] {
         mut regions: Vec[RegionId] = Vec.new(program.heap)
@@ -251,7 +250,7 @@ impl Classes {
                     for _ in 0..count {
                         regions.push(self.add())
                     }
-                    mut found: Vec[OfRegion] = Vec.new(program.heap)
+                    mut found: Vec[OfRegion[RegionId]] = Vec.new(program.heap)
                     assoc_regions.regions(declared, program, ty, env, first, &mut found)
                     for of in &found {
                         self.join(regions[of.position], of.region)

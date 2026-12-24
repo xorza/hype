@@ -66,6 +66,7 @@ use crate::value::{Value, ValueId};
 
 mod adt;
 pub(crate) mod adt_region;
+pub(crate) mod assoc_regions;
 pub(crate) mod audience;
 pub(crate) mod builtin;
 pub(crate) mod closure;

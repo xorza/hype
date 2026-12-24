@@ -9,11 +9,11 @@ use core::ops::Range;
 
 use collections::{IndexMap, index};
 
-use crate::borrowck::assoc_regions::ArgRegions;
 use crate::borrowck::regions::RegionId;
 use crate::mir::{Callee, Mir, Operand, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
+use crate::program::assoc_regions::ArgRegions;
 use crate::program::def::DefId;
 use crate::program::instance::Instance;
 use crate::program::trait_ref::TraitRef;
@@ -54,7 +54,7 @@ pub(super) struct Erased {
 /// A trait asked of types, each with its regions.
 struct Goal {
     trait_ref: TraitRef,
-    args: Vec<ArgRegions>,
+    args: Vec<ArgRegions<RegionId>>,
 }
 
 /// The regions that one call's goals speak of, in classes of those that are one.
@@ -182,7 +182,7 @@ impl Classes {
     }
 
     /// Generic arguments, each region of theirs one of its own.
-    fn args(&mut self, program: &Program, args: ArgsId) -> Vec<ArgRegions> {
+    fn args(&mut self, program: &Program, args: ArgsId) -> Vec<ArgRegions<RegionId>> {
         let args = program.types.args[args].iter();
         args.map(|&arg| {
             let count = match arg {
@@ -201,7 +201,7 @@ impl Classes {
         program: &mut Program,
         bounds: Range<u32>,
         args: ArgsId,
-        env: &[ArgRegions],
+        env: &[ArgRegions<RegionId>],
         goals: &mut Vec<Goal>,
     ) {
         for nth in bounds {
@@ -234,7 +234,7 @@ impl Classes {
         program: &Program,
         declared: TyId,
         ty: TyId,
-        env: &[ArgRegions],
+        env: &[ArgRegions<RegionId>],
         bound: TraitRef,
     ) -> Vec<RegionId> {
         let mut regions = Vec::new();
@@ -311,7 +311,7 @@ impl Classes {
                 });
             }
             let env = bindings.iter().zip(env);
-            let env: Vec<ArgRegions> = env
+            let env: Vec<ArgRegions<RegionId>> = env
                 .map(|(&arg, regions)| ArgRegions::new(arg, regions.unwrap_or_default()))
                 .collect();
             let bindings = program.types.args.intern(&bindings);

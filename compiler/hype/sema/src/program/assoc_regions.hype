@@ -1,7 +1,6 @@
 //! What the regions of an associated type's value are of: those of the type an impl gives it,
 //! found through the impl, where a signature names `I.Item` alone.
 
-use borrowck.regions.RegionId
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.iter.Iterator
@@ -14,26 +13,26 @@ use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
 use program.ty.{Arg, AssocTy, TyId}
 
-/// A generic argument with the regions of the type it is.
+/// A generic argument with the regions of the type it is, each an `R` to who asks.
 @derive(Eq)
-pub(parent) struct ArgRegions {
+pub struct ArgRegions[R] {
     pub arg: Arg,
-    pub regions: Vec[RegionId],
+    pub regions: Vec[R],
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
-    pub lent: Vec[RegionId],
+    pub lent: Vec[R],
 }
 
-impl ArgRegions {
+impl[R] ArgRegions[R] {
     /// An argument as itself, whatever a body hides in it.
-    pub(parent) fn new(heap: Heap, arg: Arg, regions: Vec[RegionId]) -> ArgRegions {
+    pub fn new(heap: Heap, arg: Arg, regions: Vec[R]) -> ArgRegions[R] {
         ArgRegions(arg:, regions: regions.move(), lent: Vec.new(heap))
     }
 }
 
 /// A region at a position of a type's, and one it is of.
 @derive(Copy, Eq)
-pub(parent) struct OfRegion { pub position: usize, pub region: RegionId }
+pub struct OfRegion[R] { pub position: usize, pub region: R }
 
 /// How many impls an associated type is found through, each one's given by the next: past
 /// it, a region is of everything it could be.
@@ -43,25 +42,25 @@ comptime DEPTH_MAX: usize = 32
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
 /// where the impl writes a reference.
-pub(parent) fn regions(
+pub fn regions[R: Copy](
     assocty: AssocTy,
     program: &Program,
     ty: TyId,
-    env: &[ArgRegions],
+    env: &[ArgRegions[R]],
     first: usize,
-    found: &mut Vec[OfRegion],
+    found: &mut Vec[OfRegion[R]],
 ) {
     regions_at(assocty, program, ty, env, first, 0, found)
 }
 
-fn regions_at(
+fn regions_at[R: Copy](
     assocty: AssocTy,
     program: &Program,
     ty: TyId,
-    env: &[ArgRegions],
+    env: &[ArgRegions[R]],
     first: usize,
     depth: usize,
-    found: &mut Vec[OfRegion],
+    found: &mut Vec[OfRegion[R]],
 ) {
     let count = region_count(program, ty)
     if count == 0 {
@@ -108,16 +107,16 @@ fn regions_at(
 
 /// What the impl gives this type, the impl's arguments with their regions, and the regions
 /// its header writes: `None` where the arguments name no impl, as a `dyn`'s.
-fn through_impl(
+fn through_impl[R: Copy](
     assocty: AssocTy,
     program: &Program,
-    env: &[ArgRegions],
-) -> Option[(ty: TyId, args: Vec[ArgRegions], regions: Vec[RegionId])] {
+    env: &[ArgRegions[R]],
+) -> Option[(ty: TyId, args: Vec[ArgRegions[R]], regions: Vec[R])] {
     let trait_def = match program.defs[assocty.item].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
     }
-    mut given: Vec[&ArgRegions] = Vec.new(program.heap)
+    mut given: Vec[&ArgRegions[R]] = Vec.new(program.heap)
     for arg in program.types.args.get(assocty.args) {
         let param = match *arg {
             .Ty(ty) => match program.types[ty] {
@@ -142,7 +141,7 @@ fn through_impl(
         .Done(Ok(value)) => value,
         _ => return None,
     }
-    mut args: Vec[ArgRegions] = Vec.new(program.heap)
+    mut args: Vec[ArgRegions[R]] = Vec.new(program.heap)
     for arg in bindings.move() {
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))
     }
