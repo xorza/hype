@@ -18,7 +18,7 @@ fn operators() {
     let g = a_function_with_a_very_long_name_that_takes_nothing_at_all_and_gives_a_flag_back_to_me() == x
     self.a_field_of_it.another_field_of_it.the_last_field_of_it = a_value_that_is_too_long_to_stand_there
     let a_name_that_is_long_enough_to_push_the_value_away_from_here_to_the_next_line_of_the_text = value_of
-    let t = (1, )
+    let t = ( 1 )
     let u = (a:1,b:())
     let v = x ? . y ? [ 1 ] ( 2 )
     let w = a.b() . await ( ) ?

@@ -87,7 +87,7 @@ struct Numbers[T] {
     },
     last: u8
 }
-enum Shape { Dot, Box(w: f32, h: f32,), Line( ) }
+enum Shape { Dot, Box(w: f32, h: f32,), Line }
 enum Kind {
   /// None of it.
   A,

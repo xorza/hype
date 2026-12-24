@@ -1076,9 +1076,28 @@ impl Parser {
         self.finish(start, Node.Param(mutability:, name:, ty:))
     }
 
+    /// Reports the opening bracket here by `kind` where `close` is right after it.
+    pub fn refuse_empty(self: &mut Self, close: TokenKind, kind: SyntaxErrorKind) {
+        if self.nth(1) == close {
+            self.error(kind)
+        }
+    }
+
+    /// Reports the comma right before the `)` that was read, if there is one.
+    pub fn refuse_comma(self: &mut Self) {
+        let comma = TokenId.new(self.pos - 2)
+        let tokens = self.ast.tokens()
+        if tokens.get(TokenId.new(self.pos - 1)).kind == TokenKind.RParen &&
+                tokens.get(comma).kind == TokenKind.Comma {
+            self.error_at(comma, SyntaxErrorKind.CommaInParens)
+        }
+    }
+
     /// `[T, A: Bound = Heap, @must_close U, comptime N: usize]`, or nothing.
     fn generics(self: &mut Self) -> NodeList {
-        if self.eat(TokenKind.LBracket) {
+        if self.at(TokenKind.LBracket) {
+            self.refuse_empty(TokenKind.RBracket, SyntaxErrorKind.EmptyBrackets)
+            self.skip()
             self.comma_list(TokenKind.RBracket, |parser| parser.generic_param())
         } else {
             NO_NODES
@@ -1338,7 +1357,9 @@ impl Parser {
         let start = self.pos
         let attributes = self.attributes()
         let name = self.name() else { return self.finish(start, Node.Error) }
-        let fields = if self.eat(TokenKind.LParen) {
+        let fields = if self.at(TokenKind.LParen) {
+            self.refuse_empty(TokenKind.RParen, SyntaxErrorKind.EmptyFields)
+            self.skip()
             self.comma_list(TokenKind.RParen, |parser| parser.member())
         } else if self.at(TokenKind.LBrace) {
             self.error(SyntaxErrorKind.VariantInBraces)

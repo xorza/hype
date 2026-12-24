@@ -342,6 +342,7 @@ impl Parser<'_> {
                     Node::Call { callee: node, args }
                 }
                 T::LBracket => {
+                    self.refuse_empty(T::RBracket, SyntaxErrorKind::EmptyBrackets);
                     self.bump();
                     let args = self.comma_list(T::RBracket, Self::index_argument);
                     Node::Bracket { base: node, args }
@@ -604,6 +605,7 @@ impl Parser<'_> {
         let fields = self.comma_list(T::RParen, Self::argument);
         let node = match *self.ast.list(fields) {
             [inner] if !matches!(self.ast.node(inner), Node::Labeled { .. } | Node::Rest) => {
+                self.refuse_comma();
                 Node::Paren { inner }
             }
             _ => Node::Tuple { fields },

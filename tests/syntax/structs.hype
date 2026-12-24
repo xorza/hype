@@ -60,7 +60,7 @@ enum Held[T] {
         comptime for f in T.fields { f.name: f.type }
         last: u8,
     ),
-    None()
+    None
 }
 fn unwrap[@must_close T, U](self: Maybe[T]) -> T { }
 

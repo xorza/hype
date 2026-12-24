@@ -103,6 +103,12 @@ pub enum SyntaxErrorKind {
     ImplOfEffect,
     /// The parameters of an effect, at the `[`.
     GenericEffect,
+    /// `[]` with nothing in it, after a name or an expression, at the `[`.
+    EmptyBrackets,
+    /// `()` after a variant that has no fields, at the `(`.
+    EmptyFields,
+    /// A comma after one value in parentheses, which is no list.
+    CommaInParens,
     /// `.await()` after what is no call, at the `await`.
     AwaitOfNoCall,
     /// `a < b < c`: comparisons do not chain.
@@ -225,6 +231,11 @@ impl SyntaxErrorKind {
             }
             Self::GenericEffect => {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
+            }
+            Self::EmptyBrackets => "`[]` with nothing in it is left out",
+            Self::EmptyFields => "a variant with no fields is written with no `()`",
+            Self::CommaInParens => {
+                "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`"
             }
             Self::ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             Self::AwaitOfNoCall => {

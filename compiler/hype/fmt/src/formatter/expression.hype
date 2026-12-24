@@ -65,8 +65,6 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
         .Paren(inner) => {
             f.take(TokenKind.LParen)
             value(f, inner)
-            // `(a,)` is `a` in parentheses, and no tuple.
-            f.skip_comma()
             f.take(TokenKind.RParen)
         },
         .Tuple(fields) => {

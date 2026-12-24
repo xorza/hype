@@ -299,6 +299,7 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
                 Node.Call(callee: node, args:)
             },
             .LBracket => {
+                parser.refuse_empty(TokenKind.RBracket, SyntaxErrorKind.EmptyBrackets)
                 parser.skip()
                 let args = parser.comma_list(TokenKind.RBracket, index_argument)
                 Node.Bracket(base: node, args:)
@@ -556,6 +557,7 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
     }
     let fields = parser.comma_list(TokenKind.RParen, argument)
     let node = if only_plain(parser, fields) is Some(inner) {
+        parser.refuse_comma()
         Node.Paren(inner)
     } else if fields.is_empty() && parser.unreadable == Unreadable.LeftOut {
         // None of them can be read.

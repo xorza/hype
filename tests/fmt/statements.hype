@@ -86,7 +86,7 @@ fn after() {
     // A comma after a comment, last and not: it goes back to its item.
     g(w: // the width
     , )
-    let b = (a.move // given
+    let b = (b: a.move // given
     , )
     h(w: // on
     , 3)

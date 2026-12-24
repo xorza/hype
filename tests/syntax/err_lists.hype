@@ -33,3 +33,19 @@ fn list(a: &A) -> &B from a, b { a }
 fn untyped(a: &A) from a { a }
 fn no_param(a: &A) -> &B from inner() { a }
 fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
+
+// A pair of brackets that holds nothing, after a name and where one is declared. A literal may be empty.
+struct B[] { b: A[] }
+fn none[]() { f[](xs[], []) }
+enum G { A(), B(,), C }
+
+// A comma after one value in parentheses, of a value, a type and a pattern, and on a line of its own. A list
+// and a tuple may end with one.
+fn grouped(x: (u8,)) -> (u8,) {
+    let (x,): (u8,) = (42,)
+    let y = (
+        x,
+    )
+    let z: (a: u8,) = (a: f(1,),)
+    (,)
+}

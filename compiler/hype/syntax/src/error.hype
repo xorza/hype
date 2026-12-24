@@ -120,6 +120,12 @@ export enum SyntaxErrorKind {
     ImplOfEffect,
     /// The parameters of an effect, at the `[`.
     GenericEffect,
+    /// `[]` with nothing in it, after a name or an expression, at the `[`.
+    EmptyBrackets,
+    /// `()` after a variant that has no fields, at the `(`.
+    EmptyFields,
+    /// A comma after one value in parentheses, which is no list.
+    CommaInParens,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
     /// A `{` that no `}` closes, by how the lines are indented.
@@ -230,6 +236,11 @@ impl SyntaxErrorKind {
             },
             .GenericEffect => {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
+            },
+            .EmptyBrackets => "`[]` with nothing in it is left out",
+            .EmptyFields => "a variant with no fields is written with no `()`",
+            .CommaInParens => {
+                "one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`"
             },
             .ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             .AwaitOfNoCall =>

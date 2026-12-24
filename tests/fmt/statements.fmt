@@ -162,7 +162,8 @@ fn after() {
     g(
         w:, // the width
     )
-    let b = (a.move // given
+    let b = (
+        b: a.move, // given
     )
     h(
         w:, // on

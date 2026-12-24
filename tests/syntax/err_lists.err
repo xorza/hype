@@ -61,6 +61,48 @@ fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
 err_lists.hype:35:45: error: expected an item, found `{`
 fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
                                             ^
+err_lists.hype:38:9: error: `[]` with nothing in it is left out
+struct B[] { b: A[] }
+        ^
+err_lists.hype:38:18: error: `[]` with nothing in it is left out
+struct B[] { b: A[] }
+                 ^
+err_lists.hype:39:8: error: `[]` with nothing in it is left out
+fn none[]() { f[](xs[], []) }
+       ^
+err_lists.hype:39:16: error: `[]` with nothing in it is left out
+fn none[]() { f[](xs[], []) }
+               ^
+err_lists.hype:39:21: error: `[]` with nothing in it is left out
+fn none[]() { f[](xs[], []) }
+                    ^
+err_lists.hype:40:11: error: a variant with no fields is written with no `()`
+enum G { A(), B(,), C }
+          ^
+err_lists.hype:40:17: error: expected an expression, found `,`
+enum G { A(), B(,), C }
+                ^
+err_lists.hype:44:18: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+fn grouped(x: (u8,)) -> (u8,) {
+                 ^
+err_lists.hype:44:28: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+fn grouped(x: (u8,)) -> (u8,) {
+                           ^
+err_lists.hype:45:11: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+    let (x,): (u8,) = (42,)
+          ^
+err_lists.hype:45:18: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+    let (x,): (u8,) = (42,)
+                 ^
+err_lists.hype:45:26: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+    let (x,): (u8,) = (42,)
+                         ^
+err_lists.hype:47:10: error: one value in parentheses takes no comma, and a tuple names its fields, as `(x: 1)`
+        x,
+         ^
+err_lists.hype:50:6: error: expected an expression, found `,`
+    (,)
+     ^
 
 File
   items:
@@ -223,3 +265,63 @@ File
           param: Name a
     Error )
     Error
+    Struct visibility=Private name=B
+      members:
+        FieldDecl visibility=Private
+          name: Name b
+          ty: Bracket
+            base: Name A
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
+      body: Block
+        statements:
+          Call
+            callee: Bracket
+              base: Name f
+            args:
+              Bracket
+                base: Name xs
+              Array
+    Enum visibility=Private name=G
+      variants:
+        Variant name=A
+        Variant name=B
+          fields:
+            FieldDecl visibility=Private
+              name: Error ,
+              ty: Error ,
+        Variant name=C
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=grouped
+      params:
+        Param mutability=Shared name=x
+          ty: Paren
+            inner: Name u8
+      ret: Paren
+        inner: Name u8
+      body: Block
+        statements:
+          Let
+            pattern: Paren
+              inner: Name x
+            ty: Paren
+              inner: Name u8
+            value: Paren
+              inner: Int 42
+          Let
+            pattern: Name y
+            value: Paren
+              inner: Name x
+          Let
+            pattern: Name z
+            ty: Tuple
+              fields:
+                Labeled name=a
+                  value: Name u8
+            value: Tuple
+              fields:
+                Labeled name=a
+                  value: Call
+                    callee: Name f
+                    args:
+                      Int 1
+          Paren
+            inner: Error ,
