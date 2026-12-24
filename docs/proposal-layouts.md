@@ -51,4 +51,4 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 2. `Shared[T]`, and `Mutex` and `Atomic` over it.
 3. The hidden tags, in both compilers, with a case of sizes and one that has each kind of tag read, written, matched and kept at `comptime`.
 4. The order of fields, in both.
-5. Both measured again, and the entry leaves the roadmap.
+5. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).

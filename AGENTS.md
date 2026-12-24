@@ -53,7 +53,7 @@ Rust, so it is the whole repository's.
   reason and source. Language decisions live in `docs/DESIGN.md`, a refused option beside its rule.
 - **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
   dated facts and measurements a decision cites, `roadmap.md` what is not built, in the order it is taken in, with what is
-  decided of it, `todo.md` ideas
+  decided of it, `release-roadmap.md` the same for what the first release takes, `todo.md` ideas
   nobody has decided, and a `proposal-*.md` one piece of work: its plan and the reasons for what it
   decides. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of a compiler to its `AGENTS.md` or a doc comment; the proposal is deleted with

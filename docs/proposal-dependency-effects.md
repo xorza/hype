@@ -73,4 +73,4 @@ the effects, and this says who may go through them.
 2. The uses kept by the checker, the first of each package and effect, and held to the lists after the last body. The cases: each row of the table
    that ran, a package through another, a repository only others name, a `test`.
 3. The warning, and the language server, which shows both.
-4. `DESIGN.md`, the README, and the entry leaves the roadmap.
+4. `DESIGN.md`, the README, and the entry leaves the [release roadmap](release-roadmap.md).

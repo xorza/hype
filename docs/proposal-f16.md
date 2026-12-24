@@ -60,7 +60,7 @@ fn energy(samples: &[f16]) -> f32 {
 
 ## Batches
 
-1. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with aarch64's new floor and the
-   editors' lists of types.
-2. The functions, once `f64` has them.
-3. `Simd[f16, N]`, with `Simd`.
+1. aarch64's new floor, [before the first release](release-roadmap.md), as it stops programs on processors that ran them.
+2. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with the editors' lists of types.
+3. The functions, once `f64` has them.
+4. `Simd[f16, N]`, with `Simd`.

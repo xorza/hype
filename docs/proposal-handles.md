@@ -45,4 +45,4 @@ the signature alone, by which `x.file().read()` is missed. Cost: a check in both
 
 1. The rule in `DESIGN.md`, and the first one in `library/AGENTS.md`.
 2. The check, in both, with a case of each way above and of each that is right. `handles.hype` gets its two `uses Fs`.
-3. `Env`, and the entries of the issue log and the roadmap go.
+3. `Env`, and the entries of the issue log and the [release roadmap](release-roadmap.md) go.
