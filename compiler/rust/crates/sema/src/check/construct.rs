@@ -553,15 +553,43 @@ impl Checker<'_> {
         {
             for field in 0..field_count {
                 if !self.walk.set_fields[set_mark + index::to_usize(field)] {
-                    let name = self.field_symbol(of, field);
-                    let at = self.names.at(node);
-                    self.names
-                        .error(SemaError::Check(CheckError::MissingField { name, at }));
+                    self.field_left_out(of, field, node);
                 }
             }
         }
         self.walk.set_fields.truncate(set_mark);
         (self.take_list(mark), field_count.is_some())
+    }
+
+    /// Pushes the `Init` of a field that the value at `node` leaves out, its default, or reports it
+    /// where it has none or the module may not name it.
+    fn field_left_out(&mut self, of: FieldsOf, field: u32, node: NodeId) {
+        let symbol = self.field_symbol(of, field);
+        let at = self.names.at(node);
+        let default = match of {
+            FieldsOf::Struct { def, args } => {
+                let default = self.names.program.field_defaults.get(&(def, symbol));
+                default.map(|&default| (default, args))
+            }
+            FieldsOf::Variant { .. } | FieldsOf::Tuple(_) => None,
+        };
+        let Some((default, args)) = default else {
+            let name = symbol;
+            self.names
+                .error(SemaError::Check(CheckError::MissingField { name, at }));
+            return;
+        };
+        let name = FieldName {
+            symbol,
+            at,
+            is_written: false,
+        };
+        let Ok(ty) = self.field_visible_ty(of, field, name) else {
+            return;
+        };
+        let value = self.named_constant(default, args, node);
+        let init = self.push(Expr::Init { field, value }, ty, node);
+        self.walk.stack.push(init);
     }
 
     /// Pushes the `Init` of each field written in `list`, fields of `of` whose flags start at

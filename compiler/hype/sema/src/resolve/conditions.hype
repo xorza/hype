@@ -84,7 +84,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     let is_part = match parent {
         .Trait(..) => true,
         .Impl(block) => resolver.program.impls[block].of is .Trait(..),
-        .Module | .Body(..) => false,
+        .Module | .Struct(..) | .Body(..) => false,
     }
     // What the block's condition brings, the condition of a function in it may name.
     if parent is .Impl(block) {

@@ -40,7 +40,7 @@ impl Program {
         let owner = match self.defs[def].parent {
             Parent::Trait(owner) => owner,
             Parent::Impl(block) => self.impls[block].header()?.def,
-            Parent::Module | Parent::Body(_) => return None,
+            Parent::Module | Parent::Struct(_) | Parent::Body(_) => return None,
         };
         self.is_effect(owner).then_some(owner)
     }

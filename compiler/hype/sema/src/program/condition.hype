@@ -381,7 +381,7 @@ pub fn condition_of(program: &mut Program, def: DefId) -> ConditionId {
     let around = match parent {
         .Module | .Body(..) => return own,
         .Impl(block) => condition_of_impl(program, block),
-        .Trait(owner) => condition_of(program, owner),
+        .Trait(owner) | .Struct(owner) => condition_of(program, owner),
     }
     program.conditions.both(own, around)
 }

@@ -144,6 +144,8 @@ pub struct Program {
     pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
     /// The constant of each name that they declare: a `comptime` binding, named after the type.
     pub(crate) constants: IndexMap<(Owner, Symbol), DefId>,
+    /// The default of each field that has one, by its struct and its name.
+    pub(crate) field_defaults: IndexMap<(DefId, Symbol), DefId>,
     /// Whether `methods` and `constants` are found.
     pub(crate) are_members_found: bool,
     /// The method or associated type of each name that a trait declares.
@@ -383,6 +385,7 @@ impl Program {
             impls: Table::default(),
             methods: IndexMap::default(),
             constants: IndexMap::default(),
+            field_defaults: IndexMap::default(),
             are_members_found: false,
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),

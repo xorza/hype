@@ -11,6 +11,7 @@ use crate::program::assoc_regions::OfRegion;
 use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::package::Symbol;
@@ -53,9 +54,15 @@ impl Resolver<'_> {
                 visibility,
                 name,
                 ty,
+                default,
                 ..
             } => {
                 self.member_markers(def, member, attributes)?;
+                if let Some(default) = default {
+                    let at = self.at(default);
+                    let error = ResolveError::DefaultInDerived { at };
+                    return Err(self.error(SemaError::Resolve(error)));
+                }
                 let first = self.first_token(name);
                 match self.node(name) {
                     Node::Name => self.declarable(first)?,

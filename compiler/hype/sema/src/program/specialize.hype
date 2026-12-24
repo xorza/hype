@@ -44,7 +44,9 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
     let ast = &program.asts[file]
     let text = program.files[file].text()
     let body = match ast.node(program.defs[def].node) {
-        .Fn(body: Some(body), ..) | .ComptimeLet(value: body, ..) => body,
+        .Fn(body: Some(body), ..) |
+        .ComptimeLet(value: body, ..) |
+        .FieldDecl(default: Some(body), ..) => body,
         _ => { return false },
     }
     let params = program.generics[def]

@@ -134,6 +134,10 @@ pub(crate) enum ResolveError {
     TypeTooLarge { at: Location },
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant { at: Location },
+    /// A default of a variant's field. `at` is the default.
+    DefaultInVariant { at: Location },
+    /// A default in a struct whose fields a `comptime` block writes. `at` is the default.
+    DefaultInDerived { at: Location },
     /// `player.Player.Inner`: what is no module before a dot, in a type, a trait or a value
     /// argument.
     NoModule { at: Location },
@@ -485,6 +489,16 @@ impl ResolveError {
             ),
             Self::PubInVariant { at } => (
                 String::from("a variant's fields are seen wherever its enum is, and take no `pub`"),
+                at,
+            ),
+            Self::DefaultInVariant { at } => (
+                String::from("a variant's field takes no default: a struct's alone does"),
+                at,
+            ),
+            Self::DefaultInDerived { at } => (
+                String::from(
+                    "a field takes no default in a struct whose fields a `comptime` block writes",
+                ),
                 at,
             ),
             Self::NoModule { at } => (

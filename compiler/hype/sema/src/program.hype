@@ -119,6 +119,8 @@ export struct Program {
     pub methods: Map[OwnedName, DefId],
     /// The constant of each name that they declare: a `comptime` binding, named after the type.
     pub constants: Map[OwnedName, DefId],
+    /// The default of each field that has one, by its struct and its name.
+    pub field_defaults: Map[MemberKey, DefId],
     /// Whether `methods` and `constants` are found.
     pub are_members_found: bool,
     /// The method or associated type of each name that a trait declares.
@@ -398,6 +400,7 @@ impl Program {
             impls: Table.new(heap),
             methods: Map.new(heap),
             constants: Map.new(heap),
+            field_defaults: Map.new(heap),
             are_members_found: false,
             trait_items: Map.new(heap),
             trait_functions: Vec.new(heap),

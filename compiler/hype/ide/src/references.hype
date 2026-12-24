@@ -62,7 +62,7 @@ fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
             .Trait(header: .Done(Ok(header)), ..) => Some(header.def),
             _ => None,
         },
-        .Module | .Body(..) => None,
+        .Module | .Struct(..) | .Body(..) => None,
     }
 }
 

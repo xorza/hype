@@ -64,6 +64,13 @@ enum Held[T] {
 }
 fn unwrap[@must_close T, U](self: Maybe[T]) -> T { }
 
+// A default for a field, any expression.
+struct Options {
+    width: i32 = 4 * 20, mode: Mode = Mode.Colored(depth: 8),
+    @Skip pub tags: &[&Str] = &[],
+    on_end: &fn(i32) -> i32 = None
+}
+
 // Who sees what is declared, from its module to every package.
 export struct Seen {
     own: i32,

@@ -368,6 +368,7 @@ module.exports = grammar({
         field("name", $._postfix),
         ":",
         field("ty", $._operand),
+        optional(seq("=", field("default", $._expression))),
       ),
 
     // Above a block: a `comptime` that starts a member holds members, and is no field's name.

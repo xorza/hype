@@ -346,7 +346,9 @@ impl fmt::Display for ItemName<'_> {
         match program.defs[self.def].parent {
             Parent::Module => {}
             Parent::Body(def) => write!(f, "{}.", Self { def, ..*self })?,
-            Parent::Trait(owner) => write!(f, "{}.", &symbols[program.defs[owner].name])?,
+            Parent::Trait(owner) | Parent::Struct(owner) => {
+                write!(f, "{}.", &symbols[program.defs[owner].name])?;
+            }
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             Parent::Impl(block) => match (program.impls[block].header(), program.owner(self.def)) {
                 (Some(header), _) => write!(

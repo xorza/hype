@@ -330,6 +330,7 @@ impl Resolver<'_> {
                 visibility: written,
                 name: field_name,
                 ty,
+                default,
                 ..
             } = self.node(member)
             else {
@@ -345,6 +346,11 @@ impl Resolver<'_> {
             if written != Visibility::Private {
                 let at = self.at(member);
                 result = Err(self.error(SemaError::Resolve(ResolveError::PubInVariant { at })));
+                continue;
+            }
+            if let Some(default) = default {
+                let at = self.at(default);
+                result = Err(self.error(SemaError::Resolve(ResolveError::DefaultInVariant { at })));
                 continue;
             }
             let Node::Name = self.node(field_name) else {

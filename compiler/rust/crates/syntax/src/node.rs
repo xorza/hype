@@ -374,9 +374,9 @@ nodes! {
         generics: NodeList,
         members: NodeList,
     },
-    /// `pub name: String`, in a struct or a variant. `name` is an expression, a plain name
+    /// `pub name: String = "x"`, in a struct or a variant. `name` is an expression, a plain name
     /// outside a `comptime for`.
-    FieldDecl { docs: NodeList, attributes: NodeList, visibility: Visibility, name: NodeId, ty: NodeId },
+    FieldDecl { docs: NodeList, attributes: NodeList, visibility: Visibility, name: NodeId, ty: NodeId, default: Option<NodeId> },
     /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
     Members { members: NodeList },
     Enum {

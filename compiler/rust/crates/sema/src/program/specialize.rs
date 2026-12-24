@@ -39,7 +39,11 @@ impl Program {
         let (Node::Fn {
             body: Some(body), ..
         }
-        | Node::ComptimeLet { value: body, .. }) = ast.node(self.defs[def].node)
+        | Node::ComptimeLet { value: body, .. }
+        | Node::FieldDecl {
+            default: Some(body),
+            ..
+        }) = ast.node(self.defs[def].node)
         else {
             return false;
         };

@@ -1235,6 +1235,7 @@ impl<'a> Parser<'a> {
         let name = self.postfix();
         self.expect(T::Colon);
         let ty = self.ty();
+        let default = self.eat(T::Eq).then(|| self.expression());
         self.finish(
             start,
             Node::FieldDecl {
@@ -1243,6 +1244,7 @@ impl<'a> Parser<'a> {
                 visibility,
                 name,
                 ty,
+                default,
             },
         )
     }

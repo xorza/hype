@@ -363,7 +363,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound])
 
 /// The parameters of the trait `owner`, whose item's scope is entered, each as an argument for
 /// itself: `None` where one has an error, which is reported.
-fn own_args(resolver: &mut Resolver, owner: DefId) -> Option[ArgsId] {
+pub(parent) fn own_args(resolver: &mut Resolver, owner: DefId) -> Option[ArgsId] {
     mut args = Vec.new(resolver.program.heap)
     for nth in 0..resolver.program.generics[owner].len() {
         args.push(resolver.param_arg(nth) catch _ { return None })
@@ -395,6 +395,7 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
     let inherited = match parent {
         .Module => Run.new(0, 0),
         .Impl(block) => resolver.program.impl_bounds[block],
+        .Struct(owner) => resolver.program.bounds[owner],
         .Body(..) => panic("a closure has the bounds of its body"),
         .Trait(owner) => {
             if own_args(resolver, owner) is Some(args) {
@@ -411,7 +412,7 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
     let before = match parent {
         .Module => 0,
         .Impl(block) => resolver.program.impl_generics[block].len(),
-        .Trait(owner) => resolver.program.generics[owner].len(),
+        .Trait(owner) | .Struct(owner) => resolver.program.generics[owner].len(),
         .Body(..) => panic("a closure has the bounds of its body"),
     }
     match resolver.node(node) {
@@ -1316,7 +1317,7 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
                 }
                 let around = match resolver.program.defs[item].parent {
                     .Impl(block) => Some(BoundsOf.Impl(block)),
-                    .Trait(owner) => Some(BoundsOf.Def(owner)),
+                    .Trait(owner) | .Struct(owner) => Some(BoundsOf.Def(owner)),
                     .Module | .Body(..) => None,
                 }
                 (own: BoundsOf.Def(item), around:)

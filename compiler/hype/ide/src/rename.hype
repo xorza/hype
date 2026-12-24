@@ -227,7 +227,7 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
     let is_apart = match def.parent {
         .Module => true,
         .Impl(block) => program.impls[block].of is .Ty(..),
-        .Trait(_) | .Body(..) => false,
+        .Trait(_) | .Struct(..) | .Body(..) => false,
     }
     is_apart && def.visibility == Visibility.Private
 }

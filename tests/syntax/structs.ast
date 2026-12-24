@@ -301,6 +301,43 @@ File
               Name T
       ret: Name T
       body: Block
+    Struct visibility=Private name=Options
+      members:
+        FieldDecl visibility=Private
+          name: Name width
+          ty: Name i32
+          default: Binary op=Mul
+            lhs: Int 4
+            rhs: Int 20
+        FieldDecl visibility=Private
+          name: Name mode
+          ty: Name Mode
+          default: Call
+            callee: Field name=Colored
+              base: Name Mode
+            args:
+              Labeled name=depth
+                value: Int 8
+        FieldDecl visibility=Package
+          attributes:
+            Attribute
+              value: Name Skip
+          name: Name tags
+          ty: Unary op=Ref
+            operand: Array
+              items:
+                Unary op=Ref
+                  operand: Name Str
+          default: Unary op=Ref
+            operand: Array
+        FieldDecl visibility=Private
+          name: Name on_end
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              params:
+                Name i32
+              ret: Name i32
+          default: Name None
     Struct visibility=Exported name=Seen
       members:
         FieldDecl visibility=Private

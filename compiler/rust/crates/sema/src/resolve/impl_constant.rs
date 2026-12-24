@@ -1,32 +1,37 @@
-//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type one
-//! states.
+//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type that one,
+//! or the default of a field, states.
 
+use collections::index;
 use syntax::{Node, NodeId, TokenId};
 
 use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefId};
+use crate::program::def::{Def, DefId, Parent};
 use crate::program::error::check_error::CheckError;
 use crate::program::error::resolve_error::ResolveError;
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::impl_block::{Owner, OwnerRef};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::ty::TyKind;
+use crate::program::ty::{TyId, TyKind};
 use crate::resolve::type_names::Head;
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
-    /// Reads the type that the constant `def` of a block with parameters states, as what a function of
-    /// none returns, where it states one.
+    /// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
+    /// what a function of none returns, where it states one.
     pub(crate) fn stated_constant(&mut self, def: DefId) {
         let signature = self.away(|resolver| {
             resolver.enter_function(def);
             if let Some(Err(reported)) = resolver.self_of {
                 return Some(Err(reported));
             }
-            let node = resolver.program.defs[def].node;
+            let Def { node, parent, .. } = resolver.program.defs[def];
+            if let Parent::Struct(owner) = parent {
+                let ty = resolver.defaulted_ty(owner, def);
+                return Some(ty.map(|ty| resolver.program.signature_of_constant(ty)));
+            }
             let Node::ComptimeLet { ty, value, .. } = resolver.node(node) else {
                 unreachable!("a constant is a `comptime` binding");
             };
@@ -47,6 +52,18 @@ impl Resolver<'_> {
         if let Some(signature) = signature {
             self.program.signatures[def] = Lazy::Done(signature);
         }
+    }
+
+    /// The type of the field of the struct `owner` whose default is `def`.
+    pub(crate) fn defaulted_ty(&mut self, owner: DefId, def: DefId) -> Result<TyId, Reported> {
+        let fields = self.struct_fields(owner)?;
+        let name = self.program.defs[def].name;
+        let &field = self
+            .program
+            .field_indices
+            .get(&(owner, name))
+            .expect("a field's default has its name");
+        Ok(self.program.fields(fields)[index::to_usize(field)].ty)
     }
 
     /// The constant `name` of the type or the effect that stands at `base`, before the dot: `None` where

@@ -1,0 +1,136 @@
+//- package
+name = "corpus.field_defaults"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- options
+// Seen by its own module alone: a default is read where it is written.
+comptime WIDTH = 80_i32
+
+@derive(Copy)
+export enum Mode { Plain, Colored(depth: u8) }
+
+@derive(Copy)
+export struct Options {
+    export title: &Str = "none",
+    export width: i32 = WIDTH + twice(5),
+    export mode: Mode = Mode.Colored(8),
+    export tags: &[&Str] = &["a", "b"],
+    export on_end: Option[&fn(i32) -> i32] = None,
+    export shown: Option[&dyn Show] = None,
+}
+
+fn twice(n: i32) -> i32 {
+    n * 2
+}
+
+use core.fmt.Show
+use core.marker.Copy
+//- main
+use core.alloc.Heap
+use core.fmt.Show
+use core.mem.size_of
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use options.{Mode, Options}
+use std.out.Out
+
+struct Counter { step: i32 = Self.STEP, count: Mutex[i32] = Mutex.new(4) }
+
+impl Counter {
+    comptime STEP = 3_i32
+
+    fn add(self: &Self) {
+        self.count.lock(|count| *count += self.step)
+    }
+}
+
+// What a value owns is its own.
+struct Lists[T] {
+    items: Option[Vec[T]] = None,
+    name: Option[String] = None,
+    size: usize = size_of[T](),
+    first: Option[T] = None,
+    count: i32,
+}
+
+fn lists[T](count: i32) -> Lists[T] {
+    Lists(count:)
+}
+
+trait Named {
+    fn id() -> i32
+}
+
+impl Named for u8 {
+    fn id() -> i32 {
+        8
+    }
+}
+
+// By the bounds of the struct, and by what an argument is.
+struct Tagged[T: Named, comptime N: usize] {
+    id: i32 = T.id(),
+    text: &Str = T.name,
+    room: Array[u8, N] = Array.filled(7),
+    held: Option[T] = None,
+}
+
+// Each default by the other struct's.
+struct Outer { inner: Inner = Inner(), next: Option[&Outer] = None }
+
+struct Inner { a: i32 = 1, b: i32 = Outer.BASE }
+
+impl Outer {
+    comptime BASE = 5_i32
+}
+
+fn show(options: &Options)
+        uses Out {
+    let depth = match options.mode {
+        .Plain => 0,
+        .Colored(depth) => depth,
+    }
+    let Options(title:, width:, tags:, on_end:, shown:, ..) = *options
+    Out.print("${title} ${width} ${depth} ${tags.len()} ${on_end is None} ${shown is None}")
+    if on_end is Some(on_end) {
+        Out.print(on_end(1))
+    }
+}
+
+fn from_static() -> &[&Str] {
+    Options().tags
+}
+
+fn main(heap: Heap)
+        uses Out {
+    show(&Options())
+    let twice: &fn(i32) -> i32 = |n| n + n
+    show(&Options(width: 1, on_end: Some(twice), mode: Mode.Plain))
+    let five: &dyn Show = &5_i32
+    show(&Options(tags: &[], title: "mine", shown: Some(five)))
+    Out.print(from_static()[1])
+
+    let one = Counter()
+    let two = Counter(step: 10)
+    one.add()
+    one.add()
+    two.add()
+    Out.print("${one.count.into_value()} ${two.count.into_value()}")
+
+    mut numbers: Lists[u16] = lists(1)
+    mut list: Vec[u16] = Vec.new(heap)
+    list.push(6)
+    numbers.items = Some(list.move())
+    let other: Lists[u64] = lists(2)
+    Out.print("${numbers.size} ${other.size} ${numbers.count} ${other.count}")
+    Out.print("${(&numbers.items) is None} ${(&other.items) is None} ${(&other.name) is None}")
+
+    let tagged = Tagged[u8, 3]()
+    Out.print("${tagged.id} ${tagged.text} ${tagged.room.len()} ${tagged.room[2]}")
+    Out.print("${tagged.held is None}")
+
+    let outer = Outer(inner: Inner(a: 9))
+    let next = Outer(next: Some(&outer))
+    Out.print("${next.inner.a} ${next.inner.b} ${outer.inner.a} ${outer.next is None}")
+}

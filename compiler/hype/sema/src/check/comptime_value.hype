@@ -17,7 +17,7 @@ use program.{COMPTIME_CALLS_MAX, NO_ARGS, Program, impl_constant}
 use program.audience.{Audience, audience_of_member}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
-use program.def.DefId
+use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.ResolveError
@@ -38,6 +38,7 @@ use program.subst.subst
 use program.ty.{ArgsId, TyId, TyKind}
 use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
+use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}
 use resolve.type_names.{head, is_wrong_type_name}
 use syntax.node.{Asyncness, NodeId, NodeList}
@@ -161,7 +162,7 @@ pub fn compute(
     fail Reported()
 }
 
-/// The expression of the `comptime` binding or condition `def`, checked as a body that
+/// The expression of the `comptime` binding, condition or default `def`, checked as a body that
 /// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`,
 /// with the value's type as what it returns: a condition's is `bool`, a `comptime match`'s the
 /// `usize` that says which arm it picks, and a binding's what it states, or else its value's.
@@ -169,7 +170,7 @@ fn comptime_body(
     checker: &mut Checker,
     def: DefId,
 ) -> Result[(mir: Mir, signature: Signature), Reported] {
-    let node = checker.names.program.defs[def].node
+    let Def(node:, parent:, ..) = checker.names.program.defs[def]
     // A constant's that states it is read before its body is checked.
     let known = match checker.names.program.signatures[def] {
         .Done(signature) => Some(signature?.ret),
@@ -211,6 +212,13 @@ fn comptime_body(
         // The one after an `else` among a struct's members.
         .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
         .When(condition) => (value: condition, stated: Some(checker.bool_ty)),
+        .FieldDecl(default: Some(value), ..) if parent is .Struct(owner) => {
+            let ty = match known {
+                Some(ty) => ty,
+                None => defaulted_ty(&mut checker.names, owner, def)?,
+            }
+            (value:, stated: Some(ty))
+        },
         .Attribute(value) | .Labeled(value:, ..) => (value:, stated: None),
         _ => panic("it computes no comptime value"),
     }
@@ -396,8 +404,8 @@ fn expr_of(value: ComptimeValue) -> Expr {
     }
 }
 
-/// A name of the constant `def` of an `impl` block, written at `node`, with the arguments
-/// `generics` of the block's parameters.
+/// The constant `def` of an `impl` block, named at `node`, or the default of a field that the value
+/// at `node` leaves out, with the arguments `generics` of the block's or the struct's parameters.
 pub(parent) fn named_constant(
     checker: &mut Checker,
     def: DefId,

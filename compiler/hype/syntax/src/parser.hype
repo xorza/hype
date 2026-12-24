@@ -1308,7 +1308,8 @@ impl Parser {
         let name = expression.postfix(self)
         self.expect(TokenKind.Colon).drop()
         let ty = expression.ty(self)
-        self.finish(start, Node.FieldDecl(docs:, attributes:, visibility:, name:, ty:))
+        let default = self.eat(TokenKind.Eq).then(|| expression.expression(self))
+        self.finish(start, Node.FieldDecl(docs:, attributes:, visibility:, name:, ty:, default:))
     }
 
     pub fn members_block(self: &mut Self) -> NodeId {

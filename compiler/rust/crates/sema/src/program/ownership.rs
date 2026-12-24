@@ -296,7 +296,7 @@ impl Program {
             Parent::Impl(block) => self.impls[block]
                 .header()
                 .is_some_and(|header| header.def == destroy),
-            Parent::Module | Parent::Body(_) => false,
+            Parent::Module | Parent::Struct(_) | Parent::Body(_) => false,
         }
     }
 }

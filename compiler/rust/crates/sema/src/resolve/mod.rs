@@ -160,7 +160,7 @@ impl MarkedArg {
 /// What `Self` stands for in an item of an `impl` block or of a trait.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SelfOf {
-    /// The type of a block of its functions.
+    /// The type of a block of its functions, or of a field's default.
     Type(OwnerRef),
     /// The type of an impl of a trait.
     Impl(TyId),
@@ -332,6 +332,8 @@ impl<'p> Resolver<'p> {
             Parent::Module => None,
             Parent::Impl(block) => self.block_self(block),
             Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
+            // Read below, in the scope of the struct's parameters.
+            Parent::Struct(_) => None,
             Parent::Body(_) => unreachable!("a closure is checked with its body"),
         };
         self.reading = Some(BoundsOf::Def(def));
@@ -345,6 +347,11 @@ impl<'p> Resolver<'p> {
         };
         self.env = self.program.bounds[declared].clone();
         self.generic_scope = self.program.generics[declared].clone();
+        if let Parent::Struct(owner) = self.program.defs[def].parent {
+            let args = self.own_args(owner).ok_or(Reported(()));
+            let owner = Owner::Adt(owner);
+            self.self_of = Some(args.map(|args| SelfOf::Type(OwnerRef { owner, args })));
+        }
     }
 
     /// `ty`, written in the parameters of the scope, with what each stands for in the instance

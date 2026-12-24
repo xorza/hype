@@ -339,7 +339,7 @@ impl Program {
         let around = match self.defs[def].parent {
             Parent::Module | Parent::Body(_) => return own,
             Parent::Impl(block) => self.condition_of_impl(block),
-            Parent::Trait(owner) => self.condition_of(owner),
+            Parent::Trait(owner) | Parent::Struct(owner) => self.condition_of(owner),
         };
         self.conditions.and(own, around)
     }

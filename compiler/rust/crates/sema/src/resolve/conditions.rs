@@ -105,7 +105,7 @@ impl Resolver<'_> {
         let is_part = match parent {
             Parent::Trait(_) => true,
             Parent::Impl(block) => matches!(self.program.impls[block].of, ImplOf::Trait { .. }),
-            Parent::Module | Parent::Body(_) => false,
+            Parent::Module | Parent::Struct(_) | Parent::Body(_) => false,
         };
         // What the block's condition brings, the condition of a function in it may name.
         if let Parent::Impl(block) = parent {

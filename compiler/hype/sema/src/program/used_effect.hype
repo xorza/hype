@@ -40,7 +40,7 @@ pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
     let owner = match program.defs[def].parent {
         .Trait(owner) => owner,
         .Impl(block) => program.impls[block].header()?.def,
-        .Module | .Body(..) => return None,
+        .Module | .Struct(..) | .Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
 }

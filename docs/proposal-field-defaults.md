@@ -57,10 +57,6 @@ parser and of the check passed with it. It had no `Self` in a default, none of t
 
 ## Batches
 
-2. **Defaults**: the parser, the formatter, the tree-sitter grammar and the check, in both compilers where both have it, in one commit, as
-   a parser alone would take a default and drop it. The cases: a value of each kind in `tests/run/`, among them a generic struct, a `Mutex`
-   and a text; in `tests/check/` a default of the wrong type, one that panics, one that needs itself, one that names another field, one in a
-   variant and in a derived struct, and a private one left out in another module; `tests/syntax/` and `tests/fmt/`.
 3. **The pattern of another package's struct**, with an error that asks for the `..`, and the 8 that change.
 4. **`Command`**, and each place that builds one. Then `DESIGN.md`: what is decided here and is not there yet.
 5. **The language server** shows a default where it lists a struct's fields, as the call is typed. The pin of the Zed extension moves once

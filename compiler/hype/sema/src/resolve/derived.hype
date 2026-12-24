@@ -10,6 +10,7 @@ use program.assoc_regions.{OfRegion, through}
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
+use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.member_key.MemberKey
@@ -49,8 +50,12 @@ pub(parent) fn declared_members(
 
 fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Result[(), Reported] {
     match resolver.node(member) {
-        .FieldDecl(attributes:, visibility:, name:, ty:, ..) => {
+        .FieldDecl(attributes:, visibility:, name:, ty:, default:, ..) => {
             member_markers(resolver, def, member, attributes)?
+            if default is Some(default) {
+                let at = resolver.at(default)
+                fail resolver.error(SemaError.Resolve(ResolveError.DefaultInDerived(at)))
+            }
             let first = resolver.first_token(name)
             match resolver.node(name) {
                 .Name => resolver.declarable(first)?,

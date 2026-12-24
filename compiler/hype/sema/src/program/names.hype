@@ -285,7 +285,9 @@ impl Show for ItemName {
         match program.defs[self.def].parent {
             .Module => { },
             .Body(owner) => out.write("${ItemName(program:, def: owner, naming:)}."),
-            .Trait(owner) => out.write("${symbols.text(program.defs[owner].name)}."),
+            .Trait(owner) | .Struct(owner) => {
+                out.write("${symbols.text(program.defs[owner].name)}.")
+            },
             // As rustc writes a function of an impl of a trait: `<Point as Eq>`.
             .Impl(block) => match program.impls[block].header(), owner(program, self.def) {
                 Some(header), _ => {

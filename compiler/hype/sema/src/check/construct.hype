@@ -2,7 +2,7 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
-use check.comptime_value.{Picked, picked}
+use check.comptime_value.{Picked, named_constant, picked}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, seeing_module}
@@ -573,14 +573,37 @@ fn named_inits(
     if field_count is Some(field_count) && is_named {
         for field in 0..field_count {
             if !checker.walk.set_fields[set_mark + field] {
-                let name = field_symbol(checker, of, field)
-                let at = checker.names.at(node)
-                checker.names.error(SemaError.Check(CheckError.MissingField(name:, at:))).drop()
+                field_left_out(checker, of, field, node)
             }
         }
     }
     checker.walk.set_fields.truncate(set_mark)
     (inits: checker.take_list(mark), is_known: field_count is Some(_))
+}
+
+/// Pushes the `Init` of a field that the value at `node` leaves out, its default, or reports it
+/// where it has none or the module may not name it.
+fn field_left_out(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId) {
+    let symbol = field_symbol(checker, of, field)
+    let at = checker.names.at(node)
+    let default = match of {
+        .Struct(def:, args:) => {
+            match checker.names.program.field_defaults.get(&MemberKey(def:, name: symbol)) {
+                Some(default) => Some((def: *default, args:)),
+                None => None,
+            }
+        },
+        .Variant(..) | .Tuple(..) => None,
+    }
+    let (def:, args:) = default else {
+        checker.names.error(SemaError.Check(CheckError.MissingField(name: symbol, at:))).drop()
+        return
+    }
+    let name = FieldName(symbol:, at:, is_written: false)
+    let ty = field_visible_ty(checker, of, field, name) catch _ { return }
+    let value = named_constant(checker, def, args, node)
+    let init = checker.push(Expr.Init(field:, value:), ty, node)
+    checker.walk.stack.push(init)
 }
 
 /// Pushes the `Init` of each field written in `list`, fields of `of` whose flags start at

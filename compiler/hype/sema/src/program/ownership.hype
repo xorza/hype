@@ -313,7 +313,7 @@ pub fn is_destructor(program: &Program, def: DefId) -> bool {
             Some(header) => header.def == destroy,
             None => false,
         },
-        .Module | .Body(..) => false,
+        .Module | .Struct(..) | .Body(..) => false,
     }
 }
 

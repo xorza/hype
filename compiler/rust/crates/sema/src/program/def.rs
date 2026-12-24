@@ -28,6 +28,8 @@ pub(crate) enum Parent {
     Impl(ImplId),
     /// A trait, `def`: a method, with its body where it has a default, or an associated type.
     Trait(DefId),
+    /// A struct: the default of one of its fields.
+    Struct(DefId),
     /// The body of the function `def`: a closure written in it.
     Body(DefId),
 }
@@ -37,7 +39,7 @@ impl Parent {
     pub(crate) const fn block(self) -> Option<ImplId> {
         match self {
             Self::Impl(block) => Some(block),
-            Self::Module | Self::Trait(_) | Self::Body(_) => None,
+            Self::Module | Self::Trait(_) | Self::Struct(_) | Self::Body(_) => None,
         }
     }
 }
@@ -52,8 +54,8 @@ pub(crate) enum DefKind {
     /// `type Output`, of a trait, or `type Output = Tile`, of an impl of one.
     AssocType,
     Effect,
-    /// A `comptime` binding, of a module or of a body, a marker of the program's own, or the
-    /// condition of an `@when` or a `comptime if` or the arm a `comptime match` picks, which have no name: a
+    /// A `comptime` binding, of a module or of a body, the default of a field, a marker of the
+    /// program's own, or the condition of an `@when` or a `comptime if` or the arm a `comptime match` picks, which have no name: a
     /// value the program computes as it is compiled. One of a body is
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
@@ -85,6 +87,7 @@ impl Def {
             | Node::ComptimeLet { name, .. }
             | Node::Labeled { name, .. }
             | Node::AssocType { name, .. } => name,
+            Node::FieldDecl { name, .. } => ast.token_range(name).0,
             Node::Attribute { value: named } | Node::When { condition: named } => {
                 ast.token_range(named).0
             }

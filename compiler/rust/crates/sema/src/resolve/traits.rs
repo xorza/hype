@@ -390,7 +390,7 @@ impl Resolver<'_> {
 
     /// The parameters of the trait `owner`, whose item's scope is entered, each as an argument for
     /// itself: `None` where one has an error, which is reported.
-    fn own_args(&mut self, owner: DefId) -> Option<ArgsId> {
+    pub(super) fn own_args(&mut self, owner: DefId) -> Option<ArgsId> {
         let row = index::from_usize(self.program.generics[owner].len());
         let args: Result<Vec<Arg>, Reported> = (0..row).map(|nth| self.param_arg(nth)).collect();
         Some(self.program.types.args.intern(&args.ok()?))
@@ -419,6 +419,7 @@ impl Resolver<'_> {
         let inherited = match parent {
             Parent::Module => 0..0,
             Parent::Impl(block) => self.program.impl_bounds[block].clone(),
+            Parent::Struct(owner) => self.program.bounds[owner].clone(),
             Parent::Body(_) => unreachable!("a closure has the bounds of its body"),
             Parent::Trait(owner) => {
                 if let Some(args) = self.own_args(owner) {
@@ -440,7 +441,7 @@ impl Resolver<'_> {
         let before = match parent {
             Parent::Module => 0,
             Parent::Impl(block) => self.program.impl_generics[block].len(),
-            Parent::Trait(owner) => self.program.generics[owner].len(),
+            Parent::Trait(owner) | Parent::Struct(owner) => self.program.generics[owner].len(),
             Parent::Body(_) => unreachable!("a closure has the bounds of its body"),
         };
         let before = index::from_usize(before);
@@ -1367,7 +1368,7 @@ impl Resolver<'_> {
                     let item = instance.map_or(item, |instance| instance.def);
                     let around = match self.program.defs[item].parent {
                         Parent::Impl(block) => Some(BoundsOf::Impl(block)),
-                        Parent::Trait(owner) => Some(BoundsOf::Def(owner)),
+                        Parent::Trait(owner) | Parent::Struct(owner) => Some(BoundsOf::Def(owner)),
                         Parent::Module | Parent::Body(_) => None,
                     };
                     (BoundsOf::Def(item), around)

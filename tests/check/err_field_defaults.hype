@@ -1,0 +1,45 @@
+//- other
+pub struct Half { pub a: i32, b: i32 = 1 }
+
+pub struct Whole { pub a: i32 = 1, pub b: i32 }
+//- main
+use core.mem.size_of
+use other.{Half, Whole}
+
+// Checked where it is written, whether or not a value leaves the field out.
+struct Wrong { ty: i32 = "text", size: u8 = 300, fails: i32 = 1 / 0 }
+
+struct Circle { a: i32 = Circle().a }
+
+// It sees no other field.
+struct Near { a: i32, b: i32 = a + 1 }
+
+struct Lent { list: &[i32] = local(), call: &fn(i32) -> i32 = double }
+
+fn local() -> &[i32] { &[1, 2 + 1] }
+fn double(n: i32) -> i32 { n * 2 }
+
+// Two of one name.
+struct Twice { a: i32 = 1, a: i32 = 2 }
+
+// By its arguments.
+struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
+struct Empty { }
+
+enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
+
+struct Partial[T] {
+    count: i32 = 0,
+    comptime for f in T.fields { f.name: Option[f.type] = None }
+}
+
+fn main() {
+    let half = Half(a: 1)
+    let whole = Whole(a: 1)
+    let near = Near()
+    let empty: Divided[Empty] = Divided()
+    let byte: Divided[u8] = Divided()
+    let unknown = Divided()
+    let twice = Whole(b: 1, b: 2)
+    let none = Whole(b: 1, c: 2)
+}

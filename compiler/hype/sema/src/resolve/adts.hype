@@ -341,12 +341,13 @@ pub fn variant(
     mut result = Ok(())
     for nth in 0..fields.len() {
         let member = resolver.nth(fields, nth)
-        let (attributes:, written:, field_name:, ty:) = match resolver.node(member) {
-            .FieldDecl(attributes:, visibility: written, name: field_name, ty:, ..) => (
+        let (attributes:, written:, field_name:, ty:, default:) = match resolver.node(member) {
+            .FieldDecl(attributes:, visibility: written, name: field_name, ty:, default:, ..) => (
                 attributes:,
                 written:,
                 field_name:,
                 ty:,
+                default:,
             ),
             _ => {
                 let at = resolver.at(member)
@@ -368,6 +369,11 @@ pub fn variant(
         if written != Visibility.Private {
             let at = resolver.at(member)
             result = Err(resolver.error(SemaError.Resolve(ResolveError.PubInVariant(at))))
+            continue
+        }
+        if default is Some(default) {
+            let at = resolver.at(default)
+            result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultInVariant(at))))
             continue
         }
         match resolver.node(field_name) {

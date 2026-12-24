@@ -52,12 +52,21 @@ impl Resolver<'_> {
                 parent,
                 ..
             } = self.program.defs[def];
+            if let Parent::Struct(owner) = parent {
+                let row = self
+                    .program
+                    .generics
+                    .push(self.program.generics[owner].clone());
+                debug_assert_eq!(row, def);
+                continue;
+            }
             self.enter(module);
             let start = index::from_usize(self.program.generic_params.len());
             let before = match parent {
                 Parent::Module => 0..0,
                 Parent::Impl(block) => self.program.impl_generics[block].clone(),
                 Parent::Trait(owner) => self.program.generics[owner].clone(),
+                Parent::Struct(_) => unreachable!("a default has its struct's own"),
                 Parent::Body(_) => unreachable!("a closure has the parameters of its body"),
             };
             self.program

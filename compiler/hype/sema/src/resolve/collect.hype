@@ -360,7 +360,9 @@ impl Collector {
         let visibility = match parent {
             .Trait(def) => self.program.defs[def].visibility,
             .Module | .Impl(..) => visibility,
-            .Body(..) => panic("a closure is declared where its body is checked"),
+            .Struct(..) | .Body(..) => {
+                panic("a default and a closure are declared with what they are in")
+            },
         }
         let at = self.program.token_location(file, name)
         let lang = match attributes {
@@ -397,7 +399,9 @@ impl Collector {
             .Module => self.program.modules[module].items.get(&symbol),
             .Trait(def) => self.program.trait_items.get(&MemberKey(def:, name: symbol)),
             .Impl(block) => self.program.impl_items.get(&ImplItemKey(block:, name: symbol)),
-            .Body(..) => panic("a closure is declared where its body is checked"),
+            .Struct(..) | .Body(..) => {
+                panic("a default and a closure are declared with what they are in")
+            },
         }
         if first is Some(first) {
             let first = self.program.def_location(*first)
@@ -421,7 +425,9 @@ impl Collector {
                     self.program.impl_items.insert(ImplItemKey(block:, name: symbol), def).drop()
                 }
             },
-            .Body(..) => panic("a closure is declared where its body is checked"),
+            .Struct(..) | .Body(..) => {
+                panic("a default and a closure are declared with what they are in")
+            },
         }
         match lang {
             Ok(Some(item)) => { self.program.lang.set(item, def) },
@@ -443,9 +449,11 @@ impl Collector {
                     }
                 }
             },
-            .Struct(attributes:, ..) | .Enum(attributes:, ..) => {
+            .Struct(attributes:, members:, ..) => {
                 self.derives(module, def, attributes)
+                self.defaults(module, def, members)
             },
+            .Enum(attributes:, ..) => self.derives(module, def, attributes),
             _ => { },
         }
     }
@@ -481,6 +489,37 @@ impl Collector {
             if is_refused {
                 self.refuse_marker(module, attribute)
             }
+        }
+    }
+
+    /// Declares the default of each field of the struct `def` that has one, a constant named as the
+    /// field is: of two fields of one name, which is an error, the first one's.
+    fn defaults(self: &mut Self, module: ModuleId, def: DefId, members: NodeList) {
+        let file = self.program.modules[module].file
+        for nth in 0..members.len() {
+            let member = self.nth(module, members, nth)
+            let ast = &self.program.asts[file]
+            let name = match ast.node(member) {
+                .FieldDecl(name:, default: Some(_), ..) => ast.first_token(name),
+                _ => continue,
+            }
+            let text = self.program.files[file].text()
+            let name = self.program.symbols.intern(token_text(ast.tokens(), text, name))
+            let key = MemberKey(def:, name:)
+            if self.program.field_defaults.get(&key) is Some(_) {
+                continue
+            }
+            let default = self.program.push_def(
+                Def(
+                    kind: DefKind.Comptime,
+                    name:,
+                    module:,
+                    node: member,
+                    visibility: Visibility.Private,
+                    parent: Parent.Struct(def),
+                ),
+            )
+            self.program.field_defaults.insert(key, default).drop()
         }
     }
 

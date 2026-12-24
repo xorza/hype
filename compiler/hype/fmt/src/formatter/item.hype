@@ -410,13 +410,15 @@ fn write_members(f: &mut Formatter, members: NodeList) {
 /// A field, or a `comptime` block of more of them.
 pub(parent) fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
     match f.node(member) {
-        .FieldDecl(docs:, attributes:, name:, ty:, ..) => {
+        .FieldDecl(docs:, attributes:, name:, ty:, default:, ..) => {
             write_docs(f, docs)
             inline_attributes(f, attributes)
             write_visibility(f)
             value(f, name)
             annotation(f, Some(ty))
-            None
+            let default = default else return None
+            f.space()
+            assigned(f, TokenKind.Eq, default)
         },
         _ => expression(f, member, Place.Value),
     }

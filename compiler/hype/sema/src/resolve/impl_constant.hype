@@ -1,8 +1,8 @@
-//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type one
-//! states.
+//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type that one,
+//! or the default of a field, states.
 
 use core.panic.panic
-use program.NO_ARGS
+use program.{NO_ARGS, adt}
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin
 use program.def.{Def, DefId}
@@ -12,20 +12,21 @@ use program.error.resolve_error.ResolveError
 use program.impl_block.{Owner, OwnerRef}
 use program.impl_constant.signature_of_constant
 use program.lazy.Lazy
-use program.member_key.OwnedName
+use program.member_key.{MemberKey, OwnedName}
 use program.names.owner_ref
 use program.reported.Reported
 use program.signature.Signature
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use resolve.Resolver
+use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
 use resolve.type_names.{Head, head}
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
 
-/// Reads the type that the constant `def` of a block with parameters states, as what a function of
-/// none returns, where it states one.
+/// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
+/// what a function of none returns, where it states one.
 pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
     let signature = resolver.away(|resolver| {
         resolver.enter_function(def)
@@ -40,7 +41,14 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
     if resolver.self_of is Some(Err(reported)) {
         return Some(Err(reported))
     }
-    let (stated:, value:) = match resolver.node(resolver.program.defs[def].node) {
+    let Def(node:, parent:, ..) = resolver.program.defs[def]
+    if parent is .Struct(owner) {
+        return Some(match defaulted_ty(resolver, owner, def) {
+            Ok(ty) => Ok(signature_of_constant(resolver.program, ty)),
+            Err(reported) => Err(reported),
+        })
+    }
+    let (stated:, value:) = match resolver.node(node) {
         .ComptimeLet(ty: stated, value:, ..) => (stated:, value:),
         _ => { panic("a constant is a `comptime` binding") },
     }
@@ -57,6 +65,16 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
         return Some(Err(Reported()))
     }
     Some(Ok(signature_of_constant(resolver.program, ty)))
+}
+
+/// The type of the field of the struct `owner` whose default is `def`.
+pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result[TyId, Reported] {
+    let fields = struct_fields(resolver, owner)?
+    let name = resolver.program.defs[def].name
+    let field = resolver.program.field_indices.get(&MemberKey(def: owner, name:)) else {
+        panic("a field's default has its name")
+    }
+    Ok(adt.fields(resolver.program, fields)[*field].ty)
 }
 
 /// The constant `name` of the type or the effect that stands at `base`, before the dot: `None` where

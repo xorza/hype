@@ -43,12 +43,18 @@ pub fn generics(resolver: &mut Resolver) {
     }
     for def in resolver.program.defs.ids() {
         let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
+        if parent is .Struct(owner) {
+            let row = resolver.program.generics.push(resolver.program.generics[owner])
+            assert(row == def)
+            continue
+        }
         resolver.enter(module)
         let start = resolver.program.generic_params.len()
         let before = match parent {
             .Module => Run.new(0, 0),
             .Impl(block) => resolver.program.impl_generics[block],
             .Trait(owner) => resolver.program.generics[owner],
+            .Struct(..) => panic("a default has its struct's own"),
             .Body(..) => panic("a closure has the parameters of its body"),
         }
         for at in before.start()..before.end() {

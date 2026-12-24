@@ -14,7 +14,7 @@ use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::condition::ConditionId;
-use crate::program::def::{Def, DefId};
+use crate::program::def::{Def, DefId, Parent};
 use crate::program::error::SemaError;
 use crate::program::error::comptime_error::ComptimeError;
 use crate::program::error::resolve_error::ResolveError;
@@ -172,12 +172,12 @@ impl Checker<'_> {
         Err(Reported(()))
     }
 
-    /// The expression of the `comptime` binding or condition `def`, checked as a body that
+    /// The expression of the `comptime` binding, condition or default `def`, checked as a body that
     /// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`,
     /// with the value's type as what it returns: a condition's is `bool`, a `comptime match`'s the
     /// `usize` that says which arm it picks, and a binding's what it states, or else its value's.
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, Signature), Reported> {
-        let Def { node, .. } = self.names.program.defs[def];
+        let Def { node, parent, .. } = self.names.program.defs[def];
         // A constant's that states it is read before its body is checked.
         let known = match self.names.program.signatures[def] {
             Lazy::Done(signature) => Some(signature?.ret),
@@ -211,6 +211,13 @@ impl Checker<'_> {
             // The one after an `else` among a struct's members.
             Node::If { condition, .. } => (condition, Some(self.bool)),
             Node::When { condition } => (condition, Some(self.bool)),
+            Node::FieldDecl {
+                default: Some(value),
+                ..
+            } if let Parent::Struct(owner) = parent => {
+                let ty = known.map_or_else(|| self.names.defaulted_ty(owner, def), Ok)?;
+                (value, Some(ty))
+            }
             Node::Attribute { value } | Node::Labeled { value, .. } => (value, None),
             node => unreachable!("{node:?} computes no comptime value"),
         };
@@ -406,8 +413,8 @@ impl Checker<'_> {
         }
     }
 
-    /// A name of the constant `def` of an `impl` block, written at `node`, with the arguments
-    /// `generics` of the block's parameters.
+    /// The constant `def` of an `impl` block, named at `node`, or the default of a field that the value
+    /// at `node` leaves out, with the arguments `generics` of the block's or the struct's parameters.
     pub(super) fn named_constant(&mut self, def: DefId, generics: ArgsId, node: NodeId) -> ExprId {
         if self.names.is_wrong_type_name(def) {
             return self.error_expr(node);

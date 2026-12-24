@@ -46,7 +46,7 @@ use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
-use resolve.traits.{header_arg, names_each_param, trait_header}
+use resolve.traits.{header_arg, names_each_param, own_args, trait_header}
 use resolve.types.ty_behind
 use source.source_file.FileId
 use source.span.{Location, Span}
@@ -169,7 +169,7 @@ impl MarkedArg {
 /// What `Self` stands for in an item of an `impl` block or of a trait.
 @derive(Copy, Eq)
 pub enum SelfOf {
-    /// The type of a block of its functions.
+    /// The type of a block of its functions, or of a field's default.
     Ty(target: OwnerRef),
     /// The type of an impl of a trait.
     Impl(ty: TyId),
@@ -344,6 +344,8 @@ impl Resolver {
             .Module => None,
             .Impl(block) => self.block_self(block),
             .Trait(..) => Some(Ok(SelfOf.Trait)),
+            // Read below, in the scope of the struct's parameters.
+            .Struct(..) => None,
             .Body(..) => panic("a closure is checked with its body"),
         }
         self.reading = Some(BoundsOf.Def(def))
@@ -357,6 +359,12 @@ impl Resolver {
         }
         self.env = self.program.bounds[declared]
         self.generic_scope = self.program.generics[declared]
+        if self.program.defs[def].parent is .Struct(owner) {
+            self.self_of = Some(match own_args(self, owner) {
+                Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
+                None => Err(Reported()),
+            })
+        }
     }
 
     /// `ty`, written in the parameters of the scope, with what each stands for in the instance

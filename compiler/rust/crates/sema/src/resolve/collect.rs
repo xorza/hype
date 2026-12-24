@@ -362,7 +362,9 @@ impl Collector<'_> {
         let visibility = match parent {
             Parent::Trait(def) => self.program.defs[def].visibility,
             Parent::Module | Parent::Impl(_) => visibility,
-            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+            Parent::Struct(_) | Parent::Body(_) => {
+                unreachable!("a default and a closure are declared with what they are in")
+            }
         };
         let at = self.program.token_location(file, name);
         let lang = attributes.map_or(Ok(None), |attributes| {
@@ -400,7 +402,9 @@ impl Collector<'_> {
             Parent::Module => self.program.modules[module].items.get(&symbol),
             Parent::Trait(def) => self.program.trait_items.get(&(def, symbol)),
             Parent::Impl(block) => self.program.impl_items.get(&(block, symbol)),
-            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+            Parent::Struct(_) | Parent::Body(_) => {
+                unreachable!("a default and a closure are declared with what they are in")
+            }
         };
         if let Some(&first) = first {
             let first = self.program.def_location(first);
@@ -433,7 +437,9 @@ impl Collector<'_> {
                     self.program.impl_items.insert((block, symbol), def);
                 }
             }
-            Parent::Body(_) => unreachable!("a closure is declared where its body is checked"),
+            Parent::Struct(_) | Parent::Body(_) => {
+                unreachable!("a default and a closure are declared with what they are in")
+            }
         }
         if let Ok(Some(item)) = lang {
             self.program.lang.set(item, def);
@@ -457,9 +463,15 @@ impl Collector<'_> {
                     }
                 }
             }
-            Node::Struct { attributes, .. } | Node::Enum { attributes, .. } => {
+            Node::Struct {
+                attributes,
+                members,
+                ..
+            } => {
                 self.derives(module, def, attributes);
+                self.defaults(module, def, members);
             }
+            Node::Enum { attributes, .. } => self.derives(module, def, attributes),
             _ => {}
         }
     }
@@ -489,6 +501,39 @@ impl Collector<'_> {
             if is_refused {
                 self.refuse_marker(module, attribute);
             }
+        }
+    }
+
+    /// Declares the default of each field of the struct `def` that has one, a constant named as the
+    /// field is: of two fields of one name, which is an error, the first one's.
+    fn defaults(&mut self, module: ModuleId, def: DefId, members: NodeList) {
+        let file = self.program.modules[module].file;
+        for nth in 0..members.len() {
+            let member = self.nth(module, members, nth);
+            let ast = &self.program.asts[file];
+            let Node::FieldDecl {
+                name,
+                default: Some(_),
+                ..
+            } = ast.node(member)
+            else {
+                continue;
+            };
+            let text = self.program.files[file].text();
+            let name = ast.tokens().text(text, ast.token_range(name).0);
+            let name = self.program.symbols.intern(name);
+            if self.program.field_defaults.contains_key(&(def, name)) {
+                continue;
+            }
+            let default = self.program.push_def(Def {
+                kind: DefKind::Comptime,
+                name,
+                module,
+                node: member,
+                visibility: Visibility::Private,
+                parent: Parent::Struct(def),
+            });
+            self.program.field_defaults.insert((def, name), default);
         }
     }
 
