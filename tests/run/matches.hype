@@ -14,7 +14,7 @@ struct Loud { n: i64, say: &fn(i64) }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        self.say(self.n)
+        (self.say)(self.n)
     }
 }
 

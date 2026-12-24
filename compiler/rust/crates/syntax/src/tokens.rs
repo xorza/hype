@@ -83,9 +83,8 @@ impl Tokens {
     pub fn push_text(&self, text: &str, id: TokenId, out: &mut String) {
         let written = self.text(text, id);
         match self.get(id).kind {
-            TokenKind::StrText => escape::unescape(written, out),
+            TokenKind::StrText | TokenKind::BlockText => escape::unescape(written, out),
             TokenKind::Char => escape::unescape(&written[1..written.len() - 1], out),
-            TokenKind::BlockText => out.push_str(written),
             TokenKind::BlockLine => out.push('\n'),
             kind => unreachable!("{kind:?} is no text of a string"),
         }

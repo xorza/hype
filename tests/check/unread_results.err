@@ -1,0 +1,18 @@
+src/main.hype:12:9: warning: nothing reads the `Result` in `ignored`, so an error in it is lost: `_` in its place loses it on purpose
+    let ignored = save(1)
+        ^^^^^^^
+src/main.hype:14:9: warning: nothing reads the `Result` in `twice`, so an error in it is lost: `_` in its place loses it on purpose
+    let twice = save(1)
+        ^^^^^
+src/main.hype:18:9: warning: nothing reads the `Result` in `last`, so an error in it is lost: `_` in its place loses it on purpose
+    mut last: Result[i32, Failed] = Ok(1)
+        ^^^^
+src/main.hype:20:24: warning: nothing reads the `Result` in `other`, so an error in it is lost: `_` in its place loses it on purpose
+    let (left:, right: other) = pair()
+                       ^^^^^
+src/main.hype:23:9: warning: nothing reads the `Result` in `whole`, so an error in it is lost: `_` in its place loses it on purpose
+        whole => { },
+        ^^^^^
+src/main.hype:25:24: warning: nothing reads the `Result` in `inside`, so an error in it is lost: `_` in its place loses it on purpose
+    let run = || { let inside = save(5) }
+                       ^^^^^^

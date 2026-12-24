@@ -108,7 +108,11 @@ impl BorrowError {
                 };
                 notes = match ended {
                     Ended::Scope { at } => note("it ends here", at),
-                    Ended::Statement { at } => {
+                    Ended::Statement { at, is_text: true } => note(
+                        "a text with `${…}` ends with its statement: `String.from` keeps it",
+                        at,
+                    ),
+                    Ended::Statement { at, is_text: false } => {
                         note("a value in no place ends with its statement", at)
                     }
                 };
@@ -329,8 +333,9 @@ pub(crate) enum Ended {
     /// A binding's, where its block ends, or a parameter's, where the function does: `at` is
     /// the end.
     Scope { at: Location },
-    /// A value in no place's, where its statement ends: `at` is the value.
-    Statement { at: Location },
+    /// A value in no place's, where its statement ends: `at` is the value, and `is_text` whether it is
+    /// a literal with substitutions.
+    Statement { at: Location, is_text: bool },
 }
 
 /// Whose body stores a reference where it may not.

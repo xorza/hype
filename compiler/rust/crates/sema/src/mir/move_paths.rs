@@ -1,9 +1,11 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use collections::{Id, IndexMap, Table, index};
+use collections::{BitSet, Id, IndexMap, Table, index};
 
-use crate::mir::{LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator};
+use crate::mir::{
+    Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator,
+};
 
 pub(crate) type MovePathId = Id<MovePath>;
 
@@ -25,6 +27,9 @@ pub(crate) struct MovePaths {
     paths: Table<MovePath>,
     /// The path of each local, by the local's index.
     locals: Vec<MovePathId>,
+    /// The locals that some statement or block's end moves out of, takes apart or ends, whole or in
+    /// part.
+    emptied: BitSet<Local>,
     /// The path of a part of a path, a field or a variant's field, where the part is one.
     fields: IndexMap<(MovePathId, Projection), MovePathId>,
 }
@@ -62,8 +67,12 @@ impl MovePaths {
         for local in mir.locals.ids() {
             keys.push((local, 0..0));
         }
+        let mut emptied = BitSet::new(mir.locals.len());
         for at in mir.points() {
             Self::effects(mir, at, |effect| {
+                if let Effect::Move(place) | Effect::Deinit(place) | Effect::Drop(place) = effect {
+                    emptied.insert(place.local);
+                }
                 let (Effect::Move(place) | Effect::Deinit(place)) = effect else {
                     return;
                 };
@@ -85,6 +94,7 @@ impl MovePaths {
         let mut paths = Self {
             paths: Table::new(),
             locals: Vec::with_capacity(index::to_usize(mir.locals.len())),
+            emptied,
             fields: IndexMap::new(),
         };
         // The paths the next one may be inside of, the innermost last, each with how many
@@ -144,6 +154,11 @@ impl MovePaths {
     /// The path of a local.
     pub(crate) fn of_local(&self, local: LocalId) -> MovePathId {
         self.locals[index::to_usize(local.index())]
+    }
+
+    /// Whether the local may be without its value, or a part of it, anywhere in its scope.
+    pub(crate) fn is_emptied(&self, local: LocalId) -> bool {
+        self.emptied.contains(local)
     }
 
     /// The path of a part of a path, where some statement moves or takes apart the part or a

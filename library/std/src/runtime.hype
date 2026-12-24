@@ -6,7 +6,7 @@ use core.ptr.from_address
 use core.sync.Atomic
 use core.target
 use core.target.Os
-use intrinsics.{atomic_compare_swap, atomic_load}
+use intrinsics.{atomic_compare_swap, atomic_load, panic_end}
 use platform.{linux_child, system}
 use pool.{PAGE, SystemPages, pages_of}
 use pools
@@ -131,7 +131,24 @@ fn runtime_start() {
 @lang(runtime_thread)
 fn runtime_thread(argument: *mut u8) {
     let start: *mut ThreadStart = argument.cast()
-    unsafe { (*start).run() }
+    unsafe {
+        let stack = system.enter_thread()
+        (*start).run()
+        system.leave_thread(stack)
+    }
+}
+
+/// What the system calls where the program has no memory at an address, given what each system says of it. The
+/// stack that is full is panicked for. Any other fault, which is by unsafe code or by a library, ends the program
+/// as it would with nothing of this here.
+@lang(runtime_fault)
+fn runtime_fault(info: *mut u8, context: *mut u8) {
+    if unsafe { system.is_out_of_stack(info, context) } {
+        runtime_panic("panic: out of stack")
+        panic_end()
+    }
+    // The program goes on where it was, and meets it again.
+    unsafe { system.forget_faults() }
 }
 
 /// What a child runs on Linux until it is another program.

@@ -1,0 +1,30 @@
+src/main.hype:7:6: error: the impl lacks `Item`, which the trait declares with no default
+impl Iterator for Its {
+     ^^^^^^^^
+hype.core/src/iter.hype:6:10: note: declared here
+    type Item
+         ^^^^
+src/main.hype:13:6: error: the impl lacks `IntoIter`, which the trait declares with no default
+impl IntoIterator for Goes {
+     ^^^^^^^^^^^^
+hype.core/src/iter.hype:65:10: note: declared here
+    type IntoIter: Iterator
+         ^^^^^^^^
+src/main.hype:19:6: error: the impl lacks `Output`, which the trait declares with no default
+impl Add[Sum] for Sum {
+     ^^^^^^^^
+hype.core/src/ops.hype:6:10: note: declared here
+    type Output
+         ^^^^^^
+src/main.hype:28:6: error: the impl lacks `Out`, which the trait declares with no default
+impl Of for Sum {
+     ^^
+src/main.hype:24:10: note: declared here
+    type Out
+         ^^^
+src/main.hype:42:16: error: `Missing` is not declared
+    type Out = Missing
+               ^^^^^^^
+src/main.hype:43:37: error: `Missing` is not declared
+    fn out(self: &mut Self) -> &mut Missing { loop { } }
+                                    ^^^^^^^

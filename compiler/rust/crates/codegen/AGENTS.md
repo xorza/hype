@@ -35,6 +35,9 @@ Decisions of the backend, and of the files `link` writes for it.
 - **A new thread's first instructions are the backend's**: on Linux those after the `clone` call, as the thread has no
   stack to return on, and on macOS and Windows a function that system calls by its own convention. Both run the
   library's `runtime_thread` and end the thread. Refused: a function type of C's in the language, for one use.
+- **`random_word` gives one number and `fault_entry` gives 0 here**, so a program this compiler builds has the same key for each `Map` and ends by the
+  system's own way where its stack is full. It builds the compiler in Hype, whose own backend has both. Refused: what each needs of three systems,
+  written a second time.
 - **A float is held as its bits in a general register** and moved for each operation, so every scalar has
   one kind of slot, load and store.
 - **Each check branches to code of its own past the function's last block**, which hands on the line to

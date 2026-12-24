@@ -12,8 +12,7 @@ use collections::{
 use manifest::{Dependency, Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
-    Ast, BitWidth, IntType, Mutability, Node, NodeId, Safety, Signedness, TokenId, Visibility,
-    is_name,
+    Ast, BitWidth, IntType, Node, NodeId, Safety, Signedness, TokenId, Visibility, is_name,
 };
 use target::Target;
 
@@ -156,6 +155,8 @@ pub struct Program {
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
     pub(crate) misfits: IndexMap<DefId, ()>,
+    /// The associated types that an impl lacks, by name, which is reported.
+    pub(crate) lacked_assocs: IndexMap<(ImplId, Symbol), ()>,
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
     pub(crate) unsized_assocs: IndexMap<DefId, ()>,
@@ -390,6 +391,7 @@ impl Program {
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),
             misfits: IndexMap::default(),
+            lacked_assocs: IndexMap::default(),
             unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
             trait_functions: Vec::new(),
@@ -1318,12 +1320,12 @@ impl Program {
                 },
             ) => mutability == shared && self.is_lang_ty(item, pointee, *inner),
             (
-                LangTy::Pointer(inner),
+                LangTy::Pointer(stated, inner),
                 TyKind::Ptr {
-                    mutability: Mutability::Mutable,
+                    mutability,
                     pointee,
                 },
-            ) => self.is_lang_ty(item, pointee, *inner),
+            ) => mutability == stated && self.is_lang_ty(item, pointee, *inner),
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit

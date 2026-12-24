@@ -1,3 +1,5 @@
+use core::ops::Range;
+
 /// A fixed sequence of changes to a text that look random: what a test feeds a stage that must
 /// take any text. The same seed gives the same sequence on every machine, so a failure comes
 /// back.
@@ -64,9 +66,58 @@ impl Mutator {
         }
     }
 
-    /// Puts a word of `text` in place of another, a name, a keyword or a number: most such texts
-    /// parse, and mean something else. A text of no word stays.
-    pub fn replace_word(&mut self, text: &mut String) {
+    /// Changes `text` as one who writes it does: a line taken away, doubled or put in the place of
+    /// another, a name given away, a `return` on a line of its own, or a type that is not declared or
+    /// has no value. Most such texts parse. One with no place for the change stays.
+    pub fn edit_line(&mut self, text: &mut String) {
+        let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+        if lines.is_empty() {
+            return;
+        }
+        let kind = self.below(6);
+        let (a, b) = (self.below(lines.len()), self.below(lines.len()));
+        match kind {
+            0 => {
+                lines.remove(a);
+            }
+            1 => lines.insert(a, lines[a]),
+            2 => lines.swap(a, b),
+            3 => lines.insert(a, "return\n"),
+            4 => {
+                let is_name = |word: &str| word.starts_with(|c: char| c.is_ascii_lowercase());
+                return self.edit_word(text, is_name, |text, word| {
+                    text.insert_str(word.end, ".move()");
+                });
+            }
+            _ => {
+                let ty = ["Never", "Missing"][self.below(2)];
+                let is_type = |word: &str| {
+                    word.starts_with(|c: char| c.is_ascii_uppercase())
+                        || matches!(word, "i32" | "u8" | "i64" | "usize" | "bool")
+                };
+                return self.edit_word(text, is_type, |text, word| text.replace_range(word, ty));
+            }
+        }
+        *text = lines.concat();
+    }
+
+    /// Changes `text` by `edit` at one of the words that `is_meant` takes, if it has any.
+    fn edit_word(
+        &mut self,
+        text: &mut String,
+        is_meant: impl Fn(&str) -> bool,
+        edit: impl Fn(&mut String, Range<usize>),
+    ) {
+        let mut words = Self::words(text);
+        words.retain(|word| is_meant(&text[word.clone()]));
+        if !words.is_empty() {
+            let word = words.swap_remove(self.below(words.len()));
+            edit(text, word);
+        }
+    }
+
+    /// Where each word of `text` is: a name, a keyword or a number.
+    fn words(text: &str) -> Vec<Range<usize>> {
         let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
         let mut words = Vec::new();
         let mut start = None;
@@ -80,6 +131,13 @@ impl Mutator {
                 _ => {}
             }
         }
+        words
+    }
+
+    /// Puts a word of `text` in place of another: most such texts parse, and mean something else. A
+    /// text of no word stays.
+    pub fn replace_word(&mut self, text: &mut String) {
+        let words = Self::words(text);
         if words.is_empty() {
             return;
         }
@@ -109,5 +167,44 @@ mod tests {
         let mut text = String::from("(é)");
         mutator.replace_word(&mut text);
         assert_eq!(text, "(é)");
+    }
+
+    #[test]
+    fn a_line_is_edited_in_each_way() {
+        let mut mutator = Mutator::new(1);
+        let mut seen = Vec::new();
+        for _ in 0..512 {
+            let mut text = String::from("a(B)\n2\n");
+            mutator.edit_line(&mut text);
+            seen.push(text);
+        }
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(
+            seen,
+            [
+                "2\n",
+                "2\na(B)\n",
+                "a(B)\n",
+                "a(B)\n2\n",
+                "a(B)\n2\n2\n",
+                "a(B)\na(B)\n2\n",
+                "a(B)\nreturn\n2\n",
+                "a(Missing)\n2\n",
+                "a(Never)\n2\n",
+                "a.move()(B)\n2\n",
+                "return\na(B)\n2\n",
+            ]
+        );
+        for untouched in ["", "2"] {
+            let mut text = String::from(untouched);
+            for _ in 0..8 {
+                mutator.edit_word(&mut text, |word| word == "a", |text, _| text.clear());
+            }
+            assert_eq!(text, untouched);
+        }
+        let mut text = String::new();
+        mutator.edit_line(&mut text);
+        assert_eq!(text, "");
     }
 }

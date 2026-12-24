@@ -216,8 +216,8 @@ fn noisy(x: i64) -> i64 {
 
 fn main() {
     mut a = 1_i64
-    let sum = a + { a = 5
-                    10 } + a
+    let sum = a + ({ a = 5
+                     10 }) + a
     unsafe { tell(sum) }
     a += { a = 100
            1 }

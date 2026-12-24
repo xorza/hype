@@ -7,9 +7,10 @@
 // A comma goes on the `uses` list of a function type only before `dyn`
 // (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
 //
-// A block is a text of several lines between two runs of quotes (`Block` of the compiler's
-// lexer). The line that closes it says what white space each line loses, so its opening quotes
-// read on to that line, and what they found is the scanner's state until the block ends.
+// A block is a text of several lines, from a quote that ends its line to one that starts a line as far
+// in (`Block` of the compiler's lexer). So every line end is a token of this scanner, which keeps how
+// far in the line after it starts. The quote that opens a block reads on to the one that closes it for
+// the white space its lines share, and what it found is the scanner's state until the block ends.
 
 #include <string.h>
 
@@ -22,26 +23,29 @@ enum TokenType {
     BLOCK_START,
     BLOCK_TEXT,
     BLOCK_LINE,
+    BLOCK_ESCAPE,
     BLOCK_SUBST,
     BLOCK_END,
+    // A line end that closes nothing, which may stand anywhere.
+    LINE_BREAK,
 };
 
-// The block the scanner is in.
 typedef struct {
-    // The quotes that open it, or 0 outside one.
-    uint32_t quotes;
-    // The blanks before its closing quotes.
+    // The blanks the line starts with that the scanner is on.
+    uint32_t margin;
+    // The blanks the lines of the block share that it is in.
     uint32_t indent;
     // The lines of text still to end, the current one counted.
     uint32_t lines;
-    // Whether the line end after the opening quotes is still to pass.
+    bool is_in_block;
+    // Whether the line end after the opening quote is still to pass.
     bool is_opening;
     // Whether the white space a line loses is still to pass.
     bool is_at_line_start;
-} Block;
+} Scanner;
 
 void *tree_sitter_hype_external_scanner_create(void) {
-    return ts_calloc(1, sizeof(Block));
+    return ts_calloc(1, sizeof(Scanner));
 }
 
 void tree_sitter_hype_external_scanner_destroy(void *payload) {
@@ -49,13 +53,13 @@ void tree_sitter_hype_external_scanner_destroy(void *payload) {
 }
 
 unsigned tree_sitter_hype_external_scanner_serialize(void *payload, char *buffer) {
-    memcpy(buffer, payload, sizeof(Block));
-    return sizeof(Block);
+    memcpy(buffer, payload, sizeof(Scanner));
+    return sizeof(Scanner);
 }
 
 void tree_sitter_hype_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
-    memset(payload, 0, sizeof(Block));
-    if (length == sizeof(Block)) {
+    memset(payload, 0, sizeof(Scanner));
+    if (length == sizeof(Scanner)) {
         memcpy(payload, buffer, length);
     }
 }
@@ -99,65 +103,90 @@ static bool scan_word(TSLexer *lexer, const char *word) {
     return !is_word_part(lexer->lookahead);
 }
 
-static uint32_t take_quotes(TSLexer *lexer) {
+static uint32_t count_indent(TSLexer *lexer) {
     uint32_t count = 0;
-    while (lexer->lookahead == '"') {
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
         lexer->advance(lexer, false);
         count += 1;
     }
     return count;
 }
 
-// The quotes that open a block, where three or more stand here and as many close it.
-static bool scan_block_start(Block *block, TSLexer *lexer) {
-    uint32_t quotes = take_quotes(lexer);
-    if (quotes < 3) {
-        return false;
-    }
+// The quote that opens a block, where it ends its line and another closes it.
+static bool scan_block_start(Scanner *scanner, TSLexer *lexer) {
+    lexer->advance(lexer, false);
     lexer->mark_end(lexer);
     lexer->result_symbol = BLOCK_START;
-    for (uint32_t lines = 0; !lexer->eof(lexer); lines += 1) {
+    count_indent(lexer);
+    if (lexer->lookahead == '\r') {
+        lexer->advance(lexer, false);
+    }
+    uint32_t shared = UINT32_MAX;
+    for (uint32_t lines = 0; lexer->lookahead == '\n'; lines += 1) {
+        lexer->advance(lexer, false);
+        uint32_t indent = count_indent(lexer);
+        if (lexer->lookahead == '\r') {
+            lexer->advance(lexer, false);
+        }
+        if (lexer->lookahead == '\n') {
+            continue;
+        }
+        if (indent <= scanner->margin) {
+            scanner->indent = shared;
+            scanner->lines = lines;
+            scanner->is_in_block = true;
+            scanner->is_opening = true;
+            return lexer->lookahead == '"';
+        }
+        shared = indent < shared ? indent : shared;
         while (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
             lexer->advance(lexer, false);
-        }
-        lexer->advance(lexer, false);
-        uint32_t indent = 0;
-        while (lexer->lookahead == ' ' || lexer->lookahead == '\t') {
-            lexer->advance(lexer, false);
-            indent += 1;
-        }
-        if (take_quotes(lexer) >= quotes) {
-            *block = (Block){
-                .quotes = quotes,
-                .indent = indent,
-                .lines = lines,
-                .is_opening = true,
-            };
-            return true;
         }
     }
     return false;
 }
 
-// The next token of a block, after its opening quotes.
-static bool scan_block(Block *block, TSLexer *lexer) {
-    if (block->is_opening) {
+static bool is_hex_digit(int32_t c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// What follows the backslash of an escape.
+static void take_escape(TSLexer *lexer) {
+    int32_t name = lexer->lookahead;
+    lexer->advance(lexer, false);
+    if (name == 'x') {
+        for (uint32_t at = 0; at < 2 && is_hex_digit(lexer->lookahead); at += 1) {
+            lexer->advance(lexer, false);
+        }
+    } else if (name == 'u' && lexer->lookahead == '{') {
+        do {
+            lexer->advance(lexer, false);
+        } while (is_hex_digit(lexer->lookahead));
+        if (lexer->lookahead == '}') {
+            lexer->advance(lexer, false);
+        }
+    }
+}
+
+// The next token of a block, after its opening quote.
+static bool scan_block(Scanner *scanner, TSLexer *lexer) {
+    if (scanner->is_opening) {
         while (lexer->lookahead != '\n' && !lexer->eof(lexer)) {
             lexer->advance(lexer, true);
         }
         lexer->advance(lexer, true);
-        block->is_opening = false;
-        block->is_at_line_start = true;
+        scanner->is_opening = false;
+        scanner->is_at_line_start = true;
     }
-    if (block->is_at_line_start) {
-        for (uint32_t at = 0; at < block->indent && is_blank(lexer->lookahead); at += 1) {
+    if (scanner->is_at_line_start) {
+        for (uint32_t at = 0; at < scanner->indent && is_blank(lexer->lookahead); at += 1) {
             lexer->advance(lexer, true);
         }
-        block->is_at_line_start = false;
+        scanner->is_at_line_start = false;
     }
 
     bool has_text = false;
-    while (block->lines > 0 && !lexer->eof(lexer)) {
+    while (scanner->lines > 0 && !lexer->eof(lexer)) {
         lexer->mark_end(lexer);
         if (lexer->lookahead == '$') {
             lexer->advance(lexer, false);
@@ -172,6 +201,15 @@ static bool scan_block(Block *block, TSLexer *lexer) {
             has_text = true;
             continue;
         }
+        if (lexer->lookahead == '\\') {
+            if (!has_text) {
+                lexer->advance(lexer, false);
+                take_escape(lexer);
+                lexer->mark_end(lexer);
+            }
+            lexer->result_symbol = has_text ? BLOCK_TEXT : BLOCK_ESCAPE;
+            return true;
+        }
         if (lexer->lookahead == '\r') {
             lexer->advance(lexer, false);
         }
@@ -180,13 +218,13 @@ static bool scan_block(Block *block, TSLexer *lexer) {
                 lexer->result_symbol = BLOCK_TEXT;
                 return true;
             }
-            block->lines -= 1;
-            if (block->lines == 0) {
+            scanner->lines -= 1;
+            if (scanner->lines == 0) {
                 break;
             }
             lexer->advance(lexer, false);
             lexer->mark_end(lexer);
-            block->is_at_line_start = true;
+            scanner->is_at_line_start = true;
             lexer->result_symbol = BLOCK_LINE;
             return true;
         }
@@ -194,45 +232,52 @@ static bool scan_block(Block *block, TSLexer *lexer) {
         has_text = true;
     }
 
-    // The line end before the closing quotes is no part of the text.
+    // The line end before the closing quote is no part of the text.
     while (is_blank(lexer->lookahead) || lexer->lookahead == '\n') {
         lexer->advance(lexer, true);
     }
-    if (take_quotes(lexer) < block->quotes) {
+    if (lexer->lookahead != '"') {
         return false;
     }
+    lexer->advance(lexer, false);
     lexer->mark_end(lexer);
-    *block = (Block){0};
+    scanner->is_in_block = false;
     lexer->result_symbol = BLOCK_END;
     return true;
 }
 
+// Whether the line that starts here goes on with the statement before it.
+static bool continues_statement(TSLexer *lexer) {
+    if (!skip_trivia(lexer)) {
+        return false;
+    }
+    int32_t c = lexer->lookahead;
+    return c == '.' || c == ')' || c == ']' || scan_word(lexer, "uses");
+}
+
 bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
-    Block *block = payload;
+    Scanner *scanner = payload;
     // Every token is valid at once only where the parser looks for a way on after an error.
-    if (valid_symbols[BLOCK_TEXT] && !valid_symbols[NEWLINE] && block->quotes > 0) {
-        return scan_block(block, lexer);
+    bool is_lost = valid_symbols[BLOCK_TEXT] && valid_symbols[NEWLINE];
+    if (valid_symbols[BLOCK_TEXT] && !is_lost && scanner->is_in_block) {
+        return scan_block(scanner, lexer);
     }
     while (is_blank(lexer->lookahead)) {
         lexer->advance(lexer, true);
     }
 
     if (valid_symbols[BLOCK_START] && lexer->lookahead == '"') {
-        return scan_block_start(block, lexer);
+        return scan_block_start(scanner, lexer);
     }
 
     // Each token is one character. What follows it is only looked at.
-    if (valid_symbols[NEWLINE] && lexer->lookahead == '\n') {
+    if (lexer->lookahead == '\n') {
         lexer->advance(lexer, false);
         lexer->mark_end(lexer);
-        lexer->result_symbol = NEWLINE;
-        if (!skip_trivia(lexer)) {
-            return true;
-        }
-        if (lexer->lookahead == '.' || lexer->lookahead == ')' || lexer->lookahead == ']') {
-            return false;
-        }
-        return !scan_word(lexer, "uses");
+        scanner->margin = count_indent(lexer);
+        bool ends = valid_symbols[NEWLINE] && !continues_statement(lexer);
+        lexer->result_symbol = ends ? NEWLINE : LINE_BREAK;
+        return ends || valid_symbols[LINE_BREAK];
     }
 
     if (valid_symbols[EFFECT_COMMA] && lexer->lookahead == ',') {

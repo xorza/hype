@@ -20,7 +20,7 @@ use intrinsics.{
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
-use platform.system.Moved
+use platform.system.{FAULT_STACK, Moved}
 use platform.utf16.{Units, Utf8Writer}
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
@@ -466,7 +466,7 @@ pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
     mut units: Array[u16, 2048] = Array.filled(0)
     mut left = Units.new(text.as_bytes())
     mut len = 0_usize
-    while true {
+    loop {
         let unit = left.next()
         if unit is Some(unit) {
             units[len] = unit
@@ -542,6 +542,17 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 pub(parent) unsafe fn processors() -> usize {
     let count = unsafe { kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
     if count == 0 { 1 } else { usize.from(count) }
+}
+
+/// Has Windows call `entry` at each exception, before what a library has it call.
+pub(parent) unsafe fn on_fault(entry: usize) {
+    unsafe { kernel32.AddVectoredExceptionHandler(1, entry) }.drop()
+}
+
+/// Has Windows keep the last bytes of this thread's stack for `entry`, which runs on it.
+pub(parent) unsafe fn keep_stack() {
+    mut size = u32.from(FAULT_STACK)
+    unsafe { kernel32.SetThreadStackGuarantee(&mut size) }.drop()
 }
 
 /// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is what

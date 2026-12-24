@@ -1,118 +1,120 @@
-//! Blocks: texts of several lines between two runs of quotes.
+//! Blocks: texts of several lines, from a `"` that ends its line to one that starts a line as far in.
 
 use core.marker.Copy
 use scan
-use source.span.Span
 
-/// The least quotes that open a block: two are an empty string.
-pub(parent) comptime QUOTES_MIN = 3_usize
+/// Three quotes, which open nothing.
+pub(parent) comptime TRIPLE = "\"\"\""
 
-/// A block. The run of quotes that closes it stands first on its line, and the white space before
-/// it is taken from the start of every line.
+/// A block. The lines between its quotes stand deeper than them, and the white space they share is no
+/// part of the text.
 @derive(Copy)
 pub(parent) struct Block {
-    /// The count of quotes that open it.
-    pub quotes: usize,
-    /// The offset of the quotes that close it.
+    /// The offset of the quote that closes it.
     pub close: usize,
-    /// The bytes of white space before them on their line.
+    /// The start of the line that quote is on.
+    close_line: usize,
+    /// The start of its first line that is not blank, or 0 where each is.
+    model: usize,
+    /// The bytes of white space that every line but a blank one starts with, and no fewer than a
+    /// line has where each is blank.
     indent: usize,
 }
 
-/// What the quotes that open a block are followed by.
-pub(parent) struct Opened {
-    /// What is on their own line, where nothing may stand: text, or the closing quotes.
-    pub stray: Span,
-    /// The block, or `None` where nothing closes it.
-    pub block: Option[Block],
-    /// The offset of its first piece or of the closing quotes, and with no block the text's
-    /// end.
-    pub first: usize,
+/// What follows the quote that opens a block.
+@derive(Copy)
+pub(parent) enum Opened {
+    Closed(block: Block),
+    /// The quote that closes it stands less far in than the line that opens it, or behind other
+    /// white space.
+    Misplaced(block: Block),
+    /// No quote closes it before a line that is not deeper, whose line end before it is at `next`,
+    /// or the text's end.
+    Open(next: usize),
 }
 
 impl Block {
-    /// Reads on from the quotes at `open` for the first line that starts with as many: where
-    /// the block closes. Quotes that end their own line close it too, for the block that is
-    /// written on one line.
+    /// Reads on from the quote at `open` to the first line that is not blank and stands no deeper
+    /// than the quote's own.
     pub(parent) fn open(text: &Str, open: usize) -> Opened {
-        let after = quotes_end(text, open)
-        let quotes = after - open
-        let line_end = line_break(text, after)
-        let start = scan.end_while(text, after, is_blank)
-        mut end = line_end
-        while end > start && is_blank(char.from(text.as_bytes()[end - 1])) {
-            end -= 1
+        let line = match text[..open].rfind('\n') {
+            Some(end) => end + 1,
+            None => 0,
         }
-        let stray = Span.new(start, if end > start { end } else { start })
-
-        if text[stray.start()..stray.end()].find(&text[open..after]) is Some(found) {
-            let close = stray.start() + found
-            // With nothing between them it is the closing quotes that stand where they may not.
-            let end = if found > 0 { close } else { close + quotes }
-            return Opened(
-                stray: Span.new(stray.start(), end),
-                block: Some(Block(quotes:, close:, indent: 0)),
-                first: close,
-            )
-        }
-
-        mut line_start = line_end + 1
-        while line_start <= text.len() {
-            let close = scan.end_while(text, line_start, is_indent)
-            if quotes_end(text, close) - close >= quotes {
-                let block = Block(quotes:, close:, indent: close - line_start)
-                return Opened(
-                    stray:,
-                    block: Some(block),
-                    first: block.line_start(text, line_end + 1),
-                )
+        let margin = &text[line..scan.end_while(text, line, is_indent)]
+        mut model = 0_usize
+        mut indent: Option[usize] = None
+        mut at = line_break(text, open) + 1
+        while at <= text.len() {
+            let start = scan.end_while(text, at, is_indent)
+            let white_space = &text[at..start]
+            if !is_blank(text, start) {
+                if white_space.len() <= margin.len() {
+                    if !scan.is_at(text, start, '"') {
+                        return Opened.Open(at - 1)
+                    }
+                    let block = Block(
+                        close: start,
+                        close_line: at,
+                        model:,
+                        indent: indent else text.len(),
+                    )
+                    return if white_space == margin {
+                        Opened.Closed(block)
+                    } else {
+                        Opened.Misplaced(block)
+                    }
+                }
+                if indent is Some(least) {
+                    indent = Some(if white_space.len() < least { white_space.len() } else { least })
+                } else {
+                    model = at
+                    indent = Some(white_space.len())
+                }
             }
-            line_start = line_break(text, close) + 1
+            at = line_break(text, start) + 1
         }
-        Opened(stray:, block: None, first: text.len())
+        Opened.Open(text.len())
     }
 
-    /// Where the text of the line that starts at `line` starts, or the closing quotes: after
-    /// the white space the block takes, or as much of it as the line has.
+    /// Where the text of the line that starts at `line` starts, or the closing quote: after the
+    /// white space the lines share, or as much of it as a blank line has.
     pub(parent) fn line_start(self: Self, text: &Str, line: usize) -> usize {
         let blank = scan.end_while(text, line, is_indent) - line
         self.settled(text, line + if blank < self.indent { blank } else { self.indent })
     }
 
-    /// `at`, or the closing quotes where only a line end stands between: the last line end is
-    /// no part of the text.
+    /// `at`, or the closing quote where only a line end stands between: the last line end is no part
+    /// of the text.
     pub(parent) fn settled(self: Self, text: &Str, at: usize) -> usize {
-        let line = self.close - self.indent
-        if at >= line {
+        if at >= self.close_line {
             return at
         }
-        match &text[at..line] {
+        match &text[at..self.close_line] {
             "\n" | "\r\n" => self.close,
             _ => at,
         }
     }
 
-    /// Whether the line whose text starts at `at` starts with the block's white space.
+    /// Whether the line whose text starts at `at` starts with the white space of the first.
     pub(parent) fn is_indented(self: Self, text: &Str, at: usize) -> bool {
-        let indent = &text[self.close - self.indent..self.close]
-        match text[..at].strip_suffix(indent) {
-            Some(before) => before.ends_with('\n'),
-            None => false,
-        }
+        &text[at - self.indent..at] == &text[self.model..self.model + self.indent]
     }
 }
 
-/// Where the run of quotes at `at` ends.
-pub(parent) fn quotes_end(text: &Str, at: usize) -> usize {
-    scan.end_while(text, at, |byte| byte == '"')
+/// Whether the quote at `at` opens a block: nothing else is on its line.
+pub(parent) fn opens_at(text: &Str, at: usize) -> bool {
+    is_blank(text, at + 1)
 }
 
-/// Where the run of text at `at` ends: at a substitution, or with its line.
-pub(parent) fn text_end(text: &Str, at: usize) -> usize {
-    let line_end = line_text_end(text, line_break(text, at))
-    match text[at..line_end].find("\${") {
-        Some(found) => at + found,
-        None => line_end,
+/// Where the text between three quotes and three more ends, or the first of them where none close it:
+/// on their line, or below it where nothing else is on it.
+pub(parent) fn triple_end(text: &Str, at: usize) -> usize {
+    let after = quotes_end(text, at)
+    let end = if is_blank(text, after) { text.len() } else { line_break(text, after) }
+    match text[after..end].find(TRIPLE) {
+        Some(found) => quotes_end(text, after + found),
+        None => after,
     }
 }
 
@@ -130,8 +132,14 @@ pub(parent) fn line_break(text: &Str, at: usize) -> usize {
     scan.end_while(text, at, |byte| byte != '\n')
 }
 
-fn is_blank(byte: char) -> bool {
-    byte.is_ascii_whitespace()
+fn quotes_end(text: &Str, at: usize) -> usize {
+    scan.end_while(text, at, |byte| byte == '"')
+}
+
+/// Whether nothing but white space is on the line from `at` on.
+fn is_blank(text: &Str, at: usize) -> bool {
+    let rest = &text[scan.end_while(text, at, is_indent)..]
+    rest.is_empty() || rest.starts_with("\n") || rest.starts_with("\r\n")
 }
 
 fn is_indent(byte: char) -> bool {

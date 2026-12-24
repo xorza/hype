@@ -77,7 +77,7 @@ fn main()
     assert((either[Side]("left") catch _ { Side.Right }) == Side.Left)
     match either[Side]("up") {
         Ok(_) => Out.print("a side"),
-        Err(NoSide) => Out.print("no side"),
+        Err(_) => Out.print("no side"),
     }
 }
 

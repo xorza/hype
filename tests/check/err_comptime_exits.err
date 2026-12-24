@@ -1,0 +1,39 @@
+src/main.hype:2:19: error: `return` is outside a function
+comptime GONE = { return }
+                  ^^^^^^
+src/main.hype:3:26: error: `return` is outside a function
+comptime STATED: i32 = { return 3 }
+                         ^^^^^^
+src/main.hype:4:22: error: `return` is outside a function
+comptime BARE: i32 = return 3
+                     ^^^^^^
+src/main.hype:5:26: error: `return` is outside a function
+comptime LOOPED = loop { return }
+                         ^^^^^^
+src/main.hype:6:23: error: `return` is outside a function
+comptime PAIR = (a: { return }, b: 1_i32)
+                      ^^^^^^
+src/main.hype:7:39: error: `fail` returns an error, and what it leaves returns no `Result`
+comptime FAILED: Result[i32, i32] = { fail 1_i32 }
+                                      ^^^^
+src/main.hype:8:38: error: nothing here states the argument of `T`: a call states it in `[]`
+comptime ASKED: Option[i32] = { Some(None?) }
+                                     ^^^^
+src/main.hype:8:42: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
+comptime ASKED: Option[i32] = { Some(None?) }
+                                         ^
+src/main.hype:11:25: error: `return` is outside a function
+comptime WRONG: i32 = { return missing }
+                        ^^^^^^
+src/main.hype:11:32: error: `missing` is not declared
+comptime WRONG: i32 = { return missing }
+                               ^^^^^^^
+src/main.hype:13:29: error: `return` is outside a function
+struct Defaulted { a: i32 = return 3 }
+                            ^^^^^^
+src/main.hype:16:27: error: `return` is outside a function
+    comptime INNER: i32 = return 3
+                          ^^^^^^
+src/main.hype:17:19: error: `return` is outside a function
+    comptime if { return true } { }
+                  ^^^^^^

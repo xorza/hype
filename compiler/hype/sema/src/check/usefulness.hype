@@ -23,7 +23,7 @@ use program.adt.{
 }
 use program.def.{DefId, DefKind}
 use program.package.PackageId
-use program.ty.TyId
+use program.ty.{TyId, TyKind}
 use syntax.number_type.{FloatType, IntType}
 use value.{ValueId, int}
 use value.int.Number
@@ -392,6 +392,10 @@ impl Check {
         let of = self.of
         let ty = of.tys[pat]
         match of.pats[pat] {
+            // No value of `Never` is one of several.
+            .Fields(..) if of.program.types[ty] == TyKind.NeverTy => {
+                Ok(self.single(ty, FlatKind.Wild))
+            },
             .Wild | .Binding(..) | .Lent(..) => { Ok(self.single(ty, FlatKind.Wild)) },
             .Or(sides) => {
                 mut all: Vec[Alternative] = Vec.new(self.heap)

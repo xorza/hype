@@ -501,6 +501,7 @@ fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
         .Call(callee: .Function(instance), ..) |
         .Name(.Function(instance)) |
         .Name(.ThreadEntry(instance)) |
+        .Name(.FaultEntry(instance)) |
         .Syscall(run: Some(instance), ..) => then(instance),
         // Those of a table are its slots', whichever of them are called. A table it names calls
         // some of the same.

@@ -311,7 +311,7 @@ fn operation_receiver(
     let implementation = checker.names.program.pointee(implementation)
     // One with parameters of its own, or with no reference to an implementation, is no
     // operation, and is reported.
-    if (checker.names.program.generics[def].len() != 1 || !signature.has_receiver) {
+    if checker.names.program.generics[def].len() != 1 || !signature.has_receiver {
         checker.names.program.assert_reported()
         fail Reported()
     }

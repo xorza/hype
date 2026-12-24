@@ -52,13 +52,14 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
         .ComptimeLet(ty: stated, value:, ..) => (stated:, value:),
         _ => { panic("a constant is a `comptime` binding") },
     }
-    let written = match resolver.node(value) {
+    let ty_written = match resolver.node(value) {
         .ComptimeFn(signature:, ..) => match resolver.node(signature) {
             .FnType(ret:, ..) if stated is None => ret,
             _ => None,
         },
         _ => stated,
-    }?
+    }
+    let written = ty_written?
     let audience = audience_of_member(resolver.program, def)
     let ty = ty(resolver, written, audience)
     if resolver.program.types[ty] == TyKind.Error {

@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
+use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId, TokenKind};
 
 use crate::check::body_tables::Matched;
 use crate::check::comptime_value::Picked;
@@ -96,6 +96,23 @@ impl Checker<'_> {
             Node::Name => (self.names.first_token(pattern), Mutability::Shared),
             Node::MutBind { name } => (name, Mutability::Mutable),
             _ => {
+                if let Node::Else {
+                    value: taken,
+                    otherwise,
+                } = self.names.node(value)
+                    && self.names_variant(pattern)
+                {
+                    let last = self.names.last_token(taken);
+                    let at = self
+                        .names
+                        .at_token(self.names.token_after(last, TokenKind::KwElse));
+                    self.names
+                        .error(SemaError::Check(CheckError::ElseOfLet { at }));
+                    self.place(taken, Expect::None);
+                    self.expr(otherwise, Expect::Type(self.error));
+                    let value = self.error_expr(value);
+                    return self.let_apart(pattern, value, self.error, node);
+                }
                 let value = self.place(value, expect);
                 let ty = stated.unwrap_or(self.body.tys[value]);
                 return self.let_apart(pattern, value, ty, node);
@@ -140,6 +157,15 @@ impl Checker<'_> {
 
     /// `defer call`: the call is checked as a statement, and no jump leaves it.
     fn defer(&mut self, value: NodeId, node: NodeId) -> ExprId {
+        if let Node::Try { value: inner } = self.names.node(value)
+            && matches!(self.names.node(inner), Node::Call { .. })
+        {
+            let at = self.names.at_token(self.names.last_token(value));
+            self.names
+                .error(SemaError::Check(CheckError::DeferTry { at }));
+            self.expr(inner, Expect::None);
+            return self.error_expr(node);
+        }
         let expect = if matches!(self.names.node(value), Node::Call { .. }) {
             Expect::Discard
         } else {
@@ -575,14 +601,31 @@ impl Checker<'_> {
     }
 
     pub(super) fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
-        self.jump_from_defer(usize::MAX, self.names.first_token(node));
-        let value = value.map(|value| self.expr(value, Expect::Returned(self.flow.ret)));
-        if value.is_none() && !self.fits(self.unit, self.flow.ret, self.names.at(node)) {
+        let token = self.names.first_token(node);
+        self.jump_from_defer(usize::MAX, token);
+        let Some(ret) = self.flow.ret else {
+            let at = self.names.at_token(token);
+            self.names
+                .error(SemaError::Check(CheckError::OutsideFunction { at }));
+            if let Some(value) = value {
+                self.expr(value, Expect::Type(self.error));
+            }
+            return self.error_expr(node);
+        };
+        let value = value.map(|value| self.expr(value, Expect::Returned(ret)));
+        if value.is_none() && !self.fits(self.unit, ret, self.names.at(node)) {
             let at = self.names.at(node);
-            self.names.error(SemaError::Check(CheckError::Mismatch {
-                expected: self.flow.ret,
-                found: self.unit,
-                at,
+            let holds_unit = self
+                .fallible(ret)
+                .is_some_and(|fallible| self.resolved(fallible.value) == self.unit);
+            self.names.error(SemaError::Check(if holds_unit {
+                CheckError::BareReturn { ret, at }
+            } else {
+                CheckError::Mismatch {
+                    expected: ret,
+                    found: self.unit,
+                    at,
+                }
             }));
         }
         self.push(Expr::Return(value), self.never, node)

@@ -142,3 +142,9 @@ src/main.hype:142:14: error: `NEXT` holds a `fn`, a `dyn` or a reference into it
 src/main.hype:150:19: error: a closure has no field `count`
     let a = apply.count
                   ^^^^^
+src/main.hype:157:12: error: `Button` has no method `id`
+    button.id()
+           ^^
+src/main.hype:158:12: error: `on_click` is a field, which is called as `(value.on_click)()`
+    button.on_click(1) + (button.on_click)(2) + held()
+           ^^^^^^^^

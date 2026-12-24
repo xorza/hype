@@ -854,6 +854,37 @@ impl Resolver<'_> {
 
     /// Holds the items of the impl `block` to its trait's.
     fn impl_items(&mut self, block: ImplId, header: TraitRef) {
+        // What it lacks first, as the shape of a function may name it.
+        let declared: Vec<DefId> = self
+            .program
+            .trait_items
+            .iter()
+            .filter(|&(&(owner, _), _)| owner == header.def)
+            .map(|(_, &def)| def)
+            .collect();
+        for item in declared {
+            let name = self.program.defs[item].name;
+            if self.program.impl_items.contains_key(&(block, name)) {
+                continue;
+            }
+            if !self.program.has_default(item) {
+                let at = self.program.header_location(block);
+                let declared = item;
+                self.error(SemaError::Trait(TraitError::ImplItemMissing {
+                    at,
+                    declared,
+                }));
+                if self.program.defs[item].kind == DefKind::AssocType {
+                    self.program.lacked_assocs.insert((block, name), ());
+                }
+            } else if self.program.impl_generics[block].is_empty() {
+                let at = self.program.header_location(block);
+                let args = header.args;
+                self.program
+                    .defaults_taken
+                    .push(DefaultTaken { item, args, at });
+            }
+        }
         let items: Vec<(DefId, DefId)> = self
             .program
             .impl_items
@@ -876,33 +907,6 @@ impl Resolver<'_> {
                 self.program.misfits.insert(def, ());
             } else if kind == DefKind::Fn && !self.is_fn_of_trait(def, declared, block, header) {
                 self.program.misfits.insert(def, ());
-            }
-        }
-        let declared: Vec<DefId> = self
-            .program
-            .trait_items
-            .iter()
-            .filter(|&(&(owner, _), _)| owner == header.def)
-            .map(|(_, &def)| def)
-            .collect();
-        for item in declared {
-            let name = self.program.defs[item].name;
-            if self.program.impl_items.contains_key(&(block, name)) {
-                continue;
-            }
-            if !self.program.has_default(item) {
-                let at = self.program.header_location(block);
-                let declared = item;
-                self.error(SemaError::Trait(TraitError::ImplItemMissing {
-                    at,
-                    declared,
-                }));
-            } else if self.program.impl_generics[block].is_empty() {
-                let at = self.program.header_location(block);
-                let args = header.args;
-                self.program
-                    .defaults_taken
-                    .push(DefaultTaken { item, args, at });
             }
         }
     }
@@ -973,6 +977,10 @@ impl Resolver<'_> {
         }
         let ret = self.program.subst_in(expected.ret, args, Some(&env));
         is_same &= self.program.is_written_alike(signature.ret, ret, count);
+        let facts = |ty: TyId| self.program.types.facts(ty);
+        if facts(ret).holds_error || stated.iter().any(|&ty| facts(ty).holds_error) {
+            return false;
+        }
         // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
         // is what a caller knows: the impl can only write the argument there.
         let params = self.program.types.lists.intern(&stated);

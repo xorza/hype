@@ -46,11 +46,13 @@ pub(crate) enum LangItem {
     Heap,
     RuntimeAlloc,
     RuntimeFree,
+    RuntimeCopy,
     RuntimePanic,
     RuntimeLock,
     RuntimeUnlock,
     RuntimeStartThread,
     RuntimeThread,
+    RuntimeFault,
     RuntimeChild,
     RuntimePanicLock,
     RuntimeStart,
@@ -463,6 +465,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_free",
         "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
     ),
+    // What an executable's `copy_bytes` calls.
+    LangSpec::function(
+        "runtime_copy",
+        "runtime_copy",
+        "fn runtime_copy(from: *u8, to: *mut u8, size: usize)",
+    ),
     // What an executable's `panic_text` calls.
     LangSpec::function(
         "runtime_panic",
@@ -490,6 +498,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_thread",
         "runtime_thread",
         "fn runtime_thread(argument: *mut u8)",
+    ),
+    // What the system calls at a fault.
+    LangSpec::function(
+        "runtime_fault",
+        "runtime_fault",
+        "fn runtime_fault(info: *mut u8, context: *mut u8)",
     ),
     // What a child runs on Linux until it is another program.
     LangSpec::function(
@@ -524,7 +538,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         &[
             LangField {
                 name: "pointer",
-                ty: LangTy::Pointer(&LangTy::Param(0)),
+                ty: LangTy::Pointer(Mutability::Mutable, &LangTy::Param(0)),
             },
             LangField {
                 name: "alloc",
@@ -697,7 +711,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 59] = [
+    pub(crate) const ALL: [Self; 61] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -731,11 +745,13 @@ impl LangItem {
         Self::Heap,
         Self::RuntimeAlloc,
         Self::RuntimeFree,
+        Self::RuntimeCopy,
         Self::RuntimePanic,
         Self::RuntimeLock,
         Self::RuntimeUnlock,
         Self::RuntimeStartThread,
         Self::RuntimeThread,
+        Self::RuntimeFault,
         Self::RuntimeChild,
         Self::RuntimePanicLock,
         Self::RuntimeStart,
@@ -878,8 +894,8 @@ pub(crate) enum LangTy {
     Result(&'static Self, &'static Self),
     /// Another lang item, of no parameter.
     Item(LangItem),
-    /// A `*mut` to it.
-    Pointer(&'static Self),
+    /// A raw pointer to it.
+    Pointer(Mutability, &'static Self),
     Slice(&'static Self),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(LangItem),
@@ -921,8 +937,11 @@ impl LangTy {
                 f.write_str("]")
             }
             Self::Item(item) => f.write_str(item.name()),
-            Self::Pointer(pointee) => {
-                f.write_str("*mut ")?;
+            Self::Pointer(mutability, pointee) => {
+                f.write_str(match mutability {
+                    Mutability::Shared => "*",
+                    Mutability::Mutable => "*mut ",
+                })?;
                 pointee.write(item, f)
             }
             Self::Slice(elem) => {

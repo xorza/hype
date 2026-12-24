@@ -11,7 +11,7 @@ use fs.OpenMode
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, syscall}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use platform.system.Moved
+use platform.system.{FAULT_STACK, Moved}
 
 comptime FCNTL = number(25, 72)
 comptime F_GETFD = 1_usize
@@ -28,6 +28,7 @@ comptime WRITE = number(64, 1)
 comptime READLINKAT = number(78, 267)
 comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
+comptime SIGALTSTACK = number(132, 131)
 comptime RT_SIGACTION = number(134, 13)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
@@ -66,11 +67,25 @@ comptime MODE = 0o666_usize
 comptime MODE_RUN = 0o777_usize
 comptime CLOCK_MONOTONIC = 1_usize
 
+pub(parent) comptime SIGSEGV = 11_usize
 pub(parent) comptime SIGPIPE = 13_usize
 comptime SIGCHLD = 17_usize
 /// What the system does by itself: `SIGPIPE` ends the program, and `SIGCHLD` does nothing.
 pub(parent) comptime SIG_DFL = 0_usize
 comptime SIG_IGN = 1_usize
+
+/// Of `asm/signal.h`: what is called is told of the fault, and runs on the stack that `sigaltstack` names.
+/// x86-64 takes it only with a word that says where it returns to, which our entry never does.
+comptime FAULT_FLAGS = match target.arch {
+    .Aarch64 => 0x0800_0004_usize,
+    .X86_64 => 0x0c00_0004_usize,
+}
+/// Of a `stack_t`: there is none.
+comptime SS_DISABLE = 2_usize
+
+/// Where the stack pointer is in a `ucontext_t`: 160 bytes of others are before it on x86-64, and on aarch64 176 up to
+/// the registers, the address at fault, and 31 of them.
+comptime CONTEXT_STACK = number(432, 160)
 
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
@@ -275,6 +290,37 @@ pub(parent) unsafe fn on_signal(signal: usize, action: usize) {
     let action = [action, 0, 0, 0]
     let at = action.as_slice().as_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
+}
+
+/// Has the kernel call `entry` at a fault, but where a library that was loaded before has it call something.
+pub(parent) unsafe fn on_fault(entry: usize) {
+    let action = [entry, FAULT_FLAGS, 0, 0]
+    mut before = [0_usize, 0, 0, 0]
+    unsafe {
+        let start = action.as_slice().as_ptr().address()
+        let old = before.as_mut_slice().as_mut_ptr().address()
+        syscall(RT_SIGACTION, SIGSEGV, start, old, 8, 0, 0).drop()
+        if before[0] != SIG_DFL {
+            syscall(RT_SIGACTION, SIGSEGV, old, 0, 8, 0, 0).drop()
+        }
+    }
+}
+
+/// The `FAULT_STACK` bytes at `stack` are what a fault of this thread is told on.
+pub(parent) unsafe fn set_fault_stack(stack: Option[*mut u8]) {
+    let words = match stack {
+        Some(stack) => [stack.address(), 0, FAULT_STACK],
+        None => [0, SS_DISABLE, 0],
+    }
+    let start = words.as_slice().as_ptr().address()
+    unsafe { syscall(SIGALTSTACK, start, 0, 0, 0, 0, 0) }.drop()
+}
+
+/// The address at fault, of a `siginfo_t`, and where the stack pointer was.
+pub(parent) unsafe fn fault_of(info: *mut u8, context: *mut u8) -> (address: usize, stack: usize) {
+    unsafe {
+        (address: info.add(16).cast().read(), stack: context.add(CONTEXT_STACK).cast().read())
+    }
 }
 
 pub(parent) unsafe fn close(file: i32) {

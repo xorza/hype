@@ -108,7 +108,7 @@ fn main()
     say(kind('😀'))
     say(kind('b'))
     conversions()
-    let mut key = Key(shifted: true, c: 'x')
+    mut key = Key(shifted: true, c: 'x')
     key.c = '€'
     say_char(key.c)
 }

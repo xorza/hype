@@ -91,8 +91,12 @@ b0(v0: f64):
     Check(v0 < 256.0, "integer overflow")
     Check(v0 > -1.0, "integer overflow")
     v11: word = FloatToInt[u8](v0)
-    v12: f32 = FloatToFloat(v0)
-    return v6, v11, v12
+    v12: word = Bits(v0)
+    v13: word = AddWrapping[usize](v12, v12)
+    v15: word = AddWrapping[usize](v13, 8079457732039540736)
+    Check(v15 >=u 8070450532784799744, "integer overflow")
+    v19: f32 = FloatToFloat(v0)
+    return v6, v11, v19
 main.to_floats
 b0(v0: word):
     v1: f64 = IntToFloat[u64](v0)

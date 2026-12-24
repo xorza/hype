@@ -35,13 +35,13 @@ export enum TokenKind {
     SubstClose,
     /// The `"` that closes a string.
     StrEnd,
-    /// The three quotes or more that open a block, a text of several lines.
+    /// The `"` that opens a block, a text of several lines: the last on its line.
     BlockStart,
-    /// A run of a line of a block, as written, with no white space the block takes away.
+    /// A run of a line of a block, its escapes as written, with no white space its lines share.
     BlockText,
     /// A line end in a block, which its text has.
     BlockLine,
-    /// The quotes that close a block.
+    /// The `"` that closes a block.
     BlockEnd,
     /// `///` and the rest of its line: what documents the item, field or variant below.
     Doc,

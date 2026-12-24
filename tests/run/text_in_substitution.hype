@@ -30,8 +30,8 @@ fn main(heap: Heap)
     Out.print("${"in ${"in ${count + 1} deep"} here"}")
     Out.print("${"wide":8}|${""}|${"${count:4}"}|")
     Out.print("${String.from(heap, "${count} ${Point(x: 1, y: -2)}").as_str()}")
-    Out.print("""
+    Out.print("
         "quoted" ${"text"} ${named("a \t b")}
         ${words.len() == 2 && words[1] == "two"}
-        """)
+    ")
 }

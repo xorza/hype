@@ -134,6 +134,20 @@ fn check(
             }
         }
     }
+    let more = scan.end_while(text, start + 1, |byte| byte == '_')
+    if base == Base.Decimal && scan.is_at(text, start, '0') && more < runs[0].end() {
+        return Some(
+            SyntaxError(kind: SyntaxErrorKind.LeadingZero, at: Span.new(start, runs[0].end())),
+        )
+    }
+    if runs.len() > 1 {
+        let mark = runs[runs.len() - 2].end()
+        let is_upper = scan.is_at(text, mark, 'E')
+        if is_upper || scan.is_at(text, mark, 'e') && scan.is_at(text, mark + 1, '+') {
+            let at = Span.new(mark, runs[runs.len() - 1].end())
+            return Some(SyntaxError(kind: SyntaxErrorKind.ExponentForm, at:))
+        }
+    }
     if rest.start() == rest.end() {
         return None
     }
@@ -167,7 +181,6 @@ test "every well formed number" {
     let ints = [
         "0",
         "5",
-        "007",
         "1_000_000",
         "5_u8",
         "5_i32",
@@ -188,7 +201,7 @@ test "every well formed number" {
     for text in &ints {
         scans(*text, TokenKind.Int, text.len())
     }
-    let floats = ["1.5", "0.0", "1_0.2_5", "1.5_f32", "1e9", "1E9", "2.5e-3", "2.5e+3_f64", "1e1_0"]
+    let floats = ["1.5", "0.0", "1_0.2_5", "1.5_f32", "1e9", "2.5e-3", "2.5e3_f64", "1e1_0"]
     for text in &floats {
         scans(*text, TokenKind.Float, text.len())
     }

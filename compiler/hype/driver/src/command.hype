@@ -133,7 +133,7 @@ impl Show for UsageError {
 }
 
 /// What a command line that is none is answered with.
-pub comptime USAGE: &Str = """
+pub comptime USAGE: &Str = "
     Usage: hype <command> [package] [options] [-- arguments]
 
     Commands:
@@ -178,7 +178,7 @@ pub comptime USAGE: &Str = """
     In the folder of a `workspace.hype`, a command takes each package it lists; run takes the one that
     has a program. add and update are of the package or the workspace in the current folder.
 
-    """
+"
 
 /// What the arguments after a command's name hold.
 struct Arguments {

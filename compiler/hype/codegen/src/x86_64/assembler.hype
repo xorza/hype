@@ -637,6 +637,11 @@ impl Machine for X64Assembler {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
+
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+        mut runtime = Runtime(asm: self, names:, system:)
+        runtime.fault_entry(run)
+    }
 }
 
 /// The register an instruction gives its word in.

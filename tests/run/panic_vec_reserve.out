@@ -1,0 +1,3 @@
+--- stderr
+hype.core/src/alloc.hype:35:21: panic: memory allocation failed
+--- status 101

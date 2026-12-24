@@ -56,7 +56,8 @@ impl fmt::Display for ConvertTy {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Conversion {
     /// `T.from(x)`: the same number, a float's fraction dropped toward zero and a number
-    /// rounded to the nearest float; a panic where the type does not hold it.
+    /// rounded to the nearest float; a panic where the type does not hold it, or holds an
+    /// infinity for what is finite.
     Exact,
     /// `T.wrapping_from(x)`, of an integer to an integer: its low bits.
     Wrapping,
@@ -101,7 +102,12 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result<u64, PanicKind> 
         }
         (NumberType::Float(from), NumberType::Int(to)) => float_to_int(float_value(from, bits), to),
         (NumberType::Float(from), NumberType::Float(to)) => {
-            Ok(float_to_float(float_value(from, bits), to))
+            let value = float_value(from, bits);
+            let rounded = float_to_float(value, to);
+            if value.is_finite() && !float_value(to, rounded).is_finite() {
+                return Err(PanicKind::Overflow);
+            }
+            Ok(rounded)
         }
     }
 }
@@ -277,12 +283,27 @@ mod tests {
             convert(Conversion::Exact, "i8", -128.0, "f64"),
             Ok((-128.0_f64).to_bits())
         );
-        // An `f64` past every `f32` is an infinity, and nothing panics.
-        assert_eq!(
-            convert(Conversion::Exact, "f64", 1.0e39, "f32"),
-            f32_bits(f32::INFINITY)
-        );
-        assert_eq!(convert(Conversion::Fits, "f64", 1.0e39, "f32"), Ok(1));
+        // Halfway from the largest `f32`, 2^128 - 2^104, to 2^128, which would follow it.
+        let half = f64::from_bits(0x47ef_ffff_f000_0000);
+        for (value, expected) in [
+            (half.next_down(), Some(f32::MAX)),
+            (half, None),
+            (-half, None),
+            (-half.next_down(), Some(-f32::MAX)),
+            (f64::MAX, None),
+            (f64::NEG_INFINITY, Some(f32::NEG_INFINITY)),
+        ] {
+            assert_eq!(
+                Conversion::Exact.eval(ty("f64"), ty("f32"), value.to_bits()),
+                expected.map_or(Err(Overflow), f32_bits),
+                "{value}"
+            );
+            assert_eq!(
+                Conversion::Fits.eval(ty("f64"), ty("f32"), value.to_bits()),
+                Ok(u64::from(expected.is_some())),
+                "{value}"
+            );
+        }
         assert_eq!(convert(Conversion::Exact, "f64", 0.1, "f32"), f32_bits(0.1));
         assert_eq!(
             convert(Conversion::Exact, "f32", 0.1, "f64"),

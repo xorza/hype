@@ -1,3 +1,4 @@
+use collections.bit_set.BitSet
 use collections.id.{Id, Run, items_of}
 use collections.table.{Ids, Table}
 use core.alloc.Heap
@@ -8,7 +9,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use mir.{LocalId, Mir, Operand, Place, Point, Projection}
+use mir.{Local, LocalId, Mir, Operand, Place, Point, Projection}
 
 pub(parent) comptime MovePathId = Id[MovePath]
 
@@ -29,6 +30,9 @@ pub struct MovePaths {
     paths: Table[MovePath],
     /// The path of each local, by the local's index.
     locals: Vec[MovePathId],
+    /// The locals that some statement or block's end moves out of, takes apart or ends, whole or in
+    /// part.
+    emptied: BitSet[Local],
     /// The path of a part of a path, a field or a variant's field, where the part is one.
     fields: Map[Part, MovePathId],
 }
@@ -74,9 +78,11 @@ impl MovePaths {
         for local in mir.locals.ids() {
             keys.push(Key(local:, steps: Run.new(0, 0)))
         }
+        mut emptied: BitSet[Local] = BitSet.new(heap, mir.locals.len())
         for at in mir.points() {
             MovePaths.effects(mir, at, |effect_def| match effect_def {
                 .Move(place) | .Deinit(place) => {
+                    emptied.insert(place.local)
                     let start = steps.len()
                     for step in mir.projection(place) {
                         steps.push(*step)
@@ -84,7 +90,8 @@ impl MovePaths {
                         keys.push(Key(local: place.local, steps: run))
                     }
                 },
-                _ => { },
+                .Drop(place) => emptied.insert(place.local),
+                .Read(..) | .Write(..) => { },
             })
         }
         keys.as_mut_slice().sort_by(|a, b| order(steps.as_slice(), *a, *b))
@@ -92,6 +99,7 @@ impl MovePaths {
         mut paths = MovePaths(
             paths: Table.new(heap),
             locals: Vec.new(heap),
+            emptied: emptied.move(),
             fields: Map[Part, MovePathId].new(heap),
         )
         // The paths the next one may be inside of, the innermost last, each with how many
@@ -155,6 +163,11 @@ impl MovePaths {
     /// The path of a local.
     pub(parent) fn of_local(self: &Self, local: LocalId) -> MovePathId {
         self.locals[local.index()]
+    }
+
+    /// Whether the local may be without its value, or a part of it, anywhere in its scope.
+    pub(parent) fn is_emptied(self: &Self, local: LocalId) -> bool {
+        self.emptied.contains(local)
     }
 
     /// The path of a part of a path, where some statement moves or takes apart the part or a

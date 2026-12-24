@@ -148,7 +148,7 @@ fn name_at(text: &Str, start: &Str) -> Span {
 }
 
 test "a release is written over the one before" fn(heap: Heap) {
-    let text = """
+    let text = "
         // The game.
         dependencies = (
             a: (git: "g", tag: "v1.0.0", hash: "h"), // kept
@@ -156,14 +156,14 @@ test "a release is written over the one before" fn(heap: Heap) {
             c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
         )
 
-        """
+    "
     let hash = ContentHash.of_bytes(heap, &[])
     let version = Version.new("1.10.0") else { panic("a version") }
     let moved = [
         Moved(at: name_at(text, "a: ("), version:, hash:),
         Moved(at: name_at(text, "b: ("), version:, hash:),
     ]
-    let expected = String.from(heap, """
+    let expected = String.from(heap, "
         // The game.
         dependencies = (
             a: (git: "g", tag: "v1.10.0", hash: "${hash}"), // kept
@@ -171,7 +171,7 @@ test "a release is written over the one before" fn(heap: Heap) {
             c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
         )
 
-        """)
+    ")
     assert(with_releases(heap, text, &moved) == expected)
     assert(with_releases(heap, text, &[]).as_str() == text)
 }

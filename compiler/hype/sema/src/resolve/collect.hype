@@ -376,9 +376,9 @@ impl Collector {
         // alone declares the name it stands for, and one whose marker is wrong is reported. No constant
         // of a type has the name of what is read of one, as `Self.fields`.
         if lang == Ok(None) &&
-                ((Builtin.from_name(name_text) is Some(_) ||
+                (Builtin.from_name(name_text) is Some(_) ||
                     (parent != Parent.Module && name_text == "drop") ||
-                    (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text)))) {
+                    (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text))) {
             self.program.errors.push(SemaError.Resolve(ResolveError.ReservedName(at)))
             return
         }

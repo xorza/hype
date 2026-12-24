@@ -11,7 +11,7 @@ use fs.OpenMode
 use intrinsics.thread_entry
 use platform.buffer.{Buffer, new_buffer}
 use platform.{c, posix}
-use platform.system.Moved
+use platform.system.{FAULT_STACK, Moved}
 
 /// Of `renamex_np`.
 comptime RENAME_EXCL = 4_u32
@@ -31,10 +31,17 @@ comptime CLOCK_UPTIME_RAW = 8_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
+/// A thread's full stack gives the first, and the first thread's the second.
+comptime SIGBUS = 10_i32
+comptime SIGSEGV = 11_i32
 comptime SIGPIPE = 13_i32
 comptime SIGCHLD = 20_i32
 comptime SIG_DFL = 0_usize
 comptime SIG_IGN = 1_usize
+/// What is called is told of the fault, `SA_SIGINFO`, and runs on the stack that `sigaltstack` names, `SA_ONSTACK`.
+comptime FAULT_FLAGS = 0x41_u64
+/// Of a `stack_t`: there is none.
+comptime SS_DISABLE = 4_usize
 comptime F_GETFD = 1_i32
 
 /// A thread's stack, as large as the first thread's is by default.
@@ -207,6 +214,47 @@ pub(parent) unsafe fn start() {
         }
         c.signal(SIGPIPE, SIG_IGN).drop()
         c.signal(SIGCHLD, SIG_DFL).drop()
+    }
+}
+
+/// Has the system call `entry` at a fault, but where a library that was loaded before has it call something.
+pub(parent) unsafe fn on_fault(entry: usize) {
+    // A `sigaction`: what is called, and in one word the mask, 4 bytes, and the flags.
+    let action = [u64.from(entry), FAULT_FLAGS << 32]
+    for signal in [SIGBUS, SIGSEGV].as_slice() {
+        mut before = [0_u64, 0]
+        unsafe {
+            c.sigaction(*signal, &action[0], &mut before[0]).drop()
+            if before[0] != 0 {
+                c.sigaction(*signal, &before[0], &mut before[0]).drop()
+            }
+        }
+    }
+}
+
+pub(parent) unsafe fn forget_faults() {
+    unsafe {
+        c.signal(SIGBUS, SIG_DFL).drop()
+        c.signal(SIGSEGV, SIG_DFL).drop()
+    }
+}
+
+/// The `FAULT_STACK` bytes at `stack` are what a fault of this thread is told on. The size is looked at where
+/// there is none too.
+pub(parent) unsafe fn set_fault_stack(stack: Option[*mut u8]) {
+    let words = match stack {
+        Some(stack) => [stack.address(), FAULT_STACK, 0],
+        None => [0, FAULT_STACK, SS_DISABLE],
+    }
+    unsafe { c.sigaltstack(&words[0], 0) }.drop()
+}
+
+/// The address at fault, of a `siginfo_t`, and where the stack pointer was: a `ucontext_t` leads to the registers,
+/// 16 bytes of the fault's own and 31 of eight before it.
+pub(parent) unsafe fn fault_of(info: *mut u8, context: *mut u8) -> (address: usize, stack: usize) {
+    unsafe {
+        let registers: *mut *mut u8 = context.add(48).cast()
+        (address: info.add(24).cast().read(), stack: registers.read().add(264).cast().read())
     }
 }
 

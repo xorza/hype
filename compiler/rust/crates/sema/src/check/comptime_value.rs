@@ -224,7 +224,8 @@ impl Checker<'_> {
         if let Node::Comptime { .. } | Node::If { .. } | Node::When { .. } = self.names.node(node) {
             self.walk.condition = Some(value);
         }
-        self.flow.ret = stated.unwrap_or(self.unit);
+        // One with a parameter is a function's.
+        self.flow.ret = stated.filter(|_| !params.is_empty());
         let root = match self.names.node(node) {
             Node::Attribute { .. } => self.marker_value(value),
             Node::Comptime { inner }

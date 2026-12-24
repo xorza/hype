@@ -1,14 +1,12 @@
-use alloc::vec;
 use alloc::vec::Vec;
 use core::mem;
 
 use collections::{BitSet, Id, index};
 use syntax::Mutability;
 
-use crate::mir::{
-    Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue, Statement,
-    Terminator,
-};
+use crate::borrowck::liveness::Liveness;
+use crate::borrowck::region_values::RegionValues;
+use crate::mir::{Block, BlockId, LocalId, Mir, Place, Point, Projection};
 use crate::program::Program;
 use crate::program::adt_region::Variance;
 use crate::program::assoc_regions::OfRegion;
@@ -51,8 +49,7 @@ pub(crate) struct Regions {
     /// What each region of the part being read is of.
     found: Vec<OfRegion<u32>>,
     pub(crate) constraints: Vec<Outlives>,
-    /// What each region holds, once [`solve`](Self::solve) has found it.
-    pub(crate) values: Vec<BitSet<Element>>,
+    values: Option<RegionValues>,
 }
 
 /// A region that lives at least as long as another, where a value of one goes to a place of
@@ -89,9 +86,14 @@ impl Points {
     }
 
     pub(crate) fn index(&self, at: Point) -> u32 {
-        let start = self.starts[index::to_usize(at.block.index())];
+        let start = self.start(at.block);
         debug_assert!(start + at.statement < self.starts[index::to_usize(at.block.index()) + 1]);
         start + at.statement
+    }
+
+    /// The number of a block's first point.
+    pub(crate) fn start(&self, block: BlockId) -> u32 {
+        self.starts[index::to_usize(block.index())]
     }
 
     pub(crate) fn element(&self, at: Point) -> Id<Element> {
@@ -150,8 +152,12 @@ impl Regions {
             constraints: Vec::new(),
             found: Vec::new(),
             lists: (0..count).map(RegionId::new).collect(),
-            values: Vec::new(),
+            values: None,
         }
+    }
+
+    pub(crate) const fn count(&self) -> u32 {
+        self.count
     }
 
     pub(crate) const fn universal_count(&self) -> u32 {
@@ -161,7 +167,7 @@ impl Regions {
     /// A region of its own, for a loan or a generic argument of a call.
     pub(crate) fn add(&mut self) -> RegionId {
         debug_assert!(
-            self.values.is_empty(),
+            self.values.is_none(),
             "the regions are solved once all are added"
         );
         self.count += 1;
@@ -337,223 +343,31 @@ impl Regions {
     /// Finds what each region holds: one that outlives the body every point and its own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
     pub(crate) fn solve(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
-        debug_assert!(self.values.is_empty());
-        let element_count = points.count() + self.universal_count;
-        self.values = vec![BitSet::new(element_count); index::to_usize(self.count)];
-        for (nth, value) in (0..self.universal_count).zip(&mut self.values) {
-            for point in 0..points.count() {
-                value.insert(Id::new(point));
-            }
-            value.insert(points.end(RegionId::new(nth)));
-        }
-        self.add_liveness(mir, destroying, points);
-
-        // Each region's value goes to every region that outlives it, until none grows. A
-        // region is queued again only when its value grew, which it does at most once an
-        // element.
-        let region_count = index::to_usize(self.count);
-        let mut by_short: Vec<u32> = (0..index::from_usize(self.constraints.len())).collect();
-        by_short.sort_unstable_by_key(|&nth| self.constraints[index::to_usize(nth)].short);
-        let mut starts = vec![0_u32; region_count + 1];
-        for constraint in &self.constraints {
-            starts[index::to_usize(constraint.short.index()) + 1] += 1;
-        }
-        for slot in 1..=region_count {
-            starts[slot] += starts[slot - 1];
-        }
-        let mut queue: Vec<RegionId> = (0..self.count).map(RegionId::new).collect();
-        let mut is_queued = vec![true; region_count];
-        let mut short_value = BitSet::new(element_count);
-        while let Some(short) = queue.pop() {
-            let slot = index::to_usize(short.index());
-            is_queued[slot] = false;
-            short_value.clone_from(&self.values[slot]);
-            let run = index::to_usize(starts[slot])..index::to_usize(starts[slot + 1]);
-            for &nth in &by_short[run] {
-                let long = self.constraints[index::to_usize(nth)].long;
-                let long_slot = index::to_usize(long.index());
-                if self.values[long_slot].union(&short_value)
-                    && !mem::replace(&mut is_queued[long_slot], true)
-                {
-                    queue.push(long);
+        debug_assert!(self.values.is_none());
+        let live = Liveness::run(mir, destroying, points, self);
+        let local_region_count = *self.local_starts.last().expect("it ends with the count");
+        self.values = Some(RegionValues::solve(
+            self.count,
+            &self.constraints,
+            |region, runs| {
+                if region.index() < self.universal_count {
+                    let end = points.end(region).index();
+                    runs.extend([0..points.count(), end..end + 1]);
+                } else if region.index() < local_region_count {
+                    runs.extend_from_slice(live.of(self.local_of(region)));
                 }
-            }
-        }
+            },
+        ));
     }
 
-    /// Adds to the regions of each local's type the points where the local is live: where
-    /// what it holds is used later, with no assignment of the whole local before. A drop uses
-    /// its local where its block is one of `destroying`.
-    fn add_liveness(&mut self, mir: &Mir, destroying: &BitSet<Block>, points: &Points) {
-        let local_count = mir.locals.len();
-        let block_count = index::to_usize(mir.blocks.len());
-        let mut entry: Vec<BitSet<Local>> = vec![BitSet::new(local_count); block_count];
-        let mut state = BitSet::new(local_count);
-        // Each round but the last adds a local to some block's set, and a block's set holds
-        // each local once.
-        let round_count = block_count * index::to_usize(local_count) + 1;
-        let mut is_done = false;
-        for _ in 0..=round_count {
-            let mut is_changed = false;
-            for block in (0..mir.blocks.len()).rev().map(BlockId::new) {
-                Self::live_out(mir, block, &entry, &mut state);
-                for at in Self::points_back(mir, block) {
-                    Self::transfer(mir, at, destroying, &mut state);
-                }
-                is_changed |= entry[index::to_usize(block.index())].union(&state);
-            }
-            if !is_changed {
-                is_done = true;
-                break;
-            }
-        }
-        assert!(
-            is_done,
-            "each round but the last adds a local to a block's set"
-        );
-
-        for block in mir.blocks.ids() {
-            Self::live_out(mir, block, &entry, &mut state);
-            for at in Self::points_back(mir, block) {
-                Self::transfer(mir, at, destroying, &mut state);
-                let element = points.element(at);
-                for local in state.iter() {
-                    if local.index() <= mir.param_count {
-                        continue;
-                    }
-                    // A local's regions are listed at their own positions.
-                    let PlaceRegions { start, len } = self.of_local(local);
-                    for region in start..start + len {
-                        self.values[index::to_usize(region)].insert(element);
-                    }
-                }
-            }
-        }
+    /// What each region holds, once [`solve`](Self::solve) has found it.
+    pub(crate) const fn values(&self) -> &RegionValues {
+        self.values.as_ref().expect("the regions are solved")
     }
 
-    /// A block's end, then its statements, the last first.
-    fn points_back(mir: &Mir, block: BlockId) -> impl Iterator<Item = Point> + use<> {
-        let run = &mir.blocks[block].statements;
-        (0..=run.end - run.start)
-            .rev()
-            .map(move |statement| Point { block, statement })
-    }
-
-    /// The locals live where a block's end leaves it: those live where a block after it starts.
-    fn live_out(mir: &Mir, block: BlockId, entry: &[BitSet<Local>], state: &mut BitSet<Local>) {
-        state.clear();
-        mir.successors(block, |next| {
-            state.union(&entry[index::to_usize(next.index())]);
-        });
-    }
-
-    /// The locals live before a point, from those live after it: a drop uses its local where
-    /// its block is one of `destroying`.
-    fn transfer(mir: &Mir, at: Point, destroying: &BitSet<Block>, state: &mut BitSet<Local>) {
-        // A place assigned whole gives its local a value; one assigned through a reference
-        // uses the local that holds the reference.
-        let write = |state: &mut BitSet<Local>, place: Place| {
-            let projection = mir.projection(place);
-            if projection.is_empty() {
-                state.remove(place.local);
-            } else if projection.contains(&Projection::Deref) {
-                state.insert(place.local);
-            }
-        };
-        // A place reads the positions of its indexes.
-        let indexes = |state: &mut BitSet<Local>, place: Place| {
-            for local in mir.index_locals(place) {
-                state.insert(local);
-            }
-        };
-        let read = |state: &mut BitSet<Local>, operand: Operand| {
-            if let Operand::Copy(place) | Operand::Move(place) = operand {
-                state.insert(place.local);
-                indexes(state, place);
-            }
-        };
-        if let Some(&statement) = mir.statements(at.block).get(index::to_usize(at.statement)) {
-            match statement {
-                Statement::Assign(place, value) => {
-                    write(state, place);
-                    indexes(state, place);
-                    match value {
-                        Rvalue::Use(operand)
-                        | Rvalue::Unary { operand, .. }
-                        | Rvalue::Convert { operand, .. }
-                        | Rvalue::Unsize(operand)
-                        | Rvalue::Pointer(operand)
-                        | Rvalue::Cast(operand)
-                        | Rvalue::Address(operand)
-                        | Rvalue::FromAddress(operand)
-                        | Rvalue::MeasureOf {
-                            pointer: operand, ..
-                        }
-                        | Rvalue::Repeat { value: operand, .. }
-                        | Rvalue::Erase { operand, .. } => {
-                            read(state, operand);
-                        }
-                        Rvalue::MulAdd(floats) => {
-                            for float in floats {
-                                read(state, float);
-                            }
-                        }
-                        Rvalue::Binary { lhs, rhs, .. }
-                        | Rvalue::Offset {
-                            pointer: lhs,
-                            count: rhs,
-                            ..
-                        }
-                        | Rvalue::Parts {
-                            pointer: lhs,
-                            len: rhs,
-                        }
-                        | Rvalue::Distance {
-                            pointer: lhs,
-                            origin: rhs,
-                        } => {
-                            read(state, lhs);
-                            read(state, rhs);
-                        }
-                        Rvalue::Measure { .. } | Rvalue::Lend(_) | Rvalue::LendConstant { .. } => {}
-                        Rvalue::Ref { place, .. }
-                        | Rvalue::Own { place, .. }
-                        | Rvalue::Discriminant(place)
-                        | Rvalue::Len(place) => {
-                            state.insert(place.local);
-                            indexes(state, place);
-                        }
-                        Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
-                            for &operand in mir.operands(fields) {
-                                read(state, operand);
-                            }
-                        }
-                    }
-                }
-                Statement::StorageLive(local) | Statement::StorageDead(local) => {
-                    state.remove(local);
-                }
-                // Ends what the local holds, as a drop does, and reads nothing.
-                Statement::Deinit(_) => {}
-            }
-            return;
-        }
-        match mir.blocks[at.block].terminator {
-            Terminator::Switch { value, .. } | Terminator::Assert { cond: value, .. } => {
-                read(state, value);
-            }
-            Terminator::Call { args, dest, .. } => {
-                write(state, dest);
-                indexes(state, dest);
-                for &operand in mir.operands(args) {
-                    read(state, operand);
-                }
-            }
-            Terminator::Return => state.insert(Mir::RESULT),
-            Terminator::Drop { place, .. } if destroying.contains(at.block) => {
-                state.insert(place.local);
-            }
-            Terminator::Goto(_) | Terminator::Drop { .. } => {}
-        }
+    /// Whether the local's type has regions that hold the points where it is live: one of the
+    /// signature's hold every point.
+    pub(crate) fn has_live_regions(&self, mir: &Mir, local: LocalId) -> bool {
+        local.index() > mir.param_count && self.of_local(local).len != 0
     }
 }

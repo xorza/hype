@@ -117,7 +117,9 @@ impl Checker<'_> {
             let ty = from;
             let at = self.names.at(self.node(value));
             let error = match (target, self.kind(from)) {
-                (_, TyKind::Error | TyKind::Never) => return self.error_expr(node),
+                (_, TyKind::Error) => return self.error_expr(node),
+                // Taken where any type is expected.
+                (_, TyKind::Never) => return value,
                 (ConvertTy::Char, _) => SemaError::Check(CheckError::CharNotOfInteger { ty, at }),
                 (_, TyKind::Char) => SemaError::Check(CheckError::ConvertedChar { at }),
                 _ => SemaError::Check(CheckError::ConvertedNotNumber { function, ty, at }),

@@ -701,44 +701,50 @@ fn text_of(text: &str) -> String {
 }
 
 #[test]
-fn a_block_is_its_lines_less_the_white_space_of_the_last() {
+fn a_block_is_its_lines_less_the_white_space_they_share() {
     // A line end is one byte in the text, whichever the file has.
-    let written = "\"\"\"\r\n  a\r\n\r\n   b \r\n  \"\"\".len";
+    let written = "\"\r\n  a\r\n\r\n   b \r\n\".len";
     assert_eq!(
         tokens(written),
         [
-            (K::BlockStart, "\"\"\""),
+            (K::BlockStart, "\""),
             (K::BlockText, "a"),
             (K::BlockLine, "\r\n"),
             (K::BlockLine, "\r\n"),
             (K::BlockText, " b "),
-            (K::BlockEnd, "\"\"\""),
+            (K::BlockEnd, "\""),
             (K::Dot, "."),
             (K::Ident, "len"),
         ]
     );
     let cases = [
         (written, "a\n\n b "),
-        ("\"\"\"\n\"\"\"", ""),
-        // A line with less white space than the block is empty where it holds nothing else.
-        ("\"\"\"\n \n  \"\"\"", ""),
-        ("\"\"\" \t\n\n\n\"\"\"", "\n"),
-        ("\"\"\"\n\ta\n\t\"\"\"", "a"),
-        ("\"\"\"\n    a\n  b\n  \"\"\"", "  a\nb"),
-        // Nothing in it is an escape, a comment or documentation.
+        ("\"\n\"", ""),
+        ("  f(\"\n  \")", ""),
+        // Blanks after the quote that opens it, and a blank line of any white space.
+        ("\" \t\n \n\n\"", "\n"),
+        ("\"\n\ta\n\t\tb\n\"", "a\n\tb"),
+        // The least of the lines, wherever it is.
+        ("\"\n    a\n  b\n   c\n\"", "  a\nb\n c"),
+        // A blank line may have less than the others, and keeps what it has more.
+        ("\"\n  a\n \n    \n\"", "a\n\n  "),
+        // As far in as the line that opens it, wherever on that line it opens.
+        ("  f(\"\n   a\n  \")", "a"),
+        ("  f(\"\n   a\n    \"\n  \")", "a\n \""),
+        // Its quotes are text, and nothing in it is a comment or documentation.
         (
-            "\"\"\"\n\\n \\$ // /// $ \"\"\n\"\"\"",
-            "\\n \\$ // /// $ \"\"",
+            "\"\n \"a\" \"\" \"\"\" // /// $ {\n\"",
+            "\"a\" \"\" \"\"\" // /// $ {",
         ),
-        // Four quotes hold three, on a line's start too.
-        ("\"\"\"\"\n\"\"\"\n\"\"\"\"", "\"\"\""),
+        // Its escapes are those of a string.
+        ("\"\n \\x20 \\\\n \\${a}\\n\\\"\n\"", "  \\n ${a}\n\""),
     ];
     for (written, text) in cases {
         assert_eq!(text_of(written), text, "{written:?}");
     }
     // Its end closes a statement, and two quotes open no block.
     assert_eq!(
-        kinds("\"\"\"\n\"\"\"\n\"\""),
+        kinds("\"\n\"\n\"\""),
         [
             K::BlockStart,
             K::BlockEnd,
@@ -747,6 +753,55 @@ fn a_block_is_its_lines_less_the_white_space_of_the_last() {
             K::StrEnd
         ]
     );
+}
+
+#[test]
+fn a_block_that_is_not_closed_ends_at_a_line_no_deeper() {
+    use SyntaxErrorKind::{BlockIndent, UnterminatedBlock};
+    // The quote is byte 4: what stands deeper is its text, and the line after a statement of its own.
+    let (found, errors) = lex("x = \"\n  a\n\ny");
+    assert_eq!(
+        found,
+        [
+            (K::Ident, "x"),
+            (K::Eq, "="),
+            (K::BlockStart, "\""),
+            (K::Newline, "\n"),
+            (K::Ident, "y"),
+        ]
+    );
+    assert_eq!(errors, [error(UnterminatedBlock, 4, 5)]);
+    // A quote less far in closes it, and so does one behind other white space.
+    for text in ["  \"\n    a\n \"", "\t\"\n\t\ta\n \""] {
+        let (found, errors) = lex(text);
+        let found: Vec<K> = found.into_iter().map(|(kind, _)| kind).collect();
+        assert_eq!(
+            found,
+            [K::BlockStart, K::BlockText, K::BlockEnd],
+            "{text:?}"
+        );
+        let at = u32::try_from(text.find('"').unwrap()).unwrap();
+        assert_eq!(errors, [error(UnterminatedBlock, at, at + 1)], "{text:?}");
+    }
+    // With nothing below, the text has no more.
+    assert_eq!(lex("\"").1, [error(UnterminatedBlock, 0, 1)]);
+    assert_eq!(lex("\"\n  a").1, [error(UnterminatedBlock, 0, 1)]);
+    // A tab is not the spaces of the first line: `b` is byte 8.
+    assert_eq!(lex("\"\n  a\n\t\tb\n\"").1, [error(BlockIndent, 8, 9)]);
+}
+
+#[test]
+fn three_quotes_are_one_mistake() {
+    use SyntaxErrorKind::TripleQuotes;
+    for text in ["\"\"\"\na\n\"\"\"", "\"\"\"a\"\"\"", "\"\"\"\"\n\"\"\"\""] {
+        let (found, errors) = lex(text);
+        assert_eq!(found, [(K::Invalid, text)]);
+        assert_eq!(errors, [error(TripleQuotes, 0, 3)]);
+    }
+    // With none below that close it, only they are.
+    let (found, errors) = lex("\"\"\"\nb");
+    assert_eq!(found, [(K::Invalid, "\"\"\""), (K::Ident, "b")]);
+    assert_eq!(errors, [error(TripleQuotes, 0, 3)]);
 }
 
 #[test]
@@ -822,7 +877,7 @@ fn a_substitution_holds_strings_that_hold_more() {
     );
     assert_eq!(errors, []);
 
-    // Two quotes are an empty string, and three are a block's, which a line does not hold.
+    // Two quotes are an empty string, and three are nothing.
     let (tokens, errors) = lex(r#""${""}${"""}""#);
     assert_eq!(
         tokens,
@@ -838,7 +893,7 @@ fn a_substitution_holds_strings_that_hold_more() {
             (K::StrEnd, "\""),
         ]
     );
-    assert_eq!(errors, [error(SyntaxErrorKind::BlockInSubst, 8, 11)]);
+    assert_eq!(errors, [error(SyntaxErrorKind::TripleQuotes, 8, 11)]);
 }
 
 #[test]
@@ -881,7 +936,6 @@ fn a_string_open_at_its_line_end_is_cut_there() {
     assert_eq!(errors, [error(UnterminatedString, 0, 7)]);
 
     // Open where the text ends, in each mode.
-    assert_eq!(lex("\"").1, [error(UnterminatedString, 0, 1)]);
     assert_eq!(lex("\"ab").1, [error(UnterminatedString, 0, 3)]);
     assert_eq!(lex("\"${a").1, [error(UnterminatedString, 0, 4)]);
     assert_eq!(lex("\"${a:x").1, [error(UnterminatedString, 0, 6)]);

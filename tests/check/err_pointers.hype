@@ -57,6 +57,13 @@ unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64)
 @intrinsic
 fn lock(word: *mut u64)
 
+// To where nothing is written, and a number of no word.
+@intrinsic
+unsafe fn copy_bytes(from: *u8, to: *u8, size: usize)
+
+@intrinsic
+fn random_word() -> u32
+
 @intrinsic
 unsafe fn unlock(word: *mut u64) -> bool
 
@@ -68,6 +75,9 @@ unsafe fn clone(number: usize) -> isize
 
 @intrinsic
 fn thread_entry() -> *mut u8
+
+@intrinsic
+fn fault_entry() -> *mut u8
 
 @intrinsic
 fn out_of_memory()

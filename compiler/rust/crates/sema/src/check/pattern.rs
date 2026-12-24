@@ -126,7 +126,8 @@ impl Checker<'_> {
             Node::Paren { inner } => self.pattern(inner, part),
             Node::Wildcard => self.push_pat(Pat::Wild, ty, node),
             Node::Name if !self.names.is_lang_variant(self.names.first_token(node)) => {
-                self.bind(self.names.first_token(node), Mutability::Shared, part, node)
+                let name = self.names.first_token(node);
+                self.bind(name, Mutability::Shared, part, node)
             }
             Node::MutBind { name } => self.bind(name, Mutability::Mutable, part, node),
             Node::Binary {
@@ -319,18 +320,27 @@ impl Checker<'_> {
                 .error(SemaError::Pattern(PatternError::VariantForm { of, at }));
             return self.push_pat(Pat::Wild, self.error, node);
         }
-        let fields = IdList::default();
-        self.push_pat(Pat::Variant { variant, fields }, ty, node)
+        let pat = self.variant_or_parts(variant, IdList::default(), ty);
+        self.push_pat(pat, ty, node)
+    }
+
+    /// The pattern of the variant at `variant` where a value of `ty` is matched: its parts alone where
+    /// that is `Never`, which has no variant.
+    fn variant_or_parts(&self, variant: u32, fields: IdList<Pat>, ty: TyId) -> Pat {
+        if ty == self.never {
+            Pat::Fields(fields)
+        } else {
+            Pat::Variant { variant, fields }
+        }
     }
 
     /// The type a pattern that names its own, `named`, matches where a value of `ty` is
-    /// matched: `named`, or the error type where the two differ or `ty` is the error. A pattern
-    /// under a value that is never made is held to nothing.
+    /// matched: `named`, or the error type where the two differ or `ty` is the error. No value of
+    /// `Never` is made, so a pattern of one is held to no type, and it and each part of it are of
+    /// `Never` too.
     fn pattern_ty(&mut self, named: TyId, ty: TyId, node: NodeId) -> TyId {
-        match self.kind(ty) {
-            TyKind::Error => return self.error,
-            TyKind::Never => return named,
-            _ => {}
+        if let TyKind::Error | TyKind::Never = self.kind(ty) {
+            return ty;
         }
         let at = self.names.at(node);
         if self.is_same(named, ty, at) {
@@ -365,7 +375,7 @@ impl Checker<'_> {
         let named = self.names.intern(TyKind::Adt { def, args });
         let matched = self.pattern_ty(named, ty, node);
         // A value of no type known, or of another, states none of the arguments.
-        if matched == self.error || self.kind(ty) == TyKind::Never {
+        if matched == self.error || matched == self.never {
             self.forget_args(args);
         }
         Ok((named, matched))
@@ -373,6 +383,12 @@ impl Checker<'_> {
 
     /// Checks the patterns of fields whose types are not known, each against nothing.
     fn patterns_alone(&mut self, args: NodeList) {
+        self.patterns_of(args, Part::given(self.error));
+    }
+
+    /// The patterns of fields, each checked against `part`, whichever it is of.
+    fn patterns_of(&mut self, args: NodeList, part: Part) -> IdList<Pat> {
+        let mark = self.walk.pat_stack.len();
         for nth in 0..args.len() {
             let arg = self.names.nth(args, nth);
             let arg = match self.names.node(arg) {
@@ -380,7 +396,27 @@ impl Checker<'_> {
                 Node::Rest => continue,
                 _ => arg,
             };
-            self.pattern(arg, Part::given(self.error));
+            let pat = self.pattern(arg, part);
+            self.walk.pat_stack.push(pat);
+        }
+        let list = self.body.pat_lists.push(&self.walk.pat_stack[mark..]);
+        self.walk.pat_stack.truncate(mark);
+        list
+    }
+
+    /// Whether the pattern at `node` names a variant, whatever it matches.
+    pub(super) fn names_variant(&mut self, node: NodeId) -> bool {
+        match self.names.node(node) {
+            Node::VariantName { .. } => true,
+            Node::Name => self.names.is_lang_variant(self.names.first_token(node)),
+            Node::Call { callee, .. } => self.names_variant(callee),
+            Node::Field { base, .. } => self.module_before_dot(base).is_none(),
+            Node::Binary {
+                op: BinaryOp::BitOr,
+                lhs,
+                ..
+            } => self.names_variant(lhs),
+            _ => false,
         }
     }
 
@@ -527,6 +563,10 @@ impl Checker<'_> {
         is_negative: bool,
         ty: TyId,
     ) -> PatId {
+        // One with no type stated has none here.
+        if ty == self.never {
+            return self.push_pat(Pat::Wild, ty, node);
+        }
         let literal = self.literal(node, literal, is_negative, Expect::Type(ty));
         self.literal_against(literal, ty, node)
     }
@@ -538,7 +578,7 @@ impl Checker<'_> {
         let found = self.ty(literal);
         let layers = match self.kind(ty) {
             _ if found == self.error => return self.push_pat(Pat::Wild, self.error, node),
-            TyKind::Error | TyKind::Never => return self.push_pat(Pat::Wild, self.error, node),
+            TyKind::Error | TyKind::Never => return self.push_pat(Pat::Wild, ty, node),
             TyKind::Str if found == self.text_ref => Vec::new(),
             TyKind::Infer(_) if self.is_same(found, ty, self.names.at(node)) => Vec::from([ty]),
             TyKind::Assoc(_) if self.is_open_assoc(ty) => {
@@ -580,10 +620,11 @@ impl Checker<'_> {
     fn literal_against(&mut self, literal: ExprId, ty: TyId, node: NodeId) -> PatId {
         let found = self.ty(literal);
         let ty = match self.kind(ty) {
-            TyKind::Error | TyKind::Never => {
+            TyKind::Error => {
                 self.fits(found, self.error, self.names.at(node));
                 self.error
             }
+            TyKind::Never => return self.push_pat(Pat::Wild, ty, node),
             _ if self.is_same(found, ty, self.names.at(node)) => ty,
             _ => {
                 let at = self.names.at(node);
@@ -607,8 +648,12 @@ impl Checker<'_> {
             TyKind::Tuple(_) => {
                 return self.fields_pattern(FieldsOf::Tuple(ty), fields, Part { ty, ..part }, node);
             }
+            TyKind::Never => {
+                let fields = self.patterns_of(fields, part);
+                return self.push_pat(Pat::Fields(fields), ty, node);
+            }
             // What the fields are is not known: each is matched as the value is.
-            TyKind::Error | TyKind::Never => {}
+            TyKind::Error => {}
             _ => {
                 let at = self.names.at(node);
                 self.names
@@ -629,6 +674,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> PatId {
         let Part { ty, lent } = part;
+        let is_never = ty == self.never;
         if let Some(field_ty) = self.positional_field(of) {
             let FieldsOf::Variant { variant, .. } = of else {
                 unreachable!("a value with no name is a variant's");
@@ -637,6 +683,7 @@ impl Checker<'_> {
                 self.patterns_alone(fields);
                 return self.push_pat(Pat::Wild, self.error, node);
             };
+            let field_ty = if is_never { ty } else { field_ty };
             let field_part = Part { ty: field_ty, lent };
             let pat = if self.names.node(field) == Node::Rest {
                 self.push_pat(Pat::Wild, field_ty, field)
@@ -644,7 +691,8 @@ impl Checker<'_> {
                 self.pattern(field, field_part)
             };
             let fields = self.body.pat_lists.push(&[pat]);
-            return self.push_pat(Pat::Variant { variant, fields }, ty, node);
+            let pat = self.variant_or_parts(variant, fields, ty);
+            return self.push_pat(pat, ty, node);
         }
         let count = self.fields_len(of);
         let slots = self.walk.pat_slots.len();
@@ -689,7 +737,11 @@ impl Checker<'_> {
             if field_ty.is_err() {
                 is_whole = false;
             }
-            let ty = field_ty.unwrap_or(self.error);
+            let ty = match field_ty {
+                Ok(_) if is_never => self.never,
+                Ok(ty) => ty,
+                Err(Reported(())) => self.error,
+            };
             let pat = self.pattern(pattern, Part { ty, lent });
             let slot = &mut self.walk.pat_slots[slots + index::to_usize(position)];
             if slot.replace(pat).is_some() {
@@ -737,6 +789,7 @@ impl Checker<'_> {
                     is_whole = false;
                     break;
                 };
+                let ty = if is_never { self.never } else { ty };
                 self.walk.pat_slots[slot] = Some(self.push_pat(Pat::Wild, ty, rest));
             }
         }
@@ -750,10 +803,7 @@ impl Checker<'_> {
             return self.push_pat(Pat::Wild, self.error, node);
         }
         let pat = match of {
-            FieldsOf::Variant { variant, .. } => Pat::Variant {
-                variant,
-                fields: list,
-            },
+            FieldsOf::Variant { variant, .. } => self.variant_or_parts(variant, list, ty),
             FieldsOf::Struct { .. } | FieldsOf::Tuple(_) => Pat::Fields(list),
         };
         self.push_pat(pat, ty, node)
@@ -966,6 +1016,12 @@ impl Checker<'_> {
     fn bind(&mut self, token: TokenId, mutability: Mutability, part: Part, node: NodeId) -> PatId {
         if self.names.is_constant_refused(token) {
             return self.push_pat(Pat::Wild, self.error, node);
+        }
+        let text = self.names.token_text(token);
+        if text.starts_with(|c: char| c.is_ascii_uppercase()) {
+            let at = self.names.at_token(token);
+            self.names
+                .error(SemaError::Check(CheckError::BoundAsType { at }));
         }
         let name = self.names.symbol(token);
         let (lent, ty) = self.bound_ty(token, mutability, part);

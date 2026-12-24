@@ -22,6 +22,7 @@ use check.statement.{
     unsafe_block,
 }
 use check.traits.{settle_crossings, settle_hidings, settle_obligations}
+use check.unread.warn_unread_results
 use check.usefulness.{Arm, Finding, Side, Usefulness}
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
@@ -273,7 +274,7 @@ impl Checker {
             heap:,
             names: names.move(),
             body: BodyTables.new(heap),
-            flow: Flow.new(heap, unit),
+            flow: Flow.new(heap, None),
             walk: Walk.new(heap),
             scope: Vec.new(heap),
             text: String.new(heap),
@@ -312,13 +313,13 @@ impl Checker {
             .Comptime if !self.names.program.generics[def].is_empty() => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
-                let _ty = constant_ty(self.names.program, def, at)
+                let _ = constant_ty(self.names.program, def, at)
                 self.function(def)
             },
             .Comptime => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
-                let _value = self.names.program.comptime_value(def, at, &[])
+                let _ = self.names.program.comptime_value(def, at, &[])
             },
             .AssocType => self.assoc_type(def),
             .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
@@ -441,7 +442,7 @@ impl Checker {
             },
             _, _ => { },
         }
-        if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
+        if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(name)
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
@@ -450,7 +451,7 @@ impl Checker {
             self.names.program.assert_reported()
             return
         }
-        self.flow.ret = signature.ret
+        self.flow.ret = Some(signature.ret)
         for nth in 0..params.len() {
             let (mutability:, name:, written:) = match self.names.node(
                 self.names.nth(params, nth),
@@ -629,7 +630,7 @@ impl Checker {
             fill(program, binding.ty)
         }
         let program = &*self.names.program
-        if (program.errors.len() != error_count || !hir.is_whole(program, signature.ret)) {
+        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret) {
             program.assert_reported()
             return None
         }
@@ -638,6 +639,10 @@ impl Checker {
             mut text = replace(&mut program.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())
+        }
+        // What an instance alone has may be a `Result` by its arguments.
+        if !reflects(program, def) {
+            warn_unread_results(self, &hir)
         }
         let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature)
@@ -670,9 +675,12 @@ impl Checker {
         let program = &mut *self.names.program
         let file = program.def_file(def)
         let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
-        prepare(program, &lowered.mir, def)
+        if prepare(program, &lowered.mir, def) is Err(_) {
+            return None
+        }
         // A body that neither moves nor ends a value has nothing to hold it to.
-        let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
+        let flow = MovePaths.has_ends(&lowered.mir)
+            .then(|| Dataflow.run(program.heap, &lowered.mir))
         // A body with no end has no drop.
         mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
         if &flow is Some(flow) {
@@ -696,7 +704,7 @@ impl Checker {
                 // What no `comptime` chooses has nothing wrong with it, and is left out.
                 let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
                 let flow = MovePaths.has_ends(&chosen.mir)
-                    .then(|| Dataflow.run(program, &chosen.mir))
+                    .then(|| Dataflow.run(program.heap, &chosen.mir))
                 (mir: chosen.mir.move(), flow: flow.move())
             } else {
                 (mir: lowered.mir.move(), flow: flow.move())
@@ -795,8 +803,8 @@ impl Checker {
                     (at: self.names.at(self.body.pat_nodes[alone[0]]), looped: None)
                 },
             }
-            // No value of `Never` is made.
-            if tys.iter().any(|ty| self.kind(*ty) is .Error | .NeverTy) {
+            // No value of `Never` is made, so nothing refers to one.
+            if tys.iter().any(|ty| self.is_never_made(*ty)) {
                 continue
             }
             let usefulness = Usefulness(
@@ -965,7 +973,7 @@ impl Checker {
                 }
                 let given = settled_given(self, ret, given)
                 let ret = self.resolved(ret)
-                if (resolved.contains(&self.error) || ret == self.error) {
+                if resolved.contains(&self.error) || ret == self.error {
                     return self.error
                 }
                 let declared = params
@@ -1052,6 +1060,15 @@ impl Checker {
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
         self.names.program.types[ty]
+    }
+
+    /// Whether `ty`, or what it refers to, is `Never` or one that is reported.
+    fn is_never_made(self: &Self, ty: TyId) -> bool {
+        match self.kind(ty) {
+            .Ref(pointee:, ..) => self.is_never_made(pointee),
+            .Error | .NeverTy => true,
+            _ => false,
+        }
     }
 
     /// The binding a name stands for, where a binding has it.
@@ -1339,7 +1356,7 @@ impl Checker {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
-                if (self.names.local(name) is Some(_) || is_lang_variant(&self.names, token)) {
+                if self.names.local(name) is Some(_) || is_lang_variant(&self.names, token) {
                     return None
                 }
                 let named = name_with_args(&mut self.names, token, node)

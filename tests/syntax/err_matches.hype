@@ -7,3 +7,9 @@ fn f() { match a { x if y { 1 } } }
 fn g() { match a { . => 1 } }
 fn h() { match a { if x => 1 } }
 fn i() { }
+fn j() { match a {
+    .On(n) => n
+    .Off => 0,
+    .Low => 1,
+} }
+fn k() { match a { x => y => 1 } }

@@ -122,12 +122,12 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
                 .Written(hides) => {
                     for position in position..position + count {
                         let variance = variances[position]
-                        if (!hides || !is_result && variance != Variance.Invariant) {
+                        if !hides || !is_result && variance != Variance.Invariant {
                             continue
                         }
                         for param in 0..groups.len() {
                             let group = &groups[param]
-                            if (is_result || handed.contains(&param)) {
+                            if is_result || handed.contains(&param) {
                                 for of in &group.regions {
                                     let item = Held(
                                         region: borrowck.regions.nth(regions, position),

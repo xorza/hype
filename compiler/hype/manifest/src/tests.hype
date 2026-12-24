@@ -305,7 +305,7 @@ test "each error says what is written there" fn(heap: Heap) {
         assert(Manifest.read(heap, &ast, *text, standing, &mut symbols, &mut errors) is None)
         said.append(told(heap, *text, errors.as_slice()).as_str())
     }
-    let expected = """
+    let expected = "
         title: a workspace has no key of this name
         a workspace lists its packages, as `members = ["game", "library/std"]`
         members: this key is set twice
@@ -345,6 +345,6 @@ test "each error says what is written there" fn(heap: Heap) {
         "1": expected a commit by its whole name, 40 digits of base 16 in lower case
         "h": expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case
 
-        """
+    "
     assert(said.as_str() == expected)
 }

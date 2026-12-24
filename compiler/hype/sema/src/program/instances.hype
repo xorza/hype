@@ -303,8 +303,9 @@ impl Reach {
                     if runtime is Some(runtime) {
                         let called = Instance(def: runtime, args: NO_ARGS)
                         let runtime = reached_by(program, called, caller, node)
+                        let checked = body(program, called.def, node, caller)
                         // One with an error has no body, and is reported.
-                        if !program.mirs.contains(&runtime) {
+                        if checked is Err(_) || !program.mirs.contains(&runtime) {
                             self.reached = Err(Reported())
                         } else if !self.queued.contains(&runtime) {
                             self.queued.insert(runtime, ()).drop()
@@ -424,7 +425,7 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
             mir.move()
         }
         put_constants(program, &mut mir, def)?
-        prepare(program, &mir, def)
+        prepare(program, &mir, def)?
         mir.keep_erased(program)
         program.keep_mir(instance, mir.move())
     }
@@ -472,9 +473,9 @@ pub(parent) fn check_defaults(
             Checker.check_body(program, item)
         }
         // One with parameters of its own holds for no arguments but a call's.
-        if (program.generics[item].len() != program.types.args.get(args).len() ||
-            program.bodies[item] != Lazy.Done(Ok(())) ||
-            !reflects(program, item)) {
+        if program.generics[item].len() != program.types.args.get(args).len() ||
+                program.bodies[item] != Lazy.Done(Ok(())) ||
+                !reflects(program, item) {
             continue
         }
         let instance = program.instances.intern(Instance(def: item, args:))
@@ -483,7 +484,7 @@ pub(parent) fn check_defaults(
         }
         if !program.specializations.contains(&instance) {
             // What is wrong with it is reported.
-            let _made = instantiate(program, instance)
+            let _ = instantiate(program, instance)
         }
     }
     None

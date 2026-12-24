@@ -395,8 +395,8 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
                 _ => { panic("a `Box`'s allocator is a type") },
             }
             // One already so is no coercion, and what differs is told of the types whole.
-            if (!is_unsized(checker.names.program, slice) ||
-                !is_same(checker, found, expected, checker.names.at(at))) {
+            if !is_unsized(checker.names.program, slice) ||
+                    !is_same(checker, found, expected, checker.names.at(at)) {
                 return false
             }
             (array:, slice:)
@@ -754,20 +754,13 @@ fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) 
             }
         },
         .Fn(FnTy(params:, ret:, ..)) => {
-            {
-                mut is_found = false
-                for nth in 0..checker.names.program.types.lists.get(params).len() {
-                    if {
-                        let param = checker.names.program.types.lists.get(params)[nth]
-                        holds_var(checker, param, is_sought)
-                    } {
-                        is_found = true
-                        break
-                    }
+            for nth in 0..checker.names.program.types.lists.get(params).len() {
+                let param = checker.names.program.types.lists.get(params)[nth]
+                if holds_var(checker, param, is_sought) {
+                    return true
                 }
-                is_found
-            } ||
-                holds_var(checker, ret, is_sought)
+            }
+            holds_var(checker, ret, is_sought)
         },
         _ => false,
     }

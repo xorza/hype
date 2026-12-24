@@ -10,7 +10,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Unbuilt
-use float_bounds.FloatBounds
+use float_bounds.{FloatBounds, PAST_F32, PAST_F32_LEN}
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use leaves.{Leaves, Passed}
@@ -35,7 +35,7 @@ use sema.value.panic_kind.PanicKind
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
-use syntax.number_type.{IntType, Signedness, U8}
+use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U8}
 use target.platform.Os
 
 /// Where the `Mir` starts.
@@ -1057,7 +1057,19 @@ impl Building {
     ) -> Option[(first: Test, second: Option[Test])] {
         let to = match to {
             .Number(.Int(to)) => to,
-            .Number(.Float(..)) => return None,
+            .Number(.Float(to)) => {
+                if from != ConvertTy.Number(NumberType.Float(FloatType.F64)) ||
+                        to != FloatType.F32 {
+                    return None
+                }
+                // The sign is shifted out. An infinity and a NaN are past the range.
+                let bits = self.push(Op.Bits(value), Class.Word)
+                let doubled = self.int(BinOp.AddWrapping, bits, bits)
+                let first = self.word(PAST_F32)
+                let past = self.int(BinOp.SubWrapping, doubled, first)
+                let len = self.word(PAST_F32_LEN)
+                return Some((first: Test(cond: Cond.AboveEq, lhs: past, rhs: len), second: None))
+            },
             // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
             // below zero is past every character's as one without a sign.
             .Char => {
@@ -1223,7 +1235,35 @@ impl Building {
                 let run = runtime(program, called, intrinsic)?
                 self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
             },
+            .FaultEntry => {
+                let run = runtime(program, called, intrinsic)?
+                self.push(Op.Name(Name.FaultEntry(run)), Class.Word)
+            },
             .StartData => self.push(Op.Name(Name.StartData), Class.Word),
+            // As many bytes as are written here are copied as a struct of the size is. Of any other
+            // number a function copies them.
+            .CopyBytes => {
+                let size = match args[2] {
+                    .Const(value) => bits_of(program.value(value)),
+                    _ => return Ok(false),
+                }
+                let from = self.scalar(args[0]).value
+                let to = self.scalar(args[1]).value
+                let access = match size {
+                    0 => return Ok(true),
+                    1 => Access.U8,
+                    2 => Access.U16,
+                    4 => Access.U32,
+                    8 => Access.Word,
+                    _ => {
+                        self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+                        return Ok(true)
+                    },
+                }
+                let value = self.load_at(from, 0, access)
+                self.store_at(to, 0, access, value)
+                return Ok(true)
+            },
             .StartRun => {
                 begin(self, args[0])
                 return Ok(true)

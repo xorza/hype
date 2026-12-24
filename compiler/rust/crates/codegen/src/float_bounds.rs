@@ -1,4 +1,10 @@
+use core::ops::Range;
+
 use syntax::{FloatType, IntType, Signedness};
+
+/// The bits, doubled so that the sign is gone, of each finite `f64` that is an infinity as the `f32`
+/// nearest it. The first is 2^128 - 2^103, halfway from the largest `f32` to what would follow it.
+pub(crate) const PAST_F32: Range<u64> = 0x8fdf_ffff_e000_0000..0xffe0_0000_0000_0000;
 
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
 /// A bound is the bits of a float of the type converted from, which holds it exactly.

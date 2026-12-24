@@ -59,18 +59,18 @@ test "a `comptime` value is computed within its fuel" fn(heap: Heap) {
     limits.fuel = 2
     checks_within(heap, main, limits, "")
     limits.fuel = 1
-    let error = """
+    let error = "
         src/main.hype:1:10: error: computing `ONE` takes more than 1 steps
         comptime ONE = 1_i32
                  ^^^
 
-        """
+    "
     checks_within(heap, main, limits, error)
 }
 
 test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
     // Two fields, and inside each turn the two again: 2 + 2 * 2 turns.
-    let main = """
+    let main = "
         struct Pair { a: i32, b: i32 }
         fn both[T]() {
             comptime for f in T.fields {
@@ -78,12 +78,12 @@ test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
             }
         }
         fn main() { both[Pair]() }
-        """
+    "
     mut limits = RUN
     limits.turn_count_max = 6
     checks_within(heap, main, limits, "")
     limits.turn_count_max = 5
-    let error = """
+    let error = "
         src/main.hype:4:27: error: the `comptime for` loops of one body take more than 5 turns
                 comptime for g in T.fields { }
                                   ^^^^^^^^
@@ -91,14 +91,14 @@ test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
         fn main() { both[Pair]() }
                     ^^^^^^^^^^^^
 
-        """
+    "
     checks_within(heap, main, limits, error)
 }
 
 test "instances past the bound are reported at the call that makes the next" fn(heap: Heap) {
     // `main` and the three instances it makes are four: `both[i64]` makes the fifth, and one
     // more is the whole program.
-    let main = """
+    let main = "
         struct Pair[A, B] { first: A, second: B }
         fn pair[A, B](first: A, second: B) -> Pair[A, B] {
             Pair(first: first.move(), second: second.move())
@@ -111,17 +111,17 @@ test "instances past the bound are reported at the call that makes the next" fn(
             let c = pair(true, 5_u8)
             let d = both(true, false)
         }
-        """
+    "
     mut limits = RUN
     limits.instance_count_max = 6
     checks_within(heap, main, limits, "")
     limits.instance_count_max = 4
-    let error = """
+    let error = "
         src/main.hype:5:40: error: this call makes an instance of a generic function past the 4 a program may have
         fn both[T](x: T, y: T) -> Pair[T, T] { pair(x.move(), y.move()) }
                                                ^^^^^^^^^^^^^^^^^^^^^^^^
 
-        """
+    "
     checks_within(heap, main, limits, error)
 }
 
@@ -151,11 +151,11 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
             manifest: named,
             main: "fn a() -> u8 { 1 +\n true + }\nfn c() -> u8 { true }",
             b: "",
-            told: """
+            told: "
                 main:2:9: error: expected an expression, found `}`
                 main:3:16: error: expected `u8`, found `bool`
 
-                """,
+            ",
         ),
         // What a function takes is not known where its head is wrong, and is where its body is.
         (
@@ -163,36 +163,36 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
             main:
                 "use b.{one, two}\nfn a() { one(1, 2, 3) }\nfn c() { one(1, 2) }\nfn d() { two(1, 2) }",
             b: "pub fn one(x: u8, 1) { }\npub fn two(x: u8) { 1 + }",
-            told: """
+            told: "
                 main:4:10: error: expected 1 argument, found 2
                 b:1:19: error: expected a name, found a number
                 b:2:25: error: expected an expression, found `}`
 
-                """,
+            ",
         ),
         // A name in an item that is wrong may be what the item declares, and another is not.
         (
             manifest: named,
             main: "use b.{S, gone, lost}\nfn a(s: &S) { let n = s.x }\nfn c(s: &S) { let n = s.y }",
             b: "pub struct S { pub x u8 }\npub fn { gone }",
-            told: """
+            told: "
                 main:1:17: error: `lost` is not declared
                 main:3:25: error: `S` has no field `y`
                 b:1:22: error: expected `:`, found a name
                 b:2:8: error: expected a name, found `{`
 
-                """,
+            ",
         ),
         // A constant of a type likewise.
         (
             manifest: named,
             main: "use b.S\nfn a() -> u8 { S.GONE }\nfn c() -> u8 { S.LOST }",
             b: "pub struct S { }\nimpl S { pub comptime { GONE } }",
-            told: """
+            told: "
                 main:3:18: error: `S` has no `comptime` value `LOST`
                 b:2:23: error: expected a name, found `{`
 
-                """,
+            ",
         ),
         // `two` is there, and `three` is not.
         (
@@ -200,12 +200,12 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
             main:
                 "trait T { fn one(self: &Self)\n fn two(self: &Self)\n fn three(self: &Self) }\nstruct A {}\nimpl T for A { fn one(self: &Self) { 1 + }\n fn two { } }",
             b: "",
-            told: """
+            told: "
                 main:5:6: error: the impl lacks `three`, which the trait declares with no default
                 main:5:42: error: expected an expression, found `}`
                 main:6:9: error: expected `(`, found `{`
 
-                """,
+            ",
         ),
         // Which braces pair up is not known, so what is wrong in a body of that file is not told, and
         // what the file declares is known.
@@ -213,29 +213,29 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
             manifest: named,
             main: "use b.one\nfn a() -> u8 { one() }\nfn c() -> u8 { true }",
             b: "fn z() { } }\npub fn one() -> bool { 1 }",
-            told: """
+            told: "
                 main:2:16: error: expected `u8`, found `bool`
                 main:3:16: error: expected `u8`, found `bool`
                 b:1:12: error: expected an item, found `}`
 
-                """,
+            ",
         ),
         // What stands below an item that lacks a `}` is known.
         (
             manifest: named,
             main: "use b.one\nfn a() -> u8 { one() }",
             b: "fn z() -> u8 {\n if true {\n true\n}\npub fn one() -> bool { 1 }",
-            told: """
+            told: "
                 main:2:16: error: expected `u8`, found `bool`
                 b:2:10: error: nothing closes this `{`
                 b:5:24: error: expected `bool`, found an integer
 
-                """,
+            ",
         ),
-        (manifest: "name = ", main: "fn c() -> u8 { true }", b: "", told: """
+        (manifest: "name = ", main: "fn c() -> u8 { true }", b: "", told: "
             package.hype:1:8: error: expected an expression, found the end of the file
 
-            """),
+        "),
     ]
     for (manifest:, main:, b:, told:) in &cases {
         let found = told_in_an_editor(heap, *manifest, *main, *b)

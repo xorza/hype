@@ -150,3 +150,11 @@ fn main() { }
 fn field_of_function() {
     let a = apply.count
 }
+
+struct Button { id: i32, on_click: &fn(i32) -> i32 }
+
+// A field is called in parentheses, as `button.name()` is always a method.
+fn of_field(button: &Button, held: fn() -> i32) -> i32 {
+    button.id()
+    button.on_click(1) + (button.on_click)(2) + held()
+}

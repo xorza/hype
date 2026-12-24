@@ -39,6 +39,8 @@ pub struct KnownTys {
     pub word: LangTy,
     /// `*mut u8`.
     pub bytes: LangTy,
+    /// `*u8`.
+    pub read_bytes: LangTy,
     /// `&Str`.
     pub text: LangTy,
     /// `&Piece`.
@@ -54,12 +56,17 @@ pub struct KnownTys {
 impl KnownTys {
     fn new(tys: &mut Table[LangTy]) -> KnownTys {
         let shared = Mutability.Shared
+        let byte = tys.push(LangTy.Int(U8))
         let value = tys.push(LangTy.Param(0))
         let error = tys.push(LangTy.Item(LangItem.ParseError))
         let writer = tys.push(LangTy.Item(LangItem.Writer))
         KnownTys(
-            word: LangTy.Pointer(tys.push(LangTy.Int(U64))),
-            bytes: LangTy.Pointer(tys.push(LangTy.Int(U8))),
+            word: LangTy.Pointer(
+                mutability: Mutability.Mutable,
+                pointee: tys.push(LangTy.Int(U64)),
+            ),
+            bytes: LangTy.Pointer(mutability: Mutability.Mutable, pointee: byte),
+            read_bytes: LangTy.Pointer(mutability: shared, pointee: byte),
             text: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.StrTy)),
             piece: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Item(LangItem.Piece))),
             writer: LangTy.Ref(mutability: Mutability.Mutable, pointee: writer),
@@ -128,8 +135,8 @@ pub enum LangTy {
     ResultTy(value: Id[LangTy], error: Id[LangTy]),
     /// Another lang item, of no parameter.
     Item(item: LangItem),
-    /// A `*mut` to it.
-    Pointer(pointee: Id[LangTy]),
+    /// A raw pointer to it.
+    Pointer(mutability: Mutability, pointee: Id[LangTy]),
     Slice(elem: Id[LangTy]),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(item: LangItem),
@@ -483,6 +490,13 @@ impl LangShapes {
             "runtime_free",
             "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
         )
+        // What an executable's `copy_bytes` and `random_word` call.
+        self.function(
+            LangItem.RuntimeCopy,
+            "runtime_copy",
+            "fn runtime_copy(from: *u8, to: *mut u8, size: usize)",
+        )
+        self.function(LangItem.RuntimeRandom, "runtime_random", "fn runtime_random() -> u64")
         // What an executable's `panic_text` calls.
         self.function(LangItem.RuntimePanic, "runtime_panic", "fn runtime_panic(text: &Str)")
         // What an executable's `lock` and `unlock` call.
@@ -498,6 +512,12 @@ impl LangShapes {
             LangItem.RuntimeThread,
             "runtime_thread",
             "fn runtime_thread(argument: *mut u8)",
+        )
+        // What an executable's fault runs.
+        self.function(
+            LangItem.RuntimeFault,
+            "runtime_fault",
+            "fn runtime_fault(info: *mut u8, context: *mut u8)",
         )
         // What a child runs on Linux until it is another program.
         self.function(LangItem.RuntimeChild, "runtime_child", "fn runtime_child(argument: *mut u8)")
@@ -527,7 +547,7 @@ impl LangShapes {
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
         let held = self.tys.push(LangTy.Param(0))
         let fields = [
-            self.field("pointer", LangTy.Pointer(held)),
+            self.field("pointer", LangTy.Pointer(mutability: Mutability.Mutable, pointee: held)),
             self.field("alloc", LangTy.Param(1)),
         ]
         self.structure(LangItem.Box, "box", "Box", &["T", "A"], &fields)
@@ -640,8 +660,8 @@ impl LangShapes {
                 out.put("]")
             },
             .Item(item) => out.put(self.name(item)),
-            .Pointer(pointee) => {
-                out.put("*mut ")
+            .Pointer(mutability:, pointee:) => {
+                out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
                 self.write_ty(pointee, item, out)
             },
             .Slice(elem) => {

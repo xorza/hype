@@ -112,6 +112,10 @@ pub trait Machine {
 
     /// Where a library of `system` starts a thread, with a word by its own convention: runs `run`, given the word, and ends the thread.
     fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+
+    /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
+    /// the registers are, and has the program go on from there if that returns.
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
 }
 
 /// An instruction to write.

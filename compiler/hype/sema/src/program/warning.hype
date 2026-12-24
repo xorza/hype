@@ -21,6 +21,8 @@ pub enum WarningKind {
     Deprecated(name: Symbol, text: Symbol),
     /// A call of the library's `not_implemented`.
     NotImplemented,
+    /// A name of a `Result` that nothing reads.
+    UnreadResult(name: Symbol),
 }
 
 fn message(program: &Program, kind: WarningKind) -> String {
@@ -32,6 +34,10 @@ fn message(program: &Program, kind: WarningKind) -> String {
         .NotImplemented => String.from(
             program.heap,
             "`not_implemented` is called: a run that comes here ends",
+        ),
+        .UnreadResult(name) => String.from(
+            program.heap,
+            "nothing reads the `Result` in `${program.symbols.text(name)}`, so an error in it is lost: `_` in its place loses it on purpose",
         ),
     }
 }

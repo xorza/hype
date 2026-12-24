@@ -91,11 +91,10 @@ pub(crate) struct Read {
 }
 
 impl Lowered {
-    /// Where the read of `place` at a point is written: of a place the body names, which has
-    /// one at every point that reads it.
+    /// Where the read of `place` at a point is written, or else what reads it there.
     pub(crate) fn read(&self, at: Point, place: Place) -> NodeId {
         self.find_read(at, place)
-            .expect("a place the body names is read where it is written")
+            .unwrap_or_else(|| self.mir.node_of(at))
     }
 
     /// Where the read of `place` at a point is written, where the body names the place.
@@ -133,7 +132,7 @@ impl Lowered {
                     if let TyKind::Adt { def, .. } = program.types[ty]
                         && program.has_destructor(def)
                     {
-                        let node = self.find_read(at, place).unwrap_or_else(|| mir.node_of(at));
+                        let node = self.read(at, place);
                         // A pattern takes each of its parts at one place.
                         if !found.contains(&(node, ty)) {
                             found.push((node, ty));
@@ -713,8 +712,8 @@ impl<'a> Lowerer<'a> {
         self.enter(unreached);
     }
 
-    /// Leaves the block after a call, `expr`, that does not come back: what is written after it
-    /// is reached no other way.
+    /// Leaves the block after `expr`, where it is a call that does not come back or a place of
+    /// `Never`: what is written after it is reached no other way.
     fn stop_after_never(&mut self, expr: ExprId) {
         if self.program.types[self.ty(expr)] == TyKind::Never {
             self.leave(Terminator::Goto(self.current), self.hir.nodes[expr]);
@@ -780,7 +779,11 @@ impl<'a> Lowerer<'a> {
         if let Expr::Move(moved) = self.hir.exprs[expr] {
             let place = self.place(moved);
             self.note_read(place, self.hir.nodes[moved]);
-            return Operand::Move(place);
+            return if self.is_of_data(moved) {
+                Operand::Copy(place)
+            } else {
+                Operand::Move(place)
+            };
         }
         let place = self.place(expr);
         self.note_read(place, self.hir.nodes[expr]);
@@ -852,8 +855,19 @@ impl<'a> Lowerer<'a> {
         }
     }
 
+    /// Whether a place is a part of the program's data where that stands, which stays as it is.
+    fn is_of_data(&mut self, expr: ExprId) -> bool {
+        self.data_named(expr).is_some_and(|name| self.is_read(name))
+    }
+
     /// Whether a place is a part of what a name of the program's data is a copy of.
-    fn is_of_copied_name(&mut self, mut expr: ExprId) -> bool {
+    fn is_of_copied_name(&mut self, expr: ExprId) -> bool {
+        self.data_named(expr)
+            .is_some_and(|name| !self.is_read(name))
+    }
+
+    /// The name of the program's data that `expr` is, or that it is a part of.
+    fn data_named(&self, mut expr: ExprId) -> Option<ExprId> {
         while let Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } =
             self.hir.exprs[expr]
         {
@@ -863,7 +877,7 @@ impl<'a> Lowerer<'a> {
             self.hir.exprs[expr],
             Expr::Global(_) | Expr::Constant { .. }
         );
-        is_data && !self.is_read(expr)
+        is_data.then_some(expr)
     }
 
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
@@ -1527,7 +1541,18 @@ impl<'a> Lowerer<'a> {
         let bool_ty = self.program.types.intern(TyKind::Bool);
         let holds = self.temp(bool_ty, cond_node);
         let mark = self.operand_stack.len();
-        self.push_operands(2, |nth| sides[nth]);
+        // One given away is read again where the comparison does not hold.
+        if sides
+            .iter()
+            .any(|&side| matches!(hir.exprs[side], Expr::Move(_)))
+        {
+            for side in sides {
+                let kept = self.operand_in_temp(side);
+                self.operand_stack.push(kept);
+            }
+        } else {
+            self.push_operands(2, |nth| sides[nth]);
+        }
         let [lhs, rhs] = [0, 1].map(|nth| self.operand_stack[mark + nth]);
         match by {
             Compared::Operator => {
@@ -1713,11 +1738,11 @@ impl<'a> Lowerer<'a> {
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
         if intrinsic == Intrinsic::Read {
-            let from = self.behind(self.operand_stack[mark], self.hir.nodes[call]);
+            let from = self.behind_first(mark, call);
             return Rvalue::Use(Operand::Copy(from));
         }
         if intrinsic == Intrinsic::Len {
-            let of = self.behind(self.operand_stack[mark], self.hir.nodes[call]);
+            let of = self.behind_first(mark, call);
             return Rvalue::Len(of);
         }
         let args = &self.operand_stack[mark..];
@@ -1804,8 +1829,11 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::Clone
             | Intrinsic::CloneChild
             | Intrinsic::ThreadEntry
+            | Intrinsic::FaultEntry
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
+            | Intrinsic::CopyBytes
+            | Intrinsic::RandomWord
             | Intrinsic::StartData
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
@@ -1834,6 +1862,17 @@ impl<'a> Lowerer<'a> {
     fn behind(&mut self, operand: Operand, node: NodeId) -> Place {
         let reference = self.in_place(operand, node);
         self.part(reference, Projection::Deref)
+    }
+
+    /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
+    /// `mark`, read where the argument is written.
+    fn behind_first(&mut self, mark: usize, call: ExprId) -> Place {
+        let Expr::Call { args, .. } = self.hir.exprs[call] else {
+            unreachable!("an intrinsic is called");
+        };
+        let place = self.behind(self.operand_stack[mark], self.hir.nodes[call]);
+        self.note_read(place, self.hir.nodes[self.hir.lists[args][0]]);
+        place
     }
 
     /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
@@ -1918,6 +1957,7 @@ impl<'a> Lowerer<'a> {
     /// the place is written, for what reads it.
     fn scrutinee(&mut self, scrutinee: ExprId) -> Subject {
         let (taking, named) = match self.hir.exprs[scrutinee] {
+            Expr::Move(moved) if self.is_of_data(moved) => (Taking::Read, moved),
             Expr::Move(moved) => (Taking::Apart, moved),
             _ if self.is_read(scrutinee) => (Taking::Read, scrutinee),
             _ => (Taking::Apart, scrutinee),
@@ -1944,7 +1984,11 @@ impl<'a> Lowerer<'a> {
             {
                 let moved = self.temp(subject.ty, node);
                 self.note_read(subject.place, subject.read_node);
-                self.push(moved, Rvalue::Use(Operand::Move(subject.place)), node);
+                let value = match subject.taking {
+                    Taking::Read => Operand::Copy(subject.place),
+                    Taking::Apart => Operand::Move(subject.place),
+                };
+                self.push(moved, Rvalue::Use(value), node);
                 subject.place = moved;
             }
             subjects.push(subject);
@@ -2315,7 +2359,12 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The place a field of a pattern matches, in the place `place` that its pattern does.
+    /// A part of a value of `Never` is what the value is: nothing comes to where one is read.
     fn field_place(&mut self, pat: PatId, place: Place, field: usize) -> Place {
+        if self.program.types[self.hir.pat_tys[pat]] == TyKind::Never {
+            self.leave(Terminator::Goto(self.current), self.hir.pat_nodes[pat]);
+            return place;
+        }
         let field = index::from_usize(field);
         let step = match self.hir.pats[pat] {
             Pat::Variant { variant, .. } => Projection::VariantField { variant, field },
@@ -2551,7 +2600,10 @@ impl<'a> Lowerer<'a> {
             Pat::Binding(_) | Pat::Deref(_) => {}
             Pat::Lent { .. } => unreachable!("what is lent is behind a reference"),
             Pat::Or(_) => self.end_taken(self.chosen(pat), place, read_node, is_top),
-            Pat::Wild if self.program.needs_drop(ty) => self.drop_place(place, node),
+            Pat::Wild if self.program.needs_drop(ty) => {
+                self.note_read(place, read_node);
+                self.drop_place(place, node);
+            }
             Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => {
                 if is_top {
                     self.deinit(place, read_node, node);
@@ -2688,8 +2740,14 @@ impl<'a> Lowerer<'a> {
 
     /// Where the value of an expression is: a binding's local, a field of a place, what a
     /// reference in a place refers to, or a local of its own the expression is evaluated
-    /// into.
+    /// into. Nothing comes past where one of `Never` is read.
     fn place(&mut self, expr: ExprId) -> Place {
+        let place = self.place_named(expr);
+        self.stop_after_never(expr);
+        place
+    }
+
+    fn place_named(&mut self, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
             Expr::Binding(binding) => self.binding_place(binding),
             Expr::Field { base, field } => {

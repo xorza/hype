@@ -1,0 +1,56 @@
+//! The `Result`s a body names and never reads: an error in one is lost with no word.
+
+use check.Checker
+use collections.bit_set.BitSet
+use core.cmp.Eq
+use core.iter.Iterator
+use hir.{Binding, BindingId, Expr, Hir, Role}
+use program.lang.LangItem
+use program.warning.{Warning, WarningKind, warn}
+
+/// Warns of each. A parameter is none, as its function's caller names what it gives. What is assigned to
+/// is not read by that.
+pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
+    let result = checker.names.program.lang.get(LangItem.ResultTy)
+    mut unread = BitSet.new(checker.heap, hir.bindings.len())
+    mut is_any = false
+    for id in hir.bindings.ids() {
+        if id.index() < hir.param_count {
+            continue
+        }
+        let Binding(name:, ty:, role:, ..) = hir.bindings[id]
+        let token = checker.body.binding_tokens[id.index()]
+        if checker.names.program.types[ty] is .Adt(def:, ..) &&
+                Some(def) == result &&
+                role == Role.Named &&
+                checker.names.symbol(token) == name {
+            unread.insert(id)
+            is_any = true
+        }
+    }
+    if !is_any {
+        return
+    }
+    for closure in &hir.closures {
+        for param in closure.params {
+            unread.remove(BindingId.new(param))
+        }
+    }
+    mut assigned = BitSet.new(checker.heap, hir.exprs.len())
+    for expr in &hir.exprs {
+        if *expr is .Assign(op: None, place:, ..) {
+            assigned.insert(place)
+        }
+    }
+    for id in hir.exprs.ids() {
+        if hir.exprs[id] is .Binding(binding) && !assigned.contains(id) {
+            unread.remove(binding)
+        }
+    }
+    for binding in unread.iter() {
+        let token = checker.body.binding_tokens[binding.index()]
+        let kind = WarningKind.UnreadResult(checker.names.symbol(token))
+        let at = checker.names.at_token(token)
+        warn(checker.names.program, Warning(kind:, at:))
+    }
+}

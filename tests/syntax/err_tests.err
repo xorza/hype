@@ -8,8 +8,8 @@ err_tests.hype:3:6: error: a test is named by a text of one line, which is not e
 test "a tab\tin it" { }
      ^
 err_tests.hype:4:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
-test """
-     ^^^
+test "
+     ^
 err_tests.hype:8:5: error: an attribute, `pub` or `export` cannot stand before this
 pub test "seen" { }
     ^^^^
@@ -46,7 +46,7 @@ File
       body: Block
     Test asyncness=Plain name="
       body: Block
-    Test asyncness=Plain name="""
+    Test asyncness=Plain name="
       body: Block
     Test asyncness=Plain name=seen
       body: Block

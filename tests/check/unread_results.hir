@@ -1,0 +1,153 @@
+main.save(n: i32) -> Result[i32, Failed]
+  Block: Result[i32, Failed]
+    value: If: Result[i32, Failed]
+      cond: Gt: bool
+        Binding n: i32
+        Literal 0: i32
+      then: Block: Result[i32, Failed]
+        value: Variant Ok: Result[i32, Failed]
+          value: Binding n: i32
+      else: Block: Never
+        value: Return: Never
+          Variant Err: Result[i32, Failed]
+            error: Struct: Failed
+main.pair() -> (left: Result[i32, Failed], right: Result[i32, Failed])
+  Block: (left: Result[i32, Failed], right: Result[i32, Failed])
+    value: Tuple: (left: Result[i32, Failed], right: Result[i32, Failed])
+      left: Call save: Result[i32, Failed]
+        Literal 1: i32
+      right: Call save: Result[i32, Failed]
+        Literal 0: i32
+main.told(x: T) -> T
+  Block: T
+    Let ignored: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Let twice: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Let twice#1: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 2: i32
+    Drop: ()
+      Move: Result[i32, Failed]
+        Binding twice#1: Result[i32, Failed]
+    Let mut last: Result[i32, Failed]
+      Variant Ok: Result[i32, Failed]
+        value: Literal 1: i32
+    Assign: ()
+      Binding last: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 3: i32
+    Let: (left: Result[i32, Failed], right: Result[i32, Failed])
+      Tuple: (left: Result[i32, Failed], right: Result[i32, Failed])
+        left: Binding left: Result[i32, Failed]
+        right: Binding other: Result[i32, Failed]
+      Call pair: (left: Result[i32, Failed], right: Result[i32, Failed])
+    Drop: ()
+      Move: Result[i32, Failed]
+        Binding left: Result[i32, Failed]
+    Match: ()
+      Arm: ()
+        Binding whole: Result[i32, Failed]
+        Block: ()
+      Call save: Result[i32, Failed]
+        Literal 4: i32
+    Let run: main.told.{closure#0}[T]
+      Closure: main.told.{closure#0}[T]
+    CallFn: ()
+      Unsize: &fn()
+        Ref: &main.told.{closure#0}[T]
+          Binding run: main.told.{closure#0}[T]
+    value: Move: T
+      Binding x: T
+main.told.{closure#0}() -> ()
+  Block: ()
+    Let inside: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 5: i32
+main.read(given: Result[i32, Failed]) -> Result[i32, Failed]
+  Block: Result[i32, Failed]
+    Let: Result[i32, Failed]
+      Wild: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Let dropped: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Drop: ()
+      Move: Result[i32, Failed]
+        Binding dropped: Result[i32, Failed]
+    Let asked: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    If: ()
+      cond: Is: bool
+        Variant Ok: Result[i32, Failed]
+          value: Wild: i32
+        Binding asked: Result[i32, Failed]
+      then: Block: ()
+    Let caught: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Drop: ()
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, Failed]
+            value: Binding catch: i32
+          Binding catch: i32
+        Arm: i32
+          Variant Err: Result[i32, Failed]
+            error: Wild: Failed
+          Block: i32
+            value: Literal 0: i32
+        Binding caught: Result[i32, Failed]
+    Let held: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    Let run: main.read.{closure#0}
+      Closure: main.read.{closure#0}
+        held: Ref: &Result[i32, Failed]
+          Binding held: Result[i32, Failed]
+    Drop: ()
+      CallFn: bool
+        Unsize: &fn() -> bool
+          Ref: &main.read.{closure#0}
+            Binding run: main.read.{closure#0}
+    Let each: main.read.{closure#1}
+      Closure: main.read.{closure#1}
+    CallFn: ()
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+      Unsize: &fn(Result[i32, Failed])
+        Ref: &main.read.{closure#1}
+          Binding each: main.read.{closure#1}
+    Let some: Option[Result[i32, Failed]]
+      Variant Some: Option[Result[i32, Failed]]
+        value: Call save: Result[i32, Failed]
+          Literal 1: i32
+    Let returned: Result[i32, Failed]
+      Call save: Result[i32, Failed]
+        Literal 1: i32
+    value: Move: Result[i32, Failed]
+      Binding returned: Result[i32, Failed]
+main.read.{closure#0}() -> bool
+  captures &held
+  Is: bool
+    Variant Err: Result[i32, Failed]
+      error: Wild: Failed
+    Binding held: Result[i32, Failed]
+main.read.{closure#1}(result: Result[i32, Failed]) -> ()
+  Block: ()
+main.main() -> ()
+  Block: ()
+    Drop: ()
+      Call told[i32]: i32
+        Literal 1: i32
+    Drop: ()
+      Call told[u8]: u8
+        Literal 1: u8
+    value: Drop: ()
+      Call read: Result[i32, Failed]
+        Variant Ok: Result[i32, Failed]
+          value: Literal 1: i32

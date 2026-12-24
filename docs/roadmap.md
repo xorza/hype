@@ -12,8 +12,8 @@ proposal when it is next, which takes over what stands here, and it leaves this 
    - of an `Iterator`, whether it is mapped, filtered, numbered, walked backwards or beside another, or a `for` does all of that;
    - a set, a queue of two ends and a map in order, each of which a program writes by itself now;
    - of `Fs`, a file's size and the time it was changed; of `Clock`, the time of day, where it has a time to measure from alone;
-   - random numbers, an effect `DESIGN.md` lists among those that reach the system. What asks the system for some is private to the lookup
-     of a name.
+   - random numbers, an effect `DESIGN.md` lists among those that reach the system. What asks the system for some, `platform/random.hype`,
+     is private to the library.
 2. **The first release**, the tag `v0.1.0` by which a program elsewhere takes the library, with a rule for a version before
    `1.0.0` that breaks, and executables of `hype` to download, which CI builds on each system.
 3. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.

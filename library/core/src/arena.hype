@@ -84,7 +84,7 @@ unsafe impl[A: Alloc] Alloc for Arena[A] {
 impl[A: Alloc] Destroy for Arena[A] {
     fn destroy(self: &mut Self) {
         mut run = unsafe { (*self.cursor).run }
-        while true {
+        loop {
             match run {
                 Some(last) => {
                     let Run(before:, size:, align:) = unsafe { last.read() }

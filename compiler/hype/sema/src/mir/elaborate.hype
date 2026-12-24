@@ -9,10 +9,10 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{
-    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
-    Terminator,
+    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point, Projection, Rvalue,
+    Statement, Terminator,
 }
-use mir.dataflow.{Dataflow, State}
+use mir.dataflow.{Dataflow, State, may_hold, may_lack, step}
 use mir.move_paths.{Effect, MovePath, MovePathId, MovePaths}
 use program.Program
 use program.adt.{field_count, field_ty, is_enum}
@@ -123,34 +123,39 @@ impl Elaborator {
     /// blocks that stay.
     fn decide(self: &mut Self, heap: Heap) {
         let flow = self.flow
-        mut state = State.new(heap, flow.paths.len())
-        for block in self.mir.blocks.ids() {
-            self.numbers.push(BlockId.new(self.kept_count))
-            match self.mir.blocks[block].terminator {
-                .Drop(place:, next:) => {
-                    assert(next.index() == block.index() + 1)
-                    let start = self.steps.len()
-                    let found = flow.paths.find(&self.mir, place)
-                    if found.is_exact {
-                        flow.at_end(&self.mir, block, &mut state)
-                        let ty = self.mir.place_ty(self.program, place)
-                        self.decide_path(found.path, place, ty, &state)
-                    } else {
-                        // A field nothing moves, or what a reference refers to, holds its value
-                        // wherever the place it is in is written to.
-                        self.steps.push(Step(place:, flag: None))
-                    }
-                    let run = Run.new(start, self.steps.len())
-                    let is_gone = run.is_empty()
-                    self.runs[block.index()] = run
-                    if is_gone {
-                        continue
-                    }
-                },
-                _ => { },
+        flow.visit(heap, self.mir.blocks.len(), |block, state| {
+            let end = self.mir.end_of(block)
+            for statement in 0..end.statement {
+                step(&flow.paths, &self.mir, Point(block:, statement:), state, |_, _, _, _| { })
             }
-            self.kept_count += 1
+            self.numbers.push(BlockId.new(self.kept_count))
+            if self.decide_end(block, state) {
+                self.kept_count += 1
+            }
+            step(&flow.paths, &self.mir, end, state, |_, _, _, _| { })
+        })
+    }
+
+    /// Decides the `Drop` a block may end in, where `state` holds, and says whether the block stays.
+    fn decide_end(self: &mut Self, block: BlockId, state: &State) -> bool {
+        let (place:, next:) = match self.mir.blocks[block].terminator {
+            .Drop(place:, next:) => (place:, next:),
+            _ => return true,
         }
+        assert(next.index() == block.index() + 1)
+        let start = self.steps.len()
+        let found = self.flow.paths.find(&self.mir, place)
+        if found.is_exact {
+            let ty = self.mir.place_ty(self.program, place)
+            self.decide_path(found.path, place, ty, state)
+        } else {
+            // A field nothing moves, or what a reference refers to, holds its value
+            // wherever the place it is in is written to.
+            self.steps.push(Step(place:, flag: None))
+        }
+        let run = Run.new(start, self.steps.len())
+        self.runs[block.index()] = run
+        !run.is_empty()
     }
 
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
@@ -159,10 +164,10 @@ impl Elaborator {
     fn decide_path(self: &mut Self, path: MovePathId, place: Place, ty: TyId, state: &State) {
         let flow = self.flow
         let paths = &flow.paths
-        if !paths.with_inner(path).any(|inner| state.maybe_init.contains(inner)) {
+        if !paths.with_inner(path).any(|inner| may_hold(state, inner)) {
             return
         }
-        if !paths.with_inner(path).any(|inner| state.maybe_uninit.contains(inner)) {
+        if !paths.with_inner(path).any(|inner| may_lack(state, inner)) {
             self.steps.push(Step(place:, flag: None))
             return
         }
@@ -175,8 +180,8 @@ impl Elaborator {
         }
         // Some of its parts may hold a value and some none: each field for itself. One that
         // is no path holds what the path was last given or lost as a whole.
-        let holds = state.maybe_init.contains(path)
-        let lacks = state.maybe_uninit.contains(path)
+        let holds = may_hold(state, path)
+        let lacks = may_lack(state, path)
         for field in 0..field_count(self.program, ty) {
             let field_ty = field_ty(self.program, ty, field)
             if !needs_drop(self.program, field_ty) {

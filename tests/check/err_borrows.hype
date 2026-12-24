@@ -292,3 +292,16 @@ fn destroyed_replaced(mut a: Buf, mut b: Buf) {
     w = Emptying(of: &mut b)
     show(r)
 }
+
+// The loop goes round for good, so the last block leads back.
+fn lent_around(x0: i64) -> Never {
+    mut x = x0
+    mut y = 2_i64
+    mut r = &x
+    loop {
+        y += 1
+        x += 1
+        show(r)
+        r = &y
+    }
+}

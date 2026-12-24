@@ -11,21 +11,22 @@ fn f() {
     a ..= b || c
     x = a..b
     x[a || b..]
+    x[a..,]
+    x[a.., ..b]
     x[..a || b]
     x[..=a]
     x[a..=b, c..]
-    x = y = z
     -a * !b
     -a.b
     &a + *b
     &mut a
     &&a
     &&mut a
-    - -a
+    - !a
     (a + b) * c
     a - b - c
     a = b else c
-    a else b + c
+    a else (b + c)
     a != b
     a <= b
     a > b

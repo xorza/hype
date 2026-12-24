@@ -38,6 +38,8 @@ pub struct Parser {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
+    /// The token after the last block that is an expression, an `if` or a `match` among them.
+    block_end: Option[usize],
     pub unreadable: Unreadable,
     /// How many errors are of an item that is built, those the lexer found left out: each is of the
     /// innermost it is in.
@@ -121,6 +123,7 @@ impl Parser {
             scratch: Vec.new(heap),
             last_error: None,
             is_abandoned: false,
+            block_end: None,
             unreadable:,
             claimed_count: 0,
             items: Vec.new(heap),
@@ -323,7 +326,7 @@ impl Parser {
     }
 
     /// Reports `kind` at `token`, unless the lexer reported that token as no token.
-    fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
+    pub fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
         let is_sure = match self.limit.sure_end {
             Some(sure_end) => token.index() < sure_end,
             None => true,
@@ -387,7 +390,30 @@ impl Parser {
 
     /// The first token of a node already built, where a node that wraps it starts.
     pub fn start_of(self: &Self, node: NodeId) -> usize {
-        self.ast.first_token(node).index()
+        self.first_token(node).index()
+    }
+
+    pub fn first_token(self: &Self, node: NodeId) -> TokenId {
+        self.ast.first_token(node)
+    }
+
+    /// Notes that a block which is an expression was just read.
+    pub fn after_block(self: &mut Self) {
+        self.block_end = Some(self.pos)
+    }
+
+    /// Reports an operator, or what follows a value with no space, right after a block that is one.
+    pub fn refuse_after_block(self: &mut Self) {
+        if self.block_end == Some(self.pos) {
+            self.error(SyntaxErrorKind.AfterBlock)
+        }
+    }
+
+    /// Reports the result `ret` of a function where it is `()`, which is what no result is.
+    pub fn refuse_unit(self: &mut Self, ret: Option[NodeId]) {
+        if ret is Some(ret) && self.node(ret) == Node.Unit {
+            self.error_at(self.first_token(ret), SyntaxErrorKind.UnitResult)
+        }
     }
 
     pub fn node(self: &Self, id: NodeId) -> Node {
@@ -918,7 +944,12 @@ impl Parser {
                     self.expected(Expected.Token(TokenKind.Ident))
                     self.skip()
                 } else {
+                    let open = TokenId.new(self.pos)
+                    let error_count = self.ast.errors().len()
                     names = self.brace_list(|parser| parser.bare_name())
+                    if names.len() == 1 && self.ast.errors().len() == error_count {
+                        self.error_at(open, SyntaxErrorKind.OneInBraces)
+                    }
                 }
                 break
             }
@@ -971,6 +1002,7 @@ impl Parser {
             NO_NODES
         }
         let ret = self.ty_after(TokenKind.Arrow)
+        self.refuse_unit(ret)
         let from = self.from(ret)
         let effects = self.used_effects(UsesOf.Function)
         let body = self.at(TokenKind.LBrace).then(|| expression.block(self))
@@ -1083,14 +1115,13 @@ impl Parser {
         }
     }
 
-    /// Reports the comma right before the `)` that was read, if there is one.
-    pub fn refuse_comma(self: &mut Self) {
+    /// The comma right before the `)` that was read, if there is one.
+    pub fn last_comma(self: &Self) -> Option[TokenId] {
         let comma = TokenId.new(self.pos - 2)
         let tokens = self.ast.tokens()
-        if tokens.get(TokenId.new(self.pos - 1)).kind == TokenKind.RParen &&
-                tokens.get(comma).kind == TokenKind.Comma {
-            self.error_at(comma, SyntaxErrorKind.CommaInParens)
-        }
+        let ends_so = tokens.get(TokenId.new(self.pos - 1)).kind == TokenKind.RParen &&
+            tokens.get(comma).kind == TokenKind.Comma
+        ends_so.then(|| comma)
     }
 
     /// `[T, A: Bound = Heap, @must_close U, comptime N: usize]`, or nothing.
@@ -1482,7 +1513,11 @@ impl Parser {
             if !self.eat(TokenKind.Comma) && needs_comma {
                 // Reported where the comma is missing. At a line's end nothing is skipped, so
                 // the item on the next line is read.
-                self.expected(Expected.CommaOr(TokenKind.RBrace))
+                if self.at(TokenKind.FatArrow) && self.node(node) is .Arm(..) {
+                    self.error(SyntaxErrorKind.ArmGoesOn)
+                } else {
+                    self.expected(Expected.CommaOr(TokenKind.RBrace))
+                }
                 self.skip_until(|kind| kind == TokenKind.Comma)
                 self.eat(TokenKind.Comma).drop()
             }

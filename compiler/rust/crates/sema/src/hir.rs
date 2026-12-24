@@ -815,6 +815,7 @@ impl Hir {
                 (_, Some(variant)) => {
                     Some(program.variant_fields(ty, variant)[index::to_usize(nth)].name)
                 }
+                (_, None) if program.types[ty] == TyKind::Never => None,
                 (_, None) => Some(program.field_symbol(ty, nth)),
             };
             let label = match name {

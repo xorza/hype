@@ -707,7 +707,7 @@ fn init_if(
         set.push_all(&checker.walk.set_fields[set_mark..])
         let inits = checker.walk.stack.len()
         // One that does not say which field it is is reported.
-        let _is_named = init_node(checker, of, set_mark, fields)
+        let _ = init_node(checker, of, set_mark, fields)
         checker.walk.stack.truncate(inits)
         checker.walk.set_fields.truncate(set_mark)
         checker.walk.set_fields.push_all(set.as_slice())

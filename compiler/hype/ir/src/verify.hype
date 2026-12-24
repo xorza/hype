@@ -88,9 +88,9 @@ fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result[Vec[Option
             (row: block.insts, is_param: false),
         ] {
             for nth in *row {
-                if (nth >= count ||
-                    blocks[nth] is Some(_) ||
-                    *is_param != (function.insts[ValueId.new(nth)].op == Op.Param)) {
+                if nth >= count ||
+                        blocks[nth] is Some(_) ||
+                        *is_param != (function.insts[ValueId.new(nth)].op == Op.Param) {
                     fail Fault.WrongRow(id)
                 }
                 blocks[nth] = Some(id)

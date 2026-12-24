@@ -55,12 +55,12 @@ enum Held { Text(value: Fmt) }
 src/main.hype:38:16: error: `"${n}"` ends while a reference to it is still used
     let text = "${n}"
                ^^^^^^
-src/main.hype:38:5: note: a value in no place ends with its statement
+src/main.hype:38:5: note: a text with `${…}` ends with its statement: `String.from` keeps it
     let text = "${n}"
     ^^^^^^^^^^^^^^^^^
 src/main.hype:42:30: error: the result refers to `"${n}"`, which ends with the call
 fn returned(n: i32) -> Fmt { "${n}" }
                              ^^^^^^
-src/main.hype:42:30: note: a value in no place ends with its statement
+src/main.hype:42:30: note: a text with `${…}` ends with its statement: `String.from` keeps it
 fn returned(n: i32) -> Fmt { "${n}" }
                              ^^^^^^

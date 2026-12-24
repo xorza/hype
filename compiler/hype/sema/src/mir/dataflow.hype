@@ -1,13 +1,13 @@
 use collections.bit_set.BitSet
-use collections.id.Run
+use collections.sparse_map.SparseMap
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use mir.{Block, BlockId, ENTRY, Mir, Point, Projection}
+use mir.{Block, BlockId, Mir, Place, Point, Projection}
+use mir.entry_states.EntryStates
 use mir.lower.Lowered
 use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths}
 use program.Program
@@ -22,20 +22,23 @@ use syntax.node.NodeId
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,
 /// over its move paths.
-pub struct Dataflow {
-    pub(parent) paths: MovePaths,
-    /// By the block's index.
-    entry: Vec[State],
+pub struct Dataflow { pub(parent) paths: MovePaths, entry: EntryStates[MovePath, Holding] }
+
+/// What a path holds on the ways to a point.
+@derive(Copy, Eq)
+pub(parent) enum Holding {
+    /// A value.
+    Value,
+    /// None: it was moved out of, or ended.
+    Nothing,
+    /// A value on some way and none on another.
+    Either,
 }
 
-/// What the paths of a body may hold at one point. A path is in both sets where the ways to
-/// the point differ, and what happens to a path happens to every path inside it.
-pub(parent) struct State {
-    /// The paths that hold a value on some way here.
-    pub maybe_init: BitSet[MovePath],
-    /// The paths that hold none on some way here: never given one, moved out of, or ended.
-    pub maybe_uninit: BitSet[MovePath],
-}
+/// What the paths of a body may hold at one point, of the locals in scope there that some statement
+/// moves out of or ends: every other one holds its value wherever it is read. What happens to a path
+/// happens to every path inside it.
+pub(parent) comptime State = SparseMap[MovePath, Holding]
 
 /// A must-close value that may still be held where it ends with no close.
 @derive(Copy, Eq)
@@ -56,96 +59,109 @@ pub struct MovedUse {
     pub moved: NodeId,
 }
 
-impl State {
-    pub(parent) fn new(heap: Heap, path_count: usize) -> Self {
-        State(maybe_init: BitSet.new(heap, path_count), maybe_uninit: BitSet.new(heap, path_count))
-    }
+/// What a path holds that holds these on two ways to one point: one it has not come into scope on
+/// gives it nothing.
+fn join(a: Option[Holding], b: Option[Holding]) -> Holding {
+    let a = a else Holding.Nothing
+    let b = b else Holding.Nothing
+    if a == b { a } else { Holding.Either }
+}
 
-    fn set(self: &mut Self, other: &Self) {
-        self.maybe_init.set(&other.maybe_init)
-        self.maybe_uninit.set(&other.maybe_uninit)
-    }
+/// Whether the path holds a value on some way.
+pub(parent) fn may_hold(state: &State, path: MovePathId) -> bool {
+    state.get(path) is Some(.Value | .Either)
+}
 
-    /// Adds what holds on another way here, and says whether that changed anything.
-    fn join(self: &mut Self, other: &Self) -> bool {
-        let is_more_init = self.maybe_init.union(&other.maybe_init)
-        let is_more_uninit = self.maybe_uninit.union(&other.maybe_uninit)
-        is_more_init || is_more_uninit
+/// Whether the path was left without its value on some way.
+pub(parent) fn may_lack(state: &State, path: MovePathId) -> bool {
+    state.get(path) is Some(.Nothing | .Either)
+}
+
+/// Makes what holds before a point, in `state`, what holds after it. `each` sees every effect in its
+/// order, as [`Dataflow::walk`] has it.
+pub(parent) fn step(
+    paths: &MovePaths,
+    mir: &Mir,
+    at: Point,
+    state: &mut State,
+    mut each: &mut fn(Point, usize, Effect, &State),
+) {
+    mut nth = 0_usize
+    MovePaths.effects(mir, at, |effect_def| {
+        each(at, nth, effect_def, state)
+        match effect_def {
+            .Read(..) => { },
+            .Move(place) | .Drop(place) | .Deinit(place) => {
+                give(paths, mir, place, Holding.Nothing, state)
+            },
+            .Write(place) => give(paths, mir, place, Holding.Value, state),
+        }
+        nth += 1
+    })
+    if at.statement < mir.statements(at.block).len() {
+        match mir.statements(at.block)[at.statement] {
+            .StorageDead(local) => {
+                for path in paths.with_inner(paths.of_local(local)) {
+                    state.remove(path).drop()
+                }
+            },
+            _ => { },
+        }
+    }
+}
+
+/// Makes a place, and what is inside it, hold `holding`, where it is a path: a field nothing moves,
+/// or what a reference refers to, is never without its value by itself.
+fn give(paths: &MovePaths, mir: &Mir, place: Place, holding: Holding, state: &mut State) {
+    let found = paths.find(mir, place)
+    if found.is_exact && paths.is_emptied(place.local) {
+        for path in paths.with_inner(found.path) {
+            state.insert(path, holding)
+        }
     }
 }
 
 impl Dataflow {
-    /// Runs every block until nothing more may hold where one starts. A block runs again
-    /// only when a path joined one of the two sets at its start, so it runs once more than
-    /// twice as often as there are paths at most.
-    pub fn run(program: &Program, mir: &Mir) -> Self {
-        let paths = MovePaths.new(program.heap, mir)
-        let block_count = mir.blocks.len()
-        mut entry = Vec.new(program.heap)
-        for _ in 0..block_count {
-            entry.push(State.new(program.heap, paths.len()))
+    pub fn run(heap: Heap, mir: &Mir) -> Self {
+        let paths = MovePaths.new(heap, mir)
+        // The parameters hold their values where the function starts.
+        mut state: State = SparseMap.new(heap, paths.len())
+        for nth in 0..mir.param_count {
+            give(&paths, mir, Place.whole(Mir.param(nth)), Holding.Value, &mut state)
         }
-        mut flow = Dataflow(paths: paths.move(), entry: entry.move())
-
-        // The parameters hold their values where the function starts, and no other local
-        // holds one. A `()` is there without being written: it has no bytes, and lowering
-        // writes none.
-        let start = &mut flow.entry[0]
-        for local in mir.locals.ids() {
-            let is_param = Run.new(1, mir.param_count + 1).contains(local.index())
-            let is_unit = program.types[mir.locals[local].ty] == TyKind.Unit
-            let set = if (is_param || is_unit) {
-                &mut start.maybe_init
-            } else {
-                &mut start.maybe_uninit
+        let entry = EntryStates.run(heap, mir, paths.len(), &mut state, join, |block, state| {
+            for at in mir.points_of(block) {
+                step(&paths, mir, at, state, |_, _, _, _| { })
             }
-            let local = flow.paths.of_local(local)
-            for path in flow.paths.with_inner(local) {
-                set.insert(path)
-            }
-        }
-
-        mut is_reached = Vec.filled(program.heap, block_count, false)
-        mut is_queued = Vec.filled(program.heap, block_count, false)
-        mut queue = Vec.from(program.heap, [ENTRY])
-        is_reached[0] = true
-        is_queued[0] = true
-        mut state = State.new(program.heap, flow.paths.len())
-        loop {
-            let block = queue.pop() else { break }
-            is_queued[block.index()] = false
-            flow.walk(mir, block, &mut state, |_, _, _, _| { })
-            mir.successors(block, |next| {
-                let slot = next.index()
-                let is_new = !replace(&mut is_reached[slot], true)
-                let is_grown = flow.entry[slot].join(&state)
-                if ((is_new || is_grown)) && !replace(&mut is_queued[slot], true) {
-                    queue.push(next)
-                }
-            })
-        }
-        flow
+        })
+        Dataflow(paths: paths.move(), entry: entry.move())
     }
 
-    /// Runs a block from what holds where it starts, in `state`: `each` sees every effect in
-    /// its order, with its point, its position among the point's effects, and what holds
-    /// before it.
+    /// Runs every block once from what holds where it starts: `each` sees every effect in its order,
+    /// with its point, its position among the point's effects, and what holds before it.
     pub(parent) fn walk(
         self: &Self,
+        heap: Heap,
         mir: &Mir,
-        block: BlockId,
-        state: &mut State,
         mut each: &mut fn(Point, usize, Effect, &State),
     ) {
-        state.set(&self.entry[block.index()])
-        for at in mir.points_of(block) {
-            mut nth = 0_usize
-            MovePaths.effects(mir, at, |effect_def| {
-                each(at, nth, effect_def, state)
-                self.apply(mir, effect_def, state)
-                nth += 1
-            })
-        }
+        self.visit(heap, mir.blocks.len(), |block, state| {
+            for at in mir.points_of(block) {
+                step(&self.paths, mir, at, state, each)
+            }
+        })
+    }
+
+    /// Goes to each of the body's `block_count` blocks in turn with what holds where it starts, which
+    /// `pass` has to make what holds where it ends, by [`step`] at each of its points.
+    pub(parent) fn visit(
+        self: &Self,
+        heap: Heap,
+        block_count: usize,
+        mut pass: &mut fn(BlockId, &mut State),
+    ) {
+        mut state: State = SparseMap.new(heap, self.paths.len())
+        self.entry.visit(block_count, &mut state, pass)
     }
 
     /// Each block whose end is a drop that may run a destructor to `found`: of a value whose
@@ -153,61 +169,17 @@ impl Dataflow {
     /// value refers to, so the drop uses it, as rustc's drop-liveness does where the place
     /// may be initialized.
     pub fn destroying_drops(self: &Self, program: &Program, mir: &Mir, found: &mut BitSet[Block]) {
-        mut state = State.new(program.heap, self.paths.len())
-        for block in mir.blocks.ids() {
-            let place = match mir.blocks[block].terminator {
-                .Drop(place:, ..) => place,
-                _ => { continue },
-            }
-            if !may_destroy(program, mir.place_ty(program, place)) {
-                continue
-            }
-            self.at_end(mir, block, &mut state)
-            // A place no statement moves is what its nearest path holds.
-            let path = self.paths.find(mir, place).path
-            if self.paths.with_inner(path).any(|inner| state.maybe_init.contains(inner)) {
-                found.insert(block)
-            }
-        }
-    }
-
-    /// What holds where a block's end starts, after its statements, to `state`.
-    pub(parent) fn at_end(self: &Self, mir: &Mir, block: BlockId, state: &mut State) {
-        state.set(&self.entry[block.index()])
-        let run = &mir.blocks[block].statements
-        for statement in 0..run.end() - run.start() {
-            let at = Point(block:, statement:)
-            MovePaths.effects(mir, at, |effect_def| self.apply(mir, effect_def, state))
-        }
-    }
-
-    /// What a statement or a block's end does to what the paths hold.
-    fn apply(self: &Self, mir: &Mir, effect_def: Effect, state: &mut State) {
-        match effect_def {
-            .Read(..) => { },
-            .Move(place) | .Drop(place) | .Deinit(place) => {
-                let found = self.paths.find(mir, place)
-                assert(found.is_exact || effect_def is .Drop(..))
-                // What an assignment ends in a place that is no path, it gives a value next.
-                if found.is_exact {
-                    for path in self.paths.with_inner(found.path) {
-                        state.maybe_init.remove(path)
-                        state.maybe_uninit.insert(path)
-                    }
+        self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
+            .Drop(place) => {
+                // A place no statement moves is what its nearest path holds.
+                let path = self.paths.find(mir, place).path
+                if may_destroy(program, mir.place_ty(program, place)) &&
+                        self.paths.with_inner(path).any(|inner| may_hold(state, inner)) {
+                    found.insert(at.block)
                 }
             },
-            .Write(place) => {
-                let found = self.paths.find(mir, place)
-                // A field nothing moves, or what a reference refers to, is never without
-                // its value by itself.
-                if found.is_exact {
-                    for path in self.paths.with_inner(found.path) {
-                        state.maybe_init.insert(path)
-                        state.maybe_uninit.remove(path)
-                    }
-                }
-            },
-        }
+            _ => { },
+        })
     }
 
     /// The path that keeps a statement or a block's end from what it does with a place, where
@@ -219,7 +191,7 @@ impl Dataflow {
                 if found.is_exact {
                     // The whole of it is read, so every part has to be there.
                     for inner in self.paths.with_inner(found.path) {
-                        if state.maybe_uninit.contains(inner) {
+                        if may_lack(state, inner) {
                             return Some(inner)
                         }
                     }
@@ -236,7 +208,7 @@ impl Dataflow {
             // was read as its parts.
             .Drop(..) | .Deinit(..) => return None,
         }
-        state.maybe_uninit.contains(path).then(|| path)
+        may_lack(state, path).then(|| path)
     }
 
     /// The body's uses of a place that may hold no value, to `found`, which holds none of
@@ -244,18 +216,15 @@ impl Dataflow {
     pub fn uses_after_moves(self: &Self, heap: Heap, lowered: &Lowered, found: &mut Vec[MovedUse]) {
         assert(found.is_empty())
         let mir = &lowered.mir
-        mut state = State.new(heap, self.paths.len())
-        for block in mir.blocks.ids() {
-            self.walk(mir, block, &mut state, |at, nth, effect_def, state| {
-                if self.missing(mir, effect_def, state) is Some(path) {
-                    let moved = self.mover(heap, lowered, at, nth, path)
-                    if found.iter().all(|earlier| earlier.moved != moved) {
-                        let used = Dataflow.written(lowered, at, effect_def)
-                        found.push(MovedUse(used:, moved:))
-                    }
+        self.walk(heap, mir, |at, nth, effect_def, state| {
+            if self.missing(mir, effect_def, state) is Some(path) {
+                let moved = self.mover(heap, lowered, at, nth, path)
+                if found.iter().all(|earlier| earlier.moved != moved) {
+                    let used = Dataflow.written(lowered, at, effect_def)
+                    found.push(MovedUse(used:, moved:))
                 }
-            })
-        }
+            }
+        })
     }
 
     /// The body's ends of a must-close value that may hold one, to `found`, which holds none
@@ -263,24 +232,19 @@ impl Dataflow {
     /// on, and never dropped.
     pub fn unclosed(self: &Self, program: &Program, mir: &Mir, found: &mut Vec[Unclosed]) {
         assert(found.is_empty())
-        mut state = State.new(program.heap, self.paths.len())
-        for block in mir.blocks.ids() {
-            self.walk(mir, block, &mut state, |_, _, effect_def, state| match effect_def {
-                .Drop(place) => {
-                    let ty = mir.place_ty(program, place)
-                    let at = self.paths.find(mir, place)
-                    if self.is_open(program, at, ty, state) {
-                        let ended = mir.blocks[block].node
-                        let name = match mir.locals[place.local].name {
-                            Some(name) => Some(name.text()),
-                            None => None,
-                        }
-                        found.push(Unclosed(name:, ended:))
+        self.walk(program.heap, mir, |at, _, effect_def, state| match effect_def {
+            .Drop(place) => {
+                let ty = mir.place_ty(program, place)
+                if self.is_open(program, self.paths.find(mir, place), ty, state) {
+                    let name = match mir.locals[place.local].name {
+                        Some(name) => Some(name.text()),
+                        None => None,
                     }
-                },
-                _ => { },
-            })
-        }
+                    found.push(Unclosed(name:, ended: mir.blocks[at.block].node))
+                }
+            },
+            _ => { },
+        })
     }
 
     /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
@@ -305,9 +269,9 @@ impl Dataflow {
         if !is_by_field {
             // Open while any part of it may hold a value.
             return if at.is_exact {
-                self.paths.with_inner(at.path).any(|path| state.maybe_init.contains(path))
+                self.paths.with_inner(at.path).any(|path| may_hold(state, path))
             } else {
-                state.maybe_init.contains(at.path)
+                may_hold(state, at.path)
             }
         }
         for field in 0..field_count(program, ty) {
@@ -415,7 +379,12 @@ impl Dataflow {
                 // A place taken apart is moved out of where the scrutinee is written.
                 return match effect_def {
                     .Move(..) | .Deinit(..) => { Before.Moved(lowered.read(at, place)) },
-                    .Write(..) | .Drop(..) | .Read(..) => { Before.Given },
+                    // The end of what a pattern leaves of a value is of the value it took.
+                    .Drop(place) => match lowered.find_read(at, place) {
+                        Some(node) => Before.Moved(node),
+                        None => Before.Given,
+                    },
+                    .Write(..) | .Read(..) => Before.Given,
                 }
             }
         }

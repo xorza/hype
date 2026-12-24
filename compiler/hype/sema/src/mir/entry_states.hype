@@ -1,0 +1,93 @@
+//! What holds where each block of a body starts.
+
+use collections.bit_set.BitSet
+use collections.id.Run
+use collections.sparse_map.SparseMap
+use collections.sparse_maps.SparseMaps
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.iter.Iterator
+use core.marker.Copy
+use mir.{Block, BlockId, ENTRY, Mir}
+
+/// What some rows of a table have where each block of a body starts, on the ways that lead there.
+/// A block that only the one before it leads to starts with what holds where that one ends, and
+/// takes no list of its own.
+pub struct EntryStates[T, V: Copy + Eq] {
+    lists: SparseMaps[T, V],
+    /// The blocks with no list.
+    continued: BitSet[Block],
+}
+
+impl[T, V: Copy + Eq] EntryStates[T, V] {
+    /// Runs the blocks until nothing more joins where one starts: `pass` makes what holds where a
+    /// block starts what holds where it ends, and `join` says what a row has that has the two on two
+    /// ways. `state` is what holds where the body starts. A block runs again only when something
+    /// joined, which a row does as often as `V` has values at most.
+    pub fn run(
+        heap: Heap,
+        mir: &Mir,
+        row_count: usize,
+        state: &mut SparseMap[T, V],
+        join: &fn(Option[V], Option[V]) -> V,
+        mut pass: &mut fn(BlockId, &mut SparseMap[T, V]),
+    ) -> EntryStates[T, V] {
+        let block_count = mir.blocks.len()
+        let continued = mir.continued(heap)
+        mut lists: SparseMaps[T, V] = SparseMaps.new(heap, block_count, row_count)
+        lists.set(ENTRY.index(), state)
+        mut reached: BitSet[Block] = BitSet.new(heap, block_count)
+        mut queued: BitSet[Block] = BitSet.new(heap, block_count)
+        reached.insert(ENTRY)
+        queued.insert(ENTRY)
+        // The first block queued runs first: most lead to later ones alone, which then run once
+        // all that leads to them has.
+        mut from = 0_usize
+        loop {
+            mut block = queued.iter_in(Run.new(from, block_count)).next() else { break }
+            queued.remove(block)
+            state.set(lists.entries(block.index()))
+            from = block.index() + 1
+            loop {
+                pass(block, state)
+                mut follower: Option[BlockId] = None
+                mir.successors(block, |next| {
+                    if continued.contains(next) {
+                        follower = Some(next)
+                        return
+                    }
+                    let is_grown = if reached.contains(next) {
+                        lists.join(next.index(), state, join)
+                    } else {
+                        reached.insert(next)
+                        lists.set(next.index(), state)
+                        true
+                    }
+                    if is_grown {
+                        queued.insert(next)
+                        from = min(from, next.index())
+                    }
+                })
+                block = follower else { break }
+            }
+        }
+        EntryStates(lists: lists.move(), continued: continued.move())
+    }
+
+    /// Goes to each of the body's `block_count` blocks in turn with what holds where it starts, which
+    /// `pass` makes what holds where it ends.
+    pub fn visit(
+        self: &Self,
+        block_count: usize,
+        state: &mut SparseMap[T, V],
+        mut pass: &mut fn(BlockId, &mut SparseMap[T, V]),
+    ) {
+        for nth in 0..block_count {
+            let block = BlockId.new(nth)
+            if !self.continued.contains(block) {
+                state.set(self.lists.entries(nth))
+            }
+            pass(block, state)
+        }
+    }
+}

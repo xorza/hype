@@ -95,7 +95,7 @@ fn plan()
     say(i64.from(i32.from(wide(2.9))))
     say(i64.from(i32.from(wide(-2.9))))
     say(i64.from(f32.from(int(16777217))))
-    let infinite = f32.from(wide(1.0e39))
+    let infinite = f32.from(wide(1.0) / wide(0.0))
     say_bool(infinite > 3.0e38 && infinite == infinite * 2.0)
 }
 
@@ -121,6 +121,8 @@ fn bounds()
     say_bool(u64.checked_from(int(-1)) is None)
     say(i64.from(f64.from(narrow(3.25))))
     say_bool(f32.from(wide(0.1)) == 0.1)
+    say_bool(f32.checked_from(wide(3.4028235677973366e38)) is None)
+    say_bool(f32.checked_from(wide(-3.4028235677973362e38)) == Some(-3.4028234663852886e38_f32))
     say_bool(f64.from(huge(18446744073709551615)) == 18446744073709551616.0)
 }
 

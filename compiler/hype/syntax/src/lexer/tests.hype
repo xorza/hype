@@ -486,78 +486,115 @@ test "a substitution holds brackets and a format" fn(heap: Heap) {
     )
 }
 
-test "a block is its lines less the white space of the last" fn(heap: Heap) {
+test "a block is its lines less the white space they share" fn(heap: Heap) {
     lexes(
         heap,
-        "\"\"\"\r\n  a\r\n\r\n   b \r\n  \"\"\".len",
+        "\"\r\n  a\r\n\r\n   b \r\n\".len",
         &[
-            "BlockStart \"\"\"",
+            "BlockStart \"",
             "BlockText a",
             "BlockLine \r\n",
             "BlockLine \r\n",
             "BlockText  b ",
-            "BlockEnd \"\"\"",
+            "BlockEnd \"",
             "Dot .",
             "Ident len",
         ],
     )
-    lexes(heap, "\"\"\"\n\"\"\"", &["BlockStart \"\"\"", "BlockEnd \"\"\""])
-    // A line with less white space than the block is empty where it holds nothing else.
-    lexes(heap, "\"\"\"\n \n  \"\"\"", &["BlockStart \"\"\"", "BlockEnd \"\"\""])
-    lexes(heap, "\"\"\" \t\n\n\n\"\"\"", &["BlockStart \"\"\"", "BlockLine \n", "BlockEnd \"\"\""])
-    lexes(heap, "\"\"\"\n\ta\n\t\"\"\"", &["BlockStart \"\"\"", "BlockText a", "BlockEnd \"\"\""])
     lexes(
         heap,
-        "\"\"\"\n    a\n  b\n  \"\"\"",
-        &["BlockStart \"\"\"", "BlockText   a", "BlockLine \n", "BlockText b", "BlockEnd \"\"\""],
+        "  f(\"\n  \")",
+        &["Ident f", "LParen (", "BlockStart \"", "BlockEnd \"", "RParen )"],
     )
-    // Nothing in it is an escape, a comment or documentation.
+    lexes(heap, "\"\n\"", &["BlockStart \"", "BlockEnd \""])
+    // Blanks after the quote that opens it, and a blank line of any white space.
+    lexes(heap, "\" \t\n \n\n\"", &["BlockStart \"", "BlockLine \n", "BlockEnd \""])
+    // The least of the lines, wherever it is.
     lexes(
         heap,
-        "\"\"\"\n\\n \\$ // /// $ \"\"\n\"\"\"",
-        &["BlockStart \"\"\"", "BlockText \\n \\$ // /// $ \"\"", "BlockEnd \"\"\""],
+        "\"\n    a\n  b\n\"",
+        &["BlockStart \"", "BlockText   a", "BlockLine \n", "BlockText b", "BlockEnd \""],
     )
-    // Four quotes hold three, on a line's start too.
+    // A blank line may have less than the others, and keeps what it has more.
     lexes(
         heap,
-        "\"\"\"\"\n\"\"\"\n\"\"\"\"",
-        &["BlockStart \"\"\"\"", "BlockText \"\"\"", "BlockEnd \"\"\"\""],
+        "\"\n  a\n \n    \n\"",
+        &[
+            "BlockStart \"",
+            "BlockText a",
+            "BlockLine \n",
+            "BlockLine \n",
+            "BlockText   ",
+            "BlockEnd \"",
+        ],
+    )
+    // Its quotes are text and its escapes a string's, and nothing in it is a comment.
+    lexes(
+        heap,
+        "\"\n \"a\" \"\"\" // /// $ \\\${ \\n\n\"",
+        &["BlockStart \"", "BlockText \"a\" \"\"\" // /// $ \\\${ \\n", "BlockEnd \""],
+    )
+    // As far in as the line that opens it, wherever on that line it opens.
+    lexes(
+        heap,
+        "  f(\"\n   a\n    \"\n  \")",
+        &[
+            "Ident f",
+            "LParen (",
+            "BlockStart \"",
+            "BlockText a",
+            "BlockLine \n",
+            "BlockText  \"",
+            "BlockEnd \"",
+            "RParen )",
+        ],
     )
     // Its end closes a statement, and two quotes open no block.
-    has_kinds(heap, "\"\"\"\n\"\"\"\n\"\"", "BlockStart BlockEnd Newline StrStart StrEnd")
+    has_kinds(heap, "\"\n\"\n\"\"", "BlockStart BlockEnd Newline StrStart StrEnd")
 }
 
 test "what is wrong in a block" fn(heap: Heap) {
-    // Text beside the quotes, bytes 4..6, and nothing that closes it.
+    // With no quote that closes it, what stands deeper is its text, and the line after a statement of its
+    // own.
     lexes_with(
         heap,
-        "\"\"\" ab\nc",
-        &["BlockStart \"\"\""],
-        &[
-            error(SyntaxErrorKind.TextAfterBlockStart, 4, 6),
-            error(SyntaxErrorKind.UnterminatedBlock, 0, 3),
-        ],
+        "x = \"\n  a\n\ny",
+        &["Ident x", "Eq =", "BlockStart \"", "Newline \n", "Ident y"],
+        &[error(SyntaxErrorKind.UnterminatedBlock, 4, 5)],
     )
-    // A line with less white space than the last, bytes 4..5, and one with a tab for its space.
     lexes_with(
         heap,
-        "\"\"\"\na\n\tb\n \"\"\"",
-        &["BlockStart \"\"\"", "BlockText a", "BlockLine \n", "BlockText b", "BlockEnd \"\"\""],
-        &[error(SyntaxErrorKind.BlockIndent, 4, 5), error(SyntaxErrorKind.BlockIndent, 7, 8)],
+        "\"\n  a",
+        &["BlockStart \""],
+        &[error(SyntaxErrorKind.UnterminatedBlock, 0, 1)],
     )
-    // As many quotes as open it inside its text, bytes 6..9, and more where it closes.
+    lexes_with(heap, "\"", &["BlockStart \""], &[error(SyntaxErrorKind.UnterminatedBlock, 0, 1)])
+    // A quote less far in closes it, and so does one behind other white space.
     lexes_with(
         heap,
-        "\"\"\"\na \"\"\"\n\"\"\"\"",
-        &["BlockStart \"\"\"", "BlockText a \"\"\"", "BlockEnd \"\"\"\""],
-        &[error(SyntaxErrorKind.QuotesInBlock, 6, 9), error(SyntaxErrorKind.QuotesInBlock, 10, 14)],
+        "  \"\n    a\n \"",
+        &["BlockStart \"", "BlockText a", "BlockEnd \""],
+        &[error(SyntaxErrorKind.UnterminatedBlock, 2, 3)],
+    )
+    lexes_with(
+        heap,
+        "\t\"\n\t\ta\n \"",
+        &["BlockStart \"", "BlockText a", "BlockEnd \""],
+        &[error(SyntaxErrorKind.UnterminatedBlock, 1, 2)],
+    )
+    // A tab is not the spaces of the first line.
+    lexes_with(
+        heap,
+        "\"\n  a\n\t\tb\n\"",
+        &["BlockStart \"", "BlockText a", "BlockLine \n", "BlockText b", "BlockEnd \""],
+        &[error(SyntaxErrorKind.BlockIndent, 8, 9)],
     )
     // A substitution cut by its line, from its `${`, and one with a string in it.
     lexes_with(
         heap,
-        "\"\"\"\n\${a\n\${\"b\"}\n\"\"\"",
+        "\"\n \${a\n \${\"b\"}\n\"",
         &[
-            "BlockStart \"\"\"",
+            "BlockStart \"",
             "SubstOpen \${",
             "Ident a",
             "BlockLine \n",
@@ -566,9 +603,31 @@ test "what is wrong in a block" fn(heap: Heap) {
             "StrText b",
             "StrEnd \"",
             "SubstClose }",
-            "BlockEnd \"\"\"",
+            "BlockEnd \"",
         ],
-        &[error(SyntaxErrorKind.UnterminatedSubst, 4, 7)],
+        &[error(SyntaxErrorKind.UnterminatedSubst, 3, 6)],
+    )
+}
+
+test "three quotes are one mistake" fn(heap: Heap) {
+    lexes_with(
+        heap,
+        "\"\"\"\na\n\"\"\"",
+        &["Invalid \"\"\"\na\n\"\"\""],
+        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
+    )
+    lexes_with(
+        heap,
+        "\"\"\"a\"\"\"",
+        &["Invalid \"\"\"a\"\"\""],
+        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
+    )
+    // With none below that close it, only they are.
+    lexes_with(
+        heap,
+        "\"\"\"\nb",
+        &["Invalid \"\"\"", "Ident b"],
+        &[error(SyntaxErrorKind.TripleQuotes, 0, 3)],
     )
 }
 
@@ -603,7 +662,7 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
         "\"a\${f(\"}\\\"\", \"\${b:x}\")}c\" d",
         "StrStart StrText SubstOpen Ident LParen StrStart StrText StrEnd Comma StrStart SubstOpen Ident FmtSpec SubstClose StrEnd RParen SubstClose StrText StrEnd Ident",
     )
-    // Two quotes are an empty string, and three are a block's, which a line does not hold.
+    // Two quotes are an empty string, and three are nothing.
     lexes_with(
         heap,
         "\"\${\"\"}\${\"\"\"}\"",
@@ -618,7 +677,7 @@ test "a substitution holds strings that hold more" fn(heap: Heap) {
             "SubstClose }",
             "StrEnd \"",
         ],
-        &[error(SyntaxErrorKind.BlockInSubst, 8, 11)],
+        &[error(SyntaxErrorKind.TripleQuotes, 8, 11)],
     )
 }
 
@@ -651,7 +710,6 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
         &[error(kind, 0, 7)],
     )
     // Open where the text ends, in each mode.
-    lexes_with(heap, "\"", &["StrStart \""], &[error(kind, 0, 1)])
     lexes_with(heap, "\"ab", &["StrStart \"", "StrText ab"], &[error(kind, 0, 3)])
     lexes_with(heap, "\"\${a", &["StrStart \"", "SubstOpen \${", "Ident a"], &[error(kind, 0, 4)])
     lexes_with(

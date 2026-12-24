@@ -82,8 +82,8 @@ impl Resolver<'_> {
     /// read. An error where one is, or is read with an error of its own: the compiler calls
     /// and builds each as it states it, so no body means anything beside such a library.
     pub(crate) fn lang_shapes(&mut self) -> Result<(), Reported> {
-        const WORD: LangTy = LangTy::Pointer(&LangTy::Int(IntType::U64));
-        const BYTES: LangTy = LangTy::Pointer(&LangTy::Int(IntType::U8));
+        const WORD: LangTy = LangTy::Pointer(Mutability::Mutable, &LangTy::Int(IntType::U64));
+        const BYTES: LangTy = LangTy::Pointer(Mutability::Mutable, &LangTy::Int(IntType::U8));
         let items: Vec<_> = self.program.lang.iter().collect();
         let mut shapes = Ok(());
         for (item, def) in items {
@@ -129,6 +129,12 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
+                    LangItem::RuntimeCopy => {
+                        const FROM: LangTy =
+                            LangTy::Pointer(Mutability::Shared, &LangTy::Int(IntType::U8));
+                        let params = [FROM, BYTES, LangTy::Int(IntType::Usize)];
+                        self.is_plain_fn(def, signature, &params, LangTy::Unit)
+                    }
                     LangItem::RuntimeLock | LangItem::RuntimeUnlock | LangItem::WaitThread => {
                         self.is_plain_fn(def, signature, &[WORD], LangTy::Unit)
                     }
@@ -137,6 +143,9 @@ impl Resolver<'_> {
                     }
                     LangItem::RuntimeThread | LangItem::RuntimeChild => {
                         self.is_plain_fn(def, signature, &[BYTES], LangTy::Unit)
+                    }
+                    LangItem::RuntimeFault => {
+                        self.is_plain_fn(def, signature, &[BYTES, BYTES], LangTy::Unit)
                     }
                     LangItem::RuntimePanicLock | LangItem::RuntimeStart => {
                         self.is_plain_fn(def, signature, &[], LangTy::Unit)

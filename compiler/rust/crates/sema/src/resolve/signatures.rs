@@ -203,6 +203,10 @@ impl Resolver<'_> {
         let word_ptr = self.word_ptr();
         let word = self.program.pointee(word_ptr);
         let byte = self.program.pointee(bytes);
+        let read_bytes = self.intern(TyKind::Ptr {
+            mutability: Mutability::Shared,
+            pointee: byte,
+        });
         let byte_slice = self.intern(TyKind::Slice(byte));
         let byte_slice = self.reference(Mutability::Shared, byte_slice);
         let text = self.intern(TyKind::Str);
@@ -420,7 +424,7 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Bool
                     && safety == Safety::Unsafe
             }
-            (Intrinsic::ThreadEntry, None) => {
+            (Intrinsic::ThreadEntry | Intrinsic::FaultEntry, None) => {
                 generics.is_empty()
                     && params.is_empty()
                     && ret == usize_ty
@@ -473,6 +477,15 @@ impl Resolver<'_> {
                     && *params == [bytes, usize_ty, usize_ty]
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
+            }
+            (Intrinsic::CopyBytes, None) => {
+                generics.is_empty()
+                    && *params == [read_bytes, bytes, usize_ty]
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::RandomWord, None) => {
+                generics.is_empty() && params.is_empty() && ret == word && safety == Safety::Safe
             }
             (Intrinsic::Filled, Some(self_ty)) => {
                 let TyKind::Array { elem, .. } = program.types[self_ty] else {

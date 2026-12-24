@@ -91,7 +91,6 @@ fn holds(text: &Str, value: Option[u64], suffix: Option[NumberType]) {
 test "an integer has its value and its suffix" {
     let byte = NumberType.Int(U8)
     holds("0", Some(0), None)
-    holds("007", Some(7), None)
     holds("1_000_000", Some(1_000_000), None)
     holds("5_u8", Some(5), Some(byte))
     holds("64_usize", Some(64), Some(NumberType.Int(IntType.Usize)))
@@ -111,7 +110,7 @@ test "an integer has its value and its suffix" {
 test "a float keeps its digits without underscores" fn(heap: Heap) {
     assert(read("1.5").decimal(heap).as_str() == "1.5")
     assert(read("1_0.2_5e1_0").decimal(heap).as_str() == "10.25e10")
-    assert(read("1E+9").decimal(heap).as_str() == "1E+9")
+    assert(read("1e-9").decimal(heap).as_str() == "1e-9")
     let small = read("2.5e-3_f32")
     assert(small.decimal(heap).as_str() == "2.5e-3")
     assert(small.has_point_or_exponent)

@@ -34,12 +34,12 @@ fn main()
     Out.print("hello")
     Out.print("")
     Out.print("tab\there, \"quoted\", 'single', back\\slash, \u{e9}\x41, \${kept} and $5")
-    Out.print("""
+    Out.print("
         {
-          "path": "C:\new"
+          "path": "C:\\new"
 
-        }\n
-        """)
+        }\\n
+    ")
     let s = "same"
     let t = s
     Out.print(t)

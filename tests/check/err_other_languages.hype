@@ -1,0 +1,47 @@
+// What another language would take, told by what is written here.
+use core.alloc.Heap
+use core.string.String
+
+enum Mode { Off, On(n: i32) }
+enum Single { Only(n: i32) }
+
+fn find(n: i32) -> Option[i32] { n }
+
+// A reader takes the `else` of a `let` for the way out where the pattern does not match.
+fn lets(mode: Mode) -> i32 {
+    let Some(a) = find(1) else { return 0 }
+    let .On(b) = mode else { return 0 }
+    let Mode.On(c) | Mode.On(c) = mode else { return 0 }
+    a + b + c
+}
+
+// A name, a struct's or a tuple's pattern is not read so, nor what is in parentheses.
+fn takes(single: Option[Single], pair: Option[(x: i32, y: i32)]) -> i32 {
+    let (x:, y:) = pair else { return 0 }
+    let .Only(n) = (single.move() else { return 0 })
+    n + x + y
+}
+
+fn save(n: i32) -> Result[(), Mode] {
+    if n == 0 { return }
+    if n == 1 { return () }
+    fail Mode.Off
+}
+
+fn seen() -> Option[()] { return }
+
+fn number() -> Result[i32, Mode] { return }
+
+fn deferred() -> Result[(), Mode] {
+    defer save(2)?
+    ()
+}
+
+fn takes_text(text: &Str) { }
+
+// A `Fmt` is no text yet.
+fn texts(heap: Heap, n: i32) -> String {
+    takes_text("at ${n}")
+    let kept: String = "at ${n}"
+    kept
+}

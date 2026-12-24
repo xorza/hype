@@ -22,6 +22,8 @@ pub(crate) enum WarningKind {
     Deprecated { name: Symbol, text: Symbol },
     /// A call of the library's `not_implemented`.
     NotImplemented,
+    /// A name of a `Result` that nothing reads.
+    UnreadResult { name: Symbol },
 }
 
 impl WarningKind {
@@ -34,6 +36,10 @@ impl WarningKind {
             Self::NotImplemented => {
                 String::from("`not_implemented` is called: a run that comes here ends")
             }
+            Self::UnreadResult { name } => format!(
+                "nothing reads the `Result` in `{}`, so an error in it is lost: `_` in its place loses it on purpose",
+                &program.symbols[name]
+            ),
         }
     }
 }

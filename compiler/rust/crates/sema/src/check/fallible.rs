@@ -88,13 +88,18 @@ impl Checker<'_> {
         })
     }
 
+    /// What the function or the closure being checked returns, as far as it is known.
+    pub(super) fn returned(&mut self) -> Option<TyId> {
+        let ret = self.flow.ret?;
+        Some(self.resolved(ret))
+    }
+
     /// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
     /// `Some` or `Ok` where `expected` is its result's `Option` or `Result` and `found` is no
     /// such type but the value's: a value that fits the result is returned as it is, and
     /// any other wrapped once. `None` where it is not wrapped.
     pub(super) fn wrapped(&mut self, expr: ExprId, found: TyId, expected: TyId) -> Option<ExprId> {
-        let ret = self.resolved(self.flow.ret);
-        if expected != ret {
+        if Some(expected) != self.returned() {
             return None;
         }
         let fallible = self.fallible(expected)?;
@@ -134,7 +139,7 @@ impl Checker<'_> {
                 variant: ABSENT,
                 ..
             }
-        ) && expected == self.resolved(self.flow.ret)
+        ) && Some(expected) == self.returned()
             && self
                 .fallible(expected)
                 .is_some_and(|ret| ret.item == LangItem::Result)
@@ -148,7 +153,7 @@ impl Checker<'_> {
             return Expect::None;
         };
         if let Expect::Returned(_) = expect
-            && self.resolved(ty) == self.resolved(self.flow.ret)
+            && Some(self.resolved(ty)) == self.returned()
             && let Some(fallible) = self.fallible(ty)
         {
             return Expect::Type(fallible.value);
@@ -312,15 +317,17 @@ impl Checker<'_> {
         token: TokenId,
         other: impl FnOnce(Location) -> SemaError,
     ) -> Option<Fallible> {
-        let ret = self.fallible(self.flow.ret).filter(|ret| ret.item == item);
+        let ty = self.returned();
+        let ret = ty
+            .and_then(|ty| self.fallible(ty))
+            .filter(|ret| ret.item == item);
         if ret.is_none() {
             let at = self.names.at_token(token);
-            let ty = self.resolved(self.flow.ret);
-            self.names.error(match self.kind(ty) {
-                TyKind::Infer(_) if self.is_in_own_closure() => {
+            self.names.error(match ty.map(|ty| self.kind(ty)) {
+                Some(TyKind::Infer(_)) if self.is_in_own_closure() => {
                     SemaError::Check(CheckError::OwnClosureResult { at })
                 }
-                TyKind::Infer(_) => SemaError::Check(CheckError::ClosureResult { at }),
+                Some(TyKind::Infer(_)) => SemaError::Check(CheckError::ClosureResult { at }),
                 _ => other(at),
             });
         }

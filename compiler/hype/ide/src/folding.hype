@@ -112,7 +112,7 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
 }
 
 test "brackets, comments and uses fold" fn(heap: Heap) {
-    let file = file_of(heap, """"
+    let file = file_of(heap, "
         // One.
         // Two.
         use a.b
@@ -123,17 +123,17 @@ test "brackets, comments and uses fold" fn(heap: Heap) {
         fn f(
             a: u8,
         ) {
-            let t = """
+            let t = "
                 // no comment
                 // nor this
-                """
+            "
             g(|| {
                 1
             })
         }
         fn g() { }
         // Alone.
-        """")
+    ")
     let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
     let expected = [
         Fold(first: 0, last: 1, kind: FoldKind.Comment),

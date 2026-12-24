@@ -65,7 +65,7 @@ impl Writer {
 
     /// Writes `text` as it is.
     export fn put(self: &mut Self, text: &Str) {
-        self.sink(text)
+        (self.sink)(text)
     }
 
     /// Writes the spaces that bring `len` characters to `width`.

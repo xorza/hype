@@ -1,0 +1,294 @@
+//! What each region of a body holds.
+
+use borrowck.regions.{Element, Outlives, RegionId}
+use collections.id.{Id, NO_RUN, Run}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, max}
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use mir.{ENTRY, Point}
+
+/// What each region of a body holds, as runs of its elements, with an element between each two that
+/// it does not hold: as rustc's
+/// [`SparseIntervalMatrix`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_index/interval/struct.SparseIntervalMatrix.html)
+/// has them.
+pub(parent) struct RegionValues {
+    /// Those of every region, in one buffer.
+    runs: Vec[Run],
+    /// Each region's, by its index. Regions that hold the same as another may share them.
+    ranges: Vec[Run],
+}
+
+/// Finds what the regions hold. A region holds what each it outlives does, so those that outlive each
+/// other hold the same, and are found together, once what they outlive beside each other is: by
+/// [Tarjan's walk](https://doi.org/10.1137/0201010), which finishes them in that order.
+struct Solver {
+    /// Adds what a region holds of its own.
+    own: &fn(RegionId, &mut Vec[Run]),
+    /// Where the regions of `shorts` start that each region outlives, by its index, then how many
+    /// there are.
+    starts: Vec[usize],
+    shorts: Vec[RegionId],
+    /// The order each region was met in, from 1 on, or 0 for one not met.
+    numbers: Vec[usize],
+    met_count: usize,
+    /// The first number of a region met and not solved that a way leads to from each.
+    lows: Vec[usize],
+    /// The regions met and not solved.
+    open: Vec[RegionId],
+    /// Those the walk stands in, the innermost last, each with the next of `shorts` it goes on to.
+    path: Vec[(region: RegionId, next: usize)],
+    values: RegionValues,
+    is_solved: Vec[bool],
+    /// The runs of the regions being solved, in no order.
+    gathered: Vec[Run],
+}
+
+impl RegionValues {
+    /// What `count` regions hold: each what `own` adds for it, and what every one it outlives does.
+    pub(parent) fn solve(
+        heap: Heap,
+        count: usize,
+        constraints: &[Outlives],
+        own: &fn(RegionId, &mut Vec[Run]),
+    ) -> Self {
+        // The regions each one outlives: its run ends where the next one's starts.
+        mut starts = Vec.filled(heap, count + 1, 0_usize)
+        for constraint in constraints {
+            starts[constraint.long.index() + 1] += 1
+        }
+        for slot in 1..=count {
+            let before = starts[slot - 1]
+            starts[slot] += before
+        }
+        mut ends = Vec.from_slice(heap, starts.as_slice())
+        mut shorts = Vec.filled(heap, constraints.len(), RegionId.new(0))
+        for constraint in constraints {
+            let slot = constraint.long.index()
+            shorts[ends[slot]] = constraint.short
+            ends[slot] += 1
+        }
+        mut solver = Solver(
+            own:,
+            starts: starts.move(),
+            shorts: shorts.move(),
+            numbers: Vec.filled(heap, count, 0),
+            met_count: 0,
+            lows: Vec.filled(heap, count, 0),
+            open: Vec.new(heap),
+            path: Vec.new(heap),
+            values: RegionValues(runs: Vec.new(heap), ranges: Vec.filled(heap, count, NO_RUN)),
+            is_solved: Vec.filled(heap, count, false),
+            gathered: Vec.new(heap),
+        )
+        for nth in 0..count {
+            solver.solve(RegionId.new(nth))
+        }
+        solver.values.move()
+    }
+
+    /// The runs of a region, in the order of the elements.
+    pub(parent) fn runs(self: &Self, region: RegionId) -> &[Run] {
+        let run = self.ranges[region.index()]
+        &self.runs[run.start()..run.end()]
+    }
+
+    pub(parent) fn contains(self: &Self, region: RegionId, element: Id[Element]) -> bool {
+        let runs = self.runs(region)
+        let after = runs.count_before(|run| run.end() <= element.index())
+        after < runs.len() && runs[after].start() <= element.index()
+    }
+}
+
+impl Solver {
+    /// Solves a region and every one it outlives, those not solved yet.
+    fn solve(self: &mut Self, region: RegionId) {
+        if self.numbers[region.index()] == 0 {
+            self.meet(region)
+        }
+        while !self.path.is_empty() {
+            let last = self.path.len() - 1
+            let (region:, next:) = self.path[last]
+            let slot = region.index()
+            if next < self.starts[slot + 1] {
+                self.path[last].next = next + 1
+                let short = self.shorts[next]
+                let number = self.numbers[short.index()]
+                if number == 0 {
+                    self.meet(short)
+                } else if !self.is_solved[short.index()] {
+                    self.lower(slot, number)
+                }
+                continue
+            }
+            self.path.truncate(last)
+            if last > 0 {
+                let before = self.path[last - 1].region.index()
+                self.lower(before, self.lows[slot])
+            }
+            if self.lows[slot] == self.numbers[slot] {
+                self.close(region)
+            }
+        }
+    }
+
+    fn lower(self: &mut Self, slot: usize, number: usize) {
+        if number < self.lows[slot] {
+            self.lows[slot] = number
+        }
+    }
+
+    fn meet(self: &mut Self, region: RegionId) {
+        self.met_count += 1
+        self.numbers[region.index()] = self.met_count
+        self.lows[region.index()] = self.met_count
+        self.open.push(region)
+        self.path.push((region:, next: self.starts[region.index()]))
+    }
+
+    /// Finds what `first` holds and those met after it that are open, which outlive each other.
+    fn close(self: &mut Self, first: RegionId) {
+        mut start = self.open.len() - 1
+        // A region met is open until it is solved.
+        while self.open[start] != first {
+            start -= 1
+        }
+        self.gathered.clear()
+        // The regions these outlive, while all that hold anything share one range.
+        mut shared = NO_RUN
+        mut is_shared = true
+        for nth in start..self.open.len() {
+            let region = self.open[nth]
+            (self.own)(region, &mut self.gathered)
+            for at in self.starts[region.index()]..self.starts[region.index() + 1] {
+                let range = self.values.ranges[self.shorts[at].index()]
+                // One of those being solved holds nothing yet.
+                if range.is_empty() || is_shared && range == shared {
+                    continue
+                }
+                is_shared = is_shared && shared.is_empty()
+                shared = range
+                self.gathered.push_all(&self.values.runs[range.start()..range.end()])
+            }
+        }
+        let range = if is_shared && self.gathered.len() == shared.len() {
+            shared
+        } else {
+            self.join_gathered()
+        }
+        for nth in start..self.open.len() {
+            let slot = self.open[nth].index()
+            self.values.ranges[slot] = range
+            self.is_solved[slot] = true
+        }
+        self.open.truncate(start)
+    }
+
+    /// Adds the runs gathered to the buffer, those that overlap or touch as one.
+    fn join_gathered(self: &mut Self) -> Run {
+        self.gathered.as_mut_slice().sort_by(|a, b| a.start().cmp(&b.start()))
+        let runs = &mut self.values.runs
+        let start = runs.len()
+        for run in &self.gathered {
+            let count = runs.len()
+            if count > start && run.start() <= runs[count - 1].end() {
+                let last = runs[count - 1]
+                runs[count - 1] = Run.new(last.start(), max(last.end(), run.end()))
+            } else {
+                runs.push(*run)
+            }
+        }
+        Run.new(start, runs.len())
+    }
+}
+
+/// A run that a region holds of its own.
+struct Own { region: usize, run: Run }
+
+fn own(region: usize, start: usize, end: usize) -> Own {
+    Own(region:, run: Run.new(start, end))
+}
+
+fn outlives(long: usize, short: usize) -> Outlives {
+    let at = Point(block: ENTRY, statement: 0)
+    Outlives(long: RegionId.new(long), short: RegionId.new(short), at:)
+}
+
+fn solved(heap: Heap, count: usize, own: &[Own], constraints: &[Outlives]) -> RegionValues {
+    RegionValues.solve(heap, count, constraints, |region, runs| {
+        for one in own {
+            if one.region == region.index() {
+                runs.push(one.run)
+            }
+        }
+    })
+}
+
+fn holds(values: &RegionValues, region: usize, runs: &[Run]) -> bool {
+    values.runs(RegionId.new(region)) == runs
+}
+
+fn run(start: usize, end: usize) -> Run {
+    Run.new(start, end)
+}
+
+test "a region holds what each it outlives does" fn(heap: Heap) {
+    // 0 outlives 1 and 2, whose runs touch and overlap, and 1 outlives 3.
+    let values = solved(
+        heap,
+        5,
+        &[own(0, 9, 10), own(1, 0, 2), own(1, 5, 6), own(2, 2, 3), own(2, 5, 8), own(3, 20, 21)],
+        &[outlives(0, 1), outlives(0, 2), outlives(1, 3), outlives(0, 1)],
+    )
+    assert(holds(&values, 0, &[run(0, 3), run(5, 8), run(9, 10), run(20, 21)]))
+    assert(holds(&values, 1, &[run(0, 2), run(5, 6), run(20, 21)]))
+    assert(holds(&values, 2, &[run(2, 3), run(5, 8)]))
+    assert(holds(&values, 3, &[run(20, 21)]))
+    assert(holds(&values, 4, &[]))
+    for element in 0_usize..25 {
+        let is_held = element is 0 | 1 | 5 | 20
+        assert(values.contains(RegionId.new(1), Id.new(element)) == is_held)
+    }
+    assert(!values.contains(RegionId.new(4), Id.new(0)))
+}
+
+test "regions that outlive each other hold the same" fn(heap: Heap) {
+    // 0 to 1 to 2 to 0 is a cycle, met from 0 and from 4, and 2 outlives 3 beside it. 5 is in one
+    // with itself.
+    let values = solved(
+        heap,
+        6,
+        &[own(0, 0, 1), own(2, 4, 5), own(3, 7, 8), own(4, 1, 2), own(5, 3, 4)],
+        &[
+            outlives(0, 1),
+            outlives(1, 2),
+            outlives(2, 0),
+            outlives(2, 3),
+            outlives(4, 1),
+            outlives(5, 5),
+        ],
+    )
+    for region in 0_usize..3 {
+        assert(holds(&values, region, &[run(0, 1), run(4, 5), run(7, 8)]))
+        assert(values.ranges[region] == values.ranges[0])
+    }
+    assert(holds(&values, 3, &[run(7, 8)]))
+    assert(holds(&values, 4, &[run(0, 2), run(4, 5), run(7, 8)]))
+    assert(holds(&values, 5, &[run(3, 4)]))
+}
+
+test "a region with nothing of its own shares the runs of the one it outlives" fn(heap: Heap) {
+    // 0 outlives 1, 1 both 2 and 3, and 3 nothing.
+    let values = solved(
+        heap,
+        4,
+        &[own(2, 2, 4), own(2, 6, 7)],
+        &[outlives(0, 1), outlives(1, 2), outlives(1, 3), outlives(0, 2)],
+    )
+    assert(holds(&values, 0, &[run(2, 4), run(6, 7)]))
+    assert(values.runs.len() == 2)
+    for region in 0_usize..3 {
+        assert(values.ranges[region] == run(0, 2))
+    }
+}

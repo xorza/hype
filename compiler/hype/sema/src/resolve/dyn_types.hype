@@ -34,7 +34,7 @@ pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
                 }
                 for function in &functions {
                     // One with an error is reported, and is no obstacle.
-                    let _signature = signature(resolver, *function)
+                    let _ = signature(resolver, *function)
                 }
             }
         }

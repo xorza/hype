@@ -4,6 +4,7 @@ main.main
     s2: 8 align 8
     s3: 12 align 1
     s4: 12 align 1
+    s5: 12 align 1
 b0:
     Store[u8](s0, 7)
     Store[u16](s1, 1)
@@ -32,6 +33,19 @@ b0:
     v46: word = Call main.past(s4, 1)
     v48: word = Call main.between(v46, s4)
     v50: word = Call main.bytes_between(s0, s0)
+    Store[u8](s5, 0)
+    Store[u8](s5 + 1, 0)
+    Store[u8](s5 + 2, 0)
+    Store[u8](s5 + 3, 0)
+    Store[u8](s5 + 4, 0)
+    Store[u8](s5 + 5, 0)
+    Store[u8](s5 + 6, 0)
+    Store[u8](s5 + 7, 0)
+    Store[u8](s5 + 8, 0)
+    Store[u8](s5 + 9, 0)
+    Store[u8](s5 + 10, 0)
+    Store[u8](s5 + 11, 0)
+    Call main.copied(s4, s5)
     return
 main.set
 b0(v0: word, v1: word):
@@ -80,3 +94,11 @@ main.bytes_between
 b0(v0: word, v1: word):
     v2: word = SubWrapping[usize](v0, v1)
     return v2
+main.copied
+b0(v0: word, v1: word):
+    v2: word = Load[word](v0)
+    Store[word](v1, v2)
+    v4: word = Load[u16](v0)
+    Store[u16](v1, v4)
+    Copy[12](v1, v0)
+    return

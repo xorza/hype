@@ -127,19 +127,19 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
 @when(test)
 fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     let (program: mut program, package:) = empty_program(heap)
-    let main = """
+    let main = "
         use b.{same, SIZE}
         comptime TWICE = SIZE + SIZE
         fn main() {
             let a = same(TWICE)
             let b: bool = 1_u8
         }
-        """
-    let b = """
+    "
+    let b = "
         pub comptime SIZE = 2_usize
         pub fn same[T](x: T) -> T { x }
         fn wrong() -> u8 { true }
-        """
+    "
     program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
     let b = program.add_module(package, &["b"], file(heap, "src/b.hype", b))
     let b = program.module(b).file
@@ -156,12 +156,12 @@ test "a check in steps finds what one at once does" fn(heap: Heap) {
     assert(!check_file(&mut stepped, b, || true))
     assert(rendered(&stepped).is_empty())
     assert(check_file(&mut stepped, b, || false))
-    let error = """
+    let error = "
         src/b.hype:3:20: error: expected `u8`, found `bool`
         fn wrong() -> u8 { true }
                            ^^^^
 
-        """
+    "
     assert(rendered(&stepped).as_str() == error)
 
     // It is asked before each step: every other time it says to stop.

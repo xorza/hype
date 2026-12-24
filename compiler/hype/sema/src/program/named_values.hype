@@ -249,7 +249,7 @@ pub fn settle_values(resolver: &mut Resolver) {
     for def in program.defs.ids() {
         if resolver.program.signatures[def] is .Done(_) {
             // What is wrong with it is reported.
-            let _signature = signature(resolver, def)
+            let _ = signature(resolver, def)
         }
     }
     let program = &mut *resolver.program
@@ -261,7 +261,7 @@ pub fn settle_values(resolver: &mut Resolver) {
         mut nth = 0_usize
         while nth < places_of(program, *value).len() {
             // What is wrong with it is reported.
-            let _computed = compute_named(program, *value, nth)
+            let _ = compute_named(program, *value, nth)
             nth += 1
         }
     }

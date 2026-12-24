@@ -242,6 +242,7 @@ pub(parent) fn intrinsic(
     let word_ptr = word_ptr(resolver)
     let word = resolver.program.pointee(word_ptr)
     let byte = resolver.program.pointee(bytes)
+    let read_bytes = resolver.intern(TyKind.Ptr(mutability: Mutability.Shared, pointee: byte))
     let byte_slice = resolver.intern(TyKind.Slice(byte))
     let byte_slice = reference(resolver, Mutability.Shared, byte_slice)
     let text = resolver.intern(TyKind.StrTy)
@@ -428,7 +429,7 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Bool &&
                 safety == Safety.Unsafe
         },
-        .ThreadEntry, None => {
+        .ThreadEntry | .FaultEntry, None => {
             generics.is_empty() && params.is_empty() && ret == usize_ty && safety == Safety.Safe
         },
         .Syscall | .Clone | .CloneChild, None => {
@@ -488,6 +489,15 @@ pub(parent) fn intrinsic(
                 params == &[word_ptr] &&
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
+        },
+        .CopyBytes, None => {
+            generics.is_empty() &&
+                params == &[read_bytes, bytes, usize_ty] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        .RandomWord, None => {
+            generics.is_empty() && params.is_empty() && ret == word && safety == Safety.Safe
         },
         .HeapAlloc, None => {
             generics.is_empty() &&

@@ -1,6 +1,7 @@
 //! What a search of a text looks for, and the search.
 
 use character.encode
+use intrinsics.copy_bytes
 use marker.Copy
 use panic.assert
 
@@ -44,6 +45,50 @@ impl View {
     fn at(self: Self, position: usize) -> u8 {
         self.bytes[if self.is_back { self.bytes.len() - 1 - position } else { position }]
     }
+
+    /// The first position from `from` on that has `byte`.
+    fn position(self: Self, byte: u8, from: usize) -> Option[usize] {
+        if !self.is_back {
+            return find_byte(self.bytes, byte, from)
+        }
+        for at in from..self.bytes.len() {
+            if self.at(at) == byte {
+                return Some(at)
+            }
+        }
+        None
+    }
+}
+
+/// The lowest bit of each byte of a word, and the highest.
+comptime LOWEST = 0x0101_0101_0101_0101_u64
+comptime HIGHEST = LOWEST << 7
+
+/// Where `byte` is in `bytes` first, from the position `from` on: eight are looked at at a time, by
+/// what [subtracting](https://graphics.stanford.edu/~seander/bithacks.html#ZeroInWord) 1 from each
+/// byte borrows. The lowest byte it marks is one that is looked for, as each lower one lends nothing.
+fn find_byte(bytes: &[u8], byte: u8, from: usize) -> Option[usize] {
+    let everywhere = LOWEST.wrapping_mul(u64.from(byte))
+    let start = bytes.as_ptr()
+    mut at = from
+    while bytes.len() - at >= 8 {
+        mut word = 0_u64
+        let whole: *mut u64 = &mut word
+        unsafe { copy_bytes(start.add(at), whole.cast(), 8) }
+        let apart = word ^ everywhere
+        let marked = apart.wrapping_sub(LOWEST) & !apart & HIGHEST
+        if marked != 0 {
+            return Some(at + usize.from(marked.trailing_zeros() / 8))
+        }
+        at += 8
+    }
+    while at < bytes.len() {
+        if bytes[at] == byte {
+            return Some(at)
+        }
+        at += 1
+    }
+    None
 }
 
 /// Where `wanted` is in `bytes` first.
@@ -73,13 +118,7 @@ fn search(bytes: View, wanted: View) -> Option[usize] {
         return Some(0)
     }
     if len == 1 {
-        let only = wanted.at(0)
-        for at in 0..bytes.len() {
-            if bytes.at(at) == only {
-                return Some(at)
-            }
-        }
-        return None
+        return bytes.position(wanted.at(0), 0)
     }
     let largest = last_suffix(wanted, false)
     let smallest = last_suffix(wanted, true)
@@ -105,6 +144,16 @@ fn search(bytes: View, wanted: View) -> Option[usize] {
     mut from = 0_usize
     mut known = 0_usize
     while from + len <= bytes.len() {
+        // On to the next place of the byte that is compared first, or of the first there is, as either
+        // may be the rare one. Each moves the search by as many bytes as it looks at.
+        if known == 0 && bytes.at(from + cut.at) != wanted.at(cut.at) {
+            from = bytes.position(wanted.at(cut.at), from + cut.at)? - cut.at
+            continue
+        }
+        if known == 0 && bytes.at(from) != wanted.at(0) {
+            from = bytes.position(wanted.at(0), from)?
+            continue
+        }
         mut at = if known > cut.at { known } else { cut.at }
         while at < len && wanted.at(at) == bytes.at(from + at) {
             at += 1
@@ -158,6 +207,34 @@ fn last_suffix(of: View, is_reversed: bool) -> Cut {
         }
     }
     Cut(at: start, period:)
+}
+
+/// A byte at each place of a text from each start, before one of the same and after bytes that differ from it
+/// by the lowest bit and by the highest.
+test "a byte is found wherever it is" {
+    mut text: Array[u8, 20] = Array.filled(0x62)
+    for at in 0_usize..19 {
+        text[at] = if at % 2 == 0 { 0x60 } else { 0xe1 }
+    }
+    for at in 0_usize..19 {
+        let was = text[at]
+        text[at] = 0x61
+        text[19] = 0x61
+        for from in 0_usize..=20 {
+            let expected = if from <= at {
+                Some(at)
+            } else if from <= 19 {
+                Some(19_usize)
+            } else {
+                None
+            }
+            assert(find_byte(&text, 0x61, from) == expected)
+        }
+        text[19] = 0x62
+        assert(find_byte(&text, 0x61, at + 1) is None)
+        text[at] = was
+    }
+    assert(find_byte(&[], 0, 0) is None)
 }
 
 /// Every text of `a` and `b` up to 11 long, and every one looked for up to 6, against the first and

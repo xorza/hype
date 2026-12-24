@@ -79,6 +79,18 @@ File
             base: Name x
             args:
               Range limits=HalfOpen
+                start: Name a
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
+                start: Name a
+              Range limits=HalfOpen
+                end: Name b
+          Bracket
+            base: Name x
+            args:
+              Range limits=HalfOpen
                 end: Binary op=Or
                   lhs: Name a
                   rhs: Name b
@@ -95,11 +107,6 @@ File
                 end: Name b
               Range limits=HalfOpen
                 start: Name c
-          Binary op=Assign
-            lhs: Name x
-            rhs: Binary op=Assign
-              lhs: Name y
-              rhs: Name z
           Binary op=Mul
             lhs: Unary op=Neg
               operand: Name a
@@ -122,7 +129,7 @@ File
             operand: Unary op=RefMut
               operand: Name a
           Unary op=Neg
-            operand: Unary op=Neg
+            operand: Unary op=Not
               operand: Name a
           Binary op=Mul
             lhs: Paren
@@ -142,9 +149,10 @@ File
               otherwise: Name c
           Else
             value: Name a
-            otherwise: Binary op=Add
-              lhs: Name b
-              rhs: Name c
+            otherwise: Paren
+              inner: Binary op=Add
+                lhs: Name b
+                rhs: Name c
           Binary op=Ne
             lhs: Name a
             rhs: Name b

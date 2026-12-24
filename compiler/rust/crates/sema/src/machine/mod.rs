@@ -1358,16 +1358,25 @@ impl Machine {
                 }
             }
             Intrinsic::HeapFree => {
-                let (Operand::Copy(pointer) | Operand::Move(pointer)) = args[0] else {
-                    unreachable!("a pointer is no constant");
-                };
-                let pointer = self.place(program, mir, locals, pointer)?;
-                let block = self.memory.read_pointer(pointer.at)?;
+                let block = self.pointer(program, mir, locals, args[0])?;
                 let layout = Layout {
                     size: number(self, 1)?,
                     align: number(self, 2)?,
                 };
                 self.memory.heap_free(block, layout)
+            }
+            Intrinsic::CopyBytes => {
+                let from = self.pointer(program, mir, locals, args[0])?;
+                let to = self.pointer(program, mir, locals, args[1])?;
+                let size = number(self, 2)?;
+                if from.overlaps(to, size) {
+                    return Err(Undefined::Overlap);
+                }
+                self.memory.copy(from, to, size)
+            }
+            Intrinsic::RandomWord => {
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write(to.at, 8, Intrinsic::FIXED_WORD)
             }
             Intrinsic::AtomicLoad => {
                 let bits = self
@@ -1416,7 +1425,7 @@ impl Machine {
                 self.memory.write(to.at, Scalar::Bool.size(), 0)
             }
             // The run has no address to give.
-            Intrinsic::ThreadEntry => Err(Undefined::NoPointer),
+            Intrinsic::ThreadEntry | Intrinsic::FaultEntry => Err(Undefined::NoPointer),
             Intrinsic::StartData => {
                 // A run of no program, as comptime's, started with nothing.
                 let start = self.start.ok_or(Undefined::NoPointer)?;
@@ -1435,13 +1444,24 @@ impl Machine {
         locals: u32,
         operand: Operand,
     ) -> Result<Pointer, Undefined> {
+        let at = self.pointer(program, mir, locals, operand)?;
+        self.memory.aligned(at, 8)?;
+        Ok(at)
+    }
+
+    /// Where the pointer `operand` points.
+    fn pointer(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        operand: Operand,
+    ) -> Result<Pointer, Undefined> {
         let (Operand::Copy(pointer) | Operand::Move(pointer)) = operand else {
             unreachable!("a pointer is no constant");
         };
         let pointer = self.place(program, mir, locals, pointer)?;
-        let at = self.memory.read_pointer(pointer.at)?;
-        self.memory.aligned(at, 8)?;
-        Ok(at)
+        self.memory.read_pointer(pointer.at)
     }
 
     /// The table the second word of `reference`, a reference to a `dyn`, names.

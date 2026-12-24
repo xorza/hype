@@ -165,6 +165,14 @@ impl Checker<'_> {
             Expect::Returned(ret)
         };
         let mut root = self.expr(body, expect);
+        // A `Never` fits any type, and here no other says which.
+        let [given, wanted] = [self.ty(root), self.resolved(ret)];
+        if self.kind(given) == TyKind::Never
+            && let TyKind::Infer(_) = self.kind(wanted)
+        {
+            let at = self.names.at(body);
+            self.is_same(given, wanted, at);
+        }
         if !stmts.is_empty() {
             let ty = self.ty(root);
             let tail = Some(root);
@@ -306,10 +314,18 @@ impl Checker<'_> {
         let count = index::to_usize(self.names.program.written_count(signature));
         let threads = stated.map_or(ThreadMarks::NONE, |taken| taken.fn_ty.head.threads);
         let found = self.fn_of(signature, generics, threads);
-        let taken = stated.unwrap_or_else(|| Taken {
-            env: Env::Shared,
-            fn_ty: self.written_fn(found, count),
-            ty: None,
+        let is_lent_by_effects = stated.is_none() && self.is_lent_by_effects(signature);
+        let taken = stated.unwrap_or_else(|| {
+            let mut fn_ty = self.written_fn(found, count);
+            if is_lent_by_effects {
+                let types = &mut self.names.program.types;
+                fn_ty.ret = self.body.infer.fresh(VarKind::Any, types);
+            }
+            Taken {
+                env: Env::Shared,
+                fn_ty,
+                ty: None,
+            }
         });
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
@@ -333,24 +349,26 @@ impl Checker<'_> {
             };
             self.body.put_off.push(put_off);
         }
-        // What the function gives back of what it is lent, the type taken says is none of it.
-        let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
-        let program = &*self.names.program;
-        if !program.positions[given].is_empty()
-            && !program.result_sources[signature.result_from].is_empty()
-        {
-            let at = self.names.at(node);
-            self.names
-                .error(SemaError::Borrow(BorrowError::FnGivesArgument {
-                    function: def,
-                    at,
-                }));
-            self.forget_args(generics);
-            return self.error_expr(node);
-        }
-        if !self.borrows_within(signature, taken.fn_ty) {
-            self.forget_args(generics);
-            return self.other_fn(found, taken.fn_ty, node);
+        if !is_lent_by_effects {
+            // What the function gives back of what it is lent, the type taken says is none of it.
+            let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
+            let program = &*self.names.program;
+            if !program.positions[given].is_empty()
+                && !program.result_sources[signature.result_from].is_empty()
+            {
+                let at = self.names.at(node);
+                self.names
+                    .error(SemaError::Borrow(BorrowError::FnGivesArgument {
+                        function: def,
+                        at,
+                    }));
+                self.forget_args(generics);
+                return self.error_expr(node);
+            }
+            if !self.borrows_within(signature, taken.fn_ty) {
+                self.forget_args(generics);
+                return self.other_fn(found, taken.fn_ty, node);
+            }
         }
         let first = self.body.bindings.len();
         let frame = ClosureFrame {
@@ -435,6 +453,17 @@ impl Checker<'_> {
         self.error_expr(node)
     }
 
+    /// Whether the result of a function of `signature` depends on what it is passed for its effects,
+    /// and on that alone: a closure of no stated type that calls it captures that, and its result is
+    /// of what it captures.
+    fn is_lent_by_effects(&self, signature: Signature) -> bool {
+        let program = &*self.names.program;
+        let sources = &program.result_sources[signature.result_from];
+        let is_effect =
+            |source: &ResultSource| program.passed_effect(signature, source.param()).is_some();
+        !sources.is_empty() && sources.iter().all(is_effect)
+    }
+
     /// Whether the result of a function of `signature` depends on no more than the type `fn_ty`
     /// it is taken as says: what a parameter refers to outlives the parameter.
     fn borrows_within(&self, signature: Signature, fn_ty: FnTy) -> bool {
@@ -469,11 +498,20 @@ impl Checker<'_> {
         }
     }
 
-    /// `fn_ty` with the first `count` of its parameters alone.
+    /// `fn_ty` with the first `count` of its parameters alone, and of its result's sources those.
     fn written_fn(&mut self, fn_ty: FnTy, count: usize) -> FnTy {
-        let written = self.names.program.types.lists[fn_ty.params][..count].to_vec();
-        let params = self.names.program.types.lists.intern(&written);
-        FnTy { params, ..fn_ty }
+        let program = &mut *self.names.program;
+        let written = program.types.lists[fn_ty.params][..count].to_vec();
+        let mut sources = program.result_sources[fn_ty.head.result_from].to_vec();
+        sources.retain(|source| index::to_usize(source.param()) < count);
+        FnTy {
+            head: FnHead {
+                result_from: program.result_sources.intern(&sources),
+                ..fn_ty.head
+            },
+            params: program.types.lists.intern(&written),
+            ..fn_ty
+        }
     }
 
     /// Whether the place is of a type that is reported, and says nothing more.
@@ -540,7 +578,7 @@ impl Checker<'_> {
     /// `ret`, and gives where the check stands in the body around it.
     fn enter_closure(&mut self, frame: ClosureFrame, ret: TyId) -> Flow {
         self.walk.closure_frames.push(frame);
-        mem::replace(&mut self.flow, Flow::new(ret))
+        mem::replace(&mut self.flow, Flow::new(Some(ret)))
     }
 
     fn leave_closure(&mut self, outer: Flow) -> ClosureFrame {

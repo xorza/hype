@@ -221,11 +221,7 @@ fn solve_at(
         fail search.unmet(program.heap, goal, UnmetWhy.TooLarge)
     }
     let item = program.lang.item_of(goal.def)
-    if match item {
-        Some(each) => LangItem.thread_trait(each),
-        None => None,
-    } is
-            Some(which) {
+    if item is Some(each) && LangItem.thread_trait(each) is Some(which) {
         return solve_thread(program, goal, which, depth, search)
     }
     if item == Some(LangItem.Copy) {
@@ -1204,7 +1200,10 @@ fn assoc_value(
     item: DefId,
     block: ImplId,
 ) -> Option[Result[TyId, Reported]] {
-    let def = *program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
+    let key = ImplItemKey(block:, name: program.defs[item].name)
+    let def = *(program.impl_items.get(&key) else {
+        return program.lacked_assocs.contains(&key).then(|| Err(Reported()))
+    })
     match *program.assoc_values.get(&def)? {
         .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
         .Done(Err(reported)) => Some(Err(reported)),

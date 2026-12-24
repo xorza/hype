@@ -15,7 +15,7 @@ use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -59,10 +59,20 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     let of = program.ast(node.file)
     let source = &program.files()[node.file]
     let of_text = source.text()
-    let (params:, ret:) = match of.node(node.node) {
-        .Fn(params:, ret:, ..) => (params:, ret:),
-        .Struct(members:, ..) => (params: members, ret: None),
-        .Variant(fields:, ..) => (params: fields, ret: None),
+    let (params:, ret:, from:, used_effects:) = match of.node(node.node) {
+        .Fn(params:, ret:, from:, used_effects:, ..) => (params:, ret:, from:, used_effects:),
+        .Struct(members:, ..) => (
+            params: members,
+            ret: None,
+            from: NO_NODES,
+            used_effects: NO_NODES,
+        ),
+        .Variant(fields:, ..) => (
+            params: fields,
+            ret: None,
+            from: NO_NODES,
+            used_effects: NO_NODES,
+        ),
         _ => return None,
     }
     let heap = program.heap
@@ -78,6 +88,8 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
             .Param(name:, ..) => {
                 let name = token_text(of.tokens(), of_text, name)
                 if name == "self" && !is_named_through_type(program, file, written.name) {
+                    // It stands before the dot, so the cursor is never at it.
+                    head.append(in_one_line(heap, source.slice(of.span(of_text, *param))).as_str())
                     continue
                 }
                 (name:, said: String.from(heap, source.slice(of.span(of_text, *param))))
@@ -91,7 +103,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
             // One that a `comptime` block writes has no name yet.
             _ => continue,
         }
-        if !all.is_empty() {
+        if !head.as_str().ends_with("(") {
             head.append(", ")
         }
         let is_active = match label {
@@ -109,6 +121,14 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     if ret is Some(ret) {
         head.append(" -> ")
         head.append(in_one_line(heap, source.slice(of.span(of_text, ret))).as_str())
+    }
+    for (word:, names:) in &[(word: " from ", names: from), (word: " uses ", names: used_effects)] {
+        mut before = *word
+        for name in of.list(*names) {
+            head.append(before)
+            head.append(in_one_line(heap, source.slice(of.span(of_text, *name))).as_str())
+            before = ", "
+        }
     }
     let docs = docs_text(program, node.file, docs_of(of.node(node.node)))
     Some(Parameters(head: head.move(), all: all.move(), active:, docs: docs.move()))

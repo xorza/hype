@@ -24,18 +24,14 @@ pub enum SyntaxErrorKind {
     InvalidCharacter,
     /// A string still open where its line ends.
     UnterminatedString,
-    /// A block with no quotes that close it, or a string's three quotes that open one.
+    /// A `"` that ends its line, with none that starts a line as far in, at the first.
     UnterminatedBlock,
-    /// Text on the line of the quotes that open a block.
-    TextAfterBlockStart,
-    /// As many quotes as open a block, or more, inside its text or where it closes.
-    QuotesInBlock,
-    /// A line of a block that does not start with the white space before the closing quotes.
+    /// A line of a block that does not start with the white space the first one starts with.
     BlockIndent,
     /// A substitution of a block still open where its line ends.
     UnterminatedSubst,
-    /// The quotes of a block in a substitution.
-    BlockInSubst,
+    /// `"""`.
+    TripleQuotes,
     /// A `///` with nothing below it that is documented.
     StrayDoc,
     /// A `///` or a `//!` after something else on its line.
@@ -90,6 +86,10 @@ pub enum SyntaxErrorKind {
     ItemInBody,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
+    /// `let mut n`, at the `mut`.
+    LetMut,
+    /// An arm with no `,` after it, at the `=>` of the next, whose pattern was read as the end of it.
+    ArmGoesOn,
     /// A `let` where a condition starts.
     LetCondition,
     /// `comptime match` among the members of a struct, the fields of a value, the arguments of a
@@ -113,6 +113,32 @@ pub enum SyntaxErrorKind {
     AwaitOfNoCall,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
+    /// `a..b..c`: ranges do not chain.
+    ChainedRange,
+    /// `-2.5.floor()`, at the `-`: whether it is of the number or of what follows is not told.
+    MinusBeforeNumber,
+    /// `a = b` where a value is taken, at the operator.
+    AssignmentAsValue,
+    /// An operator, a call, a field or a `?` right after a block that is an expression.
+    AfterBlock,
+    /// A fallback after `else` with an operator of its own, at its start.
+    LongFallback,
+    /// `!a == b` or `!a is P`, at the `!`.
+    NotBeforeComparison,
+    /// `--a` or `!!a`, at the first.
+    OperatorTwice,
+    /// Parentheses around a whole condition, pattern or type, or around others.
+    NeedlessParens,
+    /// `while true`.
+    WhileTrue,
+    /// `-> ()`, at the `(`.
+    UnitResult,
+    /// One name in the braces of a `use`, at the `{`.
+    OneInBraces,
+    /// A decimal number with a `0` before its other digits.
+    LeadingZero,
+    /// An exponent with an `E` or a `+`.
+    ExponentForm,
     /// A `{` that no `}` closes, by how the lines are indented.
     Unclosed,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -159,17 +185,16 @@ impl SyntaxErrorKind {
             Self::InvalidCharacter => "no token starts with this character",
             Self::UnterminatedString => "the string is not closed on its line",
             Self::UnterminatedBlock => {
-                "the block is not closed: its closing quotes stand first on a line of their own"
-            }
-            Self::TextAfterBlockStart => "the text of a block starts on the line below its quotes",
-            Self::QuotesInBlock => {
-                "a block that holds this many quotes takes more of them around it"
+                "the text is not closed: the `\"` that closes it starts a line as far in as this one"
             }
             Self::BlockIndent => {
-                "a line of a block starts with the white space that stands before its closing quotes"
+                "the lines of a text start with the same white space, of spaces or of tabs"
             }
             Self::UnterminatedSubst => "the substitution is not closed on its line",
-            Self::BlockInSubst => "a substitution stands on one line, and holds no block",
+            Self::TripleQuotes => {
+                "a text of several lines starts after a `\"` that ends its line, and a `\"` that \
+                 starts a line as far in closes it"
+            }
             Self::StrayDoc => {
                 "`///` stands right before an item, a field or a variant, above its attributes"
             }
@@ -216,6 +241,10 @@ impl SyntaxErrorKind {
             Self::VariantInBraces => {
                 "the fields of a variant stand in parentheses, as `Circle(r: f32)`"
             }
+            Self::LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
+            Self::ArmGoesOn => {
+                "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it"
+            }
             Self::LetCondition => {
                 "a condition tests a pattern by `is`, as `if find(id) is Some(p)`"
             }
@@ -242,6 +271,35 @@ impl SyntaxErrorKind {
                 "`.await()` stands right after the call it waits for, as `fetch(url).await()`"
             }
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
+            Self::ChainedRange => "ranges do not chain: put one of them in parentheses",
+            Self::MinusBeforeNumber => {
+                "a `-` before a number that something follows takes parentheses: \
+                 `(-2.5).floor()` or `-(2.5.floor())`"
+            }
+            Self::AssignmentAsValue => {
+                "an assignment gives no value: it is a statement, or all that an arm or a closure does"
+            }
+            Self::AfterBlock => {
+                "nothing goes on after the `}` of an expression: put the expression in \
+                 parentheses, or give it a name"
+            }
+            Self::LongFallback => {
+                "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`"
+            }
+            Self::NotBeforeComparison => {
+                "a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`"
+            }
+            Self::OperatorTwice => {
+                "`--` and `!!` are no operators, and two that undo each other say nothing"
+            }
+            Self::NeedlessParens => "these parentheses hold nothing apart: leave them out",
+            Self::WhileTrue => "a loop with no condition is `loop { … }`",
+            Self::UnitResult => "a function that returns nothing has no `-> ()`",
+            Self::OneInBraces => "one name is used with no braces, as `use core.vec.Vec`",
+            Self::LeadingZero => {
+                "a number starts with no `0` before its digits: one in base 8 is `0o17`"
+            }
+            Self::ExponentForm => "an exponent is written `1e5` or `1e-5`",
             Self::TooDeep => {
                 return alloc::format!(
                     "nested deeper than {} levels, a chain of operators counted by its length",

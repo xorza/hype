@@ -1,9 +1,10 @@
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 use core::ops::Range;
 
-use collections::{Id, SliceInterner, Table, index};
+use collections::{BitSet, Id, SliceInterner, Table, index};
 use syntax::NodeId;
 
 use crate::hir::Borrow;
@@ -24,6 +25,7 @@ mod constant_writer;
 pub(crate) mod dataflow;
 pub(crate) mod destroy;
 pub(crate) mod elaborate;
+pub(crate) mod entry_states;
 pub(crate) mod lower;
 pub(crate) mod move_paths;
 pub(crate) mod operators;
@@ -457,6 +459,15 @@ impl Mir {
         (0..=run.end - run.start).map(move |statement| Point { block, statement })
     }
 
+    /// The point of a block's end, after its statements.
+    pub(crate) fn end_of(&self, block: BlockId) -> Point {
+        let run = &self.blocks[block].statements;
+        Point {
+            block,
+            statement: run.end - run.start,
+        }
+    }
+
     /// Each block a block's end may go on to.
     pub(crate) fn successors(&self, block: BlockId, mut each: impl FnMut(BlockId)) {
         match self.blocks[block].terminator {
@@ -472,6 +483,25 @@ impl Mir {
             | Terminator::Assert { next, .. } => each(next),
             Terminator::Return => {}
         }
+    }
+
+    /// The blocks that only the end of the one before them leads to, by one way.
+    pub(crate) fn continued(&self) -> BitSet<Block> {
+        // How many ways lead to each block, and one more where one comes from elsewhere.
+        let mut counts = vec![0_u32; index::to_usize(self.blocks.len())];
+        for block in self.blocks.ids() {
+            self.successors(block, |next| {
+                let is_after = next.index() == block.index() + 1;
+                counts[index::to_usize(next.index())] += if is_after { 1 } else { 2 };
+            });
+        }
+        let mut continued = BitSet::new(self.blocks.len());
+        for block in self.blocks.ids() {
+            if counts[index::to_usize(block.index())] == 1 {
+                continued.insert(block);
+            }
+        }
+        continued
     }
 
     /// The locals a place reads to find where it is: the positions of its indexes and its

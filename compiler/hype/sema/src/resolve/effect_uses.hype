@@ -249,7 +249,7 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         },
         _ => false,
     }
-    if (!is_effect(resolver.program, header.def) || !has_no_field) {
+    if !is_effect(resolver.program, header.def) || !has_no_field {
         resolver.error(SemaError.Effect(EffectError.DefaultForm(at))).drop()
         return
     }

@@ -18,8 +18,9 @@ use program.error.instance_error.InstanceError
 use program.frame.room
 use program.layout_marker.LayoutMarker
 use program.ownership.is_unsized
+use program.reported.Reported
 use program.second_word.SecondWord
-use program.subst.{fill, is_concrete}
+use program.subst.{fill, is_broken, is_concrete}
 use program.ty.{ClosureTy, TyId, TyKind}
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
@@ -187,15 +188,17 @@ export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
 /// Finds what [`fill`](Self::fill) does for every type a body reads the layout of: its
 /// locals', what each reference on the way to a place refers to, what a pointer it reads
 /// points to, which it may move by, and what it measures. One of a local or measured that
-/// is too large to lay out, which no struct holds, is reported at the function, `def`.
-pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) {
+/// is too large to lay out, which no struct holds, is reported at the function, `def`. An error
+/// where a local holds one, as what an impl gives for an associated type may be, so the body
+/// does not run.
+pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Reported] {
     let errors = program.errors.len()
     for local in &mir.locals {
-        prepare_ty(program, local.ty, def, errors)
+        prepare_ty(program, local.ty, def, errors)?
     }
     for statement in &mir.statements {
         match *statement {
-            .Assign(value: .Measure(ty:, ..), ..) => { prepare_ty(program, ty, def, errors) },
+            .Assign(value: .Measure(ty:, ..), ..) => { prepare_ty(program, ty, def, errors)? },
             _ => { },
         }
     }
@@ -203,11 +206,14 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) {
 }
 
 /// Finds the layout of `ty`, or reports that it has none for its size at the function `def`:
-/// once, among the errors from `errors` on.
-fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) {
+/// once, among the errors from `errors` on. An error where it holds one.
+fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) -> Result[(), Reported] {
     fill(program, ty)
+    if program.types.facts(ty).holds_error || is_broken(program, ty) {
+        fail Reported()
+    }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
-        return
+        return ()
     }
     let said = &program.errors[errors..]
     let is_said = said.iter().any(|error| match *error {

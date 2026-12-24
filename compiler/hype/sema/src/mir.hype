@@ -1,3 +1,4 @@
+use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.interner.SliceInterner
 use collections.table.Table
@@ -367,6 +368,11 @@ impl Mir {
         PointsOf(block:, next: 0, count: self.blocks[block].statements.len() + 1)
     }
 
+    /// The point of a block's end, after its statements.
+    pub fn end_of(self: &Self, block: BlockId) -> Point {
+        Point(block:, statement: self.blocks[block].statements.len())
+    }
+
     /// Each block a block's end may go on to.
     pub fn successors(self: &Self, block: BlockId, mut each: &mut fn(BlockId)) {
         match self.blocks[block].terminator {
@@ -380,6 +386,24 @@ impl Mir {
             .Call(next:, ..) | .Drop(next:, ..) | .Assert(next:, ..) => each(next),
             .Return => { },
         }
+    }
+
+    /// The blocks that only the end of the one before them leads to, by one way.
+    pub fn continued(self: &Self, heap: Heap) -> BitSet[Block] {
+        // How many ways lead to each block, and one more where one comes from elsewhere.
+        mut counts = Vec.filled(heap, self.blocks.len(), 0_usize)
+        for block in self.blocks.ids() {
+            self.successors(block, |next| {
+                counts[next.index()] += if next.index() == block.index() + 1 { 1 } else { 2 }
+            })
+        }
+        mut continued: BitSet[Block] = BitSet.new(heap, self.blocks.len())
+        for block in self.blocks.ids() {
+            if counts[block.index()] == 1 {
+                continued.insert(block)
+            }
+        }
+        continued
     }
 
     /// The locals a place reads to find where it is: the positions of its indexes and its

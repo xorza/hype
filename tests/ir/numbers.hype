@@ -4,13 +4,13 @@ name = "hype.core"
 // Each operator and each conversion as an instruction, with the check it needs.
 @cold fn sums(a: i32, b: i32) -> i32 { a + b * 2 }
 
-@cold fn narrow(a: i7, b: u8) -> bool { -a < 3 && !b > 4 }
+@cold fn narrow(a: i7, b: u8) -> bool { -a < 3 && (!b) > 4 }
 
 @cold fn shifts(a: u64, by: u64) -> u64 { a << by | a >> 3 }
 
 @cold fn floats(a: f32, b: f32) -> bool { -a / b >= 0.5 }
 
-@cold fn both(a: bool, b: bool) -> bool { !a == b }
+@cold fn both(a: bool, b: bool) -> bool { (!a) == b }
 
 // Every one fits.
 @cold fn wider(a: u8) -> i64 { i64.from(a) }

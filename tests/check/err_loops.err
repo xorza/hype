@@ -17,8 +17,11 @@ src/main.hype:18:5: error: `continue` is outside a loop
     continue
     ^^^^^^^^
 src/main.hype:22:5: error: expected `i32`, found `()`
-    while true { return 1 }
-    ^^^^^^^^^^^^^^^^^^^^^^^
+    while 1 < 2 { return 1 }
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:11: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    while 1 < 2 { return 1 }
+          ^
 src/main.hype:26:5: error: expected `Never`, found `()`
     loop { break }
     ^^^^^^^^^^^^^^

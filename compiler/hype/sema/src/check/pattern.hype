@@ -14,7 +14,7 @@ use check.overload.lang_method
 use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
 use check.traits.oblige
-use collections.list_pool.no_ids
+use collections.list_pool.{IdList, no_ids}
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -329,18 +329,23 @@ fn unit_variant_pattern(
         checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
-    let fields = no_ids()
-    push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
+    let pat = variant_or_parts(checker, variant, no_ids(), ty)
+    push_pat(checker, pat, ty, node)
+}
+
+/// The pattern of the variant at `variant` where a value of `ty` is matched: its parts alone where
+/// that is `Never`, which has no variant.
+fn variant_or_parts(checker: &Checker, variant: usize, fields: IdList[Pat], ty: TyId) -> Pat {
+    if ty == checker.never { Pat.Fields(fields) } else { Pat.Variant(variant:, fields:) }
 }
 
 /// The type a pattern that names its own, `named`, matches where a value of `ty` is
-/// matched: `named`, or the error type where the two differ or `ty` is the error. A pattern
-/// under a value that is never made is held to nothing.
+/// matched: `named`, or the error type where the two differ or `ty` is the error. No value of
+/// `Never` is made, so a pattern of one is held to no type, and it and each part of it are of
+/// `Never` too.
 fn pattern_ty(checker: &mut Checker, named: TyId, ty: TyId, node: NodeId) -> TyId {
-    match checker.kind(ty) {
-        .Error => { return checker.error },
-        .NeverTy => { return named },
-        _ => { },
+    if checker.kind(ty) is .Error | .NeverTy {
+        return ty
     }
     let at = checker.names.at(node)
     if is_same(checker, named, ty, at) {
@@ -377,7 +382,7 @@ fn pattern_adt(
     let named = checker.names.intern(TyKind.Adt(def:, args:))
     let matched = pattern_ty(checker, named, ty, node)
     // A value of no type known, or of another, states none of the arguments.
-    if matched == checker.error || checker.kind(ty) == TyKind.NeverTy {
+    if matched == checker.error || matched == checker.never {
         forget_args(checker, args)
     }
     Ok((ty: named, written: matched))
@@ -385,6 +390,12 @@ fn pattern_adt(
 
 /// Checks the patterns of fields whose types are not known, each against nothing.
 fn patterns_alone(checker: &mut Checker, args: NodeList) {
+    patterns_of(checker, args, Part.given(checker.error)).drop()
+}
+
+/// The patterns of fields, each checked against `part`, whichever it is of.
+fn patterns_of(checker: &mut Checker, args: NodeList, part: Part) -> IdList[Pat] {
+    let mark = checker.walk.pat_stack.len()
     for nth in 0..args.len() {
         let arg = checker.names.nth(args, nth)
         let arg = match checker.names.node(arg) {
@@ -392,8 +403,12 @@ fn patterns_alone(checker: &mut Checker, args: NodeList) {
             .Rest => continue,
             _ => arg,
         }
-        pattern(checker, arg, Part.given(checker.error)).drop()
+        let pat = pattern(checker, arg, part)
+        checker.walk.pat_stack.push(pat)
     }
+    let list = checker.body.pat_lists.push(&checker.walk.pat_stack[mark..])
+    checker.walk.pat_stack.truncate(mark)
+    list
 }
 
 /// What the callee of a pattern of a value of `ty` names: `.Circle`, a variant of `ty`, or a
@@ -420,6 +435,18 @@ fn pattern_constructor(
     }
     let at = checker.names.at(callee)
     fail checker.names.error(SemaError.Pattern(PatternError.VariantOfNoEnum(ty:, at:)))
+}
+
+/// Whether the pattern at `node` names a variant, whatever it matches.
+pub(parent) fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
+    match checker.names.node(node) {
+        .VariantName(..) => true,
+        .Name => is_lang_variant(&checker.names, checker.names.first_token(node)),
+        .Call(callee:, ..) => names_variant(checker, callee),
+        .Field(base:, ..) => checker.module_before_dot(base) is None,
+        .Binary(op: .BitOr, lhs:, ..) => names_variant(checker, lhs),
+        _ => false,
+    }
 }
 
 /// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
@@ -541,6 +568,10 @@ fn literal_pattern(
     is_negative: bool,
     ty: TyId,
 ) -> PatId {
+    // One with no type stated has none here.
+    if ty == checker.never {
+        return push_pat(checker, Pat.Wild, ty, node)
+    }
     let value = literal(checker, node, written, is_negative, Expect.Ty(ty))
     literal_against(checker, value, ty, node)
 }
@@ -551,8 +582,11 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
     let literal = string(checker, pieces, node, Expect.Anything)
     let found = checker.ty(literal)
     let kind = checker.kind(ty)
-    if found == checker.error || kind == TyKind.Error || kind == TyKind.NeverTy {
-        return push_pat(checker, Pat.Wild, checker.error, node)
+    if found == checker.error {
+        return push_pat(checker, Pat.Wild, found, node)
+    }
+    if kind == TyKind.Error || kind == TyKind.NeverTy {
+        return push_pat(checker, Pat.Wild, ty, node)
     }
     mut layers: Vec[TyId] = Vec.new(checker.heap)
     let is_taken = match kind {
@@ -594,10 +628,11 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
 fn literal_against(checker: &mut Checker, literal: ExprId, ty: TyId, node: NodeId) -> PatId {
     let found = checker.ty(literal)
     let ty = match checker.kind(ty) {
-        .Error | .NeverTy => {
+        .Error => {
             fits(checker, found, checker.error, checker.names.at(node)).drop()
             checker.error
         },
+        .NeverTy => return push_pat(checker, Pat.Wild, ty, node),
         _ => if is_same(checker, found, ty, checker.names.at(node)) {
             ty
         } else {
@@ -626,8 +661,12 @@ fn tuple_pattern(checker: &mut Checker, fields: NodeList, part: Part, node: Node
                 node,
             )
         },
+        .NeverTy => {
+            let fields = patterns_of(checker, fields, part)
+            return push_pat(checker, Pat.Fields(fields), ty, node)
+        },
         // What the fields are is not known: each is matched as the value is.
-        .Error | .NeverTy => { },
+        .Error => { },
         _ => {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Pattern(PatternError.TuplePattern(ty:, at:))).drop()
@@ -647,6 +686,7 @@ fn fields_pattern(
     node: NodeId,
 ) -> PatId {
     let Part(ty:, lent:) = part
+    let is_never = ty == checker.never
     if positional_field(checker, of) is Some(field_ty) {
         let variant = match of {
             .Variant(variant:, ..) => variant,
@@ -656,13 +696,15 @@ fn fields_pattern(
             patterns_alone(checker, fields)
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
+        let field_ty = if is_never { ty } else { field_ty }
         let pat = if checker.names.node(field) == Node.Rest {
             push_pat(checker, Pat.Wild, field_ty, field)
         } else {
             pattern(checker, field, Part(ty: field_ty, lent:))
         }
         let fields = checker.body.pat_lists.push(&[pat])
-        return push_pat(checker, Pat.Variant(variant:, fields:), ty, node)
+        let pat = variant_or_parts(checker, variant, fields, ty)
+        return push_pat(checker, pat, ty, node)
     }
     among_fields(checker, of, fields)
     let count = fields_len(checker, of)
@@ -704,7 +746,11 @@ fn fields_pattern(
         if field_ty is Err(_) {
             is_whole = false
         }
-        let ty = field_ty catch _ { checker.error }
+        let ty = match field_ty {
+            Ok(_) if is_never => checker.never,
+            Ok(ty) => ty,
+            Err(_) => checker.error,
+        }
         let pat = pattern(checker, inner, Part(ty:, lent:))
         let slot = &mut checker.walk.pat_slots[slots + position]
         if replace(slot, Some(pat)) is Some(_) {
@@ -746,6 +792,7 @@ fn fields_pattern(
                 is_whole = false
                 break
             }
+            let ty = if is_never { checker.never } else { ty }
             let pat = push_pat(checker, Pat.Wild, ty, rest)
             checker.walk.pat_slots[slots + position] = Some(pat)
         }
@@ -763,7 +810,7 @@ fn fields_pattern(
         return push_pat(checker, Pat.Wild, checker.error, node)
     }
     let pat = match of {
-        .Variant(variant:, ..) => Pat.Variant(variant:, fields: list),
+        .Variant(variant:, ..) => variant_or_parts(checker, variant, list, ty),
         .Struct(..) | .Tuple(..) => Pat.Fields(list),
     }
     push_pat(checker, pat, ty, node)
@@ -1000,6 +1047,12 @@ fn bind(
 ) -> PatId {
     if checker.names.is_constant_refused(token) {
         return push_pat(checker, Pat.Wild, checker.error, node)
+    }
+    if checker.names.token_text(token).chars().next() is Some(first) &&
+            first >= 'A' &&
+            first <= 'Z' {
+        let at = checker.names.at_token(token)
+        checker.names.error(SemaError.Check(CheckError.BoundAsType(at))).drop()
     }
     let name = checker.names.symbol(token)
     let (lent:, ty:) = bound_ty(checker, token, mutability, part)

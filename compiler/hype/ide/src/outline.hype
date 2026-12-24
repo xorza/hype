@@ -178,7 +178,7 @@ fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
 }
 
 test "an outline has what is inside what" fn(heap: Heap) {
-    let text = """
+    let text = "
         use std.a
         /// Doc.
         pub struct S[T] { a: T, pub b: u8 }
@@ -193,9 +193,9 @@ test "an outline has what is inside what" fn(heap: Heap) {
         comptime N = 1
         fn f() { let a = 1 }
         test "a b" { }
-        """
+    "
     // The lines start at 0, 10, 19, 55, 78, 96, 102, 106, 121, 137, 139, 150, 165 and 186.
-    outlines(heap, &Ast.parse(heap, text), text, """
+    outlines(heap, &Ast.parse(heap, text), text, "
         S [S] 10..54
           a [a] 37..41
           b [b] 43..52
@@ -212,7 +212,7 @@ test "an outline has what is inside what" fn(heap: Heap) {
         f [f] 165..185
         a b [a b] 186..200
 
-        """)
+    ")
 }
 
 test "an outline of a broken text has what is whole" fn(heap: Heap) {

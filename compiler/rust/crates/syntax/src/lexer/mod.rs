@@ -7,7 +7,7 @@ use source::hidden_char::BYTE_ORDER_MARK;
 use crate::error::{SyntaxError, SyntaxErrorKind};
 use crate::escape::Escape;
 use crate::hidden;
-use crate::lexer::block::Block;
+use crate::lexer::block::{Block, Opened};
 use crate::number::Number;
 use crate::token::TokenKind;
 use crate::tokens::Tokens;
@@ -22,6 +22,9 @@ pub(crate) struct Lexer<'t, 'e> {
     /// The substitutions that hold the string `pos` is in, the outermost first. Each takes three
     /// bytes of the text at least, which bounds them.
     enclosing: Vec<Subst>,
+    /// A text was cut off at its line's end, which closes the statement it is in, whatever its last
+    /// token, so the next line is read as a new one.
+    is_cut: bool,
     errors: &'e mut Vec<SyntaxError>,
 }
 
@@ -63,20 +66,18 @@ impl<'t, 'e> Lexer<'t, 'e> {
             pos: 0,
             mode: Mode::Code,
             enclosing: Vec::new(),
+            is_cut: false,
             errors,
         };
         lexer.report_hidden();
         let mut tokens = Tokens::new();
-        // A string cut off at its line's end closes the statement it is in, whatever its last
-        // token, so the next line is read as a new one.
-        let mut is_string_cut = false;
         // Every turn but the one that cuts a string off takes a byte or ends the loop.
         loop {
             if let Mode::Text(quoted) = lexer.mode {
                 if let Quoted::Str { open } = quoted
                     && lexer.is_at_line_end()
                 {
-                    is_string_cut = lexer.cut(quoted, open, lexer.pos);
+                    lexer.cut(quoted, open, lexer.pos);
                     continue;
                 }
             } else {
@@ -84,12 +85,12 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 if let Mode::Subst(Subst { of, open, .. }) = lexer.mode
                     && (line_end.is_some() || lexer.is_at_end())
                 {
-                    is_string_cut = lexer.cut(of, open, line_end.unwrap_or(text.len()));
-                    if !is_string_cut {
+                    lexer.cut(of, open, line_end.unwrap_or(text.len()));
+                    if !lexer.is_cut {
                         continue;
                     }
                 }
-                let closes_statement = is_string_cut
+                let closes_statement = lexer.is_cut
                     || (tokens.last_kind().is_some_and(TokenKind::ends_statement)
                         && !lexer.continues_line());
                 if let Some(line_end) = line_end
@@ -97,7 +98,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 {
                     tokens.push(TokenKind::Newline, line_end);
                 }
-                is_string_cut = false;
+                lexer.is_cut = false;
                 if lexer.is_at_end() {
                     tokens.push(TokenKind::Eof, text.len());
                     return tokens;
@@ -133,25 +134,15 @@ impl<'t, 'e> Lexer<'t, 'e> {
     /// Where the token of `kind` that starts at `start` ends: it is lexed again, and what is
     /// wrong with it was reported the first time.
     pub(crate) fn token_end(text: &'t str, kind: TokenKind, start: u32) -> u32 {
-        let quotes_end = || {
-            let count = Block::quotes_at(text, index::to_usize(start));
-            start + index::from_usize(count)
-        };
         let mode = match kind {
             TokenKind::Eof => return start,
             TokenKind::Newline
             | TokenKind::StrStart
             | TokenKind::StrEnd
+            | TokenKind::BlockStart
+            | TokenKind::BlockEnd
             | TokenKind::SubstClose => return start + 1,
             TokenKind::SubstOpen => return start + 2,
-            TokenKind::BlockStart | TokenKind::BlockEnd => return quotes_end(),
-            // The quotes of a block in a substitution.
-            TokenKind::Invalid if text.as_bytes()[index::to_usize(start)] == b'"' => {
-                return quotes_end();
-            }
-            TokenKind::BlockText => {
-                return index::from_usize(Block::text_end(text, index::to_usize(start)));
-            }
             TokenKind::BlockLine => {
                 let is_return = text.as_bytes()[index::to_usize(start)] == b'\r';
                 return start + 1 + u32::from(is_return);
@@ -164,13 +155,19 @@ impl<'t, 'e> Lexer<'t, 'e> {
             }),
             _ => Mode::Code,
         };
+        let mut errors = Vec::new();
         let mut lexer = Lexer {
             text,
             pos: index::to_usize(start),
             mode,
             enclosing: Vec::new(),
-            errors: &mut Vec::new(),
+            is_cut: false,
+            errors: &mut errors,
         };
+        if kind == TokenKind::BlockText {
+            lexer.text_run(Lexer::is_at_block_line_end);
+            return index::from_usize(lexer.pos);
+        }
         let again = lexer.token();
         debug_assert_eq!(again, kind);
         index::from_usize(lexer.pos)
@@ -215,9 +212,9 @@ impl<'t, 'e> Lexer<'t, 'e> {
     }
 
     /// Ends what the line's end at `line_end` cuts: a string or a substitution of `of`, opened at
-    /// `open`, and each that it stands in on the line. The outermost is reported. Returns whether
-    /// code goes on there, and not the text of a block.
-    fn cut(&mut self, of: Quoted, open: usize, line_end: usize) -> bool {
+    /// `open`, and each that it stands in on the line. The outermost is reported. Code goes on
+    /// there, or the text of a block.
+    fn cut(&mut self, of: Quoted, open: usize, line_end: usize) {
         let (of, open) = match self.enclosing.first() {
             Some(outer) => (outer.of, outer.open),
             None => (of, open),
@@ -227,14 +224,13 @@ impl<'t, 'e> Lexer<'t, 'e> {
             Quoted::Str { open } => {
                 self.error(SyntaxErrorKind::UnterminatedString, open, line_end);
                 self.mode = Mode::Code;
-                true
+                self.is_cut = true;
             }
             Quoted::Block(block) => {
                 let end = Block::line_text_end(self.text, line_end);
                 self.error(SyntaxErrorKind::UnterminatedSubst, open, end);
                 self.mode = Mode::Text(of);
                 self.pos = block.settled(self.text, end);
-                false
             }
         }
     }
@@ -314,7 +310,9 @@ impl<'t, 'e> Lexer<'t, 'e> {
             Mode::Code => {
                 if self.byte() != Some(b'"') {
                     self.code()
-                } else if Block::quotes_at(self.text, self.pos) >= Block::QUOTES_MIN {
+                } else if self.is_at_triple() {
+                    self.triple()
+                } else if Block::opens_at(self.text, self.pos) {
                     self.block()
                 } else {
                     self.mode = Mode::Text(Quoted::Str { open: self.pos });
@@ -328,32 +326,47 @@ impl<'t, 'e> Lexer<'t, 'e> {
         }
     }
 
-    /// The quotes that open a block, and the way to its first piece.
+    fn is_at_subst(&self) -> bool {
+        self.byte() == Some(b'$') && self.byte_at(self.pos + 1) == Some(b'{')
+    }
+
+    fn is_at_triple(&self) -> bool {
+        self.text[self.pos..].starts_with(Block::TRIPLE)
+    }
+
+    /// Three quotes, and the text up to three more, as another language has it.
+    fn triple(&mut self) -> TokenKind {
+        let start = self.pos;
+        self.pos = Block::triple_end(self.text, start);
+        let end = start + Block::TRIPLE.len();
+        self.error(SyntaxErrorKind::TripleQuotes, start, end);
+        TokenKind::Invalid
+    }
+
+    /// The quote that opens a block, and the way to its first piece.
     fn block(&mut self) -> TokenKind {
         let open = self.pos;
         let opened = Block::open(self.text, open);
-        let text = opened.stray;
-        if !text.is_empty() {
-            self.error(SyntaxErrorKind::TextAfterBlockStart, text.start, text.end);
+        if !matches!(opened, Opened::Closed(_)) {
+            self.error(SyntaxErrorKind::UnterminatedBlock, open, open + 1);
         }
-        self.pos = opened.first;
-        if let Some(block) = opened.block {
-            self.mode = Mode::Text(Quoted::Block(block));
-            self.check_block_line(block);
-        } else {
-            let end = open + Block::quotes_at(self.text, open);
-            self.error(SyntaxErrorKind::UnterminatedBlock, open, end);
+        match opened {
+            Opened::Closed(block) | Opened::Misplaced(block) => {
+                self.mode = Mode::Text(Quoted::Block(block));
+                self.pos = block.line_start(self.text, Block::line_break(self.text, open) + 1);
+                self.check_block_line(block);
+            }
+            Opened::Open { next } => {
+                self.pos = next.max(open + 1);
+                self.is_cut = true;
+            }
         }
         TokenKind::BlockStart
     }
 
     fn block_piece(&mut self, block: Block) -> TokenKind {
         if self.pos == block.close {
-            let count = Block::quotes_at(self.text, self.pos);
-            if count > block.quotes {
-                self.error(SyntaxErrorKind::QuotesInBlock, self.pos, self.pos + count);
-            }
-            self.pos += count;
+            self.pos += 1;
             self.mode = Mode::Code;
             return TokenKind::BlockEnd;
         }
@@ -363,20 +376,11 @@ impl<'t, 'e> Lexer<'t, 'e> {
             self.check_block_line(block);
             return TokenKind::BlockLine;
         }
-        if self.text[self.pos..].starts_with("${") {
+        if self.is_at_subst() {
             return self.open_subst(Quoted::Block(block));
         }
-        let end = Block::text_end(self.text, self.pos);
-        let mut at = self.pos;
-        while let Some(quote) = self.text[at..end].find('"') {
-            let start = at + quote;
-            let count = Block::quotes_at(self.text, start);
-            at = start + count;
-            if count >= block.quotes {
-                self.error(SyntaxErrorKind::QuotesInBlock, start, at);
-            }
-        }
-        self.pos = block.settled(self.text, end);
+        self.text_run(Self::is_at_block_line_end);
+        self.pos = block.settled(self.text, self.pos);
         TokenKind::BlockText
     }
 
@@ -404,21 +408,22 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 self.mode = self.enclosing.pop().map_or(Mode::Code, Mode::Subst);
                 return TokenKind::StrEnd;
             }
-            Some(b'$') if self.byte_at(self.pos + 1) == Some(b'{') => {
-                return self.open_subst(Quoted::Str { open });
-            }
+            _ if self.is_at_subst() => return self.open_subst(Quoted::Str { open }),
             _ => {}
         }
-        // A brace and a `$` alone are text.
-        while !self.is_at_line_end() {
-            match self.text.as_bytes()[self.pos] {
-                b'"' => break,
-                b'$' if self.byte_at(self.pos + 1) == Some(b'{') => break,
-                b'\\' => self.escape(),
-                _ => self.pos += 1,
+        self.text_run(|lexer| lexer.is_at_line_end() || lexer.byte() == Some(b'"'));
+        TokenKind::StrText
+    }
+
+    /// Takes text up to a substitution or where `ends` says. A brace and a `$` alone are text.
+    fn text_run(&mut self, ends: impl Fn(&Self) -> bool) {
+        while !ends(self) && !self.is_at_subst() {
+            if self.byte() == Some(b'\\') {
+                self.escape();
+            } else {
+                self.pos += 1;
             }
         }
-        TokenKind::StrText
     }
 
     fn escape(&mut self) {
@@ -443,15 +448,11 @@ impl<'t, 'e> Lexer<'t, 'e> {
         let Subst { of, depth, .. } = subst;
         match (self.byte(), depth) {
             (Some(b'"'), _) => {
-                let start = self.pos;
-                let count = Block::quotes_at(self.text, start);
-                if count >= Block::QUOTES_MIN {
-                    self.pos += count;
-                    self.error(SyntaxErrorKind::BlockInSubst, start, self.pos);
-                    return TokenKind::Invalid;
+                if self.is_at_triple() {
+                    return self.triple();
                 }
                 self.enclosing.push(subst);
-                self.mode = Mode::Text(Quoted::Str { open: start });
+                self.mode = Mode::Text(Quoted::Str { open: self.pos });
                 self.pos += 1;
                 TokenKind::StrStart
             }

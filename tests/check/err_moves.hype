@@ -146,3 +146,20 @@ fn in_no_place(n: i32) {
     let t = 5_i32.move()
     keep(make().pack)
 }
+
+// A test whose branch leaves takes what it matches as a `match` does, and what is wrong with a method
+// of a text or of a list is told where it is written.
+fn left(pack: Option[Pack]) {
+    if pack.move() is Some(p) { return }
+    pack.drop()
+}
+
+fn lend(text: &&Str, list: &&[i32]) { }
+
+fn read_after() {
+    let name = "none"
+    let list: &[i32] = &[1, 2]
+    lend(&name.move(), &list.move())
+    name.len().drop()
+    list.len().drop()
+}

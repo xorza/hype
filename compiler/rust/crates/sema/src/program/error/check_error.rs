@@ -34,6 +34,16 @@ pub(crate) enum CheckError {
         of: FieldsOwner,
         at: Location,
     },
+    /// A name that a pattern binds, at `at`, which starts with a capital, as those of types and
+    /// variants do.
+    BoundAsType {
+        at: Location,
+    },
+    /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
+    /// name.
+    FieldCalled {
+        at: Location,
+    },
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
     /// `header`. `at` is its name.
     MethodOfOther {
@@ -214,6 +224,10 @@ pub(crate) enum CheckError {
     OutsideLoop {
         at: Location,
     },
+    /// A `return` in a `comptime` value that is no function's.
+    OutsideFunction {
+        at: Location,
+    },
     /// A call of an `unsafe fn` outside an `unsafe` block.
     UnsafeCall {
         at: Location,
@@ -239,6 +253,20 @@ pub(crate) enum CheckError {
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown {
+        at: Location,
+    },
+    /// `let Some(n) = value else other`, at the `else`: a reader takes it for the way out where the
+    /// pattern does not match.
+    ElseOfLet {
+        at: Location,
+    },
+    /// A `return` with no value where `ret` holds a `()`, an `Option` or a `Result`.
+    BareReturn {
+        ret: TyId,
+        at: Location,
+    },
+    /// `defer f()?`, at the `?`.
+    DeferTry {
         at: Location,
     },
     /// `defer` of what is no call.
@@ -288,6 +316,21 @@ impl CheckError {
                 ),
                 at,
             ),
+            Self::BoundAsType { at } => (
+                format!(
+                    "a pattern binds `{0}` to any value: a variant is `.{0}`, and a name for a value \
+                     starts with a small letter",
+                    text_at(program, at)
+                ),
+                at,
+            ),
+            Self::FieldCalled { at } => {
+                let name = text_at(program, at);
+                (
+                    format!("`{name}` is a field, which is called as `(value.{name})()`"),
+                    at,
+                )
+            }
             Self::MethodOfOther {
                 header,
                 ty,
@@ -316,6 +359,7 @@ impl CheckError {
                 found,
                 at,
             } => {
+                let found_ty = found;
                 let mut phrases = [expected, found].map(|ty| program.ty_phrase(ty));
                 // Two types that read the same name types of one name: their modules tell
                 // them apart.
@@ -340,7 +384,13 @@ impl CheckError {
                          type parameter stands for is the same at every call",
                     )
                 } else {
-                    format!("expected {expected}, found {found}")
+                    let is_text = program.is_fmt(found_ty);
+                    let made = if is_text {
+                        ", whose text `String.from` makes"
+                    } else {
+                        ""
+                    };
+                    format!("expected {expected}, found {found}{made}")
                 };
                 (text, at)
             }
@@ -583,6 +633,7 @@ impl CheckError {
             Self::OutsideLoop { at } => {
                 (format!("`{}` is outside a loop", text_at(program, at)), at)
             }
+            Self::OutsideFunction { at } => (String::from("`return` is outside a function"), at),
             Self::UnsafeCall { at } => (
                 String::from("an `unsafe fn` is called in an `unsafe` block"),
                 at,
@@ -615,6 +666,27 @@ impl CheckError {
             Self::TypeNotKnown { at } => (
                 String::from(
                     "nothing before this states its type: write it where the value is made",
+                ),
+                at,
+            ),
+            Self::ElseOfLet { at } => (
+                String::from(
+                    "this `else` is for the `None` of an `Option`, as `(x else y)`, and not for \
+                     what the pattern does not match, which an `if … is` or a `match` tests for",
+                ),
+                at,
+            ),
+            Self::BareReturn { ret, at } => (
+                format!(
+                    "expected {}, found `()`: `return ()` gives one",
+                    program.ty_phrase(ret)
+                ),
+                at,
+            ),
+            Self::DeferTry { at } => (
+                String::from(
+                    "`?` cannot leave a deferred call, which runs as its block ends: a call whose \
+                     error is returned is made before",
                 ),
                 at,
             ),

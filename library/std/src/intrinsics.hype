@@ -84,3 +84,12 @@ pub unsafe fn clone_child(
 /// `runtime_thread`. On Linux `start_linked_thread` alone may ask for it.
 @intrinsic
 pub fn thread_entry() -> usize
+
+/// The address of what the system calls at a fault, which gives what it is told to `runtime_fault`. 0 in a
+/// program that the compiler in Rust builds.
+@intrinsic
+pub fn fault_entry() -> usize
+
+/// Ends the program with the status 101.
+@intrinsic
+pub fn panic_end() -> Never

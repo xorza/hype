@@ -11,6 +11,7 @@ use program.Program
 use program.def.{Def, DefId}
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.Instance
+use program.lang.LangItem
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.regions.region_count
 use program.result_source.{ResultOf, is_by_rule}
@@ -159,6 +160,14 @@ pub fn typed_value_text(program: &Program, value: ValueId) -> ValueText {
 /// A value, shown as a program writes it, without its type.
 pub fn value_text(program: &Program, value: ValueId) -> ValueText {
     ValueText(value: program.types.values[value], texts: &program.symbols, is_typed: false)
+}
+
+/// Whether `ty` is a `Fmt`, what a text with substitutions is.
+pub fn is_fmt(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(def:, ..) => program.lang.get(LangItem.FmtTy) == Some(def),
+        _ => false,
+    }
 }
 
 /// The type as a sentence names it: in backticks, or a literal's that nothing states by

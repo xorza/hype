@@ -1,0 +1,53 @@
+// A name of a `Result` that nothing reads is told of, once however many instances its body has, whatever
+// binds it.
+struct Failed { }
+
+fn save(n: i32) -> Result[i32, Failed] { if n > 0 { Ok(n) } else { fail Failed() } }
+
+fn pair() -> (left: Result[i32, Failed], right: Result[i32, Failed]) {
+    (left: save(1), right: save(0))
+}
+
+fn told[T](x: T) -> T {
+    let ignored = save(1)
+    // The first is hidden by the second, which is read.
+    let twice = save(1)
+    let twice = save(2)
+    twice.drop()
+    // To be given a value is not to be read.
+    mut last: Result[i32, Failed] = Ok(1)
+    last = save(3)
+    let (left:, right: other) = pair()
+    left.drop()
+    match save(4) {
+        whole => { },
+    }
+    let run = || { let inside = save(5) }
+    run()
+    x
+}
+
+fn read(given: Result[i32, Failed]) -> Result[i32, Failed] {
+    let _ = save(1)
+    let dropped = save(1)
+    dropped.drop()
+    let asked = save(1)
+    if asked is Ok(_) { }
+    let caught = save(1)
+    (caught catch _ { 0 }).drop()
+    let held = save(1)
+    let run = || held is Err(_)
+    run().drop()
+    let each = |result: Result[i32, Failed]| { }
+    each(save(1))
+    // Another type may hold one, and this is no `Result`.
+    let some = Some(save(1))
+    let returned = save(1)
+    returned
+}
+
+fn main() {
+    told(1_i32).drop()
+    told(1_u8).drop()
+    read(Ok(1)).drop()
+}

@@ -226,3 +226,15 @@ src/main.hype:292:28: error: `w.of.first` is lent, and the loan is still used: t
 src/main.hype:291:13: note: lent here
     let r = &w.of.first
             ^^^^^^^^^^^
+src/main.hype:302:9: error: `y` is lent, and the loan is still used: this assigns to it
+        y += 1
+        ^^^^^^
+src/main.hype:305:13: note: lent here
+        r = &y
+            ^^
+src/main.hype:303:9: error: `x` is lent, and the loan is still used: this assigns to it
+        x += 1
+        ^^^^^^
+src/main.hype:300:13: note: lent here
+    mut r = &x
+            ^^

@@ -1,0 +1,21 @@
+// No function is around a `comptime` value, so nothing in one returns.
+comptime GONE = { return }
+comptime STATED: i32 = { return 3 }
+comptime BARE: i32 = return 3
+comptime LOOPED = loop { return }
+comptime PAIR = (a: { return }, b: 1_i32)
+comptime FAILED: Result[i32, i32] = { fail 1_i32 }
+comptime ASKED: Option[i32] = { Some(None?) }
+
+// What is wrong in the value given is told as well.
+comptime WRONG: i32 = { return missing }
+
+struct Defaulted { a: i32 = return 3 }
+
+fn main() {
+    comptime INNER: i32 = return 3
+    comptime if { return true } { }
+    // One in a closure leaves the closure.
+    let f = |n: i32| { return n + 1 }
+    f(1).drop()
+}

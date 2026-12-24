@@ -6,7 +6,7 @@ use core::ops::Range;
 use collections::{BitSet, SliceInterner, Table, index};
 use syntax::NodeId;
 
-use crate::mir::dataflow::{Dataflow, State};
+use crate::mir::dataflow::{Dataflow, Holding, State};
 use crate::mir::move_paths::{Effect, MovePath, MovePathId, MovePaths};
 use crate::mir::{
     Block, BlockId, Case, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
@@ -120,31 +120,40 @@ impl<'a> Elaborator<'a> {
     /// blocks that stay.
     fn decide(&mut self) {
         let Self { flow, .. } = *self;
-        let mut state = State::new(flow.paths.len());
-        for block in self.mir.blocks.ids() {
-            self.numbers.push(BlockId::new(self.kept_count));
-            if let Terminator::Drop { place, next } = self.mir.blocks[block].terminator {
-                debug_assert_eq!(next.index(), block.index() + 1);
-                let start = self.steps.len();
-                let found = flow.paths.find(&self.mir, place);
-                if found.is_exact {
-                    flow.at_end(&self.mir, block, &mut state);
-                    let ty = self.mir.place_ty(self.program, place);
-                    self.decide_path(found.path, place, ty, &state);
-                } else {
-                    // A field nothing moves, or what a reference refers to, holds its value
-                    // wherever the place it is in is written to.
-                    self.steps.push(Step { place, flag: None });
-                }
-                let run = start..self.steps.len();
-                let is_gone = run.is_empty();
-                self.runs[index::to_usize(block.index())] = run;
-                if is_gone {
-                    continue;
-                }
+        flow.visit(self.mir.blocks.len(), |block, state| {
+            let end = self.mir.end_of(block);
+            for at in self.mir.points_of(block).filter(|&at| at != end) {
+                flow.step(&self.mir, at, state);
             }
-            self.kept_count += 1;
+            self.numbers.push(BlockId::new(self.kept_count));
+            if self.decide_end(block, state) {
+                self.kept_count += 1;
+            }
+            flow.step(&self.mir, end, state);
+        });
+    }
+
+    /// Decides the `Drop` a block may end in, where `state` holds, and says whether the block stays.
+    fn decide_end(&mut self, block: BlockId, state: &State) -> bool {
+        let Self { flow, .. } = *self;
+        let Terminator::Drop { place, next } = self.mir.blocks[block].terminator else {
+            return true;
+        };
+        debug_assert_eq!(next.index(), block.index() + 1);
+        let start = self.steps.len();
+        let found = flow.paths.find(&self.mir, place);
+        if found.is_exact {
+            let ty = self.mir.place_ty(self.program, place);
+            self.decide_path(found.path, place, ty, state);
+        } else {
+            // A field nothing moves, or what a reference refers to, holds its value
+            // wherever the place it is in is written to.
+            self.steps.push(Step { place, flag: None });
         }
+        let run = start..self.steps.len();
+        let is_kept = !run.is_empty();
+        self.runs[index::to_usize(block.index())] = run;
+        is_kept
     }
 
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
@@ -153,11 +162,14 @@ impl<'a> Elaborator<'a> {
     fn decide_path(&mut self, path: MovePathId, place: Place, ty: TyId, state: &State) {
         let Self { flow, program, .. } = *self;
         let paths = &flow.paths;
-        let holds_some = |set: &BitSet<MovePath>| paths.with_inner(path).any(|p| set.contains(p));
-        if !holds_some(&state.maybe_init) {
+        let some = |is: fn(Holding) -> bool| {
+            let mut inner = paths.with_inner(path);
+            inner.any(|inner| state.get(inner).is_some_and(is))
+        };
+        if !some(Holding::may_hold) {
             return;
         }
-        if !holds_some(&state.maybe_uninit) {
+        if !some(Holding::may_lack) {
             self.steps.push(Step { place, flag: None });
             return;
         }
@@ -171,8 +183,8 @@ impl<'a> Elaborator<'a> {
         }
         // Some of its parts may hold a value and some none: each field for itself. One that
         // is no path holds what the path was last given or lost as a whole.
-        let holds = state.maybe_init.contains(path);
-        let lacks = state.maybe_uninit.contains(path);
+        let holds = state.get(path).is_some_and(Holding::may_hold);
+        let lacks = state.get(path).is_some_and(Holding::may_lack);
         for field in 0..program.field_count(ty) {
             let field_ty = program.field_ty(ty, field);
             if !program.needs_drop(field_ty) {

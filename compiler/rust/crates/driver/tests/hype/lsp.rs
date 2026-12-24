@@ -482,7 +482,11 @@ fn no_text_of_a_file_ends_the_server() {
         let mut server = Server::start();
         for version in 1..=MUTANTS_PER_CASE {
             let mut mutant = text.clone();
-            mutator.mutate(&mut mutant);
+            if version == 1 {
+                mutator.mutate(&mut mutant);
+            } else {
+                mutator.edit_line(&mut mutant);
+            }
             // Told each time, as each has it on another line.
             let line = version - 1;
             fs::write(&beside, format!("{}fn f() {{ ) }}\n", "\n".repeat(line))).unwrap();

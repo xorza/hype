@@ -102,6 +102,10 @@ pub enum Intrinsic {
     /// thread with: it is given a word by the system's convention, and runs
     /// `@lang(runtime_thread)` with it.
     ThreadEntry,
+    /// `fn fault_entry() -> usize`: the address of a function that the system calls where an address is
+    /// read or written that the program has no memory at. It runs `@lang(runtime_fault)` with what the
+    /// system says of it. 0 in a program this compiler builds, which has no such function.
+    FaultEntry,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -109,6 +113,13 @@ pub enum Intrinsic {
     /// `unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)`: gives back what
     /// `heap_alloc` gave, of the size and alignment it was asked.
     HeapFree,
+    /// `unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)`: `size` bytes go from one place to
+    /// another that shares none with it, whatever values they are of.
+    CopyBytes,
+    /// `fn random_word() -> u64`: a number nobody can guess, by the system. A run of the interpreter
+    /// gives one and the same, and so does a program this compiler builds: what the library asks
+    /// Windows by names its `.dll`, which this one leaves out.
+    RandomWord,
     /// `fn filled(value: T) -> Self` of `Array[T, N]`, `T` `Copy`: an array whose every value is
     /// `value`.
     Filled,
@@ -144,6 +155,9 @@ impl Intrinsic {
     /// The words `start_data` gives.
     pub const START_WORDS: u64 = 7;
 
+    /// What `random_word` gives where no system is asked: the first digits of pi.
+    pub const FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3;
+
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.
     pub(crate) fn find(owner: Option<Owner>, name: &str) -> Option<Self> {
@@ -163,8 +177,11 @@ impl Intrinsic {
             (None, "clone") => Self::Clone,
             (None, "clone_child") => Self::CloneChild,
             (None, "thread_entry") => Self::ThreadEntry,
+            (None, "fault_entry") => Self::FaultEntry,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
+            (None, "copy_bytes") => Self::CopyBytes,
+            (None, "random_word") => Self::RandomWord,
             (None, "forget") => Self::Forget,
             (None, "start_data") => Self::StartData,
             (None, "out_of_memory") => Self::OutOfMemory,
@@ -252,8 +269,11 @@ impl Intrinsic {
                  e: usize, f: usize) -> isize"
             }
             Self::ThreadEntry => "fn thread_entry() -> usize",
+            Self::FaultEntry => "fn fault_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
+            Self::CopyBytes => "unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)",
+            Self::RandomWord => "fn random_word() -> u64",
             Self::Filled => "fn filled(value: T) -> Array[T, N]",
             Self::Forget => "fn forget[T](value: T)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
@@ -279,6 +299,7 @@ impl Intrinsic {
             Self::Unlock => Some(LangItem::RuntimeUnlock),
             Self::HeapAlloc => Some(LangItem::RuntimeAlloc),
             Self::HeapFree => Some(LangItem::RuntimeFree),
+            Self::CopyBytes => Some(LangItem::RuntimeCopy),
             Self::PanicText => Some(LangItem::RuntimePanic),
             _ => None,
         }
@@ -300,8 +321,11 @@ impl Intrinsic {
                 | Self::Clone
                 | Self::CloneChild
                 | Self::ThreadEntry
+                | Self::FaultEntry
                 | Self::HeapAlloc
                 | Self::HeapFree
+                | Self::CopyBytes
+                | Self::RandomWord
                 | Self::StartData
                 | Self::PanicText
         )
@@ -402,11 +426,14 @@ mod tests {
             ("atomic_swap", Intrinsic::AtomicSwap),
             ("atomic_compare_swap", Intrinsic::AtomicCompareSwap),
             ("lock", Intrinsic::Lock),
+            ("copy_bytes", Intrinsic::CopyBytes),
+            ("random_word", Intrinsic::RandomWord),
             ("unlock", Intrinsic::Unlock),
             ("start_thread", Intrinsic::StartThread),
             ("clone", Intrinsic::Clone),
             ("clone_child", Intrinsic::CloneChild),
             ("thread_entry", Intrinsic::ThreadEntry),
+            ("fault_entry", Intrinsic::FaultEntry),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
         }

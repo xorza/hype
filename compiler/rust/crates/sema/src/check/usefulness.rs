@@ -107,6 +107,16 @@ struct Alternative {
     sides: Vec<PatId>,
 }
 
+impl Alternative {
+    /// The one case of a pattern with no `|` in it and no fields.
+    fn one(flat: usize) -> Vec<Self> {
+        vec![Self {
+            flats: vec![flat],
+            sides: Vec::new(),
+        }]
+    }
+}
+
 /// A value a pattern is useful for, column by column.
 #[derive(Debug, Clone)]
 enum Witness {
@@ -324,12 +334,14 @@ impl Run<'_, '_> {
         let of = self.of;
         let ty = of.tys[pat];
         let ctor = match of.pats[pat] {
+            // No value of `Never` is one of several.
+            Pat::Fields(_) if of.program.types[ty] == TyKind::Never => {
+                let flat = self.flat(ty, FlatKind::Wild);
+                return Ok(Alternative::one(flat));
+            }
             Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => {
                 let flat = self.flat(ty, FlatKind::Wild);
-                return Ok(vec![Alternative {
-                    flats: vec![flat],
-                    sides: Vec::new(),
-                }]);
+                return Ok(Alternative::one(flat));
             }
             Pat::Or(sides) => {
                 let mut all = Vec::new();
@@ -362,18 +374,12 @@ impl Run<'_, '_> {
                     }
                 };
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
-                return Ok(vec![Alternative {
-                    flats: vec![flat],
-                    sides: Vec::new(),
-                }]);
+                return Ok(Alternative::one(flat));
             }
             Pat::Text { text, .. } => {
                 let ctor = Ctor::Text(text);
                 let flat = self.flat(ty, FlatKind::Ctor { ctor, fields: 0..0 });
-                return Ok(vec![Alternative {
-                    flats: vec![flat],
-                    sides: Vec::new(),
-                }]);
+                return Ok(Alternative::one(flat));
             }
             Pat::Fields(fields) => (Ctor::Single, &of.lists[fields]),
             Pat::Variant { variant, fields } => (Ctor::Variant(variant), &of.lists[fields]),

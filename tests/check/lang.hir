@@ -73,7 +73,8 @@ main.methods(n: i32, r: &i32) -> bool
         Literal true: bool
 main.options(flag: bool) -> Option[i32]
   Block: Option[i32]
-    Let ok: Result[i32, bool]
+    Let: Result[i32, bool]
+      Wild: Result[i32, bool]
       Variant Ok: Result[i32, bool]
         value: Literal 1: i32
     value: If: Option[i32]

@@ -131,6 +131,8 @@ export struct Program {
     pub impl_items: Map[ImplItemKey, DefId],
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
     pub misfits: Map[DefId, ()],
+    /// The associated types that an impl lacks, by name, which is reported.
+    pub lacked_assocs: Map[ImplItemKey, ()],
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
     pub unsized_assocs: Map[DefId, ()],
@@ -406,6 +408,7 @@ impl Program {
             trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
             misfits: Map.new(heap),
+            lacked_assocs: Map.new(heap),
             unsized_assocs: Map.new(heap),
             assoc_values: Map.new(heap),
             trait_impls: Vec.new(heap),
@@ -1552,11 +1555,9 @@ impl Program {
             .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
                 shared &&
                 self.is_lang_id(item, pointee, inner),
-            .Pointer(inner), .Ptr(mutability: .Mutable, pointee:) => self.is_lang_id(
-                item,
-                pointee,
-                inner,
-            ),
+            .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) => {
+                mutability == stated && self.is_lang_id(item, pointee, inner)
+            },
             .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.types.lists.get(params)

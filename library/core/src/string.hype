@@ -60,10 +60,7 @@ impl[A: Alloc] String[A] {
     }
 
     fn push_text(self: &mut Self, text: &Str) {
-        self.bytes.reserve(text.len())
-        for byte in text.as_bytes() {
-            self.bytes.push(*byte)
-        }
+        self.bytes.push_all(text.as_bytes())
     }
 
     /// Leaves no byte, and keeps the memory.

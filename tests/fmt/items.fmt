@@ -28,6 +28,7 @@ use a.{b, c}
 use a.d // alone
 use a.{
     f, // of the name
+    g,
 }
 use fits.of_one_line.{alpha_function, bravo_function, charlie_function, delta_function, echo_functi}
 

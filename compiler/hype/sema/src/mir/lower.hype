@@ -89,12 +89,9 @@ pub(parent) struct Read {
 }
 
 impl Lowered {
-    /// Where the read of `place` at a point is written: of a place the body names, which has
-    /// one at every point that reads it.
-    pub(parent) fn read(self: &Self, at: Point, place: Place) -> NodeId {
-        self.find_read(at, place) else {
-            panic("a place the body names is read where it is written")
-        }
+    /// Where the read of `place` at a point is written, or else what reads it there.
+    pub fn read(self: &Self, at: Point, place: Place) -> NodeId {
+        self.find_read(at, place) else self.mir.node_of(at)
     }
 
     /// Where the read of `place` at a point is written, where the body names the place.
@@ -707,8 +704,8 @@ impl Lowerer {
         self.enter(unreached)
     }
 
-    /// Leaves the block after a call, `expr`, that does not come back: what is written after it
-    /// is reached no other way.
+    /// Leaves the block after `expr`, where it is a call that does not come back or a place of
+    /// `Never`: what is written after it is reached no other way.
     fn stop_after_never(self: &mut Self, expr: ExprId) {
         if self.program.types[self.ty(expr)] == TyKind.NeverTy {
             self.leave(Terminator.Goto(self.current), self.hir.nodes[expr])
@@ -763,7 +760,11 @@ impl Lowerer {
             .Move(moved) => {
                 let place = self.place(heap, moved)
                 self.note_read(place, self.hir.nodes[moved])
-                return Operand.Move(place)
+                return if self.is_of_data(moved) {
+                    Operand.Copy(place)
+                } else {
+                    Operand.Move(place)
+                }
             },
             _ => { },
         }
@@ -835,12 +836,22 @@ impl Lowerer {
 
     /// Whether a place is a part of what a name of the program's data is a copy of.
     fn is_of_copied_name(self: &mut Self, expr: ExprId) -> bool {
+        self.data_named(expr) is Some(name) && !self.is_read(name)
+    }
+
+    /// Whether a place is a part of the program's data where that stands, which stays as it is.
+    fn is_of_data(self: &mut Self, expr: ExprId) -> bool {
+        self.data_named(expr) is Some(name) && self.is_read(name)
+    }
+
+    /// The name of the program's data that `expr` is, or that it is a part of.
+    fn data_named(self: &Self, expr: ExprId) -> Option[ExprId] {
         mut expr = expr
         loop {
             match self.hir.exprs[expr] {
                 .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
-                .Global(..) | .Constant(..) => return !self.is_read(expr),
-                _ => return false,
+                .Global(..) | .Constant(..) => return Some(expr),
+                _ => return None,
             }
         }
     }
@@ -950,11 +961,7 @@ impl Lowerer {
                         self.operand_stack.truncate(mark)
                         let ended = self.behind(pointer, node)
                         self.drop_place(ended, node)
-                    } else if match intrinsic {
-                        Some(found) => (!found.is_call()).then(|| found),
-                        None => None,
-                    } is
-                            Some(intrinsic) {
+                    } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
                         let value = self.intrinsic(intrinsic, generics, mark, expr)
                         self.operand_stack.truncate(mark)
                         let dest = self.place_of(dest, expr)
@@ -1162,8 +1169,8 @@ impl Lowerer {
                 } else {
                     None
                 }
-                if (constant is Some(global) &&
-                    (is_closure || is_copy(self.program, self.ty(of), self.env))) {
+                if constant is Some(global) &&
+                        (is_closure || is_copy(self.program, self.ty(of), self.env)) {
                     let dest = self.place_of(dest, expr)
                     self.push(dest, Rvalue.Lend(global), node)
                     return
@@ -1469,7 +1476,15 @@ impl Lowerer {
         let bool_ty = self.program.types.intern(TyKind.Bool)
         let holds = self.temp(bool_ty, cond_node)
         let mark = self.operand_stack.len()
-        self.push_operands(heap, 2, |nth| sides[nth])
+        // One given away is read again where the comparison does not hold.
+        if sides.iter().any(|side| hir.exprs[*side] is .Move(..)) {
+            for side in &sides {
+                let kept = self.operand_in_temp(heap, *side)
+                self.operand_stack.push(kept)
+            }
+        } else {
+            self.push_operands(heap, 2, |nth| sides[nth])
+        }
         let lhs = self.operand_stack[mark]
         let rhs = self.operand_stack[mark + 1]
         match by {
@@ -1641,11 +1656,11 @@ impl Lowerer {
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
         if intrinsic == Intrinsic.Read {
-            let from = self.behind(self.operand_stack[mark], self.hir.nodes[call])
+            let from = self.behind_first(mark, call)
             return Rvalue.Use(Operand.Copy(from))
         }
         if intrinsic == Intrinsic.Len {
-            let of = self.behind(self.operand_stack[mark], self.hir.nodes[call])
+            let of = self.behind_first(mark, call)
             return Rvalue.Len(of)
         }
         let args = &self.operand_stack[mark..]
@@ -1704,8 +1719,11 @@ impl Lowerer {
             .Clone |
             .CloneChild |
             .ThreadEntry |
+            .FaultEntry |
             .HeapAlloc |
             .HeapFree |
+            .CopyBytes |
+            .RandomWord |
             .StartData |
             .PanicText => { panic("a call stays one") },
         }
@@ -1733,6 +1751,18 @@ impl Lowerer {
     fn behind(self: &mut Self, operand: Operand, node: NodeId) -> Place {
         let reference = self.in_place(operand, node)
         self.part(reference, Projection.Deref)
+    }
+
+    /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
+    /// `mark`, read where the argument is written.
+    fn behind_first(self: &mut Self, mark: usize, call: ExprId) -> Place {
+        let first = match self.hir.exprs[call] {
+            .Call(args:, ..) => self.hir.lists.get(args)[0],
+            _ => panic("an intrinsic is called"),
+        }
+        let place = self.behind(self.operand_stack[mark], self.hir.nodes[call])
+        self.note_read(place, self.hir.nodes[first])
+        place
     }
 
     /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
@@ -1807,7 +1837,10 @@ impl Lowerer {
     /// the place is written, for what reads it.
     fn scrutinee(self: &mut Self, heap: Heap, scrutinee: ExprId) -> Subject {
         let (taking:, named:) = match self.hir.exprs[scrutinee] {
-            .Move(moved) => (taking: Taking.Apart, named: moved),
+            .Move(moved) => {
+                let taking = if self.is_of_data(moved) { Taking.Read } else { Taking.Apart }
+                (taking:, named: moved)
+            },
             _ => {
                 let taking = if self.is_read(scrutinee) { Taking.Read } else { Taking.Apart }
                 (taking:, named: scrutinee)
@@ -1836,7 +1869,11 @@ impl Lowerer {
                 let node = self.hir.nodes[scrutinee]
                 let moved = self.temp(subject.ty, node)
                 self.note_read(subject.place, subject.read_node)
-                self.push(moved, Rvalue.Use(Operand.Move(subject.place)), node)
+                let value = match subject.taking {
+                    .Read => Operand.Copy(subject.place),
+                    .Apart => Operand.Move(subject.place),
+                }
+                self.push(moved, Rvalue.Use(value), node)
                 subject.place = moved
             }
             subjects.push(subject)
@@ -2222,7 +2259,12 @@ impl Lowerer {
     }
 
     /// The place a field of a pattern matches, in the place `place` that its pattern does.
+    /// A part of a value of `Never` is what the value is: nothing comes to where one is read.
     fn field_place(self: &mut Self, pat: PatId, place: Place, field: usize) -> Place {
+        if self.program.types[self.hir.pat_tys[pat]] == TyKind.NeverTy {
+            self.leave(Terminator.Goto(self.current), self.hir.pat_nodes[pat])
+            return place
+        }
         let step = match self.hir.pats[pat] {
             .Variant(variant:, ..) => Projection.VariantField(variant:, field:),
             _ => Projection.Field(field),
@@ -2438,6 +2480,7 @@ impl Lowerer {
             .Or(..) => self.end_taken(self.chosen(pat), place, read_node, is_top),
             .Wild | .Literal(..) | .Text(..) => {
                 if hir.pats[pat] == Pat.Wild && needs_drop(self.program, ty) {
+                    self.note_read(place, read_node)
                     self.drop_place(place, node)
                 } else if is_top {
                     self.deinit(place, read_node, node)
@@ -2590,8 +2633,14 @@ impl Lowerer {
 
     /// Where the value of an expression is: a binding's local, a field of a place, what a
     /// reference in a place refers to, or a local of its own the expression is evaluated
-    /// into.
+    /// into. Nothing comes past where one of `Never` is read.
     pub(parent) fn place(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
+        let place = self.place_named(heap, expr)
+        self.stop_after_never(expr)
+        place
+    }
+
+    fn place_named(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
             .Binding(binding) => self.binding_place(binding),
             .Field(base:, field:) => {
@@ -2792,7 +2841,7 @@ impl Lowerer {
             let of = ty
             ty = Projection.ty_of(self.program, of, &[step])
             let is_of_slice = self.program.types[of] is .Slice(..) | .StrTy
-            if (!is_of_slice || !(step is .Index(..) | .Range(..))) {
+            if !is_of_slice || !(step is .Index(..) | .Range(..)) {
                 continue
             }
             self.projection.clear()

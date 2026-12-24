@@ -74,9 +74,17 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
   or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
-- **A key is hashed by rustc's FxHash**, fast and no defence against keys someone chose to be slow. Refused:
-  [SipHash](https://doc.rust-lang.org/std/collections/struct.HashMap.html) with a random seed, as Rust, which asks the
-  system for one before the first key.
+- **A key is hashed by rustc's FxHash until a block of 512 places is full, and then by SipHash-1-3 with a key of the map's own**, which the system
+  gives. Keys that someone chose to be slow, 30,000 of them, take 1.2 ms for 660, and others what they took: keys nobody chose fill no such
+  block. No result depends on it, as a map goes through its keys in the order they came. .NET's
+  [`Dictionary`](https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/Dictionary.cs)
+  goes over to a random hash so. Refused: the steps of a search alone as the sign, by which keys that come each to a free place build a run
+  that a search for one that is not there goes through; [SipHash](https://doc.rust-lang.org/std/collections/struct.HashMap.html) from the first key, as
+  Rust, which each program pays for and which asks the system before the first key; a second map that is safe, which the one who needs it has to
+  know of. Cost: 48 bytes a map, and some 1.5 ns a search for a number.
+- **Bytes are copied by `runtime_copy`, in blocks of 64**, which the backend copies as it does a struct. It is code of `core`, so both processors have
+  the one, and `copy_from`, `push_all`, `filled` and a list that grows go by it. A number of bytes that is written in the call is copied in its place.
+  Refused: a loop by value, 20 ms for 100 MB, which take 8 so; the processor's own instruction for it, which one of the two always has.
 - **A slice is sorted where it lies, and equal values stay as they came**, by merges that take no memory, as Go's
   [`sort.Stable`](https://pkg.go.dev/sort#Stable). Refused: a merge sort with room for half, which takes an allocator at
   each call; a sort that is not stable beside it, a second to choose from. Cost: more steps for a long slice.
@@ -185,6 +193,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
+- **A full stack is told by where the fault is**: at most 64 KiB from the stack pointer, where a program has memory for as long as its stack has room.
+  One rule serves the first thread, those of ours, and C's, on Linux and macOS alike. Windows has an exception for it. Refused: the bounds of the
+  page that guards each thread, as [Rust](https://doc.rust-lang.org/nightly/src/std/sys/pal/unix/stack_overflow/handler_signal.rs.html) has them, asked of each system by calls of
+  its own and kept for each thread. What a fault is told on is 64 KiB of pages for each thread, of which none is touched before. Cost: two system calls more as
+  a thread starts, and two as it ends.
 
 ## Tasks
 

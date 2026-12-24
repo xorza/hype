@@ -225,7 +225,8 @@ fn comptime_body(
     if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
         checker.walk.condition = Some(value)
     }
-    checker.flow.ret = stated else checker.unit
+    // One with a parameter is a function's.
+    checker.flow.ret = if params.is_empty() { None } else { stated }
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
         .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {
@@ -478,7 +479,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
-    let _value = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
+    let _ = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
     if checker.names.declarable(name) is Ok(_) {
         checker.names.declare_local(symbol, Local.Comptime(def))
     }

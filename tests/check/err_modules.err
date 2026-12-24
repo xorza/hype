@@ -179,14 +179,14 @@ src/player.hype:5:6: error: an enum has a variant: `Never` is the type with no v
 enum Mode { }
      ^^^^
 src/player.hype:6:16: error: `Hidden` is private to its module, and what is `pub` names it
-pub fn leak(h: Hidden, n: u8) -> (Hidden) { h }
+pub fn leak(h: Hidden, n: u8) -> Hidden { h }
                ^^^^^^
 src/player.hype:2:8: note: declared here
 struct Hidden { }
        ^^^^^^
-src/player.hype:6:35: error: `Hidden` is private to its module, and what is `pub` names it
-pub fn leak(h: Hidden, n: u8) -> (Hidden) { h }
-                                  ^^^^^^
+src/player.hype:6:34: error: `Hidden` is private to its module, and what is `pub` names it
+pub fn leak(h: Hidden, n: u8) -> Hidden { h }
+                                 ^^^^^^
 src/player.hype:2:8: note: declared here
 struct Hidden { }
        ^^^^^^

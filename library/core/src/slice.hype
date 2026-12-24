@@ -1,6 +1,7 @@
 //! Values of one type, one after another: a slice, `[T]`, and an array, `Array[T, N]`.
 
 use cmp.{Eq, Ord, Ordering}
+use copy.copy_values
 use iter.{IntoIterator, Iterator}
 use marker.Copy
 use panic.assert
@@ -123,11 +124,8 @@ impl[T: Copy] [T] {
     /// Writes the values of `from`, which has as many, over its own.
     export fn copy_from(self: &mut Self, from: &[T]) {
         assert(self.len() == from.len())
-        let source = from.as_ptr()
-        let dest = self.as_mut_ptr()
-        for at in 0..from.len() {
-            unsafe { dest.add(at).write(source.add(at).read()) }
-        }
+        // Nothing else reaches what a `&mut` does, so the two share no byte.
+        unsafe { copy_values(from.as_ptr(), self.as_mut_ptr(), from.len()) }
     }
 }
 

@@ -18,7 +18,7 @@ fn f() {
     }
     comptime if MAX > 32 { wide() } else { narrow() }
     comptime match os, MAX { .Linux | .Macos, _ => wide(), _, 1 | 4 if SLOW => { narrow() }, _, _ => { } }
-    let n = comptime match os { .Linux => 1, _ => 2 } + f((comptime match os { _ => 3 }))
+    let n = (comptime match os { .Linux => 1, _ => 2 }) + f((comptime match os { _ => 3 }))
     comptime for f in T.fields {
         print(f.name)
     }

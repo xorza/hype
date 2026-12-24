@@ -28,6 +28,9 @@ src/main.hype:17:75: error: `missing` is not declared
 src/main.hype:18:32: error: an arm has a pattern for each value matched: 2, and this one has 1
     comptime match OS, 1_i32 { .Linux => 1, _, _ => 2 }
                                ^^^^^^
+src/main.hype:20:25: error: a pattern binds `Linux` to any value: a variant is `.Linux`, and a name for a value starts with a small letter
+    comptime match OS { Linux => 1 }
+                        ^^^^^
 src/main.hype:20:25: error: `Linux` would be a new name here, and an arm of a `comptime match` binds none
     comptime match OS { Linux => 1 }
                         ^^^^^
