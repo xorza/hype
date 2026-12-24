@@ -4,6 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Data that refers to data: texts, slices and other tables.
+use core.fmt.Show
 use core.marker.Copy
 use std.out.Out
 
@@ -33,6 +34,11 @@ comptime LEFT: Where = left()
 comptime EIGHT = ["many", "many", "many", "many", "many", "many", "many", "last"]
 comptime SOME = [EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT]
 comptime MANY = [SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME]
+
+// Of a type with a `fn` and a `dyn`, and with none in the value.
+comptime HOOKS = Hooks(call: None, shown: None, all: &[])
+
+struct Hooks { call: Option[&fn(i32) -> i32], shown: Option[&dyn Show], all: &[&fn(i32) -> i32] }
 
 @derive(Copy)
 enum Where { Nowhere, At(at: *i32) }
@@ -123,6 +129,8 @@ fn main()
     }
     Out.print("${len} ${MANY[11][11][6]} ${MANY[11][11][7]}")
     Out.print(if LEFT is .At(..) { "at" } else { "nowhere" })
+    let hooks = HOOKS
+    Out.print("${hooks.call is None} ${hooks.shown is None} ${hooks.all.len()}")
     show(&PAIR)
     show(&Token.Pair(first: &PAIR, second: &Token.End))
 }

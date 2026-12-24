@@ -57,9 +57,6 @@ parser and of the check passed with it. It had no `Self` in a default, none of t
 
 ## Batches
 
-1. **A `comptime` value whose type has a `fn` or a `dyn`, and that holds none**, in both compilers. `Option[&fn(i32) -> i32] = None` is an error today,
-   where `DESIGN.md` refuses only a value that holds one, and a callback nobody gives is what an option is for. The walk over the value
-   finds a real one already, so `holds_table`, which asks the type, is deleted.
 2. **Defaults**: the parser, the formatter, the tree-sitter grammar and the check, in both compilers where both have it, in one commit, as
    a parser alone would take a default and drop it. The cases: a value of each kind in `tests/run/`, among them a generic struct, a `Mutex`
    and a text; in `tests/check/` a default of the wrong type, one that panics, one that needs itself, one that names another field, one in a

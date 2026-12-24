@@ -49,6 +49,18 @@ fn list() -> &[&Plain] { &[&Plain(x: 1)] }
 
 // A reference to a constant with no name is no constant itself where it is of a part.
 fn part() -> &[&i32] { &[&TABLE[0]] }
+
+// `None` is of any type, and what is there in its place is refused.
+comptime NO_DYN: Option[&dyn Named] = None
+comptime SOME_DYN: Option[&dyn Named] = {
+    let named: &dyn Named = &TABLE[0]
+    Some(named)
+}
+comptime NO_FN: Option[&fn(i32) -> i32] = None
+comptime SOME_FN: Option[&fn(i32) -> i32] = {
+    let double: &fn(i32) -> i32 = |n| n + n
+    Some(double)
+}
 //- lang
 @lang(option)
 pub enum Option[T] { Some(value: T), None }

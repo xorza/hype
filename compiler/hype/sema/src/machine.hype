@@ -19,8 +19,8 @@ use program.instances.instance
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
 use program.layouts.{
-    array_len, elem, field_slot, holds_table, known_layout, layout, range_ty, repr, second_word,
-    stride, tag, variant_field_slot,
+    array_len, elem, field_slot, known_layout, layout, range_ty, repr, second_word, stride, tag,
+    variant_field_slot,
 }
 use program.ownership.is_unsized
 use program.package.Symbol
@@ -774,7 +774,7 @@ impl Machine {
     /// What the function called first returned, of the type `ty`.
     pub fn result(self: &Self, program: &Program, ty: TyId) -> Result[Returned, Unkept] {
         // A closure's type is of the body it is written in alone.
-        if program.types.facts(ty).holds_closure || holds_table(program, ty) {
+        if program.types.facts(ty).holds_closure {
             fail Unkept.Reference
         }
         let at = self.result else { panic("the function called first returned") }

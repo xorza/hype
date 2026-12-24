@@ -73,3 +73,9 @@ fn part() -> &[&i32] { &[&TABLE[0]] }
 src/main.hype:47:24: note: a value in no place ends with its statement
 fn part() -> &[&i32] { &[&TABLE[0]] }
                        ^^^^^^^^^^^^
+src/main.hype:51:10: error: `SOME_DYN` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
+comptime SOME_DYN: Option[&dyn Named] = {
+         ^^^^^^^^
+src/main.hype:56:10: error: `SOME_FN` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
+comptime SOME_FN: Option[&fn(i32) -> i32] = {
+         ^^^^^^^

@@ -240,28 +240,6 @@ impl Program {
         });
     }
 
-    /// Whether a value of the type, whose fields' types are known, holds the table of a `dyn` or
-    /// of a `fn`: itself, and not behind a reference.
-    pub(crate) fn holds_table(&self, ty: TyId) -> bool {
-        match self.types[ty] {
-            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
-                matches!(self.types[pointee], TyKind::Dyn(_) | TyKind::Fn(_))
-            }
-            TyKind::Fn(_) => true,
-            TyKind::Adt { .. } => self.field_tys.get(&ty).is_some_and(|fields| {
-                self.substituted[index::to_usize(fields.start)..index::to_usize(fields.end)]
-                    .iter()
-                    .any(|&field| self.holds_table(field))
-            }),
-            TyKind::Tuple(fields) => self.types.tuples[fields]
-                .iter()
-                .any(|field| self.holds_table(field.ty)),
-            TyKind::Array { elem, .. } => self.holds_table(elem),
-            TyKind::Closure(_) => self.holds_table(self.captures(ty)),
-            _ => false,
-        }
-    }
-
     /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
     pub fn second_word(&self, ty: TyId) -> SecondWord {
         match self.types[ty] {
