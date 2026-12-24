@@ -10,3 +10,6 @@ fn start_linked_thread(thread: *mut u64, argument: *mut u8) { }
 src/main.hype:15:4: error: `@lang(wait_linked_thread)` marks an item of another shape: `wait_linked_thread` is the function `fn wait_linked_thread(thread: *mut u64)`
 fn wait_linked_thread(thread: u64) { }
    ^^^^^^^^^^^^^^^^^^
+src/main.hype:19:4: error: `@lang(runtime_random)` marks an item of another shape: `runtime_random` is the function `fn runtime_random() -> u64`
+fn runtime_random() -> u32 { 0 }
+   ^^^^^^^^^^^^^^

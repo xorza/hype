@@ -1,0 +1,77 @@
+//! Copies of bytes.
+
+use intrinsics.copy_bytes
+use marker.Copy
+use mem.size_of
+use panic.assert
+
+/// Copies `count` values from one place to another that shares no byte with it. The bytes are copied
+/// as they are, so of values that are no `Copy` those of one place alone may end.
+pub unsafe fn copy_values[T](from: *T, to: *mut T, count: usize) {
+    unsafe { copy_bytes(from.cast(), to.cast(), count * size_of[T]()) }
+}
+
+/// What an executable's `copy_bytes` runs. A struct is copied in the largest pieces the processor has,
+/// so blocks of 64 bytes are. The last block, and either of two smaller ones, may go over bytes that
+/// the one before it copied.
+@lang(runtime_copy)
+fn runtime_copy(from: *u8, to: *mut u8, size: usize) {
+    unsafe {
+        if size > 64 {
+            let last = size - 64
+            mut at = 0_usize
+            while at < last {
+                copy_block[Array[u64, 8]](from, to, at)
+                at += 64
+            }
+            copy_block[Array[u64, 8]](from, to, last)
+        } else if size >= 32 {
+            copy_ends[Array[u64, 4]](from, to, size)
+        } else if size >= 16 {
+            copy_ends[Array[u64, 2]](from, to, size)
+        } else if size >= 8 {
+            copy_ends[u64](from, to, size)
+        } else if size >= 4 {
+            copy_ends[u32](from, to, size)
+        } else if size >= 2 {
+            copy_ends[u16](from, to, size)
+        } else if size == 1 {
+            to.write(from.read())
+        }
+    }
+}
+
+/// Copies the first and the last block of `size` bytes, two at most.
+unsafe fn copy_ends[B: Copy](from: *u8, to: *mut u8, size: usize) {
+    unsafe {
+        copy_block[B](from, to, 0)
+        copy_block[B](from, to, size - size_of[B]())
+    }
+}
+
+/// Copies the block `at` bytes on, which no processor needs aligned.
+unsafe fn copy_block[B: Copy](from: *u8, to: *mut u8, at: usize) {
+    unsafe {
+        let block: *B = from.add(at).cast()
+        let place: *mut B = to.add(at).cast()
+        place.write(block.read())
+    }
+}
+
+/// Every size up to 200, from and to each offset of a word, with a byte on either side that stays.
+test "bytes are copied and none beside them" {
+    mut source: Array[u8, 208] = Array.filled(0)
+    for at in 0_usize..208 {
+        source[at] = u8.wrapping_from(at * 7 + 1)
+    }
+    for size in 0_usize..=200 {
+        let start = size % 8
+        mut dest: Array[u8, 210] = Array.filled(0xee)
+        let to = size / 8 % 8 + 1
+        let given = &source[start..start + size]
+        unsafe { copy_values(given.as_ptr(), dest.as_mut_slice().as_mut_ptr().add(to), size) }
+        assert(&dest[to..to + size] == given)
+        assert(dest[to - 1] == 0xee)
+        assert(dest[to + size] == 0xee)
+    }
+}

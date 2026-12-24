@@ -1,6 +1,7 @@
 //! Time that passes, and nothing of the day or the year.
 
 use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.ops.{Add, Sub}
 use platform.system
@@ -72,5 +73,62 @@ impl Sub[Duration] for Duration {
 impl Ord for Duration {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         self.ns.cmp(&other.ns)
+    }
+}
+
+/// As [Go](https://pkg.go.dev/time#Duration.String) writes one, and exact: `1h30m0s`, `1m2.5s`, and below a
+/// second one unit, `350ms`, `12.25us` or `7ns`. None is `0s`.
+impl Show for Duration {
+    fn show(self: &Self, out: &mut Writer) {
+        // The lowest number has no positive one of its type.
+        let ns = if self.ns < 0 {
+            out.put("-")
+            0_u64.wrapping_sub(u64.wrapping_from(self.ns))
+        } else {
+            u64.from(self.ns)
+        }
+        if ns == 0 {
+            out.put("0s")
+        } else if ns < US {
+            out.write("${ns}ns")
+        } else if ns < MS {
+            write_part(ns, US, out)
+            out.put("us")
+        } else if ns < S {
+            write_part(ns, MS, out)
+            out.put("ms")
+        } else {
+            if ns >= HOUR {
+                out.write("${ns / HOUR}h")
+            }
+            if ns >= MINUTE {
+                out.write("${ns % HOUR / MINUTE}m")
+            }
+            write_part(ns % MINUTE, S, out)
+            out.put("s")
+        }
+    }
+}
+
+comptime US = 1_000_u64
+comptime MS = 1_000 * US
+comptime S = 1_000 * MS
+comptime MINUTE = 60 * S
+comptime HOUR = 60 * MINUTE
+
+/// Writes how many times `unit` is in `ns`, a power of ten, with the digits after the point that are no
+/// zeros at its end.
+fn write_part(ns: u64, unit: u64, out: &mut Writer) {
+    out.write("${ns / unit}")
+    mut rest = ns % unit
+    if rest == 0 {
+        return
+    }
+    out.put(".")
+    mut place = unit / 10
+    while rest > 0 {
+        out.write("${rest / place}")
+        rest %= place
+        place /= 10
     }
 }

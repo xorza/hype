@@ -88,31 +88,34 @@ fn runtime_alloc[S](state: *mut S, size: usize, align: usize) -> Option[*mut u8]
 src/other.hype:69:4: error: `@lang(runtime_free)` marks an item of another shape: `runtime_free` is the function `fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)`
 fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) { }
    ^^^^^^^^^^^^
-src/other.hype:72:4: error: `@lang(runtime_lock)` marks an item of another shape: `runtime_lock` is the function `fn runtime_lock(word: *mut u64)`
+src/other.hype:72:4: error: `@lang(runtime_copy)` marks an item of another shape: `runtime_copy` is the function `fn runtime_copy(from: *u8, to: *mut u8, size: usize)`
+fn runtime_copy(from: *mut u8, to: *mut u8, size: usize) { }
+   ^^^^^^^^^^^^
+src/other.hype:75:4: error: `@lang(runtime_lock)` marks an item of another shape: `runtime_lock` is the function `fn runtime_lock(word: *mut u64)`
 fn runtime_lock(word: *mut u32) { }
    ^^^^^^^^^^^^
-src/other.hype:74:4: error: `@lang(runtime_unlock)` marks an item of another shape: `runtime_unlock` is the function `fn runtime_unlock(word: *mut u64)`
+src/other.hype:77:4: error: `@lang(runtime_unlock)` marks an item of another shape: `runtime_unlock` is the function `fn runtime_unlock(word: *mut u64)`
 fn runtime_unlock(word: *mut u64) -> bool { false }
    ^^^^^^^^^^^^^^
-src/other.hype:78:4: error: `@lang(runtime_start_thread)` marks an item of another shape: `runtime_start_thread` is the function `fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool`
+src/other.hype:81:4: error: `@lang(runtime_start_thread)` marks an item of another shape: `runtime_start_thread` is the function `fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool`
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) { }
    ^^^^^^^^^^^^^^^^^^^^
-src/other.hype:80:4: error: `@lang(runtime_thread)` marks an item of another shape: `runtime_thread` is the function `fn runtime_thread(argument: *mut u8)`
+src/other.hype:83:4: error: `@lang(runtime_thread)` marks an item of another shape: `runtime_thread` is the function `fn runtime_thread(argument: *mut u8)`
 fn runtime_thread(argument: usize) { }
    ^^^^^^^^^^^^^^
-src/other.hype:82:4: error: `@lang(runtime_child)` marks an item of another shape: `runtime_child` is the function `fn runtime_child(argument: *mut u8)`
+src/other.hype:85:4: error: `@lang(runtime_child)` marks an item of another shape: `runtime_child` is the function `fn runtime_child(argument: *mut u8)`
 fn runtime_child(argument: usize) { }
    ^^^^^^^^^^^^^
-src/other.hype:84:4: error: `@lang(runtime_panic_lock)` marks an item of another shape: `runtime_panic_lock` is the function `fn runtime_panic_lock()`
+src/other.hype:87:4: error: `@lang(runtime_panic_lock)` marks an item of another shape: `runtime_panic_lock` is the function `fn runtime_panic_lock()`
 fn runtime_panic_lock(thread: u64) { }
    ^^^^^^^^^^^^^^^^^^
-src/other.hype:87:4: error: `@lang(start_thread)` marks an item of another shape: `start_thread` is the function `fn start_thread(thread: *mut u64, argument: *mut u8) -> bool`
+src/other.hype:90:4: error: `@lang(start_thread)` marks an item of another shape: `start_thread` is the function `fn start_thread(thread: *mut u64, argument: *mut u8) -> bool`
 fn start_thread(thread: *mut u64, argument: *mut u8) { }
    ^^^^^^^^^^^^
-src/other.hype:89:4: error: `@lang(wait_thread)` marks an item of another shape: `wait_thread` is the function `fn wait_thread(thread: *mut u64)`
+src/other.hype:92:4: error: `@lang(wait_thread)` marks an item of another shape: `wait_thread` is the function `fn wait_thread(thread: *mut u64)`
 fn wait_thread(argument: *mut u8) { }
    ^^^^^^^^^^^
-src/other.hype:92:4: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
+src/other.hype:95:4: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
 fn runtime_start() -> u8 { 0 }
    ^^^^^^^^^^^^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it

@@ -21,6 +21,16 @@ impl[T, A: Alloc] Box[T, A] {
         unsafe { pointer.write(value.move()) }
         Box(pointer:, alloc: alloc.move())
     }
+
+    /// The value, whose box gives its memory back.
+    export fn into_value(self: Self) -> T {
+        let (pointer:, alloc:) = self.move().into_parts()
+        unsafe {
+            let value = pointer.read()
+            alloc.free(pointer.cast(), size_of[T](), align_of[T]())
+            value.move()
+        }
+    }
 }
 
 impl[@unsized T, A: Alloc] Box[T, A] {

@@ -25,6 +25,8 @@ pub enum Undefined {
     /// The distance of two pointers into two values, or not a whole number of values apart,
     /// or to values of no size.
     Apart,
+    /// A copy between two places that share a byte.
+    Overlap,
     /// A lock taken by the thread that holds it: no error of `unsafe` code, and it never returns.
     Relocked,
     /// A lock given up that nobody holds.
@@ -52,6 +54,7 @@ impl fmt::Display for Undefined {
                 "the distance of two pointers is asked that do not point into one value a whole \
                  number of values apart"
             }
+            Self::Overlap => "bytes are copied to a place that shares some with where they are",
             Self::Relocked => "a lock is taken again inside itself, which would wait for ever",
             Self::NotLocked => "a lock is given up that is not held",
         })

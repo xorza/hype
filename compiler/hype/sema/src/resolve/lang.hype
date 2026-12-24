@@ -95,7 +95,7 @@ pub fn drop_in_place(resolver: &mut Resolver) {
 /// and builds each as it states it, so no body means anything beside such a library.
 pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
     let known = resolver.program.lang_shapes.known()
-    let KnownTys(word:, bytes:, text:, ..) = known
+    let KnownTys(word:, bytes:, read_bytes:, text:, ..) = known
     mut shapes: Result[(), Reported] = Ok(())
     for item in &LANG_ITEMS {
         let item = *item
@@ -126,6 +126,13 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     .NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
                     .RuntimePanic => {
                         is_plain_fn(resolver, def, signature, &[text], LangTy.Unit)
+                    },
+                    .RuntimeCopy => {
+                        let params = [read_bytes, bytes, LangTy.Int(IntType.Usize)]
+                        is_plain_fn(resolver, def, signature, &params, LangTy.Unit)
+                    },
+                    .RuntimeRandom => {
+                        is_plain_fn(resolver, def, signature, &[], LangTy.Int(U64))
                     },
                     .RuntimeLock | .RuntimeUnlock | .WaitThread | .WaitLinkedThread => {
                         is_plain_fn(resolver, def, signature, &[word], LangTy.Unit)

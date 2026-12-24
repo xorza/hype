@@ -18,6 +18,14 @@ pub unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
 @intrinsic
 pub unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
 
+/// Copies `size` bytes from one place to another that shares none with it, whatever they are of.
+@intrinsic
+pub unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)
+
+/// A number nobody can guess, which the system gives. A run of the interpreter gives one and the same.
+@intrinsic
+pub fn random_word() -> u64
+
 /// Panics: the heap has no more memory to give.
 @intrinsic
 pub fn out_of_memory() -> Never

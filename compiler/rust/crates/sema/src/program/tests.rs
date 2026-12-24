@@ -9,6 +9,7 @@ use crate::program::adt_region::Variance;
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::scalar::{Repr, Scalar};
+use syntax::Mutability;
 
 fn file(name: &str, text: &str) -> SourceFile {
     SourceFile::new(String::from(name), String::from(text)).unwrap()

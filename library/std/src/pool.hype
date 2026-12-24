@@ -98,6 +98,10 @@ impl[P: Pages] Pool[P] {
             return None
         }
         let wanted = if size > align { size } else { align }
+        // No whole pages hold more.
+        if wanted > !0_usize / PAGE * PAGE {
+            return None
+        }
         if wanted > BLOCK_MAX {
             return unsafe { self.pages.map(pages_of(wanted), PAGE) }
         }

@@ -1236,6 +1236,30 @@ impl Building {
                 self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
             },
             .StartData => self.push(Op.Name(Name.StartData), Class.Word),
+            // As many bytes as are written here are copied as a struct of the size is. Of any other
+            // number a function copies them.
+            .CopyBytes => {
+                let size = match args[2] {
+                    .Const(value) => bits_of(program.value(value)),
+                    _ => return Ok(false),
+                }
+                let from = self.scalar(args[0]).value
+                let to = self.scalar(args[1]).value
+                let access = match size {
+                    0 => return Ok(true),
+                    1 => Access.U8,
+                    2 => Access.U16,
+                    4 => Access.U32,
+                    8 => Access.Word,
+                    _ => {
+                        self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+                        return Ok(true)
+                    },
+                }
+                let value = self.load_at(from, 0, access)
+                self.store_at(to, 0, access, value)
+                return Ok(true)
+            },
             .StartRun => {
                 begin(self, args[0])
                 return Ok(true)

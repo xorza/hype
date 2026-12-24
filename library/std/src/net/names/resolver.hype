@@ -11,19 +11,16 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use fs.OpenMode
-use intrinsics.syscall
 use net.{Net, TcpListener, TcpStream, UdpSocket, names, readiness, socket}
 use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.names.{hosts, message, servers}
 use net.names.message.{Record, Reply}
 use net.names.servers.Servers
 use net.net_error.NetError
-use platform.linux.number
+use platform.random.runtime_random
 use platform.system
 use tasks.Tasks
 use tasks.source.Source
-
-comptime GETRANDOM = number(278, 318)
 
 /// The most bytes of an answer over UDP. A server sends no more than 512 where it is not told of more.
 comptime MESSAGE_MAX = 1232_usize
@@ -169,7 +166,7 @@ async unsafe fn ask(
         uses Tasks {
     for _ in 0..servers.attempts {
         for server in &servers.addresses {
-            let question = message.question(heap, unsafe { random() }, name, record)
+            let question = message.question(heap, u16.wrapping_from(runtime_random()), name, record)
             let question = question.as_slice()
             mut ips: Vec[Ip] = Vec.new(heap)
             let given = Tasks.timeout(servers.wait, async || unsafe {
@@ -184,16 +181,6 @@ async unsafe fn ask(
         }
     }
     fail NetError.NoAnswer
-}
-
-/// A number nobody can guess, so nobody else can answer.
-unsafe fn random() -> u16 {
-    mut bytes = [0_u8, 0]
-    let at = bytes.as_mut_slice().as_mut_ptr().address()
-    if unsafe { syscall(GETRANDOM, at, 2, 0, 0, 0, 0) } != 2 {
-        panic("the system gives no random numbers")
-    }
-    u16.from(bytes[0]) << 8 | u16.from(bytes[1])
 }
 
 async unsafe fn exchange(

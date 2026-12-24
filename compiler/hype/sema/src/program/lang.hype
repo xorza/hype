@@ -54,6 +54,8 @@ export enum LangItem {
     Heap,
     RuntimeAlloc,
     RuntimeFree,
+    RuntimeCopy,
+    RuntimeRandom,
     RuntimePanic,
     RuntimeLock,
     RuntimeUnlock,
@@ -86,7 +88,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 62] = [
+pub comptime LANG_ITEMS: Array[LangItem, 64] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -120,6 +122,8 @@ pub comptime LANG_ITEMS: Array[LangItem, 62] = [
     LangItem.Heap,
     LangItem.RuntimeAlloc,
     LangItem.RuntimeFree,
+    LangItem.RuntimeCopy,
+    LangItem.RuntimeRandom,
     LangItem.RuntimePanic,
     LangItem.RuntimeLock,
     LangItem.RuntimeUnlock,

@@ -16,3 +16,7 @@ fn start_linked_thread(thread: *mut u64, argument: *mut u8) { }
 
 @lang(wait_linked_thread)
 fn wait_linked_thread(thread: u64) { }
+
+// A number of no word.
+@lang(runtime_random)
+fn runtime_random() -> u32 { 0 }

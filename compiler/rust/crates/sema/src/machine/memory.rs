@@ -102,6 +102,11 @@ impl Pointer {
         }
     }
 
+    /// Whether the `size` bytes from it on share one with those from `other` on.
+    pub(crate) fn overlaps(self, other: Self, size: u64) -> bool {
+        self.base == other.base && self.offset.abs_diff(other.offset) < size
+    }
+
     /// Whether it is made of a number, and so points into nothing.
     pub(crate) const fn is_number(self) -> bool {
         matches!(self.base, Base::Number)

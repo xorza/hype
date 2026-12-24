@@ -18,27 +18,6 @@ It ends by a bare SIGSEGV. `DESIGN.md` names no such end.
 - A check at the start of each function: a line number for certain, for some instructions in every call.
 - `DESIGN.md` says that it ends by the system's signal, and nothing changes.
 
-### 3. Keys chosen to be slow in a `Map`
-
-30,000 chosen `u64` keys take 829 ms to insert, against 2 ms. `library/AGENTS.md` refuses a seed as it asks the system before the first key.
-
-- **A keyed hash once a search goes too far (*decided*)**: past a stated number of places the map asks for a key, once a program, and hashes its
-  entries anew by [SipHash](https://en.wikipedia.org/wiki/SipHash). .NET's
-  [`Dictionary`](https://raw.githubusercontent.com/dotnet/runtime/main/src/libraries/System.Private.CoreLib/src/System/Collections/Generic/Dictionary.cs)
-  starts with a plain hash of a text and changes to a random one so. A `Map` goes through its keys in the order they came, so no result
-  changes, and what the refusal is about holds: nothing is asked before it is needed. Cost: a branch in `Hasher.add`, to be measured.
-- A seed in every map, as Rust: safe with no rule of when, and each program pays.
-- A `SecureMap` beside it, as Blood: the one who needs it has to know.
-- As it is, with the numbers written beside the refusal.
-
-### 6. The value out of a `Box`
-
-Nothing gives it: `(*b).move()` is an error and `into_parts` is `pub`. [Destructors](DESIGN.md#destructors) says so with no reason.
-
-- **A method, `b.into_value()`, of a `Box` whose value has a size (*decided*)**, the name `Atomic` has for it. A few lines in `core`, and no rule.
-- `(*b).move()`, as [Rust's `*b`](https://doc.rust-lang.org/reference/expressions.html): the compiler then ends a `Box` that holds nothing.
-- As it is: `replace`, or a node that is an `Option[Box[T]]`.
-
 ### 8. A `Result` that is bound and never read
 
 `let ignored = save()` drops an error with no word. [Syntax](DESIGN.md#syntax) has a result dropped by `.drop()` alone.
@@ -56,13 +35,6 @@ Nothing gives it: `(*b).move()` is an error and `into_parts` is `pub`. [Destruct
   item of the module, or a module between.
 - `use north.log as north_log`, for a module alone.
 
-### 12. The text of a `Duration`
-
-It has none, and [Attributes](DESIGN.md#attributes) prints one.
-
-- **Several units, as [Go](https://pkg.go.dev/time#Duration.String) (*decided*)**: `1m30s`, `1h30m0s`, and below a second one unit, `350ms`, `12.25us`. Nothing is `0s`. It is exact.
-- One unit alone, `90s` and `5400s`: easier to line up, harder to read for a long time.
-
 ### 13. What the tests of a program gain first
 
 None is in the language, and Blood has all by its authors' word. These three are *decided*, in this order, and are on the [roadmap](roadmap.md), each with a proposal of its own when it is next:
@@ -74,13 +46,6 @@ None is in the language, and Blood has all by its authors' word. These three are
 Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## What needs no decision
-
-### The library
-
-- **`[T].copy_from` is a copy of bytes the backend writes**, in the pieces it copies a struct by, and `Vec.push_all` and `Vec.filled` go by the like. A loop by `u8` takes 23 ms for 100 MB, by `u64` 9.6 ms, and
-  Rust 6.
-- **`find` looks for the first byte eight at a time.** 88 ms for 100 MB, against 6.
-- **`Vec.reserve` past the address space panics alike everywhere**: `pages_of` asks before it adds.
 
 ### `DESIGN.md`
 
@@ -112,14 +77,18 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. The library: decisions 3, 6 and 12, the copy and `find`.
-2. Decision 2, and the warning of decision 8.
-3. The document, the errors and the examples.
+1. Decision 2, and the warning of decision 8.
+2. The document, the errors and the examples.
 
 ## Changed
 
 - **Decision 10, `let mut`**: an error, by the user's word during the work, where the plan had the formatter rewrite it.
 - **Decision 10, `(read()).await()`**: stays the error it was. The user asked for a stricter syntax during the work, and parentheses that say nothing are errors now.
+- **Decision 3, when a `Map` takes a key**: once 512 places that lie together are full, not once a search goes too far, as keys that each find a free place
+  at once still build a run that a later search goes through. Each such map asks for a key of its own, not the program for one, so nothing is shared
+  between threads. A count for each 512 places does it, as looking around each new entry made an insert a third slower.
+- **The copy of bytes** is written in the library, in blocks of 64 bytes, which the backend copies as a struct, and not by the backend: one text for both processors.
+  8 ms for 100 MB, against 20.
 
 ## Decisions taken in the work
 
@@ -135,3 +104,6 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
   133 MB, where the bits took 22, and now it is 11.
 - **The memory a check takes is held by a limit on the process**, `ulimit -d`, on Linux alone: 64 MB for 4,000 formatted writes and 128 for 8,000. It took 776 and 907 MB in the two compilers, and takes 32
   and 44. Refused: an allocator that counts, which is unsafe code, and the workspace [forbids that](https://doc.rust-lang.org/rustc/lints/levels.html#forbid).
+- **A program the Rust compiler builds, and a run of the interpreter, have one fixed number for a random one.** My own choice: that compiler leaves out a file that names a library, as
+  Windows needs for its random numbers, and it builds the compiler in Hype alone. A run of the interpreter gives one result each time.
+- **`find` reads eight bytes by a copy of a stated size**, which both backends make one load, so no address has to be aligned. 8 ms for 100 MB, against 88.

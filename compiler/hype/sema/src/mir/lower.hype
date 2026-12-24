@@ -1721,6 +1721,8 @@ impl Lowerer {
             .ThreadEntry |
             .HeapAlloc |
             .HeapFree |
+            .CopyBytes |
+            .RandomWord |
             .StartData |
             .PanicText => { panic("a call stays one") },
         }

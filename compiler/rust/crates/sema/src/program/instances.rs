@@ -223,8 +223,9 @@ impl Program {
                             args: Self::NO_ARGS,
                         };
                         let runtime = self.reached_by(called, caller, node);
+                        let checked = self.body(called.def, node, caller);
                         // One with an error has no body, and is reported.
-                        if !self.mirs.contains_key(&runtime) {
+                        if checked.is_err() || !self.mirs.contains_key(&runtime) {
                             reached = Err(Reported(()));
                         } else if !queued.contains_key(&runtime) {
                             queued.insert(runtime, ());

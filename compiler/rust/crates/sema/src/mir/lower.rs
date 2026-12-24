@@ -1831,6 +1831,8 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::ThreadEntry
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
+            | Intrinsic::CopyBytes
+            | Intrinsic::RandomWord
             | Intrinsic::StartData
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")

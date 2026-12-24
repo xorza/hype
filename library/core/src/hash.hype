@@ -1,45 +1,113 @@
 //! A number made of a value, by which a `Map` finds it.
 
+use intrinsics.copy_bytes
 use marker.Copy
+use panic.assert
 
 /// What a value is made one number by: rustc's [FxHash](https://github.com/rust-lang/rustc-hash)
-/// of its first form. It is fast, and no defence against keys someone chose to be slow.
-export struct Hasher { state: u64 }
+/// of its first form, which is fast, and no defence against keys someone chose to be slow. A `Map` that
+/// meets such keys goes over to one with a key of its own,
+/// [SipHash-1-3](https://doi.org/10.1007/978-3-642-34931-7_28), as Rust's maps have from the start.
+export struct Hasher {
+    /// All that the first has, and the first of the four words the second does.
+    state: u64,
+    /// The other three.
+    keyed: Option[Keyed],
+}
+
+@derive(Copy)
+struct Keyed { b: u64, c: u64, d: u64 }
+
+/// What a `Map` hashes its keys with that no one else can know.
+@derive(Copy)
+pub struct HashKey { pub first: u64, pub second: u64 }
 
 comptime SEED = 0x517c_c1b7_2722_0a95_u64
 
 impl Hasher {
     export fn new() -> Hasher {
-        Hasher(state: 0)
+        Hasher(state: 0, keyed: None)
+    }
+
+    pub fn keyed(key: HashKey) -> Hasher {
+        Hasher(
+            state: key.first ^ 0x736f_6d65_7073_6575,
+            keyed: Some(
+                Keyed(
+                    b: key.second ^ 0x646f_7261_6e64_6f6d,
+                    c: key.first ^ 0x6c79_6765_6e65_7261,
+                    d: key.second ^ 0x7465_6462_7974_6573,
+                ),
+            ),
+        )
     }
 
     export fn add(self: &mut Self, word: u64) {
+        if self.keyed is Some(keyed) {
+            self.add_keyed(keyed, word)
+            return
+        }
         let turned = (self.state << 5) | (self.state >> 59)
         self.state = (turned ^ word).wrapping_mul(SEED)
     }
 
+    fn add_keyed(self: &mut Self, keyed: Keyed, word: u64) {
+        mut keyed = keyed
+        keyed.d ^= word
+        self.turn(keyed)
+        self.state ^= word
+    }
+
+    /// One round of SipHash.
+    fn turn(self: &mut Self, keyed: Keyed) {
+        let Keyed(b:, c:, d:) = keyed
+        let a = self.state.wrapping_add(b)
+        let b = left(b, 13) ^ a
+        let c = c.wrapping_add(d)
+        let d = left(d, 16) ^ c
+        let a = left(a, 32).wrapping_add(d)
+        let c = c.wrapping_add(b)
+        self.state = a
+        self.keyed = Some(Keyed(b: left(b, 17) ^ c, c: left(c, 32), d: left(d, 21) ^ a))
+    }
+
     /// Eight bytes a word, the first the lowest, and zeros after the last.
     export fn add_bytes(self: &mut Self, bytes: &[u8]) {
-        mut word = 0_u64
-        mut shift = 0_u64
-        for byte in bytes {
-            word |= u64.from(*byte) << shift
-            shift += 8
-            if shift == 64 {
-                self.add(word)
-                word = 0
-                shift = 0
-            }
+        let start = bytes.as_ptr()
+        mut at = 0_usize
+        while bytes.len() - at >= 8 {
+            mut word = 0_u64
+            let whole: *mut u64 = &mut word
+            unsafe { copy_bytes(start.add(at), whole.cast(), 8) }
+            self.add(word)
+            at += 8
         }
-        if shift > 0 {
+        if at < bytes.len() {
+            mut word = 0_u64
+            mut shift = 0_u64
+            for byte in &bytes[at..] {
+                word |= u64.from(*byte) << shift
+                shift += 8
+            }
             self.add(word)
         }
     }
 
     /// The number of what was added. Its high bits are the best mixed.
     export fn finish(self: &Self) -> u64 {
-        self.state
+        mut keyed = self.keyed else { return self.state }
+        keyed.c ^= 0xff
+        mut last = Hasher(state: self.state, keyed: None)
+        for _ in 0..3_u32 {
+            last.turn(keyed)
+            keyed = last.keyed else { return last.state }
+        }
+        last.state ^ keyed.b ^ keyed.c ^ keyed.d
     }
+}
+
+fn left(word: u64, by: u64) -> u64 {
+    (word << by) | (word >> (64 - by))
 }
 
 /// A value a `Map` is searched by. Values that are equal add the same. By `@derive(Hash)`, a struct
@@ -170,4 +238,34 @@ impl Hash for isize {
     fn hash(self: &Self, into: &mut Hasher) {
         into.add(u64.wrapping_from(*self))
     }
+}
+
+/// The words are those the message is parted into, the last its length in the high byte. The key, the
+/// messages of no byte and of the bytes 0 to 7, and SipHash are its authors'; the numbers are by the
+/// [`siphasher`](https://github.com/jedisct1/rust-siphash) crate's vectors.
+test "a keyed hash is SipHash-1-3" {
+    let key = HashKey(first: 0x0706_0504_0302_0100, second: 0x0f0e_0d0c_0b0a_0908)
+    mut none = Hasher.keyed(key)
+    none.add(0)
+    assert(none.finish() == 0xabac_0158_050f_c4dc)
+    mut eight = Hasher.keyed(key)
+    eight.add_bytes(&[0, 1, 2, 3, 4, 5, 6, 7])
+    eight.add(8 << 56)
+    assert(eight.finish() == 0x3690_9511_8d29_9a8e)
+    mut other = Hasher.keyed(HashKey(first: 1, second: 0x0f0e_0d0c_0b0a_0908))
+    other.add(0)
+    assert(other.finish() != none.finish())
+}
+
+/// Nine bytes are a word of eight and one of the last alone.
+test "bytes are added eight a word" {
+    mut bytes = Hasher.new()
+    bytes.add_bytes(&[1, 2, 3, 4, 5, 6, 7, 8, 9])
+    mut words = Hasher.new()
+    words.add(0x0807_0605_0403_0201)
+    words.add(9)
+    assert(bytes.finish() == words.finish())
+    mut none = Hasher.new()
+    none.add_bytes(&[])
+    assert(none.finish() == Hasher.new().finish())
 }

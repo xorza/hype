@@ -2,7 +2,8 @@
 
 use alloc.{Alloc, Heap}
 use box.Box
-use cmp.{Eq, Ord, Ordering}
+use cmp.{Eq, Ord, Ordering, min}
+use copy.copy_values
 use fmt.{Show, Writer}
 use hash.{Hash, Hasher}
 use iter.{IntoIterator, Iterator}
@@ -16,6 +17,9 @@ use slice.{Iter, IterMut}
 
 /// The first room a list takes, which it doubles where it is full.
 comptime ROOM_MIN = 4_usize
+
+/// How many values are copied at once where a list is filled with one.
+comptime FILLED_MAX = 1024_usize
 
 /// Values of one type, one after another in memory of `alloc`, which it asks for more as they
 /// come. `Vec[T]` is on the heap, whose allocator has no byte, and `Vec[T, &Arena]` on an
@@ -127,9 +131,7 @@ impl[T, A: Alloc] Vec[T, A] {
         let size = size_of[T]()
         let align = align_of[T]()
         let start: *mut T = self.alloc.alloc(room * size, align).cast()
-        for at in 0..self.len {
-            unsafe { start.add(at).write(self.start.add(at).read()) }
-        }
+        unsafe { copy_values(self.start, start, self.len) }
         if self.room > 0 {
             unsafe { self.alloc.free(self.start.cast(), self.room * size, align) }
         }
@@ -185,18 +187,30 @@ impl[T: Copy, A: Alloc] Vec[T, A] {
     /// Puts each of `values` after the last, in turn.
     export fn push_all(self: &mut Self, values: &[T]) {
         self.reserve(values.len())
-        for value in values {
-            self.push(*value)
-        }
+        unsafe { copy_values(values.as_ptr(), self.start.add(self.len), values.len()) }
+        self.len += values.len()
     }
 
     /// Makes it `len` values long: more are each `value`, and those past `len` end.
     export fn resize(self: &mut Self, len: usize, value: T) {
         self.truncate(len)
-        self.reserve(len - self.len)
-        while self.len < len {
-            self.push(value)
+        let more = len - self.len
+        if more == 0 {
+            return
         }
+        self.reserve(more)
+        unsafe {
+            let first = self.start.add(self.len)
+            first.write(value)
+            // Those there are copied after themselves, as many as lie in the nearest cache.
+            mut filled = 1_usize
+            while filled < more {
+                let count = min(min(filled, FILLED_MAX), more - filled)
+                copy_values(first, first.add(filled), count)
+                filled += count
+            }
+        }
+        self.len = len
     }
 }
 

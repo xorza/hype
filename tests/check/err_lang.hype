@@ -108,6 +108,9 @@ struct Other { n: u8 }
 fn runtime_alloc[S](state: *mut S, size: usize, align: usize) -> Option[*mut u8] { None }
 @lang(runtime_free)
 fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) { }
+// A copy from where it may write.
+@lang(runtime_copy)
+fn runtime_copy(from: *mut u8, to: *mut u8, size: usize) { }
 // The lock's of a narrower word, and one that returns.
 @lang(runtime_lock)
 fn runtime_lock(word: *mut u32) { }

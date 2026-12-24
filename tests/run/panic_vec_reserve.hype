@@ -1,0 +1,13 @@
+//- package
+name = "corpus.panic_vec_reserve"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// More bytes than any whole pages are.
+use core.alloc.Heap
+use core.vec.Vec
+
+fn main(heap: Heap) {
+    mut list: Vec[u8] = Vec.new(heap)
+    list.reserve(!0_usize - 10)
+}

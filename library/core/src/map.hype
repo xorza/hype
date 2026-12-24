@@ -2,7 +2,8 @@
 
 use alloc.{Alloc, Heap}
 use cmp.Eq
-use hash.{Hash, Hasher}
+use hash.{Hash, HashKey, Hasher}
+use intrinsics.random_word
 use iter.{IntoIterator, Iterator}
 use marker.Copy
 use mem.replace
@@ -31,17 +32,34 @@ export struct Map[K, V, A = Heap] {
     /// it is free, or an entry's number and 1 more in its low half and the high half of the key's
     /// hash in its own. An entry is at the place its hash says or after it, with none free between.
     places: Vec[u64, A],
+    /// How many places of each `BLOCK` are taken: of more places than one block, while there is no `key`.
+    taken: Vec[u16, A],
+    /// What the keys are hashed with, once a block was full without one.
+    key: Option[HashKey],
     alloc: A,
 }
 
 struct Entry[K, V] { key: K, value: V }
 
 comptime PLACES_MIN = 8_usize
+
+/// The places counted together. While no block of them is full a search goes through 1,022 at most. Of keys
+/// nobody chose the longest run among `n` places is some 27 times the logarithm of `n`
+/// [at three in four](https://dblp.uni-trier.de/rec/journals/jal/Pittel87.html), less what its
+/// logarithm takes: about 200 of a million, and 350 of a billion.
+comptime BLOCK = 512_usize
 comptime LOST = "a place of a map says an entry that is none"
 
 impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     export fn new(alloc: A) -> Map[K, V, A] {
-        Map(entries: Vec.new(alloc), len: 0, places: Vec.new(alloc), alloc:)
+        Map(
+            entries: Vec.new(alloc),
+            len: 0,
+            places: Vec.new(alloc),
+            taken: Vec.new(alloc),
+            key: None,
+            alloc:,
+        )
     }
 
     export fn len(self: &Self) -> usize {
@@ -55,23 +73,42 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
     /// its place in the order.
     export fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
-        let hash = hash_of(&key)
+        let hash = hash_of(&key, self.key)
         if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
             let entry = self.entry_mut(nth)
             return Some(replace(&mut entry.value, value.move()))
         }
         // Seven in eight, so a search ends soon.
-        if !has_room(self.entries.len(), self.places.len()) {
-            self.grow()
-        }
+        mut is_full = !has_room(self.entries.len(), self.places.len()) && self.grow()
         let nth = self.entries.len()
         // The number and one more take 32 bits.
         assert(nth < 0xffff_fffe)
         self.entries.push(Some(Entry(key: key.move(), value: value.move())))
         self.len += 1
-        put(self.places.as_mut_slice(), hash, nth)
+        let at = put(self.places.as_mut_slice(), hash, nth)
+        if !self.taken.is_empty() && count_in(self.taken.as_mut_slice(), at) {
+            is_full = true
+        }
+        if is_full {
+            self.take_key()
+        }
         None
+    }
+
+    /// Hashes every key anew with a key of the map's own.
+    fn take_key(self: &mut Self) {
+        self.taken = Vec.new(self.alloc)
+        self.key = Some(HashKey(first: random_word(), second: random_word()))
+        let places = self.places.as_mut_slice()
+        for place in &mut *places {
+            *place = 0
+        }
+        for nth in 0..self.entries.len() {
+            if &self.entries[nth] is Some(entry) {
+                put(places, hash_of(&entry.key, self.key), nth).drop()
+            }
+        }
     }
 
     export fn get[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[&V] {
@@ -92,7 +129,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
 
     /// Takes the value of `key` out, or `None` where there is none.
     export fn remove[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[V] {
-        let at = self.place_of(hash_of(key), |there| key.is_key(there))?
+        let at = self.place_of(hash_of(key, self.key), |there| key.is_key(there))?
         let entry = replace(&mut self.entries[entry_at(self.places[at])], None) else {
             panic("${LOST}")
         }
@@ -111,6 +148,9 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         for place in self.places.as_mut_slice() {
             *place = 0
         }
+        for count in self.taken.as_mut_slice() {
+            *count = 0
+        }
     }
 }
 
@@ -127,7 +167,7 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
 
     /// The number of the entry a key is in.
     fn find[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[usize] {
-        let at = self.place_of(hash_of(key), |there| key.is_key(there))?
+        let at = self.place_of(hash_of(key, self.key), |there| key.is_key(there))?
         Some(entry_at(self.places[at]))
     }
 
@@ -174,29 +214,41 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
             at = (at + 1) & mask
         }
         places[free] = 0
+        if !self.taken.is_empty() {
+            self.taken[free / BLOCK] -= 1
+        }
     }
 
     /// Makes room for as many entries again as there are, or more: with the places there are where that is so once
     /// the gaps are closed, and else with twice as many. With less, each few that come and go would move them all.
-    fn grow(self: &mut Self) {
+    /// Says whether a block is full then, of a map with no key.
+    fn grow(self: &mut Self) -> bool {
         if self.entries.len() > self.len {
             self.close_gaps()
             if self.len * 2 <= self.places.len() / 4 * 3 {
-                return
+                return false
             }
         }
         let count = if self.places.is_empty() { PLACES_MIN } else { self.places.len() * 2 }
-        mut places: Vec[u64, A] = Vec.new(self.alloc)
-        places.reserve(count)
-        for _ in 0..count {
-            places.push(0)
-        }
+        mut places: Vec[u64, A] = Vec.filled(self.alloc, count, 0)
+        let is_counted = self.key is None && count > BLOCK
+        mut taken: Vec[u16, A] = Vec.filled(
+            self.alloc,
+            if is_counted { count / BLOCK } else { 0 },
+            0,
+        )
+        mut is_full = false
         for place in self.places.as_slice() {
             if *place != 0 {
-                put(places.as_mut_slice(), *place, entry_at(*place))
+                let at = put(places.as_mut_slice(), *place, entry_at(*place))
+                if is_counted && count_in(taken.as_mut_slice(), at) {
+                    is_full = true
+                }
             }
         }
         self.places = places.move()
+        self.taken = taken.move()
+        is_full
     }
 
     /// Moves each entry to the front, over what was removed before it.
@@ -222,9 +274,12 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     }
 }
 
-fn hash_of[@unsized T: Hash](key: &T) -> u64 {
-    mut hasher = Hasher.new()
-    key.hash(&mut hasher)
+fn hash_of[@unsized T: Hash](value: &T, key: Option[HashKey]) -> u64 {
+    mut hasher = match key {
+        Some(key) => Hasher.keyed(key),
+        None => Hasher.new(),
+    }
+    value.hash(&mut hasher)
     hasher.finish()
 }
 
@@ -250,13 +305,21 @@ fn entry_at(place: u64) -> usize {
     usize.from((place & 0xffff_ffff) - 1)
 }
 
-/// Puts an entry in the first free place from where its hash says.
-fn put(places: &mut [u64], hash: u64, entry: usize) {
+/// Counts the place `at` as taken, and says whether its block is full.
+fn count_in(taken: &mut [u16], at: usize) -> bool {
+    let count = &mut taken[at / BLOCK]
+    *count += 1
+    usize.from(*count) == BLOCK
+}
+
+/// Puts an entry in the first free place from where its hash says, and gives that.
+fn put(places: &mut [u64], hash: u64, entry: usize) -> usize {
     mut at = home(hash, places.len())
     while places[at] != 0 {
         at = (at + 1) & (places.len() - 1)
     }
     places[at] = filled(hash, entry)
+    at
 }
 
 impl[K: Hash + Eq] KeyOf[K] for K {
@@ -352,4 +415,59 @@ test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
         before = *key
     }
     assert(before == 18)
+}
+
+/// The key that hashes to `hash` with no key of the map's own: the seed's inverse takes the seed out.
+@when(test)
+fn chosen(hash: u64) -> u64 {
+    hash.wrapping_mul(0x2040003d780970bd)
+}
+
+/// The first half of 1,024 places, by keys that are searched for from the first place on, and by keys each at a
+/// place of its own, whose searches end at once while they come in.
+test "a full block of places has the keys hashed anew" fn(heap: Heap) {
+    for apart in [0_u64, 1 << 54].as_slice() {
+        let key_of = |nth: u64| chosen(nth.wrapping_mul(*apart).wrapping_add(nth))
+        mut map: Map[u64, u64] = Map.new(heap)
+        for nth in 0..511_u64 {
+            assert(map.insert(key_of(nth), nth) is None)
+        }
+        assert(map.places.len() == 1024)
+        // One goes and another comes, so as many places are taken.
+        assert(map.remove(&key_of(100)) == Some(100))
+        assert(map.taken[0] == 510)
+        assert(map.insert(key_of(511), 511) is None)
+        assert(map.taken[0] == 511)
+        assert(map.key is None)
+        assert(map.insert(key_of(512 - 412), 512) is None)
+        assert(map.key is Some(_))
+        assert(map.taken.is_empty())
+        // More come, for which it grows.
+        for nth in 512..2000_u64 {
+            assert(map.insert(key_of(nth), nth) is None)
+        }
+        assert(map.taken.is_empty())
+        assert(map.len() == 2000)
+        for nth in 0..2000_u64 {
+            let value = if nth == 100 { 512 } else { nth }
+            assert(map.get(&key_of(nth)) == Some(&value))
+        }
+        assert(map.get(&key_of(2000)) is None)
+    }
+}
+
+/// 1,000 keys nobody chose, which no block of 2,048 places is full of.
+test "a map of other keys keeps the fast hash" fn(heap: Heap) {
+    mut map: Map[u64, u64] = Map.new(heap)
+    for nth in 0..1000_u64 {
+        map.insert(nth, nth).drop()
+    }
+    assert(map.key is None)
+    mut taken = 0_usize
+    for count in &map.taken {
+        taken += usize.from(*count)
+    }
+    assert(taken == 1000)
+    map.clear()
+    assert(map.taken[0] == 0)
 }

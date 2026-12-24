@@ -829,6 +829,11 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                         self.thread_entry(dest, run)?;
                     }
                     Some(Intrinsic::StartData) => self.start_data(dest),
+                    Some(Intrinsic::RandomWord) => {
+                        self.asm.mov_imm(M::LHS, Intrinsic::FIXED_WORD);
+                        let (to, ty) = self.place(dest, M::TO);
+                        self.store_scalar(self.scalar(ty), M::LHS, to);
+                    }
                     Some(
                         atomic @ (Intrinsic::AtomicLoad
                         | Intrinsic::AtomicStore

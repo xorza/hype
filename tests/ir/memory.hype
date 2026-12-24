@@ -6,6 +6,9 @@ unsafe = true
 @intrinsic
 fn size_of[T]() -> usize
 
+@intrinsic
+unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)
+
 @lang
 impl[T] *T {
     @intrinsic
@@ -40,6 +43,16 @@ struct Odd { a: Array[u8, 12] }
 
 @cold unsafe fn bytes_between(a: *u8, b: *u8) -> isize { unsafe { a.offset_from(b) } }
 
+// As many as a word has are a load and a store, any other stated number is a copy, and none is nothing.
+@cold unsafe fn copied(from: *u8, to: *mut u8) {
+    unsafe {
+        copy_bytes(from, to, 8)
+        copy_bytes(from, to, 2)
+        copy_bytes(from, to, 12)
+        copy_bytes(from, to, 0)
+    }
+}
+
 fn main() {
     let byte = 7_u8
     mut rows = [Row(cells: [1, 2, 3, 4], next: &byte)]
@@ -52,5 +65,7 @@ fn main() {
     unsafe {
         between(past(&odd, 1), &odd).drop()
         bytes_between(&byte, &byte).drop()
+        mut other = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        copied(&odd.a[0], &mut other[0])
     }
 }

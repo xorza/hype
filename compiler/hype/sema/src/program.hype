@@ -1555,11 +1555,9 @@ impl Program {
             .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
                 shared &&
                 self.is_lang_id(item, pointee, inner),
-            .Pointer(inner), .Ptr(mutability: .Mutable, pointee:) => self.is_lang_id(
-                item,
-                pointee,
-                inner,
-            ),
+            .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) => {
+                mutability == stated && self.is_lang_id(item, pointee, inner)
+            },
             .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.types.lists.get(params)

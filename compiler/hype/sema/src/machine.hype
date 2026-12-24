@@ -163,6 +163,9 @@ pub comptime STACK_BYTES_MAX: u64 = BYTES_MAX
 /// How a position and a length are held.
 comptime USIZE: Scalar = Scalar.Int(IntType.Usize)
 
+/// What `random_word` gives, as a run gives one result each time: the first digits of pi.
+comptime FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3
+
 impl Machine {
     /// A machine that runs `fuel` steps at most, a step a statement or the end of a block,
     /// and `calls_max` calls inside one another, the first among them. Whoever runs a program
@@ -1127,16 +1130,24 @@ impl Machine {
                 }
             },
             .HeapFree => {
-                let pointer = match args[0] {
-                    .Copy(pointer) | .Move(pointer) => pointer,
-                    _ => { panic("a pointer is no constant") },
-                }
-                let pointer = self.place(program, mir, locals, pointer)?
-                let block = self.memory.read_pointer(pointer.at)?
+                let block = self.pointer(program, mir, locals, args[0])?
                 let size = self.scalar(program, mir, locals, args[1])?.bits
                 let align = self.scalar(program, mir, locals, args[2])?.bits
                 let layout = Layout(size:, align:)
                 self.memory.heap_free(block, layout)
+            },
+            .CopyBytes => {
+                let from = self.pointer(program, mir, locals, args[0])?
+                let to = self.pointer(program, mir, locals, args[1])?
+                let size = self.scalar(program, mir, locals, args[2])?.bits
+                if from.overlaps(to, size) {
+                    fail Undefined.Overlap
+                }
+                self.memory.copy(from, to, size)
+            },
+            .RandomWord => {
+                let to = self.place(program, mir, locals, dest)?
+                self.memory.write(to.at, 8, FIXED_WORD)
             },
             .AtomicLoad => {
                 let bits = self.memory.read(self.word(program, mir, locals, args[0])?, 8)?
@@ -1201,14 +1212,25 @@ impl Machine {
         locals: usize,
         operand: Operand,
     ) -> Result[Pointer, Undefined] {
+        let at = self.pointer(program, mir, locals, operand)?
+        self.memory.aligned(at, 8)?
+        Ok(at)
+    }
+
+    /// Where the pointer `operand` points.
+    fn pointer(
+        self: &Self,
+        program: &Program,
+        mir: &Mir,
+        locals: usize,
+        operand: Operand,
+    ) -> Result[Pointer, Undefined] {
         let pointer = match operand {
             .Copy(pointer) | .Move(pointer) => pointer,
             _ => { panic("a pointer is no constant") },
         }
         let pointer = self.place(program, mir, locals, pointer)?
-        let at = self.memory.read_pointer(pointer.at)?
-        self.memory.aligned(at, 8)?
-        Ok(at)
+        self.memory.read_pointer(pointer.at)
     }
 
     /// The table the second word of `reference`, a reference to a `dyn`, names.

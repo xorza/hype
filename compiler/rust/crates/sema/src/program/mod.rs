@@ -12,8 +12,7 @@ use collections::{
 use manifest::{Dependency, Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
-    Ast, BitWidth, IntType, Mutability, Node, NodeId, Safety, Signedness, TokenId, Visibility,
-    is_name,
+    Ast, BitWidth, IntType, Node, NodeId, Safety, Signedness, TokenId, Visibility, is_name,
 };
 use target::Target;
 
@@ -1321,12 +1320,12 @@ impl Program {
                 },
             ) => mutability == shared && self.is_lang_ty(item, pointee, *inner),
             (
-                LangTy::Pointer(inner),
+                LangTy::Pointer(stated, inner),
                 TyKind::Ptr {
-                    mutability: Mutability::Mutable,
+                    mutability,
                     pointee,
                 },
-            ) => self.is_lang_ty(item, pointee, *inner),
+            ) => mutability == stated && self.is_lang_ty(item, pointee, *inner),
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
