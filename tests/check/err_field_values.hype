@@ -1,0 +1,73 @@
+//- package
+name = "corpus.err_field_values"
+//- main
+use core.marker.Copy
+use core.mem.size_of
+
+comptime WIDE = 3_usize
+comptime SMALL = 3_u8
+comptime OVER = 1_usize - 2
+
+// A field that names what its own size computes, by itself and round by another.
+struct Ring { cells: Array[u8, RING] }
+comptime RING = size_of[Ring]()
+struct Left { cells: Array[u8, OF_RIGHT] }
+struct Right { cells: Array[u8, OF_LEFT] }
+comptime OF_RIGHT = size_of[Right]()
+comptime OF_LEFT = size_of[Left]()
+
+struct Wrong { cells: Array[u8, SMALL], more: Array[u16, SMALL] }
+struct Panics { cells: Array[u8, OVER] }
+enum Variant { One(cells: Array[u8, SMALL]), Two }
+
+// The size of a struct with an error in it has no value, and the error is the field's.
+struct Broken { missing: Missing }
+comptime OF_BROKEN: usize = size_of[Broken]()
+struct Uses { cells: Array[u8, OF_BROKEN] }
+
+comptime Alias = Array[u8, SMALL]
+struct ByAlias { cells: Alias }
+struct Default[T = Array[u8, SMALL]] { value: T }
+
+struct Tree { kids: Array[Tree, WIDE] }
+
+struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+
+trait Show {
+    fn show(self: &Self) -> Array[u8, WIDE]
+}
+
+// The number is not the value the trait names.
+impl Show for u8 {
+    fn show(self: &Self) -> Array[u8, 4] { [1, 2, 3, 4] }
+}
+impl Show for u16 {
+    fn show(self: &Self) -> Array[u8, SMALL] { [1, 2, 3] }
+}
+
+trait Take { fn take(self: &Self, row: Array[u8, WIDE], count: usize) }
+impl Take for u8 {
+    fn take(self: &Self, row: Array[u8, 4], count: usize) { }
+}
+
+// What finds the impl of a type is read before a value is computed.
+impl Show for Grid[u8, WIDE] {
+    fn show(self: &Self) -> Array[u8, WIDE] { [1, 2, 3] }
+}
+comptime Row = Array[u16, WIDE]
+impl Show for Row {
+    fn show(self: &Self) -> Array[u8, WIDE] { [1, 2, 3] }
+}
+trait Same[T] { }
+impl Same[Array[u8, WIDE]] for u8 { }
+fn bound[T: Same[Array[u8, WIDE]]](value: &T) { }
+
+// Only the grid of four is copied.
+impl Copy for Grid[u8, 4] { }
+struct Holder { grid: Grid[u8, WIDE] }
+impl Copy for Holder { }
+
+fn main() {
+    let grid = Grid(cells: [1_u8, 2, 3])
+    let cells: Array[u8, 3] = Wrong(cells: [1], more: [2]).cells
+}

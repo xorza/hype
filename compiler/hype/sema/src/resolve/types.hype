@@ -19,6 +19,7 @@ use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.lazy.Lazy
+use program.named_values.{computed_arg, named_value, with_values}
 use program.ownership.is_unsized
 use program.regions.gives_param
 use program.reported.Reported
@@ -26,7 +27,6 @@ use program.subst.subst
 use program.ty.{
     Arg, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId, TyKind,
 }
-use program.unbuilt.Unbuilt
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
@@ -695,21 +695,14 @@ fn comptime_arg(
     if resolver.program.defs[def].kind != DefKind.Comptime {
         fail value_arg_error(resolver, node, ty)
     }
-    // What a body computes may name any type, so a type that every struct's analysis
-    // reads is read before any is computed.
-    if !resolver.program.are_structs_read {
-        fail resolver.unbuilt(Unbuilt.ComputedArg, node)
-    }
     let at = resolver.at(node)
+    if !resolver.program.are_structs_read {
+        return Ok(named_value(resolver.program, def, ty, at))
+    }
     // One of a body was computed where it is declared, so it sees no name of its own.
-    let computed = resolver.program.comptime_value(def, at, &[])?
-    match computed.value {
-        .Value(value) => if resolver.program.types[computed.ty] == TyKind.Int(ty) {
-            Ok(value)
-        } else {
-            fail value_arg_error(resolver, node, ty)
-        },
-        .Global(..) => { fail value_arg_error(resolver, node, ty) },
+    match computed_arg(resolver.program, def, ty, at)? {
+        Some(value) => Ok(value),
+        None => fail value_arg_error(resolver, node, ty),
     }
 }
 
@@ -728,7 +721,13 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
         _ => { panic("a parameter with a default is read") },
     }
     match ty {
-        .Done(ty) => { return ty catch _ { resolver.intern(TyKind.Error) } },
+        .Done(Ok(ty)) => {
+            let within = resolver.program.node_location(resolver.program.def_file(def), node)
+            let ty = with_values(resolver.program, ty, within)
+            keep_default(resolver, slot, ty)
+            return ty
+        },
+        .Done(Err(_)) => return resolver.intern(TyKind.Error),
         _ => { },
     }
     if resolver.defaults_open.iter().any(|open| open.def == def && open.nth == nth) {
@@ -745,16 +744,16 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
         types.ty(resolver, node, audience)
     })
     resolver.defaults_open.pop().drop()
+    keep_default(resolver, slot, ty)
+    ty
+}
+
+fn keep_default(resolver: &mut Resolver, slot: usize, ty: TyId) {
     let default = match &mut resolver.program.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
-        _ => unreachable(),
+        _ => { panic("a parameter with a default is read") },
     }
-    // A circle reported inside reads it as the error already.
-    if default.ty == Lazy.Pending {
-        let read: Result[TyId, Reported] = Ok(ty)
-        default.ty = Lazy.Done(read)
-    }
-    ty
+    default.ty = Lazy.Done(Ok(ty))
 }
 
 /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `returned`,

@@ -1,0 +1,138 @@
+//- package
+name = "corpus.field_values"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.cmp.Eq
+use core.marker.Copy
+use core.mem.size_of
+use std.out.Out
+
+comptime WIDE = 3_usize
+comptime HIGH = WIDE + 1
+// The size of a struct whose own field names a value.
+comptime BYTES = size_of[Cells]()
+// What a function finds that is given such a struct.
+comptime SUM = sum(&Cells(cells: [1, 2, 3], tail: 4))
+comptime ROWS = ROW.len()
+comptime ROW: Row = [1, 2, 3]
+
+struct Cells { cells: Array[u8, WIDE], tail: u8 }
+
+struct Nested { raw: Array[u8, BYTES], grid: Grid[u16, HIGH], more: Array[Grid[u8, WIDE], SUM] }
+
+@derive(Copy, Eq)
+struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+
+impl[T, comptime N: usize] Grid[T, N] {
+    fn count(self: &Self) -> usize {
+        N
+    }
+}
+
+// Copied as the grid of four is: which one the field holds is known once `HIGH` is.
+@derive(Copy, Eq)
+struct Holder { grid: Grid[u8, HIGH] }
+
+enum Packet { Short(cells: Array[u8, WIDE]), Long(cells: Array[u8, HIGH]), Empty }
+
+comptime Row = Array[i32, WIDE]
+
+struct Boxed[T = Array[u8, HIGH]] { value: T }
+
+struct Two { left: i32, right: u8 }
+
+// A struct whose members say which fields it has.
+struct Columns[T] {
+    comptime for f in T.fields { f.name: Array[f.type, WIDE] }
+    count: Array[u8, HIGH],
+}
+
+trait Wide {
+    type Out: Count
+
+    fn row(self: &Self) -> Array[u8, WIDE]
+    fn out(self: &Self) -> Self.Out
+}
+
+trait Count {
+    fn count(self: &Self) -> usize
+}
+
+// One impl for each length, so the one of `Out` below is found by the value.
+impl Count for Array[u8, 3] {
+    fn count(self: &Self) -> usize {
+        33
+    }
+}
+
+impl Count for Array[u8, 4] {
+    fn count(self: &Self) -> usize {
+        44
+    }
+}
+
+// The trait names the value, and the impl writes the number: they are the same.
+impl Wide for u8 {
+    type Out = Array[u8, HIGH]
+
+    fn row(self: &Self) -> Array[u8, 3] {
+        [*self, 2, 3]
+    }
+    fn out(self: &Self) -> Array[u8, HIGH] {
+        [4, 5, 6, *self]
+    }
+}
+
+fn out_count[T: Wide](value: &T) -> usize {
+    value.out().count()
+}
+
+fn sum(cells: &Cells) -> usize {
+    mut sum = usize.from(cells.tail)
+    for cell in &cells.cells {
+        sum += usize.from(*cell)
+    }
+    sum
+}
+
+fn total(row: &Row) -> i32 {
+    mut sum = 0_i32
+    for x in row {
+        sum += *x
+    }
+    sum
+}
+
+fn last(packet: Packet) -> u8 {
+    match packet {
+        .Short(cells) => cells[WIDE - 1],
+        .Long(cells) => cells[WIDE],
+        .Empty => 0,
+    }
+}
+
+fn main()
+        uses Out {
+    let cells = Cells(cells: [1, 2, 3], tail: 4)
+    Out.print("${cells.cells[2]} ${cells.tail} ${BYTES} ${SUM} ${ROWS} ${sum(&cells)}")
+    let small = Grid(cells: [7_u8, 8, 9])
+    let nested = Nested(
+        raw: [1, 2, 3, 9],
+        grid: Grid(cells: [1, 2, 3, 4]),
+        more: [small, small, small, small, small, small, small, small, small, small],
+    )
+    Out.print("${nested.raw[3]} ${nested.grid.count()} ${nested.more[9].cells[2]}")
+    Out.print("${size_of[Nested]()} ${size_of[Packet]()}")
+    let holder = Holder(grid: Grid(cells: [1, 2, 3, 4]))
+    let copied = holder
+    Out.print("${copied == holder} ${copied.grid.cells[3]}")
+    Out.print(
+        "${last(Packet.Short([1, 2, 3]))} ${last(Packet.Long([1, 2, 3, 4]))} ${last(Packet.Empty)}",
+    )
+    let boxed: Boxed = Boxed(value: [1, 2, 3, 5])
+    Out.print("${total(&ROW)} ${boxed.value[3]}")
+    let columns = Columns[Two](left: [1, 2, 3], right: [4, 5, 6], count: [7, 8, 9, 10])
+    Out.print("${columns.left[2]} ${columns.right[0]} ${columns.count[3]}")
+    Out.print("${5_u8.row()[0]} ${5_u8.out()[3]} ${out_count(&5_u8)}")
+}

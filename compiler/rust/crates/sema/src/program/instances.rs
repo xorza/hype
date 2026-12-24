@@ -65,7 +65,11 @@ impl Program {
             reaches.clear();
             let mir = self.mirs.get(&caller).expect("walked as it has a body");
             // One of a type that holds an error, which the body itself has not.
-            if mir.locals.iter().any(|it| self.layout(it.ty).is_none()) {
+            let held = mir.locals.iter().map(|local| local.ty);
+            if held
+                .chain(mir.measured())
+                .any(|ty| self.layout(ty).is_none())
+            {
                 reached = Err(Reported(()));
                 continue;
             }

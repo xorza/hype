@@ -141,20 +141,18 @@ impl Player {
 
 An associated type outside of a trait and its impls is an error: `comptime Name = ...` of a module names a type.
 
-## Built
+## Decisions
 
-`DESIGN.md` already has these, or does the same one step away.
+Taken as the work was done.
 
-- **A comptime value in the type of a field**, `ComputedArg`: `struct Sized { cells: Array[u8, WIDE] }`, in an enum's variant and a
-  name for a type too. A comptime value "can be used in types", and a parameter's type takes it. It is refused as every struct is
-  read before anything is computed. The value is computed when a field asks for it, and one that asks for the struct it is in is an
-  error that shows both. Refused: only what names no function and no type, computed before, by which `WIDE` works and
-  `size_of[Header]()` does not. My own choice.
+- **The header of an `impl` and a bound name no comptime value**: `impl Show for Grid[u8, WIDE]` is an error that asks for the
+  number. They say which impl a type has, which the value's own body may ask, and a header names no associated type for the like
+  reason. [Rust](https://doc.rust-lang.org/reference/const_eval.html#const-context) takes one. My own choice, and one that can be built
+  later.
 
 ## The order
 
-3. **The comptime value in a field, with the bound on a type's parameter**, as both change the order in which types are read.
-   [An open issue](ISSUES.md), a crash where a comptime value asks the size of a struct with an error in it, lies on the way.
+3. **The bound on a type's parameter.**
 4. **The `impl` for some arguments of a type, and the constant in an `impl`.**
 5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**

@@ -11,6 +11,7 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
+use program.named_values.{def_text, with_values}
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
@@ -165,7 +166,12 @@ pub fn type_names(resolver: &mut Resolver) {
 /// error.
 pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
     match resolver.program.type_names[def] {
-        .Done(Ok(ty)) => return ty,
+        .Done(Ok(ty)) => {
+            let within = def_text(resolver.program, def)
+            let ty = with_values(resolver.program, ty, within)
+            resolver.program.type_names[def] = Lazy.Done(Ok(ty))
+            return ty
+        },
         .Done(Err(_)) => return resolver.intern(TyKind.Error),
         .Running => {
             let at = resolver.program.def_location(def)

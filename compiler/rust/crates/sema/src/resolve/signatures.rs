@@ -28,7 +28,9 @@ impl Resolver<'_> {
     /// What the declaration of a function states, read once.
     pub(crate) fn signature(&mut self, def: DefId) -> Result<Signature, Reported> {
         if let Lazy::Done(signature) = self.program.signatures[def] {
-            return signature;
+            let settled = signature.map(|read| self.program.signature_with_values(def, read));
+            self.program.signatures[def] = Lazy::Done(settled);
+            return settled;
         }
         let signature = self.away(|resolver| {
             resolver.enter_function(def);

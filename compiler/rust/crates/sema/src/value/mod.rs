@@ -43,6 +43,13 @@ pub enum Value {
         name: Id<str>,
         ty: IntType,
     },
+    /// The value of the `comptime` binding whose definition has the index `def`, an argument of the
+    /// integer type `ty` that a type was read with before a value could be computed.
+    Named {
+        def: u32,
+        name: Id<str>,
+        ty: IntType,
+    },
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
     Infer {
@@ -134,7 +141,9 @@ impl fmt::Display for ValueText<'_> {
             }
             Value::Unit => return f.write_str("()"),
             &Value::Str(text) => return Self::quoted(&self.texts[text], f),
-            &Value::Param { name, .. } => return f.write_str(&self.texts[name]),
+            &(Value::Param { name, .. } | Value::Named { name, .. }) => {
+                return f.write_str(&self.texts[name]);
+            }
             Value::Infer { .. } => return f.write_str("_"),
         };
         if f.alternate() {

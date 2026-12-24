@@ -44,6 +44,7 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
+use program.named_values.{NamedAt, UnsureFn, settle_values}
 use program.names.{PathKind, args_text, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
@@ -267,6 +268,11 @@ export struct Program {
     pub global_bytes: Vec[u8],
     /// The references in them, each global's a run.
     pub global_links: Vec[GlobalLink],
+    /// The structs and enums whose fields' types name a value: it is computed after they are read.
+    pub value_fields: Map[DefId, ()],
+    /// Where each value that a type holds the name of is named.
+    pub named_at: Map[ValueId, Vec[NamedAt]],
+    pub unsure_fns: Vec[UnsureFn],
     /// Whether every struct's and enum's fields are read, and what holds them is known, so a
     /// body is checked and a comptime value computed.
     pub are_structs_read: bool,
@@ -442,6 +448,9 @@ impl Program {
             globals: Table.new(heap),
             global_bytes: Vec.new(heap),
             global_links: Vec.new(heap),
+            value_fields: Map.new(heap),
+            named_at: Map.new(heap),
+            unsure_fns: Vec.new(heap),
             are_structs_read: false,
             limits: RUN,
             hir_dump: None,
@@ -771,6 +780,7 @@ impl Program {
             let ty = self.types.intern(TyKind.Adt(def:, args:))
             fill(self, ty)
         }
+        settle_values(&mut Resolver.new(self, first))
         refuse_dyns(&mut Resolver.new(self, first), 0)
         type_names(&mut Resolver.new(self, first))
         compute_conditions(self)

@@ -73,7 +73,7 @@ src/main.hype:40:45: error: `missing` is not declared
 src/main.hype:41:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for i in 0..2 { }
                       ^^^^
-src/main.hype:47:33: error: the compiler does not check this yet: a comptime value as an argument in the type of a field
+src/main.hype:47:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 struct Sized { cells: Array[u8, WIDE] }
                                 ^^^^
 src/main.hype:51:22: error: `n` is no comptime value: it is known only as the program runs

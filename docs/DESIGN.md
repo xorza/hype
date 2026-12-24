@@ -724,7 +724,7 @@ As in Rust, without the complex parts.
 - A method is looked for in its type's own `impl` blocks and in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 - An associated type after a type parameter, `T.Item`, is looked for in the parameter's bounds and the traits these build on, and two that each have one are an error, as [in Rust](https://doc.rust-lang.org/error_codes/E0221.html). Refused: the first or the last bound's, by which the order of a list says what a type is; and a form that names the trait, until a program needs it. In an impl, `Self.Item` is the one it states and `I.Item` the one of `I`'s bound, in `impl[I: Iterator] Pair for I` too.
 - **Where a type is known, what its associated type stands for is written itself**: `Counter.Item`, and `Self.Item` in an `impl` of no trait, are errors. Refused: the type looked up in the one impl that has it, a second way to write it.
-- **The header of an `impl` names no associated type**: `impl[I: Iterator] Holds[I.Item] for Held[I]` is an error, as the bounds that give one are read after the header, and whether two impls overlap is told from the headers alone.
+- **The header of an `impl` names no associated type**: `impl[I: Iterator] Holds[I.Item] for Held[I]` is an error, as the bounds that give one are read after the header, and whether two impls overlap is told from the headers alone. **Nor does it name a `comptime` value, and neither does a bound**: `impl Show for Grid[u8, WIDE]` is an error that asks for the number, as to compute one may call what an impl holds. Refused: the value computed as the header is read, as Rust does, where one that calls a function of a trait waits on the impls it is there to find.
 - **A parameter's associated type is open where its bound gives the trait, and known where only an impl does**: with `impl[I: Iterator] Pair for I { type Out = i32 … }`, what a call through `Pair` gives of an `I: Iterator` is an `i32`, and of a `P: Pair` a `P.Out`, as a caller may be of any type that has the trait. Refused: the impl's in both, by which the trait's own default body could return an `i32` for `Self.Out`.
 
 ```
@@ -917,6 +917,8 @@ A panic ends the program immediately, in whichever thread it is, without stack u
 ## Comptime
 
 `comptime` appears in only five positions: a binding, `if`, `for`, `match`, and a generic parameter that is a value. A `comptime` value can be used in types; a `let` value cannot.
+
+- **The type of a field names any `comptime` value**, as that of a parameter does: `cells: Array[u8, WIDE]`, and `size_of[Header]()` as well as a number. One that needs the size of the struct it is a field of is an error, as it needs its own value. Refused: only a value that names no function and no type, by which a constant works and the same constant computed by a call does not.
 
 ```
 comptime MAX = 64_usize

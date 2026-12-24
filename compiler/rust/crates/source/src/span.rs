@@ -29,6 +29,15 @@ pub struct Location {
     pub span: Span,
 }
 
+impl Location {
+    /// Whether `inner` is in this one's text.
+    pub fn holds(self, inner: Self) -> bool {
+        self.file == inner.file
+            && self.span.start <= inner.span.start
+            && inner.span.end <= self.span.end
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,6 +47,21 @@ mod tests {
         let span = Span::new(3, 7);
         assert_eq!((span.start(), span.end()), (3, 7));
         assert_eq!(Span::new(3, 3).end(), 3);
+    }
+
+    #[test]
+    fn a_location_holds_what_is_in_its_text() {
+        let at = |file, start, end| Location {
+            file: FileId::new(file),
+            span: Span::new(start, end),
+        };
+        let whole = at(0, 3, 7);
+        for inner in [whole, at(0, 3, 4), at(0, 6, 7), at(0, 5, 5)] {
+            assert!(whole.holds(inner), "{inner:?}");
+        }
+        for other in [at(0, 2, 4), at(0, 6, 8), at(0, 0, 1), at(1, 4, 5)] {
+            assert!(!whole.holds(other), "{other:?}");
+        }
     }
 
     #[test]

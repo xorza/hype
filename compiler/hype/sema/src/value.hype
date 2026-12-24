@@ -38,6 +38,9 @@ export enum Value {
     /// A `comptime` parameter of the generic definition whose body names it, by its position
     /// among the definition's parameters, of an integer type: each instance gives it a value.
     Param(index: usize, name: Symbol, ty: IntType),
+    /// The value of the `comptime` binding whose definition has the index `def`, an argument of the
+    /// integer type `ty` that a type was read with before a value could be computed.
+    Named(def: usize, name: Symbol, ty: IntType),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
     Infer(index: usize, ty: IntType),
@@ -115,7 +118,7 @@ impl Show for ValueText {
             },
             .Unit => out.put("()"),
             .Text(value) => quote(self.texts.text(value), out),
-            .Param(name:, ..) => out.put(self.texts.text(name)),
+            .Param(name:, ..) | .Named(name:, ..) => out.put(self.texts.text(name)),
             .Infer(..) => out.put("_"),
         }
     }

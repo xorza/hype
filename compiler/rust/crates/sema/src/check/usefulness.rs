@@ -354,7 +354,10 @@ impl Run<'_, '_> {
                     Value::Bool(value) => Ctor::Bool(value),
                     Value::Char(value) => Ctor::Char(value),
                     Value::Unit => Ctor::Single,
-                    Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
+                    Value::Str(_)
+                    | Value::Param { .. }
+                    | Value::Named { .. }
+                    | Value::Infer { .. } => {
                         unreachable!("a text's pattern is no literal's")
                     }
                 };

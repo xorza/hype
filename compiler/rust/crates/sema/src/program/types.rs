@@ -1,9 +1,10 @@
+use alloc::vec::Vec;
 use core::ops::Index;
 
 use collections::{Id, Interner, SideTable, SliceInterner};
 
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind};
-use crate::value::Value;
+use crate::value::{Value, ValueId};
 
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
 /// time it asks for itself passes no depth a walk of the type ends at.
@@ -16,6 +17,8 @@ pub(crate) struct TyFacts {
     pub(crate) holds_assoc: bool,
     pub(crate) holds_infer: bool,
     pub(crate) holds_error: bool,
+    /// Whether it holds the name of a value in place of the value, [`Value::Named`].
+    pub(crate) names_value: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub(crate) node_count: u32,
 }
@@ -27,13 +30,18 @@ impl TyFacts {
             holds_assoc: self.holds_assoc || other.holds_assoc,
             holds_infer: self.holds_infer || other.holds_infer,
             holds_error: self.holds_error || other.holds_error,
+            names_value: self.names_value || other.names_value,
             node_count: (self.node_count + other.node_count).min(NODES_MAX + 1),
         }
     }
 
     /// Whether it holds no parameter and nothing unknown.
     pub(crate) const fn is_concrete(self) -> bool {
-        !(self.holds_param || self.holds_assoc || self.holds_infer || self.holds_error)
+        !(self.holds_param
+            || self.holds_assoc
+            || self.holds_infer
+            || self.holds_error
+            || self.names_value)
     }
 }
 
@@ -62,6 +70,7 @@ impl Types {
                 holds_assoc: matches!(kind, TyKind::Assoc(_)),
                 holds_infer: matches!(kind, TyKind::Infer(_)),
                 holds_error: kind == TyKind::Error,
+                names_value: false,
                 node_count: 1,
             };
             self.any_part(ty, |part| {
@@ -92,6 +101,7 @@ impl Types {
             Arg::Value(value) => TyFacts {
                 holds_param: matches!(self.values[value], Value::Param { .. }),
                 holds_infer: matches!(self.values[value], Value::Infer { .. }),
+                names_value: matches!(self.values[value], Value::Named { .. }),
                 ..TyFacts::default()
             },
         }
@@ -129,6 +139,22 @@ impl Types {
             | TyKind::Param(_)
             | TyKind::Infer(_)
             | TyKind::Error => false,
+        }
+    }
+
+    /// Pushes to `out` each value of `arg` that is a [`Value::Named`].
+    pub(crate) fn values_named(&self, arg: Arg, out: &mut Vec<ValueId>) {
+        if !self.arg_facts(arg).names_value {
+            return;
+        }
+        match arg {
+            Arg::Value(value) => out.push(value),
+            Arg::Ty(ty) => {
+                self.any_part(ty, |part| {
+                    self.values_named(part, out);
+                    false
+                });
+            }
         }
     }
 

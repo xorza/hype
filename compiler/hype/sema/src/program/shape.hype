@@ -14,6 +14,7 @@ use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.instance.Instance
 use program.lazy.Lazy
+use program.named_values.settle_fields
 use program.reported.Reported
 use program.specialize.InstanceErrors
 use program.subst.is_concrete
@@ -73,6 +74,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
             },
         }
     }
+    settle_fields(program, def)
     // One that holds itself has a field that is an error, and would have no end.
     let declared = adt_fields(program, def) else { fail Reported() }
     if fields(program, declared).iter().any(|field| program.types[field.ty] == TyKind.Error) {
@@ -120,6 +122,7 @@ pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
         _ => { panic("a field is a struct's or an enum's") },
     }
     if !is_derived(program, def) {
+        settle_fields(program, def)
         return adt_fields(program, def)
     }
     if !is_concrete(program, ty) {

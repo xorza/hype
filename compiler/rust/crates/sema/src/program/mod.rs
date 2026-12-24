@@ -40,6 +40,7 @@ use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
+use crate::program::named_values::{NamedAt, UnsureFn};
 use crate::program::options::{Options, Shared};
 use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
 use crate::program::reported::Reported;
@@ -89,6 +90,7 @@ mod layouts;
 pub(crate) mod lazy;
 pub(crate) mod module;
 pub(crate) mod must_close;
+pub(crate) mod named_values;
 pub(crate) mod names;
 pub(crate) mod options;
 pub(crate) mod ownership;
@@ -283,6 +285,11 @@ pub struct Program {
     pub(crate) global_bytes: Vec<u8>,
     /// The references in them, each global's a run.
     pub(crate) global_links: Vec<GlobalLink>,
+    /// The structs and enums whose fields' types name a value: it is computed after they are read.
+    pub(crate) value_fields: IndexMap<DefId, ()>,
+    /// Where each value that a type holds the name of is named.
+    pub(crate) named_at: IndexMap<ValueId, Vec<NamedAt>>,
+    pub(crate) unsure_fns: Vec<UnsureFn>,
     /// Whether every struct's and enum's fields are read, and what holds them is known, so a
     /// body is checked and a comptime value computed.
     pub(crate) are_structs_read: bool,
@@ -422,6 +429,9 @@ impl Program {
             globals: Table::default(),
             global_bytes: Vec::new(),
             global_links: Vec::new(),
+            value_fields: IndexMap::default(),
+            named_at: IndexMap::default(),
+            unsure_fns: Vec::new(),
             are_structs_read: false,
             limits: Limits::default(),
             hir_dump: None,
@@ -750,6 +760,7 @@ impl Program {
             let ty = self.types.intern(TyKind::Adt { def, args });
             self.fill(ty);
         }
+        Resolver::new(self, first).settle_values();
         Resolver::new(self, first).refuse_dyns(0);
         Resolver::new(self, first).type_names();
         self.compute_conditions();

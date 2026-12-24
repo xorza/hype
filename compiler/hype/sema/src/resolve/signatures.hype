@@ -19,6 +19,7 @@ use program.lang.LangItem
 use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
+use program.named_values.signature_with_values
 use program.names.owner
 use program.ownership.is_copy
 use program.reported.Reported
@@ -42,7 +43,12 @@ use syntax.number_type.IntType
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     match resolver.program.signatures[def] {
-        .Done(signature) => { return signature },
+        .Done(Ok(signature)) => {
+            let settled = signature_with_values(resolver.program, def, signature)
+            resolver.program.signatures[def] = Lazy.Done(Ok(settled))
+            return Ok(settled)
+        },
+        .Done(Err(reported)) => fail reported,
         _ => { },
     }
     let signature = resolver.away(|resolver| {

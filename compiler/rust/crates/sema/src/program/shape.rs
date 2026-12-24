@@ -67,6 +67,7 @@ impl Program {
                 }
             };
         }
+        self.settle_fields(def);
         // One that holds itself has a field that is an error, and would have no end.
         let declared = self.adt_fields(def).ok_or(Reported(()))?;
         if self
@@ -127,6 +128,7 @@ impl Program {
             unreachable!("a field is a struct's or an enum's");
         };
         if !self.is_derived(def) {
+            self.settle_fields(def);
             return self.adt_fields(def);
         }
         if !self.is_concrete(ty) {

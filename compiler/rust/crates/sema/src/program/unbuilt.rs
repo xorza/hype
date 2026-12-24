@@ -9,8 +9,6 @@ pub(crate) enum Unbuilt {
     TypeBound,
     /// An `impl` block of a type that has none, or of some arguments of one alone.
     Block,
-    /// A comptime value as an argument in the type of a field.
-    ComputedArg,
     /// A `dyn` of one trait where a `dyn` of another is stated.
     DynOfOther,
     /// A `dyn` of a trait whose arguments hold a reference or a type parameter.
@@ -24,7 +22,6 @@ impl Unbuilt {
             Self::Member => "an item of this kind here",
             Self::TypeBound => "a bound of a type's parameter",
             Self::Block => "an `impl` block of this type, or of some arguments of it alone",
-            Self::ComputedArg => "a comptime value as an argument in the type of a field",
             Self::DynOfOther => "a `dyn` taken as one of another trait",
             Self::DynArgs => "a `dyn` whose arguments hold a reference or a type parameter",
         }

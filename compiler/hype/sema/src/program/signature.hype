@@ -30,6 +30,31 @@ export struct Signature {
     pub given: PositionsId,
 }
 
+impl Signature {
+    pub fn types(self: Self) -> FnTypes {
+        FnTypes(params: self.params, ret: self.ret)
+    }
+
+    /// This one, of `types`.
+    pub fn of_types(self: Self, types: FnTypes) -> Signature {
+        Signature(
+            params: types.params,
+            ret: types.ret,
+            has_receiver: self.has_receiver,
+            safety: self.safety,
+            asyncness: self.asyncness,
+            arity: self.arity,
+            effects: self.effects,
+            result_from: self.result_from,
+            given: self.given,
+        )
+    }
+}
+
+/// What a function takes, and what it returns.
+@derive(Copy, Eq)
+pub struct FnTypes { pub params: TysId, pub ret: TyId }
+
 /// Whether a call gives a function exactly its parameters, or more past them.
 @derive(Copy, Eq)
 pub enum Arity {

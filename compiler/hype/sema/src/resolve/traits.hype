@@ -21,11 +21,12 @@ use program.instance.{DefaultTaken, Instance}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
+use program.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use program.package.PackageId
 use program.regions.region_count
 use program.reported.Reported
-use program.signature.Signature
+use program.signature.{FnTypes, Signature}
 use program.solve.{
     Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize, overlaps,
     overlaps_builtin, own_assoc_bounds, self_arg, solve, thread_goal, with_supertraits,
@@ -57,8 +58,25 @@ pub(parent) fn trait_ref(
 ) -> Result[TraitRef, Reported] {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, &mut args)?
+    for arg in &args[1..] {
+        header_arg(resolver, *arg, node)?
+    }
     let args = resolver.program.types.args.intern(args.as_slice())
     Ok(TraitRef(def:, args:))
+}
+
+/// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
+/// yet to be computed: what finds the impl of a type reads it.
+fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
+    mut named = Vec.new(resolver.program.heap)
+    resolver.program.types.values_named(arg, &mut named)
+    let value = named.as_slice().first() else { return Ok(()) }
+    let within = resolver.at(node)
+    let at = match place_named(resolver.program, *value, within) {
+        Some(nth) => location_named(resolver.program, *value, nth),
+        None => within,
+    }
+    fail resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))
 }
 
 /// The trait written at `node`, as [`trait_ref`](Self::trait_ref) reads it, with the
@@ -167,6 +185,7 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
                 let at = resolver.at(ty)
                 fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))
             } else {
+                header_arg(resolver, Arg.Ty(self_ty), ty)?
                 trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
             }
         })
@@ -657,7 +676,6 @@ pub fn trait_impls(resolver: &mut Resolver) {
             }
         }
         unsized_impl(resolver, block, header)
-        assoc_impl(resolver, block, header, env)
         shared_effect_impl(resolver, block, header)
         // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
         let lang = resolver.program.lang.item_of(header.def)
@@ -672,7 +690,8 @@ pub fn trait_impls(resolver: &mut Resolver) {
                 Some(_),
         )
         match lang {
-            Some(.Copy) => copy_impl(resolver, block, header, env),
+            // Its fields are held to it once their types are whole.
+            Some(.Copy) => { },
             Some(.Destroy) => destroy_impl(resolver, block, header),
             _ => must_close_impl(resolver, block, header),
         }
@@ -695,6 +714,23 @@ pub fn trait_impls(resolver: &mut Resolver) {
                 },
                 _ => { },
             }
+        }
+    }
+}
+
+/// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
+/// copies, to their traits, once each value they name is computed.
+pub fn impl_types(resolver: &mut Resolver) {
+    for nth in 0..resolver.program.trait_impls.len() {
+        let (def:, block:) = resolver.program.trait_impls[nth]
+        let header = resolver.program.impls[block].header() else {
+            panic("a block found by its trait has its header")
+        }
+        let env = resolver.program.impl_bounds[block]
+        resolver.enter(resolver.program.impls[block].module)
+        assoc_impl(resolver, block, header, env)
+        if resolver.program.lang.get(LangItem.Copy) == Some(def) {
+            copy_impl(resolver, block, header, env)
         }
     }
 }
@@ -886,22 +922,13 @@ fn is_fn_of_trait(
     // is what a caller knows: the impl can only write the argument there.
     let params = resolver.program.types.lists.intern(stated.as_slice())
     if is_same {
+        let written = signature.types()
+        let stated = FnTypes(params:, ret:)
+        if is_unsure(resolver.program, written) || is_unsure(resolver.program, stated) {
+            resolver.program.unsure_fns.push(UnsureFn(def:, declared:, written:, stated:))
+        }
         resolver.program.trait_fns.insert(def, Instance(def: declared, args:)).drop()
-        resolver.program.signatures[def] = Lazy.Done(
-            Ok(
-                Signature(
-                    params:,
-                    ret:,
-                    has_receiver: signature.has_receiver,
-                    safety: signature.safety,
-                    asyncness: signature.asyncness,
-                    arity: signature.arity,
-                    effects: signature.effects,
-                    result_from: signature.result_from,
-                    given: signature.given,
-                ),
-            ),
-        )
+        resolver.program.signatures[def] = Lazy.Done(Ok(signature.of_types(stated)))
     }
     let own_bounds = bounds_past(resolver, def, resolver.program.impl_bounds[block].len())
     let expected_bounds = bounds_past(
@@ -1043,6 +1070,7 @@ fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) 
 /// `@unsized`.
 fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run) {
     for (def:, ty:) in assoc_types(resolver, block) {
+        let ty = assoc_with_values(resolver.program, def, ty)
         if resolver.program.types[ty] == TyKind.Error {
             continue
         }

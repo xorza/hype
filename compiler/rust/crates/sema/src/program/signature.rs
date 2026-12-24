@@ -27,6 +27,22 @@ pub(crate) struct Signature {
     pub(crate) given: PositionsId,
 }
 
+impl Signature {
+    pub(crate) const fn types(self) -> FnTypes {
+        FnTypes {
+            params: self.params,
+            ret: self.ret,
+        }
+    }
+}
+
+/// What a function takes, and what it returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FnTypes {
+    pub(crate) params: TysId,
+    pub(crate) ret: TyId,
+}
+
 /// Whether a call gives a function exactly its parameters, or more past them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Arity {

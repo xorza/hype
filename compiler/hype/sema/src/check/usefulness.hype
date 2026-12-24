@@ -419,7 +419,7 @@ impl Check {
                     .Bool(value) => Ctor.Truth(value),
                     .Char(value) => Ctor.Char(value),
                     .Unit => Ctor.Single,
-                    .Text(..) | .Param(..) | .Infer(..) => {
+                    .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
                         panic("a text's pattern is no literal's")
                     },
                 }

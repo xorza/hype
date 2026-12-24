@@ -933,6 +933,11 @@ impl Program {
                 .all(|(&a, &b)| self.unify((a, Side::A), (b, Side::B), &mut holes, 0))
     }
 
+    /// Whether `arg` is the name of a value.
+    fn names_value(&self, arg: Arg) -> bool {
+        matches!(arg, Arg::Value(value) if matches!(self.types.values[value], Value::Named { .. }))
+    }
+
     /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
     /// alike: they differ at most in which regions of a `fn` are given, as a type
     /// where an argument is put in for a parameter does from one that writes the argument.
@@ -967,7 +972,8 @@ impl Program {
             return self.bind(index, b.1, a, holes);
         }
         let ((Arg::Ty(ta), side_a), (Arg::Ty(tb), side_b)) = (a, b) else {
-            return a.0 == b.0;
+            // A value that is only named yet may be any.
+            return a.0 == b.0 || self.names_value(a.0) || self.names_value(b.0);
         };
         // A type that names a parameter is another type on the other side, whose own it names.
         if ta == tb && !self.types.facts(ta).holds_param {
@@ -1197,10 +1203,10 @@ impl Program {
 
     /// What the impl `block` states the associated type `item` of its trait as, in its own
     /// parameters: `None` before it is read, and where it is missing, which is reported.
-    fn assoc_value(&self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
-        let value = self.impl_items.get(&(block, self.defs[item].name))?;
-        match self.assoc_values.get(value).copied()? {
-            Lazy::Done(read) => Some(read),
+    fn assoc_value(&mut self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
+        let def = *self.impl_items.get(&(block, self.defs[item].name))?;
+        match self.assoc_values.get(&def).copied()? {
+            Lazy::Done(read) => Some(read.map(|ty| self.assoc_with_values(def, ty))),
             Lazy::Pending | Lazy::Running => None,
         }
     }

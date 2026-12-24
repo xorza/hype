@@ -180,7 +180,11 @@ impl Resolver<'_> {
     /// error.
     pub(crate) fn named_ty(&mut self, def: DefId) -> TyId {
         match self.program.type_names[def] {
-            Lazy::Done(Ok(ty)) => return ty,
+            Lazy::Done(Ok(ty)) => {
+                let ty = self.program.with_values(ty, self.program.def_text(def));
+                self.program.type_names[def] = Lazy::Done(Ok(ty));
+                return ty;
+            }
             Lazy::Done(Err(Reported(()))) => return self.intern(TyKind::Error),
             Lazy::Running => {
                 let at = self.program.def_location(def);

@@ -4,8 +4,9 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
 use core.ops.Index
+use core.vec.Vec
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
-use value.Value
+use value.{Value, ValueId}
 
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
 /// time it asks for itself passes no depth a walk of the type ends at.
@@ -18,6 +19,8 @@ pub struct TyFacts {
     pub holds_assoc: bool,
     pub holds_infer: bool,
     pub holds_error: bool,
+    /// Whether it holds the name of a value in place of the value, `Value.Named`.
+    pub names_value: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub node_count: usize,
 }
@@ -27,6 +30,7 @@ comptime NO_FACTS: TyFacts = TyFacts(
     holds_assoc: false,
     holds_infer: false,
     holds_error: false,
+    names_value: false,
     node_count: 0,
 )
 
@@ -38,13 +42,18 @@ impl TyFacts {
             holds_assoc: self.holds_assoc || other.holds_assoc,
             holds_infer: self.holds_infer || other.holds_infer,
             holds_error: self.holds_error || other.holds_error,
+            names_value: self.names_value || other.names_value,
             node_count: if node_count > NODES_MAX { NODES_MAX + 1 } else { node_count },
         )
     }
 
     /// Whether it holds no parameter and nothing unknown.
     pub fn is_concrete(self: Self) -> bool {
-        !(self.holds_param || self.holds_assoc || self.holds_infer || self.holds_error)
+        !(self.holds_param ||
+            self.holds_assoc ||
+            self.holds_infer ||
+            self.holds_error ||
+            self.names_value)
     }
 }
 
@@ -87,6 +96,7 @@ impl Types {
                 holds_assoc: kind is .Assoc(..),
                 holds_infer: kind is .Infer(..),
                 holds_error: kind is .Error,
+                names_value: false,
                 node_count: 1,
             )
             self
@@ -121,8 +131,27 @@ impl Types {
                 holds_assoc: false,
                 holds_infer: self.values[value] is .Infer(..),
                 holds_error: false,
+                names_value: self.values[value] is .Named(..),
                 node_count: 0,
             ),
+        }
+    }
+
+    /// Pushes to `out` each value of `arg` that is a `Value.Named`.
+    pub fn values_named(self: &Self, arg: Arg, out: &mut Vec[ValueId]) {
+        if !self.arg_facts(arg).names_value {
+            return
+        }
+        match arg {
+            .Value(value) => out.push(value),
+            .Ty(ty) => {
+                self
+                    .any_part(ty, |part| {
+                        self.values_named(part, out)
+                        false
+                    })
+                    .drop()
+            },
         }
     }
 

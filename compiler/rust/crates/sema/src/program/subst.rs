@@ -6,12 +6,16 @@ use core::ops::Range;
 use collections::index;
 
 use crate::program::Program;
+use crate::program::comptime_value::{Comptime, ComptimeValue};
+use crate::program::def::DefId;
+use crate::program::lazy::Lazy;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind};
 use crate::value::{Value, ValueId};
 
 impl Program {
     /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
-    /// reference to an error, and a tuple that holds one, is the error.
+    /// reference to an error, and a tuple that holds one, is the error. With no arguments a
+    /// parameter stays itself.
     pub(crate) fn subst(&mut self, ty: TyId, args: ArgsId) -> TyId {
         self.subst_in(ty, args, None)
     }
@@ -20,10 +24,11 @@ impl Program {
     /// [`normalize_in`](Self::normalize_in) gives it where the bounds `env` hold.
     pub(crate) fn subst_in(&mut self, ty: TyId, args: ArgsId, env: Option<&Range<u32>>) -> TyId {
         let facts = self.types.facts(ty);
-        if !(facts.holds_param || facts.holds_assoc) {
+        if !(facts.holds_param || facts.holds_assoc || facts.names_value) {
             return ty;
         }
         match self.types[ty] {
+            TyKind::Param(_) if args == Self::NO_ARGS => ty,
             TyKind::Param(param) => match self.types.args[args][index::to_usize(param.index)] {
                 Arg::Ty(ty) => ty,
                 Arg::Value(_) => unreachable!("a type parameter's argument is a type"),
@@ -141,9 +146,18 @@ impl Program {
         self.types.args.intern(&substituted)
     }
 
-    /// A value with the argument of a value parameter, from `args`, put in where it is one.
+    /// A value with the argument of a value parameter, from `args`, put in where it is one, and
+    /// what was computed in place of a binding's name.
     pub(crate) fn subst_value(&self, value: ValueId, args: ArgsId) -> ValueId {
         match self.types.values[value] {
+            Value::Named { def, .. } => match self.comptimes[DefId::new(def)] {
+                Lazy::Done(Ok(Comptime {
+                    value: ComptimeValue::Value(value),
+                    ..
+                })) => value,
+                _ => value,
+            },
+            Value::Param { .. } if args == Self::NO_ARGS => value,
             Value::Param { index, .. } => match self.types.args[args][index::to_usize(index)] {
                 Arg::Value(value) => value,
                 Arg::Ty(_) => unreachable!("a value parameter's argument is a value"),
@@ -173,12 +187,14 @@ impl Program {
                     self.broken_tys.insert(ty, ());
                     return;
                 };
-                let start = index::from_usize(self.substituted.len());
+                // To find one may compute a value, which fills types of its own.
+                let mut substituted = Vec::with_capacity(fields.len());
                 for field in fields {
                     let declared = self.fields[index::to_usize(field)].ty;
-                    let substituted = self.subst(declared, args);
-                    self.substituted.push(substituted);
+                    substituted.push(self.subst(declared, args));
                 }
+                let start = index::from_usize(self.substituted.len());
+                self.substituted.extend(substituted);
                 let run = start..index::from_usize(self.substituted.len());
                 self.field_tys.insert(ty, run.clone());
                 for nth in run {

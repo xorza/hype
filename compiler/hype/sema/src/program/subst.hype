@@ -1,11 +1,13 @@
 //! A generic type with its arguments put in for its parameters.
 
-use collections.id.Run
+use collections.id.{Id, Run}
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.Program
+use program.{NO_ARGS, Program}
 use program.closure.{captures, fill_closure, subst_fn}
+use program.comptime_value.Comptime
+use program.def.DefId
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.{normalize, normalize_in}
@@ -13,7 +15,8 @@ use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
-/// reference to an error, and a tuple that holds one, is the error.
+/// reference to an error, and a tuple that holds one, is the error. With no arguments a parameter
+/// stays itself.
 pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
     subst_in(program, ty, args, None)
 }
@@ -22,10 +25,11 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
 /// it where the bounds `env` hold.
 pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]) -> TyId {
     let facts = program.types.facts(ty)
-    if !(facts.holds_param || facts.holds_assoc) {
+    if !(facts.holds_param || facts.holds_assoc || facts.names_value) {
         return ty
     }
     match program.types[ty] {
+        .Param(_) if args == NO_ARGS => ty,
         .Param(param) => match program.types.args.get(args)[param.index] {
             .Ty(ty) => ty,
             .Value(..) => panic("a type parameter's argument is a type"),
@@ -123,9 +127,18 @@ pub fn subst_args_in(
     program.types.args.intern(substituted.as_slice())
 }
 
-/// A value with the argument of a value parameter, from `args`, put in where it is one.
+/// A value with the argument of a value parameter, from `args`, put in where it is one, and
+/// what was computed in place of a binding's name.
 pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
     match program.types.values[value] {
+        .Named(def:, ..) => {
+            let def: DefId = Id.new(def)
+            match program.comptimes[def] {
+                .Done(Ok(Comptime(value: .Value(computed), ..))) => computed,
+                _ => value,
+            }
+        },
+        .Param(..) if args == NO_ARGS => value,
         .Param(index:, ..) => match program.types.args.get(args)[index] {
             .Value(value) => value,
             .Ty(..) => panic("a value parameter's argument is a value"),
@@ -155,11 +168,15 @@ pub fn fill(program: &mut Program, ty: TyId) {
                 program.broken_tys.insert(ty, ()).drop()
                 return
             }
-            let start = program.substituted.len()
+            // To find one may compute a value, which fills types of its own.
+            mut substituted = Vec.new(program.heap)
             for field in fields {
                 let declared = program.fields[field].ty
-                let substituted = subst(program, declared, args)
-                program.substituted.push(substituted)
+                substituted.push(subst(program, declared, args))
+            }
+            let start = program.substituted.len()
+            for field in &substituted {
+                program.substituted.push(*field)
             }
             let run = Run.new(start, program.substituted.len())
             program.field_tys.insert(ty, run).drop()

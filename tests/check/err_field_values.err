@@ -1,0 +1,72 @@
+src/main.hype:6:10: error: computing `OVER` panicked: integer overflow
+comptime OVER = 1_usize - 2
+         ^^^^
+src/main.hype:6:17: note: panicked here
+comptime OVER = 1_usize - 2
+                ^^^^^^^^^^^
+src/main.hype:9:32: error: `RING` needs its own value
+struct Ring { cells: Array[u8, RING] }
+                               ^^^^
+src/main.hype:10:10: note: declared here
+comptime RING = size_of[Ring]()
+         ^^^^
+src/main.hype:11:32: error: `OF_RIGHT` needs its own value
+struct Left { cells: Array[u8, OF_RIGHT] }
+                               ^^^^^^^^
+src/main.hype:13:10: note: declared here
+comptime OF_RIGHT = size_of[Right]()
+         ^^^^^^^^
+src/main.hype:16:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Wrong { cells: Array[u8, SMALL], more: Array[u16, SMALL] }
+                                ^^^^^
+src/main.hype:16:58: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Wrong { cells: Array[u8, SMALL], more: Array[u16, SMALL] }
+                                                         ^^^^^
+src/main.hype:18:37: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+enum Variant { One(cells: Array[u8, SMALL]), Two }
+                                    ^^^^^
+src/main.hype:21:26: error: `Missing` is not declared
+struct Broken { missing: Missing }
+                         ^^^^^^^
+src/main.hype:25:28: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+comptime Alias = Array[u8, SMALL]
+                           ^^^^^
+src/main.hype:27:30: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct Default[T = Array[u8, SMALL]] { value: T }
+                             ^^^^^
+src/main.hype:29:21: error: this field makes `Tree` hold itself
+struct Tree { kids: Array[Tree, WIDE] }
+                    ^^^^^^^^^^^^^^^^^
+src/main.hype:39:8: error: `show` is not of the shape its trait declares, with the impl's arguments put in
+    fn show(self: &Self) -> Array[u8, 4] { [1, 2, 3, 4] }
+       ^^^^
+src/main.hype:34:8: note: declared here
+    fn show(self: &Self) -> Array[u8, WIDE]
+       ^^^^
+src/main.hype:42:39: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+    fn show(self: &Self) -> Array[u8, SMALL] { [1, 2, 3] }
+                                      ^^^^^
+src/main.hype:47:8: error: `take` is not of the shape its trait declares, with the impl's arguments put in
+    fn take(self: &Self, row: Array[u8, 4], count: usize) { }
+       ^^^^
+src/main.hype:45:17: note: declared here
+trait Take { fn take(self: &Self, row: Array[u8, WIDE], count: usize) }
+                ^^^^
+src/main.hype:51:24: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Show for Grid[u8, WIDE] {
+                       ^^^^
+src/main.hype:55:15: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Show for Row {
+              ^^^
+src/main.hype:59:21: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Same[Array[u8, WIDE]] for u8 { }
+                    ^^^^
+src/main.hype:60:28: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+fn bound[T: Same[Array[u8, WIDE]]](value: &T) { }
+                           ^^^^
+src/main.hype:65:6: error: `Copy` is implemented where every field is copied, and `Grid[u8, 3]` is not
+impl Copy for Holder { }
+     ^^^^
+src/main.hype:64:17: note: this field
+struct Holder { grid: Grid[u8, WIDE] }
+                ^^^^

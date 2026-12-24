@@ -6,7 +6,8 @@ use core.iter.Iterator
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
-use program.adt.adt_fields
+use program.Program
+use program.adt.{adt_fields, fields}
 use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind}
 use program.deprecated.{is_deprecated, read_deprecated}
@@ -22,6 +23,7 @@ use program.layouts.has_c_layout
 use program.lazy.Lazy
 use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
+use program.named_values.settle_fields
 use program.ownership.{find_must_close, is_unsized}
 use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
@@ -82,7 +84,11 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
 /// The fields of a struct, as a run of the program's, read once.
 pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     match &resolver.program.struct_fields[def] {
-        .Done(fields) => { return *fields },
+        .Done(fields) => {
+            let fields = *fields
+            settle_fields(resolver.program, def)
+            return fields
+        },
         _ => { },
     }
     let fields = resolver.away(|resolver| {
@@ -90,13 +96,18 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
         read_fields(resolver, def)
     })
     resolver.program.struct_fields[def] = Lazy.Done(fields)
+    note_value_fields(resolver.program, def)
     fields
 }
 
 /// The variants of an enum, as a run of the program's, read once.
 pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     match &resolver.program.enum_variants[def] {
-        .Done(variants) => { return *variants },
+        .Done(variants) => {
+            let variants = *variants
+            settle_fields(resolver.program, def)
+            return variants
+        },
         _ => { },
     }
     let variants = resolver.away(|resolver| {
@@ -104,7 +115,16 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
         read_variants(resolver, def)
     })
     resolver.program.enum_variants[def] = Lazy.Done(variants)
+    note_value_fields(resolver.program, def)
     variants
+}
+
+/// Keeps that a field of `def`, a struct or an enum just read, names a value, where one does.
+fn note_value_fields(program: &mut Program, def: DefId) {
+    let run = adt_fields(program, def) else { return }
+    if fields(program, run).iter().any(|field| program.types.facts(field.ty).names_value) {
+        program.value_fields.insert(def, ()).drop()
+    }
 }
 
 /// Reads the markers of a struct or an enum: `@must_close`, those the collector reads, as

@@ -6,7 +6,7 @@ use core.convert.From
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use program.Program
@@ -313,6 +313,7 @@ pub enum LogicOp { And, Or }
 /// Whether `ty` is a type whose values a body may hold: neither an error nor one whose fields
 /// are.
 fn is_known(program: &Program, ty: TyId) -> bool {
+    assert(!program.types.facts(ty).names_value)
     program.types[ty] != TyKind.Error && !is_broken(program, ty)
 }
 

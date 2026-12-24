@@ -147,6 +147,8 @@ pub(crate) enum ResolveError {
     AssocOfKnown { at: Location },
     /// An associated type in the header of an impl, whose bounds are read after it.
     AssocInHeader { at: Location },
+    /// A comptime value in the header of an impl or in a bound, which are read before any is computed.
+    ValueInHeader { at: Location },
     /// An argument left out of the type of a field, whose default gives or takes a parameter through
     /// a `fn`: which regions the parameter brings there is not known while the fields are read.
     DefaultHoldsFn { at: Location },
@@ -521,6 +523,13 @@ impl ResolveError {
                 String::from(
                     "the header of an `impl` names no associated type, as the bounds that give one are \
                      read after it",
+                ),
+                at,
+            ),
+            Self::ValueInHeader { at } => (
+                String::from(
+                    "the header of an `impl` and a bound name no comptime value, as they are read \
+                     before one is computed: write the number",
                 ),
                 at,
             ),

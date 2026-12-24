@@ -8,7 +8,6 @@ use syntax::{IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberT
 use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
-use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
@@ -25,7 +24,6 @@ use crate::program::reported::Reported;
 use crate::program::ty::{
     Arg, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
 };
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::effect_uses::UsesOf;
@@ -720,21 +718,14 @@ impl Resolver<'_> {
         if self.program.defs[def].kind != DefKind::Comptime {
             return Err(self.value_arg_error(node, ty));
         }
-        // What a body computes may name any type, so a type that every struct's analysis
-        // reads is read before any is computed.
-        if !self.program.are_structs_read {
-            return Err(self.unbuilt(Unbuilt::ComputedArg, node));
-        }
         let at = self.at(node);
+        if !self.program.are_structs_read {
+            return Ok(self.program.named_value(def, ty, at));
+        }
         // One of a body was computed where it is declared, so it sees no name of its own.
-        let comptime = self.program.comptime(def, at, &[])?;
-        match comptime.value {
-            ComptimeValue::Value(value) if self.program.types[comptime.ty] == TyKind::Int(ty) => {
-                Ok(value)
-            }
-            ComptimeValue::Value(_) | ComptimeValue::Global(_) => {
-                Err(self.value_arg_error(node, ty))
-            }
+        match self.program.computed_arg(def, ty, at)? {
+            Some(value) => Ok(value),
+            None => Err(self.value_arg_error(node, ty)),
         }
     }
 
@@ -756,7 +747,13 @@ impl Resolver<'_> {
             unreachable!("a parameter with a default is read");
         };
         if let Lazy::Done(ty) = ty {
-            return ty.unwrap_or_else(|Reported(())| self.intern(TyKind::Error));
+            let Ok(ty) = ty else {
+                return self.intern(TyKind::Error);
+            };
+            let at = self.program.node_location(self.program.def_file(def), node);
+            let ty = self.program.with_values(ty, at);
+            self.keep_default(slot, ty);
+            return ty;
         }
         if self.defaults_open.contains(&(def, nth)) {
             let at = self.program.node_location(self.program.def_file(def), node);
@@ -771,18 +768,19 @@ impl Resolver<'_> {
             resolver.ty(node, resolver.program.audience_of(def))
         });
         self.defaults_open.pop();
+        self.keep_default(slot, ty);
+        ty
+    }
+
+    fn keep_default(&mut self, slot: usize, ty: TyId) {
         let GenericKind::Ty {
             default: Some(default),
             ..
         } = &mut self.program.generic_params[slot].kind
         else {
-            unreachable!("read above");
+            unreachable!("a parameter with a default is read");
         };
-        // A circle reported inside reads it as the error already.
-        if default.ty == Lazy::Pending {
-            default.ty = Lazy::Done(Ok(ty));
-        }
-        ty
+        default.ty = Lazy::Done(Ok(ty));
     }
 
     /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `returned`, the effects

@@ -17,6 +17,7 @@ use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
+use program.named_values.assoc_with_values
 use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
@@ -991,7 +992,10 @@ impl Sides {
         }
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
-            _, _ => return a.arg == b.arg,
+            // A value that is only named yet may be any.
+            _, _ => return a.arg == b.arg ||
+                names_value(program, a.arg) ||
+                names_value(program, b.arg),
         }
         // A type that names a parameter is another type on the other side, whose own it names.
         if x == y && !program.types.facts(x).holds_param {
@@ -1065,6 +1069,11 @@ impl Sides {
         }
         true
     }
+}
+
+/// Whether `arg` is the name of a value.
+fn names_value(program: &Program, arg: Arg) -> bool {
+    arg is .Value(value) && program.types.values[value] is .Named(..)
 }
 
 /// The parameter an argument is, as a hole of a unification.
@@ -1174,10 +1183,15 @@ fn trait_of_assoc(program: &Program, assoc: AssocTy) -> TraitRef {
 
 /// What the impl `block` states the associated type `item` of its trait as, in its own parameters:
 /// `None` before it is read, and where it is missing, which is reported.
-fn assoc_value(program: &Program, item: DefId, block: ImplId) -> Option[Result[TyId, Reported]] {
-    let value = program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
-    match *program.assoc_values.get(value)? {
-        .Done(read) => Some(read),
+fn assoc_value(
+    program: &mut Program,
+    item: DefId,
+    block: ImplId,
+) -> Option[Result[TyId, Reported]] {
+    let def = *program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
+    match *program.assoc_values.get(&def)? {
+        .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
+        .Done(Err(reported)) => Some(Err(reported)),
         .Pending | .Running => None,
     }
 }

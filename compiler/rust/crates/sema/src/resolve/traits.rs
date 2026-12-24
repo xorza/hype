@@ -20,8 +20,9 @@ use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
 use crate::program::instance::{DefaultTaken, Instance};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
+use crate::program::named_values::UnsureFn;
 use crate::program::reported::Reported;
-use crate::program::signature::Signature;
+use crate::program::signature::{FnTypes, Signature};
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, BoundsOf, TraitRef, UnreadBound};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
@@ -42,8 +43,25 @@ impl Resolver<'_> {
     ) -> Result<TraitRef, Reported> {
         let mut args = vec![Arg::Ty(self_ty)];
         let def = self.trait_written(node, audience, wanted, &mut args)?;
+        for &arg in &args[1..] {
+            self.header_arg(arg, node)?;
+        }
         let args = self.program.types.args.intern(&args);
         Ok(TraitRef { def, args })
+    }
+
+    /// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
+    /// yet to be computed: what finds the impl of a type reads it.
+    fn header_arg(&mut self, arg: Arg, node: NodeId) -> Result<(), Reported> {
+        let mut named = Vec::new();
+        self.program.types.values_named(arg, &mut named);
+        let Some(&value) = named.first() else {
+            return Ok(());
+        };
+        let within = self.at(node);
+        let place = self.program.place_named(value, within);
+        let at = place.map_or(within, |nth| self.program.location_named(value, nth));
+        Err(self.error(SemaError::Resolve(ResolveError::ValueInHeader { at })))
     }
 
     /// The trait written at `node`, as [`trait_ref`](Self::trait_ref) reads it, with the
@@ -172,6 +190,7 @@ impl Resolver<'_> {
                     let at = resolver.at(ty);
                     Err(resolver.error(SemaError::Trait(TraitError::ImplOfTuple { at })))
                 } else {
+                    resolver.header_arg(Arg::Ty(self_ty), ty)?;
                     resolver.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
                 }
             })
@@ -671,7 +690,6 @@ impl Resolver<'_> {
                 }
             }
             self.unsized_impl(block, header);
-            self.assoc_impl(block, header, &env);
             self.shared_effect_impl(block, header);
             // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
             let lang = self.program.lang.item_of(header.def);
@@ -681,7 +699,8 @@ impl Resolver<'_> {
                 lang.and_then(LangItem::thread_trait).is_some(),
             );
             match lang {
-                Some(LangItem::Copy) => self.copy_impl(block, header, env),
+                // Its fields are held to it once their types are whole.
+                Some(LangItem::Copy) => {}
                 Some(LangItem::Destroy) => self.destroy_impl(block, header),
                 _ => self.must_close_impl(block, header),
             }
@@ -705,6 +724,21 @@ impl Resolver<'_> {
                     ty: self_ty,
                     at,
                 }));
+            }
+        }
+    }
+
+    /// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
+    /// copies, to their traits, once each value they name is computed.
+    pub(crate) fn impl_types(&mut self) {
+        for (def, block) in self.program.trait_impls.clone() {
+            let header = self.program.impls[block].header();
+            let header = header.expect("a block found by its trait has its header");
+            let env = self.program.impl_bounds[block].clone();
+            self.enter(self.program.impls[block].module);
+            self.assoc_impl(block, header, &env);
+            if self.program.lang.get(LangItem::Copy) == Some(def) {
+                self.copy_impl(block, header, env);
             }
         }
     }
@@ -881,6 +915,16 @@ impl Resolver<'_> {
         // is what a caller knows: the impl can only write the argument there.
         let params = self.program.types.lists.intern(&stated);
         if is_same {
+            let written = signature.types();
+            let stated = FnTypes { params, ret };
+            if self.program.is_unsure(written) || self.program.is_unsure(stated) {
+                self.program.unsure_fns.push(UnsureFn {
+                    def,
+                    declared,
+                    written,
+                    stated,
+                });
+            }
             self.program.signatures[def] = Lazy::Done(Ok(Signature {
                 params,
                 ret,
@@ -979,6 +1023,7 @@ impl Resolver<'_> {
     /// `@unsized`.
     fn assoc_impl(&mut self, block: ImplId, header: TraitRef, env: &Range<u32>) {
         for (def, ty) in self.assoc_types(block) {
+            let ty = self.program.assoc_with_values(def, ty);
             let name = self.program.defs[def].name;
             let item = self.program.trait_items.get(&(header.def, name)).copied();
             let Some(item) = item

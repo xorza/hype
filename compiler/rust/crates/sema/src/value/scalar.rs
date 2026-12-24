@@ -86,7 +86,7 @@ impl Value {
             Self::Char(_) => Scalar::Char,
             Self::Unit => Scalar::Unit,
             Self::Str(_) => panic!("a text is no scalar"),
-            Self::Param { .. } | Self::Infer { .. } => {
+            Self::Param { .. } | Self::Named { .. } | Self::Infer { .. } => {
                 panic!("a parameter is a value of an instance alone")
             }
         }
@@ -100,7 +100,7 @@ impl Value {
             Self::Char(value) => value as u64,
             Self::Unit => 0,
             Self::Str(_) => panic!("a text is no scalar"),
-            Self::Param { .. } | Self::Infer { .. } => {
+            Self::Param { .. } | Self::Named { .. } | Self::Infer { .. } => {
                 panic!("a parameter is a value of an instance alone")
             }
         }

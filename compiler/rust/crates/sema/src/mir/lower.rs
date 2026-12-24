@@ -2308,7 +2308,10 @@ impl<'a> Lowerer<'a> {
                         self.push(is_equal, value, node);
                         return self.switch_to(Operand::Copy(is_equal), 1, fail, node);
                     }
-                    Value::Str(_) | Value::Param { .. } | Value::Infer { .. } => {
+                    Value::Str(_)
+                    | Value::Param { .. }
+                    | Value::Named { .. }
+                    | Value::Infer { .. } => {
                         unreachable!("a text's pattern is no literal's")
                     }
                 };

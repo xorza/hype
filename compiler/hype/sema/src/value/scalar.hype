@@ -80,7 +80,9 @@ export fn scalar_of(value: Value) -> Scalar {
         .Char(..) => Scalar.Char,
         .Unit => Scalar.Unit,
         .Text(..) => panic("a text is no scalar"),
-        .Param(..) | .Infer(..) => { panic("a parameter is a value of an instance alone") },
+        .Param(..) | .Named(..) | .Infer(..) => {
+            panic("a parameter is a value of an instance alone")
+        },
     }
 }
 
@@ -92,6 +94,8 @@ export fn bits_of(value: Value) -> u64 {
         .Char(value) => u64.from(u32.from(value)),
         .Unit => 0,
         .Text(..) => panic("a text is no scalar"),
-        .Param(..) | .Infer(..) => { panic("a parameter is a value of an instance alone") },
+        .Param(..) | .Named(..) | .Infer(..) => {
+            panic("a parameter is a value of an instance alone")
+        },
     }
 }

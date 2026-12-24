@@ -75,27 +75,45 @@ impl Resolver<'_> {
     /// The fields of a struct, as a run of the program's, read once.
     pub(crate) fn struct_fields(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
         if let Lazy::Done(fields) = &self.program.struct_fields[def] {
-            return fields.clone();
+            let fields = fields.clone();
+            self.program.settle_fields(def);
+            return fields;
         }
         let fields = self.away(|resolver| {
             resolver.enter_adt(def);
             resolver.read_fields(def)
         });
         self.program.struct_fields[def] = Lazy::Done(fields.clone());
+        self.note_value_fields(def);
         fields
     }
 
     /// The variants of an enum, as a run of the program's, read once.
     pub(crate) fn enum_variants(&mut self, def: DefId) -> Result<Range<u32>, Reported> {
         if let Lazy::Done(variants) = &self.program.enum_variants[def] {
-            return variants.clone();
+            let variants = variants.clone();
+            self.program.settle_fields(def);
+            return variants;
         }
         let variants = self.away(|resolver| {
             resolver.enter_adt(def);
             resolver.read_variants(def)
         });
         self.program.enum_variants[def] = Lazy::Done(variants.clone());
+        self.note_value_fields(def);
         variants
+    }
+
+    /// Keeps that a field of `def`, a struct or an enum just read, names a value, where one does.
+    fn note_value_fields(&mut self, def: DefId) {
+        let program = &mut *self.program;
+        let Some(fields) = program.adt_fields(def) else {
+            return;
+        };
+        let names_value = |field: &Field| program.types.facts(field.ty).names_value;
+        if program.fields(fields).iter().any(names_value) {
+            program.value_fields.insert(def, ());
+        }
     }
 
     /// Reads the markers of a struct or an enum: `@must_close`, those the collector reads, as

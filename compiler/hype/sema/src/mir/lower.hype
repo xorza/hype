@@ -2218,7 +2218,7 @@ impl Lowerer {
                         self.push(is_equal, value, node)
                         return self.switch_to(Operand.Copy(is_equal), 1, fail_, node)
                     },
-                    .Text(..) | .Param(..) | .Infer(..) => {
+                    .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
                         panic("a text's pattern is no literal's")
                     },
                 }
