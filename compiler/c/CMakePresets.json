@@ -1,0 +1,145 @@
+{
+  "version": 13,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "errors": {
+        "author": true,
+        "strict": true,
+        "deprecated": true,
+        "uninitialized": true,
+        "unusedCli": true
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_COMPILE_WARNING_AS_ERROR": true,
+        "CMAKE_LINK_WARNING_AS_ERROR": true,
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true,
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": false,
+        "HYPE_SANITIZER": "none",
+        "BUILD_TESTING": true
+      }
+    },
+    {
+      "name": "tcc",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "tcc" }
+    },
+    {
+      "name": "gcc",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "gcc" }
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang" }
+    },
+    {
+      "name": "asan",
+      "displayName": "Clang with AddressSanitizer and UndefinedBehaviorSanitizer",
+      "inherits": "debug",
+      "cacheVariables": { "HYPE_SANITIZER": "address" }
+    },
+    {
+      "name": "tsan",
+      "displayName": "Clang with ThreadSanitizer",
+      "inherits": "debug",
+      "cacheVariables": { "HYPE_SANITIZER": "thread" }
+    },
+    {
+      "name": "release-dev",
+      "inherits": "debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_LINKER_TYPE": "LLD" }
+    },
+    {
+      "name": "release",
+      "inherits": "release-dev",
+      "cacheVariables": { "CMAKE_INTERPROCEDURAL_OPTIMIZATION": true }
+    }
+  ],
+  "buildPresets": [
+    { "name": "tcc", "configurePreset": "tcc" },
+    { "name": "gcc", "configurePreset": "gcc" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "release-dev", "configurePreset": "release-dev", "configuration": "Release" },
+    { "name": "release", "configurePreset": "release", "configuration": "Release" }
+  ],
+  "testPresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    { "name": "tcc", "inherits": "base", "configurePreset": "tcc" },
+    { "name": "gcc", "inherits": "base", "configurePreset": "gcc" },
+    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
+    { "name": "asan", "inherits": "base", "configurePreset": "asan" },
+    { "name": "tsan", "inherits": "base", "configurePreset": "tsan" },
+    { "name": "release-dev", "inherits": "base", "configurePreset": "release-dev", "configuration": "Release" },
+    { "name": "release", "inherits": "base", "configurePreset": "release", "configuration": "Release" }
+  ],
+  "workflowPresets": [
+    {
+      "name": "tcc",
+      "steps": [
+        { "type": "configure", "name": "tcc" },
+        { "type": "build", "name": "tcc" },
+        { "type": "test", "name": "tcc" }
+      ]
+    },
+    {
+      "name": "gcc",
+      "steps": [
+        { "type": "configure", "name": "gcc" },
+        { "type": "build", "name": "gcc" },
+        { "type": "test", "name": "gcc" }
+      ]
+    },
+    {
+      "name": "debug",
+      "steps": [
+        { "type": "configure", "name": "debug" },
+        { "type": "build", "name": "debug" },
+        { "type": "test", "name": "debug" }
+      ]
+    },
+    {
+      "name": "asan",
+      "steps": [
+        { "type": "configure", "name": "asan" },
+        { "type": "build", "name": "asan" },
+        { "type": "test", "name": "asan" }
+      ]
+    },
+    {
+      "name": "tsan",
+      "steps": [
+        { "type": "configure", "name": "tsan" },
+        { "type": "build", "name": "tsan" },
+        { "type": "test", "name": "tsan" }
+      ]
+    },
+    {
+      "name": "release-dev",
+      "steps": [
+        { "type": "configure", "name": "release-dev" },
+        { "type": "build", "name": "release-dev" },
+        { "type": "test", "name": "release-dev" }
+      ]
+    },
+    {
+      "name": "release",
+      "steps": [
+        { "type": "configure", "name": "release" },
+        { "type": "build", "name": "release" },
+        { "type": "test", "name": "release" }
+      ]
+    }
+  ]
+}

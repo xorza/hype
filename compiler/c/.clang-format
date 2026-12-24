@@ -1,0 +1,10 @@
+# clang-format 23
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+AllowShortFunctionsOnASingleLine: None
+InsertBraces: true
+PointerAlignment: Right
+SortIncludes:
+  Enabled: true
+  IgnoreCase: false

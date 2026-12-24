@@ -22,6 +22,17 @@ cargo run --bin bootstrap -- build ../hype/driver --output ../../build/first.exe
 writes `hype` to `build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
 compiler; rustup installs it on first use.
 
+### Experimental C bootstrap
+
+The [C bootstrap](compiler/c/AGENTS.md) has a command-line driver only. To build and test
+it with TinyCC, CMake 4.5 or newer and Make, run these commands from the repository root.
+
+```sh
+cd compiler/c
+cmake --workflow tcc
+build/tcc/bootstrap-c help
+```
+
 ## Use
 
 `hype help` lists the commands: they check, build, run, test and format a package, add and update what it depends on, and
