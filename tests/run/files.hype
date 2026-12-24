@@ -11,7 +11,7 @@ use core.io_error.IoError
 use core.marker.Sync
 use core.string.String
 use core.vec.Vec
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, FileInfo, Fs, OpenMode}
 use std.out.Out
 
 fn read(heap: Heap, path: &Str) -> Result[String, IoError]
@@ -82,7 +82,7 @@ impl Fs for Memory {
         unsafe { *self.closed += i64.from(file) }
     }
 
-    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
         fail IoError.NotFound
     }
 

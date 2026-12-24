@@ -1,0 +1,351 @@
+//! Days of the calendar.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.parse_digits
+use core.panic.{assert, panic}
+use core.string.String
+use time.Time
+
+/// A day of the calendar and a time of it, in UTC: that of a `Time`, and one for each. The calendar is the
+/// one of today for every year, also before it was begun in 1582, and the year before 1 is 0.
+///
+/// Its text is [RFC 3339](https://www.rfc-editor.org/rfc/rfc3339)'s, `2026-12-24T18:30:00Z`, with the
+/// digits of a part of a second that are no zeros at its end, `18:30:00.25Z`. A year before 0 or after 9999 has
+/// its sign and six digits or more, as
+/// [ECMAScript](https://tc39.es/ecma262/#sec-expanded-years) writes it: `+012026-01-01T00:00:00Z`.
+@derive(Copy, Eq, Hash)
+export struct Date { year: i64, month: u8, day: u8, hour: u8, minute: u8, second: u8, ns: u32 }
+
+comptime S_PER_DAY = 86_400_i64
+/// The days of 400 years, after which the calendar comes again.
+comptime DAYS_PER_ERA = 146_097_i64
+/// From the first of March of the year 0 to the start of 1970.
+comptime DAYS_BEFORE_1970 = 719_468_i64
+/// A year up to here, either way, is one a `Time` can be of.
+comptime YEAR_MAX = 292_000_000_000_i64
+
+impl Date {
+    /// The start of a day: `None` where the calendar has no such one, as of the 30th of February.
+    export fn new(year: i64, month: u8, day: u8) -> Option[Date] {
+        let is_there = -YEAR_MAX <= year &&
+            year <= YEAR_MAX &&
+            1 <= month &&
+            month <= 12 &&
+            1 <= day &&
+            day <= days_of(year, month)
+        is_there.then(|| Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
+    }
+
+    /// The same day at a time: `None` where a day has no such one, as at 24:00:00.
+    export fn at(self: Self, hour: u8, minute: u8, second: u8) -> Option[Date] {
+        if hour > 23 || minute > 59 || second > 59 {
+            return None
+        }
+        Some(
+            Date(year: self.year, month: self.month, day: self.day, hour:, minute:, second:, ns: 0),
+        )
+    }
+
+    /// [Counted](https://howardhinnant.github.io/date_algorithms.html#civil_from_days) in years that start in
+    /// March, so the day that some years have more is a year's last.
+    pub fn of(time: Time) -> Date {
+        let (whole: days, left: in_day) = floored(time.unix_s(), S_PER_DAY)
+        let (whole: era, left: in_era) = floored(days + DAYS_BEFORE_1970, DAYS_PER_ERA)
+        let year = (in_era - in_era / 1460 + in_era / 36_524 - in_era / 146_096) / 365
+        let in_year = in_era - (365 * year + year / 4 - year / 100)
+        let from_march = (5 * in_year + 2) / 153
+        let day = in_year - (153 * from_march + 2) / 5 + 1
+        let month = if from_march < 10 { from_march + 3 } else { from_march - 9 }
+        Date(
+            year: year + era * 400 + if month <= 2 { 1 } else { 0 },
+            month: u8.from(month),
+            day: u8.from(day),
+            hour: u8.from(in_day / 3600),
+            minute: u8.from(in_day / 60 % 60),
+            second: u8.from(in_day % 60),
+            ns: time.ns(),
+        )
+    }
+
+    export fn time(self: Self) -> Time {
+        let month = i64.from(self.month)
+        let year = self.year - if month <= 2 { 1 } else { 0 }
+        let (whole: era, left: in_era) = floored(year, 400)
+        let from_march = if month > 2 { month - 3 } else { month + 9 }
+        let in_year = (153 * from_march + 2) / 5 + i64.from(self.day) - 1
+        let days = era * DAYS_PER_ERA +
+            in_era * 365 +
+            in_era / 4 -
+            in_era / 100 +
+            in_year -
+            DAYS_BEFORE_1970
+        let in_day = i64.from(self.hour) * 3600 + i64.from(self.minute) * 60 + i64.from(self.second)
+        // Both of one sign: the first day there is has no start.
+        let (days:, in_day:) = if days < 0 {
+            (days: days + 1, in_day: in_day - S_PER_DAY)
+        } else {
+            (days:, in_day:)
+        }
+        Time.from_unix(days * S_PER_DAY + in_day, self.ns)
+    }
+
+    export fn year(self: Self) -> i64 {
+        self.year
+    }
+
+    /// From 1.
+    export fn month(self: Self) -> u8 {
+        self.month
+    }
+
+    /// Of the month, from 1.
+    export fn day(self: Self) -> u8 {
+        self.day
+    }
+
+    export fn hour(self: Self) -> u8 {
+        self.hour
+    }
+
+    export fn minute(self: Self) -> u8 {
+        self.minute
+    }
+
+    export fn second(self: Self) -> u8 {
+        self.second
+    }
+
+    /// The nanoseconds after the second.
+    export fn ns(self: Self) -> u32 {
+        self.ns
+    }
+
+    /// The date a text is, one in UTC, which ends in `Z`. A part of a second has nine digits at most.
+    export fn parse(text: &Str) -> Option[Date] {
+        let (before: day, after: rest) = text.strip_suffix("Z")?.split_once("T")?
+        let (sign:, digits:) = match day.strip_prefix("-") {
+            Some(digits) => (sign: -1_i64, digits:),
+            None => match day.strip_prefix("+") {
+                Some(digits) => (sign: 1_i64, digits:),
+                None => (sign: 0_i64, digits: day),
+            },
+        }
+        mut parts = digits.split("-")
+        let year = parts.next()?
+        let month = parse_two(parts.next()?)?
+        let day = parse_two(parts.next()?)?
+        if parts.next() is Some(_) {
+            return None
+        }
+        let size = i64.checked_from(parse_digits(year, 10) catch _ { return None })?
+        let year = if sign == 0 {
+            if year.len() != 4 {
+                return None
+            }
+            size
+        } else {
+            // As few digits as it takes, and a year that has its sign: each date has one text.
+            let is_short = year.len() == 6 || year.len() > 6 && !year.starts_with("0")
+            if !is_short || sign > 0 && size <= 9999 || size == 0 {
+                return None
+            }
+            sign * size
+        }
+
+        let (clock:, ns:) = match rest.split_once(".") {
+            Some((before:, after:)) => (clock: before, ns: parse_part(after)?),
+            None => (clock: rest, ns: 0_u32),
+        }
+        mut parts = clock.split(":")
+        let hour = parse_two(parts.next()?)?
+        let minute = parse_two(parts.next()?)?
+        let second = parse_two(parts.next()?)?
+        if parts.next() is Some(_) {
+            return None
+        }
+        mut date = Date.new(year, month, day)?.at(hour, minute, second)?
+        date.ns = ns
+        Some(date)
+    }
+}
+
+/// How many times `of` is in `number`, and what is left, from 0 on also where the number is below zero.
+fn floored(number: i64, of: i64) -> (whole: i64, left: i64) {
+    let (whole:, left:) = (whole: number / of, left: number % of)
+    if left < 0 { (whole: whole - 1, left: left + of) } else { (whole:, left:) }
+}
+
+fn days_of(year: i64, month: u8) -> u8 {
+    match month {
+        4 | 6 | 9 | 11 => 30,
+        2 => if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { 29 } else { 28 },
+        _ => 31,
+    }
+}
+
+fn parse_two(text: &Str) -> Option[u8] {
+    if text.len() != 2 {
+        return None
+    }
+    let value = parse_digits(text, 10) catch _ { return None }
+    Some(u8.from(value))
+}
+
+/// The nanoseconds that the digits after a second's point are.
+fn parse_part(text: &Str) -> Option[u32] {
+    if text.len() > 9 {
+        return None
+    }
+    let value = parse_digits(text, 10) catch _ { return None }
+    Some(u32.from(value * 10_u64.pow(u32.from(9 - text.len()))))
+}
+
+/// As the `Time` of each.
+impl Ord for Date {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.time().cmp(&other.time())
+    }
+}
+
+impl Show for Date {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.year < 0 || self.year > 9999 {
+            out.put(if self.year < 0 { "-" } else { "+" })
+            put_digits(u64.from(self.year.abs()), 6, out)
+        } else {
+            put_digits(u64.from(self.year), 4, out)
+        }
+        for (mark:, value:) in &[
+            (mark: "-", value: self.month),
+            (mark: "-", value: self.day),
+            (mark: "T", value: self.hour),
+            (mark: ":", value: self.minute),
+            (mark: ":", value: self.second),
+        ] {
+            out.put(*mark)
+            put_digits(u64.from(*value), 2, out)
+        }
+        if self.ns > 0 {
+            mut part = self.ns
+            mut count = 9_u32
+            while part % 10 == 0 {
+                part /= 10
+                count -= 1
+            }
+            out.put(".")
+            put_digits(u64.from(part), count, out)
+        }
+        out.put("Z")
+    }
+}
+
+/// Writes a number with zeros before it, `count` digits in all, or more where it has more.
+fn put_digits(value: u64, count: u32, out: &mut Writer) {
+    mut place = 10_u64
+    for _ in 1..count {
+        if value < place {
+            out.put("0")
+        }
+        place *= 10
+    }
+    out.write("${value}")
+}
+
+test "each day of the calendar follows the one before it" {
+    // 800 years, twice what it takes to come again, across the years 0 and 1970.
+    mut date = Date.new(-10, 1, 1) else { panic("a day") }
+    mut days = date.time().unix_s() / S_PER_DAY
+    while date.year() < 2110 {
+        if date.year() == 390 {
+            // To 1790, by three whole eras.
+            date = Date.new(1590, 1, 1) else { panic("a day") }
+            days += 3 * DAYS_PER_ERA
+        }
+        let time = Time.from_unix(days * S_PER_DAY, 0)
+        assert(date.time() == time)
+        assert(time.date() == date)
+        days += 1
+        let next = match Date.new(date.year(), date.month(), date.day() + 1) {
+            Some(next) => Some(next),
+            None => match Date.new(date.year(), date.month() + 1, 1) {
+                Some(next) => Some(next),
+                None => Date.new(date.year() + 1, 1, 1),
+            },
+        }
+        date = next else { panic("there is a day after each") }
+    }
+}
+
+test "a date and its text" fn(heap: Heap) {
+    for (s:, ns:, text:) in &[
+        (s: 0_i64, ns: 0_u32, text: "1970-01-01T00:00:00Z"),
+        (s: -1, ns: 999_999_999, text: "1969-12-31T23:59:59.999999999Z"),
+        (s: 1_000_000_000, ns: 1, text: "2001-09-09T01:46:40.000000001Z"),
+        (s: 951_782_400, ns: 250_000_000, text: "2000-02-29T00:00:00.25Z"),
+        (s: 1_782_325_800, ns: 0, text: "2026-06-24T18:30:00Z"),
+        // What Windows counts from.
+        (s: -11_644_473_600, ns: 0, text: "1601-01-01T00:00:00Z"),
+        (s: -62_167_219_200, ns: 0, text: "0000-01-01T00:00:00Z"),
+        (s: -62_167_219_201, ns: 0, text: "-000001-12-31T23:59:59Z"),
+        (s: 253_402_300_799, ns: 0, text: "9999-12-31T23:59:59Z"),
+        (s: 253_402_300_800, ns: 0, text: "+010000-01-01T00:00:00Z"),
+    ] {
+        let time = Time.from_unix(*s, *ns)
+        assert(String.from(heap, "${time}").as_str() == *text)
+        assert(Date.parse(*text) == Some(time.date()))
+        assert(time.date().time() == time)
+    }
+    // The least and the most a `Time` holds.
+    for s in &[-9_223_372_036_854_775_807_i64 - 1, 9_223_372_036_854_775_807] {
+        assert(Time.from_unix(*s, 0).date().time() == Time.from_unix(*s, 0))
+    }
+}
+
+test "of two dates the later is more" {
+    let of = |text: &Str| Date.parse(text) else { panic("${text}") }
+    assert(of("-000001-12-31T00:00:00Z") < of("0000-01-01T00:00:00Z"))
+    assert(of("2025-12-31T23:59:59Z") < of("2026-01-01T00:00:00Z"))
+    assert(of("2026-01-01T00:00:00Z") < of("2026-01-01T00:00:00.1Z"))
+}
+
+test "what is no date" {
+    assert(Date.new(2026, 0, 1) is None)
+    assert(Date.new(2026, 13, 1) is None)
+    assert(Date.new(2026, 1, 0) is None)
+    assert(Date.new(2026, 4, 31) is None)
+    assert(Date.new(2024, 2, 29) is Some(_))
+    assert(Date.new(2026, 2, 29) is None)
+    assert(Date.new(1900, 2, 29) is None)
+    assert(Date.new(9_223_372_036_854_775_807, 1, 1) is None)
+    for text in &[
+        "",
+        "Z",
+        "2026-12-24",
+        "2026-12-24T18:30:00",
+        "2026-12-24T18:30Z",
+        "2026-12-24 18:30:00Z",
+        "2026-12-24T18:30:00z",
+        "2026-12-24T18:30:00+02:00",
+        "2026-12-24T18:30:60Z",
+        "2026-12-24T18:60:00Z",
+        "2026-12-24T24:00:00Z",
+        "2026-12-24T18:30:00.Z",
+        "2026-12-24T18:30:00.0000000001Z",
+        "2026-12-24T18:30:+1Z",
+        "2026-02-30T18:30:00Z",
+        "2026-1-24T18:30:00Z",
+        "2026-12-24-01T18:30:00Z",
+        "26-12-24T18:30:00Z",
+        "02026-12-24T18:30:00Z",
+        "+002026-12-24T18:30:00Z",
+        "+0012026-12-24T18:30:00Z",
+        "-000000-12-24T18:30:00Z",
+    ] {
+        assert(Date.parse(*text) is None)
+    }
+}

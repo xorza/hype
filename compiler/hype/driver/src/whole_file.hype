@@ -10,6 +10,7 @@ use core.sync.Atomic
 use std.clock.{Clock, Instant}
 use std.fs.{File, Fs, OpenMode}
 use std.threads.Threads
+use std.time.Time
 
 /// How many names a new folder is given at most, where each is another run's.
 comptime NAMES_MAX: u32 = 1000
@@ -108,6 +109,10 @@ struct TwiceClock { asked: Atomic[u64] }
 impl Clock for TwiceClock {
     fn now(self: &Self) -> Instant {
         Instant(ns: i64.wrapping_from(self.asked.add(1) / 2))
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(0, 0)
     }
 }
 

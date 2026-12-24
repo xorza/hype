@@ -13,15 +13,16 @@ use core.panic.assert
 use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
-use fs.{File, Fs, OpenMode}
+use fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, heap_alloc, heap_free, out_of_memory,
     thread_entry,
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.{kernel32, windows_start}
+use platform.{kernel32, system, windows_start}
 use platform.system.{FAULT_STACK, Moved}
 use platform.utf16.{Units, Utf8Writer}
+use time.Time
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
 pub(parent) comptime GENERIC_WRITE = 0x40000000_u32
@@ -237,18 +238,31 @@ fn open_to_ask(path: &Str) -> Result[i32, IoError] {
     open_by(path, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS)
 }
 
-pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
-        // A `BY_HANDLE_FILE_INFORMATION`, 52 bytes, the attributes the first four.
-        mut buffer = new_buffer()
-        let start = buffer.as_mut_slice().as_mut_ptr()
-        if kernel32.GetFileInformationByHandle(handle(file), start) == 0 {
+        // A `BY_HANDLE_FILE_INFORMATION`, 13 words of 4 bytes.
+        mut words: Array[u32, 13] = Array.filled(0)
+        let at: *mut Array[u32, 13] = &mut words
+        if kernel32.GetFileInformationByHandle(handle(file), at.cast()) == 0 {
             fail error(last_error())
         }
-        Ok(u32.from(buffer.as_slice()[0]) & FILE_ATTRIBUTE_DIRECTORY != 0)
+        let is_folder = words[0] & FILE_ATTRIBUTE_DIRECTORY != 0
+        Ok(
+            FileInfo(
+                kind: if is_folder { FileKind.Folder } else { FileKind.File },
+                size: u64.from(words[8]) << 32 | u64.from(words[9]),
+                modified: time_of(u64.from(words[6]) << 32 | u64.from(words[5])),
+            ),
+        )
     }
+}
+
+/// The time a `FILETIME` is: a number of 100 nanoseconds from the start of 1601.
+fn time_of(filetime: u64) -> Time {
+    let s = i64.from(filetime / 10_000_000) - 11_644_473_600
+    Time.from_unix(s, u32.from(filetime % 10_000_000 * 100))
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -266,7 +280,7 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     if find == -1 {
         let why = pattern.error(Wanted.Folder)
         // The root of a disk with nothing on it has no `.` either.
-        return if why == IoError.NotFound && unsafe { is_folder(path) } == Ok(true) {
+        return if why == IoError.NotFound && unsafe { system.is_folder(path) } == Ok(true) {
             Ok(())
         } else {
             fail why
@@ -508,6 +522,12 @@ pub(parent) unsafe fn now_ns() -> i64 {
     }
     // The whole seconds apart, so nothing is past an `i64`.
     count / per_s * 1_000_000_000 + count % per_s * 1_000_000_000 / per_s
+}
+
+pub(parent) unsafe fn time() -> Time {
+    mut now = 0_u64
+    unsafe { kernel32.GetSystemTimePreciseAsFileTime(&mut now) }
+    time_of(now)
 }
 
 /// Takes a lock, an `SRWLOCK`, which is zero where nobody holds it.

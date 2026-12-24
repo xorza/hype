@@ -9,6 +9,7 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.path
 use core.string.String
+use std.clock.{Clock, Duration}
 use std.fs.{File, Fs, OpenMode}
 use std.out.Out
 
@@ -20,10 +21,16 @@ fn say(done: Result[(), IoError])
     }
 }
 
-fn say_folder(path: &Str)
-        uses Fs, Out {
-    match Fs.is_folder(path) {
-        Ok(is_folder) => Out.print(is_folder),
+fn say_info(path: &Str)
+        uses Clock, Fs, Out {
+    match Fs.info(path) {
+        Ok(info) => {
+            // Made by the case a moment ago: a disk may keep two seconds as one time, and a system the time of
+            // a clock's last tick.
+            let age = Clock.time() - info.modified
+            let is_new = Duration(ns: -1_000_000_000) < age && age < Duration(ns: 600_000_000_000)
+            Out.print("${info.kind} of ${info.size}, new: ${is_new}")
+        },
         Err(e) => Out.print(e),
     }
 }
@@ -49,7 +56,7 @@ fn touch(path: &Str, mode: OpenMode) -> Result[(), IoError]
 }
 
 fn main(heap: Heap) -> Result[(), IoError]
-        uses Fs, Out {
+        uses Clock, Fs, Out {
     say(Fs.make_folder("folders/a"))
     say(Fs.make_folder("folders/a"))
     // The one above is not there.
@@ -71,10 +78,10 @@ fn main(heap: Heap) -> Result[(), IoError]
     let many = Fs.list(heap, "folders/b")?
     Out.print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
 
-    say_folder("folders/a")
-    say_folder("folders/a/B")
-    say_folder("folders/none")
-    say_folder("folders/a/B/c")
+    say_info("folders/a")
+    say_info("folders/a/B")
+    say_info("folders/none")
+    say_info("folders/a/B/c")
 
     say(Fs.make_folder("folders/a/B"))
     say(Fs.make_folders("folders/a/B"))

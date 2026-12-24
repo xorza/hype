@@ -12,10 +12,10 @@ use core.ptr.from_address
 use core.target
 use core.target.Os
 use platform.buffer.new_buffer
-use platform.{kernel32, windows}
+use platform.{kernel32, system, windows}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
-    SHARE_ALL, WidePath, error, handle, is_folder, last_error, new_wide_path, variable_order,
+    SHARE_ALL, WidePath, error, handle, last_error, new_wide_path, variable_order,
 }
 use platform.windows_command.{WideText, is_batch}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
@@ -141,7 +141,7 @@ fn start_with(
             // One error is of a folder that is not there as well as of what is none.
             if code == ERROR_DIRECTORY {
                 if command.folder is Some(folder) {
-                    is_folder(folder)?.drop()
+                    system.is_folder(folder)?.drop()
                 }
             }
             fail error(code)

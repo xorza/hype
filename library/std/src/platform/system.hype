@@ -9,10 +9,11 @@ use core.panic.{assert, panic}
 use core.{slice, target}
 use core.sync.Atomic
 use core.target.Os
-use fs.OpenMode
+use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
+use time.Time
 
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize
@@ -252,15 +253,24 @@ fn check_path(path: &Str) -> Result[(), IoError] {
     }
 }
 
-pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     check_path(path)?
-    unsafe {
+    mut info = unsafe {
         comptime match target.os {
-            .Linux => linux.is_folder(path),
-            .Macos => macos.is_folder(path),
-            .Windows => windows.is_folder(path),
+            .Linux => linux.info(path),
+            .Macos => macos.info(path),
+            .Windows => windows.info(path),
         }
+    }?
+    // Each system has a number of its own for what is no file.
+    if info.kind != FileKind.File {
+        info.size = 0
     }
+    Ok(info)
+}
+
+pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+    Ok(unsafe { info(path) }?.kind == FileKind.Folder)
 }
 
 pub unsafe fn is_program(path: &Str) -> Result[bool, IoError] {
@@ -445,6 +455,17 @@ pub unsafe fn now_ns() -> i64 {
             .Linux => linux.now_ns(),
             .Macos => macos.now_ns(),
             .Windows => windows.now_ns(),
+        }
+    }
+}
+
+/// The moment the world's clock shows.
+pub unsafe fn time() -> Time {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.time(),
+            .Macos => macos.time(),
+            .Windows => windows.time(),
         }
     }
 }

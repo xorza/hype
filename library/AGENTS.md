@@ -133,9 +133,19 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   cases are the same on every system, and `Other(code)` holds the system's own number: Windows gives one
   for a path below a file and one below no folder, so there the library asks again.
 - **`VarError` and `ArgsError` are types of their own**: neither is a failure of I/O.
-- **Time is an `i64` of nanoseconds**, `Instant` and `Duration` alike, as Go's
+- **What passes is an `i64` of nanoseconds**, `Instant` and `Duration` alike, as Go's
   [`Duration`](https://pkg.go.dev/time#Duration): 292 years. Refused: Rust's unsigned pair, where `a - b`
   the wrong way round panics.
+- **A moment of the world's clock is a `Time`, a type beside `Instant`**, by `Clock.time()`, as the one is set back and the other measures. It is
+  seconds and nanoseconds apart, as Go's [`Time`](https://pkg.go.dev/time#Time) and Java's
+  [`Instant`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/time/Instant.html). Refused: an `i64` of nanoseconds, from
+  1677 to 2262, where Windows' own zero is of 1601 and a file may be of any year.
+- **A `Date` is in UTC, and its text is RFC 3339's with a `Z`**, one text for each date, written and read. Refused: `Time` alone, by which each program
+  computes the calendar; time zones, whose table changes some times a year and is another on Windows; a text with an offset, `+02:00`, of
+  which the date would not be the one written.
+- **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
+  function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
+  for a folder.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.

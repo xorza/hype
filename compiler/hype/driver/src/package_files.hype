@@ -15,7 +15,7 @@ use sema.program.module.{EXTENSION, FOLDER}
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
 use std.clock.Clock
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, FileKind, Fs, OpenMode}
 use whole_file
 
 /// How deep folders nest under `src`: more than a package has, and what ends the walk where a
@@ -83,7 +83,7 @@ pub fn has_program(heap: Heap, package: &Str) -> Result[bool, LoadError]
 /// Whether there is a file at `path`.
 pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
         uses Fs {
-    match Fs.is_folder(path) {
+    match Fs.info(path) {
         Ok(_) => Ok(true),
         // What is no folder holds no file.
         Err(.NotFound | .NotAFolder) => Ok(false),
@@ -115,7 +115,8 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
             }
             let path = join(heap, folder.path.as_str(), entry.as_str())
             // A link is what it leads to.
-            let is_folder = of_path(heap, path.as_str(), Fs.is_folder(path.as_str()))?
+            let info = of_path(heap, path.as_str(), Fs.info(path.as_str()))?
+            let is_folder = info.kind == FileKind.Folder
             if !is_folder && extension(path.as_str()) != Some(EXTENSION) {
                 continue
             }

@@ -7,6 +7,7 @@ use core.target.Os
 
 pub unsafe extern fn __error() -> *mut i32
 pub(parent) unsafe extern fn access(path: *u8, mode: i32) -> i32
+pub(parent) unsafe extern fn clock_gettime(clock: i32, into: *mut i64) -> i32
 pub(parent) unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub(parent) unsafe extern fn close(file: i32) -> i32
 pub(parent) unsafe extern fn closedir(folder: usize) -> i32

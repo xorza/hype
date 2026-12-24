@@ -1,13 +1,14 @@
 //! The functions of macOS's library.
 
 use std::io::Write;
+use std::time::SystemTime;
 
 use sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
 use syntax::{BitWidth, IntType, Signedness};
 
 use crate::host;
 use crate::system::open_flags::OpenFlags;
-use crate::system::{Opened, System, Unanswered};
+use crate::system::{Errno, Info, Opened, System, Unanswered, UnixTime};
 
 impl<W: Write> System<'_, W> {
     const CLOCK_UPTIME_RAW: u64 = 8;
@@ -36,7 +37,8 @@ impl<W: Write> System<'_, W> {
         let ty = match (name, arity) {
             ("clock_gettime_nsec_np", Arity::Fixed) => U64,
             (
-                "close" | "closedir" | "fstat" | "mkdir" | "readdir_r" | "stat" | "unlink",
+                "clock_gettime" | "close" | "closedir" | "fstat" | "mkdir" | "readdir_r" | "stat"
+                | "unlink",
                 Arity::Fixed,
             )
             | ("open", Arity::Variadic) => I32,
@@ -52,6 +54,15 @@ impl<W: Write> System<'_, W> {
                 let is_known = Self::number(clock)? == Self::CLOCK_UPTIME_RAW;
                 // As the library gives where it has no such clock.
                 Ok(if is_known { self.now_ns() } else { 0 })
+            }
+            ("clock_gettime", &[clock, into]) => {
+                if Self::number(clock)? == Self::CLOCK_REALTIME {
+                    let time = Self::timespec(UnixTime::from(SystemTime::now()));
+                    machine.fill(Self::pointer(into)?, &time)?;
+                    Ok(0)
+                } else {
+                    Err(Errno::Invalid.into())
+                }
             }
             ("close", &[file]) => self.close(Self::number(file)?),
             ("open", &[path, flags, mode]) => {
@@ -83,13 +94,21 @@ impl<W: Write> System<'_, W> {
                 // Where it was put, of which a program asks no more than whether it is null.
                 Ok(1)
             }),
-            ("stat", &[path, into]) => Self::path(machine, path).and_then(|path| {
-                let is_folder = Self::at_path(&path, path.metadata())?.is_dir();
-                Self::stat(machine, is_folder, into)
-            }),
+            ("stat", &[path, into]) => Self::path(machine, path)
+                .and_then(|path| Self::stat(machine, Self::info(&path)?, into)),
             ("fstat", &[file, into]) => {
-                let is_folder = matches!(self.opened(Self::number(file)?)?, Opened::Folder(_));
-                Self::stat(machine, is_folder, into)
+                let info = match self.opened(Self::number(file)?)? {
+                    Opened::File(file) => {
+                        Info::new(&file.metadata().map_err(Errno::from)?).map_err(Errno::from)?
+                    }
+                    // Of an open folder the library asks no more than whether it is one.
+                    Opened::Folder(_) | Opened::Path(_) => Info {
+                        mode: Info::FOLDER,
+                        size: 0,
+                        modified: UnixTime { s: 0, ns: 0 },
+                    },
+                };
+                Self::stat(machine, info, into)
             }
             ("unlink", &[path]) => {
                 Self::path(machine, path).and_then(|path| Ok(Self::remove(&path)?))
@@ -138,11 +157,21 @@ impl<W: Write> System<'_, W> {
         Ok(0)
     }
 
-    /// Writes the start of a `struct stat`: a device's number, and the kind of a file or a folder.
-    fn stat(machine: &mut Machine, is_folder: bool, into: ExternArg) -> Result<u64, Unanswered> {
-        let mode: u16 = if is_folder { 0o040_000 } else { 0o100_000 };
-        let [low, high] = mode.to_le_bytes();
-        machine.fill(Self::pointer(into)?, &[0, 0, 0, 0, low, high])?;
+    /// Writes a `struct stat`: of it the kind, the time of the last change and the size.
+    fn stat(machine: &mut Machine, info: Info, into: ExternArg) -> Result<u64, Unanswered> {
+        let mut bytes = [0; 144];
+        bytes[4..6].copy_from_slice(&info.mode.to_le_bytes());
+        bytes[48..64].copy_from_slice(&Self::timespec(info.modified));
+        bytes[96..104].copy_from_slice(&info.size.to_le_bytes());
+        machine.fill(Self::pointer(into)?, &bytes)?;
         Ok(0)
+    }
+
+    /// The seconds, then the nanoseconds past them.
+    fn timespec(time: UnixTime) -> [u8; 16] {
+        let mut bytes = [0; 16];
+        bytes[..8].copy_from_slice(&time.s.to_le_bytes());
+        bytes[8..].copy_from_slice(&u64::from(time.ns).to_le_bytes());
+        bytes
     }
 }

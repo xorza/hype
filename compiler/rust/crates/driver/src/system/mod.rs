@@ -1,10 +1,10 @@
 //! What `interpret` answers a program that asks its system: the calls the standard library
 //! makes, with this machine's own files and clock, whatever it is.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use sema::{
     ExternArg, ExternCall, ExternPointer, ExternResult, Machine, Program, Undefined, Value,
@@ -65,6 +65,65 @@ impl FolderNames {
     /// The next name, which stays the next.
     fn peek(&self) -> Option<&[u8]> {
         self.names.get(self.next).map(Vec::as_slice)
+    }
+}
+
+/// What is at a path, which each system tells in a struct of its own.
+#[derive(Debug, Clone, Copy)]
+struct Info {
+    /// The kind, as Linux and macOS have it in the high bits of a file's mode.
+    mode: u16,
+    size: u64,
+    modified: UnixTime,
+}
+
+impl Info {
+    const FOLDER: u16 = 0o040_000;
+
+    fn new(of: &Metadata) -> io::Result<Self> {
+        Ok(Self {
+            mode: if of.is_dir() {
+                Self::FOLDER
+            } else if of.is_file() {
+                0o100_000
+            } else {
+                0o020_000
+            },
+            size: of.len(),
+            modified: UnixTime::from(of.modified()?),
+        })
+    }
+}
+
+/// Seconds since the start of 1970, and the nanoseconds after them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct UnixTime {
+    s: i64,
+    ns: u32,
+}
+
+impl From<SystemTime> for UnixTime {
+    fn from(time: SystemTime) -> Self {
+        let seconds = |s: u64| i64::try_from(s).expect("a system counts seconds in 63 bits");
+        match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(since) => Self {
+                s: seconds(since.as_secs()),
+                ns: since.subsec_nanos(),
+            },
+            Err(error) => {
+                let before = error.duration();
+                match before.subsec_nanos() {
+                    0 => Self {
+                        s: -seconds(before.as_secs()),
+                        ns: 0,
+                    },
+                    ns => Self {
+                        s: -seconds(before.as_secs()) - 1,
+                        ns: 1_000_000_000 - ns,
+                    },
+                }
+            }
+        }
     }
 }
 
@@ -257,6 +316,10 @@ impl<'w, W: Write> System<'w, W> {
         })
     }
 
+    fn info(path: &Path) -> Result<Info, Errno> {
+        Self::at_path(path, path.metadata().and_then(|it| Info::new(&it)))
+    }
+
     fn make_folder(path: &Path) -> Result<u64, Errno> {
         Self::at_path(path, fs::create_dir(path)).map(|()| 0)
     }
@@ -374,5 +437,25 @@ impl<'w, W: Write> System<'w, W> {
     /// Nanoseconds since the program started: 584 years of them fit.
     fn now_ns(&self) -> u64 {
         u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn a_time_before_1970_has_its_nanoseconds_after_the_second() {
+        let start = SystemTime::UNIX_EPOCH;
+        let time = |s, ns| UnixTime { s, ns };
+        assert_eq!(UnixTime::from(start), time(0, 0));
+        assert_eq!(UnixTime::from(start + Duration::new(5, 7)), time(5, 7));
+        assert_eq!(UnixTime::from(start - Duration::new(5, 0)), time(-5, 0));
+        assert_eq!(
+            UnixTime::from(start - Duration::new(5, 100)),
+            time(-6, 999_999_900)
+        );
     }
 }

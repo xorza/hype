@@ -6,11 +6,12 @@ use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
 use syntax::{BitWidth, IntType, Signedness};
 
-use crate::system::{Errno, System, Unanswered};
+use crate::system::{Errno, System, Unanswered, UnixTime};
 
 /// What Windows keeps of a program beside its files.
 #[derive(Debug, Default)]
@@ -132,6 +133,12 @@ const fn bits_type(signedness: Signedness) -> IntType {
     }
 }
 
+/// How many times 100 nanoseconds have passed since the start of 1601.
+fn filetime(time: UnixTime) -> u64 {
+    let since = (time.s + 11_644_473_600) * 10_000_000 + i64::from(time.ns / 100);
+    u64::try_from(since).unwrap_or(0)
+}
+
 impl<W: Write> System<'_, W> {
     const INVALID: u32 = u32::MAX;
     const ATTRIBUTE_DIRECTORY: u32 = 0x10;
@@ -164,6 +171,14 @@ impl<W: Write> System<'_, W> {
             let bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
             let given = machine.give(&bytes, 2);
             return Ok(ExternResult::Pointer(given.ok_or(Unanswered::Unknown)?));
+        }
+        if let ("GetSystemTimePreciseAsFileTime", &[into]) = (name, args) {
+            if !machine.waits_for(program, ExternResult::Value(Value::Unit)) {
+                return Err(Unanswered::Unknown);
+            }
+            let now = filetime(UnixTime::from(SystemTime::now()));
+            machine.fill(Self::pointer(into)?, &now.to_le_bytes())?;
+            return Ok(ExternResult::Value(Value::Unit));
         }
         let (ty, failure) = match name {
             "CreateFileW" | "FindFirstFileW" | "GetStdHandle" => (IntType::Isize, u64::MAX),
@@ -224,9 +239,16 @@ impl<W: Write> System<'_, W> {
                 Self::attributes(&path).map_err(Unanswered::from)
             }
             ("GetFileInformationByHandle", &[file, into]) => {
-                let attributes = Self::attributes(self.asked_path(Self::number(file)?)?)?;
-                let [first, second, third, fourth, ..] = attributes.to_le_bytes();
-                machine.fill(Self::pointer(into)?, &[first, second, third, fourth])?;
+                let path = self.asked_path(Self::number(file)?)?;
+                let attributes = Self::attributes(path)?;
+                let info = Self::info(path)?;
+                // A `BY_HANDLE_FILE_INFORMATION`: the attributes, the time of the last change, the size,
+                // the high half of it first.
+                let mut bytes = [0; 52];
+                bytes[..4].copy_from_slice(&attributes.to_le_bytes()[..4]);
+                bytes[20..28].copy_from_slice(&filetime(info.modified).to_le_bytes());
+                bytes[32..40].copy_from_slice(&info.size.rotate_left(32).to_le_bytes());
+                machine.fill(Self::pointer(into)?, &bytes)?;
                 Ok(1)
             }
             ("GetFinalPathNameByHandleW", &[file, into, len, _]) => {
@@ -385,6 +407,15 @@ mod tests {
         assert_eq!(String::from_utf16(&started.vars).unwrap(), "A=1\0é=\0\0");
         // No variable at all is the end alone.
         assert_eq!(Windows::new(&[], &[]).vars, [0]);
+    }
+
+    #[test]
+    fn a_time_is_counted_from_1601() {
+        let time = |s, ns| filetime(UnixTime { s, ns });
+        assert_eq!(time(-11_644_473_600, 0), 0);
+        assert_eq!(time(-11_644_473_600, 199), 1);
+        assert_eq!(time(0, 0), 116_444_736_000_000_000);
+        assert_eq!(time(1, 200), 116_444_736_010_000_002);
     }
 
     #[test]

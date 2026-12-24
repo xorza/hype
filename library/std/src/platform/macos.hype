@@ -7,11 +7,12 @@ use core.panic.assert
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.OpenMode
+use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.thread_entry
-use platform.buffer.{Buffer, new_buffer}
-use platform.{c, posix}
+use platform.buffer.new_buffer
+use platform.{c, posix, system}
 use platform.system.{FAULT_STACK, Moved}
+use time.Time
 
 /// Of `renamex_np`.
 comptime RENAME_EXCL = 4_u32
@@ -27,6 +28,7 @@ comptime MODE = 0o666_i32
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_i32
 comptime X_OK = 1_i32
+comptime CLOCK_REALTIME = 0_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
@@ -79,20 +81,31 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 fn open_to_read(path: &Str) -> Result[i32, IoError] {
     let file = open_by(path, 0, MODE)?
     mut buffer = new_buffer()
-    let is_told = unsafe { done(c.fstat(file, buffer.as_mut_slice().as_mut_ptr())) }
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    let is_told = unsafe { done(c.fstat(file, start)) }
     let why = match is_told {
         Err(why) => why,
-        Ok(_) if is_of_folder(&buffer) => IoError.IsAFolder,
+        Ok(_) if unsafe { info_of(start) }.kind == FileKind.Folder => IoError.IsAFolder,
         Ok(_) => return Ok(file),
     }
     unsafe { close(file) }
     fail why
 }
 
-/// Whether a `struct stat`, 144 bytes, is a folder's: the kind is in the high bits of the two bytes from
-/// the fifth on.
-fn is_of_folder(stat: &Buffer) -> bool {
-    stat.as_slice()[5] & 0xf0 == 0x40
+/// What a `struct stat`, 144 bytes, says.
+unsafe fn info_of(stat: *mut u8) -> FileInfo {
+    unsafe {
+        FileInfo(
+            kind: posix.kind_of(stat.add(4).cast().read()),
+            size: stat.add(96).cast().read(),
+            modified: time_of(stat.add(48).cast()),
+        )
+    }
+}
+
+/// The time of a `struct timespec`: its seconds, and the nanoseconds after them.
+unsafe fn time_of(at: *mut i64) -> Time {
+    unsafe { Time.from_unix(at.read(), u32.from(at.add(1).read())) }
 }
 
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
@@ -101,11 +114,14 @@ fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
     if file < 0 { fail unsafe { error() } } else { Ok(file) }
 }
 
-pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     let path = posix.zero_ended(path)
     mut buffer = new_buffer()
-    unsafe { done(c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr())) }?
-    Ok(is_of_folder(&buffer))
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    unsafe {
+        done(c.stat(path.as_slice().as_ptr(), start))?
+        Ok(info_of(start))
+    }
 }
 
 /// Whether this program may run the file at a path.
@@ -150,7 +166,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path)
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
-    if removed == Err(IoError.NoPermission) && unsafe { is_folder(path) }? {
+    if removed == Err(IoError.NoPermission) && unsafe { system.is_folder(path) }? {
         fail IoError.IsAFolder
     }
     removed.move()
@@ -265,6 +281,15 @@ pub(parent) unsafe fn close(file: i32) {
 /// The time the machine was awake.
 pub(parent) unsafe fn now_ns() -> i64 {
     i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) })
+}
+
+pub(parent) unsafe fn time() -> Time {
+    mut now = [0_i64, 0]
+    let at: *mut Array[i64, 2] = &mut now
+    unsafe {
+        done(c.clock_gettime(CLOCK_REALTIME, at.cast())).drop()
+        time_of(at.cast())
+    }
 }
 
 /// Takes a lock, an `os_unfair_lock` of 4 bytes, which is zero where nobody holds it.

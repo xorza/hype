@@ -1,14 +1,19 @@
-//! Time that passes, and nothing of the day or the year.
+//! Time that passes, and the world's.
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use core.ops.{Add, Sub}
 use platform.system
+use time.Time
 
-/// A clock that never goes back. Its operation is `&Self`, so threads share it.
+/// The clocks of the system. Its operations are `&Self`, so threads share it.
 export effect Clock {
+    /// Of a clock that never goes back, by which what passes is measured.
     export fn now(self: &Self) -> Instant
+
+    /// Of the world's, which says the day and the hour, and which people set forwards and back.
+    export fn time(self: &Self) -> Time
 }
 
 struct SystemClock { }
@@ -17,6 +22,10 @@ struct SystemClock { }
 impl Clock for SystemClock {
     fn now(self: &Self) -> Instant {
         Instant(ns: unsafe { system.now_ns() })
+    }
+
+    fn time(self: &Self) -> Time {
+        unsafe { system.time() }
     }
 }
 

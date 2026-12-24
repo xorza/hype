@@ -1,6 +1,8 @@
 //! Files.
 
 use core.alloc.{Alloc, Heap}
+use core.cmp.Eq
+use core.fmt.Show
 use core.io_error.IoError
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -10,6 +12,7 @@ use core.vec.Vec
 use platform.system
 use reading.{all_bytes, all_text}
 use threads.Threads
+use time.Time
 
 /// What a file is opened to do. One that is written is made where there is none.
 export enum OpenMode {
@@ -24,6 +27,25 @@ export enum OpenMode {
 
 impl Copy for OpenMode { }
 
+@derive(Copy, Eq, Show)
+export enum FileKind {
+    File,
+    Folder,
+    /// What is read or written and holds nothing of its own, as a device or a pipe with a name.
+    Other,
+}
+
+/// What a system keeps of a file beside what is in it.
+@derive(Copy, Eq, Show)
+export struct FileInfo {
+    export kind: FileKind,
+    /// How many bytes a file holds, and 0 of what is none.
+    export size: u64,
+    /// When what it holds was last changed, as exactly as the disk keeps it: to 100 nanoseconds on Windows, to 2
+    /// seconds on a memory card.
+    export modified: Time,
+}
+
 /// The files of the system. An implementation names an open file by a number of its own, which `File`
 /// alone passes to it. Its operations are `&Self`, so threads share it.
 export effect Fs {
@@ -37,8 +59,8 @@ export effect Fs {
 
     fn close(self: &Self, file: i32)
 
-    /// Whether a path, or what a link there leads to, is a folder's: where it is nothing's, an error.
-    export fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError]
+    /// What is at a path, or what a link there leads to.
+    export fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError]
 
     /// Whether what is at a path is a file that this program may run. On Windows every file is, as none is marked.
     export fn is_program(self: &Self, path: &Str) -> Result[bool, IoError]
@@ -80,7 +102,8 @@ impl Fs {
         }
         // It was there, for which each system has other errors where it is a disk's root, or another program made it
         // since.
-        if made is Err(_) && Fs.is_folder(folder) == Ok(true) { Ok(()) } else { made.move() }
+        let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == FileKind.Folder
+        if is_there { Ok(()) } else { made.move() }
     }
 
     /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
@@ -125,8 +148,8 @@ impl Fs for SystemFs {
         unsafe { system.close(file) }
     }
 
-    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
-        unsafe { system.is_folder(path) }
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+        unsafe { system.info(path) }
     }
 
     fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
@@ -285,7 +308,7 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     assert(Fs.rename("build/fs-test/a/one", "build/fs-test/b/two") == none)
     assert(Fs.rename("build/fs-test/a", "build/fs-test/none/a") == none)
     Fs.rename("build/fs-test/a", "build/fs-test/c")?
-    assert(Fs.is_folder("build/fs-test/a") == Err(IoError.NotFound))
+    assert(Fs.info("build/fs-test/a") == Err(IoError.NotFound))
     assert(read_whole(heap, "build/fs-test/c/two")?.as_str() == "2")
 
     assert(Fs.remove_folder("build/fs-test/c") == Err(IoError.NotEmpty))
@@ -302,7 +325,7 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     write_text("build/fs-test/b/inner/file", "")?
     Fs.remove_all(heap, "build/fs-test/b/one")?
     Fs.remove_all(heap, "build/fs-test")?
-    assert(Fs.is_folder("build/fs-test") == Err(IoError.NotFound))
+    assert(Fs.info("build/fs-test") == Err(IoError.NotFound))
     assert(Fs.remove_all(heap, "build/fs-test") == none)
 }
 
@@ -316,7 +339,7 @@ test "a path no system has is told so by each" fn(heap: Heap) -> Result[(), IoEr
     Fs.make_folders("build")?
     let invalid = Err(IoError.InvalidPath)
     assert(Fs.make_folder(long) == invalid)
-    assert(Fs.is_folder(long) == Err(IoError.InvalidPath))
+    assert(Fs.info(long) == Err(IoError.InvalidPath))
     assert(write_text(long, "") == invalid)
     write_text("build/fs-long", "")?
     assert(Fs.rename("build/fs-long", long) == invalid)

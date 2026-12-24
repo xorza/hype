@@ -12,10 +12,11 @@ use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
 use std.clock.Instant
-use std.fs.{File, Fs, OpenMode}
+use std.fs.{File, FileInfo, FileKind, Fs, OpenMode}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
+use std.time.Time
 
 /// It names each file `number`, and keeps the sum of what was read, written and closed.
 struct Disk { number: i32, read: Atomic[i32], written: Atomic[i32], closed: &Atomic[i32] }
@@ -53,8 +54,9 @@ impl Fs for Disk {
         self.closed.add(file).drop()
     }
 
-    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
-        Ok(self.number == 7)
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+        let size = u64.from(self.number)
+        Ok(FileInfo(kind: FileKind.File, size:, modified: Time.from_unix(0, 0)))
     }
 
     fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
@@ -110,7 +112,7 @@ fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), I
         defer other.close()
         file.write("text".as_bytes())?
         Out.print("read ${file.read_text(heap)?} ${other.read_text(heap)?}")
-        Out.print("the first is in force: ${Fs.is_folder("")?}")
+        Out.print("the first is in force: ${Fs.info("")?.size}")
     }
     Ok(())
 }

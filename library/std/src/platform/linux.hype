@@ -8,11 +8,12 @@ use core.iter.DoubleEndedIterator
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.OpenMode
+use fs.{FileInfo, OpenMode}
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, syscall}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use platform.system.{FAULT_STACK, Moved}
+use time.Time
 
 comptime FCNTL = number(25, 72)
 comptime F_GETFD = 1_usize
@@ -33,6 +34,7 @@ comptime SIGALTSTACK = number(132, 131)
 comptime RT_SIGACTION = number(134, 13)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
+comptime STATX = number(291, 332)
 comptime MUNMAP = number(215, 11)
 pub(parent) comptime CLONE = number(220, 56)
 comptime MMAP = number(222, 9)
@@ -66,7 +68,10 @@ comptime O_PATH = 0x200000_usize
 comptime MODE = 0o666_usize
 /// The same, who may run it too, or go into a folder.
 comptime MODE_RUN = 0o777_usize
+comptime CLOCK_REALTIME = 0_usize
 comptime CLOCK_MONOTONIC = 1_usize
+/// What a `struct stat` has too, the kind, the size and the times among it.
+comptime STATX_BASIC_STATS = 0x7ff_usize
 
 pub(parent) comptime SIGSEGV = 11_usize
 pub(parent) comptime SIGPIPE = 13_usize
@@ -156,19 +161,22 @@ fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[us
     result(unsafe { syscall(number, folder, path, a, b, c, 0) })
 }
 
-pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
-    match open_by(path, O_PATH | O_DIRECTORY, 0) {
-        Ok(folder) => {
-            unsafe { close(folder) }
-            Ok(true)
-        },
-        Err(error) => if error == IoError.NotAFolder {
-            // The path is a file's, or goes through one.
-            unsafe { close(open_by(path, O_PATH, 0)?) }
-            Ok(false)
-        } else {
-            fail error
-        },
+pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
+    // A `struct statx`, 256 bytes, the same on every processor.
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())?.drop()
+    unsafe {
+        Ok(
+            FileInfo(
+                kind: posix.kind_of(start.add(28).cast().read()),
+                size: start.add(40).cast().read(),
+                modified: Time.from_unix(
+                    start.add(112).cast().read(),
+                    start.add(120).cast().read(),
+                ),
+            ),
+        )
     }
 }
 
@@ -329,11 +337,22 @@ pub(parent) unsafe fn close(file: i32) {
 }
 
 pub(parent) unsafe fn now_ns() -> i64 {
-    // A `timespec`: the seconds, then the nanoseconds past them.
-    mut time = [0_i64, 0]
-    let at: *mut Array[i64, 2] = &mut time
-    unsafe { syscall(CLOCK_GETTIME, CLOCK_MONOTONIC, at.address(), 0, 0, 0, 0) }.drop()
-    time[0] * 1_000_000_000 + time[1]
+    let (s:, ns:) = clock(CLOCK_MONOTONIC)
+    s * 1_000_000_000 + ns
+}
+
+pub(parent) unsafe fn time() -> Time {
+    let (s:, ns:) = clock(CLOCK_REALTIME)
+    Time.from_unix(s, u32.from(ns))
+}
+
+/// The seconds a clock of the system shows, and the nanoseconds past them.
+fn clock(which: usize) -> (s: i64, ns: i64) {
+    // A `timespec`.
+    mut now = [0_i64, 0]
+    let at: *mut Array[i64, 2] = &mut now
+    unsafe { syscall(CLOCK_GETTIME, which, at.address(), 0, 0, 0, 0) }.drop()
+    (s: now[0], ns: now[1])
 }
 
 /// Takes a lock: 0 where nobody holds it, 1 where one thread does, and 2 where others may wait for

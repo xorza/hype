@@ -8,8 +8,8 @@ B z.txt м
 no such file or folder
 not a folder
 201, a name to fill a buffer with, the 100th, a name to fill a buffer with, the 299th, c
-true
-false
+Folder of 0, new: true
+File of 1, new: true
 no such file or folder
 not a folder
 the file exists already

@@ -8,13 +8,9 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 - **`sin`, `exp`, `ln`, `pow` and the others give the exact result, rounded once**, the rule `sqrt` has, ported from [CORE-MATH](https://core-math.gitlabpages.inria.fr/) under its MIT
   license. So every system and the compiler give one number, and no later version changes it. Refused: musl's, off by less than one place in the last digit, where a better
   version changes what programs compute; the system's, which differ. Cost: some 14 thousand lines of C to port, tables most of them, of which a program holds what it calls.
-- **`Clock.time()` gives a `Time`, and a `Date` in UTC is made of it**, with its text, `2026-12-24T18:30:00Z`, written and read. `Time` is a type beside `Instant`, as the one may
-  be set back and the other measures. Refused: `Time` alone, by which each program computes the calendar; time zones, whose table changes some times a year and is another on Windows.
 - **Random numbers are one effect, `Random`, and `SeededRandom` is an implementation of it**: a test or a game writes `with Random = SeededRandom.new(7)`, and `below(n)`, `shuffle` and the
   rest are written once. The system's is what `main` starts with. Refused: an effect for secrets and a generator passed by hand, as Go and Rust part them, two ways to ask for a
   number. Cost: a caller can hand a library that makes a key numbers that can be guessed.
-- **`Fs.info(path)` gives a `FileInfo` with `kind`, `size` and `modified`, in place of `is_folder`**: one question to the system. Refused: a function for each, three questions
-  between which the file may change. Cost: the 26 lines that name `is_folder` change.
 
 ## Decided by the language and the library as they are
 
@@ -34,6 +30,5 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Batches
 
-4. `Time` and `Date`, then `Fs.info`, which gives a `Time`.
 5. `Random`.
 6. The functions of floats, `f32` first, each held to known results and to the cases that are hardest to round.

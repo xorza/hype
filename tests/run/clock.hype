@@ -8,6 +8,7 @@ dependencies = (std: (path: "../library/std"))
 use core.sync.Atomic
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
+use std.time.Time
 
 fn say(x: i64)
         uses Out {
@@ -25,6 +26,10 @@ impl Clock for FakeClock {
     fn now(self: &Self) -> Instant {
         Instant(ns: self.ns.add(5) + 5)
     }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(self.ns.load(), 250_000_000)
+    }
 }
 
 fn main()
@@ -34,7 +39,11 @@ fn main()
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })
     // A minute is more than the case takes.
     say(if passed < Duration(ns: 60_000_000_000) { 1 } else { 0 })
+    // Later than the case was written, and before the year 2500, by which a wrong unit is told.
+    let time = Clock.time()
+    say(if time > Time.from_unix(1_782_000_000, 0) && time.date().year() < 2500 { 1 } else { 0 })
     with Clock = FakeClock(ns: Atomic.new(100)) {
+        Out.print(Clock.time())
         let start = Clock.now()
         say(elapsed(start).ns)
         say((elapsed(start) + elapsed(start)).ns)

@@ -6,6 +6,7 @@ use core.io_error.IoError
 use core.panic.panic
 use core.target
 use core.target.Os
+use fs.FileKind
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
 
@@ -51,6 +52,15 @@ pub(parent) comptime NOTHING = "/dev/null\0"
 /// Ends the program, as the next file opened would take the number of a standard stream.
 pub(parent) fn no_stream() -> Never {
     panic("a standard stream is closed, and `/dev/null` does not open")
+}
+
+/// What the mode of a file says that it is, by its highest four bits.
+pub(parent) fn kind_of(mode: u16) -> FileKind {
+    match mode & 0o170_000 {
+        0o040_000 => FileKind.Folder,
+        0o100_000 => FileKind.File,
+        _ => FileKind.Other,
+    }
 }
 
 /// What the status says that a wait for a child gives.

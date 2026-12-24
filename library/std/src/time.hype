@@ -1,0 +1,112 @@
+//! Moments of the world's clock.
+
+use clock.Duration
+use core.cmp.{Eq, Ord, Ordering}
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.marker.Copy
+use core.ops.{Add, Sub}
+use core.panic.assert
+use date.Date
+
+/// A moment of the world's clock in UTC, as every computer has it: a file keeps one, and another program
+/// reads it. The clock is set by people, forwards and back, so how long something takes is measured by an
+/// `Instant`. It has no leap seconds, as no system does.
+///
+/// Whole seconds stand apart from the nanoseconds, so it holds each time that a file may have: in one
+/// `i64` of nanoseconds are the years from 1677 to 2262, and what Windows keeps for no time is of 1601.
+@derive(Copy, Eq, Hash)
+export struct Time {
+    /// From the start of 1970, below zero before it.
+    s: i64,
+    /// After that second: under a billion.
+    ns: u32,
+}
+
+comptime NS_PER_S = 1_000_000_000_i64
+
+impl Time {
+    /// `s` seconds and `ns` nanoseconds, under a billion of them, after the start of 1970: what other systems
+    /// call a Unix time.
+    export fn from_unix(s: i64, ns: u32) -> Time {
+        assert(ns < u32.from(NS_PER_S))
+        Time(s:, ns:)
+    }
+
+    /// The whole seconds since the start of 1970, below zero before it.
+    export fn unix_s(self: Self) -> i64 {
+        self.s
+    }
+
+    /// The nanoseconds after the whole second.
+    export fn ns(self: Self) -> u32 {
+        self.ns
+    }
+
+    /// The day and the hour it is in UTC.
+    export fn date(self: Self) -> Date {
+        Date.of(self)
+    }
+}
+
+impl Ord for Time {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        let by_s = self.s.cmp(&other.s)
+        if by_s == Ordering.Equal { self.ns.cmp(&other.ns) } else { by_s }
+    }
+}
+
+impl Sub[Time] for Time {
+    type Output = Duration
+
+    fn sub(self: Self, rhs: Time) -> Duration {
+        let s = self.s - rhs.s
+        let ns = i64.from(self.ns) - i64.from(rhs.ns)
+        // Of one sign, so the seconds alone are not past a `Duration` that the two together fit.
+        let (s:, ns:) = if s < 0 && ns > 0 { (s: s + 1, ns: ns - NS_PER_S) } else { (s:, ns:) }
+        Duration(ns: s * NS_PER_S + ns)
+    }
+}
+
+impl Add[Duration] for Time {
+    type Output = Time
+
+    fn add(self: Self, rhs: Duration) -> Time {
+        let ns = i64.from(self.ns) + rhs.ns % NS_PER_S
+        let (more:, ns:) = if ns < 0 {
+            (more: -1_i64, ns: ns + NS_PER_S)
+        } else if ns >= NS_PER_S {
+            (more: 1_i64, ns: ns - NS_PER_S)
+        } else {
+            (more: 0_i64, ns:)
+        }
+        Time(s: self.s + (rhs.ns / NS_PER_S + more), ns: u32.from(ns))
+    }
+}
+
+/// As its `Date`.
+impl Show for Time {
+    fn show(self: &Self, out: &mut Writer) {
+        self.date().show(out)
+    }
+}
+
+test "a time and a length of time" {
+    let at = |s: i64, ns: u32| Time.from_unix(s, ns)
+    assert(at(5, 100) - at(3, 200) == Duration(ns: 1_999_999_900))
+    assert(at(3, 200) - at(5, 100) == Duration(ns: -1_999_999_900))
+    assert(at(3, 100) - at(3, 200) == Duration(ns: -100))
+    assert(at(3, 200) + Duration(ns: 1_999_999_900) == at(5, 100))
+    assert(at(5, 100) + Duration(ns: -1_999_999_900) == at(3, 200))
+    assert(at(0, 0) + Duration(ns: -1) == at(-1, 999_999_999))
+    assert(at(-1, 999_999_999) + Duration(ns: 1) == at(0, 0))
+    assert(at(-1, 999_999_999) < at(0, 0))
+
+    // The longest either way, 9,223,372,036.854775807 s and a nanosecond more below zero.
+    let longest = Duration(ns: 9_223_372_036_854_775_807)
+    let lowest = Duration(ns: -9_223_372_036_854_775_807 - 1)
+    assert(at(9_223_372_036, 854_775_807) - at(0, 0) == longest)
+    assert(at(0, 0) + longest == at(9_223_372_036, 854_775_807))
+    assert(at(0, 0) - at(9_223_372_036, 854_775_808) == lowest)
+    assert(at(9_223_372_036, 854_775_808) + lowest == at(0, 0))
+}
