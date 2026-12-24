@@ -22,6 +22,21 @@ fn in_closure(fs: &dyn Fs) -> i64 { run(|| fs.size()) }
 
 fn run(f: &fn() -> i64) -> i64 { f() }
 
+// The result of a function named as a value is of the effect it was lent by, which no `fn` type that is
+// written with no effect says.
+fn opened(at: i64) -> &dyn Fs from Fs uses Fs { Fs }
+
+fn as_number() uses Fs { let x: i64 = opened }
+
+fn as_stated() uses Fs { let f: &fn(i64) -> &dyn Fs = opened }
+
+fn past_its_with() -> &dyn Fs {
+    with Fs = Disk(base: 1) {
+        let f = opened
+        f(1)
+    }
+}
+
 // The names an effect's own module calls.
 fn raw(fs: &dyn Fs) -> i64 uses Fs { fs.close(1) + Fs.close(1) }
 

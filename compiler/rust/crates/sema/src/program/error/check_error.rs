@@ -214,6 +214,10 @@ pub(crate) enum CheckError {
     OutsideLoop {
         at: Location,
     },
+    /// A `return` in a `comptime` value that is no function's.
+    OutsideFunction {
+        at: Location,
+    },
     /// A call of an `unsafe fn` outside an `unsafe` block.
     UnsafeCall {
         at: Location,
@@ -583,6 +587,7 @@ impl CheckError {
             Self::OutsideLoop { at } => {
                 (format!("`{}` is outside a loop", text_at(program, at)), at)
             }
+            Self::OutsideFunction { at } => (String::from("`return` is outside a function"), at),
             Self::UnsafeCall { at } => (
                 String::from("an `unsafe fn` is called in an `unsafe` block"),
                 at,

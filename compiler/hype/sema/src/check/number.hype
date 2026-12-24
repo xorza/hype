@@ -109,7 +109,9 @@ pub(parent) fn conversion(
         let ty = from
         let at = checker.names.at(checker.node(value))
         let error = match target, checker.kind(from) {
-            _, .Error | .NeverTy => return checker.error_expr(node),
+            _, .Error => return checker.error_expr(node),
+            // Taken where any type is expected.
+            _, .NeverTy => return value,
             .Char, _ => SemaError.Check(CheckError.CharNotOfInteger(ty:, at:)),
             _, .Char => SemaError.Check(CheckError.ConvertedChar(at)),
             _, _ => SemaError.Check(CheckError.ConvertedNotNumber(function:, ty:, at:)),

@@ -6,8 +6,9 @@ use program.ty.TyId
 
 /// What a closure's body has of its own, apart from the body it is written in.
 pub struct Flow {
-    /// What the function, or the closure of it being checked, returns.
-    pub ret: TyId,
+    /// What the function, or the closure of it being checked, returns: `None` in a `comptime` value,
+    /// which no function is around.
+    pub ret: Option[TyId],
     /// The loops around the place being checked, the innermost last.
     pub loops: Vec[LoopFrame],
     /// How many loops were around the deferred call being checked, where one is: a jump
@@ -16,7 +17,7 @@ pub struct Flow {
 }
 
 impl Flow {
-    pub fn new(heap: Heap, ret: TyId) -> Self {
+    pub fn new(heap: Heap, ret: Option[TyId]) -> Self {
         Flow(ret:, loops: Vec.new(heap), defer_loops: None)
     }
 }

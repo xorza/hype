@@ -749,6 +749,7 @@ impl Hir {
             let name = match self.pats[pat], variant_of {
                 .Or(..), _ => None,
                 _, Some(variant) => { Some(variant_fields(program, ty, variant)[nth].name) },
+                _, None if program.types[ty] == TyKind.NeverTy => None,
                 _, None => Some(field_symbol(program, ty, nth)),
             }
             let label = match name {

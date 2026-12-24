@@ -1202,9 +1202,13 @@ impl Program {
     }
 
     /// What the impl `block` states the associated type `item` of its trait as, in its own
-    /// parameters: `None` before it is read, and where it is missing, which is reported.
+    /// parameters: `None` before it is read, and before its lack is reported.
     fn assoc_value(&mut self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
-        let def = *self.impl_items.get(&(block, self.defs[item].name))?;
+        let key = (block, self.defs[item].name);
+        let Some(&def) = self.impl_items.get(&key) else {
+            let is_reported = self.lacked_assocs.contains_key(&key);
+            return is_reported.then_some(Err(Reported(())));
+        };
         match self.assoc_values.get(&def).copied()? {
             Lazy::Done(read) => Some(read.map(|ty| self.assoc_with_values(def, ty))),
             Lazy::Pending | Lazy::Running => None,

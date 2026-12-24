@@ -1,0 +1,60 @@
+//- package
+name = "corpus.err_missing_assoc"
+//- main
+// What uses an associated type that its impl lacks, or that is not declared, is not told of again.
+use core.iter.{IntoIterator, Iterator}
+use core.ops.Add
+
+struct Its { at: i64 }
+
+impl Iterator for Its {
+    fn next(self: &mut Self) -> Option[i64] { None }
+}
+
+struct Goes { at: i64 }
+
+impl IntoIterator for Goes {
+    fn into_iter(self: Self) -> Its { Its(at: self.at) }
+}
+
+struct Sum { of: i64 }
+
+impl Add[Sum] for Sum {
+    fn add(self: Self, other: Sum) -> i64 { self.of + other.of }
+}
+
+trait Of {
+    type Out
+    fn of(self: &Self) -> Self.Out
+}
+
+impl Of for Sum {
+    fn of(self: &Self) -> i64 { self.of }
+}
+
+trait Put[T] { fn put(self: &mut Self, x: T) }
+
+trait Reaches {
+    type Out: Put[i64]
+    fn out(self: &mut Self) -> &mut Self.Out
+}
+
+struct Written { n: i64 }
+
+impl Reaches for Written {
+    type Out = Missing
+    fn out(self: &mut Self) -> &mut Missing { loop { } }
+}
+
+fn of[T: Of](x: &T) { x.of().drop() }
+
+fn keep[R: Reaches](r: &mut R) { r.out().put(1) }
+
+fn main() {
+    for item in Its(at: 0) { let kept = item }
+    for item in Goes(at: 0) { }
+    let sum = Sum(of: 1) + Sum(of: 2)
+    of(&Sum(of: 1))
+    mut written = Written(n: 1)
+    keep(&mut written)
+}

@@ -1,0 +1,16 @@
+//- package
+name = "corpus.panic_assert_moved"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A side that is given away is shown too, as it is given to the comparison alone.
+use core.panic.assert
+
+fn main() {
+    let two = 2_i64
+    assert(two.move() == 2)
+    let start = 1_i64
+    let end = 3_i64
+    assert(start.move() + 1 == end.move())
+}

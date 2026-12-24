@@ -415,7 +415,12 @@ impl Dataflow {
                 // A place taken apart is moved out of where the scrutinee is written.
                 return match effect_def {
                     .Move(..) | .Deinit(..) => { Before.Moved(lowered.read(at, place)) },
-                    .Write(..) | .Drop(..) | .Read(..) => { Before.Given },
+                    // The end of what a pattern leaves of a value is of the value it took.
+                    .Drop(place) => match lowered.find_read(at, place) {
+                        Some(node) => Before.Moved(node),
+                        None => Before.Given,
+                    },
+                    .Write(..) | .Read(..) => Before.Given,
                 }
             }
         }

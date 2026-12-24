@@ -112,6 +112,8 @@ pub enum CheckError {
     FieldsUnknown(ty: TyId, at: Location),
     /// A `break` or a `continue` outside every loop.
     OutsideLoop(at: Location),
+    /// A `return` in a `comptime` value that is no function's.
+    OutsideFunction(at: Location),
     /// A call of an `unsafe fn` outside an `unsafe` block.
     UnsafeCall(at: Location),
     /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
@@ -520,6 +522,10 @@ impl CheckError {
             ),
             .OutsideLoop(at) => (
                 message: String.from(program.heap, "`${text_at(program, at)}` is outside a loop"),
+                location: at,
+            ),
+            .OutsideFunction(at) => (
+                message: String.from(program.heap, "`return` is outside a function"),
                 location: at,
             ),
             .UnsafeCall(at) => (

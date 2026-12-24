@@ -11,6 +11,7 @@ use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::error::instance_error::InstanceError;
 use crate::program::layout_marker::LayoutMarker;
+use crate::program::reported::Reported;
 use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
@@ -194,12 +195,17 @@ impl Program {
     /// Finds what [`fill`](Self::fill) does for every type a body reads the layout of: its
     /// locals', what each reference on the way to a place refers to, what a pointer it reads
     /// points to, which it may move by, and what it measures. One of a local or measured that
-    /// is too large to lay out, which no struct holds, is reported at the function, `def`.
-    pub(crate) fn prepare(&mut self, mir: &Mir, def: DefId) {
+    /// is too large to lay out, which no struct holds, is reported at the function, `def`. An error
+    /// where a local holds one, as what an impl gives for an associated type may be, so the body
+    /// does not run.
+    pub(crate) fn prepare(&mut self, mir: &Mir, def: DefId) -> Result<(), Reported> {
         let errors = self.errors.len();
         let locals = mir.locals.ids().map(|local| mir.locals[local].ty);
         for ty in locals.chain(mir.measured()) {
             self.fill(ty);
+            if self.types.facts(ty).holds_error || self.is_broken(ty) {
+                return Err(Reported(()));
+            }
             if self.is_concrete(ty) && self.layout(ty).is_none() && !self.has_reported(ty) {
                 let is_new = self.errors[errors..].iter().all(
                     |error| !matches!(*error, SemaError::Instance(InstanceError::ValueTooLarge { ty: found, .. }) if found == ty),
@@ -238,6 +244,7 @@ impl Program {
                 self.fill(pointee);
             }
         });
+        Ok(())
     }
 
     /// What the second word of a pointer to a value of `ty`, a type that states no size, is.

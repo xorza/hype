@@ -1204,7 +1204,10 @@ fn assoc_value(
     item: DefId,
     block: ImplId,
 ) -> Option[Result[TyId, Reported]] {
-    let def = *program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
+    let key = ImplItemKey(block:, name: program.defs[item].name)
+    let def = *(program.impl_items.get(&key) else {
+        return program.lacked_assocs.contains(&key).then(|| Err(Reported()))
+    })
     match *program.assoc_values.get(&def)? {
         .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
         .Done(Err(reported)) => Some(Err(reported)),

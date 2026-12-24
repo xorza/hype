@@ -608,19 +608,24 @@ pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
 }
 
 pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> ExprId {
-    jump_from_defer(checker, EVERY_LOOP, checker.names.first_token(node))
+    let token = checker.names.first_token(node)
+    jump_from_defer(checker, EVERY_LOOP, token)
+    let ret = checker.flow.ret else {
+        let at = checker.names.at_token(token)
+        checker.names.error(SemaError.Check(CheckError.OutsideFunction(at))).drop()
+        if value is Some(value) {
+            checker.expr(value, Expect.Ty(checker.error)).drop()
+        }
+        return checker.error_expr(node)
+    }
     let value = match value {
-        Some(value) => Some(checker.expr(value, Expect.Returned(checker.flow.ret))),
+        Some(value) => Some(checker.expr(value, Expect.Returned(ret))),
         None => None,
     }
-    if value is None && !fits(checker, checker.unit, checker.flow.ret, checker.names.at(node)) {
+    if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         checker.names
-            .error(
-                SemaError.Check(
-                    CheckError.Mismatch(expected: checker.flow.ret, found: checker.unit, at:),
-                ),
-            )
+            .error(SemaError.Check(CheckError.Mismatch(expected: ret, found: checker.unit, at:)))
             .drop()
     }
     checker.push(Expr.Return(value), checker.never, node)

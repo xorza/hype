@@ -1,0 +1,77 @@
+// No value of `Never` is made, so a pattern of one is held to no type, and each part of it is of
+// `Never` too.
+use core.panic.panic
+
+struct Point { x: i32, y: i32 }
+
+struct View { text: &Str }
+
+enum Shape { Circle(radius: f32), Square(width: f32, height: f32), Empty }
+
+struct Holds { gone: Never, n: i32 }
+
+fn apart(n: Never) -> i32 {
+    let (a:, b:) = n
+    let Point(x:, ..) = n
+    let Holds(gone: (c:, d:), n: m) = panic("later")
+    if n is Some(1) { }
+    x
+}
+
+fn matched(n: Never) -> i32 {
+    match n {
+        1 => 1,
+        -2.5 => 2,
+        "three" | 'c' => 3,
+        true => 4,
+        () => 5,
+        Some(a) => a,
+        Point(x: 1, y:) => y,
+        Shape.Circle(r) => r,
+        Shape.Square(width:, ..) => width,
+        Shape.Empty => 6,
+        (left: None, right:) => right,
+        _ => 7,
+    }
+}
+
+fn beside(n: Never) {
+    match (gone: n, at: 1_i32) {
+        (gone: Some(x), at: 1) => { },
+        (gone: _, at: _) => { },
+    }
+    match &n {
+        Some(x) => { },
+        None => { },
+    }
+}
+
+// It goes where a value of any type does.
+fn given(n: Never, mut m: Never) -> View {
+    show(n)
+    let view = View(text: n)
+    let views: Array[View, 2] = [n, n]
+    let held: View = if true { n } else { n }
+    let of = &n
+    m = n
+    n.drop()
+    n
+}
+
+fn show(view: View) { }
+
+fn converted(n: Never) -> u32 { u32.from(n) + u32.from(panic("later")) }
+
+fn looped(n: Never) {
+    for x in n { let y = x }
+    for (a:, b:) in n { continue }
+    for x in n..n { break }
+    for _ in 1_u8..=n { }
+}
+
+fn closures(n: Never) {
+    let same = |x: Never| x
+    let apart = |(a:, b:): Never| a
+    let ends = || panic("later")
+    let ends_of = |x: i32| { return panic("later") }
+}

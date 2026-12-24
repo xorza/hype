@@ -1796,10 +1796,10 @@ impl Borrowck {
         match used.kind {
             .Activate(own) => {
                 let own = self.loans[own]
-                self.lowered.find_read(own.at, own.place) else self.node(own.at)
+                self.lowered.read(own.at, own.place)
             },
             .Assign | .Destroy => self.node(at),
-            _ => self.lowered.find_read(at, used.place) else self.node(at),
+            _ => self.lowered.read(at, used.place),
         }
     }
 

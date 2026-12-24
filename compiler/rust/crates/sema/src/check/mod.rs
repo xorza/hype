@@ -260,7 +260,7 @@ impl<'p> Checker<'p> {
         Self {
             names,
             body: BodyTables::default(),
-            flow: Flow::new(unit),
+            flow: Flow::new(None),
             walk: Walk::default(),
             scope: Vec::new(),
             text: String::new(),
@@ -440,7 +440,7 @@ impl<'p> Checker<'p> {
             self.names.program.assert_reported();
             return;
         };
-        self.flow.ret = signature.ret;
+        self.flow.ret = Some(signature.ret);
         for nth in 0..params.len() {
             let Node::Param {
                 mutability,
@@ -650,7 +650,7 @@ impl<'p> Checker<'p> {
         let program = &mut *self.names.program;
         let file = program.def_file(def);
         let lowered = Lowerer::run(program, file, hir, root, env.clone(), Branches::All);
-        program.prepare(&lowered.mir, def);
+        program.prepare(&lowered.mir, def).ok()?;
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths::has_ends(&lowered.mir).then(|| Dataflow::run(program, &lowered.mir));
         // A body with no end has no drop.
@@ -791,8 +791,14 @@ impl<'p> Checker<'p> {
                 });
                 (self.names.at(self.body.pat_nodes[*pat]), None)
             };
-            // No value of `Never` is made.
-            let is_held = |&ty: &TyId| !matches!(self.kind(ty), TyKind::Error | TyKind::Never);
+            // No value of `Never` is made, so nothing refers to one.
+            let is_held = |&ty: &TyId| {
+                let mut ty = ty;
+                while let TyKind::Ref { pointee, .. } = self.kind(ty) {
+                    ty = pointee;
+                }
+                !matches!(self.kind(ty), TyKind::Error | TyKind::Never)
+            };
             if !tys.iter().all(is_held) {
                 continue;
             }

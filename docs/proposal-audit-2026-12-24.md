@@ -2,21 +2,11 @@
 
 Two audits, of [soundness and crashes](research/2026-12-24-soundness-and-crash-audit.md) and of
 [the language as it reads](research/2026-12-24-language-audit.md), and the open [issues](ISSUES.md). Each cause below was read in the code.
-Those marked *shown* were mended in a copy of the compiler in Rust, where each program of the issue then gave the right error or ran.
 Paths under `mir/`, `check/`, `program/` and `borrowck/` are of `sema`, and each change of a stage goes into both compilers.
 
 ## Decisions
 
 The user has chosen what is marked *decided*, and the options beside it are refused.
-
-### 1. `return` in a value that is computed as the program is compiled
-
-`comptime GONE = { return }` is accepted with the type `Never` and holds a value, so a program with no `unsafe` reads memory nobody wrote.
-
-- **An error, "`return` is outside a function" (*decided*).** *Shown.* As `break` outside a loop is one, and as `?` and `fail` are there already.
-  A `comptime` binding that needs an early way out is written `fn(heap: Heap) -> T`, which is a function.
-- `return x` gives the binding its value, as `comptime L: i32 = { return 3 }` does today. Then one with no type stated takes the type from
-  every `return` in it, a second way for a block to give a value.
 
 ### 2. A program that runs out of stack
 
@@ -153,28 +143,6 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## What needs no decision
 
-### The crashes
-
-1. **An associated type that an impl lacks is an error type from the moment the lack is told.** *Shown.* `assoc_value` says "where it is missing, which is reported" and
-   gives the same `None` as before it is read, so the type stays open and goes through a body that seems whole.
-2. **An instance whose types hold an error is not made.** *Shown.* `instantiate` looks at the arguments alone, and `type Out = Missing` comes in by the body.
-3. **The end of what a pattern leaves of a moved value counts as its move.** *Shown.* `if x.move() is Some(p)` drops the rest, and the search for the move
-   stops at a drop.
-4. **Every statement that reads a place the body names notes where.** *Shown* for `Len` and `Read`, which did not. `Lowered.read` gives the statement's own node where
-   none is noted, as three of its neighbours do: a place that is a little wide is better than an end.
-5. **`assert` keeps a side that was moved in a local.** *Shown.* It read the operand again in the branch that fails.
-6. **A `fn` type names no source past its parameters.** *Shown.* `written_fn` cut the parameters and kept the sources. `let f = lent` is then taken as the closure
-   `|n| lent(n)` is, which is still to write.
-7. **A pattern of a `Never` value, and each part of it, is of `Never`**, decided where a pattern is entered and not in each kind, as `DESIGN.md` takes `Never` where any
-   type is expected. *Shown*, but for a name bound there and read after, which needs its local.
-
-### What finds the next one
-
-- **`Mutator` edits lines**: takes one away, doubles it, swaps two, puts `.move()` after a name, `return` in a block, an unknown type or `Never` for a type. The mutants of today cut at any
-  character, and one in seven parses. Line edits found all of the above. The number of mutants stays, so the test takes as long.
-- **A mutant with no `unsafe` that ends as `Outcome::Undefined` fails the test.** The outcome is thrown away today. The hole of decision 1 is found so.
-- **`hype lsp` is held to the same mutants.**
-
 ### The cost of the check
 
 - **What a region holds is kept as runs of points**, as rustc's
@@ -221,9 +189,15 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. Decision 1 and the crashes, with the edits of lines in the tests.
-2. The rules that a program written today may break by: decisions 4, 5, 7, 9 and 10.
-3. The cost of the check.
-4. The library: decisions 3, 6 and 12, the copy and `find`.
-5. Decision 2, and the warning of decision 8.
-6. The document, the errors and the examples.
+1. The rules that a program written today may break by: decisions 4, 5, 7, 9 and 10.
+2. The cost of the check.
+3. The library: decisions 3, 6 and 12, the copy and `find`.
+4. Decision 2, and the warning of decision 8.
+5. The document, the errors and the examples.
+
+## Decisions taken in the work
+
+- **What a mutant's crash shows beside the plan's own list is mended with it.** A longer run of the edited lines found four more: a loop over a `Never`, a closure whose body is
+  a `Never`, a `Never` read where a value with a reference goes, and `.move()` of a part of a `comptime` value.
+- **A pattern of a `Never` still names what is there**: its type, its fields and its variants are looked up as in any pattern, and only what its parts are held to is `Never`. My own choice.
+  Refused: a `Never` that takes any pattern unread, by which a wrong name in one is not told.

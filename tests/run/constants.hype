@@ -84,6 +84,8 @@ fn changed(mut plain: Plain) -> i64 {
     plain.x
 }
 
+comptime PAIR = (wide: 5_u32, narrow: 1_u8)
+
 fn main()
         uses Out {
     let first = primes()
@@ -105,6 +107,13 @@ fn main()
     }
     // A type that is not `Copy` gives a value of its own at each use.
     Out.print(changed(PLAIN) + changed(PLAIN) + (&PLAIN).y)
+    // One of a type that is stays as it is, given away or not.
+    let taken = PAIR.wide.move()
+    PAIR.wide.drop()
+    match PAIR.narrow.move() {
+        1 => Out.print("${taken} ${PAIR.wide}"),
+        _ => { },
+    }
     mut mine = PRIMES
     mine[0] = 100
     Out.print("${mine[0]} ${PRIMES[0]}")

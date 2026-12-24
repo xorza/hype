@@ -274,13 +274,18 @@ fn check_mutants(path: &Path, nth: usize) -> Reached {
     let case = std::fs::read_to_string(path).unwrap();
     let fixture = Fixture::parse("case", &case);
     for nth in 0..fixture.files().len() {
-        for _ in 0..MUTANTS_PER_FILE {
+        for mutant in 0..MUTANTS_PER_FILE {
             // One change to one file: a second rarely leaves a text that parses.
             let mut text = String::from(fixture.files()[nth].1);
-            mutator.mutate(&mut text);
+            if mutant % 2 == 0 {
+                mutator.mutate(&mut text);
+            } else {
+                mutator.edit_line(&mut text);
+            }
+            let changed = fixture.with_text(nth, &text);
             let Checked {
                 program, package, ..
-            } = checked_with_core(&fixture.with_text(nth, &text), &[]);
+            } = checked_with_core(&changed, &[]);
             let mut files = program.files().ids();
             reached.checked += usize::from(files.all(|file| program.ast(file).errors().is_empty()));
             out.clear();
@@ -292,7 +297,17 @@ fn check_mutants(path: &Path, nth: usize) -> Reached {
             program.dump_mir(&mut out);
             if let (true, Some(entry)) = (diagnostics.is_empty(), program.entry(package)) {
                 // It ends somehow, or stops at the first external call.
-                let _outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
+                let outcome = Machine::new(FUEL, u32::MAX).call(&program, entry);
+                let is_safe = changed
+                    .files()
+                    .iter()
+                    .all(|(_, text)| !text.contains("unsafe"));
+                if is_safe {
+                    assert!(
+                        !matches!(outcome, sema::Outcome::Undefined { .. }),
+                        "{outcome:?}:\n{text}"
+                    );
+                }
                 reached.ran += 1;
             }
         }

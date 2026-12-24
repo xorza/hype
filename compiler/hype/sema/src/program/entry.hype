@@ -450,7 +450,9 @@ fn settle_own(
         ),
     )
     program.bodies[def] = Lazy.Done(Ok(()))
-    prepare(program, &mir, def)
+    if prepare(program, &mir, def) is Err(_) {
+        panic("the body before `main` holds what is known alone")
+    }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
     program.keep_mir(instance, mir.move())
     instance

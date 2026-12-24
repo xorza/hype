@@ -1137,12 +1137,12 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
                 let mut text = String::from(case.files()[changed].1);
-                if nth % 4 == 0 {
+                match nth % 4 {
                     // Most of these do not parse.
-                    mutator.mutate(&mut text);
-                } else {
+                    0 => mutator.mutate(&mut text),
+                    1 => mutator.edit_line(&mut text),
                     // Most of these parse, and few are right.
-                    mutator.replace_word(&mut text);
+                    _ => mutator.replace_word(&mut text),
                 }
                 // What a version is, the compiler in Hype alone asks, as it alone fetches.
                 let versions = |text: &str| {

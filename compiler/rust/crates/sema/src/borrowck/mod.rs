@@ -1760,15 +1760,10 @@ impl<'a> Borrowck<'a> {
                 let node = match used.kind {
                     UseKind::Activate(own) => {
                         let own = self.loans[own];
-                        self.lowered
-                            .find_read(own.at, own.place)
-                            .unwrap_or_else(|| self.node(own.at))
+                        self.lowered.read(own.at, own.place)
                     }
                     UseKind::Assign | UseKind::Destroy => self.node(at),
-                    _ => self
-                        .lowered
-                        .find_read(at, used.place)
-                        .unwrap_or_else(|| self.node(at)),
+                    _ => self.lowered.read(at, used.place),
                 };
                 if reported.contains(&(node, loan)) {
                     return;

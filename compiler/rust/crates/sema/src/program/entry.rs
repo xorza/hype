@@ -370,7 +370,8 @@ impl Program {
             ..signature
         }));
         self.bodies[def] = Lazy::Done(Ok(()));
-        self.prepare(&mir, def);
+        self.prepare(&mir, def)
+            .expect("the body before `main` holds what is known alone");
         let instance = self.instances.intern(Instance {
             def,
             args: Self::NO_ARGS,

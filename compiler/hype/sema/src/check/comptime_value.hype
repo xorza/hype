@@ -225,7 +225,8 @@ fn comptime_body(
     if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
         checker.walk.condition = Some(value)
     }
-    checker.flow.ret = stated else checker.unit
+    // One with a parameter is a function's.
+    checker.flow.ret = if params.is_empty() { None } else { stated }
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
         .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {

@@ -386,7 +386,9 @@ impl Dataflow {
                     // A place taken apart is moved out of where the scrutinee is written.
                     return match effect {
                         Effect::Move(_) | Effect::Deinit(_) => Ok(lowered.read(at, place)),
-                        Effect::Write(_) | Effect::Drop(_) | Effect::Read(_) => Err(false),
+                        // The end of what a pattern leaves of a value is of the value it took.
+                        Effect::Drop(_) => lowered.find_read(at, place).ok_or(false),
+                        Effect::Write(_) | Effect::Read(_) => Err(false),
                     };
                 }
             }

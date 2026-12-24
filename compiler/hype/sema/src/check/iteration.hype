@@ -28,8 +28,8 @@ use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
+use value.{Value, int_value}
 use value.bin_op.BinOp
-use value.int_value
 
 /// How a `for` loop goes through the value it is given.
 @derive(Copy)
@@ -44,6 +44,8 @@ enum Through {
     /// A value whose type implements `IntoIterator`: by calling `next` of what `into_iter`
     /// gives.
     IntoIterator,
+    /// A `Never`, or a range of it: no value of either is made, so no loop is gone through.
+    Unmade,
 }
 
 /// `start..end`: the library's `Range` of the two, of one type. `start..=end`: its
@@ -178,6 +180,7 @@ pub(parent) fn for_(
                 Err(_) => unlooped(checker, pattern, body, node),
             }
         },
+        Some(.Unmade) => never_looped(checker, value, pattern, body, node),
         None => unlooped(checker, pattern, body, node),
     }
     checker.names.leave(scope)
@@ -188,7 +191,8 @@ pub(parent) fn for_(
 /// goes through none, which is reported.
 fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through] {
     match checker.kind(ty) {
-        .Error | .NeverTy => return None,
+        .Error => return None,
+        .NeverTy => return Some(Through.Unmade),
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
                     range_bound(checker, args) is Some(bound) {
@@ -196,7 +200,8 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
                 match checker.kind(bound) {
                     .Int(int) => return Some(Through.Range(ty: int, limits:)),
                     // A literal with no type is reported, and so is an error.
-                    .Infer(..) | .Error | .NeverTy => return None,
+                    .Infer(..) | .Error => return None,
+                    .NeverTy => return Some(Through.Unmade),
                     _ => { },
                 }
             }
@@ -406,6 +411,31 @@ fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) 
     pattern_top(checker, pattern, Part.given(checker.error)).drop()
     loop_body(checker, body).drop()
     checker.error_expr(node)
+}
+
+/// A value that is never made: `match value { it => while true { let pattern = it; body } }`, the
+/// pattern held to a `Never`.
+fn never_looped(
+    checker: &mut Checker,
+    value: ExprId,
+    pattern: NodeId,
+    body: NodeId,
+    node: NodeId,
+) -> ExprId {
+    let binding = loop_binding(checker, value, Mutability.Shared, node)
+    let cond = constant(checker, Value.Bool(true), checker.bool_ty, node)
+    let scope = checker.names.locals_mark()
+    let value_ty = checker.ty(value)
+    mut item = checker.push(Expr.Binding(binding), value_ty, node)
+    if value_ty != checker.never {
+        item = checker.push(Expr.Field(base: item, field: 0), checker.never, node)
+    }
+    let item = let_apart(checker, pattern, item, checker.never, node)
+    let (expr: body, ..) = loop_body(checker, body)
+    checker.names.leave(scope)
+    let body = statements(checker, &[item, body], node)
+    let each = checker.push(Expr.While(cond:, body:), checker.unit, node)
+    held(checker, value, binding, each, node)
 }
 
 /// A value whose type implements `Iterator`: `match value { mut it => loop { match

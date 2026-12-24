@@ -273,7 +273,7 @@ impl Checker {
             heap:,
             names: names.move(),
             body: BodyTables.new(heap),
-            flow: Flow.new(heap, unit),
+            flow: Flow.new(heap, None),
             walk: Walk.new(heap),
             scope: Vec.new(heap),
             text: String.new(heap),
@@ -450,7 +450,7 @@ impl Checker {
             self.names.program.assert_reported()
             return
         }
-        self.flow.ret = signature.ret
+        self.flow.ret = Some(signature.ret)
         for nth in 0..params.len() {
             let (mutability:, name:, written:) = match self.names.node(
                 self.names.nth(params, nth),
@@ -670,7 +670,9 @@ impl Checker {
         let program = &mut *self.names.program
         let file = program.def_file(def)
         let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
-        prepare(program, &lowered.mir, def)
+        if prepare(program, &lowered.mir, def) is Err(_) {
+            return None
+        }
         // A body that neither moves nor ends a value has nothing to hold it to.
         let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
         // A body with no end has no drop.
@@ -795,8 +797,8 @@ impl Checker {
                     (at: self.names.at(self.body.pat_nodes[alone[0]]), looped: None)
                 },
             }
-            // No value of `Never` is made.
-            if tys.iter().any(|ty| self.kind(*ty) is .Error | .NeverTy) {
+            // No value of `Never` is made, so nothing refers to one.
+            if tys.iter().any(|ty| self.is_never_made(*ty)) {
                 continue
             }
             let usefulness = Usefulness(
@@ -1052,6 +1054,15 @@ impl Checker {
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
         self.names.program.types[ty]
+    }
+
+    /// Whether `ty`, or what it refers to, is `Never` or one that is reported.
+    fn is_never_made(self: &Self, ty: TyId) -> bool {
+        match self.kind(ty) {
+            .Ref(pointee:, ..) => self.is_never_made(pointee),
+            .Error | .NeverTy => true,
+            _ => false,
+        }
     }
 
     /// The binding a name stands for, where a binding has it.

@@ -1,0 +1,36 @@
+src/main.hype:7:9: error: `Missing` is not declared
+    let Missing(a:) = n
+        ^^^^^^^
+src/main.hype:8:15: error: `Point` has no field `z`
+    let Point(z:, ..) = n
+              ^
+src/main.hype:9:9: error: the field `y` is missing
+    let Point(x:) = n
+        ^^^^^^^^^
+src/main.hype:10:9: error: `Point` takes 0 generic arguments, and 1 is written
+    let Point[i32](..) = n
+        ^^^^^^^^^^^^^^
+src/main.hype:11:9: error: expected 1 argument, found 0
+    let Shape.Circle() = n
+        ^^^^^^^^^^^^^^
+src/main.hype:12:15: error: `Shape` has no variant `Oval`
+    let Shape.Oval(r) = n
+              ^^^^
+src/main.hype:17:9: error: `Shape.Circle` has fields, which a value of it sets, as a struct's
+        Shape.Circle => { },
+        ^^^^^^^^^^^^
+src/main.hype:18:9: error: `Shape.Empty` has no fields, and is written with no `()`
+        Shape.Empty(a) => { },
+        ^^^^^^^^^^^^^^
+src/main.hype:19:9: error: this names a variant of what is matched, which is `Never`, and no enum
+        .Empty => { },
+        ^^^^^^
+src/main.hype:20:9: error: `Gone` is not declared
+        Gone.Now => { },
+        ^^^^
+src/main.hype:21:9: error: expected a pattern
+        1 + 2 => { },
+        ^^^^^
+src/main.hype:26:33: error: `Never` has no field `up`
+fn field(n: Never) { for x in n.up { } }
+                                ^^

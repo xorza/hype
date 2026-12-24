@@ -1,0 +1,271 @@
+main.apart(n: Never) -> i32
+  Block: Never
+    Let: Never
+      Struct: Never
+        Binding a: Never
+        Binding b: Never
+      Binding n: Never
+    Let: Never
+      Struct: Never
+        Binding x: Never
+        Wild: Never
+      Binding n: Never
+    Let: Never
+      Struct: Never
+        Struct: Never
+          Binding c: Never
+          Binding d: Never
+        Binding m: Never
+      Call panic: Never
+        Struct: Fmt
+          pieces: Unsize: &[Piece]
+            Ref: &Array[Piece, 1]
+              Array: Array[Piece, 1]
+                Variant Text: Piece
+                  value: Literal "later": &Str
+                  width: Literal 0: usize
+    If: ()
+      cond: Is: bool
+        Struct: Never
+          Wild: Never
+        Binding n: Never
+      then: Block: ()
+    value: Binding x: Never
+main.matched(n: Never) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Wild: Never
+        Literal 1: i32
+      Arm: i32
+        Wild: Never
+        Literal 2: i32
+      Arm: i32
+        Or: Never
+          Wild: Never
+          Wild: Never
+        Literal 3: i32
+      Arm: i32
+        Wild: Never
+        Literal 4: i32
+      Arm: i32
+        Struct: Never
+        Literal 5: i32
+      Arm: Never
+        Struct: Never
+          Binding a: Never
+        Binding a: Never
+      Arm: Never
+        Struct: Never
+          Wild: Never
+          Binding y: Never
+        Binding y: Never
+      Arm: Never
+        Struct: Never
+          Binding r: Never
+        Binding r: Never
+      Arm: Never
+        Struct: Never
+          Binding width: Never
+          Wild: Never
+        Binding width: Never
+      Arm: i32
+        Struct: Never
+        Literal 6: i32
+      Arm: Never
+        Struct: Never
+          Struct: Never
+          Binding right: Never
+        Binding right: Never
+      Arm: i32
+        Wild: Never
+        Literal 7: i32
+      Binding n: Never
+main.beside(n: Never) -> ()
+  Block: ()
+    Match: ()
+      Arm: ()
+        Tuple: (at: i32, gone: Never)
+          at: Literal 1: i32
+          gone: Struct: Never
+            Binding x: Never
+        Block: ()
+      Arm: ()
+        Tuple: (at: i32, gone: Never)
+          at: Wild: i32
+          gone: Wild: Never
+        Block: ()
+      Tuple: (at: i32, gone: Never)
+        gone: Binding n: Never
+        at: Literal 1: i32
+    value: Match: ()
+      Arm: ()
+        Deref: &Never
+          Struct: Never
+            Binding &x#1: Never
+        Block: ()
+      Arm: ()
+        Deref: &Never
+          Struct: Never
+        Block: ()
+      Ref: &Never
+        Binding n: Never
+main.given(n: Never, mut m: Never) -> View
+  Block: Never
+    Call show: ()
+      Binding n: Never
+    Let view: View
+      Struct: View
+        text: Binding n: Never
+    Let views: Array[View, 2]
+      Array: Array[View, 2]
+        Binding n: Never
+        Binding n: Never
+    Let held: View
+      If: Never
+        cond: Literal true: bool
+        then: Block: Never
+          value: Binding n: Never
+        else: Block: Never
+          value: Binding n: Never
+    Let of: &Never
+      Ref: &Never
+        Binding n: Never
+    Assign: ()
+      Binding m: Never
+      Binding n: Never
+    Drop: ()
+      Move: Never
+        Binding n: Never
+    value: Binding n: Never
+main.show(view: View) -> ()
+  Block: ()
+main.converted(n: Never) -> u32
+  Block: Never
+    value: Add: Never
+      Binding n: Never
+      Call panic: Never
+        Struct: Fmt
+          pieces: Unsize: &[Piece]
+            Ref: &Array[Piece, 1]
+              Array: Array[Piece, 1]
+                Variant Text: Piece
+                  value: Literal "later": &Str
+                  width: Literal 0: usize
+main.looped(n: Never) -> ()
+  Block: ()
+    Match: ()
+      Arm: ()
+        Binding for: Never
+        While: ()
+          cond: Literal true: bool
+          body: Block: ()
+            Let x: Never
+              Binding for: Never
+            Block: ()
+              Let y: Never
+                Binding x: Never
+      Binding n: Never
+    Match: ()
+      Arm: ()
+        Binding for#1: Never
+        While: ()
+          cond: Literal true: bool
+          body: Block: ()
+            Let: Never
+              Struct: Never
+                Binding a: Never
+                Binding b: Never
+              Binding for#1: Never
+            Block: Never
+              value: Continue: Never
+      Binding n: Never
+    Match: ()
+      Arm: ()
+        Binding for#2: Range[Never]
+        While: ()
+          cond: Literal true: bool
+          body: Block: ()
+            Let x#1: Never
+              Field start: Never
+                Binding for#2: Range[Never]
+            Block: Never
+              value: Break: Never
+      Struct: Range[Never]
+        start: Binding n: Never
+        end: Binding n: Never
+    value: Match: ()
+      Arm: ()
+        Binding mut for#3: RangeInclusive[u8]
+        Block: ()
+          Let mut for#4: bool
+            Le: bool
+              Field start: u8
+                Binding for#3: RangeInclusive[u8]
+              Field end: u8
+                Binding for#3: RangeInclusive[u8]
+          While: ()
+            cond: Binding for#4: bool
+            body: Block: ()
+              Let: u8
+                Wild: u8
+                Field start: u8
+                  Binding for#3: RangeInclusive[u8]
+              Assign: ()
+                Binding for#4: bool
+                Lt: bool
+                  Field start: u8
+                    Binding for#3: RangeInclusive[u8]
+                  Field end: u8
+                    Binding for#3: RangeInclusive[u8]
+              If: ()
+                cond: Binding for#4: bool
+                then: Block: ()
+                  Assign Add: ()
+                    Field start: u8
+                      Binding for#3: RangeInclusive[u8]
+                    Literal 1: u8
+              Block: ()
+      Struct: RangeInclusive[u8]
+        start: Literal 1: u8
+        end: Binding n: Never
+main.closures(n: Never) -> ()
+  Block: ()
+    Let same: main.closures.{closure#0}
+      Closure: main.closures.{closure#0}
+    Let apart: main.closures.{closure#1}
+      Closure: main.closures.{closure#1}
+    Let ends: main.closures.{closure#2}
+      Closure: main.closures.{closure#2}
+    Let ends_of: main.closures.{closure#3}
+      Closure: main.closures.{closure#3}
+main.closures.{closure#0}(x: Never) -> Never
+  Binding x: Never
+main.closures.{closure#1}(_: Never) -> Never
+  Block: Never
+    Let: Never
+      Struct: Never
+        Binding a: Never
+        Binding b: Never
+      Binding _: Never
+    value: Binding a: Never
+main.closures.{closure#2}() -> Never
+  Call panic: Never
+    Struct: Fmt
+      pieces: Unsize: &[Piece]
+        Ref: &Array[Piece, 1]
+          Array: Array[Piece, 1]
+            Variant Text: Piece
+              value: Literal "later": &Str
+              width: Literal 0: usize
+main.closures.{closure#3}(x#1: i32) -> Never
+  Block: Never
+    value: Return: Never
+      Call panic: Never
+        Struct: Fmt
+          pieces: Unsize: &[Piece]
+            Ref: &Array[Piece, 1]
+              Array: Array[Piece, 1]
+                Variant Text: Piece
+                  value: Literal "later": &Str
+                  width: Literal 0: usize

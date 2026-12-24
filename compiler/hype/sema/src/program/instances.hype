@@ -424,7 +424,7 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
             mir.move()
         }
         put_constants(program, &mut mir, def)?
-        prepare(program, &mir, def)
+        prepare(program, &mir, def)?
         mir.keep_erased(program)
         program.keep_mir(instance, mir.move())
     }

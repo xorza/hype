@@ -156,8 +156,36 @@ fn report(r: &dyn Report)
     r.report()
 }
 
+effect Scale {
+    fn scaled(self: &Self, x: i64) -> i64
+}
+
+struct By { times: i64 }
+
+impl Scale for By {
+    fn scaled(self: &Self, x: i64) -> i64 {
+        self.times * x
+    }
+}
+
+fn scale(at: i64) -> &dyn Scale from Scale
+        uses Scale {
+    Scale
+}
+
+// A function whose result is lent by its effect, held by its name and by a closure that calls it.
+fn held(x: i64) -> i64
+        uses Scale {
+    let named = scale
+    let written = |n: i64| scale(n)
+    named(0).scaled(x) + written(0).scaled(1)
+}
+
 fn main(heap: Heap)
         uses First, out.Out {
+    with Scale = By(times: 3) {
+        out.Out.print(held(5))
+    }
     out.Out.print(First.first())
     mut values: Vec[i64] = Vec.new(heap)
     with Out = Kept(values: &mut values) {

@@ -1,0 +1,26 @@
+// A pattern of a `Never` is held to no type, and what it names is still to be there.
+struct Point { x: i32, y: i32 }
+
+enum Shape { Circle(radius: f32), Empty }
+
+fn names(n: Never) {
+    let Missing(a:) = n
+    let Point(z:, ..) = n
+    let Point(x:) = n
+    let Point[i32](..) = n
+    let Shape.Circle() = n
+    let Shape.Oval(r) = n
+}
+
+fn matched(n: Never) {
+    match n {
+        Shape.Circle => { },
+        Shape.Empty(a) => { },
+        .Empty => { },
+        Gone.Now => { },
+        1 + 2 => { },
+        _ => { },
+    }
+}
+
+fn field(n: Never) { for x in n.up { } }

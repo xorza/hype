@@ -36,6 +36,8 @@ enum Through {
     /// A value whose type implements `IntoIterator`: by calling `next` of what `into_iter`
     /// gives.
     IntoIterator,
+    /// A `Never`, or a range of it: no value of either is made, so no loop is gone through.
+    Unmade,
 }
 
 impl Checker<'_> {
@@ -181,6 +183,7 @@ impl Checker<'_> {
                     Err(_) => self.unlooped(pattern, body, node),
                 }
             }
+            Some(Through::Unmade) => self.never_looped(value, pattern, body, node),
             None => self.unlooped(pattern, body, node),
         };
         self.names.leave(scope);
@@ -191,7 +194,8 @@ impl Checker<'_> {
     /// goes through none, which is reported.
     fn through(&mut self, ty: TyId, iterable: NodeId) -> Option<Through> {
         match self.kind(ty) {
-            TyKind::Error | TyKind::Never => return None,
+            TyKind::Error => return None,
+            TyKind::Never => return Some(Through::Unmade),
             TyKind::Adt { def, args }
                 if let Some(limits) = self.limits_of(def)
                     && let [Arg::Ty(bound)] = self.names.program.types.args[args] =>
@@ -200,7 +204,8 @@ impl Checker<'_> {
                 match self.kind(bound) {
                     TyKind::Int(int) => return Some(Through::Range(int, limits)),
                     // A literal with no type is reported, and so is an error.
-                    TyKind::Infer(_) | TyKind::Error | TyKind::Never => return None,
+                    TyKind::Infer(_) | TyKind::Error => return None,
+                    TyKind::Never => return Some(Through::Unmade),
                     _ => {}
                 }
             }
@@ -441,6 +446,35 @@ impl Checker<'_> {
         self.pattern_top(pattern, Part::given(self.error));
         self.loop_body(body);
         self.error_expr(node)
+    }
+
+    /// A value that is never made: `match value { it => while true { let pattern = it; body } }`,
+    /// the pattern held to a `Never`.
+    fn never_looped(
+        &mut self,
+        value: ExprId,
+        pattern: NodeId,
+        body: NodeId,
+        node: NodeId,
+    ) -> ExprId {
+        let held = self.loop_binding(value, Mutability::Shared, node);
+        let cond = self.constant(Value::Bool(true), self.bool, node);
+        let scope = self.names.locals_mark();
+        let value_ty = self.ty(value);
+        let mut item = self.push(Expr::Binding(held), value_ty, node);
+        if value_ty != self.never {
+            let start = Expr::Field {
+                base: item,
+                field: 0,
+            };
+            item = self.push(start, self.never, node);
+        }
+        let item = self.let_apart(pattern, item, self.never, node);
+        let (body, _) = self.loop_body(body);
+        self.names.leave(scope);
+        let body = self.statements(&[item, body], node);
+        let each = self.push(Expr::While { cond, body }, self.unit, node);
+        self.held(value, held, each, node)
     }
 
     /// A value whose type implements `Iterator`: `match value { mut it => loop { match

@@ -208,3 +208,21 @@ src/main.hype:146:13: error: this value is in no place, and is given away withou
 src/main.hype:147:10: error: `Pack` is not copyable: `.move()` gives it away
     keep(make().pack)
          ^^^^^^^^^^^
+src/main.hype:154:5: error: `pack` was moved, and holds no value here
+    pack.drop()
+    ^^^^
+src/main.hype:153:8: note: moved here
+    if pack.move() is Some(p) { return }
+       ^^^^
+src/main.hype:163:5: error: `name` was moved, and holds no value here
+    name.len().drop()
+    ^^^^
+src/main.hype:162:11: note: moved here
+    lend(&name.move(), &list.move())
+          ^^^^
+src/main.hype:164:5: error: `list` was moved, and holds no value here
+    list.len().drop()
+    ^^^^
+src/main.hype:162:25: note: moved here
+    lend(&name.move(), &list.move())
+                        ^^^^

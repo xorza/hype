@@ -87,6 +87,12 @@ pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
     Some(Fallible(item:, ty:, value:, error:))
 }
 
+/// What the function or the closure being checked returns, as far as it is known.
+fn returned(checker: &mut Checker) -> Option[TyId] {
+    let ret = checker.flow.ret?
+    checker.resolved(ret)
+}
+
 /// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
 /// `Some` or `Ok` where `expected` is its result's `Option` or `Result` and `found` is no
 /// such type but the value's: a value that fits the result is returned as it is, and
@@ -97,8 +103,7 @@ pub(parent) fn wrapped(
     found: TyId,
     expected: TyId,
 ) -> Option[ExprId] {
-    let ret = checker.resolved(checker.flow.ret)
-    if expected != ret {
+    if returned(checker) != Some(expected) {
         return None
     }
     let fallible = fallible(checker, expected)?
@@ -135,7 +140,7 @@ pub(parent) fn wrapped_in(
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
     checker.body.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
-        expected == checker.resolved(checker.flow.ret) &&
+        returned(checker) == Some(expected) &&
         fallible(checker, expected) is Some(ret) &&
         ret.item == LangItem.ResultTy
 }
@@ -146,7 +151,7 @@ pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: Ty
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     let ty = expect.ty() else { return Expect.Anything }
     if (expect is .Returned(..) &&
-        checker.resolved(ty) == checker.resolved(checker.flow.ret) &&
+        returned(checker) == Some(checker.resolved(ty)) &&
         fallible(checker, ty) is Some(fallible)) {
         return Expect.Ty(fallible.value)
     }
@@ -290,16 +295,20 @@ fn exit_result(
     other: SemaError,
     at: Location,
 ) -> Option[Fallible] {
-    if fallible(checker, checker.flow.ret) is Some(ret) && ret.item == item {
-        return ret
-    }
-    let ty = checker.resolved(checker.flow.ret)
-    let error = match checker.kind(ty) {
-        .Infer(..) if is_in_own_closure(checker) => {
-            SemaError.Check(CheckError.OwnClosureResult(at))
-        },
-        .Infer(..) => SemaError.Check(CheckError.ClosureResult(at)),
-        _ => other.move(),
+    mut error = other.move()
+    if returned(checker) is Some(ty) {
+        if fallible(checker, ty) is Some(ret) && ret.item == item {
+            return ret
+        }
+        if checker.kind(ty) is .Infer(..) {
+            error = SemaError.Check(
+                if is_in_own_closure(checker) {
+                    CheckError.OwnClosureResult(at)
+                } else {
+                    CheckError.ClosureResult(at)
+                },
+            )
+        }
     }
     checker.names.error(error.move()).drop()
     None
