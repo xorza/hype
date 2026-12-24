@@ -116,14 +116,16 @@ const Node *required(const Node *node, Role role) {
     return value;
 }
 
-Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields, size_t count) {
+Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) {
     const Token *last = p->at > start ? p->at - 1 : start;
     unsigned height = 1;
-    for (size_t i = 0; i < count; i++) {
-        if (fields[i].kind != CHILD && fields[i].kind != LIST) {
+    size_t count = 0;
+    while (fields && count < FIELD_LIMIT && fields[count].kind != END_FIELDS) {
+        const Field *field = &fields[count++];
+        if (field->kind != CHILD && field->kind != LIST) {
             continue;
         }
-        for (const Node *n = fields[i].value.node; n; n = n->next) {
+        for (const Node *n = field->value.node; n; n = n->next) {
             if (n->height >= height) {
                 height = n->height + 1;
             }
@@ -143,7 +145,7 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields, 
     return node;
 }
 Node *leaf(Parser *p, const Token *start, NodeKind kind) {
-    return finish(p, start, kind, NULL, 0);
+    return finish(p, start, kind, NULL);
 }
 
 void add(List *list, Node *node) {

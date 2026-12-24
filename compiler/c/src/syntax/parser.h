@@ -26,14 +26,14 @@ typedef enum { FUNCTION, FN_TYPE } Uses;
 typedef enum { COMMA_LIST, BRACE_LIST } Delimiter;
 typedef enum { SKIP_LINE, SKIP_STATEMENT, SKIP_COMMA, SKIP_BRACE, SKIP_SUBST } Recovery;
 typedef Node *(*ParseOne)(Parser *);
-#define CHILD_OF(key, n) ((Field){R_##key, CHILD, {.node = (n)}})
-#define LIST_OF(key, n) ((Field){R_##key, LIST, {.node = (n)}})
-#define TOKEN_OF(key, t) ((Field){R_##key, TOKEN, {.token = (t)}})
-#define TAG_OF(key, v) ((Field){R_##key, TAG, {.tag = (v)}})
-#define MAKE(p, start, k, ...)                                                                     \
-    finish((p), (start), N_##k, (Field[]){__VA_ARGS__},                                            \
-           sizeof((Field[]){__VA_ARGS__}) / sizeof(Field))
-Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields, size_t count);
+// TinyCC 0.9.27 cannot infer the bound of a compound array of fields.
+enum { FIELD_LIMIT = 16 };
+#define CHILD_OF(key, n) {.role = R_##key, .kind = CHILD, .value.node = (n)}
+#define LIST_OF(key, n) {.role = R_##key, .kind = LIST, .value.node = (n)}
+#define TOKEN_OF(key, t) {.role = R_##key, .kind = TOKEN, .value.token = (t)}
+#define TAG_OF(key, v) {.role = R_##key, .kind = TAG, .value.tag = (v)}
+#define MAKE(p, start, k, ...) finish((p), (start), N_##k, (const Field[FIELD_LIMIT]){__VA_ARGS__})
+Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields);
 Node *leaf(Parser *p, const Token *start, NodeKind kind);
 bool enter(Parser *p);
 void add(List *list, Node *node);

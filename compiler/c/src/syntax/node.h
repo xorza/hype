@@ -201,7 +201,7 @@ typedef enum {
     V_SHR_ASSIGN
 } Tag;
 typedef struct Node Node;
-typedef enum { CHILD, LIST, TOKEN, TAG } FieldKind;
+typedef enum { END_FIELDS, CHILD, LIST, TOKEN, TAG } FieldKind;
 typedef struct {
     Role role;
     FieldKind kind;
