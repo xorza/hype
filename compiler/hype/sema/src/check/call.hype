@@ -5,7 +5,7 @@ use check.body_tables.Inferred
 use check.closure.{call_fn, out_of_capture}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
-use check.fit.{allowed, is_open_assoc, known_or_assoc, not_known, taken}
+use check.fit.{allowed, is_open_assoc, is_same, known_or_assoc, not_known, taken}
 use check.literal.marks
 use check.marker.marker_read
 use check.number.{conversion, value_call, value_function}
@@ -33,13 +33,14 @@ use program.error.check_error.{CheckError, NumberFunction}
 use program.error.place_error.PlaceError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
-use program.impl_block.Owner
+use program.impl_block.{Owner, OwnerRef}
 use program.member_key.{MemberKey, OwnedName}
+use program.names.owner_ref
 use program.ownership.{is_destructor, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.subst.subst
+use program.subst.{subst, subst_args}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
@@ -52,6 +53,7 @@ use resolve.lang.is_lang_variant
 use resolve.signatures.signature
 use resolve.type_names.member_with_args
 use resolve.types.{array_ty, param_before_dot}
+use source.span.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId
@@ -147,15 +149,23 @@ pub(parent) fn item_args(
 
 /// The generic arguments of a method, `def`, of the type `owner` with its arguments
 /// `owner_args`, as the value it is called on or the type before the dot has them: the
-/// method's own are inferred. An argument of the type's parameter marked `@must_close`
-/// is held to the `impl` block's, which may not be.
+/// method's own are inferred, and those of a block that writes other arguments than the type's
+/// parameters are what makes them `owner_args`. An argument of the type's parameter marked
+/// `@must_close` is held to the `impl` block's, which may not be. `at` is the method's name.
 fn method_args(
     checker: &mut Checker,
     def: DefId,
     owner: Owner,
     owner_args: ArgsId,
+    at: Location,
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
+    let target = owner_ref(checker.names.program, def) else {
+        panic("a method is declared by a block of functions")
+    }
+    if !checker.names.program.types.are_params(target.args) {
+        return args_of_header(checker, def, target, owner_args, at, node)
+    }
     let params = checker.names.program.generics[def]
     let owned = checker.names.program.types.args.get(owner_args).len()
     assert(owned <= params.end() - params.start())
@@ -200,6 +210,37 @@ fn method_args(
         fail reported
     }
     Ok(take_args(checker, def, mark, inference, node))
+}
+
+/// The generic arguments of `def`, a function of a block for `target`, for which the block's
+/// header is the type with the arguments `owner_args`: an error at `at` where none make it so.
+fn args_of_header(
+    checker: &mut Checker,
+    def: DefId,
+    target: OwnerRef,
+    owner_args: ArgsId,
+    at: Location,
+    node: NodeId,
+) -> Result[ArgsId, Reported] {
+    let mark = checker.walk.arg_stack.len()
+    let params = checker.names.program.generics[def]
+    let inference = push_args(checker, def, params, None, node)?
+    let args = take_args(checker, def, mark, inference, node)
+    let header = subst_args(checker.names.program, target.args, args)
+    let types = &mut checker.names.program.types
+    let found = OwnerRef(owner: target.owner, args: owner_args).ty(types)
+    let expected = OwnerRef(owner: target.owner, args: header).ty(types)
+    if is_same(checker, found, expected, at) {
+        return Ok(args)
+    }
+    forget_args(checker, args)
+    let error = CheckError.MethodOfOther(
+        header: target.ty(&mut checker.names.program.types),
+        ty: checker.resolved(found),
+        at:,
+        declared: checker.names.program.def_location(def),
+    )
+    fail checker.names.error(SemaError.Check(error))
 }
 
 /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
@@ -580,29 +621,17 @@ fn function_of_type(
     name: TokenId,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId), Reported] {
-    let (of:, owner_args:, ty:) = match owner {
-        .Adt(def) => {
-            let args = item_args(checker, def, written, base)?
-            let ty = checker.names.intern(TyKind.Adt(def:, args:))
-            (of: FieldsOwner.Def(def), owner_args: args, ty:)
-        },
-        .Builtin(ty) => (of: FieldsOwner.Ty(ty), owner_args: NO_ARGS, ty:),
-        .StrTy => {
-            let ty = checker.names.intern(TyKind.StrTy)
-            (of: FieldsOwner.Ty(ty), owner_args: NO_ARGS, ty:)
-        },
-        .ArrayTy => {
-            let args = array_args(checker, written, name, base)?
-            let of = checker.names.program.types.args.get(args)
-            let (elem:, len:) = match of[0], of[1] {
-                .Ty(elem), .Value(len) => (elem:, len:),
-                _, _ => panic("an array has a type and a number"),
-            }
-            let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
-            (of: FieldsOwner.Ty(ty), owner_args: args, ty:)
-        },
+    let owner_args = match owner {
+        .Adt(def) => item_args(checker, def, written, base)?,
+        .Builtin(..) | .StrTy => NO_ARGS,
+        .ArrayTy => array_args(checker, written, name, base)?,
         .Slice | .Ptr(..) => { panic("a slice and a pointer have no name before a dot") },
         .Effect(..) => panic("an effect is no type"),
+    }
+    let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)
+    let of = match owner {
+        .Adt(def) => FieldsOwner.Def(def),
+        _ => FieldsOwner.Ty(ty),
     }
     let symbol = checker.names.symbol(name)
     let found = if has_own_method(checker, owner, ty, symbol) {
@@ -703,7 +732,8 @@ fn own_method(
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId), Reported] {
     let def = method_named(checker, owner, of, name)?
-    Ok((def:, args: method_args(checker, def, owner, owner_args, node)?))
+    let at = checker.names.at_token(name)
+    Ok((def:, args: method_args(checker, def, owner, owner_args, at, node)?))
 }
 
 fn nothing_after_dot(checker: &mut Checker, base: NodeId) -> Reported {

@@ -49,27 +49,6 @@ apply(if fast { add } else { slow_add })
 - An `async` closure in a `let` stays an error, until a program needs it.
 - `DESIGN.md` loses "a closure literal is written directly in the argument".
 
-### 3. An `impl` for some arguments of a type
-
-**Decided: built, with a name declared once for the type.** `Block`:
-
-```
-impl Grid[u8] { fn sum(self: &Self) -> u32 { ... } }
-impl[T] Matrix[T, 3, 3] { fn det(self: &Self) -> T { ... } }
-```
-
-- **It is of a type of the module, and its header may name any arguments but an associated type**: a type, a number, a
-  parameter twice, or parameters in another order. Each parameter of the block stands in the header, or nothing says what it is, as in
-  [Rust](https://doc.rust-lang.org/error_codes/E0207.html).
-- **A name is declared once for a type, whatever the headers**, as now: `sum` of `Grid[u8]` and of `Grid[u16]` is an error, and a trait
-  does that. So a name still finds one function, and nothing is specialized. Refused: a name for each header, as in Rust, by which
-  two headers that overlap have to be found.
-- **The function is found by its name, and the value is then held to the header**, as an argument is to the type of a parameter:
-  `Grid(cell: 1).sum()` makes the `1` a `u8`, and a `Grid[i32]` is an error that shows the header. My own choice.
-- Refused: no such block, as in [Go](https://go.dev/ref/spec#Method_declarations), whose receiver names parameters alone. Cost: whether
-  `g.sum()` is there depends on what `g` holds.
-- The blocks of the language's own types, which `core` alone writes, stay as they are until `core` needs one.
-
 ### 4. A `dyn` of a type parameter, or of a reference
 
 **Decided: built.** `DynArgs`:
@@ -135,7 +114,7 @@ Taken as the work was done.
 
 ## The order
 
-4. **The `impl` for some arguments of a type, and the constant in an `impl`.**
+4. **The constant in an `impl`.**
 5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**
 7. **The `dyn` of a type parameter.**

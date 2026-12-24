@@ -6,6 +6,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
+use program.impl_block.OwnerRef
 use program.member_key.NodeKey
 use program.package.Symbol
 use program.record.Meaning
@@ -114,7 +115,7 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
     for block in &program.impls {
         let target = match block.of {
-            .Ty(target: .Done(Ok(.Adt(def) | .Effect(def))), ..) => def,
+            .Ty(target: .Done(Ok(OwnerRef(owner: .Adt(def) | .Effect(def), ..))), ..) => def,
             .Trait(header: .Done(Ok(header)), ..) => match program.types[
                 self_arg(program, header),
             ] {

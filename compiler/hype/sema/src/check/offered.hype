@@ -20,7 +20,8 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.Owner
 use program.member_key.NodeKey
-use program.ty.{TyId, TyKind}
+use program.solve.has_function
+use program.ty.{ArgsId, TyId, TyKind}
 use program.used_effect.written_count
 use resolve.adts
 use resolve.signatures.signature
@@ -60,11 +61,11 @@ pub(parent) fn after_dot(
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
         Some(Ok((before: .Effect(def), ..))) => {
-            own_functions(checker, Owner.Effect(def), On.Name, &mut functions)
+            own_functions(checker, Owner.Effect(def), None, &mut functions)
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
         Some(Ok((before: .Ty(owner), ..))) => {
-            own_functions(checker, owner, On.Name, &mut functions)
+            own_functions(checker, owner, None, &mut functions)
             match owner {
                 .Adt(def) => {
                     if checker.names.program.defs[def].kind == DefKind.Enum {
@@ -99,8 +100,8 @@ pub(parent) fn after_dot(
                     .Tuple(..) => offer_fields(checker, FieldsOf.Tuple(ty), &mut fields),
                     _ => { },
                 }
-                if owner_of(checker, ty) is Some((owner:, ..)) {
-                    own_functions(checker, owner, On.Value, &mut functions)
+                if owner_of(checker, ty) is Some((owner:, args:)) {
+                    own_functions(checker, owner, Some(args), &mut functions)
                 }
                 if !(checker.kind(ty) is .Error | .Infer(..) | .NeverTy) {
                     trait_functions(checker, ty, On.Value, &mut functions)
@@ -124,14 +125,25 @@ fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
     }
 }
 
-/// The functions that the blocks of a type hold.
-fn own_functions(checker: &mut Checker, owner: Owner, on: On, out: &mut Vec[OfferedFunction]) {
+/// The functions that the blocks of a type hold: those a value of it has where its arguments are
+/// `args`, or all of them.
+fn own_functions(
+    checker: &mut Checker,
+    owner: Owner,
+    args: Option[ArgsId],
+    out: &mut Vec[OfferedFunction],
+) {
     mut found: Vec[DefId] = Vec.new(checker.heap)
     for (key:, value: def) in &checker.names.program.methods {
-        if key.owner == owner && may_call(checker, *def) {
-            found.push(*def)
+        if key.owner != owner || !may_call(checker, *def) {
+            continue
         }
+        if args is Some(args) && !has_function(checker.names.program, *def, args) {
+            continue
+        }
+        found.push(*def)
     }
+    let on = if args is Some(_) { On.Value } else { On.Name }
     offer_functions(checker, found.as_slice(), true, on, out)
 }
 

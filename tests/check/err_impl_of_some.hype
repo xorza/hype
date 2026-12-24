@@ -1,0 +1,102 @@
+use core.marker.Copy
+
+struct Grid[T] { cell: T }
+
+struct Hidden { x: i32 }
+
+impl Grid[u8] {
+    fn sum(self: &Self) -> u32 { 1 }
+
+    fn zero() -> Self { Self(cell: 0) }
+}
+
+// One name a type, whatever the header.
+impl Grid[u16] { fn sum(self: &Self) -> u32 { 2 } }
+
+impl[T] Grid[T] { fn zero() -> i32 { 0 } }
+
+pub struct Open[T] { value: T }
+
+// Seen by no more than what its header names is.
+impl Open[Hidden] {
+    pub fn hidden(self: &Self) -> &Hidden { &self.value }
+}
+
+impl Open[u8] {
+    pub fn shown(self: &Self, value: Hidden) { }
+}
+
+struct Pair[A, B] { a: A, b: B }
+
+impl[T] Pair[T, T] {
+    fn pick(self: &Self) -> &T { &self.a }
+
+    fn first(self: &Self) -> T { self.a }
+}
+
+// What the header does not name, nothing says.
+impl[T, U] Pair[T, i32] { fn unused(self: &Self) { } }
+
+comptime WIDE = 2_usize
+
+struct Row[comptime N: usize] { cells: Array[u8, N] }
+
+impl Row[WIDE] { fn wide(self: &Self) { } }
+
+impl Row[3] { fn three(self: &Self) { } }
+
+fn main() {
+    let a = Grid(cell: 1_i32).sum()
+    let b = Grid[u16].zero()
+    let c = Grid.sum(&Grid(cell: true))
+    let pair = Pair(a: 1_u8, b: 2_u16)
+    pair.pick().drop()
+    Row(cells: [1, 2]).three()
+}
+
+fn generic[T](grid: &Grid[T]) -> u32 { grid.sum() }
+
+// One parameter for two references is one type.
+fn shorter(long: &i32) -> &i32 {
+    let short = 1_i32
+    let pair = Pair(a: long, b: &short)
+    *pair.pick()
+}
+
+fn known_later() {
+    let made = Grid(cell: 1_u16)
+    let sum = made.sum()
+}
+
+// Through the type before the dot.
+fn named(long: &i32) -> &i32 {
+    let short = 1_i32
+    let pair = Pair(a: long, b: &short)
+    *Pair.pick(&pair)
+}
+
+struct Cell[A, B] { a: A, b: B }
+
+impl[T] Cell[T, T] {
+    fn copy_over(self: &mut Self, value: T) { self.a = value.move() }
+}
+
+fn kept(long: &i32) {
+    mut cell = Cell(a: long, b: long)
+    {
+        let short = 1_i32
+        cell.copy_over(&short)
+    }
+    let read = *cell.a
+}
+
+struct Fixed[T] { cell: T }
+
+impl Fixed[&i32] {
+    fn new(cell: &i32) -> Self { Self(cell:) }
+}
+
+fn fixed(long: &i32) -> Fixed[&i32] {
+    let short = 1_i32
+    Fixed.new(&short)
+}

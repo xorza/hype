@@ -10,7 +10,7 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::marker_error::MarkerError;
 use crate::program::error::resolve_error::ResolveError;
-use crate::program::impl_block::{ImplOf, Owner};
+use crate::program::impl_block::{ImplOf, Owner, OwnerRef};
 use crate::program::lazy::Lazy;
 use crate::program::package::Symbol;
 use crate::program::ty::TyKind;
@@ -114,7 +114,11 @@ impl Program {
         for block in &self.impls {
             let target = match block.of {
                 ImplOf::Type {
-                    target: Lazy::Done(Ok(Owner::Adt(def) | Owner::Effect(def))),
+                    target:
+                        Lazy::Done(Ok(OwnerRef {
+                            owner: Owner::Adt(def) | Owner::Effect(def),
+                            ..
+                        })),
                     ..
                 } => def,
                 ImplOf::Trait {

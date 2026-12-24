@@ -83,8 +83,4 @@ struct Type { value: i32 }
 
 fn typed(ty: Type) -> i32 { ty.value }
 
-struct Grid[T] { cell: T }
-
-impl Grid[u8] { fn sum(self: &Self) { } }
-
 impl Held { comptime WIDE = 1_i32 }

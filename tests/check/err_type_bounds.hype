@@ -207,4 +207,17 @@ fn grown() {
     let peek = Peek.new(Grows(value: 1_i32))
 }
 
+// An argument left out that is an associated type by its default.
+struct Cached[I: Iterator, V = I.Item] { iter: I, value: V }
+
+impl[I: Iterator] Drained for Cached[I] { }
+
+impl[I: Iterator] Cached[I] { fn value(self: &Self) { } }
+
+trait Drained { }
+
+trait Holds[T] { }
+
+fn holds[T: Holds[Cached[Count]]](value: &T) { }
+
 fn main() { }

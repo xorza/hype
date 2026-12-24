@@ -10,7 +10,7 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId}
-use program.Program
+use program.{NO_ARGS, Program}
 use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
@@ -26,7 +26,7 @@ use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
-use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner}
+use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
 use program.instance.Instance
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
@@ -47,8 +47,8 @@ use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
-use resolve.traits.{names_each_param, trait_header}
-use resolve.types.{owner_ty, self_ty, ty_behind}
+use resolve.traits.{header_arg, names_each_param, trait_header}
+use resolve.types.ty_behind
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.function.{Function, function}
@@ -171,7 +171,7 @@ impl MarkedArg {
 @derive(Copy, Eq)
 pub enum SelfOf {
     /// The type of a block of its functions.
-    Ty(owner: Owner),
+    Ty(target: OwnerRef),
     /// The type of an impl of a trait.
     Impl(ty: TyId),
     /// A trait's first parameter: the type that implements it.
@@ -401,7 +401,7 @@ impl Resolver {
     fn block_self(self: &Self, block: ImplId) -> Option[Result[SelfOf, Reported]] {
         match self.program.impls[block].of {
             .Ty(target: .Done(target), ..) => match target {
-                Ok(.Effect(..)) => None,
+                Ok(OwnerRef(owner: .Effect(..), ..)) => None,
                 Ok(each) => Some(Ok(SelfOf.Ty(each))),
                 Err(reported) => Some(Err(reported)),
             },
@@ -413,11 +413,11 @@ impl Resolver {
         }
     }
 
-    /// The type `Self` is: the type of a block, with the block's parameters for the type's,
-    /// or a trait's first parameter.
+    /// The type `Self` is: the type of a block, as its header writes it, or a trait's first
+    /// parameter.
     pub fn self_of_ty(self: &mut Self, of: SelfOf) -> TyId {
         match of {
-            .Ty(owner) => owner_ty(self, owner),
+            .Ty(target) => target.ty(&mut self.program.types),
             .Impl(ty) => ty,
             .Trait => match self.param_arg(0) {
                 Ok(.Ty(ty)) => ty,
@@ -1039,36 +1039,27 @@ impl Resolver {
             let at = self.at(written)
             let target = match mark, self.program.types[ty] {
                 _, .Error => Err(Reported()),
-                .Own, _ => self.own_target(ty, &scope, module, at),
+                .Own, _ => self.own_target(ty, &scope, module, written),
                 // A block's parameters would be the type's, and these have none.
                 .Lang, .Bool | .Char | .Int(..) | .Float(..) => if !scope.is_empty() {
                     Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 } else {
-                    Ok(Owner.Builtin(ty))
+                    Ok(OwnerRef(owner: Owner.Builtin(ty), args: NO_ARGS))
                 },
                 .Lang, .Adt(..) => {
                     Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
                 },
                 .Lang, .StrTy => if scope.is_empty() {
-                    Ok(Owner.StrTy)
+                    Ok(OwnerRef(owner: Owner.StrTy, args: NO_ARGS))
                 } else {
                     Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 },
-                .Lang, .Slice(..) => if scope.len() == 1 && ty == owner_ty(self, Owner.Slice) {
-                    Ok(Owner.Slice)
-                } else {
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
+                .Lang, .Slice(elem) => self.whole_target(Owner.Slice, &[Arg.Ty(elem)], at),
+                .Lang, .ArrayTy(elem:, len:) => {
+                    self.whole_target(Owner.ArrayTy, &[Arg.Ty(elem), Arg.Value(len)], at)
                 },
-                .Lang, .ArrayTy(..) => if scope.len() == 2 && ty == owner_ty(self, Owner.ArrayTy) {
-                    Ok(Owner.ArrayTy)
-                } else {
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
-                },
-                .Lang, .Ptr(mutability:, ..) => if scope.len() == 1 &&
-                        ty == owner_ty(self, Owner.Ptr(mutability)) {
-                    Ok(Owner.Ptr(mutability))
-                } else {
-                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
+                .Lang, .Ptr(mutability:, pointee:) => {
+                    self.whole_target(Owner.Ptr(mutability), &[Arg.Ty(pointee)], at)
                 },
                 .Lang, .Tuple(..) => {
                     Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
@@ -1084,7 +1075,7 @@ impl Resolver {
             let Def(name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
             let owner = match self.program.impls[block].of {
-                .Ty(target: .Done(Ok(owner)), ..) => owner,
+                .Ty(target: .Done(Ok(target)), ..) => target.owner,
                 _ => { continue },
             }
             let operation = match owner {
@@ -1113,7 +1104,7 @@ impl Resolver {
         mark: ImplMark,
         scope: &Run,
         module: ModuleId,
-    ) -> Result[Owner, Reported] {
+    ) -> Result[OwnerRef, Reported] {
         let effect_def = effect_named(self, node, Audience.Module)?
         let at = self.at(node)
         if self.program.defs[effect_def].module != module {
@@ -1128,33 +1119,47 @@ impl Resolver {
                 SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.Generic, at:)),
             )
         }
-        Ok(Owner.Effect(effect_def))
+        Ok(OwnerRef(owner: Owner.Effect(effect_def), args: NO_ARGS))
     }
 
-    /// The struct or enum a block with no marker is for, `ty`, written at `at` in `module`
-    /// with the block's parameters `scope`: one of its own module, with every parameter its
-    /// own, in their order.
+    /// The type of the language's own `owner` that a block of its functions, written at `at`, is for,
+    /// with the arguments `args`: each a parameter of the block, in their order, which has no other.
+    fn whole_target(
+        self: &mut Self,
+        owner: Owner,
+        args: &[Arg],
+        at: Location,
+    ) -> Result[OwnerRef, Reported] {
+        let is_whole = args.len() == self.generic_scope.len()
+        let args = self.program.types.args.intern(args)
+        if is_whole && self.program.types.are_params(args) {
+            return Ok(OwnerRef(owner:, args:))
+        }
+        fail self.error(SemaError.Lang(LangError.LangImplForm(at)))
+    }
+
+    /// The struct or enum a block with no marker is for, `ty`, written at `node` in `module`
+    /// with the block's parameters `scope`: one of its own module, whose arguments name each of
+    /// them.
     fn own_target(
         self: &mut Self,
         ty: TyId,
         scope: &Run,
         module: ModuleId,
-        at: Location,
-    ) -> Result[Owner, Reported] {
+        node: NodeId,
+    ) -> Result[OwnerRef, Reported] {
+        let at = self.at(node)
         match self.program.types[ty] {
             .Adt(def:, args:) => {
                 if self.program.defs[def].module != module {
                     let declared = self.program.def_location(def)
                     fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
                 }
+                header_arg(self, Arg.Ty(ty), node)?
                 if !names_each_param(self, args, *scope) {
                     fail Reported()
                 }
-                // Its parameters are the type's, in their order.
-                if self.program.generics[def].len() == scope.len() && ty == self_ty(self, def) {
-                    return Ok(Owner.Adt(def))
-                }
-                fail self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))
+                Ok(OwnerRef(owner: Owner.Adt(def), args:))
             },
             .Bool |
             .Char |

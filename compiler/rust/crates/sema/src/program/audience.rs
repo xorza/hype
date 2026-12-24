@@ -6,7 +6,7 @@ use crate::program::Program;
 use crate::program::def::{Def, DefId};
 use crate::program::module::ModuleId;
 use crate::program::package::{PackageId, PathId};
-use crate::program::ty::{Arg, DynTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
 
 /// The modules that see something, from the fewest on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +54,7 @@ impl Program {
     }
 
     /// Leaves in `audience` who sees every type `ty` is written with too, in `package`.
-    pub(crate) fn narrow(&self, ty: TyId, package: PackageId, audience: &mut Audience) {
+    fn narrow(&self, ty: TyId, package: PackageId, audience: &mut Audience) {
         if let TyKind::Adt { def, .. } | TyKind::Dyn(DynTy { def, .. }) = self.types[ty] {
             *audience = self.with_def(*audience, def, package);
         }
@@ -64,6 +64,21 @@ impl Program {
             }
             false
         });
+    }
+
+    /// Who of `audience` sees every type that `args` are written with too.
+    pub(crate) fn with_args(
+        &self,
+        mut audience: Audience,
+        args: ArgsId,
+        package: PackageId,
+    ) -> Audience {
+        for &arg in &self.types.args[args] {
+            if let Arg::Ty(ty) = arg {
+                self.narrow(ty, package, &mut audience);
+            }
+        }
+        audience
     }
 
     /// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone:

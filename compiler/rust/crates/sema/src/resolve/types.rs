@@ -17,7 +17,6 @@ use crate::program::error::effect_error::{EffectDynWhy, EffectError};
 use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
-use crate::program::impl_block::Owner;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::named_type::NamedType;
@@ -373,54 +372,7 @@ impl Resolver<'_> {
         }
     }
 
-    /// The type of the `impl` block's struct or enum, `owner`, with the block's parameters
-    /// for its own, as `Self` stands for it.
-    /// The type of an `impl` block for `owner`, with the block's parameters for the type's,
-    /// as `Self` stands for it: an array's are `T` and `N`, in this order.
-    pub(super) fn owner_ty(&mut self, owner: Owner) -> TyId {
-        match owner {
-            Owner::Adt(def) => self.self_ty(def),
-            Owner::Builtin(ty) => ty,
-            Owner::Effect(_) => unreachable!("an effect is no type"),
-            Owner::Str => self.intern(TyKind::Str),
-            Owner::Slice => {
-                debug_assert!(
-                    !self.generic_scope.is_empty(),
-                    "a slice's block has its `T`"
-                );
-                match self.param_arg(0) {
-                    Ok(Arg::Ty(elem)) => self.intern(TyKind::Slice(elem)),
-                    _ => self.intern(TyKind::Error),
-                }
-            }
-            Owner::Array => {
-                debug_assert!(
-                    self.generic_scope.len() >= 2,
-                    "an array's block has its `T` and `N`"
-                );
-                match (self.param_arg(0), self.param_arg(1)) {
-                    (Ok(Arg::Ty(elem)), Ok(Arg::Value(len))) => {
-                        self.intern(TyKind::Array { elem, len })
-                    }
-                    _ => self.intern(TyKind::Error),
-                }
-            }
-            Owner::Ptr(mutability) => {
-                debug_assert!(
-                    !self.generic_scope.is_empty(),
-                    "a pointer's block has its `T`"
-                );
-                match self.param_arg(0) {
-                    Ok(Arg::Ty(pointee)) => self.intern(TyKind::Ptr {
-                        mutability,
-                        pointee,
-                    }),
-                    _ => self.intern(TyKind::Error),
-                }
-            }
-        }
-    }
-
+    /// The struct or the enum `owner`, with the parameters of the scope for its own.
     pub(crate) fn self_ty(&mut self, owner: DefId) -> TyId {
         let mark = self.args.len();
         let count = self.program.generics[owner].len();

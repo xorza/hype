@@ -25,6 +25,9 @@ pub enum CheckError {
     NoMethod(of: FieldsOwner, at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver(at: Location, declared: Location),
+    /// A function of an `impl` for other arguments of the type than those of `ty`: for `header`. `at`
+    /// is its name.
+    MethodOfOther(header: TyId, ty: TyId, at: Location, declared: Location),
     Mismatch(expected: TyId, found: TyId, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
@@ -157,6 +160,15 @@ impl CheckError {
                 let message = String.from(
                     program.heap,
                     "`${text_at(program, at)}` takes no `self`: it is called on the type, and on no value",
+                )
+                (message: message.move(), location: at)
+            },
+            .MethodOfOther(header:, ty:, at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let header = ty_name(program, header)
+                let message = String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is a function of `${header}`, not of `${ty_name(program, ty)}`",
                 )
                 (message: message.move(), location: at)
             },

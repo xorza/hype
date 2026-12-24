@@ -10,7 +10,7 @@ use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
-use program.audience.{Audience, audience_of, both}
+use program.audience.{Audience, audience_of, with_args, with_def}
 use program.condition.condition_of_impl
 use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
@@ -66,8 +66,13 @@ pub(parent) fn trait_ref(
 }
 
 /// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
-/// yet to be computed: what finds the impl of a type reads it.
-fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
+/// yet to be computed, and to take no default that is an associated type: what finds the impl of a
+/// type reads it.
+pub(parent) fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
+    if resolver.program.types.arg_facts(arg).holds_assoc {
+        let at = resolver.at(node)
+        fail resolver.error(SemaError.Resolve(ResolveError.DefaultInHeader(at)))
+    }
     mut named = Vec.new(resolver.program.heap)
     resolver.program.types.values_named(arg, &mut named)
     let value = named.as_slice().first() else { return Ok(()) }
@@ -249,38 +254,8 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
 /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of it.
 fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audience {
     let package = program.modules[program.impls[block].module].package
-    mut audience = with_def(program, Audience.Everyone, header.def, package)
-    for arg in program.types.args.get(header.args) {
-        if *arg is .Ty(ty) {
-            narrow(program, ty, package, &mut audience)
-        }
-    }
-    audience
-}
-
-/// Leaves in `audience` who sees every type `ty` is written with too.
-fn narrow(program: &Program, ty: TyId, package: PackageId, audience: &mut Audience) {
-    if program.types[ty] is .Adt(def:, ..) | .Dyn(DynTy(def:, ..)) {
-        *audience = with_def(program, *audience, def, package)
-    }
-    program.types
-        .any_part(ty, |part| {
-            if part is .Ty(ty) {
-                narrow(program, ty, package, audience)
-            }
-            false
-        })
-        .drop()
-}
-
-/// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone: no
-/// other is named there.
-fn with_def(program: &Program, audience: Audience, def: DefId, package: PackageId) -> Audience {
-    if program.modules[program.defs[def].module].package == package {
-        both(program, audience, audience_of(program, def))
-    } else {
-        audience
-    }
+    let audience = with_def(program, Audience.Everyone, header.def, package)
+    with_args(program, audience, header.args, package)
 }
 
 /// Reads the bounds of every trait and of its associated types, then of every struct and enum:

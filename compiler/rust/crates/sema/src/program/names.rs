@@ -9,7 +9,7 @@ use syntax::Mutability;
 
 use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::impl_block::{ImplOf, Owner};
+use crate::program::impl_block::{ImplOf, Owner, OwnerRef};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
@@ -107,12 +107,18 @@ impl Program {
 
     /// The type whose `impl` block of its functions declares a function, where one does.
     pub(crate) fn owner(&self, def: DefId) -> Option<Owner> {
+        Some(self.owner_ref(def)?.owner)
+    }
+
+    /// The type, as its header writes it, of the `impl` block of functions that declares a function,
+    /// where one does.
+    pub(crate) fn owner_ref(&self, def: DefId) -> Option<OwnerRef> {
         let block = self.defs[def].parent.block()?;
         match self.impls[block].of {
             ImplOf::Type {
-                target: Lazy::Done(Ok(owner)),
+                target: Lazy::Done(Ok(target)),
                 ..
-            } => Some(owner),
+            } => Some(target),
             ImplOf::Trait { .. } => None,
             ImplOf::Type { .. } => unreachable!("a function of a block for no type is not checked"),
         }

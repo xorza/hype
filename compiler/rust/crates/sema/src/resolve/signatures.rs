@@ -13,7 +13,7 @@ use crate::program::error::lang_error::LangError;
 use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
 use crate::program::hint::Hint;
-use crate::program::impl_block::Owner;
+use crate::program::impl_block::{Owner, OwnerRef};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
@@ -44,15 +44,24 @@ impl Resolver<'_> {
         let function = self.program.defs[def];
         let self_of = self.self_of.transpose()?;
         let declared = self.program.audience_of(def);
-        // A function of a type or of an effect is seen where it and its owner both are. A built-in type
-        // is seen everywhere, and a trait's items where it is.
-        let audience = match self.program.owner(def) {
-            Some(Owner::Adt(owner) | Owner::Effect(owner)) => {
-                let of = self.program.audience_of(owner);
-                self.program.both(declared, of)
+        // A function of a type or of an effect is seen where it, its owner and each type that the
+        // block's header writes are. A built-in type is seen everywhere, and a trait's items where it is.
+        let audience = match self.program.owner_ref(def) {
+            Some(OwnerRef { owner, args }) => {
+                let package = self.program.modules[function.module].package;
+                let audience = match owner {
+                    Owner::Adt(owner) | Owner::Effect(owner) => {
+                        self.program.with_def(declared, owner, package)
+                    }
+                    Owner::Builtin(_)
+                    | Owner::Str
+                    | Owner::Slice
+                    | Owner::Array
+                    | Owner::Ptr(_) => declared,
+                };
+                self.program.with_args(audience, args, package)
             }
-            Some(Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_))
-            | None => declared,
+            None => declared,
         };
         let self_ty = self_of.map(|of| self.self_of_ty(of));
         let Function {
@@ -199,7 +208,7 @@ impl Resolver<'_> {
         let name = self.program.name(def);
         let found = match self_of {
             None => Intrinsic::find(None, name),
-            Some(SelfOf::Type(owner)) => Intrinsic::find(Some(owner), name),
+            Some(SelfOf::Type(target)) => Intrinsic::find(Some(target.owner), name),
             Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
         };
         let Some(intrinsic) = found else {

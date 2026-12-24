@@ -50,8 +50,13 @@ impl Resolver<'_> {
     }
 
     /// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
-    /// yet to be computed: what finds the impl of a type reads it.
-    fn header_arg(&mut self, arg: Arg, node: NodeId) -> Result<(), Reported> {
+    /// yet to be computed, and to take no default that is an associated type: what finds the impl of a
+    /// type reads it.
+    pub(super) fn header_arg(&mut self, arg: Arg, node: NodeId) -> Result<(), Reported> {
+        if self.program.types.arg_facts(arg).holds_assoc {
+            let at = self.at(node);
+            return Err(self.error(SemaError::Resolve(ResolveError::DefaultInHeader { at })));
+        }
         let mut named = Vec::new();
         self.program.types.values_named(arg, &mut named);
         let Some(&value) = named.first() else {
@@ -264,13 +269,8 @@ impl Resolver<'_> {
     fn audience_of_impl(&self, block: ImplId, header: TraitRef) -> Audience {
         let program = &*self.program;
         let package = program.modules[program.impls[block].module].package;
-        let mut audience = program.with_def(Audience::Everyone, header.def, package);
-        for &arg in &program.types.args[header.args] {
-            if let Arg::Ty(ty) = arg {
-                program.narrow(ty, package, &mut audience);
-            }
-        }
-        audience
+        let audience = program.with_def(Audience::Everyone, header.def, package);
+        program.with_args(audience, header.args, package)
     }
 
     /// Reads the bounds of every trait and of its associated types, then of every struct and enum:

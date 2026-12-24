@@ -1,0 +1,90 @@
+src/main.hype:14:21: error: `sum` is already declared
+impl Grid[u16] { fn sum(self: &Self) -> u32 { 2 } }
+                    ^^^
+src/main.hype:8:8: note: declared here
+    fn sum(self: &Self) -> u32 { 1 }
+       ^^^
+src/main.hype:16:22: error: `zero` is already declared
+impl[T] Grid[T] { fn zero() -> i32 { 0 } }
+                     ^^^^
+src/main.hype:10:8: note: declared here
+    fn zero() -> Self { Self(cell: 0) }
+       ^^^^
+src/main.hype:26:38: error: `Hidden` is private to its module, and what is `pub` names it
+    pub fn shown(self: &Self, value: Hidden) { }
+                                     ^^^^^^
+src/main.hype:5:8: note: declared here
+struct Hidden { x: i32 }
+       ^^^^^^
+src/main.hype:34:34: error: this is behind a reference, and what is not copyable is not moved out of one
+    fn first(self: &Self) -> T { self.a }
+                                 ^^^^^^
+src/main.hype:38:9: error: `U` is a parameter of the impl that its header does not name
+impl[T, U] Pair[T, i32] { fn unused(self: &Self) { } }
+        ^
+src/main.hype:44:10: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Row[WIDE] { fn wide(self: &Self) { } }
+         ^^^^
+src/main.hype:49:31: error: `sum` is a function of `Grid[u8]`, not of `Grid[i32]`
+    let a = Grid(cell: 1_i32).sum()
+                              ^^^
+src/main.hype:8:8: note: declared here
+    fn sum(self: &Self) -> u32 { 1 }
+       ^^^
+src/main.hype:50:23: error: `zero` is a function of `Grid[u8]`, not of `Grid[u16]`
+    let b = Grid[u16].zero()
+                      ^^^^
+src/main.hype:10:8: note: declared here
+    fn zero() -> Self { Self(cell: 0) }
+       ^^^^
+src/main.hype:51:23: error: expected `Grid[u8]`, found `Grid[bool]`
+    let c = Grid.sum(&Grid(cell: true))
+                      ^^^^^^^^^^^^^^^^
+src/main.hype:53:10: error: `pick` is a function of `Pair[T, T]`, not of `Pair[u8, u16]`
+    pair.pick().drop()
+         ^^^^
+src/main.hype:32:8: note: declared here
+    fn pick(self: &Self) -> &T { &self.a }
+       ^^^^
+src/main.hype:54:24: error: `three` is a function of `Row[3]`, not of `Row[2]`
+    Row(cells: [1, 2]).three()
+                       ^^^^^
+src/main.hype:46:18: note: declared here
+impl Row[3] { fn three(self: &Self) { } }
+                 ^^^^^
+src/main.hype:57:45: error: `sum` is a function of `Grid[u8]`, not of `Grid[T]`
+fn generic[T](grid: &Grid[T]) -> u32 { grid.sum() }
+                                            ^^^
+src/main.hype:8:8: note: declared here
+    fn sum(self: &Self) -> u32 { 1 }
+       ^^^
+src/main.hype:62:33: error: the result refers to `short`, which ends with the call
+    let pair = Pair(a: long, b: &short)
+                                ^^^^^^
+src/main.hype:64:1: note: it ends here
+}
+^
+src/main.hype:68:20: error: `sum` is a function of `Grid[u8]`, not of `Grid[u16]`
+    let sum = made.sum()
+                   ^^^
+src/main.hype:8:8: note: declared here
+    fn sum(self: &Self) -> u32 { 1 }
+       ^^^
+src/main.hype:74:33: error: the result refers to `short`, which ends with the call
+    let pair = Pair(a: long, b: &short)
+                                ^^^^^^
+src/main.hype:76:1: note: it ends here
+}
+^
+src/main.hype:88:24: error: `short` ends while a reference to it is still used
+        cell.copy_over(&short)
+                       ^^^^^^
+src/main.hype:89:5: note: it ends here
+    }
+    ^
+src/main.hype:101:15: error: the result refers to `short`, which ends with the call
+    Fixed.new(&short)
+              ^^^^^^
+src/main.hype:102:1: note: it ends here
+}
+^

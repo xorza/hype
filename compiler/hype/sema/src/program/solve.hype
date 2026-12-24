@@ -18,6 +18,7 @@ use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
 use program.named_values.assoc_with_values
+use program.names.owner_ref
 use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
@@ -526,6 +527,20 @@ pub fn match_impl(
         }
     }
     None
+}
+
+/// Whether a type whose arguments are `args`, any of them not known yet, has `def`, a function of one of
+/// its blocks: the block's header may be the type.
+pub fn has_function(program: &Program, def: DefId, args: ArgsId) -> bool {
+    let of = program.types.args.get(args)
+    if of.iter().any(|arg| program.types.arg_facts(*arg).holds_infer) {
+        return true
+    }
+    let target = owner_ref(program, def) else { return false }
+    let pattern = program.types.args.get(target.args)
+    let count = program.generics[def].len()
+    mut bindings: Vec[Option[Arg]] = Vec.filled(program.heap, count, None)
+    match_args(program, pattern, of, bindings.as_mut_slice())
 }
 
 /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an

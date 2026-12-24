@@ -2,11 +2,13 @@ use collections.id.Id
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
+use core.panic.panic
 use program.def.DefId
 use program.lazy.Lazy
 use program.module.ModuleId
 use program.trait_ref.TraitRef
-use program.ty.TyId
+use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.types.Types
 use syntax.node.{Mutability, NodeId, Safety}
 
 export comptime ImplId = Id[ImplBlock]
@@ -28,7 +30,7 @@ export enum ImplOf {
     Ty(
         mark: ImplMark,
         /// The type, read once every module's names are known.
-        target: Lazy[Owner],
+        target: Lazy[OwnerRef],
     ),
     /// An impl of a trait: written, or what `@derive(Trait)` on the struct or the enum
     /// `derived` stands for.
@@ -50,6 +52,45 @@ export enum ImplMark {
     Own,
     /// `@lang`: a built-in type, whose functions are the library's.
     Lang,
+}
+
+/// The type a block of functions is for, as its header writes it: `Grid[u8]`, or `Grid[T]` with a
+/// parameter of the block.
+@derive(Copy, Eq)
+export struct OwnerRef {
+    pub owner: Owner,
+    /// What the header writes for each parameter of the type: an array's are that of its values and
+    /// their number, a slice's and a pointer's the one type.
+    pub args: ArgsId,
+}
+
+impl OwnerRef {
+    pub fn ty(self: Self, types: &mut Types) -> TyId {
+        let OwnerRef(owner:, args:) = self
+        let kind = match owner {
+            .Adt(def) => TyKind.Adt(def:, args:),
+            .Builtin(ty) => return ty,
+            .StrTy => TyKind.StrTy,
+            .Slice => TyKind.Slice(first_ty(types, args)),
+            .ArrayTy => {
+                let len = match types.args.get(args)[1] {
+                    .Value(len) => len,
+                    .Ty(..) => panic("an array has the number of its values"),
+                }
+                TyKind.ArrayTy(elem: first_ty(types, args), len:)
+            },
+            .Ptr(mutability) => TyKind.Ptr(mutability:, pointee: first_ty(types, args)),
+            .Effect(..) => panic("an effect is no type"),
+        }
+        types.intern(kind)
+    }
+}
+
+fn first_ty(types: &Types, args: ArgsId) -> TyId {
+    match types.args.get(args)[0] {
+        .Ty(ty) => ty,
+        .Value(..) => panic("a type of the language's own has a type first"),
+    }
 }
 
 /// The type whose functions a block holds.

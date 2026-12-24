@@ -21,7 +21,7 @@ use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::generic_param::{ExactParam, GenericKind, GenericParam};
-use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
+use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
@@ -161,7 +161,7 @@ impl MarkedArg {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SelfOf {
     /// The type of a block of its functions.
-    Type(Owner),
+    Type(OwnerRef),
     /// The type of an impl of a trait.
     Impl(TyId),
     /// A trait's first parameter: the type that implements it.
@@ -388,7 +388,11 @@ impl<'p> Resolver<'p> {
     fn block_self(&self, block: ImplId) -> Option<Result<SelfOf, Reported>> {
         match self.program.impls[block].of {
             ImplOf::Type {
-                target: Lazy::Done(Ok(Owner::Effect(_))),
+                target:
+                    Lazy::Done(Ok(OwnerRef {
+                        owner: Owner::Effect(_),
+                        ..
+                    })),
                 ..
             } => None,
             ImplOf::Type {
@@ -405,11 +409,11 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// The type `Self` is: the type of a block, with the block's parameters for the type's,
-    /// or a trait's first parameter.
+    /// The type `Self` is: the type of a block, as its header writes it, or a trait's first
+    /// parameter.
     pub(crate) fn self_of_ty(&mut self, of: SelfOf) -> TyId {
         match of {
-            SelfOf::Type(owner) => self.owner_ty(owner),
+            SelfOf::Type(target) => target.ty(&mut self.program.types),
             SelfOf::Impl(ty) => ty,
             SelfOf::Trait => match self.param_arg(0) {
                 Ok(Arg::Ty(ty)) => ty,
@@ -913,7 +917,7 @@ impl<'p> Resolver<'p> {
             let at = self.at(written);
             let target = match (mark, self.program.types[ty]) {
                 (_, TyKind::Error) => Err(Reported(())),
-                (ImplMark::Own, _) => self.own_target(ty, &scope, module, at),
+                (ImplMark::Own, _) => self.own_target(ty, &scope, module, written),
                 // A block's parameters would be the type's, and these have none.
                 (
                     ImplMark::Lang,
@@ -924,26 +928,26 @@ impl<'p> Resolver<'p> {
                 (
                     ImplMark::Lang,
                     TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
-                ) => Ok(Owner::Builtin(ty)),
+                ) => Ok((Owner::Builtin(ty), Program::NO_ARGS)),
                 (ImplMark::Lang, TyKind::Adt { .. }) => {
                     Err(self.error(SemaError::Lang(LangError::LangImplOfType { at })))
                 }
-                (ImplMark::Lang, TyKind::Str) if scope.is_empty() => Ok(Owner::Str),
-                (ImplMark::Lang, TyKind::Slice(_))
-                    if scope.len() == 1 && ty == self.owner_ty(Owner::Slice) =>
-                {
-                    Ok(Owner::Slice)
+                (ImplMark::Lang, TyKind::Str) if scope.is_empty() => {
+                    Ok((Owner::Str, Program::NO_ARGS))
                 }
-                (ImplMark::Lang, TyKind::Array { .. })
-                    if scope.len() == 2 && ty == self.owner_ty(Owner::Array) =>
-                {
-                    Ok(Owner::Array)
+                (ImplMark::Lang, TyKind::Slice(elem)) => {
+                    self.whole_target(Owner::Slice, &[Arg::Ty(elem)], at)
                 }
-                (ImplMark::Lang, TyKind::Ptr { mutability, .. })
-                    if scope.len() == 1 && ty == self.owner_ty(Owner::Ptr(mutability)) =>
-                {
-                    Ok(Owner::Ptr(mutability))
+                (ImplMark::Lang, TyKind::Array { elem, len }) => {
+                    self.whole_target(Owner::Array, &[Arg::Ty(elem), Arg::Value(len)], at)
                 }
+                (
+                    ImplMark::Lang,
+                    TyKind::Ptr {
+                        mutability,
+                        pointee,
+                    },
+                ) => self.whole_target(Owner::Ptr(mutability), &[Arg::Ty(pointee)], at),
                 (ImplMark::Lang, TyKind::Tuple(_)) => {
                     Err(self.error(SemaError::Trait(TraitError::ImplOfTuple { at })))
                 }
@@ -952,10 +956,7 @@ impl<'p> Resolver<'p> {
                     TyKind::Unit
                     | TyKind::Never
                     | TyKind::Ref { .. }
-                    | TyKind::Ptr { .. }
-                    | TyKind::Array { .. }
                     | TyKind::Str
-                    | TyKind::Slice(_)
                     | TyKind::Dyn(_)
                     | TyKind::Fn(_)
                     | TyKind::Param(_)
@@ -970,13 +971,13 @@ impl<'p> Resolver<'p> {
             };
             self.program.impls[block].of = ImplOf::Type {
                 mark,
-                target: Lazy::Done(target),
+                target: Lazy::Done(target.map(|(owner, args)| OwnerRef { owner, args })),
             };
         }
         for def in self.program.defs.ids() {
             let Def { name, parent, .. } = self.program.defs[def];
             let Some(ImplOf::Type {
-                target: Lazy::Done(Ok(owner)),
+                target: Lazy::Done(Ok(OwnerRef { owner, .. })),
                 ..
             }) = parent.block().map(|block| self.program.impls[block].of)
             else {
@@ -1006,7 +1007,7 @@ impl<'p> Resolver<'p> {
         mark: ImplMark,
         scope: &Range<u32>,
         module: ModuleId,
-    ) -> Result<Owner, Reported> {
+    ) -> Result<OwnerRef, Reported> {
         let effect = self.effect_named(node, Audience::Module)?;
         let at = self.at(node);
         if self.program.defs[effect].module != module {
@@ -1020,36 +1021,50 @@ impl<'p> Resolver<'p> {
             let why = EffectBlockWhy::Generic;
             return Err(self.error(SemaError::Effect(EffectError::EffectBlock { why, at })));
         }
-        Ok(Owner::Effect(effect))
+        Ok(OwnerRef {
+            owner: Owner::Effect(effect),
+            args: Program::NO_ARGS,
+        })
     }
 
-    /// The struct or enum a block with no marker is for, `ty`, written at `at` in `module`
-    /// with the block's parameters `scope`: one of its own module, with every parameter its
-    /// own, in their order.
+    /// The type of the language's own `owner` that a block of its functions, written at `at`, is for,
+    /// with the arguments `args`: each a parameter of the block, in their order, which has no other.
+    fn whole_target(
+        &mut self,
+        owner: Owner,
+        args: &[Arg],
+        at: Location,
+    ) -> Result<(Owner, ArgsId), Reported> {
+        let args = self.program.types.args.intern(args);
+        let is_whole = self.program.types.args[args].len() == self.generic_scope.len();
+        if is_whole && self.program.types.are_params(args) {
+            return Ok((owner, args));
+        }
+        Err(self.error(SemaError::Lang(LangError::LangImplForm { at })))
+    }
+
+    /// The struct or enum a block with no marker is for, `ty`, written at `node` in `module`
+    /// with the block's parameters `scope`: one of its own module, whose arguments name each of
+    /// them.
     fn own_target(
         &mut self,
         ty: TyId,
         scope: &Range<u32>,
         module: ModuleId,
-        at: Location,
-    ) -> Result<Owner, Reported> {
+        node: NodeId,
+    ) -> Result<(Owner, ArgsId), Reported> {
+        let at = self.at(node);
         match self.program.types[ty] {
             TyKind::Adt { def, .. } if self.program.defs[def].module != module => {
                 let declared = self.program.def_location(def);
                 Err(self.error(SemaError::Trait(TraitError::ImplElsewhere { at, declared })))
             }
             TyKind::Adt { def, args } => {
+                self.header_arg(Arg::Ty(ty), node)?;
                 if !self.names_each_param(args, scope) {
                     return Err(Reported(()));
                 }
-                // Its parameters are the type's, in their order.
-                if self.program.generics[def].len() == scope.len() && ty == self.self_ty(def) {
-                    return Ok(Owner::Adt(def));
-                }
-                Err(self.error(SemaError::Unbuilt {
-                    what: Unbuilt::Block,
-                    at,
-                }))
+                Ok((Owner::Adt(def), args))
             }
             TyKind::Bool
             | TyKind::Char

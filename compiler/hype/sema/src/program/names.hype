@@ -9,7 +9,7 @@ use core.panic.panic
 use core.string.String
 use program.Program
 use program.def.{Def, DefId}
-use program.impl_block.Owner
+use program.impl_block.{Owner, OwnerRef}
 use program.instance.Instance
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.regions.region_count
@@ -81,9 +81,15 @@ pub fn item_name(program: &Program, def: DefId) -> ItemName {
 
 /// The type whose `impl` block of its functions declares a function, where one does.
 pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
+    Some(owner_ref(program, def)?.owner)
+}
+
+/// The type, as its header writes it, of the `impl` block of functions that declares a function,
+/// where one does.
+pub fn owner_ref(program: &Program, def: DefId) -> Option[OwnerRef] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
-        .Ty(target: .Done(Ok(owner)), ..) => Some(owner),
+        .Ty(target: .Done(Ok(target)), ..) => Some(target),
         .Trait(..) => None,
         .Ty(..) => panic("a function of a block for no type is not checked"),
     }

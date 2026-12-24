@@ -4,6 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use collections::index;
+use source::Location;
 use syntax::{FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
 use crate::check::body_tables::Inferred;
@@ -20,7 +21,7 @@ use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
-use crate::program::impl_block::Owner;
+use crate::program::impl_block::{Owner, OwnerRef};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
@@ -125,15 +126,22 @@ impl Checker<'_> {
 
     /// The generic arguments of a method, `def`, of the type `owner` with its arguments
     /// `owner_args`, as the value it is called on or the type before the dot has them: the
-    /// method's own are inferred. An argument of the type's parameter marked `@must_close`
-    /// is held to the `impl` block's, which may not be.
+    /// method's own are inferred, and those of a block that writes other arguments than the type's
+    /// parameters are what makes them `owner_args`. An argument of the type's parameter marked
+    /// `@must_close` is held to the `impl` block's, which may not be. `at` is the method's name.
     fn method_args(
         &mut self,
         def: DefId,
         owner: Owner,
         owner_args: ArgsId,
+        at: Location,
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
+        let target = self.names.program.owner_ref(def);
+        let target = target.expect("a method is declared by a block of functions");
+        if !self.names.program.types.are_params(target.args) {
+            return self.args_of_header(def, target, owner_args, at, node);
+        }
         let params = self.names.program.generics[def].clone();
         let owned = index::from_usize(self.names.program.types.args[owner_args].len());
         debug_assert!(owned <= params.end - params.start);
@@ -191,6 +199,37 @@ impl Checker<'_> {
             self.walk.arg_stack.truncate(mark);
         })?;
         Ok(self.take_args(def, mark, inference, node))
+    }
+
+    /// The generic arguments of `def`, a function of a block for `target`, for which the block's
+    /// header is the type with the arguments `owner_args`: an error at `at` where none make it so.
+    fn args_of_header(
+        &mut self,
+        def: DefId,
+        target: OwnerRef,
+        owner_args: ArgsId,
+        at: Location,
+        node: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let mark = self.walk.arg_stack.len();
+        let params = self.names.program.generics[def].clone();
+        let inference = self.push_args(def, params, None, node)?;
+        let args = self.take_args(def, mark, inference, node);
+        let header = self.names.program.subst_args(target.args, args);
+        let of_args = |args| OwnerRef { args, ..target };
+        let types = &mut self.names.program.types;
+        let (found, expected) = (of_args(owner_args).ty(types), of_args(header).ty(types));
+        if self.is_same(found, expected, at) {
+            return Ok(args);
+        }
+        self.forget_args(args);
+        let error = CheckError::MethodOfOther {
+            header: target.ty(&mut self.names.program.types),
+            ty: self.resolved(found),
+            at,
+            declared: self.names.program.def_location(def),
+        };
+        Err(self.names.error(SemaError::Check(error)))
     }
 
     /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
@@ -509,38 +548,28 @@ impl Checker<'_> {
         // A method too, its `self` the first argument: the dot is short for this. A type's
         // own first, then a trait's.
         let called = owner.and_then(|(owner, written)| {
-            let (of, owner_args, ty) = match owner {
-                Owner::Adt(def) => {
-                    let args = self.item_args(def, written, base)?;
-                    let ty = self.names.intern(TyKind::Adt { def, args });
-                    (FieldsOwner::Def(def), args, ty)
-                }
-                Owner::Builtin(ty) => (FieldsOwner::Ty(ty), Program::NO_ARGS, ty),
-                Owner::Str => {
-                    let ty = self.names.intern(TyKind::Str);
-                    (FieldsOwner::Ty(ty), Program::NO_ARGS, ty)
-                }
-                Owner::Array => {
-                    let args = self.array_args(written, name, base)?;
-                    let &[Arg::Ty(elem), Arg::Value(len)] = &self.names.program.types.args[args]
-                    else {
-                        unreachable!("an array has a type and a number");
-                    };
-                    let ty = self.names.intern(TyKind::Array { elem, len });
-                    (FieldsOwner::Ty(ty), args, ty)
-                }
+            let owner_args = match owner {
+                Owner::Adt(def) => self.item_args(def, written, base)?,
+                Owner::Builtin(_) | Owner::Str => Program::NO_ARGS,
+                Owner::Array => self.array_args(written, name, base)?,
                 Owner::Slice | Owner::Ptr(_) => {
                     unreachable!("a slice and a pointer have no name before a dot")
                 }
                 Owner::Effect(_) => unreachable!("an effect is no type"),
             };
+            let args = owner_args;
+            let ty = OwnerRef { owner, args }.ty(&mut self.names.program.types);
+            let of = match owner {
+                Owner::Adt(def) => FieldsOwner::Def(def),
+                _ => FieldsOwner::Ty(ty),
+            };
+            let at = self.names.at_token(name);
             let symbol = self.names.symbol(name);
             let found = if self.has_own_method(owner, ty, symbol) {
                 self.method_named(owner, of, name)
-                    .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, node)?)))
+                    .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, at, node)?)))
             } else {
                 self.trait_method(ty, name, node).unwrap_or_else(|| {
-                    let at = self.names.at_token(name);
                     Err(self
                         .names
                         .error(SemaError::Check(CheckError::NoMethod { of, at })))
@@ -716,7 +745,8 @@ impl Checker<'_> {
         }
         let found = self.method_named(owner, FieldsOwner::Def(effect), name);
         Some(found.and_then(|def| {
-            let args = self.method_args(def, owner, Program::NO_ARGS, node)?;
+            let at = self.names.at_token(name);
+            let args = self.method_args(def, owner, Program::NO_ARGS, at, node)?;
             Ok((def, args))
         }))
     }
@@ -923,8 +953,9 @@ impl Checker<'_> {
             });
             return Some(Err(self.names.error(error)));
         }
+        let at = self.names.at_token(name);
         let found = self.method_named(owner, of, name);
-        Some(found.and_then(|def| Ok((def, self.method_args(def, owner, args, node)?))))
+        Some(found.and_then(|def| Ok((def, self.method_args(def, owner, args, at, node)?))))
     }
 
     /// A call of the function `def`, with the generic arguments `instance`, and the

@@ -73,9 +73,6 @@ impl 1 { }
 src/main.hype:78:6: error: expected a trait or an effect
 impl 1 for Held { }
      ^
-src/main.hype:87:6: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
-impl Grid[u8] { fn sum(self: &Self) { } }
-     ^^^^^^^^
-src/main.hype:89:13: error: the compiler does not check this yet: an item of this kind here
+src/main.hype:85:13: error: the compiler does not check this yet: an item of this kind here
 impl Held { comptime WIDE = 1_i32 }
             ^^^^^^^^^^^^^^^^^^^^^

@@ -1,3 +1,4 @@
+use collections.all_below.all_below
 use collections.interner.{Interner, SliceInterner}
 use collections.table.SideTable
 use core.alloc.Heap
@@ -5,7 +6,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.ops.Index
 use core.vec.Vec
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind}
 use value.{Value, ValueId}
 
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
@@ -123,7 +124,7 @@ impl Types {
         facts
     }
 
-    fn arg_facts(self: &Self, arg: Arg) -> TyFacts {
+    pub fn arg_facts(self: &Self, arg: Arg) -> TyFacts {
         match arg {
             .Ty(ty) => self.facts[ty],
             .Value(value) => TyFacts(
@@ -135,6 +136,15 @@ impl Types {
                 node_count: 0,
             ),
         }
+    }
+
+    /// Whether each of some arguments is the generic parameter at its own position.
+    pub fn are_params(self: &Self, args: ArgsId) -> bool {
+        let args = self.args.get(args)
+        all_below(args.len(), |nth| match args[nth] {
+            .Ty(ty) => self.kinds[ty] is .Param(ParamTy(index:, ..)) && index == nth,
+            .Value(value) => self.values[value] is .Param(index:, ..) && index == nth,
+        })
     }
 
     /// Pushes to `out` each value of `arg` that is a `Value.Named`.

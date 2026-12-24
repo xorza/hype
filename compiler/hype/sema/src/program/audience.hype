@@ -5,7 +5,8 @@ use core.marker.Copy
 use program.Program
 use program.def.DefId
 use program.module.ModuleId
-use program.package.PathId
+use program.package.{PackageId, PathId}
+use program.ty.{ArgsId, DynTy, TyId}
 use syntax.node.Visibility
 
 /// The modules that see something, from the fewest on.
@@ -72,4 +73,45 @@ pub fn is_seen_by(program: &Program, seen: Audience, audience: Audience) -> bool
 /// Whether `path` is `parent`, or is under it.
 fn is_under(program: &Program, path: PathId, parent: PathId) -> bool {
     program.paths.get(path).starts_with(program.paths.get(parent))
+}
+
+/// Who of `audience` sees every type that `args` are written with too.
+pub fn with_args(
+    program: &Program,
+    audience: Audience,
+    args: ArgsId,
+    package: PackageId,
+) -> Audience {
+    mut audience = audience
+    for arg in program.types.args.get(args) {
+        if *arg is .Ty(ty) {
+            narrow(program, ty, package, &mut audience)
+        }
+    }
+    audience
+}
+
+/// Leaves in `audience` who sees every type `ty` is written with too.
+fn narrow(program: &Program, ty: TyId, package: PackageId, audience: &mut Audience) {
+    if program.types[ty] is .Adt(def:, ..) | .Dyn(DynTy(def:, ..)) {
+        *audience = with_def(program, *audience, def, package)
+    }
+    program.types
+        .any_part(ty, |part| {
+            if part is .Ty(ty) {
+                narrow(program, ty, package, audience)
+            }
+            false
+        })
+        .drop()
+}
+
+/// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone: no
+/// other is named there.
+pub fn with_def(program: &Program, audience: Audience, def: DefId, package: PackageId) -> Audience {
+    if program.modules[program.defs[def].module].package == package {
+        both(program, audience, audience_of(program, def))
+    } else {
+        audience
+    }
 }

@@ -152,6 +152,12 @@ test "what may be written is offered" fn(heap: Heap) {
                 "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f() uses Log { Log.| }\n",
             items: "'none() 'add(|)",
         ),
+        // Of an `impl` block for other arguments, none.
+        (
+            text:
+                "struct G[T] { t: T }\nimpl[T] G[T] { fn all(self: &Self) { } }\nimpl G[u8] { fn sum(self: &Self) { } }\nimpl G[u16] { fn wide(self: &Self) { } }\nfn f(g: &G[u8]) { g.| }\n",
+            items: "t 'all() 'sum()",
+        ),
         // Of a module.
         (text: "use shapes\nfn f() { shapes.| }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),
         (text: "use shapes\nfn f(a: shapes.|) { }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),

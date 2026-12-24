@@ -5,7 +5,8 @@ use crate::program::def::DefId;
 use crate::program::lazy::Lazy;
 use crate::program::module::ModuleId;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::TyId;
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::types::Types;
 
 pub(crate) type ImplId = Id<ImplBlock>;
 
@@ -26,7 +27,7 @@ pub(crate) enum ImplOf {
     Type {
         mark: ImplMark,
         /// The type, read once every module's names are known.
-        target: Lazy<Owner>,
+        target: Lazy<OwnerRef>,
     },
     /// An impl of a trait: written, or what `@derive(Trait)` on the struct or the enum
     /// `derived` stands for.
@@ -50,6 +51,16 @@ pub(crate) enum ImplMark {
     Lang,
 }
 
+/// The type a block of functions is for, as its header writes it: `Grid[u8]`, or `Grid[T]` with a
+/// parameter of the block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OwnerRef {
+    pub(crate) owner: Owner,
+    /// What the header writes for each parameter of the type: an array's are that of its values and
+    /// their number, a slice's and a pointer's the one type.
+    pub(crate) args: ArgsId,
+}
+
 /// The type whose functions a block holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Owner {
@@ -67,6 +78,30 @@ pub(crate) enum Owner {
     Ptr(Mutability),
     /// An effect, which is no type: its functions are called by its name, and have no `Self`.
     Effect(DefId),
+}
+
+impl OwnerRef {
+    pub(crate) fn ty(self, types: &mut Types) -> TyId {
+        let kind = match (self.owner, &types.args[self.args]) {
+            (Owner::Adt(def), _) => TyKind::Adt {
+                def,
+                args: self.args,
+            },
+            (Owner::Builtin(ty), _) => return ty,
+            (Owner::Str, _) => TyKind::Str,
+            (Owner::Slice, &[Arg::Ty(elem)]) => TyKind::Slice(elem),
+            (Owner::Array, &[Arg::Ty(elem), Arg::Value(len)]) => TyKind::Array { elem, len },
+            (Owner::Ptr(mutability), &[Arg::Ty(pointee)]) => TyKind::Ptr {
+                mutability,
+                pointee,
+            },
+            (Owner::Slice | Owner::Array | Owner::Ptr(_), _) => {
+                unreachable!("a type of the language's own has its arguments")
+            }
+            (Owner::Effect(_), _) => unreachable!("an effect is no type"),
+        };
+        types.intern(kind)
+    }
 }
 
 impl ImplBlock {

@@ -1,0 +1,133 @@
+//- package
+name = "corpus.impl_of_some"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.marker.Copy
+use core.mem.size_of
+use std.out.Out
+
+@derive(Copy)
+struct Grid[T] { cell: T }
+
+impl[T] Grid[T] {
+    fn get(self: &Self) -> &T {
+        &self.cell
+    }
+
+    fn new(cell: T) -> Self {
+        Grid(cell: cell.move())
+    }
+}
+
+impl Grid[u8] {
+    fn sum(self: &Self) -> u32 {
+        u32.from(self.cell) + 1
+    }
+
+    fn zero() -> Self {
+        Self(cell: 0)
+    }
+
+    fn both(self: &Self) -> u32 {
+        Self.zero().sum() + self.sum()
+    }
+}
+
+// A number for one parameter, and a parameter that stands for two.
+struct Matrix[T, comptime ROWS: usize, comptime COLUMNS: usize] {
+    rows: Array[Array[T, COLUMNS], ROWS],
+}
+
+impl[T: Copy] Matrix[T, 2, 2] {
+    fn corner(self: &Self) -> T {
+        self.rows[1][1]
+    }
+}
+
+impl[T: Copy, comptime N: usize] Matrix[T, N, N] {
+    fn size(self: &Self) -> usize {
+        N
+    }
+
+    fn paired[U](self: &Self, other: U) -> Pair[T, U] {
+        Pair(a: self.rows[0][0], b: other.move())
+    }
+}
+
+struct Pair[A, B] { a: A, b: B }
+
+// The type's parameters in another order.
+impl[A, B] Pair[B, A] {
+    fn swap(self: Self) -> Pair[A, B] {
+        let Pair(a:, b:) = self.move()
+        Pair(a: b.move(), b: a.move())
+    }
+}
+
+impl[T] Pair[T, T] {
+    fn pick(self: &Self, first: bool) -> &T {
+        if first { &self.a } else { &self.b }
+    }
+}
+
+impl[T] Pair[&T, i32] {
+    fn lent(self: Self) -> &T {
+        self.a
+    }
+}
+
+enum Tree[T] { Leaf(value: T), Empty }
+
+impl Tree[Grid[u8]] {
+    fn total(self: &Self) -> u32 {
+        match self {
+            .Leaf(value) => value.sum(),
+            .Empty => 0,
+        }
+    }
+}
+
+// What a type is made of is asked of the header's.
+impl[T] Pair[Grid[T], T] {
+    fn sizes() -> (whole: usize, cell: usize) {
+        (whole: size_of[Self](), cell: size_of[T]())
+    }
+
+    fn names(self: &Self) -> usize {
+        mut count = 0_usize
+        comptime for f in Self.fields {
+            count += f.name.len() + size_of[f.type]()
+        }
+        comptime if T.name == "u16" {
+            count += 100
+        }
+        count
+    }
+}
+
+fn first_of[T](pair: &Pair[T, T]) -> &T {
+    pair.pick(true)
+}
+
+fn main()
+        uses Out {
+    let grid = Grid(cell: 4_u8)
+    Out.print("${Grid(cell: 1).sum()}")
+    Out.print("${grid.sum()} ${grid.both()} ${grid.get()}")
+    Out.print("${Grid.zero().sum()} ${Grid[u8].zero().cell} ${Grid.sum(&Grid.new(9))}")
+    let matrix = Matrix(rows: [[1_i32, 2], [3, 4]])
+    Out.print("${matrix.corner()} ${matrix.size()} ${matrix.paired("x").b}")
+    let pair = Pair(a: 1_i32, b: "one")
+    Out.print("${pair.swap().a}")
+    Out.print("${Pair(a: 5, b: 6_u8).pick(false)}")
+    let n = 7_i64
+    let lent = {
+        let pair = Pair(a: &n, b: 1_i32)
+        pair.move().lent()
+    }
+    let (whole:, cell:) = Pair[Grid[u16], u16].sizes()
+    let grids = Pair(a: Grid(cell: 1_u16), b: 2_u16)
+    Out.print("${whole} ${cell} ${grids.names()} ${first_of(&Pair(a: 3_u8, b: 4))}")
+    Out.print("${lent} ${Tree.Leaf(Grid(cell: 2)).total()}")
+}

@@ -29,6 +29,14 @@ pub(crate) enum CheckError {
         of: FieldsOwner,
         at: Location,
     },
+    /// A function of an `impl` for other arguments of the type than those of `ty`: for `header`.
+    /// `at` is its name.
+    MethodOfOther {
+        header: TyId,
+        ty: TyId,
+        at: Location,
+        declared: Location,
+    },
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver {
         at: Location,
@@ -255,6 +263,21 @@ impl CheckError {
                 ),
                 at,
             ),
+            Self::MethodOfOther {
+                header,
+                ty,
+                at,
+                declared,
+            } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "`{}` is a function of `{}`, not of `{}`",
+                    text_at(program, at),
+                    program.ty_name(header),
+                    program.ty_name(ty)
+                );
+                (message, at)
+            }
             Self::NoReceiver { at, declared } => {
                 notes = note("declared here", declared);
                 let message = format!(

@@ -3,7 +3,9 @@ use core::ops::Index;
 
 use collections::{Id, Interner, SideTable, SliceInterner};
 
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind,
+};
 use crate::value::{Value, ValueId};
 
 /// The most nodes a type a program works with has: a function or an impl whose type doubles each
@@ -95,7 +97,7 @@ impl Types {
             })
     }
 
-    fn arg_facts(&self, arg: Arg) -> TyFacts {
+    pub(crate) fn arg_facts(&self, arg: Arg) -> TyFacts {
         match arg {
             Arg::Ty(ty) => self.facts[ty],
             Arg::Value(value) => TyFacts {
@@ -105,6 +107,18 @@ impl Types {
                 ..TyFacts::default()
             },
         }
+    }
+
+    /// Whether each of some arguments is the generic parameter at its own position.
+    pub(crate) fn are_params(&self, args: ArgsId) -> bool {
+        (0..).zip(&self.args[args]).all(|(nth, &arg)| match arg {
+            Arg::Ty(ty) => {
+                matches!(self.kinds[ty], TyKind::Param(ParamTy { index, .. }) if index == nth)
+            }
+            Arg::Value(value) => {
+                matches!(self.values[value], Value::Param { index, .. } if index == nth)
+            }
+        })
     }
 
     /// Whether `is_sought` holds of a type or a value `ty` is written with, one level down.

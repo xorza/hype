@@ -373,40 +373,7 @@ fn param_ty(
     }
 }
 
-/// The type of the `impl` block's struct or enum, `owner`, with the block's parameters
-/// for its own, as `Self` stands for it.
-/// The type of an `impl` block for `owner`, with the block's parameters for the type's,
-/// as `Self` stands for it: an array's are `T` and `N`, in this order.
-pub(parent) fn owner_ty(resolver: &mut Resolver, owner: Owner) -> TyId {
-    match owner {
-        .Adt(def) => self_ty(resolver, def),
-        .Builtin(ty) => ty,
-        .Effect(..) => panic("an effect is no type"),
-        .StrTy => resolver.intern(TyKind.StrTy),
-        .Slice => {
-            assert(!resolver.generic_scope.is_empty())
-            match resolver.param_arg(0) {
-                Ok(.Ty(elem)) => resolver.intern(TyKind.Slice(elem)),
-                _ => resolver.intern(TyKind.Error),
-            }
-        },
-        .ArrayTy => {
-            assert(resolver.generic_scope.len() >= 2)
-            match resolver.param_arg(0), resolver.param_arg(1) {
-                Ok(.Ty(elem)), Ok(.Value(len)) => { resolver.intern(TyKind.ArrayTy(elem:, len:)) },
-                _, _ => resolver.intern(TyKind.Error),
-            }
-        },
-        .Ptr(mutability) => {
-            assert(!resolver.generic_scope.is_empty())
-            match resolver.param_arg(0) {
-                Ok(.Ty(pointee)) => resolver.intern(TyKind.Ptr(mutability:, pointee:)),
-                _ => resolver.intern(TyKind.Error),
-            }
-        },
-    }
-}
-
+/// The struct or the enum `owner`, with the parameters of the scope for its own.
 pub(parent) fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
     let count = resolver.program.generics[owner].len()
