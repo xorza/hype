@@ -6,10 +6,9 @@ proposal when it is next, which takes over what stands here, and it leaves this 
 
 ## In order
 
-1. **What a later version could change only by breaking programs is settled first**, as it shapes the library: whether a parameter may
-   have a [default value](DESIGN.md#not-decided-yet), and whether the rule for
-   [memory changed behind a shared reference](#memory-changed-behind-a-shared-reference-and-layouts) has to be there from the first
-   release.
+1. **A struct's field may have a [default](DESIGN.md#structs-and-methods)**, in both compilers, the formatter and the grammars, and
+   `Command` of `std` takes it. It comes before the release, as a pattern written before it may name every field of a struct that then
+   gains one.
 2. **What an ordinary program asks of the library, and does not find**, before others build on it:
    - of numbers, `abs`, `pow`, `round`, and what goes by a table or a series, as `sin` and `ln`;
    - of a `Vec`, a value put in or taken out in the middle, and a search of a sorted one; of a `Str`, a part replaced;
@@ -43,8 +42,8 @@ What is known of it is [measured](research/2026-12-24-linking-layouts-two-compil
 - **A tag hidden in a value the payload cannot take, and fields moved within a struct not marked `@layout(c)`**, change
   `size_of`, so both compilers change with them. The first makes an `Option[&T]` 8 bytes and not 16. To the compiler it is worth 0.9% of its time
   and 4% of its memory, and moved fields nothing and 1%. No program may rely on a layout, so either can come in any version.
-- **To find out**: who may name the type, `core` alone or any package with `unsafe` code; and whether its rule has to come before the first release, as a
-  package written without the rule may break by it. A tag is never hidden in such memory, as another thread may write there while it is read.
+- **The rule programs are held to is [decided](DESIGN.md#unsafe-code)**, so the type can come in any version. A tag is never hidden in
+  such memory, as another thread may write there while it is read.
 
 ### An executable at a random address, on Linux
 
