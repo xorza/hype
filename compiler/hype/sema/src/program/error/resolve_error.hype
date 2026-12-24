@@ -112,6 +112,28 @@ pub enum ResolveError {
     TypeTooLarge(at: Location),
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant(at: Location),
+    /// `player.Player.Inner`: what is no module before a dot, in a type, a trait or a value
+    /// argument.
+    NoModule(at: Location),
+    /// A function's name, or a type's that has no functions, before the dot of a call.
+    NothingAfterDot(at: Location),
+    /// `Self` before a dot or a value's fields where it is `ty`, no struct and no enum.
+    SelfOfNoAdt(ty: TyId, at: Location),
+    /// A name for `ty`, which has no name of its own, as a tuple has none, where a value is.
+    NamelessType(ty: TyId, at: Location),
+    /// `pick[i32]`, a function with its arguments, where a value is.
+    ArgsOfValue(at: Location),
+    /// An associated type of a type that is known, `Self.Item` in an `impl` of no trait.
+    AssocOfKnown(at: Location),
+    /// An associated type in the header of an impl, whose bounds are read after it.
+    AssocInHeader(at: Location),
+    /// An argument left out of the type of a field, whose default gives or takes a parameter through
+    /// a `fn`: which regions the parameter brings there is not known while the fields are read.
+    DefaultHoldsFn(at: Location),
+    /// An enum with no variant. `at` is its name.
+    EmptyEnum(at: Location),
+    /// An item of a kind that `holder` holds none of.
+    ItemPlace(holder: Holder, at: Location),
 }
 
 impl ResolveError {
@@ -245,6 +267,8 @@ impl ResolveError {
                     .Trait => "a trait",
                     .Effect => "an effect",
                     .TraitOrEffect => "a trait or an effect",
+                    .Name => "a name",
+                    .Pattern => "a pattern",
                 }
                 (message: String.from(program.heap, "expected ${what}"), location: at)
             },
@@ -452,6 +476,83 @@ impl ResolveError {
                 ),
                 location: at,
             ),
+            .NoModule(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter",
+                ),
+                location: at,
+            ),
+            .NothingAfterDot(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has",
+                ),
+                location: at,
+            ),
+            .SelfOfNoAdt(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`Self` is ${ty_phrase(program, ty)} here, and names a struct or an enum alone where a value is: the type is written itself",
+                ),
+                location: at,
+            ),
+            .NamelessType(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` names ${ty_phrase(program, ty)}, which is no struct and no enum: a value of it is written with no name, and it has no functions",
+                ),
+                location: at,
+            ),
+            .ArgsOfValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it",
+                ),
+                location: at,
+            ),
+            .AssocOfKnown(at) => (
+                message: String.from(
+                    program.heap,
+                    "an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself",
+                ),
+                location: at,
+            ),
+            .AssocInHeader(at) => (
+                message: String.from(
+                    program.heap,
+                    "the header of an `impl` names no associated type, as the bounds that give one are read after it",
+                ),
+                location: at,
+            ),
+            .DefaultHoldsFn(at) => (
+                message: String.from(
+                    program.heap,
+                    "a default of `${text_at(program, at)}` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out",
+                ),
+                location: at,
+            ),
+            .EmptyEnum(at) => (
+                message: String.from(
+                    program.heap,
+                    "an enum has a variant: `Never` is the type with no value, and `struct Tag { }` one that only tells two types apart",
+                ),
+                location: at,
+            ),
+            .ItemPlace(holder:, at:) => {
+                let what = match holder {
+                    .Module =>
+                        "an associated type is a trait's or an impl's of one: `comptime Name = …` names a type",
+                    .Impl => "an `impl` block of no trait holds functions alone",
+                    .ImplOfTrait =>
+                        "an impl of a trait holds the functions and the associated types of the trait",
+                    .Trait => "a trait holds functions and associated types alone",
+                    .Effect => "an effect holds functions alone",
+                    .Variant =>
+                        "a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives",
+                }
+                (message: String.from(program.heap, what), location: at)
+            },
         }
         told(message.move(), location, notes.move())
     }
@@ -468,7 +569,11 @@ pub enum ArgOf {
 
 /// A kind of thing a place takes.
 @derive(Copy, Eq)
-pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect }
+pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect, Name, Pattern }
+
+/// What an item is written in.
+@derive(Copy, Eq)
+pub enum Holder { Module, Impl, ImplOfTrait, Trait, Effect, Variant }
 
 /// What keeps something from where it is named, that `seen` sees.
 fn private_to(program: &Program, seen: Audience) -> String {

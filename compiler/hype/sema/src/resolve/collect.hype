@@ -11,7 +11,7 @@ use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
 use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
-use program.error.resolve_error.ResolveError
+use program.error.resolve_error.{Holder, ResolveError}
 use program.error.trait_error.TraitError
 use program.hint.misplaced_marker
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
@@ -155,13 +155,23 @@ impl Collector {
         self.program.errors.push(SemaError.Unbuilt(what:, at:))
     }
 
+    /// Reports the item at `node`, of a kind that `holder` holds none of.
+    fn misplaced(self: &mut Self, holder: Holder, module: ModuleId, node: NodeId) {
+        let file = self.program.modules[module].file
+        let at = self.program.node_location(file, node)
+        self.program.errors.push(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:)))
+    }
+
     /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
     /// such.
     fn refuse_marker(self: &mut Self, module: ModuleId, attribute: NodeId) {
         let file = self.program.modules[module].file
         match misplaced_marker(self.program, file, attribute) {
             Some(error) => self.program.errors.push(error),
-            None => self.unbuilt(Unbuilt.Marker, module, attribute),
+            None => {
+                let at = self.program.node_location(file, attribute)
+                self.program.errors.push(SemaError.Marker(MarkerError.MarkerPlace(at)))
+            },
         }
     }
 
@@ -228,7 +238,11 @@ impl Collector {
                             let at = self.program.token_location(file, name)
                             self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
                         },
-                        _, _ => self.unbuilt(Unbuilt.Member, module, member),
+                        .ComptimeLet(..), .Ty(..) => {
+                            self.unbuilt(Unbuilt.Member, module, member)
+                        },
+                        _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
+                        _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
                     }
                 }
             },
@@ -246,7 +260,7 @@ impl Collector {
                 self.test(module, item, name)
             },
             // An associated type stands in a trait or in an impl of one.
-            .AssocType(..) => self.unbuilt(Unbuilt.Member, module, item),
+            .AssocType(..) => self.misplaced(Holder.Module, module, item),
             _ => self.declare(module, item, Parent.Module),
         }
     }
@@ -428,7 +442,8 @@ impl Collector {
                             let at = self.program.token_location(file, name)
                             self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
                         },
-                        _, _ => self.unbuilt(Unbuilt.Member, module, member),
+                        _, .Effect => self.misplaced(Holder.Effect, module, member),
+                        _, _ => self.misplaced(Holder.Trait, module, member),
                     }
                 }
             },

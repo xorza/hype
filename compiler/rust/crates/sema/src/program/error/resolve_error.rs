@@ -131,6 +131,28 @@ pub(crate) enum ResolveError {
     TypeTooLarge { at: Location },
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant { at: Location },
+    /// `player.Player.Inner`: what is no module before a dot, in a type, a trait or a value
+    /// argument.
+    NoModule { at: Location },
+    /// A function's name, or a type's that has no functions, before the dot of a call.
+    NothingAfterDot { at: Location },
+    /// `Self` before a dot or a value's fields where it is `ty`, no struct and no enum.
+    SelfOfNoAdt { ty: TyId, at: Location },
+    /// A name for `ty`, which has no name of its own, as a tuple has none, where a value is.
+    NamelessType { ty: TyId, at: Location },
+    /// `pick[i32]`, a function with its arguments, where a value is.
+    ArgsOfValue { at: Location },
+    /// An associated type of a type that is known, `Self.Item` in an `impl` of no trait.
+    AssocOfKnown { at: Location },
+    /// An associated type in the header of an impl, whose bounds are read after it.
+    AssocInHeader { at: Location },
+    /// An argument left out of the type of a field, whose default gives or takes a parameter through
+    /// a `fn`: which regions the parameter brings there is not known while the fields are read.
+    DefaultHoldsFn { at: Location },
+    /// An enum with no variant. `at` is its name.
+    EmptyEnum { at: Location },
+    /// An item of a kind that `holder` holds none of.
+    ItemPlace { holder: Holder, at: Location },
 }
 
 impl ResolveError {
@@ -257,6 +279,8 @@ impl ResolveError {
                     Expected::Trait => "a trait",
                     Expected::Effect => "an effect",
                     Expected::TraitOrEffect => "a trait or an effect",
+                    Expected::Name => "a name",
+                    Expected::Pattern => "a pattern",
                 };
                 (format!("expected {what}"), at)
             }
@@ -445,6 +469,94 @@ impl ResolveError {
                 String::from("a variant's fields are seen wherever its enum is, and take no `pub`"),
                 at,
             ),
+            Self::NoModule { at } => (
+                format!(
+                    "`{}` is no module: a type, a trait or a value is named after one here, and an \
+                     associated type after a type parameter",
+                    text_at(program, at)
+                ),
+                at,
+            ),
+            Self::NothingAfterDot { at } => (
+                format!(
+                    "`{}` has nothing that is named after it, as a module, a struct, an enum, a trait \
+                     or an effect has",
+                    text_at(program, at)
+                ),
+                at,
+            ),
+            Self::SelfOfNoAdt { ty, at } => (
+                format!(
+                    "`Self` is {} here, and names a struct or an enum alone where a value is: the type \
+                     is written itself",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::NamelessType { ty, at } => (
+                format!(
+                    "`{}` names {}, which is no struct and no enum: a value of it is written with no \
+                     name, and it has no functions",
+                    text_at(program, at),
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::ArgsOfValue { at } => (
+                String::from(
+                    "a function is given as a `fn` by its name alone, which says its arguments, or \
+                     by a closure that calls it",
+                ),
+                at,
+            ),
+            Self::AssocOfKnown { at } => (
+                String::from(
+                    "an associated type is named after a type parameter, or after `Self` in a trait or \
+                     an impl of one: the type that this stands for is written itself",
+                ),
+                at,
+            ),
+            Self::AssocInHeader { at } => (
+                String::from(
+                    "the header of an `impl` names no associated type, as the bounds that give one are \
+                     read after it",
+                ),
+                at,
+            ),
+            Self::DefaultHoldsFn { at } => (
+                format!(
+                    "a default of `{}` is a `fn` that gives or takes a parameter of the type, and a \
+                     field's type writes such an argument out",
+                    text_at(program, at)
+                ),
+                at,
+            ),
+            Self::EmptyEnum { at } => (
+                String::from(
+                    "an enum has a variant: `Never` is the type with no value, and `struct Tag { }` \
+                     one that only tells two types apart",
+                ),
+                at,
+            ),
+            Self::ItemPlace { holder, at } => (
+                String::from(match holder {
+                    Holder::Module => {
+                        "an associated type is a trait's or an impl's of one: `comptime Name = …` \
+                         names a type"
+                    }
+                    Holder::Impl => "an `impl` block of no trait holds functions alone",
+                    Holder::ImplOfTrait => {
+                        "an impl of a trait holds the functions and the associated types of the trait"
+                    }
+                    Holder::Trait => "a trait holds functions and associated types alone",
+                    Holder::Effect => "an effect holds functions alone",
+                    Holder::Variant => {
+                        "a variant's fields are written out: a struct's are what a `comptime if` or a \
+                         `comptime for` gives"
+                    }
+                }),
+                at,
+            ),
         };
         told(message, location, notes)
     }
@@ -468,6 +580,19 @@ pub(crate) enum Expected {
     Trait,
     Effect,
     TraitOrEffect,
+    Name,
+    Pattern,
+}
+
+/// What an item is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    Module,
+    Impl,
+    ImplOfTrait,
+    Trait,
+    Effect,
+    Variant,
 }
 
 /// What keeps something from where it is named, that `seen` sees.

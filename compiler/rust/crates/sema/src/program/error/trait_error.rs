@@ -74,8 +74,8 @@ pub(crate) enum TraitError {
     /// An impl of a trait written in neither the trait's module nor that of a struct or an
     /// enum its header names before any bare parameter. `at` is the trait written.
     ImplOrphan { at: Location, trait_at: Location },
-    /// A parameter of an impl of a trait that its header does not name, so no use of the
-    /// trait tells its argument. `at` is the parameter.
+    /// A parameter of an `impl` block that its header does not name, so no use tells its
+    /// argument. `at` is the parameter.
     ImplParamUnused { at: Location },
     /// An impl of a trait whose header some type fits as well as an earlier one's, `first`.
     /// `at` is the trait written.
@@ -138,8 +138,7 @@ pub(crate) enum TraitError {
     /// An `impl` block with no trait for a struct of another module. `at` is the type
     /// written, and `declared` the struct.
     ImplElsewhere { at: Location, declared: Location },
-    /// An `impl` block with no trait for a type of the language: a number, `bool`, `()`,
-    /// `Never` or a reference. `at` is the type written.
+    /// An `impl` block with no trait for what is no struct and no enum. `at` is the type written.
     ImplBuiltin { ty: TyId, at: Location },
     /// An external function in an `impl` block. `at` is its name.
     ExternInImpl { at: Location },
@@ -536,7 +535,7 @@ impl TraitError {
             Self::ImplBuiltin { ty, at } => (
                 format!(
                     "{} takes a method through a trait alone: an `impl` block with no trait is \
-                     for a struct of its own module",
+                     for a struct or an enum of its own module",
                     program.ty_phrase(ty)
                 ),
                 at,

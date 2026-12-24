@@ -11,12 +11,12 @@ use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::error::comptime_error::{ComptimeError, Reflecting};
+use crate::program::error::resolve_error::Expected;
 use crate::program::generic_param::GenericKind;
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 
@@ -142,10 +142,7 @@ impl Resolver<'_> {
             }
             Reflected::Fields(_) | Reflected::Variants(_) => (Reflecting::List, None),
             Reflected::Text(_) | Reflected::Bool(_) | Reflected::Index(_) => {
-                return Err(self.error(SemaError::Unbuilt {
-                    what: Unbuilt::BeforeDot,
-                    at,
-                }));
+                (Reflecting::Value, None)
             }
         };
         found.ok_or_else(|| {
@@ -198,7 +195,7 @@ impl Resolver<'_> {
             }
         };
         if self.node(pattern) != Node::Name {
-            return Err(self.unbuilt(Unbuilt::PatternForm, pattern));
+            return Err(self.expected(Expected::Name, pattern));
         }
         let name = self.first_token(pattern);
         self.declarable(name)?;

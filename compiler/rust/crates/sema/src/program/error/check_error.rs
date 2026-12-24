@@ -201,6 +201,10 @@ pub(crate) enum CheckError {
     UnsafeFnValue {
         at: Location,
     },
+    /// `*mut x`, where a value is. `at` is all of it.
+    PointerOf {
+        at: Location,
+    },
     /// A generic argument left out of an expression that nothing in its statement states:
     /// the parameter's `name`.
     CannotInfer {
@@ -513,6 +517,13 @@ impl CheckError {
                 String::from(
                     "an `unsafe fn` is no value of a `fn` type, which is called outside an \
                      `unsafe` block",
+                ),
+                at,
+            ),
+            Self::PointerOf { at } => (
+                String::from(
+                    "`*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads \
+                     what `x` refers to",
                 ),
                 at,
             ),

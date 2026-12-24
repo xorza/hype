@@ -4,19 +4,19 @@ fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
 src/main.hype:1:49: error: `Str` has no size of its own, so it is held behind a reference or a pointer
 fn types(b: *u8, c: [u8], e: fn(i32) -> i32, f: Str) { }
                                                 ^^^
-src/main.hype:5:20: error: the compiler does not check this yet: a default with a `fn` of the type's parameter, in the type of a field
+src/main.hype:5:20: error: a default of `Deferred[i32]` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
 struct Defers { d: Deferred[i32] }
                    ^^^^^^^^^^^^^
-src/main.hype:9:19: error: the compiler does not check this yet: a default with a `fn` of the type's parameter, in the type of a field
+src/main.hype:9:19: error: a default of `Given[i32]` is a `fn` that gives or takes a parameter of the type, and a field's type writes such an argument out
 struct Gives { d: Given[i32] }
                   ^^^^^^^^^^
-src/main.hype:13:13: error: the compiler does not check this yet: a place of a value with no size
+src/main.hype:13:13: error: a `Str` is reached through a reference alone, as `&text[i..j]`
     let b = *"text"
             ^^^^^^^
-src/main.hype:14:13: error: the compiler does not check this yet: `*mut` before a value
+src/main.hype:14:13: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
     let e = *mut a
             ^^^^^^
-src/main.hype:15:13: error: the compiler does not check this yet: an expression of this form
+src/main.hype:15:13: error: expected a value
     let f = dyn a
             ^^^^^
 src/main.hype:16:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type

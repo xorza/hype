@@ -13,12 +13,11 @@ use crate::program::error::check_error::CheckError;
 use crate::program::error::comptime_error::ComptimeError;
 use crate::program::error::pattern_error::PatternError;
 use crate::program::error::place_error::{PlaceError, Through};
-use crate::program::error::resolve_error::Expected;
+use crate::program::error::resolve_error::{Expected, ResolveError};
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::Named;
 
 impl Checker<'_> {
@@ -114,11 +113,12 @@ impl Checker<'_> {
             self.changeable(place, Change::Borrow);
         }
         let pointee = self.ty(place);
-        // The closure a `fn` held by value lends is reached through it, a place no lowering
-        // reads yet.
         if let (TyKind::Fn(_), Some(Reach::Owned) | None) = (self.kind(pointee), self.reach(place))
         {
-            return self.unbuilt(Unbuilt::FnLent, node);
+            let at = self.names.at(node);
+            self.names
+                .error(SemaError::Place(PlaceError::LendsOwnedFn { at }));
+            return self.error_expr(node);
         }
         let ty = self.names.reference(mutability, pointee);
         let borrow = Borrow::from(mutability);
@@ -136,10 +136,11 @@ impl Checker<'_> {
         }
         let ty = self.known(self.body.tys[reference], operand);
         match self.kind(ty) {
-            // Where the length of a place of `Str` is, a value of no size its type states, is
-            // not decided.
             TyKind::Ref { pointee, .. } if self.kind(pointee) == TyKind::Str => {
-                self.unbuilt(Unbuilt::UnsizedPlace, node)
+                let at = self.names.at(node);
+                self.names
+                    .error(SemaError::Place(PlaceError::StrValue { at }));
+                self.error_expr(node)
             }
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
             TyKind::Ptr { pointee, .. } => {
@@ -373,7 +374,10 @@ impl Checker<'_> {
             };
         }
         if self.names.token_text(name) == "move" {
-            return self.unbuilt(Unbuilt::MoveUncalled, node);
+            let at = self.names.at(node);
+            self.names
+                .error(SemaError::Place(PlaceError::MoveUncalled { at }));
+            return self.error_expr(node);
         }
         // `Shape.Empty`, a variant with no fields.
         if let Some((named, written)) = self.named_before_dot(base) {
@@ -435,10 +439,19 @@ impl Checker<'_> {
     /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
     /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
     /// its `Index` gives. Where `base` names an item, the brackets are its generic
-    /// arguments, which only a call or a dot takes yet.
+    /// arguments, which only a call or a dot takes.
     pub(super) fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-        if self.named_before_dot(base).is_some() {
-            return self.unbuilt(Unbuilt::ItemArgs, node);
+        if let Some((named, _)) = self.named_before_dot(base) {
+            match named {
+                Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Fn => {
+                    let at = self.names.at(node);
+                    self.names
+                        .error(SemaError::Resolve(ResolveError::ArgsOfValue { at }));
+                }
+                Ok(_) => self.expected(Expected::Value, node),
+                Err(Reported(())) => {}
+            }
+            return self.error_expr(node);
         }
         let mut base = self.place(base, Expect::None);
         while let Some(value) = self.box_get(base) {

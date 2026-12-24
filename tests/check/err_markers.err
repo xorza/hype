@@ -91,7 +91,7 @@ src/main.hype:52:23: error: `Nothing` is not declared
 src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:53:23: error: the compiler does not check this yet: a type of this form
+src/main.hype:53:23: error: expected a type
         let n = f.has(1)
                       ^
 src/main.hype:59:12: note: found in the instance `asks[Fine]`

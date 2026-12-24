@@ -17,7 +17,7 @@ use crate::program::error::SemaError;
 use crate::program::error::effect_error::{EffectBlockWhy, EffectError};
 use crate::program::error::lang_error::{LangError, LangUse};
 use crate::program::error::pattern_error::PatternError;
-use crate::program::error::resolve_error::{ArgOf, ResolveError};
+use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::generic_param::{ExactParam, GenericKind, GenericParam};
@@ -589,6 +589,12 @@ impl<'p> Resolver<'p> {
         self.error(SemaError::Unbuilt { what, at })
     }
 
+    /// Reports that `what` belongs where `node` stands.
+    pub(crate) fn expected(&mut self, what: Expected, node: NodeId) -> Reported {
+        let at = self.at(node);
+        self.error(SemaError::Resolve(ResolveError::Expected { what, at }))
+    }
+
     pub(crate) fn intern(&mut self, ty: TyKind) -> TyId {
         self.program.types.intern(ty)
     }
@@ -755,10 +761,10 @@ impl<'p> Resolver<'p> {
                         TyKind::Adt { def, .. } => Ok(Named::Def(def)),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
-                        _ => Err(self.error(SemaError::Unbuilt {
-                            what: Unbuilt::BeforeDot,
-                            at,
-                        })),
+                        _ => {
+                            Err(self
+                                .error(SemaError::Resolve(ResolveError::SelfOfNoAdt { ty, at })))
+                        }
                     }
                 }
                 Some(Err(reported)) => Err(reported),
@@ -810,12 +816,14 @@ impl<'p> Resolver<'p> {
     /// The module the expression before a dot names, in a type.
     fn module_at(&mut self, node: NodeId) -> Result<ModuleId, Reported> {
         let Node::Name = self.node(node) else {
-            return Err(self.unbuilt(Unbuilt::BeforeDot, node));
+            let at = self.at(node);
+            return Err(self.error(SemaError::Resolve(ResolveError::NoModule { at })));
         };
         match self.name_of_item(self.first_token(node))? {
             Named::Module(module) => Ok(module),
             Named::Def(_) | Named::Variant { .. } | Named::Builtin(_) => {
-                Err(self.unbuilt(Unbuilt::BeforeDot, node))
+                let at = self.at(node);
+                Err(self.error(SemaError::Resolve(ResolveError::NoModule { at })))
             }
         }
     }
@@ -875,10 +883,9 @@ impl<'p> Resolver<'p> {
                 (
                     ImplMark::Lang,
                     TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
-                ) if !scope.is_empty() => Err(self.error(SemaError::Unbuilt {
-                    what: Unbuilt::Block,
-                    at,
-                })),
+                ) if !scope.is_empty() => {
+                    Err(self.error(SemaError::Lang(LangError::LangImplForm { at })))
+                }
                 (
                     ImplMark::Lang,
                     TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_),
@@ -905,9 +912,6 @@ impl<'p> Resolver<'p> {
                 (ImplMark::Lang, TyKind::Tuple(_)) => {
                     Err(self.error(SemaError::Trait(TraitError::ImplOfTuple { at })))
                 }
-                // A block for some arguments of an array alone is not checked yet, as one of
-                // a struct's; a type reached through a reference takes its functions with
-                // `@intrinsic`, which reads its length.
                 (
                     ImplMark::Lang,
                     TyKind::Unit
@@ -921,10 +925,7 @@ impl<'p> Resolver<'p> {
                     | TyKind::Fn(_)
                     | TyKind::Param(_)
                     | TyKind::Assoc(_),
-                ) => Err(self.error(SemaError::Unbuilt {
-                    what: Unbuilt::Block,
-                    at,
-                })),
+                ) => Err(self.error(SemaError::Lang(LangError::LangImplForm { at }))),
                 (ImplMark::Lang, TyKind::Closure(_)) => {
                     unreachable!("a closure's type is written nowhere")
                 }
@@ -997,24 +998,24 @@ impl<'p> Resolver<'p> {
         module: ModuleId,
         at: Location,
     ) -> Result<Owner, Reported> {
-        let is_whole = match self.program.types[ty] {
-            TyKind::Adt { def, .. } => {
-                self.program.generics[def].len() == scope.len() && ty == self.self_ty(def)
-            }
-            _ => false,
-        };
         match self.program.types[ty] {
             TyKind::Adt { def, .. } if self.program.defs[def].module != module => {
                 let declared = self.program.def_location(def);
                 Err(self.error(SemaError::Trait(TraitError::ImplElsewhere { at, declared })))
             }
-            // A block for some arguments of a type alone is not checked yet: its parameters
-            // are the type's, in their order.
-            TyKind::Adt { .. } if !is_whole => Err(self.error(SemaError::Unbuilt {
-                what: Unbuilt::Block,
-                at,
-            })),
-            TyKind::Adt { def, .. } => Ok(Owner::Adt(def)),
+            TyKind::Adt { def, args } => {
+                if !self.names_each_param(args, scope) {
+                    return Err(Reported(()));
+                }
+                // Its parameters are the type's, in their order.
+                if self.program.generics[def].len() == scope.len() && ty == self.self_ty(def) {
+                    return Ok(Owner::Adt(def));
+                }
+                Err(self.error(SemaError::Unbuilt {
+                    what: Unbuilt::Block,
+                    at,
+                }))
+            }
             TyKind::Bool
             | TyKind::Char
             | TyKind::Int(_)
@@ -1025,15 +1026,14 @@ impl<'p> Resolver<'p> {
             | TyKind::Ptr { .. }
             | TyKind::Array { .. }
             | TyKind::Str
-            | TyKind::Slice(_) => {
+            | TyKind::Slice(_)
+            | TyKind::Param(_)
+            | TyKind::Assoc(_)
+            | TyKind::Fn(_)
+            | TyKind::Dyn(_) => {
                 Err(self.error(SemaError::Trait(TraitError::ImplBuiltin { ty, at })))
             }
             TyKind::Tuple(_) => Err(self.error(SemaError::Trait(TraitError::ImplOfTuple { at }))),
-            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) | TyKind::Dyn(_) => Err(self
-                .error(SemaError::Unbuilt {
-                    what: Unbuilt::Block,
-                    at,
-                })),
             TyKind::Error => Err(Reported(())),
             TyKind::Infer(_) => unreachable!("a type written is stated"),
             TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),

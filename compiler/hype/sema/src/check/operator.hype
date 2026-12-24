@@ -19,7 +19,6 @@ use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
 use program.ty.{TyId, VarKind}
-use program.unbuilt.Unbuilt
 use syntax.node.{BinaryOp, Mutability, NodeId, UnaryOp}
 use syntax.number_type.Signedness
 use value.bin_op.BinOp
@@ -88,7 +87,11 @@ pub(parent) fn unary(
         .Ref => return reference(checker, Mutability.Shared, operand, node, expect),
         .RefMut => return reference(checker, Mutability.Mutable, operand, node, expect),
         .Deref => return deref(checker, operand, node),
-        .DerefMut => return checker.unbuilt(Unbuilt.PointerOf, node),
+        .DerefMut => {
+            let at = checker.names.at(node)
+            checker.names.error(SemaError.Check(CheckError.PointerOf(at))).drop()
+            return checker.error_expr(node)
+        },
     }
     let hint = operand_hint(checker, expect)
     let value = checker.infer_expr(operand, hint)

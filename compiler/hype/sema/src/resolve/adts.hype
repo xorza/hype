@@ -12,7 +12,7 @@ use program.def.{Def, DefId, DefKind}
 use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
 use program.error.marker_error.MarkerError
-use program.error.resolve_error.ResolveError
+use program.error.resolve_error.{Expected, Holder, ResolveError}
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.impl_block.Owner
@@ -26,7 +26,6 @@ use program.ownership.{find_must_close, is_unsized}
 use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
-use program.unbuilt.Unbuilt
 use program.variant.Variant
 use resolve.{Resolver, Visit}
 use resolve.derived.declared_members
@@ -239,10 +238,9 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
         _ => { panic("an enum's node is its declaration") },
     }
     let markers = markers(resolver, def, attributes)
-    // An enum with no variant has no value, which nothing written here takes yet.
     if variants.is_empty() {
         let at = resolver.program.def_location(def)
-        fail resolver.error(SemaError.Unbuilt(what: Unbuilt.EmptyEnum, at:))
+        fail resolver.error(SemaError.Resolve(ResolveError.EmptyEnum(at)))
     }
     markers?
     mut result = Ok(())
@@ -327,7 +325,12 @@ pub fn variant(
                 ty:,
             ),
             _ => {
-                result = Err(resolver.unbuilt(Unbuilt.Member, member))
+                let at = resolver.at(member)
+                result = Err(
+                    resolver.error(
+                        SemaError.Resolve(ResolveError.ItemPlace(holder: Holder.Variant, at:)),
+                    ),
+                )
                 continue
             },
         }
@@ -346,7 +349,7 @@ pub fn variant(
         match resolver.node(field_name) {
             .Name => { },
             _ => {
-                result = Err(resolver.unbuilt(Unbuilt.FieldName, field_name))
+                result = Err(resolver.expected(Expected.Name, field_name))
                 continue
             },
         }
@@ -403,12 +406,12 @@ pub(parent) fn field(
             name:,
             ty:,
         ),
-        _ => { fail resolver.unbuilt(Unbuilt.Member, member) },
+        _ => panic("a struct with a member that is no field is derived"),
     }
     member_markers(resolver, owner, member, attributes)?
     match resolver.node(name) {
         .Name => { },
-        _ => { fail resolver.unbuilt(Unbuilt.FieldName, name) },
+        _ => { fail resolver.expected(Expected.Name, name) },
     }
     let token = resolver.first_token(name)
     resolver.declarable(token)?

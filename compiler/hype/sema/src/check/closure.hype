@@ -163,9 +163,8 @@ pub(parent) fn function_value(
     expect: Expect,
 ) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
-    // One of other code, and one with parameters of its own, are not values yet.
-    let program = &*checker.names.program
-    if program.defs[def].kind != DefKind.Fn || written_generic_count(program, def) != 0 {
+    // An external one is an `unsafe fn`, which the check below reports.
+    if written_generic_count(checker.names.program, def) != 0 {
         return checker.unbuilt(Unbuilt.FnValue, node)
     }
     if !closures_allowed(checker) {

@@ -42,6 +42,9 @@ pub(crate) enum LangError {
     /// An `@lang` block for a struct or an enum, whose functions its own block holds. `at` is
     /// the type.
     LangImplOfType { at: Location },
+    /// An `@lang` block for a type of the language with other parameters than its own, in their
+    /// order, or for one that has no functions. `at` is the type.
+    LangImplForm { at: Location },
     /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
     UnknownIntrinsic { at: Location },
     /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
@@ -130,6 +133,13 @@ impl LangError {
                 String::from(
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum \
                      or an effect are in a block with no marker",
+                ),
+                at,
+            ),
+            Self::LangImplForm { at } => (
+                String::from(
+                    "a block marked `@lang` is of a number, `bool`, `char`, `Str`, `[T]`, \
+                     `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone",
                 ),
                 at,
             ),

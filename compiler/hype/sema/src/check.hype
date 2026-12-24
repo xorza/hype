@@ -1168,7 +1168,10 @@ impl Checker {
                 self.names.error(SemaError.Pattern(PatternError.RestOutsidePattern(at))).drop()
                 self.error_expr(node)
             },
-            _ => self.unbuilt(Unbuilt.Expr, node),
+            _ => {
+                self.expected(Expected.Value, node)
+                self.error_expr(node)
+            },
         }
     }
 
@@ -1241,7 +1244,6 @@ impl Checker {
             .Variant(def:, variant:) => {
                 return unit_variant(self, def, StatedArgs.Unstated, variant, node)
             },
-            .Builtin(.Unchecked) => return self.unbuilt(Unbuilt.TypeName, node),
             .Module(..) | .Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
@@ -1249,8 +1251,7 @@ impl Checker {
     }
 
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
-        let at = self.names.at(node)
-        self.names.error(SemaError.Resolve(ResolveError.Expected(what:, at:))).drop()
+        self.names.expected(what, node).drop()
     }
 
     /// The field's name written at `token`.

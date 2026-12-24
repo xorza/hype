@@ -64,6 +64,12 @@ pub(crate) enum PlaceError {
     UnsizedAssigned { ty: TyId, at: Location },
     /// `.drop()` of a must-close value, which ends only by being taken apart.
     DropMustClose { ty: TyId, at: Location },
+    /// `&f` of a `fn` held by value. `at` is the reference.
+    LendsOwnedFn { at: Location },
+    /// `*x` of an `&Str`. `at` is all of it.
+    StrValue { at: Location },
+    /// `x.move` with no call. `at` is all of it.
+    MoveUncalled { at: Location },
     /// A must-close value that may end where it is not closed: `name` is the binding it is
     /// or is a part of, where it is one, and `at` where it ends.
     NotClosed { name: Option<Symbol>, at: Location },
@@ -202,6 +208,21 @@ impl PlaceError {
                     "{} is must-close: it ends by being closed, and `.drop()` does not close it",
                     program.ty_phrase(ty)
                 ),
+                at,
+            ),
+            Self::LendsOwnedFn { at } => (
+                String::from(
+                    "a `fn` held by value is called once, and is not lent: a `&fn` is called any \
+                     number of times",
+                ),
+                at,
+            ),
+            Self::StrValue { at } => (
+                String::from("a `Str` is reached through a reference alone, as `&text[i..j]`"),
+                at,
+            ),
+            Self::MoveUncalled { at } => (
+                format!("`move` is called: `{}()`", text_at(program, at)),
                 at,
             ),
             Self::NotClosed { name, at } => {

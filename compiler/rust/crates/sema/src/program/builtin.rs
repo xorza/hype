@@ -19,8 +19,6 @@ pub(crate) enum Builtin {
     /// `Some`, `None`, `Ok` or `Err`: a variant of the library's `Option` or `Result`, by
     /// its name.
     LangVariant(LangItem),
-    /// One the compiler does not check yet.
-    Unchecked,
 }
 
 impl Builtin {
@@ -37,7 +35,6 @@ impl Builtin {
             "Some" | "None" => Self::LangVariant(LangItem::Option),
             "Ok" | "Err" => Self::LangVariant(LangItem::Result),
             "Fmt" => Self::Lang(LangItem::Fmt),
-            "Type" => Self::Unchecked,
             _ => Self::Number(NumberType::from_name(name)?),
         })
     }
@@ -74,7 +71,6 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(Builtin::from_name("Type"), Some(Builtin::Unchecked));
         assert_eq!(
             Builtin::from_name("Fmt"),
             Some(Builtin::Lang(LangItem::Fmt))
@@ -98,7 +94,7 @@ mod tests {
         // A width outside 1 to 64 is a plain name, and so is another spelling.
         for name in [
             "i0", "u0", "i65", "u65", "i01", "f16", "Bool", "never", "int", "str", "STR", "self",
-            "Char", "",
+            "Char", "Type", "",
         ] {
             assert_eq!(Builtin::from_name(name), None, "{name}");
         }

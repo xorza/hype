@@ -161,7 +161,7 @@ impl Resolver<'_> {
                 let def = self.member(module, name)?;
                 Ok(Named::Def(def))
             }),
-            _ => Err(self.unbuilt(Unbuilt::TypeForm, base)),
+            _ => Err(self.expected(Expected::Type, base)),
         };
         if let Ok(Named::Def(def)) = named
             && matches!(self.program.defs[def].kind, DefKind::Struct | DefKind::Enum)
@@ -194,10 +194,6 @@ impl Resolver<'_> {
             Ok(Named::Builtin(Builtin::Str)) => {
                 let ty = self.intern(TyKind::Str);
                 return self.stands(ty, behind, node);
-            }
-            Ok(Named::Builtin(Builtin::Unchecked)) => {
-                self.unbuilt(Unbuilt::TypeName, node);
-                TyKind::Error
             }
             Ok(Named::Builtin(Builtin::SelfType)) => {
                 unreachable!("`Self` is named as the struct it stands for")
@@ -546,7 +542,9 @@ impl Resolver<'_> {
                     // Which regions of what a `fn` gives and takes its argument brings is not known
                     // while the fields that hold them are read.
                     if !self.program.are_structs_read && self.program.gives_param(default) {
-                        result = Err(self.unbuilt(Unbuilt::DefaultHoldsFn, node));
+                        result = Err(
+                            self.error(SemaError::Resolve(ResolveError::DefaultHoldsFn { at }))
+                        );
                         break;
                     }
                     let before = self.program.types.args.intern(&self.args[mark..]);
@@ -922,11 +920,7 @@ impl Resolver<'_> {
     }
 
     pub(super) fn not_a_type(&mut self, node: NodeId) -> TyKind {
-        let at = self.at(node);
-        self.error(SemaError::Resolve(ResolveError::Expected {
-            what: Expected::Type,
-            at,
-        }));
+        self.expected(Expected::Type, node);
         TyKind::Error
     }
 }

@@ -20,13 +20,12 @@ use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
 use program.error.pattern_error.PatternError
 use program.error.place_error.{PlaceError, Through}
-use program.error.resolve_error.Expected
+use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
 use program.member_key.MemberKey
 use program.shape.is_derived
 use program.subst.is_concrete
 use program.ty.{TyId, TyKind}
-use program.unbuilt.Unbuilt
 use resolve.{Named, types}
 use resolve.reflection.reflected
 use source.span.Location
@@ -128,10 +127,12 @@ pub(parent) fn reference(
         changeable(checker, place, Change.Borrow)
     }
     let pointee = checker.ty(place)
-    // The closure a `fn` held by value lends is reached through it, a place no lowering
-    // reads yet.
     match checker.kind(pointee), reach(checker, place) {
-        .Fn(..), Some(.Owned) | None => { return checker.unbuilt(Unbuilt.FnLent, node) },
+        .Fn(..), Some(.Owned) | None => {
+            let at = checker.names.at(node)
+            checker.names.error(SemaError.Place(PlaceError.LendsOwnedFn(at))).drop()
+            return checker.error_expr(node)
+        },
         _, _ => { },
     }
     let ty = types.reference(&mut checker.names, mutability, pointee)
@@ -150,10 +151,10 @@ pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Ex
     }
     let ty = known(checker, checker.body.tys[reference], operand)
     match checker.kind(ty) {
-        // Where the length of a place of `Str` is, a value of no size its type states, is
-        // not decided.
         .Ref(pointee:, ..) => if checker.kind(pointee) == TyKind.StrTy {
-            checker.unbuilt(Unbuilt.UnsizedPlace, node)
+            let at = checker.names.at(node)
+            checker.names.error(SemaError.Place(PlaceError.StrValue(at))).drop()
+            checker.error_expr(node)
         } else {
             checker.push(Expr.Deref(reference), pointee, node)
         },
@@ -415,7 +416,9 @@ pub(parent) fn field(
         }
     }
     if checker.names.token_text(name) == "move" {
-        return checker.unbuilt(Unbuilt.MoveUncalled, node)
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.Place(PlaceError.MoveUncalled(at))).drop()
+        return checker.error_expr(node)
     }
     // `Shape.Empty`, a variant with no fields.
     if checker.named_before_dot(base) is Some((named:, stated: written)) {
@@ -483,10 +486,18 @@ pub(parent) fn field_of(
 /// `base[index]` or `base[start..end]`, where `base` is a value: a value of an array or
 /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
 /// its `Index` gives. Where `base` names an item, the brackets are its generic
-/// arguments, which only a call or a dot takes yet.
+/// arguments, which only a call or a dot takes.
 pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    if checker.named_before_dot(base) is Some(_) {
-        return checker.unbuilt(Unbuilt.ItemArgs, node)
+    if checker.named_before_dot(base) is Some((named:, ..)) {
+        match named {
+            Ok(.Def(def)) if checker.names.program.defs[def].kind == DefKind.Fn => {
+                let at = checker.names.at(node)
+                checker.names.error(SemaError.Resolve(ResolveError.ArgsOfValue(at))).drop()
+            },
+            Ok(_) => checker.expected(Expected.Value, node),
+            Err(_) => { },
+        }
+        return checker.error_expr(node)
     }
     mut base = place(checker, base, Expect.Anything)
     loop {

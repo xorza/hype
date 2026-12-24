@@ -16,7 +16,6 @@ use crate::program::module::{Entity, ModuleId};
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Behind, Local, Named, Resolver};
 
 /// What the first name in an expression says the expression is.
@@ -131,7 +130,7 @@ impl Resolver<'_> {
                 | Builtin::SelfType
                 | Builtin::Lang(_),
             ) => Head::Type,
-            Some(Builtin::LangVariant(_) | Builtin::Unchecked) => Head::Value,
+            Some(Builtin::LangVariant(_)) => Head::Value,
             None => Head::Type,
         }
     }
@@ -269,8 +268,10 @@ impl Resolver<'_> {
             TyKind::Bool => Builtin::Bool,
             TyKind::Char => Builtin::Char,
             TyKind::Str => Builtin::Str,
-            // As one of these has no name before a dot.
-            _ => return Err(self.unbuilt(Unbuilt::NamedType, node)),
+            _ => {
+                let at = self.at(node);
+                return Err(self.error(SemaError::Resolve(ResolveError::NamelessType { ty, at })));
+            }
         };
         Ok((Named::Builtin(builtin), None))
     }

@@ -10,6 +10,7 @@ use program.builtin.Builtin
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.comptime_error.{ComptimeError, Reflecting}
+use program.error.resolve_error.Expected
 use program.names.ty_name
 use program.ownership.is_copy
 use program.package.Symbol
@@ -18,7 +19,6 @@ use program.reported.Reported
 use program.shape.{is_derived, shape}
 use program.subst.fill
 use program.ty.{TyId, TyKind}
-use program.unbuilt.Unbuilt
 use resolve.{Local, Resolver}
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
@@ -151,9 +151,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             (what: Reflecting.Variant, found:)
         },
         .Fields(..) | .Variants(..) => (what: Reflecting.List, found: None),
-        .Text(..) | .Bool(..) | .Index(..) => {
-            fail resolver.error(SemaError.Unbuilt(what: Unbuilt.BeforeDot, at:))
-        },
+        .Text(..) | .Bool(..) | .Index(..) => (what: Reflecting.Value, found: None),
     }
     match found {
         Some(found) => {
@@ -205,7 +203,7 @@ pub fn turns(
         },
     }
     if resolver.node(pattern) != Node.Name {
-        fail resolver.unbuilt(Unbuilt.PatternForm, pattern)
+        fail resolver.expected(Expected.Name, pattern)
     }
     let name = resolver.first_token(pattern)
     resolver.declarable(name)?

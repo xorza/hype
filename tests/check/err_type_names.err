@@ -73,7 +73,7 @@ fn names(text: Text, id: SecretId[i32]) {
 src/main.hype:34:18: error: expected a value
     let _value = SecretId
                  ^^^^^^^^
-src/main.hype:35:17: error: the compiler does not check this yet: a name for a type with no name of its own, where a value is
+src/main.hype:35:17: error: `Pair` names `(x: i32, y: i32)`, which is no struct and no enum: a value of it is written with no name, and it has no functions
     let _pair = Pair(x: 1, y: 2)
                 ^^^^
 src/main.hype:36:27: error: `Id` has no method `other`
@@ -85,7 +85,7 @@ src/main.hype:37:25: error: expected `Id[Secret]`, found `Id[i32]`
 src/main.hype:38:20: error: this takes no generic arguments
     let _written = SecretId[i32](index: 1)
                    ^^^^^^^^^^^^^
-src/main.hype:39:5: error: the compiler does not check this yet: a name for a type with no name of its own, where a value is
+src/main.hype:39:5: error: `Pair` names `(x: i32, y: i32)`, which is no struct and no enum: a value of it is written with no name, and it has no functions
     Pair.first()
     ^^^^
 src/main.hype:42:6: error: expected a trait or an effect
@@ -97,7 +97,7 @@ impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
 src/main.hype:6:17: note: declared here
 trait Size { fn size(self: &Self) -> i32 }
                 ^^^^
-src/main.hype:43:48: error: the compiler does not check this yet: this before a dot
+src/main.hype:43:48: error: `SecretId` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
                                                ^^^^^^^^
 src/main.hype:46:18: error: `Missed` is not declared

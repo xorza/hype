@@ -19,7 +19,7 @@ enum Methods { Go }
 src/main.hype:14:18: error: a variant's fields are seen wherever its enum is, and take no `pub`
 enum Pub { Field(pub x: i32) }
                  ^^^^^^^^^^
-src/main.hype:16:6: error: the compiler does not check this yet: an enum with no variant
+src/main.hype:16:6: error: an enum has a variant: `Never` is the type with no value, and `struct Tag { }` one that only tells two types apart
 enum Nothing { }
      ^^^^^^^
 src/main.hype:19:18: error: `Open` has no variant `Missing`
@@ -40,3 +40,6 @@ src/main.hype:27:1: error: the compiler has no marker `@must_close(1)` here, and
 src/main.hype:30:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
 @must_close(1)
 ^^^^^^^^^^^^^^
+src/main.hype:43:23: error: a variant's fields are written out: a struct's are what a `comptime if` or a `comptime for` gives
+enum Derived[T] { One(comptime if true { x: T }) }
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^

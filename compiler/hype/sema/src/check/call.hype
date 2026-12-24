@@ -380,7 +380,7 @@ pub(parent) fn call(
                     return drop(checker, base, args, node)
                 } else if checker.names.token_text(name) == "move" {
                     return move_(checker, base, args, node)
-                } else if type_before_dot(checker, base, callee) is Some(owner) {
+                } else if type_before_dot(checker, base) is Some(owner) {
                     return call_on_type(checker, owner, base, name, args, node, expect)
                 } else {
                     return method_call(checker, base, name, args, node, expect)
@@ -429,9 +429,6 @@ pub(parent) fn call(
         },
         Ok((named: .Variant(def:, variant:), ..)) => {
             return variant_value(checker, def, StatedArgs.Unstated, variant, args, node)
-        },
-        Ok((named: .Builtin(.Unchecked), ..)) => {
-            checker.names.unbuilt(Unbuilt.TypeName, callee).drop()
         },
         Ok((named: .Module(..) | .Builtin(..), ..)) => {
             checker.expected(Expected.Function, callee)
@@ -559,21 +556,20 @@ pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
     }
 }
 
-/// The struct or enum that stands before the dot of the callee `callee`, where a type
+/// The struct or enum that stands at `base`, before the dot of a callee, where a type
 /// does and no value, with the generic arguments written after it: a name that is no
 /// binding, or a member of a module. Anything else such a name stands for has no
 /// function to call, and is reported.
 pub(parent) fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
-    callee: NodeId,
 ) -> Option[Result[(before: BeforeDot, stated: StatedArgs), Reported]] {
     if param_before_dot(&mut checker.names, base) is Some(ty) {
         return Some(Ok((before: BeforeDot.Param(ty), stated: StatedArgs.Unstated)))
     }
     let (named:, stated: written) = checker.named_before_dot(base)?
     Some(match named {
-        Ok(named) => type_named(checker, named, written, callee),
+        Ok(named) => type_named(checker, named, written, base),
         Err(reported) => Err(reported),
     })
 }
@@ -714,19 +710,24 @@ fn own_method(
     Ok((def:, args: method_args(checker, def, owner, owner_args, node)?))
 }
 
-/// What `named`, with the arguments `written`, is before a dot.
+fn nothing_after_dot(checker: &mut Checker, base: NodeId) -> Reported {
+    let at = checker.names.at(base)
+    checker.names.error(SemaError.Resolve(ResolveError.NothingAfterDot(at)))
+}
+
+/// What `named`, written at `base` with the arguments `written`, is before a dot.
 fn type_named(
     checker: &mut Checker,
     named: Named,
     written: StatedArgs,
-    callee: NodeId,
+    base: NodeId,
 ) -> Result[(before: BeforeDot, stated: StatedArgs), Reported] {
     let builtin = match named {
         .Def(def) => {
             return match checker.names.program.defs[def].kind {
                 .Struct | .Enum => { Ok((before: BeforeDot.Ty(Owner.Adt(def)), stated: written)) },
                 .Trait => Ok((before: BeforeDot.Trait(def), stated: written)),
-                .Fn | .ExternFn => fail checker.names.unbuilt(Unbuilt.BeforeDot, callee),
+                .Fn | .ExternFn => fail nothing_after_dot(checker, base),
                 .Closure => panic("a closure has no name a program writes"),
                 .Effect => Ok((before: BeforeDot.Effect(def), stated: written)),
                 .Comptime => { panic("a comptime binding before a dot is a value") },
@@ -736,14 +737,17 @@ fn type_named(
         },
         .Builtin(builtin) => builtin,
         .Variant(..) => panic("a variant is a value before a dot"),
-        .Module(..) => fail checker.names.unbuilt(Unbuilt.BeforeDot, callee),
+        .Module(..) => fail nothing_after_dot(checker, base),
     }
     if builtin == Builtin.ArrayTy {
         return Ok((before: BeforeDot.Ty(Owner.ArrayTy), stated: written))
     }
     match written {
         .Unstated => { },
-        _ => fail checker.names.unbuilt(Unbuilt.BeforeDot, callee),
+        _ => {
+            let at = checker.names.at(base)
+            fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
+        },
     }
     let kind = match builtin {
         .Number(.Int(ty)) => TyKind.Int(ty),
@@ -751,9 +755,7 @@ fn type_named(
         .Bool => TyKind.Bool,
         .Char => TyKind.Char,
         .StrTy => return (before: BeforeDot.Ty(Owner.StrTy), stated: StatedArgs.Unstated),
-        // The other types of the language take functions with the blocks of some arguments of
-        // a type.
-        _ => fail checker.names.unbuilt(Unbuilt.BeforeDot, callee),
+        _ => fail nothing_after_dot(checker, base),
     }
     let ty = checker.names.intern(kind)
     Ok((before: BeforeDot.Ty(Owner.Builtin(ty)), stated: StatedArgs.Unstated))

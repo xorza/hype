@@ -21,8 +21,6 @@ export enum Builtin {
     /// `Some`, `None`, `Ok` or `Err`: a variant of the library's `Option` or `Result`, by
     /// its name.
     LangVariant(item: LangItem),
-    /// One the compiler does not check yet.
-    Unchecked,
 }
 
 /// The names a program may write anywhere, but for the integers of an odd size.
@@ -74,7 +72,6 @@ impl Builtin {
             "Some" | "None" => Builtin.LangVariant(LangItem.OptionTy),
             "Ok" | "Err" => Builtin.LangVariant(LangItem.ResultTy),
             "Fmt" => Builtin.Lang(LangItem.FmtTy),
-            "Type" => Builtin.Unchecked,
             _ => Builtin.Number(NumberType.from_name(name)?),
         })
     }

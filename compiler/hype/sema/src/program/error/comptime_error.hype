@@ -71,6 +71,8 @@ pub enum ComptimeError {
     ComptimeHeld(def: DefId),
     /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
     ComptimeMoved(def: DefId, ty: TyId),
+    /// A comptime value, `def`, that holds a `fn`, a `dyn` or a reference into itself.
+    ComptimeRefers(def: DefId),
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape(at: Location),
@@ -159,6 +161,7 @@ impl ComptimeError {
                     .Field => "a field of a type",
                     .Variant => "a variant of a type",
                     .List => "a list of fields or of variants",
+                    .Value => "what is read of a type",
                 }
                 let has = match what {
                     .Ty => {
@@ -167,6 +170,7 @@ impl ComptimeError {
                     .Field => "`name` and `type` are read of one",
                     .Variant => "`name`, `index` and `fields` are read of one",
                     .List => "`len()` counts one, and a `comptime for` goes through it",
+                    .Value => "it is a text, a `bool` or a number",
                 }
                 (
                     message: String.from(
@@ -270,6 +274,13 @@ impl ComptimeError {
                 ),
                 location: program.def_location(def),
             ),
+            .ComptimeRefers(def) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} holds a `fn`, a `dyn` or a reference into itself, which no comptime value does",
+                ),
+                location: program.def_location(def),
+            ),
             .ComptimeFnShape(at) => (
                 message: String.from(
                     program.heap,
@@ -312,6 +323,8 @@ pub enum Reflecting {
     Variant,
     /// The fields or the variants of a type.
     List,
+    /// A name, an index, or what a type is asked.
+    Value,
 }
 
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime

@@ -22,10 +22,10 @@ comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
 src/main.hype:33:38: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
 comptime CLOSURE: &fn(i32) -> i32 = &|n| n
                                      ^^^^^
-src/main.hype:34:10: error: the compiler does not check this yet: a comptime value that holds a `fn`, a `dyn` or a reference into itself
+src/main.hype:34:10: error: `DYN` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
 comptime DYN: &dyn Named = &5_i32
          ^^^
-src/main.hype:35:10: error: the compiler does not check this yet: a comptime value that holds a `fn`, a `dyn` or a reference into itself
+src/main.hype:35:10: error: `DYNS` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
 comptime DYNS: Array[&dyn Named, 1] = [&TABLE[0]]
          ^^^^
 src/main.hype:38:26: error: the result refers to `Plain(x: 1)`, which ends with the call

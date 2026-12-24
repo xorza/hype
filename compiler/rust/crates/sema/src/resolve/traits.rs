@@ -60,12 +60,12 @@ impl Resolver<'_> {
             _ => (node, None),
         };
         let named = match self.node(path) {
-            Node::Name => self.name_of_item(self.first_token(path))?,
+            Node::Name => Some(self.name_of_item(self.first_token(path))?),
             Node::Field { base, name } => {
                 let module = self.module_at(base)?;
-                Named::Def(self.member(module, name)?)
+                Some(Named::Def(self.member(module, name)?))
             }
-            _ => return Err(self.unbuilt(Unbuilt::TypeForm, path)),
+            _ => None,
         };
         let kind = |def: DefId| {
             matches!(
@@ -75,15 +75,14 @@ impl Resolver<'_> {
             )
         };
         let def = match named {
-            Named::Def(def) if kind(def) => def,
+            Some(Named::Def(def)) if kind(def) => def,
             _ => {
                 let what = match wanted {
                     Wanted::Trait => Expected::Trait,
                     Wanted::Effect => Expected::Effect,
                     Wanted::Either => Expected::TraitOrEffect,
                 };
-                let at = self.at(path);
-                return Err(self.error(SemaError::Resolve(ResolveError::Expected { what, at })));
+                return Err(self.expected(what, path));
             }
         };
         self.held_to(audience, def, path);
@@ -487,19 +486,7 @@ impl Resolver<'_> {
                 continue;
             }
             let row = self.program.impl_generics[block].clone();
-            let mut is_whole = true;
-            for nth in 0..row.end - row.start {
-                let types = &self.program.types;
-                if !types.args[header.args]
-                    .iter()
-                    .any(|&arg| types.holds_param(arg, nth))
-                {
-                    let param = self.program.generic_params[index::to_usize(row.start + nth)];
-                    let at = self.at(param.node);
-                    self.error(SemaError::Trait(TraitError::ImplParamUnused { at }));
-                    is_whole = false;
-                }
-            }
+            let is_whole = self.names_each_param(header.args, &row);
             if is_whole
                 && self
                     .program
@@ -1135,6 +1122,25 @@ impl Resolver<'_> {
         }
     }
 
+    /// Whether `args`, those of the header of a block, hold each parameter of the block, the run
+    /// `row`: one they do not is reported.
+    pub(crate) fn names_each_param(&mut self, args: ArgsId, row: &Range<u32>) -> bool {
+        let mut is_whole = true;
+        for nth in 0..row.end - row.start {
+            let types = &self.program.types;
+            if !types.args[args]
+                .iter()
+                .any(|&arg| types.holds_param(arg, nth))
+            {
+                let param = self.program.generic_params[index::to_usize(row.start + nth)];
+                let at = self.at(param.node);
+                self.error(SemaError::Trait(TraitError::ImplParamUnused { at }));
+                is_whole = false;
+            }
+        }
+        is_whole
+    }
+
     /// Whether a marker is `@derive(…)`, whose traits the collector reads as impls.
     pub(super) fn is_derive(&self, attribute: NodeId) -> bool {
         let file = self.program.modules[self.module].file;
@@ -1174,20 +1180,14 @@ impl Resolver<'_> {
         let bounds = match self.program.types[base] {
             TyKind::Param(_) | TyKind::Assoc(_) if self.is_in_header() => {
                 let at = self.at(node);
-                self.error(SemaError::Unbuilt {
-                    what: Unbuilt::AssocInHeader,
-                    at,
-                });
+                self.error(SemaError::Resolve(ResolveError::AssocInHeader { at }));
                 return self.intern(TyKind::Error);
             }
             TyKind::Param(_) | TyKind::Assoc(_) => self.stated_bounds(base),
             TyKind::Error => return base,
             _ => {
                 let at = self.at(node);
-                self.error(SemaError::Unbuilt {
-                    what: Unbuilt::AssocOfType,
-                    at,
-                });
+                self.error(SemaError::Resolve(ResolveError::AssocOfKnown { at }));
                 return self.intern(TyKind::Error);
             }
         };

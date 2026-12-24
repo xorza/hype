@@ -12,7 +12,7 @@ use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::error::marker_error::MarkerError;
-use crate::program::error::resolve_error::ResolveError;
+use crate::program::error::resolve_error::{Expected, Holder, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericKind;
@@ -23,7 +23,6 @@ use crate::program::lazy::Lazy;
 use crate::program::must_close::MustClose;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::program::variant::Variant;
 use crate::resolve::{Resolver, Visit};
 
@@ -231,13 +230,9 @@ impl Resolver<'_> {
             unreachable!("an enum's node is its declaration");
         };
         let markers = self.markers(def, attributes);
-        // An enum with no variant has no value, which nothing written here takes yet.
         if variants.is_empty() {
             let at = self.program.def_location(def);
-            return Err(self.error(SemaError::Unbuilt {
-                what: Unbuilt::EmptyEnum,
-                at,
-            }));
+            return Err(self.error(SemaError::Resolve(ResolveError::EmptyEnum { at })));
         }
         markers?;
         let mut result = Ok(());
@@ -318,7 +313,9 @@ impl Resolver<'_> {
                 ..
             } = self.node(member)
             else {
-                result = Err(self.unbuilt(Unbuilt::Member, member));
+                let (holder, at) = (Holder::Variant, self.at(member));
+                result =
+                    Err(self.error(SemaError::Resolve(ResolveError::ItemPlace { holder, at })));
                 continue;
             };
             if let Err(reported) = self.member_markers(owner, member, attributes) {
@@ -331,7 +328,7 @@ impl Resolver<'_> {
                 continue;
             }
             let Node::Name = self.node(field_name) else {
-                result = Err(self.unbuilt(Unbuilt::FieldName, field_name));
+                result = Err(self.expected(Expected::Name, field_name));
                 continue;
             };
             let token = self.first_token(field_name);
@@ -388,11 +385,11 @@ impl Resolver<'_> {
             ..
         } = self.node(member)
         else {
-            return Err(self.unbuilt(Unbuilt::Member, member));
+            unreachable!("a struct with a member that is no field is derived");
         };
         self.member_markers(owner, member, attributes)?;
         let Node::Name = self.node(name) else {
-            return Err(self.unbuilt(Unbuilt::FieldName, name));
+            return Err(self.expected(Expected::Name, name));
         };
         let token = self.first_token(name);
         self.declarable(token)?;

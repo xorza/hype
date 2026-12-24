@@ -27,7 +27,6 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
@@ -91,10 +90,9 @@ impl Checker<'_> {
                         return Ok(Comptime { ty, value });
                     }
                 }
-                Err(Unkept::Reference) => SemaError::Unbuilt {
-                    what: Unbuilt::HeldFn,
-                    at: program.def_location(def),
-                },
+                Err(Unkept::Reference) => {
+                    SemaError::Comptime(ComptimeError::ComptimeRefers { def })
+                }
                 Err(Unkept::Held) => SemaError::Comptime(ComptimeError::ComptimeHeld { def }),
                 Err(Unkept::Undefined(what)) => {
                     SemaError::Comptime(ComptimeError::ComptimeUndefined {

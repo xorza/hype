@@ -43,6 +43,9 @@ pub(crate) enum MarkerError {
     NoMarker { ty: TyId, at: Location },
     /// `@non_exhaustive` on what is no `export enum`.
     NonExhaustiveMarker { at: Location },
+    /// A marker of the program's own, or one of the compiler's that never stands there, on what
+    /// takes none.
+    MarkerPlace { at: Location },
 }
 
 impl MarkerError {
@@ -123,6 +126,13 @@ impl MarkerError {
             Self::NonExhaustiveMarker { at } => (
                 String::from(
                     "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
+                ),
+                at,
+            ),
+            Self::MarkerPlace { at } => (
+                String::from(
+                    "no such marker stands here: a program's own is of a field, a variant, a type or \
+                     a function",
                 ),
                 at,
             ),

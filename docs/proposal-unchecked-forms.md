@@ -1,19 +1,19 @@
 # The forms the compiler does not check yet
 
-29 forms parse and then end in "the compiler does not check this yet", the variants of
-[`Unbuilt`](../compiler/hype/sema/src/program/unbuilt.hype). Each is given its answer here: it is built, or it is an error that
-says what to write. `Unbuilt` is then deleted from both compilers.
+Some forms parse and then end in "the compiler does not check this yet", the variants of
+[`Unbuilt`](../compiler/hype/sema/src/program/unbuilt.hype). Each is built here, and `Unbuilt` is then deleted from both compilers.
+Those that were refused are errors that say what to write, and rules of [`DESIGN.md`](DESIGN.md).
 
 What a form does today was seen by checking 82 small packages with the compiler built from `72949977`.
 
 - **None of it can break a program later.** Each form is an error today, so one that is refused now may be built after the
-  release. What the release needs is the answers and the texts; what is built is chosen by its worth.
+  release. What is built is chosen by its worth.
 - **What is built goes into both compilers**, as the one in Rust is the reference, and leaves out only
   [a file told by its tokens](../compiler/rust/AGENTS.md), which none of these is.
 
 ## Decided one by one
 
-These eight are questions of the language that no rule of `DESIGN.md` answered.
+These are questions of the language that no rule of `DESIGN.md` answered.
 
 ### 1. A closure kept in a `let`
 
@@ -59,7 +59,7 @@ fn first[I: Iterator](p: &Peek[I]) -> &Option[I.Item] { &p.held }
 ```
 
 - Without it such a type cannot be written with its methods: `Peek[I, T]` finds a `T` where `iter.next()` gives an `I.Item`, and
-  `impl[I: Iterator] Peek[I, I.Item]` is [another of these forms](#refused).
+  `impl[I: Iterator] Peek[I, I.Item]` is an error, as [the header of an `impl` names no associated type](DESIGN.md#traits).
 - **A type named with an argument that does not meet the bound is an error where it is named.** As in
   [Rust](https://doc.rust-lang.org/reference/items/generics.html), whose
   [`Peekable`](https://doc.rust-lang.org/std/iter/struct.Peekable.html) is this one. Refused: the bound implied wherever the type is
@@ -79,7 +79,7 @@ impl Grid[u8] { fn sum(self: &Self) -> u32 { ... } }
 impl[T] Matrix[T, 3, 3] { fn det(self: &Self) -> T { ... } }
 ```
 
-- **It is of a type of the module, and its header may name any arguments but [an associated type](#refused)**: a type, a number, a
+- **It is of a type of the module, and its header may name any arguments but an associated type**: a type, a number, a
   parameter twice, or parameters in another order. Each parameter of the block stands in the header, or nothing says what it is, as in
   [Rust](https://doc.rust-lang.org/error_codes/E0207.html).
 - **A name is declared once for a type, whatever the headers**, as now: `sum` of `Grid[u8]` and of `Grid[u16]` is an error, and a trait
@@ -118,16 +118,6 @@ impl[T] Bus[T] { fn send(self: &mut Self, x: T) { self.sink.put(x.move()) } }
   program is compiled at once. So a program with none pays nothing. My own choice. Refused: in every table.
 - One of a trait that is not built on is a mismatch, and says so.
 
-### 6. The word `Type`
-
-**Decided: it goes, and a program may declare a `Type`.** `TypeName`. The language names it, no program may declare it, and it means
-nothing, where reflection has done without it.
-
-- What needs one later is an item of the library, by a `use` as `Vec` is, which breaks nobody. Refused: the word kept for that; a type
-  as a value of comptime code, which `DESIGN.md` [refuses](DESIGN.md#names-for-types) where it says which binding is a type.
-- `DESIGN.md` loses "functions over `Type`" and the name among those a file sees without `use`, and [`unbuilt.md`](unbuilt.md) its
-  item. The grammars of `editors/` are looked through for it.
-
 ### 7. A constant in an `impl`
 
 **Decided: built.** `Member`:
@@ -150,14 +140,6 @@ impl Player {
 - Cost: a second way to say what `fn hp_max() -> i32 { 100 }` says.
 
 An associated type outside of a trait and its impls is an error: `comptime Name = ...` of a module names a type.
-
-### 8. An enum with no variant
-
-**Decided: refused.** `EmptyEnum`: `enum Nothing { }`. The error names `Never`, the one type with no value, and `struct Tag { }`, for a
-type that only tells two others apart. Refused: built, as in
-[Rust](https://doc.rust-lang.org/reference/items/enumerations.html#zero-variant-enums) and
-[Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0102-noreturn-bottom-type.md), whose `Never` is one: a second
-type with no value, which is not taken where any type is.
 
 ## Built
 
@@ -183,35 +165,8 @@ type with no value, which is not taken where any type is.
   [gave it back](https://forums.swift.org/t/core-team-addressing-the-se-0110-usability-regression-in-swift-4/6147). A function's
   parameter stays a name, with its type beside it.
 
-## Refused
-
-Each gets an error that says what is wrong or what to write. The first six are rules `DESIGN.md` does not state, and gains; the
-others are only texts.
-
-| Form | Written | Says |
-| --- | --- | --- |
-| `AssocInHeader` | `impl[I: Iterator] Holds[I.Item] for Held[I]` | A header names types and parameters. The bounds are read after it, and which impls overlap could not be told |
-| `AssocOfType` | `fn item(self: &Self) -> Self.Item`, in an `impl` of no trait; `Counter.Item` | The type is known: it is written itself. A form that names the trait is refused already, until a program needs it |
-| `DefaultHoldsFn` | `d: Deferred[i32]`, of `struct Deferred[T, F = &fn() -> T]`, as a field | The argument is written: `Deferred[i32, &fn() -> i32]` |
-| `FnLent` | `each(&f)`, of an `f: fn()` | An `fn` held by value is called at most once, and a `&fn` any number of times |
-| `ItemArgs` | `apply(same[i32])` | `apply(same)`, or a closure that calls it |
-| `NamedType` | `Pair(x: 1, y: 2)`, of `comptime Pair = (x: i32, y: i32)` | A tuple is written as one: `(x: 1, y: 2)` |
-| `HeldFn` | `comptime DYN: &dyn Named = &5_i32` | A comptime value holds no `fn` and no `dyn`, as `DESIGN.md` has it, or refers into itself |
-| `Marker` | `@Skip type Item`, `@Range(1) comptime H` | A marker is of a field, a type, a function or a variant |
-| `PointerOf` | `*mut x` | `&mut x` is taken where a `*mut T` is |
-| `UnsizedPlace` | `*"text"` | A `Str` is reached through a reference alone, as a slice's error says |
-| `MoveUncalled` | `known(held.move)` | `.move()` is called |
-| `PatternForm` | `comptime for (a:, b:) in T.fields` | One name is expected |
-| `FieldName` | `struct Odd { Held.value: i32 }` | A name is expected |
-| `BeforeDot` | `Self.abs(self)` for `i32`, a function's or a module's name before a dot | What stands there, and that a type, a trait or a module's item was expected |
-| `Expr`, `TypeForm` | `dyn a` as a value, `1` as a type | A value is expected; a type is |
-
-And of `Block`: `impl[T] Player` has a parameter that its header does not name, and `impl dyn Shape` and `impl[T] T` are of no type of
-the module.
-
 ## The order
 
-1. **The texts, and each refusal with its line in `DESIGN.md`.** 56 lines in 22 `.err` files change.
 2. **The small ones**: a call of what an index or a call gives, a closure's pattern, a closure in a comptime value, a generic
    function as a `fn`, an associated type through another.
 3. **The comptime value in a field, with the bound on a type's parameter**, as both change the order in which types are read.
@@ -220,6 +175,4 @@ the module.
 5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**
 7. **The `dyn` of a type parameter.**
-8. **`Unbuilt` goes**, and [`unbuilt.md`](unbuilt.md) loses what it says of `Type`.
-
-The release waits for the first alone.
+8. **`Unbuilt` goes**.

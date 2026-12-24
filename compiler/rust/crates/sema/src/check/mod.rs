@@ -19,7 +19,6 @@ use crate::mir::elaborate::Elaborator;
 use crate::mir::lower::{Branches, Lowerer, Root};
 use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
-use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
 use crate::program::error::comptime_error::ComptimeError;
@@ -1194,7 +1193,10 @@ impl<'p> Checker<'p> {
                     .error(SemaError::Pattern(PatternError::RestOutsidePattern { at }));
                 self.error_expr(node)
             }
-            _ => self.unbuilt(Unbuilt::Expr, node),
+            _ => {
+                self.expected(Expected::Value, node);
+                self.error_expr(node)
+            }
         }
     }
 
@@ -1265,7 +1267,6 @@ impl<'p> Checker<'p> {
             Named::Variant { def, variant } => {
                 return self.unit_variant(def, StatedArgs::None, variant, node);
             }
-            Named::Builtin(Builtin::Unchecked) => return self.unbuilt(Unbuilt::TypeName, node),
             Named::Module(_) | Named::Builtin(_) => {}
         }
         self.expected(Expected::Value, node);
@@ -1273,9 +1274,7 @@ impl<'p> Checker<'p> {
     }
 
     fn expected(&mut self, what: Expected, node: NodeId) {
-        let at = self.names.at(node);
-        self.names
-            .error(SemaError::Resolve(ResolveError::Expected { what, at }));
+        self.names.expected(what, node);
     }
 
     /// The field's name written at `token`.

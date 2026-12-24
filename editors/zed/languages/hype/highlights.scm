@@ -33,7 +33,7 @@
   (#match? @type.builtin "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char)$"))
 
 ((name) @type.builtin
-  (#any-of? @type.builtin "Str" "Fmt" "Type" "Never" "Array" "Option" "Result"))
+  (#any-of? @type.builtin "Str" "Fmt" "Never" "Array" "Option" "Result"))
 
 ((name) @variant
   (#any-of? @variant "Some" "None" "Ok" "Err"))

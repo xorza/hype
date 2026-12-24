@@ -33,7 +33,6 @@ use program.reported.Reported
 use program.result_source.NO_SOURCES
 use program.signature.{Arity, Signature}
 use program.ty.{TyId, TyKind}
-use program.unbuilt.Unbuilt
 use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
@@ -84,10 +83,7 @@ pub fn evaluate(
                         return Comptime(ty:, value:)
                     }
                 },
-                Err(.Reference) => SemaError.Unbuilt(
-                    what: Unbuilt.HeldFn,
-                    at: program.def_location(def),
-                ),
+                Err(.Reference) => SemaError.Comptime(ComptimeError.ComptimeRefers(def)),
                 Err(.Held) => SemaError.Comptime(ComptimeError.ComptimeHeld(def)),
                 Err(.Undefined(what)) => SemaError.Comptime(
                     ComptimeError.ComptimeUndefined(def:, what:, inside: program.def_location(def)),

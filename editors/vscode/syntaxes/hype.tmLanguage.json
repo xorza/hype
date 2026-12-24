@@ -446,7 +446,7 @@
     "name": {
       "patterns": [
         {
-          "match": "\\b(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)\\b",
+          "match": "\\b(?:[iu](?:[1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Fmt|Never|Array|Option|Result)\\b",
           "name": "support.type.hype"
         },
         {

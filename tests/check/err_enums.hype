@@ -38,3 +38,6 @@ fn beside(unread: Unread, too: UnreadToo, side: Side) -> i32 {
         (side: Side.Right, ..) => 2,
     }
 }
+
+// The fields of a variant are written out.
+enum Derived[T] { One(comptime if true { x: T }) }

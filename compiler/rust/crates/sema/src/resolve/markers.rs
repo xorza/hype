@@ -8,7 +8,6 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::marker_error::MarkerError;
 use crate::program::reported::Reported;
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::Resolver;
 
 impl Resolver<'_> {
@@ -19,7 +18,8 @@ impl Resolver<'_> {
         if let Some(error) = self.program.misplaced_marker(file, attribute) {
             self.error(error);
         } else {
-            self.unbuilt(Unbuilt::Marker, attribute);
+            let at = self.at(attribute);
+            self.error(SemaError::Marker(MarkerError::MarkerPlace { at }));
         }
     }
 

@@ -41,3 +41,56 @@ fn main() {
     Type()
     (held.value)()
 }
+
+// Before a dot: a function, a type with no functions, one that takes no arguments, and what is no
+// module.
+fn dots(held: &Held) {
+    known.now()
+    Never.now()
+    i32[u8].max(1, 2)
+    let _all = Held[i32]
+}
+
+impl Has for i32 {
+    type Item = i32
+    type Other = known.Item
+    fn get(self: &Self) -> i32 { Self(value: 1) }
+    comptime WIDE = 1_i32
+}
+
+// What a block, a trait, an effect and a module hold.
+trait Sized {
+    comptime WIDTH: i32 = 1
+    struct Inner { }
+}
+
+effect Clock {
+    type Tick
+}
+
+type Alone
+
+impl Held { type Item = i32 }
+
+impl dyn Sized { fn of_any(self: &Self) { } }
+
+impl[T] T { fn of_all(self: &Self) { } }
+
+impl 1 { }
+
+impl 1 for Held { }
+
+// `Type` is no name of the language's.
+struct Type { value: i32 }
+
+fn typed(ty: Type) -> i32 { ty.value }
+
+struct Grid[T] { cell: T }
+
+impl Grid[u8] { fn sum(self: &Self) { } }
+
+impl Held { comptime WIDE = 1_i32 }
+
+fn each(f: &fn((a: i32, b: i32))) { f((a: 1, b: 2)) }
+
+fn main_of_pairs() { each(|(a:, b:)| { }) }

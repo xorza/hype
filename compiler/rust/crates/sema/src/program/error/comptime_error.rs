@@ -76,6 +76,8 @@ pub(crate) enum ComptimeError {
     ComptimeHeld { def: DefId },
     /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
     ComptimeMoved { def: DefId, ty: TyId },
+    /// A comptime value, `def`, that holds a `fn`, a `dyn` or a reference into itself.
+    ComptimeRefers { def: DefId },
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape { at: Location },
@@ -163,6 +165,7 @@ impl ComptimeError {
                         Reflecting::Field => "a field of a type",
                         Reflecting::Variant => "a variant of a type",
                         Reflecting::List => "a list of fields or of variants",
+                        Reflecting::Value => "what is read of a type",
                     },
                     text_at(program, at),
                     match what {
@@ -175,6 +178,7 @@ impl ComptimeError {
                         Reflecting::List => {
                             "`len()` counts one, and a `comptime for` goes through it"
                         }
+                        Reflecting::Value => "it is a text, a `bool` or a number",
                     }
                 ),
                 at,
@@ -264,6 +268,13 @@ impl ComptimeError {
                 ),
                 program.def_location(def),
             ),
+            Self::ComptimeRefers { def } => (
+                format!(
+                    "{} holds a `fn`, a `dyn` or a reference into itself, which no comptime value does",
+                    computed_name(program, def)
+                ),
+                program.def_location(def),
+            ),
             Self::ComptimeFnShape { at } => (
                 String::from(
                     "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
@@ -308,6 +319,8 @@ pub(crate) enum Reflecting {
     Variant,
     /// The fields or the variants of a type.
     List,
+    /// A name, an index, or what a type is asked.
+    Value,
 }
 
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime

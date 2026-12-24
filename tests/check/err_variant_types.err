@@ -25,7 +25,7 @@ struct Count { of: Array[i32, None] }
 src/main.hype:11:25: error: expected a trait or an effect
 struct Shown { of: &dyn Some }
                         ^^^^
-src/main.hype:12:21: error: the compiler does not check this yet: this before a dot
+src/main.hype:12:21: error: `Some` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
 struct Within { of: Some.Item }
                     ^^^^
 src/main.hype:13:20: error: this takes no generic arguments

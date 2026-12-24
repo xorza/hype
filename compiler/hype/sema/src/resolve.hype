@@ -21,7 +21,7 @@ use program.error.SemaError
 use program.error.effect_error.{EffectBlockWhy, EffectError}
 use program.error.lang_error.{LangError, LangUse}
 use program.error.pattern_error.PatternError
-use program.error.resolve_error.{ArgOf, ResolveError}
+use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
@@ -45,7 +45,7 @@ use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
-use resolve.traits.trait_header
+use resolve.traits.{names_each_param, trait_header}
 use resolve.types.{owner_ty, self_ty, ty_behind}
 use source.source_file.FileId
 use source.span.{Location, Span}
@@ -609,6 +609,12 @@ impl Resolver {
         self.error(SemaError.Unbuilt(what:, at:))
     }
 
+    /// Reports that `what` belongs where `node` stands.
+    pub fn expected(self: &mut Self, what: Expected, node: NodeId) -> Reported {
+        let at = self.at(node)
+        self.error(SemaError.Resolve(ResolveError.Expected(what:, at:)))
+    }
+
     pub fn intern(self: &mut Self, ty: TyKind) -> TyId {
         self.program.types.intern(ty)
     }
@@ -874,7 +880,7 @@ impl Resolver {
                         .Adt(def:, ..) => Ok(Named.Def(def)),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
-                        _ => fail self.error(SemaError.Unbuilt(what: Unbuilt.BeforeDot, at:)),
+                        _ => fail self.error(SemaError.Resolve(ResolveError.SelfOfNoAdt(ty:, at:))),
                     }
                 },
                 Some(Err(reported)) => fail reported,
@@ -938,12 +944,16 @@ impl Resolver {
     pub fn module_at(self: &mut Self, node: NodeId) -> Result[ModuleId, Reported] {
         match self.node(node) {
             .Name => { },
-            _ => { fail self.unbuilt(Unbuilt.BeforeDot, node) },
+            _ => {
+                let at = self.at(node)
+                fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
+            },
         }
         match self.name_of_item(self.first_token(node))? {
             .Module(module) => Ok(module),
             .Def(..) | .Variant(..) | .Builtin(..) => {
-                fail self.unbuilt(Unbuilt.BeforeDot, node)
+                let at = self.at(node)
+                fail self.error(SemaError.Resolve(ResolveError.NoModule(at)))
             },
         }
     }
@@ -1000,7 +1010,7 @@ impl Resolver {
                 .Own, _ => self.own_target(ty, &scope, module, at),
                 // A block's parameters would be the type's, and these have none.
                 .Lang, .Bool | .Char | .Int(..) | .Float(..) => if !scope.is_empty() {
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 } else {
                     Ok(Owner.Builtin(ty))
                 },
@@ -1010,32 +1020,29 @@ impl Resolver {
                 .Lang, .StrTy => if scope.is_empty() {
                     Ok(Owner.StrTy)
                 } else {
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 },
                 .Lang, .Slice(..) => if scope.len() == 1 && ty == owner_ty(self, Owner.Slice) {
                     Ok(Owner.Slice)
                 } else {
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 },
                 .Lang, .ArrayTy(..) => if scope.len() == 2 && ty == owner_ty(self, Owner.ArrayTy) {
                     Ok(Owner.ArrayTy)
                 } else {
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 },
                 .Lang, .Ptr(mutability:, ..) => if scope.len() == 1 &&
                         ty == owner_ty(self, Owner.Ptr(mutability)) {
                     Ok(Owner.Ptr(mutability))
                 } else {
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at))))
                 },
                 .Lang, .Tuple(..) => {
                     Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
                 },
-                // A block for some arguments of an array alone is not checked yet, as one of
-                // a struct's; a type reached through a reference takes its functions with
-                // `@intrinsic`, which reads its length.
                 .Lang, .Unit | .NeverTy | .Ref(..) | .Dyn(..) | .Fn(..) | .Param(..) | .Assoc(..) =>
-                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))),
+                    Err(self.error(SemaError.Lang(LangError.LangImplForm(at)))),
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
                 .Lang, .Infer(..) => { panic("a type written is stated") },
             }
@@ -1102,22 +1109,20 @@ impl Resolver {
         module: ModuleId,
         at: Location,
     ) -> Result[Owner, Reported] {
-        let is_whole = match self.program.types[ty] {
-            .Adt(def:, ..) => {
-                self.program.generics[def].len() == scope.len() && ty == self_ty(self, def)
-            },
-            _ => false,
-        }
         match self.program.types[ty] {
-            .Adt(def:, ..) => if self.program.defs[def].module != module {
-                let declared = self.program.def_location(def)
-                fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
-            } else if !is_whole {
-                // A block for some arguments of a type alone is not checked yet: its parameters
-                // are the type's, in their order.
+            .Adt(def:, args:) => {
+                if self.program.defs[def].module != module {
+                    let declared = self.program.def_location(def)
+                    fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
+                }
+                if !names_each_param(self, args, *scope) {
+                    fail Reported()
+                }
+                // Its parameters are the type's, in their order.
+                if self.program.generics[def].len() == scope.len() && ty == self_ty(self, def) {
+                    return Ok(Owner.Adt(def))
+                }
                 fail self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))
-            } else {
-                Ok(Owner.Adt(def))
             },
             .Bool |
             .Char |
@@ -1129,11 +1134,12 @@ impl Resolver {
             .Ptr(..) |
             .ArrayTy(..) |
             .StrTy |
-            .Slice(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
+            .Slice(..) |
+            .Param(..) |
+            .Assoc(..) |
+            .Fn(..) |
+            .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
-            .Param(..) | .Assoc(..) | .Fn(..) | .Dyn(..) => {
-                fail self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))
-            },
             .Error => fail Reported(),
             .Infer(..) => panic("a type written is stated"),
             .Closure(..) => panic("a closure's type is written nowhere"),

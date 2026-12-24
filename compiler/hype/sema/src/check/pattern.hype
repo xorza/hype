@@ -41,7 +41,6 @@ use program.package.Symbol
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
-use program.unbuilt.Unbuilt
 use resolve.Local
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
@@ -297,7 +296,7 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
             Err(_) => push_pat(checker, Pat.Wild, checker.error, node),
         },
         _ => {
-            checker.names.unbuilt(Unbuilt.PatternForm, node).drop()
+            checker.expected(Expected.Pattern, node)
             push_pat(checker, Pat.Wild, checker.error, node)
         },
     }
@@ -453,7 +452,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                 }
             }
         },
-        _ => fail checker.names.unbuilt(Unbuilt.PatternForm, callee),
+        _ => fail checker.names.expected(Expected.Ty, callee),
     }
     match named {
         .Def(def) if checker.names.program.defs[def].kind == DefKind.Struct => {

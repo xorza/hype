@@ -25,7 +25,7 @@ src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, 
 src/main.hype:18:22: error: an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of
     unsafe extern fn open(fd: i32) -> i32
                      ^^^^
-src/main.hype:19:5: error: the compiler does not check this yet: an item of this kind here
+src/main.hype:19:5: error: an `impl` block of no trait holds functions alone
     struct Inner { }
     ^^^^^^^^^^^^^^^^
 src/main.hype:23:8: error: `hp` is already declared
@@ -37,10 +37,10 @@ src/main.hype:9:8: note: declared here
 src/main.hype:26:6: error: `Missing` is not declared
 impl Missing { fn lost() -> Missing { missing } }
      ^^^^^^^
-src/main.hype:27:6: error: `i32` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
+src/main.hype:27:6: error: `i32` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl i32 { fn big() { } }
      ^^^
-src/main.hype:28:6: error: `&Player` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
+src/main.hype:28:6: error: `&Player` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl &Player { fn far() { } }
      ^^^^^^^
 src/main.hype:29:6: error: the functions of a type or an effect are written in the module that declares it, and `Tile` is declared in another
@@ -49,9 +49,9 @@ impl Tile { fn mine() { } }
 src/world.hype:1:12: note: declared here
 pub struct Tile { }
            ^^^^
-src/main.hype:30:9: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
+src/main.hype:30:6: error: `T` is a parameter of the impl that its header does not name
 impl[T] Player { fn generic() { } }
-        ^^^^^^
+     ^
 src/main.hype:31:6: error: `Shape` is not declared
 impl Shape for Player { fn area() { } }
      ^^^^^
@@ -82,9 +82,9 @@ src/main.hype:40:15: error: expected `&Player`, found `bool`
 src/main.hype:41:9: error: `i32` has no method `max`
     i32.max()
         ^^^
-src/main.hype:42:5: error: the compiler does not check this yet: this before a dot
+src/main.hype:42:5: error: `calls` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
     calls.now()
-    ^^^^^^^^^
+    ^^^^^
 src/main.hype:43:5: error: `p` is not declared `mut`
     p.heal(1)
     ^

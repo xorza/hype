@@ -11,7 +11,6 @@ use program.error.marker_error.MarkerError
 use program.hint.misplaced_marker
 use program.member_key.NodeKey
 use program.reported.Reported
-use program.unbuilt.Unbuilt
 use resolve.Resolver
 use syntax.node.NodeId
 
@@ -22,7 +21,8 @@ pub(parent) fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
     if misplaced_marker(resolver.program, file, attribute) is Some(error) {
         resolver.error(error).drop()
     } else {
-        resolver.unbuilt(Unbuilt.Marker, attribute).drop()
+        let at = resolver.at(attribute)
+        resolver.error(SemaError.Marker(MarkerError.MarkerPlace(at))).drop()
     }
 }
 

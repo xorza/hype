@@ -21,7 +21,6 @@ use crate::program::package::Symbol;
 use crate::program::reflected::FieldsIn;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Local, Named};
 use crate::value::Value;
 
@@ -282,7 +281,7 @@ impl Checker<'_> {
                 }
             }
             _ => {
-                self.names.unbuilt(Unbuilt::PatternForm, node);
+                self.expected(Expected::Pattern, node);
                 self.push_pat(Pat::Wild, self.error, node)
             }
         }
@@ -443,7 +442,7 @@ impl Checker<'_> {
                     };
                 }
             }
-            _ => return Err(self.names.unbuilt(Unbuilt::PatternForm, callee)),
+            _ => return Err(self.names.expected(Expected::Type, callee)),
         };
         match named {
             Named::Def(def) if self.names.program.defs[def].kind == DefKind::Struct => {

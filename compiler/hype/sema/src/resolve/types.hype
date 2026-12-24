@@ -152,7 +152,7 @@ pub(parent) fn ty_behind(
                 Err(reported) => Err(reported),
             }
         },
-        _ => Err(resolver.unbuilt(Unbuilt.TypeForm, base)),
+        _ => Err(resolver.expected(Expected.Ty, base)),
     }
     match named {
         Ok(.Def(def)) => {
@@ -186,10 +186,6 @@ pub(parent) fn ty_behind(
         Ok(.Builtin(.StrTy)) => {
             let ty = resolver.intern(TyKind.StrTy)
             return stands(resolver, ty, behind, node)
-        },
-        Ok(.Builtin(.Unchecked)) => {
-            resolver.unbuilt(Unbuilt.TypeName, node).drop()
-            TyKind.Error
         },
         Ok(.Builtin(.SelfType)) => { panic("`Self` is named as the struct it stands for") },
         Ok(.Builtin(.LangVariant(..))) => not_a_type(resolver, node),
@@ -527,7 +523,7 @@ fn adt_ty(
                 // Which regions of what a `fn` gives and takes its argument brings is not known while
                 // the fields that hold them are read.
                 if !resolver.program.are_structs_read && gives_param(resolver.program, default) {
-                    result = Err(resolver.unbuilt(Unbuilt.DefaultHoldsFn, node))
+                    result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultHoldsFn(at))))
                     break
                 }
                 let before = resolver.program.types.args.intern(&resolver.args[mark..])
@@ -893,8 +889,7 @@ pub(parent) fn held_to(resolver: &mut Resolver, audience: Audience, def: DefId, 
 }
 
 pub(parent) fn not_a_type(resolver: &mut Resolver, node: NodeId) -> TyKind {
-    let at = resolver.at(node)
-    resolver.error(SemaError.Resolve(ResolveError.Expected(what: Expected.Ty, at:))).drop()
+    resolver.expected(Expected.Ty, node).drop()
     TyKind.Error
 }
 

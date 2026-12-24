@@ -38,6 +38,7 @@ fn forms[T](x: &T) {
         let h = x.field(f.name)
         comptime name = f.name
         let i = x.field(name)
+        let j = f.name.size
         let name = "x"
         let j = x.field(name)
         let k = x.get(T)

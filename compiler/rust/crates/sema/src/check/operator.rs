@@ -8,7 +8,6 @@ use crate::program::error::place_error::PlaceError;
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind, VarKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
 
@@ -76,7 +75,12 @@ impl Checker<'_> {
             UnaryOp::Ref => return self.reference(Mutability::Shared, operand, node, expect),
             UnaryOp::RefMut => return self.reference(Mutability::Mutable, operand, node, expect),
             UnaryOp::Deref => return self.deref(operand, node),
-            UnaryOp::DerefMut => return self.unbuilt(Unbuilt::PointerOf, node),
+            UnaryOp::DerefMut => {
+                let at = self.names.at(node);
+                self.names
+                    .error(SemaError::Check(CheckError::PointerOf { at }));
+                return self.error_expr(node);
+            }
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);

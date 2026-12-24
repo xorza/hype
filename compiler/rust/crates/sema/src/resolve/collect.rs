@@ -9,7 +9,7 @@ use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
 use crate::program::error::lang_error::LangError;
 use crate::program::error::marker_error::MarkerError;
-use crate::program::error::resolve_error::ResolveError;
+use crate::program::error::resolve_error::{Holder, ResolveError};
 use crate::program::error::trait_error::TraitError;
 use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
 use crate::program::lang::{LangItem, LangMarker};
@@ -130,14 +130,24 @@ impl Collector<'_> {
         self.program.errors.push(SemaError::Unbuilt { what, at });
     }
 
+    /// Reports the item at `node`, of a kind that `holder` holds none of.
+    fn misplaced(&mut self, holder: Holder, module: ModuleId, node: NodeId) {
+        let file = self.program.modules[module].file;
+        let at = self.program.node_location(file, node);
+        self.program
+            .errors
+            .push(SemaError::Resolve(ResolveError::ItemPlace { holder, at }));
+    }
+
     /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
     /// such.
     fn refuse_marker(&mut self, module: ModuleId, attribute: NodeId) {
         let file = self.program.modules[module].file;
-        match self.program.misplaced_marker(file, attribute) {
-            Some(error) => self.program.errors.push(error),
-            None => self.unbuilt(Unbuilt::Marker, module, attribute),
-        }
+        let at = self.program.node_location(file, attribute);
+        let error = self.program.misplaced_marker(file, attribute);
+        self.program
+            .errors
+            .push(error.unwrap_or(SemaError::Marker(MarkerError::MarkerPlace { at })));
     }
 
     fn item(&mut self, module: ModuleId, item: NodeId) {
@@ -224,7 +234,13 @@ impl Collector<'_> {
                                 .errors
                                 .push(SemaError::Marker(MarkerError::TestPlace { at }));
                         }
-                        _ => self.unbuilt(Unbuilt::Member, module, member),
+                        (Node::ComptimeLet { .. }, ImplOf::Type { .. }) => {
+                            self.unbuilt(Unbuilt::Member, module, member);
+                        }
+                        (_, ImplOf::Type { .. }) => self.misplaced(Holder::Impl, module, member),
+                        (_, ImplOf::Trait { .. }) => {
+                            self.misplaced(Holder::ImplOfTrait, module, member);
+                        }
                     }
                 }
             }
@@ -249,7 +265,7 @@ impl Collector<'_> {
                 self.test(module, item, name);
             }
             // An associated type stands in a trait or in an impl of one.
-            Node::AssocType { .. } => self.unbuilt(Unbuilt::Member, module, item),
+            Node::AssocType { .. } => self.misplaced(Holder::Module, module, item),
             _ => self.declare(module, item, Parent::Module),
         }
     }
@@ -439,7 +455,8 @@ impl Collector<'_> {
                                 .errors
                                 .push(SemaError::Marker(MarkerError::TestPlace { at }));
                         }
-                        _ => self.unbuilt(Unbuilt::Member, module, member),
+                        (_, DefKind::Effect) => self.misplaced(Holder::Effect, module, member),
+                        _ => self.misplaced(Holder::Trait, module, member),
                     }
                 }
             }

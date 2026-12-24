@@ -51,7 +51,7 @@ pub(parent) fn after_dot(
     mut fields = Vec.new(checker.heap)
     mut functions = Vec.new(checker.heap)
     mut variants_of = None
-    match type_before_dot(checker, base, node) {
+    match type_before_dot(checker, base) {
         Some(Ok((before: .Param(ty), ..))) => {
             let ty = checker.names.in_instance(ty)
             trait_functions(checker, ty, On.Name, &mut functions)

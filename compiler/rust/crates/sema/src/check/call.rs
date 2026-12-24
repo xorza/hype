@@ -377,7 +377,7 @@ impl Checker<'_> {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
                     return self.move_(base, args, node);
-                } else if let Some(owner) = self.type_before_dot(base, callee) {
+                } else if let Some(owner) = self.type_before_dot(base) {
                     return self.call_on_type(owner, base, name, args, node, expect);
                 } else {
                     return self.method_call(base, name, args, node, expect);
@@ -424,9 +424,6 @@ impl Checker<'_> {
             },
             Ok((Named::Variant { def, variant }, _)) => {
                 return self.variant_value(def, StatedArgs::None, variant, args, node);
-            }
-            Ok((Named::Builtin(Builtin::Unchecked), _)) => {
-                self.names.unbuilt(Unbuilt::TypeName, callee);
             }
             Ok((Named::Module(_) | Named::Builtin(_), _)) => {
                 self.expected(Expected::Function, callee);
@@ -625,14 +622,13 @@ impl Checker<'_> {
         }
     }
 
-    /// The struct or enum that stands before the dot of the callee `callee`, where a type
+    /// The struct or enum that stands at `base`, before the dot of a callee, where a type
     /// does and no value, with the generic arguments written after it: a name that is no
     /// binding, or a member of a module. Anything else such a name stands for has no
     /// function to call, and is reported.
     fn type_before_dot(
         &mut self,
         base: NodeId,
-        callee: NodeId,
     ) -> Option<Result<(BeforeDot, StatedArgs), Reported>> {
         if let Some(ty) = self.names.param_before_dot(base) {
             return Some(Ok((BeforeDot::Param(ty), StatedArgs::None)));
@@ -646,9 +642,7 @@ impl Checker<'_> {
                             Ok((BeforeDot::Type(Owner::Adt(def)), written))
                         }
                         DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
-                        DefKind::Fn | DefKind::ExternFn => {
-                            Err(self.names.unbuilt(Unbuilt::BeforeDot, callee))
-                        }
+                        DefKind::Fn | DefKind::ExternFn => Err(self.nothing_after_dot(base)),
                         DefKind::Closure => unreachable!("a closure has no name a program writes"),
                         DefKind::Effect => Ok((BeforeDot::Effect(def), written)),
                         DefKind::Comptime => {
@@ -683,17 +677,25 @@ impl Checker<'_> {
                     return Ok((BeforeDot::Type(Owner::Array), written));
                 }
                 Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
-                // The other types of the language take functions with the blocks of some
-                // arguments of a type.
-                Named::Module(_) | Named::Builtin(_) => {
-                    return Err(self.names.unbuilt(Unbuilt::BeforeDot, callee));
+                Named::Builtin(_) if !matches!(written, StatedArgs::None) => {
+                    let at = self.names.at(base);
+                    return Err(self
+                        .names
+                        .error(SemaError::Resolve(ResolveError::NotGeneric { at })));
                 }
+                Named::Module(_) | Named::Builtin(_) => return Err(self.nothing_after_dot(base)),
             };
             Ok((
                 BeforeDot::Type(Owner::Builtin(self.names.intern(builtin))),
                 StatedArgs::None,
             ))
         }))
+    }
+
+    fn nothing_after_dot(&mut self, base: NodeId) -> Reported {
+        let at = self.names.at(base);
+        self.names
+            .error(SemaError::Resolve(ResolveError::NothingAfterDot { at }))
     }
 
     /// The function `name` that the blocks of `effect`, with the arguments `written`, hold, with its

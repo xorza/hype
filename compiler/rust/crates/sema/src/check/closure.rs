@@ -145,9 +145,9 @@ impl Checker<'_> {
         let Some(taken) = self.fn_taken(expect) else {
             return self.not_taken(expect, node);
         };
-        // One of other code, and one with parameters of its own, are not values yet.
         let program = &*self.names.program;
-        if program.defs[def].kind != DefKind::Fn || program.written_generic_count(def) != 0 {
+        // An external one is an `unsafe fn`, which the check below reports.
+        if program.written_generic_count(def) != 0 {
             return self.unbuilt(Unbuilt::FnValue, node);
         }
         if !self.closures_allowed() {

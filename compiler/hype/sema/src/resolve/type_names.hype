@@ -13,7 +13,6 @@ use program.lazy.Lazy
 use program.module.{Module, ModuleId}
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
-use program.unbuilt.Unbuilt
 use resolve.{Behind, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.types.ty_behind
@@ -122,7 +121,7 @@ fn name_head(resolver: &mut Resolver, token: TokenId) -> Head {
     match Builtin.from_name(resolver.token_text(token)) {
         Some(.Number(..) | .Bool | .Char | .NeverTy | .StrTy | .ArrayTy | .SelfType | .Lang(..)) =>
             Head.Ty,
-        Some(.LangVariant(..) | .Unchecked) => Head.Value,
+        Some(.LangVariant(..)) => Head.Value,
         None => Head.Ty,
     }
 }
@@ -249,8 +248,10 @@ fn through_type_name(
         .Bool => Builtin.Bool,
         .Char => Builtin.Char,
         .StrTy => Builtin.StrTy,
-        // As one of these has no name before a dot.
-        _ => fail resolver.unbuilt(Unbuilt.NamedType, node),
+        _ => {
+            let at = resolver.at(node)
+            fail resolver.error(SemaError.Resolve(ResolveError.NamelessType(ty:, at:)))
+        },
     }
     Ok((named: Named.Builtin(builtin), own: None))
 }

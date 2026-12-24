@@ -29,8 +29,6 @@ what is never written there.
 
 - **Random numbers have no effect in the library**, which `DESIGN.md` lists among those that reach the system: what asks the
   system for some is private to the lookup of a name. It waits for a program that needs them.
-- **`Type` is a name of the language that no value or function can use.** Reflection is done with `comptime for` and what a
-  type is asked of, and what a function over `Type` would add is not known yet.
 
 ## The network
 

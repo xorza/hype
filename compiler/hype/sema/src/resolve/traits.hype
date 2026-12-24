@@ -75,23 +75,22 @@ pub(parent) fn trait_written(
         _ => (path: node, written: None),
     }
     let named = match resolver.node(path) {
-        .Name => resolver.name_of_item(resolver.first_token(path))?,
+        .Name => Some(resolver.name_of_item(resolver.first_token(path))?),
         .Field(base:, name:) => {
             let module = resolver.module_at(base)?
-            Named.Def(resolver.member(module, name)?)
+            Some(Named.Def(resolver.member(module, name)?))
         },
-        _ => fail resolver.unbuilt(Unbuilt.TypeForm, path),
+        _ => None,
     }
     let def = match named {
-        .Def(def) if is_wanted(resolver, def, wanted) => { def },
+        Some(.Def(def)) if is_wanted(resolver, def, wanted) => { def },
         _ => {
             let what = match wanted {
                 .Trait => Expected.Trait,
                 .Effect => Expected.Effect,
                 .Either => Expected.TraitOrEffect,
             }
-            let at = resolver.at(path)
-            fail resolver.error(SemaError.Resolve(ResolveError.Expected(what:, at:)))
+            fail resolver.expected(what, path)
         },
     }
     held_to(resolver, audience, def, path)
@@ -481,18 +480,7 @@ pub fn coherence(resolver: &mut Resolver) {
             continue
         }
         let row = resolver.program.impl_generics[block]
-        mut is_whole = true
-        for nth in 0..row.end() - row.start() {
-            if !resolver.program.types.args
-                .get(header.args)
-                .iter()
-                .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
-                let param = resolver.program.generic_params[row.start() + nth]
-                let at = resolver.at(param.node)
-                resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
-                is_whole = false
-            }
-        }
+        let is_whole = names_each_param(resolver, header.args, row)
         if is_whole && overlaps_builtin(resolver.program, header, row.len()) {
             let at = resolver.program.header_location(block)
             resolver.error(SemaError.Trait(TraitError.ImplOfBuiltin(at))).drop()
@@ -1142,6 +1130,24 @@ pub(parent) fn is_derive(resolver: &Resolver, attribute: NodeId) -> bool {
     ast.derive_list(text, attribute) is Some(_)
 }
 
+/// Whether `args`, those of the header of a block, hold each parameter of the block, the run
+/// `row`: one they do not is reported.
+pub(parent) fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool {
+    mut is_whole = true
+    for nth in 0..row.end() - row.start() {
+        if !resolver.program.types.args
+            .get(args)
+            .iter()
+            .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
+            let param = resolver.program.generic_params[row.start() + nth]
+            let at = resolver.at(param.node)
+            resolver.error(SemaError.Trait(TraitError.ImplParamUnused(at))).drop()
+            is_whole = false
+        }
+    }
+    is_whole
+}
+
 /// The associated type `name` that the impl being read states: `Self.Item`, written at `node` in one
 /// for `self_ty`.
 pub(parent) fn own_assoc_ty(
@@ -1178,14 +1184,14 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
     let bounds = match resolver.program.types[base] {
         .Param(..) | .Assoc(..) if resolver.is_in_header() => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocInHeader, at:)).drop()
+            resolver.error(SemaError.Resolve(ResolveError.AssocInHeader(at))).drop()
             return resolver.intern(TyKind.Error)
         },
         .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
         .Error => return base,
         _ => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocOfType, at:)).drop()
+            resolver.error(SemaError.Resolve(ResolveError.AssocOfKnown(at))).drop()
             return resolver.intern(TyKind.Error)
         },
     }

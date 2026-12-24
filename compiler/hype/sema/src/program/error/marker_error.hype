@@ -41,6 +41,9 @@ pub enum MarkerError {
     NoMarker(ty: TyId, at: Location),
     /// `@non_exhaustive` on what is no `export enum`.
     NonExhaustiveMarker(at: Location),
+    /// A marker of the program's own, or one of the compiler's that never stands there, on what
+    /// takes none.
+    MarkerPlace(at: Location),
 }
 
 impl MarkerError {
@@ -142,6 +145,13 @@ impl MarkerError {
                 message: String.from(
                     program.heap,
                     "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
+                ),
+                location: at,
+            ),
+            .MarkerPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "no such marker stands here: a program's own is of a field, a variant, a type or a function",
                 ),
                 location: at,
             ),

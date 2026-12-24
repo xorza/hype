@@ -133,6 +133,6 @@ src/main.hype:142:5: error: an `unsafe fn` is called in an `unsafe` block
 src/main.hype:145:26: error: this is behind a pointer, and what is not copyable is not moved out of one
     let taken = unsafe { *q }
                          ^^
-src/main.hype:146:13: error: the compiler does not check this yet: `*mut` before a value
+src/main.hype:146:13: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
     let y = *mut x
             ^^^^^^
