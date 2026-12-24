@@ -1,0 +1,17 @@
+[10, 25] 25 2
+ann 16
+bob 60
+kim 8
+mary 0
+zoe 4
+from c: kim
+from c: mary
+from c: zoe
+from kim: kim
+first ann
+last zoe
+1
+6
+2016
+5006
+--- status 0

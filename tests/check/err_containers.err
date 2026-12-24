@@ -1,0 +1,36 @@
+src/main.hype:12:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
+    map.insert(1, 1).drop()
+    ^^^
+src/main.hype:11:19: note: lent here
+    mut entries = map.iter()
+                  ^^^
+src/main.hype:15:5: error: `map` is lent, and the loan is still used: this lends it as `&mut`
+    map.clear()
+    ^^^
+src/main.hype:14:16: note: lent here
+    mut from = map.iter_from(&1_i32)
+               ^^^
+src/main.hype:18:5: error: `map` is lent as `&mut`, and the loan is still used: this lends it
+    map.len().drop()
+    ^^^
+src/main.hype:17:16: note: lent here
+    mut each = map.iter_mut()
+               ^^^
+src/main.hype:23:5: error: `deque` is lent, and the loan is still used: this lends it as `&mut`
+    deque.push_back(1)
+    ^^^^^
+src/main.hype:22:17: note: lent here
+    let first = deque.first()
+                ^^^^^
+src/main.hype:28:5: error: `set` is lent, and the loan is still used: this lends it as `&mut`
+    set.insert(1).drop()
+    ^^^
+src/main.hype:27:18: note: lent here
+    mut values = set.iter()
+                 ^^^
+src/main.hype:34:5: error: the result refers to `map`, which ends with the call
+    map.iter()
+    ^^^
+src/main.hype:35:1: note: it ends here
+}
+^

@@ -830,7 +830,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             let declared = item
             resolver.error(SemaError.Trait(TraitError.ImplItemMissing(at:, declared:))).drop()
             if resolver.program.defs[item].kind == DefKind.AssocType {
-                resolver.program.lacked_assocs.insert(ImplItemKey(block:, name:), ()).drop()
+                resolver.program.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
             }
         } else if resolver.program.impl_generics[block].is_empty() {
             let at = resolver.program.header_location(block)
@@ -859,9 +859,9 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         if declared == def || resolver.program.defs[declared].kind != kind {
             let trait_def = header.def
             resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
-            resolver.program.misfits.insert(def, ()).drop()
+            resolver.program.misfits.insert(def).drop()
         } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
-            resolver.program.misfits.insert(def, ()).drop()
+            resolver.program.misfits.insert(def).drop()
         }
     }
 }

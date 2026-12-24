@@ -6,6 +6,7 @@ use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use names.{declared_at, names_of}
 use sema.program.Program
@@ -56,7 +57,7 @@ export fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
     let source = &program.files()[file]
     let params = params_of(program, file)
     let told = told_by_defs(program)
-    for (key: name, ..) in names {
+    for name in names {
         let token = tokens.at(name.start)
         let at = tokens.span(source.text(), token)
         // An operator stands for the function it calls.
@@ -114,14 +115,14 @@ fn kind_of(node: Node) -> NameKind {
 }
 
 /// The names of the parameters of a file's functions and closures.
-fn params_of(program: &Program, file: FileId) -> Map[TokenId, ()] {
-    mut params: Map[TokenId, ()] = Map.new(program.heap)
+fn params_of(program: &Program, file: FileId) -> Set[TokenId] {
+    mut params: Set[TokenId] = Set.new(program.heap)
     let ast = program.ast(file)
     for nth in 0..ast.node_count() {
         match ast.node(NodeId.new(nth)) {
-            .Param(name:, ..) => params.insert(name, ()).drop(),
+            .Param(name:, ..) => params.insert(name).drop(),
             .ClosureParam(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(..) {
-                params.insert(ast.last_token(pattern), ()).drop()
+                params.insert(ast.last_token(pattern)).drop()
             },
             _ => { },
         }

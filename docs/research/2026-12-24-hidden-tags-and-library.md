@@ -54,6 +54,8 @@ As `core` has them since, of the same values: with `enumerate` 2.06 ms where the
 1.29, with `rev` 3.37 for 3.32, with `filter` 11.1 for 11.6, and a list by `collect` 12.2 for 18.7 by `push`. The rest is that an address made
 before a tag is asked for is not joined to the load behind it.
 
+- **An ordered map of 100,000 random `u64`** takes 6.8 ms to fill and 6.2 to ask for each, where a `Map` takes 2.1 and 0.5; a walk through all takes
+  0.22 ms, and 0.04 of a `Map`.
 - **An iterator over another is a method of the trait today**, `fn numbered(self: Self) -> Numbered[Self]`, with nothing new in the compiler.
 - **One that holds a closure lives as long as its statement**: `for x in xs.iter().map(|x| x + n)` works, and
   `mut it = xs.iter().map(|x| x + n)` is an error until the closure has a name.

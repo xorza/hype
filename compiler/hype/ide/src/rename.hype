@@ -127,7 +127,7 @@ export fn rename(
         let tokens = program.ast(in_file).tokens()
         starts.clear()
         if names_of(program, in_file) is Some(names) {
-            for (key: one, ..) in names {
+            for one in names {
                 if meant.contains(&one.meaning) {
                     starts.push(one.start)
                 }
@@ -254,7 +254,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
     }
     mut known: Vec[usize] = Vec.new(program.heap)
     if names_of(program, file) is Some(names) {
-        for (key: one, ..) in names {
+        for one in names {
             known.push(one.start)
         }
     }
@@ -370,7 +370,7 @@ fn links(program: &Program, moves: &Moves) -> Vec[Link] {
     mut links: Vec[Link] = Vec.new(program.heap)
     for file in program.files().ids() {
         let names = names_of(program, file) else { continue }
-        for (key: NameUse(start:, meaning:, ..), ..) in names {
+        for NameUse(start:, meaning:, ..) in names {
             let place = declared_at(program, *meaning) else { continue }
             links.push(
                 Link(

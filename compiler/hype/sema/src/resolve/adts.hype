@@ -123,7 +123,7 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
 fn note_value_fields(program: &mut Program, def: DefId) {
     let run = adt_fields(program, def) else { return }
     if fields(program, run).iter().any(|field| program.types.facts(field.ty).names_value) {
-        program.value_fields.insert(def, ()).drop()
+        program.value_fields.insert(def).drop()
     }
 }
 

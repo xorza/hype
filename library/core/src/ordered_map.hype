@@ -1,0 +1,803 @@
+//! Values found by a key, in the order of the keys.
+
+use alloc.{Alloc, Heap}
+use cmp.{Ord, Ordering}
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use marker.{Copy, Send, Sync}
+use mem.{align_of, replace, size_of}
+use ops.Destroy
+use panic.assert
+use string.String
+use vec.Vec
+
+/// A key as an `OrderedMap` is searched by: one of `String` is searched by a `&Str`. It stands among
+/// the keys where the one it stands for does.
+@unsized
+export trait OrderOf[K] {
+    fn cmp_key(self: &Self, key: &K) -> Ordering
+}
+
+impl[K: Ord] OrderOf[K] for K {
+    fn cmp_key(self: &Self, key: &K) -> Ordering {
+        self.cmp(key)
+    }
+}
+
+/// So a key that lives shorter than the map's looks for one.
+impl[@unsized K: Ord] OrderOf[&K] for K {
+    fn cmp_key(self: &Self, key: &&K) -> Ordering {
+        self.cmp(*key)
+    }
+}
+
+impl[A: Alloc] OrderOf[String[A]] for Str {
+    fn cmp_key(self: &Self, key: &String[A]) -> Ordering {
+        self.cmp(key.as_str())
+    }
+}
+
+/// How many keys a node has room for, and how many each but the root holds at the least: as many as
+/// two that are joined with the key between them leave room for.
+comptime KEYS_MAX = 11_usize
+comptime KEYS_MIN = 5_usize
+
+/// Keys in their order, each with its value. Between two of them, and at each end, a node that is no
+/// leaf has a child, whose pointer stands after it in memory.
+struct Node[K, V] {
+    parent: Option[*mut Node[K, V]],
+    /// Which child of the parent it is.
+    nth: usize,
+    /// How many keys it has: the places after them hold none.
+    len: usize,
+    is_leaf: bool,
+    keys: Array[K, KEYS_MAX],
+    values: Array[V, KEYS_MAX],
+}
+
+/// Where a key stands: the `nth` of `node`.
+struct Place[K, V] { node: *mut Node[K, V], nth: usize }
+
+impl[K, V] Copy for Place[K, V] { }
+
+/// Values, each under a key of its own, which are gone through in the order of the keys, from any
+/// one on. A key is found by some two comparisons for each doubling of how many there are: what
+/// needs no order is faster in a `Map`. A [B-tree](https://en.wikipedia.org/wiki/B-tree).
+export struct OrderedMap[K, V, A = Heap] { root: Option[*mut Node[K, V]], len: usize, alloc: A }
+
+// A map owns its keys, its values and its allocator alone, as a struct that holds them.
+unsafe impl[K: Send, V: Send, A: Send] Send for OrderedMap[K, V, A] { }
+unsafe impl[K: Sync, V: Sync, A: Sync] Sync for OrderedMap[K, V, A] { }
+
+impl[K: Ord, V, A: Alloc] OrderedMap[K, V, A] {
+    export fn new(alloc: A) -> OrderedMap[K, V, A] {
+        OrderedMap(root: None, len: 0, alloc: alloc.move())
+    }
+
+    /// Puts `value` under `key` and gives the one that was there. A key already there is kept.
+    export fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
+        let (place:, is_there:) = self.search(|there| key.cmp(there)) else {
+            unsafe {
+                let root = self.new_node(true)
+                put(root, 0, key.move(), value.move())
+                self.root = Some(root)
+            }
+            self.len = 1
+            return None
+        }
+        if is_there {
+            return Some(replace(unsafe { &mut *value_at(place) }, value.move()))
+        }
+        unsafe { self.insert_at(place, key.move(), value.move()) }
+        self.len += 1
+        None
+    }
+
+    export fn get[@unsized Q: OrderOf[K]](self: &Self, key: &Q) -> Option[&V] {
+        let place = self.find(key)?
+        Some(unsafe { &*value_at(place) })
+    }
+
+    export fn get_mut[@unsized Q: OrderOf[K]](self: &mut Self, key: &Q) -> Option[&mut V] {
+        let place = self.find(key)?
+        Some(unsafe { &mut *value_at(place) })
+    }
+
+    export fn contains[@unsized Q: OrderOf[K]](self: &Self, key: &Q) -> bool {
+        self.find(key) is Some(_)
+    }
+
+    /// Takes the value of `key` out, or `None` where there is none.
+    export fn remove[@unsized Q: OrderOf[K]](self: &mut Self, key: &Q) -> Option[V] {
+        let place = self.find(key)?
+        let (value:, ..) = unsafe { self.take_at(place) }
+        Some(value.move())
+    }
+
+    /// The keys from `key` on, itself first where it is there, each with its value.
+    export fn iter_from[@unsized Q: OrderOf[K]](self: &Self, key: &Q) -> IterFrom[K, V, A] {
+        let (place:, ..) = self.search(|there| key.cmp_key(there)) else {
+            return IterFrom(map: self, next: None)
+        }
+        // The place after the last key of a leaf is none: the one that follows is further up.
+        let next = if place.nth < unsafe { (*place.node).len } {
+            Some(place)
+        } else {
+            unsafe { above(place) }
+        }
+        IterFrom(map: self, next:)
+    }
+
+    fn find[@unsized Q: OrderOf[K]](self: &Self, key: &Q) -> Option[Place[K, V]] {
+        let (place:, is_there:) = self.search(|there| key.cmp_key(there))?
+        is_there.then(|| place)
+    }
+
+    /// Where the key stands that `order` finds equal, or, where none does, the place in a leaf that it
+    /// would go to. `order` says how what is looked for stands to a key.
+    fn search(
+        self: &Self,
+        order: &fn(&K) -> Ordering,
+    ) -> Option[(place: Place[K, V], is_there: bool)] {
+        mut node = self.root?
+        loop {
+            unsafe {
+                let len = (*node).len
+                mut nth = 0_usize
+                while nth < len {
+                    match order(&*key_at(Place(node:, nth:))) {
+                        .Greater => nth += 1,
+                        .Equal => return Some((place: Place(node:, nth:), is_there: true)),
+                        .Less => break,
+                    }
+                }
+                if (*node).is_leaf {
+                    return Some((place: Place(node:, nth:), is_there: false))
+                }
+                node = *child_at(node, nth)
+            }
+        }
+    }
+}
+
+impl[K, V, A: Alloc] OrderedMap[K, V, A] {
+    export fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
+
+    export fn first(self: &Self) -> Option[(key: &K, value: &V)] {
+        let place = self.end(false)?
+        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+    }
+
+    export fn last(self: &Self) -> Option[(key: &K, value: &V)] {
+        let place = self.end(true)?
+        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+    }
+
+    /// Takes the first key and its value out, or `None` where there is none.
+    export fn pop_first(self: &mut Self) -> Option[(key: K, value: V)] {
+        let place = self.end(false)?
+        Some(unsafe { self.take_at(place) })
+    }
+
+    /// Takes the last key and its value out, or `None` where there is none.
+    export fn pop_last(self: &mut Self) -> Option[(key: K, value: V)] {
+        let place = self.end(true)?
+        Some(unsafe { self.take_at(place) })
+    }
+
+    /// Ends every key and its value, the first first.
+    export fn clear(self: &mut Self) {
+        self.len = 0
+        if replace(&mut self.root, None) is Some(root) {
+            unsafe { self.end_node(root) }
+        }
+    }
+
+    /// Each key with its value, in the order of the keys: `for (key:, value:) in &map`.
+    export fn iter(self: &Self) -> Iter[K, V, A] {
+        Iter(map: self, places: self.places())
+    }
+
+    /// As `iter`, each value to change.
+    export fn iter_mut(self: &mut Self) -> IterMut[K, V, A] {
+        let places = self.places()
+        IterMut(map: self, places: places.move())
+    }
+
+    /// The place of the first key, or of the last.
+    fn end(self: &Self, is_last: bool) -> Option[Place[K, V]] {
+        let root = self.root?
+        Some(unsafe { lowest(root, is_last) })
+    }
+
+    fn places(self: &Self) -> Places[K, V] {
+        Places(first: self.end(false), last: self.end(true), left: self.len)
+    }
+
+    fn node_size(is_leaf: bool) -> usize {
+        let children = if is_leaf { 0 } else { (KEYS_MAX + 1) * size_of[*mut Node[K, V]]() }
+        size_of[Node[K, V]]() + children
+    }
+
+    /// A node of no key.
+    fn new_node(self: &mut Self, is_leaf: bool) -> *mut Node[K, V] {
+        let size = Self.node_size(is_leaf)
+        let node: *mut Node[K, V] = self.alloc.alloc(size, align_of[Node[K, V]]()).cast()
+        unsafe {
+            (*node).parent = None
+            (*node).nth = 0
+            (*node).len = 0
+            (*node).is_leaf = is_leaf
+        }
+        node
+    }
+
+    unsafe fn free_node(self: &mut Self, node: *mut Node[K, V]) {
+        unsafe {
+            let size = Self.node_size((*node).is_leaf)
+            self.alloc.free(node.cast(), size, align_of[Node[K, V]]())
+        }
+    }
+
+    /// Ends the keys and the values of a node and of those below it, in their order, and gives their
+    /// memory back. It goes as deep as the tree is high: 17 nodes for all that a memory holds.
+    unsafe fn end_node(self: &mut Self, node: *mut Node[K, V]) {
+        unsafe {
+            for nth in 0..(*node).len {
+                if !(*node).is_leaf {
+                    self.end_node(*child_at(node, nth))
+                }
+                let place = Place(node:, nth:)
+                key_at(place).drop_in_place()
+                value_at(place).drop_in_place()
+            }
+            if !(*node).is_leaf {
+                self.end_node(*child_at(node, (*node).len))
+            }
+            self.free_node(node)
+        }
+    }
+
+    /// Puts a key at a place of a leaf that has none equal to it. A node that is full is parted
+    /// around its middle key, which goes to the node above in the same way.
+    unsafe fn insert_at(self: &mut Self, at: Place[K, V], key: K, value: V) {
+        unsafe {
+            let Place(node:, nth:) = at
+            if (*node).len < KEYS_MAX {
+                put(node, nth, key.move(), value.move())
+                return
+            }
+            mut parted = self.part(node)
+            if nth <= KEYS_MIN {
+                put(node, nth, key.move(), value.move())
+            } else {
+                put(parted.right, nth - KEYS_MIN - 1, key.move(), value.move())
+            }
+            mut left = node
+            loop {
+                let Parted(key:, value:, right:) = parted.move()
+                let parent = (*left).parent else {
+                    let root = self.new_node(false)
+                    set_child(root, 0, left)
+                    put(root, 0, key.move(), value.move())
+                    set_child(root, 1, right)
+                    self.root = Some(root)
+                    return
+                }
+                let nth = (*left).nth
+                if (*parent).len < KEYS_MAX {
+                    put_with_child(parent, nth, key.move(), value.move(), right)
+                    return
+                }
+                parted = self.part(parent)
+                if nth <= KEYS_MIN {
+                    put_with_child(parent, nth, key.move(), value.move(), right)
+                } else {
+                    let nth = nth - KEYS_MIN - 1
+                    put_with_child(parted.right, nth, key.move(), value.move(), right)
+                }
+                left = parent
+            }
+        }
+    }
+
+    /// Takes the middle key out of a full node, and moves what is after it to a new one.
+    unsafe fn part(self: &mut Self, node: *mut Node[K, V]) -> Parted[K, V] {
+        unsafe {
+            let right = self.new_node((*node).is_leaf)
+            let count = KEYS_MAX - KEYS_MIN - 1
+            move_keys(Place(node:, nth: KEYS_MIN + 1), Place(node: right, nth: 0), count)
+            if !(*node).is_leaf {
+                for nth in 0..=count {
+                    set_child(right, nth, *child_at(node, KEYS_MIN + 1 + nth))
+                }
+            }
+            (*right).len = count
+            (*node).len = KEYS_MIN
+            let middle = Place(node:, nth: KEYS_MIN)
+            Parted(key: key_at(middle).read(), value: value_at(middle).read(), right:)
+        }
+    }
+
+    /// Takes a key and its value out.
+    unsafe fn take_at(self: &mut Self, at: Place[K, V]) -> (key: K, value: V) {
+        self.len -= 1
+        unsafe {
+            if (*at.node).is_leaf {
+                return self.take_of_leaf(at)
+            }
+            // The key before it is the last of a leaf, and takes its place.
+            let before = lowest(*child_at(at.node, at.nth), true)
+            let taken = (key: key_at(at).read(), value: value_at(at).read())
+            // Before the leaf is made whole, by which the place of the key taken may be another's.
+            move_keys(before, at, 1)
+            (*before.node).len -= 1
+            self.make_whole(before.node)
+            taken.move()
+        }
+    }
+
+    unsafe fn take_of_leaf(self: &mut Self, at: Place[K, V]) -> (key: K, value: V) {
+        unsafe {
+            let taken = (key: key_at(at).read(), value: value_at(at).read())
+            close(at)
+            self.make_whole(at.node)
+            taken.move()
+        }
+    }
+
+    /// Gives a node that lost a key as many as each has at the least: one from a node beside it, or all
+    /// of that, which takes one from the node above and may leave it short in turn.
+    unsafe fn make_whole(self: &mut Self, short: *mut Node[K, V]) {
+        mut node = short
+        unsafe {
+            while (*node).len < KEYS_MIN {
+                let parent = (*node).parent else {
+                    if (*node).len == 0 {
+                        // The root is gone, and what is left is its one child, if it is no leaf.
+                        self.root = if (*node).is_leaf { None } else { Some(*child_at(node, 0)) }
+                        if self.root is Some(root) {
+                            (*root).parent = None
+                            (*root).nth = 0
+                        }
+                        self.free_node(node)
+                    }
+                    return
+                }
+                // The one before it, or the first two where it has none.
+                let left_nth = if (*node).nth > 0 { (*node).nth - 1 } else { 0 }
+                let left = *child_at(parent, left_nth)
+                let right = *child_at(parent, left_nth + 1)
+                let between = Place(node: parent, nth: left_nth)
+                if (*left).len + (*right).len + 1 > KEYS_MAX {
+                    if (*node).nth == 0 {
+                        turn_left(left, between, right)
+                    } else {
+                        turn_right(left, between, right)
+                    }
+                    return
+                }
+                self.join(left, between, right)
+                node = parent
+            }
+        }
+    }
+
+    /// Moves the key between two nodes and all of the right one to the left one.
+    unsafe fn join(
+        self: &mut Self,
+        left: *mut Node[K, V],
+        between: Place[K, V],
+        right: *mut Node[K, V],
+    ) {
+        unsafe {
+            let start = (*left).len
+            let count = (*right).len
+            move_keys(between, Place(node: left, nth: start), 1)
+            move_keys(Place(node: right, nth: 0), Place(node: left, nth: start + 1), count)
+            if !(*left).is_leaf {
+                for nth in 0..=count {
+                    set_child(left, start + 1 + nth, *child_at(right, nth))
+                }
+            }
+            (*left).len = start + 1 + count
+            // The node above lost the key and the child after it.
+            close(between)
+            for nth in between.nth + 1..=(*between.node).len {
+                set_child(between.node, nth, *child_at(between.node, nth + 1))
+            }
+            self.free_node(right)
+        }
+    }
+}
+
+/// A full node in two: the one it was, the key that stood in its middle, and the one after that.
+struct Parted[K, V] { key: K, value: V, right: *mut Node[K, V] }
+
+unsafe fn key_at[K, V](place: Place[K, V]) -> *mut K {
+    unsafe {
+        let keys: *mut Array[K, KEYS_MAX] = &mut (*place.node).keys
+        let first: *mut K = keys.cast()
+        first.add(place.nth)
+    }
+}
+
+unsafe fn value_at[K, V](place: Place[K, V]) -> *mut V {
+    unsafe {
+        let values: *mut Array[V, KEYS_MAX] = &mut (*place.node).values
+        let first: *mut V = values.cast()
+        first.add(place.nth)
+    }
+}
+
+/// The place of the pointer to a child of a node that is no leaf.
+unsafe fn child_at[K, V](node: *mut Node[K, V], nth: usize) -> *mut *mut Node[K, V] {
+    unsafe {
+        let first: *mut *mut Node[K, V] = node.add(1).cast()
+        first.add(nth)
+    }
+}
+
+unsafe fn set_child[K, V](node: *mut Node[K, V], nth: usize, child: *mut Node[K, V]) {
+    unsafe {
+        child_at(node, nth).write(child)
+        (*child).parent = Some(node)
+        (*child).nth = nth
+    }
+}
+
+/// Moves `count` keys and their values, from places that hold none after to ones that held none. The
+/// two may share places where `to` is before `from`.
+unsafe fn move_keys[K, V](from: Place[K, V], to: Place[K, V], count: usize) {
+    unsafe {
+        for nth in 0..count {
+            let (from:, to:) = (
+                from: Place(node: from.node, nth: from.nth + nth),
+                to: Place(node: to.node, nth: to.nth + nth),
+            )
+            key_at(to).write(key_at(from).read())
+            value_at(to).write(value_at(from).read())
+        }
+    }
+}
+
+/// Puts a key in a node that has room, before the one at `nth`.
+unsafe fn put[K, V](node: *mut Node[K, V], nth: usize, key: K, value: V) {
+    unsafe {
+        for at in (nth..(*node).len).rev() {
+            move_keys(Place(node:, nth: at), Place(node:, nth: at + 1), 1)
+        }
+        let place = Place(node:, nth:)
+        key_at(place).write(key.move())
+        value_at(place).write(value.move())
+        (*node).len += 1
+    }
+}
+
+/// As `put`, with `child` after the key.
+unsafe fn put_with_child[K, V](
+    node: *mut Node[K, V],
+    nth: usize,
+    key: K,
+    value: V,
+    child: *mut Node[K, V],
+) {
+    unsafe {
+        for at in (nth + 1..=(*node).len).rev() {
+            set_child(node, at + 1, *child_at(node, at))
+        }
+        put(node, nth, key.move(), value.move())
+        set_child(node, nth + 1, child)
+    }
+}
+
+/// Moves the keys after a place that holds none each one back, and counts one less.
+unsafe fn close[K, V](at: Place[K, V]) {
+    unsafe {
+        (*at.node).len -= 1
+        let after = Place(node: at.node, nth: at.nth + 1)
+        move_keys(after, at, (*at.node).len - at.nth)
+    }
+}
+
+/// Moves the last key of the left node to the place between, and what stood there to the right one.
+unsafe fn turn_right[K, V](left: *mut Node[K, V], between: Place[K, V], right: *mut Node[K, V]) {
+    unsafe {
+        let last = (*left).len - 1
+        let (key:, value:) = (key: key_at(between).read(), value: value_at(between).read())
+        if !(*right).is_leaf {
+            for nth in (0..=(*right).len).rev() {
+                set_child(right, nth + 1, *child_at(right, nth))
+            }
+            set_child(right, 0, *child_at(left, last + 1))
+        }
+        put(right, 0, key.move(), value.move())
+        move_keys(Place(node: left, nth: last), between, 1)
+        (*left).len = last
+    }
+}
+
+/// Moves the first key of the right node to the place between, and what stood there to the left one.
+unsafe fn turn_left[K, V](left: *mut Node[K, V], between: Place[K, V], right: *mut Node[K, V]) {
+    unsafe {
+        let end = (*left).len
+        move_keys(between, Place(node: left, nth: end), 1)
+        (*left).len = end + 1
+        let first = Place(node: right, nth: 0)
+        move_keys(first, between, 1)
+        if !(*right).is_leaf {
+            set_child(left, end + 1, *child_at(right, 0))
+            for nth in 1..=(*right).len {
+                set_child(right, nth - 1, *child_at(right, nth))
+            }
+        }
+        close(first)
+    }
+}
+
+/// The place of the first key of a node and those below it, or of the last, which is in a leaf.
+unsafe fn lowest[K, V](node: *mut Node[K, V], is_last: bool) -> Place[K, V] {
+    mut node = node
+    unsafe {
+        while !(*node).is_leaf {
+            node = *child_at(node, if is_last { (*node).len } else { 0 })
+        }
+        Place(node:, nth: if is_last { (*node).len - 1 } else { 0 })
+    }
+}
+
+/// The place of the first key above a node whose keys are all before it.
+unsafe fn above[K, V](place: Place[K, V]) -> Option[Place[K, V]] {
+    mut node = place.node
+    unsafe {
+        loop {
+            let parent = (*node).parent?
+            if (*node).nth < (*parent).len {
+                return Some(Place(node: parent, nth: (*node).nth))
+            }
+            node = parent
+        }
+    }
+}
+
+/// The place of the key after the one at `place`.
+unsafe fn after[K, V](place: Place[K, V]) -> Option[Place[K, V]] {
+    let Place(node:, nth:) = place
+    unsafe {
+        if !(*node).is_leaf {
+            Some(lowest(*child_at(node, nth + 1), false))
+        } else if nth + 1 < (*node).len {
+            Some(Place(node:, nth: nth + 1))
+        } else {
+            above(place)
+        }
+    }
+}
+
+/// The place of the key before the one at `place`.
+unsafe fn before[K, V](place: Place[K, V]) -> Option[Place[K, V]] {
+    let Place(node:, nth:) = place
+    unsafe {
+        if !(*node).is_leaf {
+            return Some(lowest(*child_at(node, nth), true))
+        }
+        if nth > 0 {
+            return Some(Place(node:, nth: nth - 1))
+        }
+        mut first = node
+        while (*first).nth == 0 {
+            first = (*first).parent?
+        }
+        Some(Place(node: (*first).parent?, nth: (*first).nth - 1))
+    }
+}
+
+/// The places not given yet, `left` of them from `first` to `last`.
+struct Places[K, V] { first: Option[Place[K, V]], last: Option[Place[K, V]], left: usize }
+
+impl[K, V] Places[K, V] {
+    fn next(self: &mut Self) -> Option[Place[K, V]] {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        let place = self.first?
+        self.first = unsafe { after(place) }
+        Some(place)
+    }
+
+    fn next_back(self: &mut Self) -> Option[Place[K, V]] {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        let place = self.last?
+        self.last = unsafe { before(place) }
+        Some(place)
+    }
+}
+
+// Each iterator holds the map beside the places it walks: pointers alone would let it outlive the nodes.
+
+export struct Iter[K, V, A] { map: &OrderedMap[K, V, A], places: Places[K, V] }
+
+impl[K, V, A] Iterator for Iter[K, V, A] {
+    type Item = (key: &K, value: &V)
+
+    fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
+        let place = self.places.next()?
+        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.places.left
+    }
+}
+
+impl[K, V, A] DoubleEndedIterator for Iter[K, V, A] {
+    fn next_back(self: &mut Self) -> Option[(key: &K, value: &V)] {
+        let place = self.places.next_back()?
+        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+    }
+}
+
+export struct IterMut[K, V, A] { map: &mut OrderedMap[K, V, A], places: Places[K, V] }
+
+impl[K, V, A] Iterator for IterMut[K, V, A] {
+    type Item = (key: &K, value: &mut V)
+
+    fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+        let place = self.places.next()?
+        // No value is given twice.
+        Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.places.left
+    }
+}
+
+impl[K, V, A] DoubleEndedIterator for IterMut[K, V, A] {
+    fn next_back(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+        let place = self.places.next_back()?
+        // No value is given twice.
+        Some(unsafe { (key: &*key_at(place), value: &mut *value_at(place)) })
+    }
+}
+
+/// The keys from one on, each with its value.
+export struct IterFrom[K, V, A] { map: &OrderedMap[K, V, A], next: Option[Place[K, V]] }
+
+impl[K, V, A] Iterator for IterFrom[K, V, A] {
+    type Item = (key: &K, value: &V)
+
+    fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
+        let place = self.next?
+        self.next = unsafe { after(place) }
+        Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
+    }
+}
+
+impl[K, V, A: Alloc] IntoIterator for &OrderedMap[K, V, A] {
+    type IntoIter = Iter[K, V, A]
+
+    fn into_iter(self: Self) -> Iter[K, V, A] {
+        self.iter()
+    }
+}
+
+impl[K, V, A: Alloc] IntoIterator for &mut OrderedMap[K, V, A] {
+    type IntoIter = IterMut[K, V, A]
+
+    fn into_iter(self: Self) -> IterMut[K, V, A] {
+        self.iter_mut()
+    }
+}
+
+impl[K, V, A: Alloc] Destroy for OrderedMap[K, V, A] {
+    fn destroy(self: &mut Self) {
+        self.clear()
+    }
+}
+
+/// Checks a node and those below it, `height` nodes down to each leaf, and gives how many keys they have.
+@when(test)
+fn whole[K: Ord, V](node: *mut Node[K, V], is_root: bool, height: usize) -> usize {
+    unsafe {
+        let len = (*node).len
+        assert(len <= KEYS_MAX)
+        assert(len >= if is_root { 1 } else { KEYS_MIN })
+        assert((*node).is_leaf == (height == 1))
+        mut count = len
+        for nth in 1..len {
+            assert((*key_at(Place(node:, nth: nth - 1))) < (*key_at(Place(node:, nth:))))
+        }
+        if height == 1 {
+            return count
+        }
+        for nth in 0..=len {
+            let child = *child_at(node, nth)
+            assert((*child).nth == nth)
+            count += whole(child, false, height - 1)
+            if nth > 0 {
+                assert(*key_at(Place(node:, nth: nth - 1)) < *key_at(lowest(child, false)))
+            }
+            if nth < len {
+                assert(*key_at(lowest(child, true)) < *key_at(Place(node:, nth:)))
+            }
+        }
+        count
+    }
+}
+
+@when(test)
+fn check[K: Ord, V](map: &OrderedMap[K, V]) {
+    let root = map.root else {
+        assert(map.len == 0)
+        return
+    }
+    mut height = 1_usize
+    mut node = root
+    unsafe {
+        assert((*root).parent is None)
+        while !(*node).is_leaf {
+            node = *child_at(node, 0)
+            height += 1
+        }
+    }
+    assert(whole(root, true, height) == map.len)
+}
+
+/// Keys come and go as in a sorted list, and the tree is one after each.
+test "an ordered map is what a sorted list is" fn(heap: Heap) {
+    mut state = 1_u64
+    // Many keys, so the tree is three nodes high, and few, so most are met again.
+    for key_count in &[2000_u64, 60] {
+        mut map: OrderedMap[u64, u64] = OrderedMap.new(heap)
+        mut keys: Vec[u64] = Vec.new(heap)
+        mut values: Vec[u64] = Vec.new(heap)
+        for step in 0..6000_u64 {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+            let key = (state >> 33) % *key_count
+            let at = keys.as_slice().count_before(|there| *there < key)
+            let is_there = at < keys.len() && keys[at] == key
+            assert(map.get(&key) == if is_there { Some(&values[at]) } else { None })
+            // More come than go at first, and more go than come at last.
+            if (state >> 50) % 6000 > step {
+                assert(map.insert(key, step) == if is_there { Some(values[at]) } else { None })
+                if is_there {
+                    values[at] = step
+                } else {
+                    keys.insert(at, key)
+                    values.insert(at, step)
+                }
+            } else if is_there {
+                keys.remove(at).drop()
+                assert(map.remove(&key) == Some(values.remove(at)))
+            } else {
+                assert(map.remove(&key) is None)
+            }
+            if step % 16 == 0 {
+                check(&map)
+                assert(map.iter().map(|entry| *entry.key).collect(heap) == keys)
+                mut back = map.iter().rev().map(|entry| *entry.value).collect(heap)
+                back.as_mut_slice().reverse()
+                assert(back == values)
+                let from = map.iter_from(&key).map(|entry| *entry.key).collect(heap)
+                let start = keys.as_slice().count_before(|there| *there < key)
+                assert(from.as_slice() == &keys[start..])
+            }
+        }
+        while map.pop_first() is Some((key:, value:)) {
+            assert(key == keys.remove(0))
+            assert(value == values.remove(0))
+            check(&map)
+        }
+        assert(keys.is_empty())
+    }
+}

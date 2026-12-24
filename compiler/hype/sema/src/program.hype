@@ -11,6 +11,7 @@ use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use manifest.dependency.CORE
@@ -130,12 +131,12 @@ export struct Program {
     /// The function or associated type of each name an impl of a trait declares.
     pub impl_items: Map[ImplItemKey, DefId],
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
-    pub misfits: Map[DefId, ()],
+    pub misfits: Set[DefId],
     /// The associated types that an impl lacks, by name, which is reported.
-    pub lacked_assocs: Map[ImplItemKey, ()],
+    pub lacked_assocs: Set[ImplItemKey],
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
-    pub unsized_assocs: Map[DefId, ()],
+    pub unsized_assocs: Set[DefId],
     /// The type each associated type of an impl of a trait is, read with the impl's header.
     pub assoc_values: Map[DefId, Lazy[TyId]],
     /// Every impl of a trait whose header is read without an error, by its trait, in order.
@@ -219,7 +220,7 @@ export struct Program {
     pub field_tys: Map[TyId, Run],
     /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
     /// one of those by value.
-    pub broken_tys: Map[TyId, ()],
+    pub broken_tys: Set[TyId],
     pub substituted: Vec[TyId],
     /// The layout of each struct and enum of no parameter that has one. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
@@ -291,7 +292,7 @@ export struct Program {
     /// The references in them, each global's a run.
     pub global_links: Vec[GlobalLink],
     /// The structs and enums whose fields' types name a value: it is computed after they are read.
-    pub value_fields: Map[DefId, ()],
+    pub value_fields: Set[DefId],
     /// Where each value that a type holds the name of is named.
     pub named_at: Map[ValueId, Vec[NamedAt]],
     pub unsure_fns: Vec[UnsureFn],
@@ -407,9 +408,9 @@ impl Program {
             trait_items: Map.new(heap),
             trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
-            misfits: Map.new(heap),
-            lacked_assocs: Map.new(heap),
-            unsized_assocs: Map.new(heap),
+            misfits: Set.new(heap),
+            lacked_assocs: Set.new(heap),
+            unsized_assocs: Set.new(heap),
             assoc_values: Map.new(heap),
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
@@ -447,7 +448,7 @@ impl Program {
             destroys: Map.new(heap),
             adt_regions: Map.new(heap),
             field_tys: Map.new(heap),
-            broken_tys: Map.new(heap),
+            broken_tys: Set.new(heap),
             substituted: Vec.new(heap),
             layouts: Map.new(heap),
             offsets: Map.new(heap),
@@ -479,7 +480,7 @@ impl Program {
             globals: Table.new(heap),
             global_bytes: Vec.new(heap),
             global_links: Vec.new(heap),
-            value_fields: Map.new(heap),
+            value_fields: Set.new(heap),
             named_at: Map.new(heap),
             unsure_fns: Vec.new(heap),
             are_structs_read: false,
@@ -1133,10 +1134,10 @@ impl Program {
             }
         }
         // What an item with a syntax error has the name of may be what it declares.
-        mut declared = Map.new(self.heap)
+        mut declared = Set.new(self.heap)
         for file in self.files.ids() {
             for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
-                declared.insert(name, ()).drop()
+                declared.insert(name).drop()
             }
         }
         for nth in 0..self.errors.len() {

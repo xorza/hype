@@ -227,7 +227,7 @@ fn hold_unsure_fns(program: &mut Program) {
         if program.signatures[def] is .Done(Ok(signature)) {
             program.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
         }
-        program.misfits.insert(def, ()).drop()
+        program.misfits.insert(def).drop()
         let at = program.def_location(def)
         program.report(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
     }
@@ -239,7 +239,7 @@ fn hold_unsure_fns(program: &mut Program) {
 pub fn settle_values(resolver: &mut Resolver) {
     let program = &mut *resolver.program
     mut of_fields = Vec.new(program.heap)
-    for (key: def, ..) in program.value_fields.iter() {
+    for def in program.value_fields.iter() {
         of_fields.push(*def)
     }
     for def in &of_fields {

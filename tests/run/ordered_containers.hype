@@ -1,0 +1,206 @@
+//- package
+name = "corpus.ordered_containers"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `Set`, a `Deque` and an `OrderedMap`, each held to what a list says, and each value ended once.
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.deque.Deque
+use core.hash.{Hash, Hasher}
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.ops.Destroy
+use core.ordered_map.OrderedMap
+use core.panic.assert
+use core.set.Set
+use core.string.String
+use core.sync.Atomic
+use core.vec.Vec
+use std.out.Out
+
+struct Counted { ended: &Atomic[i64], by: i64 }
+
+impl Destroy for Counted {
+    fn destroy(self: &mut Self) {
+        self.ended.add(self.by).drop()
+    }
+}
+
+fn set_of(heap: Heap, values: &[i32]) -> Set[i32] {
+    mut set = Set.new(heap)
+    for value in values {
+        set.insert(*value).drop()
+    }
+    set.move()
+}
+
+fn sets(heap: Heap) {
+    let left = set_of(heap, &[5, 1, 4, 1, 3])
+    let right = set_of(heap, &[3, 9, 5])
+    assert(left.len() == 4)
+    assert(left.iter().map(|x| *x).collect(heap).as_slice() == &[5, 1, 4, 3])
+    assert(left.iter().rev().map(|x| *x).collect(heap).as_slice() == &[3, 4, 1, 5])
+    assert(left.union(&right).map(|x| *x).collect(heap).as_slice() == &[5, 1, 4, 3, 9])
+    assert(left.intersection(&right).map(|x| *x).collect(heap).as_slice() == &[5, 3])
+    assert(left.difference(&right).map(|x| *x).collect(heap).as_slice() == &[1, 4])
+    assert(right.difference(&left).map(|x| *x).collect(heap).as_slice() == &[9])
+    assert(!left.is_subset(&right))
+    assert(set_of(heap, &[3, 5]).is_subset(&right))
+    assert(set_of(heap, &[]).is_subset(&right))
+    assert(!set_of(heap, &[3, 4]).is_subset(&right))
+
+    mut names: Set[String] = Set.new(heap)
+    assert(names.insert(String.from(heap, "one")))
+    assert(!names.insert(String.from(heap, "one")))
+    assert(names.contains("one"))
+    assert(!names.contains("two"))
+    assert(names.remove("one"))
+    assert(!names.remove("one"))
+    assert(names.is_empty())
+}
+
+fn hash_of[T: Hash](value: &T) -> u64 {
+    mut hasher = Hasher.new()
+    value.hash(&mut hasher)
+    hasher.finish()
+}
+
+fn deques(heap: Heap)
+        uses Out {
+    // The ring starts at each place, and is full at some of them.
+    mut deque: Deque[u32] = Deque.new(heap)
+    mut list: Vec[u32] = Vec.new(heap)
+    mut state = 1_u64
+    for step in 0..3000_u32 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        match (state >> 40) % 5 {
+            0 => {
+                deque.push_front(step)
+                list.insert(0, step)
+            },
+            1 | 2 => {
+                deque.push_back(step)
+                list.push(step)
+            },
+            3 => {
+                let wanted = if list.is_empty() { None } else { Some(list.remove(0)) }
+                assert(deque.pop_front() == wanted)
+            },
+            _ => assert(deque.pop_back() == list.pop()),
+        }
+        assert(deque.len() == list.len())
+        assert(deque.first() == list.as_slice().first())
+        assert(deque.last() == list.as_slice().last())
+        if step % 50 == 0 {
+            assert(deque.iter().map(|x| *x).collect(heap) == list)
+            mut back = deque.iter().rev().map(|x| *x).collect(heap)
+            back.as_mut_slice().reverse()
+            assert(back == list)
+        }
+    }
+    mut few: Deque[u32] = Deque.new(heap)
+    few.push_back(2)
+    few.push_front(1)
+    for x in &mut few {
+        *x *= 10
+    }
+    few[1] += 5
+    Out.print("${few} ${few[1]} ${few.len()}")
+
+    // Alike wherever in its ring each starts.
+    mut other: Deque[u32] = Deque.new(heap)
+    other.push_back(10)
+    assert(other != few)
+    assert(other < few)
+    other.push_back(25)
+    assert(other == few)
+    assert(hash_of(&other) == hash_of(&few))
+    assert(hash_of(&other) == hash_of(&Vec.from(heap, [10_u32, 25])))
+    other[0] = 11
+    assert(other != few)
+    assert(other > few)
+    assert(hash_of(&other) != hash_of(&few))
+}
+
+fn ordered(heap: Heap)
+        uses Out {
+    mut ages: OrderedMap[String, i32] = OrderedMap.new(heap)
+    for (at:, item:) in ["mary", "ann", "zoe", "bob", "kim"].iter().enumerate() {
+        assert(ages.insert(String.from(heap, *item), i32.from(at)) is None)
+    }
+    assert(ages.insert(String.from(heap, "bob"), 30) == Some(3))
+    assert(ages.get("bob") == Some(&30))
+    assert(ages.get("bo") is None)
+    if ages.get_mut("ann") is Some(age) {
+        *age += 7
+    }
+    for (value:, ..) in &mut ages {
+        *value *= 2
+    }
+    for (key:, value:) in &ages {
+        Out.print("${key} ${value}")
+    }
+    for (key:, ..) in ages.iter_from("c") {
+        Out.print("from c: ${key}")
+    }
+    for (key:, ..) in ages.iter_from("kim").take(1) {
+        Out.print("from kim: ${key}")
+    }
+    assert(ages.iter_from("zz").next() is None)
+    if ages.first() is Some((key:, ..)) {
+        Out.print("first ${key}")
+    }
+    if ages.last() is Some((key:, ..)) {
+        Out.print("last ${key}")
+    }
+    // One from each end, till they meet.
+    mut both = ages.iter()
+    assert(both.next() is Some(_))
+    assert(both.next_back() is Some(_))
+    assert(both.left_min() == 3)
+    assert(both.next() is Some(_))
+    assert(both.next_back() is Some(_))
+    assert(both.next_back() is Some(_))
+    assert(both.next() is None)
+    assert(both.next_back() is None)
+    assert(ages.remove("ann") == Some(16))
+    assert(ages.remove("ann") is None)
+    assert(ages.len() == 4)
+    ages.clear()
+    assert(ages.is_empty())
+    assert(ages.pop_last() is None)
+}
+
+fn ends(heap: Heap)
+        uses Out {
+    let ended = Atomic.new(0_i64)
+    {
+        mut deque: Deque[Counted] = Deque.new(heap)
+        for _ in 0..6_u32 {
+            deque.push_front(Counted(ended: &ended, by: 1))
+        }
+        deque.pop_back().drop()
+        Out.print(ended.load())
+    }
+    Out.print(ended.load())
+    {
+        mut map: OrderedMap[i64, Counted] = OrderedMap.new(heap)
+        for key in 0..500_i64 {
+            map.insert(key * 7 % 500, Counted(ended: &ended, by: 10)).drop()
+        }
+        for key in 0..200_i64 {
+            map.remove(&(key * 2)).drop()
+        }
+        map.pop_last().drop()
+        Out.print(ended.load())
+    }
+    Out.print(ended.load())
+}
+
+fn main(heap: Heap)
+        uses Out {
+    sets(heap)
+    deques(heap)
+    ordered(heap)
+    ends(heap)
+}

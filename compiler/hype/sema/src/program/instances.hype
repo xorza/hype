@@ -3,9 +3,9 @@
 use check.Checker
 use core.cmp.Eq
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
+use core.set.Set
 use core.vec.Vec
 use mir.{BlockId, Callee, Mir, Statement}
 use mir.operators.{of_drop, of_operator}
@@ -68,7 +68,7 @@ pub struct Reach {
     /// The instances to walk, after those walked, `cursor` of them.
     queue: Vec[(instance: InstanceId, depth: usize)],
     cursor: usize,
-    queued: Map[InstanceId, ()],
+    queued: Set[InstanceId],
     run_by: RunBy,
     reached: Result[(), Reported],
     /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
@@ -87,9 +87,9 @@ impl Reach {
         roots: Vec[(instance: InstanceId, depth: usize)],
         run_by: RunBy,
     ) -> Reach {
-        mut queued = Map.new(program.heap)
+        mut queued = Set.new(program.heap)
         for (instance: root, ..) in &roots {
-            queued.insert(*root, ()).drop()
+            queued.insert(*root).drop()
         }
         Reach(
             queue: roots.move(),
@@ -308,7 +308,7 @@ impl Reach {
                         if checked is Err(_) || !program.mirs.contains(&runtime) {
                             self.reached = Err(Reported())
                         } else if !self.queued.contains(&runtime) {
-                            self.queued.insert(runtime, ()).drop()
+                            self.queued.insert(runtime).drop()
                             self.queue.push((instance: runtime, depth:))
                         }
                     }
@@ -366,7 +366,7 @@ impl Reach {
                     }
                 }
                 let depth = if program.types.args.get(args).is_empty() { depth } else { depth + 1 }
-                self.queued.insert(instance, ()).drop()
+                self.queued.insert(instance).drop()
                 self.queue.push((instance:, depth:))
             }
         }

@@ -92,7 +92,7 @@ export fn references(
     for in_file in program.files().ids() {
         let names = names_of(program, in_file) else { continue }
         starts.clear()
-        for (key: name, ..) in names {
+        for name in names {
             if meant.contains(&name.meaning) {
                 starts.push(name.start)
             }

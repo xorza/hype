@@ -5,6 +5,7 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.map.Map
 use core.marker.Copy
+use core.set.Set
 use core.vec.Vec
 use program.member_key.NodeKey
 use program.module.ModuleId
@@ -43,7 +44,7 @@ export struct Holds { export ty: TyId, export mutability: Mutability }
 export struct Record {
     heap: Heap,
     /// Those of each file, in the order they were met.
-    names: Vec[Map[NameUse, ()]],
+    names: Vec[Set[NameUse]],
     /// Of a binding. `None` for a name of all that a variant holds, which is no one value, and for one that is of
     /// another type each time.
     holds: Map[TokenKey, Option[Holds]],
@@ -58,9 +59,9 @@ impl Record {
 
     pub(parent) fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
         while self.names.len() <= file.index() {
-            self.names.push(Map.new(self.heap))
+            self.names.push(Set.new(self.heap))
         }
-        self.names[file.index()].insert(NameUse(start:, meaning:), ()).drop()
+        self.names[file.index()].insert(NameUse(start:, meaning:)).drop()
     }
 
     pub fn hold(self: &mut Self, binding: TokenKey, holds: Option[Holds]) {
@@ -77,7 +78,7 @@ impl Record {
     }
 
     /// The names of a file, in no order of their places.
-    export fn names_of(self: &Self, file: FileId) -> Option[&Map[NameUse, ()]] {
+    export fn names_of(self: &Self, file: FileId) -> Option[&Set[NameUse]] {
         self.names.as_slice().get(file.index())
     }
 

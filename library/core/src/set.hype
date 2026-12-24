@@ -1,0 +1,128 @@
+//! Values each held once.
+
+use alloc.{Alloc, Heap}
+use cmp.Eq
+use hash.Hash
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use map
+use map.{KeyOf, Map}
+use marker.Copy
+
+/// Values, no two of them equal, which are gone through in the order they first came in: the keys of
+/// a `Map`, found as those are.
+export struct Set[T, A = Heap] { values: Map[T, (), A] }
+
+impl[T: Hash + Eq, A: Alloc + Copy] Set[T, A] {
+    export fn new(alloc: A) -> Set[T, A] {
+        Set(values: Map.new(alloc))
+    }
+
+    export fn len(self: &Self) -> usize {
+        self.values.len()
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.values.is_empty()
+    }
+
+    /// Puts `value` in, and says whether it is new. One already there is kept, with its place in the
+    /// order.
+    export fn insert(self: &mut Self, value: T) -> bool {
+        self.values.insert(value.move(), ()) is None
+    }
+
+    export fn contains[@unsized Q: KeyOf[T]](self: &Self, value: &Q) -> bool {
+        self.values.contains(value)
+    }
+
+    /// Ends the value, and says whether it was there.
+    export fn remove[@unsized Q: KeyOf[T]](self: &mut Self, value: &Q) -> bool {
+        self.values.remove(value) is Some(_)
+    }
+
+    export fn clear(self: &mut Self) {
+        self.values.clear()
+    }
+
+    /// The values that are in either, those of this one first.
+    export fn union(self: &Self, other: &Self) -> Union[T, A] from (self, other) {
+        Union(values: self.iter(), others: other.difference(self))
+    }
+
+    /// The values that are in both, in the order of this one.
+    export fn intersection(self: &Self, other: &Self) -> Among[T, A] from (self, other) {
+        Among(values: self.iter(), other:, is_in: true)
+    }
+
+    /// The values that are in this one and not in `other`.
+    export fn difference(self: &Self, other: &Self) -> Among[T, A] from (self, other) {
+        Among(values: self.iter(), other:, is_in: false)
+    }
+
+    /// Whether every value is in `other`.
+    export fn is_subset(self: &Self, other: &Self) -> bool {
+        self.len() <= other.len() && self.iter().all(|value| other.contains(value))
+    }
+}
+
+impl[T, A: Alloc + Copy] Set[T, A] {
+    /// The values in the order they came in: `for value in &set`.
+    export fn iter(self: &Self) -> Iter[T] {
+        Iter(values: self.values.iter())
+    }
+}
+
+export struct Iter[T] { values: map.Iter[T, ()] }
+
+impl[T] Iterator for Iter[T] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] {
+        let (key:, ..) = self.values.next()?
+        Some(key)
+    }
+}
+
+impl[T] DoubleEndedIterator for Iter[T] {
+    fn next_back(self: &mut Self) -> Option[&T] {
+        let (key:, ..) = self.values.next_back()?
+        Some(key)
+    }
+}
+
+/// The values that are in `other`, or those that are not.
+export struct Among[T, A] { values: Iter[T], other: &Set[T, A], is_in: bool }
+
+impl[T: Hash + Eq, A: Alloc + Copy] Iterator for Among[T, A] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] {
+        loop {
+            let value = self.values.next()?
+            if self.other.contains(value) == self.is_in {
+                return Some(value)
+            }
+        }
+    }
+}
+
+export struct Union[T, A] { values: Iter[T], others: Among[T, A] }
+
+impl[T: Hash + Eq, A: Alloc + Copy] Iterator for Union[T, A] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] {
+        match self.values.next() {
+            Some(value) => Some(value),
+            None => self.others.next(),
+        }
+    }
+}
+
+impl[T, A: Alloc + Copy] IntoIterator for &Set[T, A] {
+    type IntoIter = Iter[T]
+
+    fn into_iter(self: Self) -> Iter[T] {
+        self.iter()
+    }
+}

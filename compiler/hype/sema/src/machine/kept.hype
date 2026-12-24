@@ -6,6 +6,7 @@ use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use machine.{BlockData, Unkept}
 use machine.memory.{Memory, Pointer}
@@ -81,11 +82,11 @@ impl Kept {
             order: Vec.new(heap),
             nths: Vec.new(heap),
         )
-        mut seen = Map.new(heap)
+        mut seen = Set.new(heap)
         mut open = Vec.from(heap, [Reached(of: 0, at:, ty:, count: 1)])
         while open.pop() is Some(reached) {
             if kept.reach(reached, &mut open)? is Some(next) {
-                if seen.insert(next, ()) is None {
+                if seen.insert(next) {
                     open.push(next)
                 }
             }

@@ -5,9 +5,6 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Decided one by one
 
-- **`Set`, `Deque` and `OrderedMap`.** `Set[T]` is a `Map` with no values, in the order they came, with `union` and the like; `Deque[T]` a ring that takes and gives at both ends;
-  `OrderedMap[K, V]` a B-tree, whose keys stand in order as it changes, and which walks from a key on. Refused: no map in order, where the keys of a `Map` are
-  sorted at each change.
 - **`sin`, `exp`, `ln`, `pow` and the others give the exact result, rounded once**, the rule `sqrt` has, ported from [CORE-MATH](https://core-math.gitlabpages.inria.fr/) under its MIT
   license. So every system and the compiler give one number, and no later version changes it. Refused: musl's, off by less than one place in the last digit, where a better
   version changes what programs compute; the system's, which differ. Cost: some 14 thousand lines of C to port, tables most of them, of which a program holds what it calls.
@@ -37,7 +34,6 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Batches
 
-3. `Set`, for the 27 lines of `Map[_, ()]`, `Deque`, then `OrderedMap`.
 4. `Time` and `Date`, then `Fs.info`, which gives a `Time`.
 5. `Random`.
 6. The functions of floats, `f32` first, each held to known results and to the cases that are hardest to round.

@@ -73,13 +73,22 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **The containers are written in Hype over raw pointers.** Refused: a list the compiler knows, more for
   each compiler to write.
 - **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array`
-  and `Vec` compare, hash and show alike, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
+  and `Vec` compare, hash and show alike, and a `Deque` as they do, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
   four. A row shows as `[1, 2, 3]`, each value as it shows itself, which is Swift's
   [`description`](https://developer.apple.com/documentation/swift/array/description) but for its quotes around a text. Refused: a row
   with no `Show`, as Rust's `Display` has it, where an `assert` names the type and not the values.
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
   or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
+- **A `Set[T]` is a `Map` with no values**, so its values are found as keys are and stand in the order they came in, those of `union`,
+  `intersection` and `difference` too, which lend them and make no set. Refused: `Map[T, ()]` alone, which the compiler wrote 27 times and each
+  reader has to take for a set.
+- **A `Deque[T]` is a ring whose room is a power of two**, that takes and gives a value at both ends. Refused: a second end for `Vec`, whose values
+  are then no slice; a list of links, as [`std::list`](https://en.cppreference.com/w/cpp/container/list), which asks for memory with each value.
+- **`OrderedMap[K, V]` is a B-tree of up to 11 keys a node**, as Rust's
+  [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
+  Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in 60 ns, where a `Map` takes 5. A key is searched by what stands among
+  the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
 - **A key is hashed by rustc's FxHash until a block of 512 places is full, and then by SipHash-1-3 with a key of the map's own**, which the system
   gives. Keys that someone chose to be slow, 30,000 of them, take 1.2 ms for 660, and others what they took: keys nobody chose fill no such
   block. No result depends on it, as a map goes through its keys in the order they came. .NET's

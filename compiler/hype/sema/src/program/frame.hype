@@ -6,9 +6,9 @@ use collections.id.{Run, items_of}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.set.Set
 use core.vec.Vec
 use machine.tests.Checked
 use mir.{BlockId, Callee, Local, LocalId, Mir, Operand, RESULT, Slot}
@@ -234,8 +234,8 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
         }
     }
     mut framer = Framer(
-        settled: Map.new(program.heap),
-        failed: Map.new(program.heap),
+        settled: Set.new(program.heap),
+        failed: Set.new(program.heap),
         going: Vec.new(program.heap),
         program:,
     )
@@ -262,9 +262,9 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
 struct Framer {
     program: &mut Program,
     /// The types whose layout is the last one.
-    settled: Map[TyId, ()],
+    settled: Set[TyId],
     /// The instances with no frame, for what is reported.
-    failed: Map[InstanceId, ()],
+    failed: Set[InstanceId],
     /// Those whose frames wait for the next one's, each with where it holds that one.
     going: Vec[Going],
 }
@@ -308,7 +308,7 @@ impl Framer {
                 Ok(layout)
             },
             Err(reported) => {
-                self.failed.insert(instance, ()).drop()
+                self.failed.insert(instance).drop()
                 fail reported
             },
         }
@@ -359,7 +359,7 @@ impl Framer {
                 _ => { },
             }
         }
-        self.settled.insert(ty, ()).drop()
+        self.settled.insert(ty).drop()
         Ok(())
     }
 

@@ -166,7 +166,7 @@ pub fn fill(program: &mut Program, ty: TyId) {
             if program.field_tys.contains(&ty) {
                 for nth in 0..program.filling.len() {
                     if program.filling[nth] == ty && holds_itself(program, nth) {
-                        program.broken_tys.insert(ty, ()).drop()
+                        program.broken_tys.insert(ty).drop()
                         break
                     }
                 }
@@ -174,7 +174,7 @@ pub fn fill(program: &mut Program, ty: TyId) {
             }
             // One whose fields are an error holds what is reported.
             let fields = held_fields(program, ty) else {
-                program.broken_tys.insert(ty, ()).drop()
+                program.broken_tys.insert(ty).drop()
                 return
             }
             // To find one may compute a value, which fills types of its own.
@@ -201,7 +201,7 @@ pub fn fill(program: &mut Program, ty: TyId) {
                     fill(program, field)
                 }
                 if is_endless || is_broken(program, field) {
-                    program.broken_tys.insert(ty, ()).drop()
+                    program.broken_tys.insert(ty).drop()
                 }
             }
             program.filling.pop().drop()

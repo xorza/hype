@@ -3,8 +3,8 @@
 use collections.id.{NO_RUN, Run}
 use core.cmp.Eq
 use core.iter.Iterator
-use core.map.Map
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use program.{Params, Program, adt}
 use program.adt.{adt_field_ty, adt_fields}
@@ -46,10 +46,10 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
 /// A type that is neither `Copy` nor a text and that a value of `ty` refers to, through however
 /// many references, where there is one.
 pub fn moved_behind(program: &mut Program, ty: TyId) -> Option[TyId] {
-    mut seen = Map.new(program.heap)
+    mut seen = Set.new(program.heap)
     mut open = Vec.from(program.heap, [ty])
     while open.pop() is Some(ty) {
-        if seen.insert(ty, ()) is Some(_) {
+        if !seen.insert(ty) {
             continue
         }
         match program.types[ty] {

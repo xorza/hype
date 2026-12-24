@@ -2,6 +2,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use framing.write_message
@@ -64,7 +65,7 @@ impl Told {
     }
 
     /// Takes back what the check of `by` told of the files that are not among `still`.
-    pub fn take_back_others(self: &mut Self, by: &Str, still: &Map[String, ()], out: &mut String) {
+    pub fn take_back_others(self: &mut Self, by: &Str, still: &Set[String], out: &mut String) {
         mut gone: Vec[String] = Vec.new(self.heap)
         for (key: name, value: telling) in &self.files {
             if text_of(&telling.by) == Some(by) && !still.contains(name.as_str()) {

@@ -256,7 +256,7 @@ fn assoc_markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) {
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         if is_marker(resolver, attribute, "unsized") {
-            resolver.program.unsized_assocs.insert(def, ()).drop()
+            resolver.program.unsized_assocs.insert(def).drop()
         } else {
             refuse_marker(resolver, attribute)
         }

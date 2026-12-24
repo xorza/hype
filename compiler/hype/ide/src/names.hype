@@ -2,8 +2,8 @@
 
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.map.Map
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
 use sema.program.Program
 use sema.program.def.{Def, DefId, DefKind}
@@ -29,7 +29,7 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
         return None
     }
     mut meanings: Vec[Meaning] = Vec.new(program.heap)
-    for (key: name, ..) in names_of(program, file)? {
+    for name in names_of(program, file)? {
         if name.start == at.start() && name.meaning != Meaning.Undeclared {
             meanings.push(name.meaning)
         }
@@ -37,7 +37,7 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
     if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
 }
 
-pub fn names_of(program: &Program, file: FileId) -> Option[&Map[NameUse, ()]] {
+pub fn names_of(program: &Program, file: FileId) -> Option[&Set[NameUse]] {
     program.record.as_ref()?.names_of(file)
 }
 
@@ -163,7 +163,7 @@ export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec[Sp
     mut places: Vec[Span] = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
     let names = names_of(program, file) else { return places }
-    for (key: name, ..) in names {
+    for name in names {
         if named.meanings.iter().any(|meaning| *meaning == name.meaning) {
             starts.push(name.start)
         }

@@ -4,10 +4,10 @@ use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.hash.Hash
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.path.name
+use core.set.Set
 use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.closure.{captures, fill_closure, given_in, given_params_in}
@@ -106,7 +106,7 @@ struct Search {
     /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
     /// so unless something else in it is not, like rustc's
     /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html).
-    held: Map[TraitRef, ()],
+    held: Set[TraitRef],
 }
 
 /// How many steps of a search past one of its bounds are told: they go round.
@@ -172,7 +172,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
     if program.solutions.get(&key) is Some(found) {
         return kept(program.heap, found)
     }
-    mut search = Search(env:, chain: Vec.new(program.heap), held: Map.new(program.heap))
+    mut search = Search(env:, chain: Vec.new(program.heap), held: Set.new(program.heap))
     let found = solve_at(program, goal, 0, &mut search)
     // What a variable stands for changes as its body is checked.
     if !program.types.args_facts(goal.args).holds_infer {
@@ -202,7 +202,7 @@ fn holds(
 ) -> Result[(), Unmet] {
     if !search.held.contains(&goal) {
         solve_at(program, goal, depth, search)?.drop()
-        search.held.insert(goal, ()).drop()
+        search.held.insert(goal).drop()
     }
     Ok(())
 }
@@ -281,7 +281,7 @@ fn solve_iterator(
     // One of its own, as `search` goes on where this one fails.
     let heap = program.heap
     let chain = Vec.from_slice(heap, search.chain.as_slice())
-    mut own = Search(env: search.env, chain: chain.move(), held: Map.new(heap))
+    mut own = Search(env: search.env, chain: chain.move(), held: Set.new(heap))
     match solve_at(program, goal, depth + 1, &mut own) {
         Ok(_) => Some(Ok(Source.Builtin)),
         Err(_) => None,
@@ -336,7 +336,7 @@ fn solve_thread(
     depth: usize,
     search: &mut Search,
 ) -> Result[Source, Unmet] {
-    search.held.insert(goal, ()).drop()
+    search.held.insert(goal).drop()
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
     let parts = match kind {

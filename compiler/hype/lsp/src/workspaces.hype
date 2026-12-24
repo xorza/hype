@@ -3,10 +3,10 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use document.Document
@@ -104,7 +104,7 @@ impl Workspaces {
             if listener.documents.have_home(workspace.folder.as_str()) {
                 kept.push(workspace.move())
             } else {
-                let none = Map.new(self.heap)
+                let none = Set.new(self.heap)
                 listener.told.take_back_others(workspace.folder.as_str(), &none, listener.out)
             }
         }
@@ -259,7 +259,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
     let documents = listener.documents
     let files = program.files()
     let diagnostics = program.diagnostics()
-    mut still: Map[String, ()] = Map.new(heap)
+    mut still: Set[String] = Set.new(heap)
     // They are in the order of the files.
     mut next = 0_usize
     for file in files.ids() {
@@ -304,7 +304,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         }
         let errors = errors.finish()
         listener.told.tell(name.as_str(), Some(folder), version, errors.move(), listener.out)
-        still.insert(name.move(), ()).drop()
+        still.insert(name.move()).drop()
     }
     tell_others(heap, folder, &mut still, listener)
     if stage == Stage.All {
@@ -314,11 +314,11 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
 
 /// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
 /// module, and puts them among `still`.
-fn tell_others(heap: Heap, folder: &Str, still: &mut Map[String, ()], listener: &mut Listener) {
+fn tell_others(heap: Heap, folder: &Str, still: &mut Set[String], listener: &mut Listener) {
     for (key: name, value: document) in listener.documents.iter() {
         if document.is_in(folder) && !still.contains(name.as_str()) {
             listener.tell_syntax(heap, name.as_str(), document, Some(folder))
-            still.insert(String.from(heap, name.as_str()), ()).drop()
+            still.insert(String.from(heap, name.as_str())).drop()
         }
     }
 }
@@ -329,7 +329,7 @@ fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listene
     let open = listener.documents.at(uri.as_str())
     mut errors = ErrorList.new(heap, listener.style)
     let message = unread.message.as_str()
-    mut still: Map[String, ()] = Map.new(heap)
+    mut still: Set[String] = Set.new(heap)
     let nothing = SourceFile.new(heap, String.new(heap), String.new(heap)) catch _ {
         panic("it is empty")
     }
@@ -343,7 +343,7 @@ fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listene
         None => (name: uri.as_str(), version: None),
     }
     listener.told.tell(name, Some(folder), version, errors.finish(), listener.out)
-    still.insert(String.from(heap, name), ()).drop()
+    still.insert(String.from(heap, name)).drop()
     tell_others(heap, folder, &mut still, listener)
     listener.told.take_back_others(folder, &still, listener.out)
 }

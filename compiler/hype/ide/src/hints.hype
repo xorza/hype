@@ -3,7 +3,7 @@
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
-use core.map.Map
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use names.{colon_of_short, names_of}
@@ -40,7 +40,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
     let tokens = program.ast(file).tokens()
     let text = program.files()[file].text()
     let typed = typed_names(program, file)
-    for (key: name, ..) in names {
+    for name in names {
         let binding = match name.meaning {
             .Binding(binding) => binding,
             _ => continue,
@@ -82,20 +82,20 @@ fn hint(heap: Heap, at: usize, ty: String) -> Hint {
 }
 
 /// The names of a file whose types are written beside them.
-fn typed_names(program: &Program, file: FileId) -> Map[TokenId, ()] {
-    mut typed: Map[TokenId, ()] = Map.new(program.heap)
+fn typed_names(program: &Program, file: FileId) -> Set[TokenId] {
+    mut typed: Set[TokenId] = Set.new(program.heap)
     let ast = program.ast(file)
     for nth in 0..ast.node_count() {
         let pattern = match ast.node(NodeId.new(nth)) {
             .Param(name:, ..) => {
-                typed.insert(name, ()).drop()
+                typed.insert(name).drop()
                 continue
             },
             .Let(pattern:, ty: Some(_), ..) | .ClosureParam(pattern:, ty: Some(_)) => pattern,
             _ => continue,
         }
         for token in ast.first_token(pattern).index()..ast.last_token(pattern).index() + 1 {
-            typed.insert(TokenId.new(token), ()).drop()
+            typed.insert(TokenId.new(token)).drop()
         }
     }
     typed

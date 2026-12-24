@@ -1,0 +1,279 @@
+//! A run of values that grows and shrinks at both ends.
+
+use alloc.{Alloc, Heap}
+use cmp.{Eq, Ord, Ordering}
+use copy.copy_values
+use fmt.{Show, Writer}
+use hash.{Hash, Hasher}
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use marker.{Send, Sync}
+use mem.{align_of, size_of}
+use ops.{Destroy, Index, IndexMut}
+use panic.assert
+use ptr
+
+/// The first room a deque takes, which it doubles where it is full: a power of two, as each room is.
+comptime ROOM_MIN = 4_usize
+
+/// Values in the memory of an allocator, which is a ring: the first may stand anywhere, and the one
+/// after the last place is at the start. So a value comes and goes at either end in the same time,
+/// however many there are.
+export struct Deque[T, A = Heap] {
+    start: *mut T,
+    /// The place of the first.
+    first: usize,
+    len: usize,
+    /// How many values the memory at `start` holds, a power of two: none is asked for before the first.
+    room: usize,
+    alloc: A,
+}
+
+// A deque owns its values and its allocator alone, as a struct that holds them.
+unsafe impl[T: Send, A: Send] Send for Deque[T, A] { }
+unsafe impl[T: Sync, A: Sync] Sync for Deque[T, A] { }
+
+impl[T, A: Alloc] Deque[T, A] {
+    /// A deque of no value, which holds no memory yet.
+    export fn new(alloc: A) -> Deque[T, A] {
+        let start = ptr.from_address(align_of[T]())
+        Deque(start:, first: 0, len: 0, room: 0, alloc: alloc.move())
+    }
+
+    export fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    export fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
+
+    /// Puts `value` after the last.
+    export fn push_back(self: &mut Self, value: T) {
+        self.grow_if_full()
+        unsafe { self.place(self.len).write(value.move()) }
+        self.len += 1
+    }
+
+    /// Puts `value` before the first.
+    export fn push_front(self: &mut Self, value: T) {
+        self.grow_if_full()
+        self.first = self.first.wrapping_sub(1) & (self.room - 1)
+        unsafe { self.place(0).write(value.move()) }
+        self.len += 1
+    }
+
+    /// Takes the last value out, or `None` where there is none.
+    export fn pop_back(self: &mut Self) -> Option[T] {
+        if self.len == 0 {
+            return None
+        }
+        self.len -= 1
+        Some(unsafe { self.place(self.len).read() })
+    }
+
+    /// Takes the first value out, or `None` where there is none.
+    export fn pop_front(self: &mut Self) -> Option[T] {
+        if self.len == 0 {
+            return None
+        }
+        let value = unsafe { self.place(0).read() }
+        self.first = (self.first + 1) & (self.room - 1)
+        self.len -= 1
+        Some(value.move())
+    }
+
+    export fn first(self: &Self) -> Option[&T] {
+        if self.len == 0 { None } else { Some(&self[0]) }
+    }
+
+    export fn last(self: &Self) -> Option[&T] {
+        if self.len == 0 { None } else { Some(&self[self.len - 1]) }
+    }
+
+    /// Ends every value, the first first, and keeps the memory.
+    export fn clear(self: &mut Self) {
+        while self.pop_front() is Some(value) {
+            value.drop()
+        }
+    }
+
+    /// The values in turn, each lent: `for x in deque.iter()`, or `for x in &deque`.
+    export fn iter(self: &Self) -> Iter[T, A] {
+        Iter(deque: self, next: 0, end: self.len)
+    }
+
+    export fn iter_mut(self: &mut Self) -> IterMut[T, A] {
+        let end = self.len
+        IterMut(deque: self, next: 0, end:)
+    }
+
+    /// The place of the `nth` value from the first, which the room holds.
+    unsafe fn place(self: &Self, nth: usize) -> *mut T {
+        unsafe { self.start.add((self.first + nth) & (self.room - 1)) }
+    }
+
+    fn grow_if_full(self: &mut Self) {
+        if self.len < self.room {
+            return
+        }
+        let room = if self.room == 0 { ROOM_MIN } else { self.room * 2 }
+        let align = align_of[T]()
+        let start: *mut T = self.alloc.alloc(room * size_of[T](), align).cast()
+        unsafe {
+            // Those up to the last place, then those from the start on.
+            let count = self.room - self.first
+            copy_values(self.start.add(self.first), start, count)
+            copy_values(self.start, start.add(count), self.first)
+        }
+        self.free()
+        self.start = start
+        self.first = 0
+        self.room = room
+    }
+
+    fn free(self: &mut Self) {
+        if self.room > 0 {
+            unsafe { self.alloc.free(self.start.cast(), self.room * size_of[T](), align_of[T]()) }
+        }
+    }
+}
+
+impl[T, A: Alloc] Destroy for Deque[T, A] {
+    fn destroy(self: &mut Self) {
+        self.clear()
+        self.free()
+    }
+}
+
+impl[T: Eq, A: Alloc] Eq for Deque[T, A] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.len == other.len &&
+            self.iter().zip(other.iter()).all(|both| *both.first == *both.second)
+    }
+}
+
+impl[T: Ord, A: Alloc] Ord for Deque[T, A] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        for (first:, second:) in self.iter().zip(other.iter()) {
+            let order = first.cmp(second)
+            if order != Ordering.Equal {
+                return order
+            }
+        }
+        self.len.cmp(&other.len)
+    }
+}
+
+/// As a slice of the values does.
+impl[T: Hash, A: Alloc] Hash for Deque[T, A] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        into.add(u64.from(self.len))
+        for value in self {
+            value.hash(into)
+        }
+    }
+}
+
+impl[T: Show, A: Alloc] Show for Deque[T, A] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("[")
+        for (at:, item: value) in self.iter().enumerate() {
+            if at > 0 {
+                out.put(", ")
+            }
+            out.write("${value}")
+        }
+        out.put("]")
+    }
+}
+
+/// The `nth` value from the first.
+impl[T, A: Alloc] Index[usize] for Deque[T, A] {
+    type Output = T
+
+    fn index(self: &Self, index: usize) -> &T {
+        assert(index < self.len)
+        unsafe { &*self.place(index) }
+    }
+}
+
+impl[T, A: Alloc] IndexMut[usize] for Deque[T, A] {
+    fn index_mut(self: &mut Self, index: usize) -> &mut T {
+        assert(index < self.len)
+        unsafe { &mut *self.place(index) }
+    }
+}
+
+export struct Iter[T, A] { deque: &Deque[T, A], next: usize, end: usize }
+
+impl[T, A: Alloc] Iterator for Iter[T, A] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(unsafe { &*self.deque.place(self.next - 1) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.end - self.next
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for Iter[T, A] {
+    fn next_back(self: &mut Self) -> Option[&T] {
+        if self.next == self.end {
+            return None
+        }
+        self.end -= 1
+        Some(unsafe { &*self.deque.place(self.end) })
+    }
+}
+
+export struct IterMut[T, A] { deque: &mut Deque[T, A], next: usize, end: usize }
+
+impl[T, A: Alloc] Iterator for IterMut[T, A] {
+    type Item = &mut T
+
+    fn next(self: &mut Self) -> Option[&mut T] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        // No value is given twice.
+        Some(unsafe { &mut *self.deque.place(self.next - 1) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.end - self.next
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for IterMut[T, A] {
+    fn next_back(self: &mut Self) -> Option[&mut T] {
+        if self.next == self.end {
+            return None
+        }
+        self.end -= 1
+        // No value is given twice.
+        Some(unsafe { &mut *self.deque.place(self.end) })
+    }
+}
+
+impl[T, A: Alloc] IntoIterator for &Deque[T, A] {
+    type IntoIter = Iter[T, A]
+
+    fn into_iter(self: Self) -> Iter[T, A] {
+        self.iter()
+    }
+}
+
+impl[T, A: Alloc] IntoIterator for &mut Deque[T, A] {
+    type IntoIter = IterMut[T, A]
+
+    fn into_iter(self: Self) -> IterMut[T, A] {
+        self.iter_mut()
+    }
+}

@@ -4,9 +4,9 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.set.Set
 use core.string.String
 use core.vec.Vec
 use hover.{declaration, docs_of, docs_text}
@@ -347,10 +347,10 @@ impl Offers {
         let own = program.module(self.module).package
         let imports = &program.module(self.module).imports
         let before = program.paths.get(path)
-        mut seen: Map[Symbol, ()] = Map.new(program.heap)
+        mut seen: Set[Symbol] = Set.new(program.heap)
         if package == own && before.is_empty() {
             for (key: name, ..) in &program.package(own).dependencies {
-                seen.insert(*name, ()).drop()
+                seen.insert(*name).drop()
                 self.plain(program.text(*name), ItemKind.Module, Rank.Module)
             }
         }
@@ -358,7 +358,7 @@ impl Offers {
             let names = program.paths.get(*one)
             if *module != self.module && names.len() > before.len() && names.starts_with(before) {
                 let next = names[before.len()]
-                if seen.insert(next, ()) is None {
+                if seen.insert(next) {
                     self.plain(program.text(next), ItemKind.Module, Rank.Module)
                 }
             }
@@ -375,9 +375,9 @@ impl Offers {
     /// What a name alone may stand for.
     fn names(self: &mut Self, locals: &[OfferedLocal], sense: Sense) {
         let program = self.program
-        mut seen: Map[Symbol, ()] = Map.new(program.heap)
+        mut seen: Set[Symbol] = Set.new(program.heap)
         for local in locals {
-            seen.insert(local.name, ()).drop()
+            seen.insert(local.name).drop()
             if sense == Sense.NoValue && local.binding is Some(_) {
                 continue
             }
@@ -389,12 +389,12 @@ impl Offers {
         }
         let module = program.module(self.module)
         for (key: name, value: def) in &module.items {
-            if seen.insert(*name, ()) is None && self.may_be(*def, sense) {
+            if seen.insert(*name) && self.may_be(*def, sense) {
                 self.item(*def, Rank.Module, Form.Call)
             }
         }
         for (key: name, value: import) in &module.imports {
-            if seen.insert(*name, ()) is Some(_) {
+            if !seen.insert(*name) {
                 continue
             }
             match import.target {
@@ -428,7 +428,7 @@ impl Offers {
     }
 
     /// The items of a package that a `use` may bring in, whose names the typed letters are in.
-    fn away_items(self: &mut Self, package: PackageId, seen: &Map[Symbol, ()], sense: Sense) {
+    fn away_items(self: &mut Self, package: PackageId, seen: &Set[Symbol], sense: Sense) {
         let program = self.program
         for (value: module, ..) in &program.package(package).modules {
             for (key: name, value: def) in &program.module(*module).items {
