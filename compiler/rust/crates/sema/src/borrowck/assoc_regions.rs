@@ -9,6 +9,7 @@ use crate::borrowck::regions::RegionId;
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
 use crate::program::def::Parent;
+use crate::program::lazy::Lazy;
 use crate::program::ty::{Arg, AssocTy, TyId, TyKind};
 use crate::value::Value;
 
@@ -138,7 +139,9 @@ impl AssocTy {
         let (block, bindings) = program.match_impl(trait_def, &target)?;
         let name = program.defs[self.item].name;
         let item = program.impl_items.get(&(block, name))?;
-        let value = (*program.assoc_values.get(item)?).ok()?;
+        let Lazy::Done(Ok(value)) = *program.assoc_values.get(item)? else {
+            return None;
+        };
         let mut args: Vec<ArgRegions> = bindings
             .into_iter()
             .map(|arg| ArgRegions::new(arg, Vec::new()))

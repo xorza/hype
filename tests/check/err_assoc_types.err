@@ -172,3 +172,9 @@ impl[T: Plain + Here] There for T {
 src/main.hype:237:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b: i32 = here_of(&Kept(value: 1))
                                       ^
+src/main.hype:248:10: error: the type `First` names needs itself
+    type First = Self.Second
+         ^^^^^
+src/main.hype:250:10: error: the type `Third` names needs itself
+    type Third = Self.Third
+         ^^^^^

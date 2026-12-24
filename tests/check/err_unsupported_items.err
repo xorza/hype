@@ -1,6 +1,3 @@
-src/main.hype:10:17: error: the compiler does not check this yet: an associated type stated through another
-    type Item = Self.Other
-                ^^^^^^^^^^
 src/main.hype:15:14: error: expected a name
 struct Odd { Held.value: i32 }
              ^^^^^^^^^^
@@ -10,9 +7,6 @@ struct Bounded[T: Has] { value: T }
 src/main.hype:23:37: error: an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself
 impl Held { fn item(self: &Self) -> Self.Item { 1 } }
                                     ^^^^^^^^^
-src/main.hype:29:31: error: the compiler does not check this yet: a closure in a comptime value
-comptime BY_NAME: i32 = takes(double)
-                              ^^^^^^
 src/main.hype:31:35: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
 comptime BY_CLOSURE: i32 = takes(&|x| x)
                                   ^^^^^
@@ -88,6 +82,3 @@ impl Grid[u8] { fn sum(self: &Self) { } }
 src/main.hype:91:13: error: the compiler does not check this yet: an item of this kind here
 impl Held { comptime WIDE = 1_i32 }
             ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:95:28: error: the compiler does not check this yet: a pattern of this form
-fn main_of_pairs() { each(|(a:, b:)| { }) }
-                           ^^^^^^^^

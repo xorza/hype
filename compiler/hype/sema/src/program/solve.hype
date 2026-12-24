@@ -1176,7 +1176,10 @@ fn trait_of_assoc(program: &Program, assoc: AssocTy) -> TraitRef {
 /// `None` before it is read, and where it is missing, which is reported.
 fn assoc_value(program: &Program, item: DefId, block: ImplId) -> Option[Result[TyId, Reported]] {
     let value = program.impl_items.get(&ImplItemKey(block:, name: program.defs[item].name))?
-    Some(*program.assoc_values.get(value)?)
+    match *program.assoc_values.get(value)? {
+        .Done(read) => Some(read),
+        .Pending | .Running => None,
+    }
 }
 
 /// The type `value`, which an impl states `assoc` as, with the arguments `args` of its parameters put

@@ -56,10 +56,10 @@ main.free_after(f: &fn(p0: &i64, &i64) -> &i64 from p0) -> ()
           Binding by_field: &i64
 main.free_after.{closure#0}(a: &i64, t: &i64) -> &i64
   Binding a: &i64
-main.free_after.{closure#1}(arg0: &i64, arg1: &i64) -> &i64
+main.free_after.{closure#1}(a#1: &i64, b: &i64) -> &i64
   Call first: &i64
-    Binding arg0: &i64
-    Binding arg1: &i64
+    Binding a#1: &i64
+    Binding b: &i64
 main.from_value(f: &fn(p0: T, &i64) -> &i64 from p0, a: T, b: &i64) -> &i64
   Block: &i64
     value: CallFn: &i64
@@ -86,10 +86,10 @@ main.from_value_of_references() -> ()
       Binding other: i64
       Deref: i64
         Binding got: &i64
-main.from_value_of_references.{closure#0}(arg0: &i64, arg1: &i64) -> &i64
+main.from_value_of_references.{closure#0}(a: &i64, b: &i64) -> &i64
   Call first: &i64
-    Binding arg0: &i64
-    Binding arg1: &i64
+    Binding a: &i64
+    Binding b: &i64
 main.by_itself(f: &fn(&i64, T) -> T, a: &i64, t: T) -> T
   Block: T
     value: CallFn: T

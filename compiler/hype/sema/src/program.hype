@@ -125,7 +125,7 @@ export struct Program {
     /// its own.
     pub unsized_assocs: Map[DefId, ()],
     /// The type each associated type of an impl of a trait is, read with the impl's header.
-    pub assoc_values: Map[DefId, Result[TyId, Reported]],
+    pub assoc_values: Map[DefId, Lazy[TyId]],
     /// Every impl of a trait whose header is read without an error, by its trait, in order.
     pub trait_impls: Vec[(def: DefId, block: ImplId)],
     /// The bounds of every definition and `impl` block, each one's a run: a definition's

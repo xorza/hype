@@ -40,7 +40,7 @@ src/main.hype:63:16: error: expected `i32`, found `i64`
 src/main.hype:64:9: error: expected `fn(i32, i32) -> i32`, found `fn(i32) -> i32`
     add(half)
         ^^^^
-src/main.hype:65:9: error: the compiler does not check this yet: a function with generic parameters, or of another language, as a `fn`
+src/main.hype:65:9: error: expected `fn(i32, i32) -> i32`, found `fn(_) -> _`
     add(generic)
         ^^^^^^^
 src/main.hype:68:5: error: expected a function
@@ -127,3 +127,78 @@ src/main.hype:183:30: error: the closure captures `player` by reference, and wha
 src/main.hype:189:23: error: `Lease` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
     run(move || look(&lease))
                       ^^^^^
+src/main.hype:195:5: error: expected a function
+    numbers[0](1)
+    ^^^^^^^^^^
+src/main.hype:196:5: error: expected a function
+    half(1)(2)
+    ^^^^^^^
+src/main.hype:197:5: error: expected a function
+    (half(1))(2)
+    ^^^^^^^^^
+src/main.hype:198:5: error: expected a function
+    Player(hp: 1)(2)
+    ^^^^^^^^^^^^^
+src/main.hype:205:26: error: `b` is already declared
+    each_pair(|(a:, b:), b| { })
+                         ^
+src/main.hype:205:21: note: declared here
+    each_pair(|(a:, b:), b| { })
+                    ^
+src/main.hype:206:19: error: `i32` is no tuple, and this pattern matches one
+    each_pair(|b, (a:, b:)| { })
+                  ^^^^^^^^
+src/main.hype:206:24: error: `b` is already declared
+    each_pair(|b, (a:, b:)| { })
+                       ^
+src/main.hype:206:16: note: declared here
+    each_pair(|b, (a:, b:)| { })
+               ^
+src/main.hype:207:23: error: `n` is already declared
+    each_pair(|n, mut n| { })
+                      ^
+src/main.hype:207:16: note: declared here
+    each_pair(|n, mut n| { })
+               ^
+src/main.hype:208:15: error: the closure takes 3 parameters where its `fn` takes 2
+    each_pair(|(a:, b:), a, c| { })
+              ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:209:16: error: the field `b` is missing
+    each_pair(|(a:), _| { })
+               ^^^^
+src/main.hype:210:16: error: the field `b` is missing
+    each_pair(|(a:, c:), _| { })
+               ^^^^^^^^
+src/main.hype:210:21: error: `(a: i32, b: i32)` has no field `c`
+    each_pair(|(a:, c:), _| { })
+                    ^
+src/main.hype:211:26: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+    each(|Player(hp: mut hp)| { })
+                         ^^
+src/main.hype:215:16: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `(a: 0, ..)`
+    each_pair(|(a: 1, b:), _| { })
+               ^^^^^^^^^^
+src/main.hype:232:9: error: nothing here states the argument of `T`: a call states it in `[]`
+    one(count_of)
+        ^^^^^^^^
+src/main.hype:233:9: error: `i32` does not implement `Named`
+    one(name_of)
+        ^^^^^^^
+src/main.hype:224:15: note: required by this bound
+fn name_of[T: Named](x: T) -> i32 { x.name() }
+              ^^^^^
+src/main.hype:234:9: error: expected `fn(i32) -> i32`, found `fn(_, _) -> _`
+    one(second_of)
+        ^^^^^^^^^
+src/main.hype:235:14: error: expected `fn(p0: &i32, &i32) -> &i32 from p0`, found `fn(&_, p1: &_) -> &_ from p1`
+    first_of(borrow_second)
+             ^^^^^^^^^^^^^
+src/main.hype:240:26: error: the result refers to `value`, and what a closure gives for a type parameter depends on what it captures by reference alone
+    let a = apply(5_i32, generic)
+                         ^^^^^^^
+src/main.hype:241:14: error: the result refers to `b`, and a closure's result depends on what its `fn` type says alone
+    first_of(second_of)
+             ^^^^^^^^^
+src/main.hype:242:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter depends on what it captures by reference alone
+    let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
+                                                                 ^^^

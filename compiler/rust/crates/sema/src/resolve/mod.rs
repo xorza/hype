@@ -562,6 +562,27 @@ impl<'p> Resolver<'p> {
         self.program.symbols.intern(name)
     }
 
+    /// What the source writes at `node`, as the name of what has none of its own.
+    pub(crate) fn node_symbol(&mut self, node: NodeId) -> Symbol {
+        let span = self.at(node).span;
+        let text = self.program.files[self.file].text();
+        let span = index::to_usize(span.start())..index::to_usize(span.end());
+        self.program.symbols.intern(&text[span])
+    }
+
+    /// The name of the parameter at a position of the function `def`, as its declaration writes it.
+    pub(crate) fn param_name(&mut self, def: DefId, nth: u32) -> Symbol {
+        self.away(|resolver| {
+            resolver.enter_item(def);
+            let node = resolver.program.defs[def].node;
+            let param = resolver.nth(resolver.function(node).params, nth);
+            let Node::Param { name, .. } = resolver.node(param) else {
+                unreachable!("a tree with no error holds whole parameters");
+            };
+            resolver.symbol(name)
+        })
+    }
+
     pub(crate) fn at(&self, node: NodeId) -> Location {
         self.program.node_location(self.file, node)
     }

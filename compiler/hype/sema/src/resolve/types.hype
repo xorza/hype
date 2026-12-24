@@ -140,7 +140,7 @@ pub(parent) fn ty_behind(
             let of = ty_behind(resolver, base, audience, Behind.Mark)
             // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
             if resolver.self_of is Some(Ok(.Impl(self_ty))) && is_self_written(resolver, base) {
-                return own_assoc_ty(resolver, self_ty, name, node)
+                return own_assoc_ty(resolver, self_ty, name)
             }
             return assoc_ty(resolver, of, name, node)
         } else {

@@ -150,15 +150,15 @@ main.passed(n: &i64) -> ()
         Ref: &main.passed.{closure#3}
           Closure: main.passed.{closure#3}
       Binding n: &i64
-main.passed.{closure#0}(arg0: &i64) -> &Str
+main.passed.{closure#0}(size: &i64) -> &Str
   Call word_of: &Str
-    Binding arg0: &i64
+    Binding size: &i64
 main.passed.{closure#1}(n#1: &i64) -> &Str
   Literal "own": &Str
-main.passed.{closure#2}(arg0#1: &i64) -> &Str
+main.passed.{closure#2}(size#1: &i64) -> &Str
   Call word_of: &Str
-    Binding arg0#1: &i64
-main.passed.{closure#3}(arg0#2: &i64, arg1: &i64) -> &Str
+    Binding size#1: &i64
+main.passed.{closure#3}(a: &i64, b: &i64) -> &Str
   Call first_word: &Str
-    Binding arg0#2: &i64
-    Binding arg1: &i64
+    Binding a: &i64
+    Binding b: &i64

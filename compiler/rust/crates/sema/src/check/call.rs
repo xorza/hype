@@ -28,7 +28,6 @@ use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind,
 };
-use crate::program::unbuilt::Unbuilt;
 use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::{Value, ValueId};
@@ -392,19 +391,16 @@ impl Checker<'_> {
                         .name(self.names.first_token(callee))
                         .map(|named| (named, StatedArgs::None))
                 }
-                // A binding, which may hold a `fn` or refer to one.
-                None if self.names.node(callee) == Node::Name => {
+                // A binding or a value indexed, which may be a `fn` or refer to one.
+                None => {
                     let place = self.place(callee, Expect::None);
                     return self.call_fn(place, callee, args, node);
                 }
-                // A value indexed, which is called in no batch yet.
-                None => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
             },
-            Node::Paren { .. } => {
+            _ => {
                 let place = self.place(callee, Expect::None);
                 return self.call_fn(place, callee, args, node);
             }
-            _ => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
         };
         match named {
             Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {

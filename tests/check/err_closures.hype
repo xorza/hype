@@ -193,3 +193,55 @@ fn later() {
     run(move || look(&lease))
     let _: &Lease = &lease
 }
+
+// What a call calls is a `fn`, whatever gives it.
+fn called(numbers: &[i32]) {
+    numbers[0](1)
+    half(1)(2)
+    (half(1))(2)
+    Player(hp: 1)(2)
+}
+
+fn each_pair(f: &fn((a: i32, b: i32), i32)) { }
+
+// A parameter's pattern matches every value, and binds no name the ones beside it do.
+fn patterns() {
+    each_pair(|(a:, b:), b| { })
+    each_pair(|b, (a:, b:)| { })
+    each_pair(|n, mut n| { })
+    each_pair(|(a:, b:), a, c| { })
+    each_pair(|(a:), _| { })
+    each_pair(|(a:, c:), _| { })
+    each(|Player(hp: mut hp)| { })
+}
+
+fn part() {
+    each_pair(|(a: 1, b:), _| { })
+}
+
+fn one(f: &fn(i32) -> i32) { }
+
+fn first_of(f: &fn(a: &i32, &i32) -> &i32 from a) { }
+
+fn count_of[T](x: i32) -> i32 { x }
+
+fn name_of[T: Named](x: T) -> i32 { x.name() }
+
+fn second_of[T](a: T, b: T) -> T { b.move() }
+
+fn borrow_second[T](a: &T, b: &T) -> &T from b { b }
+
+// A generic function is held to the `fn` with its arguments put in, which the type tells.
+fn of_generic() {
+    one(count_of)
+    one(name_of)
+    one(second_of)
+    first_of(borrow_second)
+}
+
+// What it does with a value of a type parameter is found in its body, by the names it gives them.
+fn of_generic_references() {
+    let a = apply(5_i32, generic)
+    first_of(second_of)
+    let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
+}

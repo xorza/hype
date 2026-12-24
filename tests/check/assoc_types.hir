@@ -241,3 +241,32 @@ main.<I as Paired>.is_empty(self: &mut I) -> bool
       Eq: bool
         Binding count: i64
         Literal 0: i64
+main.<Row as Stored>.slot(self: &Row) -> Option[(key: i32, value: i64)]
+  Block: Option[(key: i32, value: i64)]
+    value: Variant Some: Option[(key: i32, value: i64)]
+      value: Tuple: (key: i32, value: i64)
+        key: Index: i32
+          Field cells: Array[i32, 4]
+            Deref: Row
+              Binding self: &Row
+          index: Literal 0: usize
+        value: Literal 1: i64
+main.key_of(row: &Row) -> i32
+  Block: i32
+    Let: (key: i32, value: i64)
+      Tuple: (key: i32, value: i64)
+        key: Binding key: i32
+        value: Wild: i64
+      Match: (key: i32, value: i64)
+        Arm: (key: i32, value: i64)
+          Variant Some: Option[(key: i32, value: i64)]
+            value: Binding else: (key: i32, value: i64)
+          Binding else: (key: i32, value: i64)
+        Arm: Never
+          Variant None: Option[(key: i32, value: i64)]
+          Block: Never
+            value: Return: Never
+              Literal 0: i32
+        Call Stored.slot[Row]: Option[(key: i32, value: i64)]
+          Binding row: &Row
+    value: Binding key: i32

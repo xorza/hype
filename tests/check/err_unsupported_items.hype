@@ -90,7 +90,3 @@ struct Grid[T] { cell: T }
 impl Grid[u8] { fn sum(self: &Self) { } }
 
 impl Held { comptime WIDE = 1_i32 }
-
-fn each(f: &fn((a: i32, b: i32))) { f((a: 1, b: 2)) }
-
-fn main_of_pairs() { each(|(a:, b:)| { }) }

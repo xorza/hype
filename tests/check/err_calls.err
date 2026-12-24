@@ -22,7 +22,7 @@ src/main.hype:13:15: error: a call does not name its arguments
 src/main.hype:14:12: error: a call does not name its arguments
     two(1, b: true).drop()
            ^^^^^^^
-src/main.hype:15:5: error: the compiler does not check this yet: a call of such an expression
+src/main.hype:15:5: error: expected a function
     two(1, true)(2)
     ^^^^^^^^^^^^
 src/main.hype:16:6: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type

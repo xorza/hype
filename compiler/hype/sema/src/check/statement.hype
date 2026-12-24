@@ -130,11 +130,7 @@ fn let_(
         _ => {
             let value = place(checker, value, expect)
             let ty = stated else checker.body.tys[value]
-            let pat = pattern_top(checker, pattern, Part.given(ty))
-            let value = scrutinee(checker, value, &[pat])
-            let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-            checker.body.matched.push(Matched.Let(expr))
-            return expr
+            return let_apart(checker, pattern, value, ty, node)
         },
     }
     let value = checker.expr(value, expect)
@@ -142,6 +138,36 @@ fn let_(
     let binding = checker.declare(name, ty, mutability)
     let pat = push_pat(checker, Pat.Binding(binding), ty, pattern)
     checker.push(Expr.Let(pat:, value:), checker.unit, node)
+}
+
+/// The statement, written at `node`, that takes `value`, of the type `ty`, apart by `pattern`, which
+/// matches every value of the type. What it binds is visible from here on, until the block it is in ends.
+pub(parent) fn let_apart(
+    checker: &mut Checker,
+    pattern: NodeId,
+    value: ExprId,
+    ty: TyId,
+    node: NodeId,
+) -> ExprId {
+    let names = checker.walk.pat_names.len()
+    let expr = let_beside(checker, pattern, value, ty, node)
+    checker.walk.pat_names.truncate(names)
+    expr
+}
+
+/// As [`let_apart`], by a pattern that binds no name the ones before it do.
+pub(parent) fn let_beside(
+    checker: &mut Checker,
+    pattern: NodeId,
+    value: ExprId,
+    ty: TyId,
+    node: NodeId,
+) -> ExprId {
+    let pat = pattern_beside(checker, pattern, Part.given(ty))
+    let value = scrutinee(checker, value, &[pat])
+    let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
+    checker.body.matched.push(Matched.Let(expr))
+    expr
 }
 
 /// `defer call`: the call is checked as a statement, and no jump leaves it.

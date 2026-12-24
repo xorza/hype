@@ -12,7 +12,7 @@ use check.fit.{is_open_assoc, known_or_assoc, not_known}
 use check.literal.constant
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
-use check.statement.{arm_of, held, loop_body, match_of}
+use check.statement.{arm_of, held, let_apart, loop_body, match_of}
 use core.marker.Copy
 use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
@@ -246,16 +246,6 @@ fn loop_binding(
     checker.declare(checker.names.first_token(node), ty, mutability)
 }
 
-/// `let pattern = value`, of a pattern that matches every value of `ty`.
-fn loop_let(checker: &mut Checker, pattern: NodeId, value: ExprId, node: NodeId) -> ExprId {
-    let ty = checker.ty(value)
-    let pat = pattern_top(checker, pattern, Part.given(ty))
-    let value = scrutinee(checker, value, &[pat])
-    let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.body.matched.push(Matched.Let(expr))
-    expr
-}
-
 /// The block of `stmts` with no value.
 fn statements(checker: &mut Checker, stmts: &[ExprId], node: NodeId) -> ExprId {
     let mark = checker.walk.stack.len()
@@ -300,7 +290,8 @@ fn count(
     }
     let scope = checker.names.locals_mark()
     let item = range.field(checker, 0)
-    let item = loop_let(checker, pattern, item, node)
+    let item_ty = checker.ty(item)
+    let item = let_apart(checker, pattern, item, item_ty, node)
     let asked = match more {
         None => None,
         Some(more) => {
@@ -394,7 +385,8 @@ fn positions(
     let place = checker.push(Expr.Index(base:, index:), elem, node)
     let item_ty = checker.names.intern(TyKind.Ref(mutability: borrow.mutability(), pointee: elem))
     let item = checker.push(Expr.Ref(borrow:, place:), item_ty, node)
-    let item = loop_let(checker, pattern, item, node)
+    let item_ty = checker.ty(item)
+    let item = let_apart(checker, pattern, item, item_ty, node)
     let place = checker.push(Expr.Binding(position), usize_ty, node)
     let one = int_value(IntType.Usize, 1, false) else { panic("a `usize` holds 1") }
     let one = constant(checker, one, usize_ty, node)

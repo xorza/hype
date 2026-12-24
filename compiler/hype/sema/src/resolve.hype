@@ -584,6 +584,26 @@ impl Resolver {
         self.program.symbols.intern(name)
     }
 
+    /// What the source writes at `node`, as the name of what has none of its own.
+    pub fn node_symbol(self: &mut Self, node: NodeId) -> Symbol {
+        let span = self.at(node).span
+        let text = self.program.files[self.file].text()
+        self.program.symbols.intern(&text[span.start()..span.end()])
+    }
+
+    /// The name of the parameter at a position of the function `def`, as its declaration writes it.
+    pub fn param_name(self: &mut Self, def: DefId, nth: usize) -> Symbol {
+        self.away(|resolver| {
+            resolver.enter_item(def)
+            let node = resolver.program.defs[def].node
+            let param = resolver.nth(resolver.function(node).params, nth)
+            match resolver.node(param) {
+                .Param(name:, ..) => resolver.symbol(name),
+                _ => panic("a tree with no error holds whole parameters"),
+            }
+        })
+    }
+
     pub fn at(self: &Self, node: NodeId) -> Location {
         self.program.node_location(self.file, node)
     }

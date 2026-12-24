@@ -98,7 +98,7 @@ impl Checker<'_> {
         id
     }
 
-    /// Checks the whole pattern of a `let` against `part`, the value it matches. What it binds is
+    /// Checks a whole pattern against `part`, the value it matches. What it binds is
     /// visible from here on, until the block it is in ends.
     pub(super) fn pattern_top(&mut self, node: NodeId, part: Part) -> PatId {
         let mark = self.walk.pat_names.len();
@@ -758,11 +758,9 @@ impl Checker<'_> {
                     .error(SemaError::Comptime(ComptimeError::PayloadInOr { at }));
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            let name = self.names.symbol(token);
-            if self.names.is_constant_refused(token) || self.is_redeclared(name, token) {
+            if self.names.is_constant_refused(token) || self.bound_beside(token).is_err() {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            self.walk.pat_names.push(PatName { name, token });
         }
         let ty = self.pattern_ty(of, part.ty, node);
         let fields = FieldsIn::Variant { of, nth: variant };
@@ -816,16 +814,21 @@ impl Checker<'_> {
         (lent, ty)
     }
 
-    /// Whether the pattern being checked bound `name` before `token`, which is reported.
-    fn is_redeclared(&mut self, name: Symbol, token: TokenId) -> bool {
+    /// Keeps that the pattern being checked, or the parameters it is one of, bind the name at
+    /// `token`, which none of what they bound before has.
+    pub(super) fn bound_beside(&mut self, token: TokenId) -> Result<(), Reported> {
+        let name = self.names.symbol(token);
         let first = self.walk.pat_names.iter().find(|bound| bound.name == name);
-        let Some(&PatName { token: first, .. }) = first else {
-            return false;
-        };
-        let (at, first) = (self.names.at_token(token), self.names.at_token(first));
-        self.names
-            .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
-        true
+        if let Some(&PatName { token: other, .. }) = first {
+            // The parameters of a closure bind their names before the patterns among them do.
+            let (at, first) = (token.max(other), token.min(other));
+            let (at, first) = (self.names.at_token(at), self.names.at_token(first));
+            return Err(self
+                .names
+                .error(SemaError::Resolve(ResolveError::Redeclared { at, first })));
+        }
+        self.walk.pat_names.push(PatName { name, token });
+        Ok(())
     }
 
     /// The pattern that binds `part` as `bound` says.
@@ -975,10 +978,9 @@ impl Checker<'_> {
         let binding = if let Some(binding) = binding {
             binding
         } else {
-            if self.is_redeclared(name, token) {
+            if self.bound_beside(token).is_err() {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            self.walk.pat_names.push(PatName { name, token });
             self.declare(token, ty, mutability)
         };
         // The first side of each `|` it is in binds it for the sides after.

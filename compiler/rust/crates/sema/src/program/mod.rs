@@ -149,7 +149,7 @@ pub struct Program {
     /// its own.
     pub(crate) unsized_assocs: IndexMap<DefId, ()>,
     /// The type each associated type of an impl of a trait is, read with the impl's header.
-    pub(crate) assoc_values: IndexMap<DefId, Result<TyId, Reported>>,
+    pub(crate) assoc_values: IndexMap<DefId, Lazy<TyId>>,
     /// Every impl of a trait whose header is read without an error, by its trait, in order.
     pub(crate) trait_impls: Vec<(DefId, ImplId)>,
     /// The bounds of every definition and `impl` block, each one's a run: a definition's

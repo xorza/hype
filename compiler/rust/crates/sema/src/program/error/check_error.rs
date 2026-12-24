@@ -529,7 +529,7 @@ impl CheckError {
             ),
             Self::CannotInfer { name, at } => (
                 format!(
-                    "nothing here states the argument of `{}`: write it in `[]`",
+                    "nothing here states the argument of `{}`: a call states it in `[]`",
                     &program.symbols[name]
                 ),
                 at,

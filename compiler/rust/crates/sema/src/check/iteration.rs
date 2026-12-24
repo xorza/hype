@@ -261,16 +261,6 @@ impl Checker<'_> {
         self.declare(self.names.first_token(node), ty, mutability)
     }
 
-    /// `let pattern = value`, of a pattern that matches every value of `ty`.
-    fn loop_let(&mut self, pattern: NodeId, value: ExprId, node: NodeId) -> ExprId {
-        let ty = self.ty(value);
-        let pat = self.pattern_top(pattern, Part::given(ty));
-        let value = self.scrutinee(value, &[pat]);
-        let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.body.matched.push(Matched::Let(expr));
-        expr
-    }
-
     /// The block of `stmts` with no value.
     fn statements(&mut self, stmts: &[ExprId], node: NodeId) -> ExprId {
         let mark = self.walk.stack.len();
@@ -326,7 +316,8 @@ impl Checker<'_> {
         };
         let scope = self.names.locals_mark();
         let item = field(self, 0);
-        let item = self.loop_let(pattern, item, node);
+        let item_ty = self.ty(item);
+        let item = self.let_apart(pattern, item, item_ty, node);
         let asked = more.map(|more| {
             let place = is_more(self, more);
             let value = compared(self, BinOp::Lt);
@@ -425,7 +416,8 @@ impl Checker<'_> {
             pointee: elem,
         });
         let item = self.push(Expr::Ref { borrow, place }, item_ty, node);
-        let item = self.loop_let(pattern, item, node);
+        let item_ty = self.ty(item);
+        let item = self.let_apart(pattern, item, item_ty, node);
         let place = self.push(Expr::Binding(position), usize, node);
         let one = Value::int(IntType::Usize, 1, false).expect("a `usize` holds 1");
         let one = self.constant(one, usize, node);

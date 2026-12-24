@@ -49,7 +49,7 @@ export enum Shape { Circle(r: i32), Empty }
 src/main.hype:37:11: error: this `match` does not cover `Shape.Empty`
     match shape { .Circle(_) => { } }
           ^^^^^
-src/main.hype:38:9: error: a pattern of `let` or `for` matches every value, and this one does not match `_`
+src/main.hype:38:9: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `_`
     let .One = unit
         ^^^^
 shapes/src/main.hype:4:13: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`

@@ -37,7 +37,7 @@ struct Secret { }
 src/main.hype:27:13: error: expected a value
     let t = T
             ^
-src/main.hype:32:16: error: nothing here states the argument of `T`: write it in `[]`
+src/main.hype:32:16: error: nothing here states the argument of `T`: a call states it in `[]`
     let none = Maybe.Nothing
                ^^^^^^^^^^^^^
 src/main.hype:33:16: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one

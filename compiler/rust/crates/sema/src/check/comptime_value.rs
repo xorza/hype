@@ -21,6 +21,7 @@ use crate::program::error::resolve_error::ResolveError;
 use crate::program::instance::Instance;
 use crate::program::instances::RunBy;
 use crate::program::lang::LangItem;
+use crate::program::lazy::Lazy;
 use crate::program::options::SetOption;
 use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
@@ -57,7 +58,11 @@ impl Checker<'_> {
                 checker.names.declare_local(name, local);
             }
             let lowered = checker.comptime_body(def);
-            checker.end_body();
+            let closures = checker.end_body().closure_defs;
+            let done = lowered.as_ref().map(|_| ()).map_err(|&reported| reported);
+            for closure in closures {
+                checker.names.program.bodies[closure] = Lazy::Done(done);
+            }
             lowered?
         };
         let instance = program.instances.intern(Instance {

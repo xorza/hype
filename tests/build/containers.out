@@ -35,7 +35,7 @@ containers/src/main.hype:43:13: error: `File` is must-close, and `T` of `Vec` ta
 containers/src/main.hype:51:5: error: nothing before this states its type: write it where the value is made
     v[0].len()
     ^^^^
-containers/src/main.hype:56:13: error: nothing here states the argument of `T`: write it in `[]`
+containers/src/main.hype:56:13: error: nothing here states the argument of `T`: a call states it in `[]`
     let v = Vec.new(heap)
             ^^^
 containers/src/main.hype:61:17: error: this is behind a reference, and what is not copyable is not moved out of one

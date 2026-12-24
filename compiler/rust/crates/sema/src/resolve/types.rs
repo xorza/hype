@@ -153,7 +153,7 @@ impl Resolver<'_> {
                 if let Some(Ok(SelfOf::Impl(self_ty))) = self.self_of
                     && self.is_self_written(inner)
                 {
-                    return self.own_assoc_ty(self_ty, name, node);
+                    return self.own_assoc_ty(self_ty, name);
                 }
                 return self.assoc_ty(of, name, node);
             }

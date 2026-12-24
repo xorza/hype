@@ -2,15 +2,18 @@
 
 use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
 use check.body_tables.PutOff
-use check.call.{arguments_alone, item_args}
+use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fallible.could_be
 use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
 use check.flow.Flow
+use check.pattern.bound_beside
 use check.place.{box_get, changeable}
-use check.traits.crosses
+use check.statement.let_beside
+use check.traits.{crosses, oblige}
 use check.walk.Called
 use collections.id.Run
+use collections.list_pool.IdList
 use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
@@ -36,13 +39,13 @@ use program.ty.{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, 
 use program.unbuilt.Unbuilt
 use program.used_effect.{
     Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
-    passed_effects, written_count, written_generic_count,
+    passed_effects, written_count,
 }
 use resolve.signatures.signature
 use resolve.types
 use resolve.types.reference
 use source.span.Location
-use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
+use syntax.node.{Asyncness, Capture, Mutability, Node, NodeId, NodeList, Safety, Visibility}
 
 /// A closure whose body is being checked.
 pub struct ClosureFrame {
@@ -83,9 +86,6 @@ pub(parent) fn closure(
     expect: Expect,
 ) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
-    if !closures_allowed(checker) {
-        return checker.unbuilt(Unbuilt.ComptimeClosure, node)
-    }
     if asyncness != taken.fn_ty.head.asyncness {
         let at = checker.names.at(node)
         checker.names
@@ -117,6 +117,8 @@ pub(parent) fn closure(
         ret,
     )
     let scope = checker.names.locals_mark()
+    mut taken_apart: Vec[(pattern: NodeId, param: BindingId)] = Vec.new(checker.heap)
+    let names = checker.walk.pat_names.len()
     for nth in 0..params.len() {
         let (pattern:, ty:) = match checker.names.node(checker.names.nth(params, nth)) {
             .ClosureParam(pattern:, ty:) => (pattern:, ty:),
@@ -136,22 +138,55 @@ pub(parent) fn closure(
                     .drop()
             }
         }
-        // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
-        if !(checker.names.node(pattern) is .Name | .Wildcard) {
-            checker.names.unbuilt(Unbuilt.PatternForm, pattern).drop()
-        }
         let token = checker.names.first_token(pattern)
-        checker.declare(token, declared, Mutability.Shared).drop()
+        let (name:, mutability:) = match checker.names.node(pattern) {
+            .Name => (name: token, mutability: Mutability.Shared),
+            .MutBind(name) => (name:, mutability: Mutability.Mutable),
+            written => {
+                let param = checker.push_binding(token, declared, Mutability.Shared)
+                checker.body.bindings[param].name = checker.names.node_symbol(pattern)
+                if written != Node.Wildcard {
+                    taken_apart.push((pattern:, param:))
+                }
+                continue
+            },
+        }
+        // One of a name bound before it is reported, and hides it.
+        bound_beside(checker, name).drop()
+        checker.declare(name, declared, mutability).drop()
     }
     let in_force = checker.walk.in_force.len()
     enter_fn_effects(checker, taken.fn_ty, node)
     let params = Run.new(first, checker.body.bindings.len())
+    let stmts = take_apart(checker, taken_apart.move())
+    checker.walk.pat_names.truncate(names)
     let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
-    let root = checker.expr(body, expect)
+    mut root = checker.expr(body, expect)
+    if !stmts.is_empty() {
+        let ty = checker.ty(root)
+        root = checker.push(Expr.Block(stmts:, tail: Some(root)), ty, body)
+    }
     checker.names.leave(scope)
     checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
     closure_value(checker, node, taken, frame.move(), params, root)
+}
+
+/// The statements that take the arguments of a closure's parameters apart, each by its pattern.
+fn take_apart(
+    checker: &mut Checker,
+    params: Vec[(pattern: NodeId, param: BindingId)],
+) -> IdList[Expr] {
+    let mark = checker.walk.stack.len()
+    for (pattern:, param:) in params.move() {
+        let ty = checker.body.bindings[param].ty
+        let place = checker.push(Expr.Binding(param), ty, pattern)
+        // No name reaches the argument, so it is given to the pattern whole.
+        let value = taken(checker, place)
+        let statement = let_beside(checker, pattern, value, ty, pattern)
+        checker.walk.stack.push(statement)
+    }
+    checker.take_list(mark)
 }
 
 /// A function, `def`, named where `expect` states a `&fn`, a `&mut fn` or a `fn`: a
@@ -163,28 +198,25 @@ pub(parent) fn function_value(
     expect: Expect,
 ) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
-    // An external one is an `unsafe fn`, which the check below reports.
-    if written_generic_count(checker.names.program, def) != 0 {
-        return checker.unbuilt(Unbuilt.FnValue, node)
-    }
-    if !closures_allowed(checker) {
-        return checker.unbuilt(Unbuilt.ComptimeClosure, node)
-    }
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if signature.safety == Safety.Unsafe {
         let at = checker.names.at(node)
         checker.names.error(SemaError.Check(CheckError.UnsafeFnValue(at))).drop()
         return checker.error_expr(node)
     }
+    let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
+        return checker.error_expr(node)
+    }
     // What each uses is not held to the other's here: the closure passes the function what
     // its type is given and what is in force, and says where it has neither.
     let count = written_count(checker.names.program, signature)
-    let found = fn_of(checker, signature, taken.fn_ty.head.threads)
+    let found = fn_of(checker, signature, generics, taken.fn_ty.head.threads)
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
     mut is_open = false
     if !takes_and_returns(checker, written, expected, &mut is_open) {
+        forget_args(checker, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
     if is_open {
@@ -212,9 +244,11 @@ pub(parent) fn function_value(
         checker.names
             .error(SemaError.Borrow(BorrowError.FnGivesArgument(function: def, at:)))
             .drop()
+        forget_args(checker, generics)
         return checker.error_expr(node)
     }
     if !borrows_within(checker, signature, taken.fn_ty) {
+        forget_args(checker, generics)
         return other_fn(checker, found, taken.fn_ty, node)
     }
     let first = checker.body.bindings.len()
@@ -228,10 +262,8 @@ pub(parent) fn function_value(
     let token = checker.names.first_token(node)
     let mark = checker.walk.stack.len()
     for nth in 0..count {
-        let ty = checker.names.program.types.lists.get(signature.params)[nth]
-        let name = checker.names.program.symbols.intern(
-            String.from(checker.heap, "arg${nth}").as_str(),
-        )
+        let ty = checker.names.program.types.lists.get(written.params)[nth]
+        let name = checker.names.param_name(def, nth)
         let binding = checker.body.bindings.push(
             Binding(name:, ty:, mutability: Mutability.Shared, role: Role.Named),
         )
@@ -243,23 +275,25 @@ pub(parent) fn function_value(
     enter_fn_effects(checker, taken.fn_ty, node)
     let params = Run.new(first, checker.body.bindings.len())
     checker.walk.closure_frames.push(frame.move())
-    let generics = match item_args(checker, def, StatedArgs.Unstated, node) {
-        Ok(generics) => generics,
-        Err(_) => panic("an effect's argument is always inferred"),
-    }
     let first = count
     pass_effects(checker, def, signature.effects, generics, first, node)
     let frame = checker.walk.closure_frames.pop() else unreachable()
     checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)
+    oblige(checker, def, generics, node)
     let call = Expr.Call(callee: def, generics:, args:)
-    let root = checker.push(call, signature.ret, node)
+    let root = checker.push(call, found.ret, node)
     closure_value(checker, node, taken, frame.move(), params, root)
 }
 
-/// The `fn` type of a function of `signature`, each effect it is passed a `dyn` in the order a
-/// `fn` type has them.
-fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> FnTy {
+/// The `fn` type of a function of `signature` with the generic arguments `generics`, each effect it
+/// is passed a `dyn` in the order a `fn` type has them.
+fn fn_of(
+    checker: &mut Checker,
+    signature: Signature,
+    generics: ArgsId,
+    threads: ThreadMarks,
+) -> FnTy {
     let program = &mut *checker.names.program
     let count = written_count(program, signature)
     mut effects = passed_effects(program, signature.effects)
@@ -281,13 +315,19 @@ fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> F
     sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
     let params = program.types.lists.intern(params.as_slice())
     let result_from = program.result_sources.intern(sources.as_slice())
-    FnTy(
+    let fn_ty = FnTy(
         head: FnHead(asyncness: signature.asyncness, result_from:, threads:),
         params:,
         ret: signature.ret,
         given: signature.given,
         given_params: NO_POSITIONS,
     )
+    let ty = checker.names.intern(TyKind.Fn(fn_ty))
+    let ty = declared(checker, ty, generics)
+    match checker.kind(ty) {
+        .Fn(fn_ty) => fn_ty,
+        _ => panic("a `fn` type with its arguments put in is one"),
+    }
 }
 
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
@@ -362,15 +402,6 @@ fn not_taken(checker: &mut Checker, expect: Expect, node: NodeId) -> ExprId {
     }
 }
 
-/// Whether a closure may be written in the body being checked: a function's, as a
-/// comptime value's is lowered by no batch yet.
-fn closures_allowed(checker: &Checker) -> bool {
-    match checker.body.function {
-        Some(function) => checker.names.program.defs[function].kind == DefKind.Fn,
-        None => false,
-    }
-}
-
 /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
 fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
     // A `Box[fn]` is called as a `&fn` is, any number of times.
@@ -422,7 +453,7 @@ fn closure_value(
     params: Run,
     root: ExprId,
 ) -> ExprId {
-    let owner = checker.body.function else { panic("a closure is written in a function") }
+    let owner = checker.body.function else { panic("a body is being checked") }
     let def = closure_def(checker, owner, node)
     // In the order of the fields of the tuple of them, by name.
     let program = &*checker.names.program

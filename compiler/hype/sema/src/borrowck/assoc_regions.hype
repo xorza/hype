@@ -138,10 +138,10 @@ fn through_impl(
     let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
     let name = program.defs[assocty.item].name
     let item = program.impl_items.get(&ImplItemKey(block:, name:))?
-    let value = (match (*program.assoc_values.get(item)?) {
-        Ok(value) => Some(value),
-        Err(_) => None,
-    })?
+    let value = match *program.assoc_values.get(item)? {
+        .Done(Ok(value)) => value,
+        _ => return None,
+    }
     mut args: Vec[ArgRegions] = Vec.new(program.heap)
     for arg in bindings.move() {
         args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))

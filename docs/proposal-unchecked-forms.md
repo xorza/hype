@@ -150,25 +150,9 @@ An associated type outside of a trait and its impls is an error: `comptime Name 
   read before anything is computed. The value is computed when a field asks for it, and one that asks for the struct it is in is an
   error that shows both. Refused: only what names no function and no type, computed before, by which `WIDE` works and
   `size_of[Header]()` does not. My own choice.
-- **An associated type stated through another**, `AssocThroughAssoc`: `type Item = Option[Self.Other]`, in any order, where two
-  that lead to each other are an error. `Self.Other` in an impl "is the one it states".
-- **A call of what an index or a call gives**, `Callee`: `handlers[i](event)` and `adder(heap, 1)(2)`, which
-  `(handlers[i])(event)` and `(adder(heap, 1))(2)` do today. Of what is no `fn`, "expected a function".
-- **A closure in a comptime value**, `ComptimeClosure`: `comptime A: i32 = takes(|x| x + 1)`. It works one call deeper, in a
-  function that the value calls, and "one function runs as the program is compiled or as it runs".
-- **A generic function as a `fn`**, `FnValue`: `apply(same)` where the `fn` type says what `T` is, as `apply(|x| same(x))` does today.
-  One whose `T` the type does not say is the error of any argument that nothing states. An external function gets the text that an
-  `unsafe fn` has.
-- **A pattern as a closure's parameter**, the half of `PatternForm` with a use: `pairs.each(|(key:, value:)| …)` and `|mut n|`.
-  It matches every value, as a `let`'s. As [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html) and
-  [Kotlin](https://kotlinlang.org/docs/destructuring-declarations.html#destructuring-declarations-in-lambdas); Swift took it away and
-  [gave it back](https://forums.swift.org/t/core-team-addressing-the-se-0110-usability-regression-in-swift-4/6147). A function's
-  parameter stays a name, with its type beside it.
 
 ## The order
 
-2. **The small ones**: a call of what an index or a call gives, a closure's pattern, a closure in a comptime value, a generic
-   function as a `fn`, an associated type through another.
 3. **The comptime value in a field, with the bound on a type's parameter**, as both change the order in which types are read.
    [An open issue](ISSUES.md), a crash where a comptime value asks the size of a struct with an error in it, lies on the way.
 4. **The `impl` for some arguments of a type, and the constant in an `impl`.**

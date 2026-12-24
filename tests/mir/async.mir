@@ -625,7 +625,7 @@ bb1:
 main.all.{closure#1}
     _0: i32
     _1: &mut main.all.{closure#1} captures
-    _2: i32 arg0
+    _2: i32 n
 bb0:
     _0 = await main.double(_2) -> bb1
 bb1:

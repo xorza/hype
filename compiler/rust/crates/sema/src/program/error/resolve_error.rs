@@ -117,7 +117,8 @@ pub(crate) enum ResolveError {
     ArrayArgs { found: u32, at: Location },
     /// A type parameter's default that needs itself to be read.
     DefaultCycle { at: Location },
-    /// A name for a type that the type needs, `def`, declared at `at`.
+    /// A name for a type, or an associated type of an impl, that its own type needs, `def`, declared
+    /// at `at`.
     TypeNameCycle { def: DefId, at: Location },
     /// A `comptime` binding of a body that names a type written out.
     TypeNameInBody { at: Location },

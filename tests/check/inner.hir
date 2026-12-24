@@ -146,13 +146,13 @@ main.passed(p: &mut Parser) -> ()
       Ref mut: &mut Parser
         Deref: Parser
           Binding p: &mut Parser
-main.passed.{closure#0}(arg0: &mut Parser) -> &Str
+main.passed.{closure#0}(p#1: &mut Parser) -> &Str
   Call skip_word: &Str
-    Binding arg0: &mut Parser
-main.passed.{closure#1}(p#1: &mut Parser) -> &Str
+    Binding p#1: &mut Parser
+main.passed.{closure#1}(p#2: &mut Parser) -> &Str
   Field text: &Str
     Deref: Parser
-      Binding p#1: &mut Parser
-main.passed.{closure#2}(arg0#1: &mut Parser) -> &Str
+      Binding p#2: &mut Parser
+main.passed.{closure#2}(p#3: &mut Parser) -> &Str
   Call skip_word: &Str
-    Binding arg0#1: &mut Parser
+    Binding p#3: &mut Parser

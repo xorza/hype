@@ -13,7 +13,7 @@ src/main.hype:39:23: error: expected `fn(Option[bool]) -> Option[bool]`, found `
 src/main.hype:46:16: error: expected `Option[u8]`, found `Option[bool]`
         return conv_of(&v)
                ^^^^^^^^^^^
-src/main.hype:53:13: error: nothing here states the argument of `T`: write it in `[]`
+src/main.hype:53:13: error: nothing here states the argument of `T`: a call states it in `[]`
     let v = Vec.new(heap)
             ^^^
 src/main.hype:59:5: error: this value is not used: `.drop()` discards it

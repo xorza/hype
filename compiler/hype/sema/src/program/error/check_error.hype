@@ -486,7 +486,7 @@ impl CheckError {
             .CannotInfer(name:, at:) => (
                 message: String.from(
                     program.heap,
-                    "nothing here states the argument of `${program.symbols.text(name)}`: write it in `[]`",
+                    "nothing here states the argument of `${program.symbols.text(name)}`: a call states it in `[]`",
                 ),
                 location: at,
             ),

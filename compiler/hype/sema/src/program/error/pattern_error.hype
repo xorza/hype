@@ -46,7 +46,7 @@ pub enum PatternError {
     VariantOfNoEnum(ty: TyId, at: Location),
     /// `.Circle` where no pattern stands.
     VariantOutOfPattern(at: Location),
-    /// A pattern of `let` or `for` that may not match: `missing` is a value it does not, and
+    /// A pattern of a `let`, a `for` or a parameter that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
     Refutable(missing: Symbol, grows: Option[Location], at: Location),
     /// The pattern of an `is` that every value matches.
@@ -176,7 +176,7 @@ impl PatternError {
                 notes = grown(program, grows)
                 let message = String.from(
                     program.heap,
-                    "a pattern of `let` or `for` matches every value, and this one does not match `${program.symbols.text(missing)}`",
+                    "a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `${program.symbols.text(missing)}`",
                 )
                 (message: message.move(), location: at)
             },

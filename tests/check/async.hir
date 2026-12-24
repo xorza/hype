@@ -246,14 +246,14 @@ async main.all.{closure#0}(n: i32) -> i32
       Binding n: i32
     value: Await double: i32
       Binding n: i32
-async main.all.{closure#1}(arg0: i32) -> i32
+async main.all.{closure#1}(n#1: i32) -> i32
   Await double: i32
-    Binding arg0: i32
+    Binding n#1: i32
 async main.all.{closure#2}() -> i32
   captures total
   Binding total: i32
 async main.all.{closure#3}() -> i32
   Await double: i32
     Literal 4: i32
-async main.all.{closure#4}(n#1: i32) -> i32
-  Binding n#1: i32
+async main.all.{closure#4}(n#2: i32) -> i32
+  Binding n#2: i32

@@ -1,7 +1,7 @@
-src/main.hype:8:17: error: nothing here states the argument of `N`: write it in `[]`
+src/main.hype:8:17: error: nothing here states the argument of `N`: a call states it in `[]`
     let bytes = Array.filled(0_u8)
                 ^^^^^
-src/main.hype:11:33: error: nothing here states the argument of `N`: write it in `[]`
+src/main.hype:11:33: error: nothing here states the argument of `N`: a call states it in `[]`
     let names: Array[Name, 2] = Array.filled(name)
                                 ^^^^^
 src/main.hype:11:46: error: `Name` is not copyable: `.move()` gives it away

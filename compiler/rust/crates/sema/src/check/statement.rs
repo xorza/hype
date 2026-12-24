@@ -98,11 +98,7 @@ impl Checker<'_> {
             _ => {
                 let value = self.place(value, expect);
                 let ty = stated.unwrap_or(self.body.tys[value]);
-                let pat = self.pattern_top(pattern, Part::given(ty));
-                let value = self.scrutinee(value, &[pat]);
-                let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-                self.body.matched.push(Matched::Let(expr));
-                return expr;
+                return self.let_apart(pattern, value, ty, node);
             }
         };
         let value = self.expr(value, expect);
@@ -110,6 +106,36 @@ impl Checker<'_> {
         let binding = self.declare(name, ty, mutability);
         let pat = self.push_pat(Pat::Binding(binding), ty, pattern);
         self.push(Expr::Let { pat, value }, self.unit, node)
+    }
+
+    /// The statement, written at `node`, that takes `value`, of the type `ty`, apart by `pattern`, which
+    /// matches every value of the type. What it binds is visible from here on, until the block it is in ends.
+    pub(super) fn let_apart(
+        &mut self,
+        pattern: NodeId,
+        value: ExprId,
+        ty: TyId,
+        node: NodeId,
+    ) -> ExprId {
+        let names = self.walk.pat_names.len();
+        let expr = self.let_beside(pattern, value, ty, node);
+        self.walk.pat_names.truncate(names);
+        expr
+    }
+
+    /// As [`let_apart`](Self::let_apart), by a pattern that binds no name the ones before it do.
+    pub(super) fn let_beside(
+        &mut self,
+        pattern: NodeId,
+        value: ExprId,
+        ty: TyId,
+        node: NodeId,
+    ) -> ExprId {
+        let pat = self.pattern_beside(pattern, Part::given(ty));
+        let value = self.scrutinee(value, &[pat]);
+        let expr = self.push(Expr::Let { pat, value }, self.unit, node);
+        self.body.matched.push(Matched::Let(expr));
+        expr
     }
 
     /// `defer call`: the call is checked as a statement, and no jump leaves it.

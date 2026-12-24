@@ -52,7 +52,7 @@ pub(crate) enum PatternError {
     VariantOfNoEnum { ty: TyId, at: Location },
     /// `.Circle` where no pattern stands.
     VariantOutOfPattern { at: Location },
-    /// A pattern of `let` or `for` that may not match: `missing` is a value it
+    /// A pattern of a `let`, a `for` or a parameter that may not match: `missing` is a value it
     /// does not.
     Refutable {
         missing: Symbol,
@@ -199,7 +199,7 @@ impl PatternError {
             Self::Refutable { missing, grows, at } => {
                 notes = grown(grows);
                 let message = format!(
-                    "a pattern of `let` or `for` matches every value, and this one does not match `{}`",
+                    "a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `{}`",
                     &program.symbols[missing]
                 );
                 (message, at)

@@ -159,3 +159,23 @@ impl[I: Iterator] Paired for I {
         first is .None && count == 0
     }
 }
+
+// One associated type of an impl stated through others, in any order.
+trait Stored {
+    type Slot
+    type Held
+    type Key
+    fn slot(self: &Self) -> Self.Slot
+}
+
+impl Stored for Row {
+    type Slot = Option[Self.Held]
+    type Held = (key: Self.Key, value: i64)
+    type Key = i32
+    fn slot(self: &Self) -> Self.Slot { Option.Some((key: self.cells[0], value: 1)) }
+}
+
+fn key_of(row: &Row) -> i32 {
+    let (key:, value: _) = row.slot() else { return 0 }
+    key
+}

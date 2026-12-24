@@ -239,3 +239,16 @@ fn endless(from: Kept[u8]) {
     let a: i32 = here_of(&from)
     let b: i32 = here_of(&Kept(value: 1))
 }
+
+// One stated through another is read after it, and one that needs itself has no end.
+trait Chain {
+    type First
+    type Second
+    type Third
+}
+
+impl Chain for i32 {
+    type First = Self.Second
+    type Second = Option[Self.First]
+    type Third = Self.Third
+}

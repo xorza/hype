@@ -10,6 +10,7 @@ use crate::program::impl_block::ImplId;
 use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
 use crate::program::lang_operator::LangOperator;
+use crate::program::lazy::Lazy;
 use crate::program::ownership::CopyRule;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
@@ -1198,7 +1199,10 @@ impl Program {
     /// parameters: `None` before it is read, and where it is missing, which is reported.
     fn assoc_value(&self, item: DefId, block: ImplId) -> Option<Result<TyId, Reported>> {
         let value = self.impl_items.get(&(block, self.defs[item].name))?;
-        self.assoc_values.get(value).copied()
+        match self.assoc_values.get(value).copied()? {
+            Lazy::Done(read) => Some(read),
+            Lazy::Pending | Lazy::Running => None,
+        }
     }
 
     /// The type `value`, which an impl states `assoc` as, with the arguments `args` of its parameters

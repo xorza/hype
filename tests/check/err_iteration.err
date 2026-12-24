@@ -16,7 +16,7 @@ src/main.hype:24:22: error: expected a `usize`: an integer literal, a value para
 src/main.hype:28:19: error: expected `u8`, found `i32`
     let r = 0_u8..300_i32
                   ^^^^^^^
-src/main.hype:32:9: error: a pattern of `let` or `for` matches every value, and this one does not match `0`
+src/main.hype:32:9: error: a pattern of a `let`, a `for` or a parameter matches every value, and this one does not match `0`
     for 1 in 0_u8..3 { }
         ^
 src/main.hype:44:14: error: `Countdown` is not copyable: `.move()` gives it away

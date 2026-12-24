@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
 
-use collections::index;
+use collections::{IdList, index};
 use source::Location;
 use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility};
 
@@ -74,9 +74,6 @@ impl Checker<'_> {
         let Some(taken) = self.fn_taken(expect) else {
             return self.not_taken(expect, node);
         };
-        if !self.closures_allowed() {
-            return self.unbuilt(Unbuilt::ComptimeClosure, node);
-        }
         let declared = self.names.program.fn_written_count(taken.fn_ty.params);
         if declared != params.len() {
             let at = self.names.at(node);
@@ -100,6 +97,8 @@ impl Checker<'_> {
             ret,
         );
         let scope = self.names.locals_mark();
+        let mut taken_apart = Vec::new();
+        let names = self.walk.pat_names.len();
         for nth in 0..params.len() {
             let Node::ClosureParam { pattern, ty } = self.names.node(self.names.nth(params, nth))
             else {
@@ -117,26 +116,57 @@ impl Checker<'_> {
                     }));
                 }
             }
-            // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
-            if !matches!(self.names.node(pattern), Node::Name | Node::Wildcard) {
-                self.names.unbuilt(Unbuilt::PatternForm, pattern);
-            }
             let token = self.names.first_token(pattern);
-            self.declare(token, declared, Mutability::Shared);
+            let (name, mutability) = match self.names.node(pattern) {
+                Node::Name => (token, Mutability::Shared),
+                Node::MutBind { name } => (name, Mutability::Mutable),
+                node => {
+                    let param = self.push_binding(token, declared, Mutability::Shared);
+                    self.body.bindings[param].name = self.names.node_symbol(pattern);
+                    if node != Node::Wildcard {
+                        taken_apart.push((pattern, param));
+                    }
+                    continue;
+                }
+            };
+            // One of a name bound before it is reported, and hides it.
+            let _reported = self.bound_beside(name);
+            self.declare(name, declared, mutability);
         }
         let in_force = self.walk.in_force.len();
         self.enter_fn_effects(taken.fn_ty, node);
         let params = first..self.body.bindings.len();
+        let stmts = self.take_apart(&taken_apart);
+        self.walk.pat_names.truncate(names);
         let expect = if ret == self.unit {
             Expect::Discard
         } else {
             Expect::Returned(ret)
         };
-        let root = self.expr(body, expect);
+        let mut root = self.expr(body, expect);
+        if !stmts.is_empty() {
+            let ty = self.ty(root);
+            let tail = Some(root);
+            root = self.push(Expr::Block { stmts, tail }, ty, body);
+        }
         self.names.leave(scope);
         self.walk.in_force.truncate(in_force);
         let frame = self.leave_closure(outer);
         self.closure_value(node, taken, frame, params, root)
+    }
+
+    /// The statements that take the arguments of a closure's parameters apart, each by its pattern.
+    fn take_apart(&mut self, params: &[(NodeId, BindingId)]) -> IdList<Expr> {
+        let mark = self.walk.stack.len();
+        for &(pattern, param) in params {
+            let ty = self.body.bindings[param].ty;
+            let place = self.push(Expr::Binding(param), ty, pattern);
+            // No name reaches the argument, so it is given to the pattern whole.
+            let value = self.taken(place);
+            let statement = self.let_beside(pattern, value, ty, pattern);
+            self.walk.stack.push(statement);
+        }
+        self.take_list(mark)
     }
 
     /// A function, `def`, named where `expect` states a `&fn`, a `&mut fn` or a `fn`: a
@@ -145,14 +175,6 @@ impl Checker<'_> {
         let Some(taken) = self.fn_taken(expect) else {
             return self.not_taken(expect, node);
         };
-        let program = &*self.names.program;
-        // An external one is an `unsafe fn`, which the check below reports.
-        if program.written_generic_count(def) != 0 {
-            return self.unbuilt(Unbuilt::FnValue, node);
-        }
-        if !self.closures_allowed() {
-            return self.unbuilt(Unbuilt::ComptimeClosure, node);
-        }
         let Ok(signature) = self.names.signature(def) else {
             return self.error_expr(node);
         };
@@ -162,15 +184,19 @@ impl Checker<'_> {
                 .error(SemaError::Check(CheckError::UnsafeFnValue { at }));
             return self.error_expr(node);
         }
+        let Ok(generics) = self.item_args(def, StatedArgs::None, node) else {
+            return self.error_expr(node);
+        };
         // What each uses is not held to the other's here: the closure passes the function what
         // its type is given and what is in force, and says where it has neither.
         let count = index::to_usize(self.names.program.written_count(signature));
-        let found = self.fn_of(signature, taken.fn_ty.head.threads);
+        let found = self.fn_of(signature, generics, taken.fn_ty.head.threads);
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
         let written = self.written_fn(found, count);
         let mut is_open = false;
         if !self.takes_and_returns(written, expected, &mut is_open) {
+            self.forget_args(generics);
             return self.other_fn(found, taken.fn_ty, node);
         }
         if is_open {
@@ -199,9 +225,11 @@ impl Checker<'_> {
                     function: def,
                     at,
                 }));
+            self.forget_args(generics);
             return self.error_expr(node);
         }
         if !self.borrows_within(signature, taken.fn_ty) {
+            self.forget_args(generics);
             return self.other_fn(found, taken.fn_ty, node);
         }
         let first = self.body.bindings.len();
@@ -214,8 +242,8 @@ impl Checker<'_> {
         let token = self.names.first_token(node);
         let mark = self.walk.stack.len();
         for nth in 0..count {
-            let ty = self.names.program.types.lists[signature.params][nth];
-            let name = self.names.program.symbols.intern(&format!("arg{nth}"));
+            let ty = self.names.program.types.lists[written.params][nth];
+            let name = self.names.param_name(def, index::from_usize(nth));
             let binding = self.body.bindings.push(Binding {
                 name,
                 ty,
@@ -230,27 +258,24 @@ impl Checker<'_> {
         self.enter_fn_effects(taken.fn_ty, node);
         let params = first..self.body.bindings.len();
         self.walk.closure_frames.push(frame);
-        let generics = match self.item_args(def, StatedArgs::None, node) {
-            Ok(generics) => generics,
-            Err(Reported(())) => unreachable!("an effect's argument is always inferred"),
-        };
         let first = index::from_usize(count);
         self.pass_effects(def, signature.effects, generics, first, node);
         let frame = self.walk.closure_frames.pop().expect("pushed above");
         self.walk.in_force.truncate(in_force);
         let args = self.take_list(mark);
+        self.oblige(def, generics, node);
         let call = Expr::Call {
             callee: def,
             generics,
             args,
         };
-        let root = self.push(call, signature.ret, node);
+        let root = self.push(call, found.ret, node);
         self.closure_value(node, taken, frame, params, root)
     }
 
-    /// The `fn` type of a function of `signature`, each effect it is passed a `dyn` in the order a
-    /// `fn` type has them.
-    fn fn_of(&mut self, signature: Signature, threads: ThreadMarks) -> FnTy {
+    /// The `fn` type of a function of `signature` with the generic arguments `generics`, each effect
+    /// it is passed a `dyn` in the order a `fn` type has them.
+    fn fn_of(&mut self, signature: Signature, generics: ArgsId, threads: ThreadMarks) -> FnTy {
         let program = &mut *self.names.program;
         let count = program.written_count(signature);
         let mut effects: Vec<DefId> = program.passed_effects(signature.effects).collect();
@@ -266,7 +291,7 @@ impl Checker<'_> {
             }
         }
         sources.sort_unstable_by_key(|source| source.param());
-        FnTy {
+        let fn_ty = FnTy {
             head: FnHead {
                 result_from: program.result_sources.intern(&sources),
                 threads,
@@ -275,7 +300,13 @@ impl Checker<'_> {
             ret: signature.ret,
             given: signature.given,
             given_params: Program::NO_POSITIONS,
-        }
+        };
+        let ty = self.names.intern(TyKind::Fn(fn_ty));
+        let ty = self.declared(ty, generics);
+        let TyKind::Fn(fn_ty) = self.kind(ty) else {
+            unreachable!("a `fn` type with its arguments put in is one");
+        };
+        fn_ty
     }
 
     /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
@@ -340,14 +371,6 @@ impl Checker<'_> {
         }
     }
 
-    /// Whether a closure may be written in the body being checked: a function's, as a
-    /// comptime value's is lowered by no batch yet.
-    fn closures_allowed(&self) -> bool {
-        self.body
-            .function
-            .is_some_and(|function| self.names.program.defs[function].kind == DefKind::Fn)
-    }
-
     /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
     fn fn_taken(&mut self, expect: Expect) -> Option<Taken> {
         // A `Box[fn]` is called as a `&fn` is, any number of times.
@@ -410,10 +433,7 @@ impl Checker<'_> {
         params: Range<u32>,
         root: ExprId,
     ) -> ExprId {
-        let owner = self
-            .body
-            .function
-            .expect("a closure is written in a function");
+        let owner = self.body.function.expect("a body is being checked");
         let def = self.closure_def(owner, node);
         // In the order of the fields of the tuple of them, by name.
         let program = &*self.names.program;

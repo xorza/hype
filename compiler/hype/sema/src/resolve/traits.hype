@@ -177,30 +177,54 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
 /// Reads the type each associated type of an impl of a trait states.
 pub fn assoc_values(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
-        let (block:, node:) = match resolver.program.defs[def] {
-            Def(kind: .AssocType, parent: .Impl(block), node:, ..) => (block:, node:),
+        let block = match resolver.program.defs[def] {
+            Def(kind: .AssocType, parent: .Impl(block), ..) => block,
             _ => { continue },
         }
         let header = resolver.program.impls[block].header() else { continue }
-        let audience = audience_of_impl(resolver.program, block, header)
-        resolver.enter_function(def)
-        let (attributes:, bounds:, ty:) = match resolver.node(node) {
-            .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),
-            _ => { panic("an associated type's node is its declaration") },
-        }
-        // What it may be, the trait says.
-        if !attributes.is_empty() || bounds is Some(_) {
-            let at = resolver.program.def_location(def)
-            resolver.error(SemaError.Trait(TraitError.AssocBoundInImpl(at))).drop()
-        }
-        let value = if ty is Some(ty) {
-            Ok(ty_behind(resolver, ty, audience, Behind.Mark))
-        } else {
-            let at = resolver.program.def_location(def)
-            Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
-        }
-        resolver.program.assoc_values.insert(def, value).drop()
+        assoc_value(resolver, def, block, header).drop()
     }
+}
+
+/// The type that the associated type `def` of the impl `block` of `header` states, read once: one
+/// that needs itself is reported, and is the error.
+fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: TraitRef) -> TyId {
+    let known = match resolver.program.assoc_values.get(&def) {
+        Some(known) => *known,
+        None => Lazy.Pending,
+    }
+    let read = match known {
+        .Done(value) => value,
+        .Running => {
+            let at = resolver.program.def_location(def)
+            Err(resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))))
+        },
+        .Pending => {
+            resolver.program.assoc_values.insert(def, Lazy.Running).drop()
+            let audience = audience_of_impl(resolver.program, block, header)
+            let value = resolver.away(|resolver| {
+                resolver.enter_function(def)
+                let node = resolver.program.defs[def].node
+                let (attributes:, bounds:, ty:) = match resolver.node(node) {
+                    .AssocType(attributes:, bounds:, ty:, ..) => (attributes:, bounds:, ty:),
+                    _ => { panic("an associated type's node is its declaration") },
+                }
+                let at = resolver.program.def_location(def)
+                // What it may be, the trait says.
+                if !attributes.is_empty() || bounds is Some(_) {
+                    resolver.error(SemaError.Trait(TraitError.AssocBoundInImpl(at))).drop()
+                }
+                if ty is Some(ty) {
+                    Ok(ty_behind(resolver, ty, audience, Behind.Mark))
+                } else {
+                    Err(resolver.error(SemaError.Trait(TraitError.AssocTypeUnset(at))))
+                }
+            })
+            resolver.program.assoc_values.insert(def, Lazy.Done(value)).drop()
+            value
+        },
+    }
+    read catch _ { resolver.intern(TyKind.Error) }
 }
 
 /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of it.
@@ -1060,7 +1084,7 @@ fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec[(def: DefId, ty: TyId)
     for (key:, value: def) in &resolver.program.impl_items {
         if key.block == block {
             match resolver.program.assoc_values.get(def) {
-                Some(Ok(ty)) => values.push((def: *def, ty: *ty)),
+                Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
                 _ => { },
             }
         }
@@ -1148,14 +1172,8 @@ pub(parent) fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run)
     is_whole
 }
 
-/// The associated type `name` that the impl being read states: `Self.Item`, written at `node` in one
-/// for `self_ty`.
-pub(parent) fn own_assoc_ty(
-    resolver: &mut Resolver,
-    self_ty: TyId,
-    name: TokenId,
-    node: NodeId,
-) -> TyId {
+/// The associated type `name` that the impl being read states: `Self.Item`, in one for `self_ty`.
+pub(parent) fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenId) -> TyId {
     let block = match resolver.current_parent() {
         Some(.Impl(block)) => block,
         _ => { panic("`Self` of an impl is read in an item of one") },
@@ -1166,15 +1184,10 @@ pub(parent) fn own_assoc_ty(
         _ => return no_assoc_ty(resolver, self_ty, name),
     }
     resolver.note_def(name, def)
-    match resolver.program.assoc_values.get(&def) {
-        Some(Ok(ty)) => *ty,
-        Some(Err(_)) => resolver.intern(TyKind.Error),
-        // One associated type stated through another is not read yet.
-        None => {
-            let at = resolver.at(node)
-            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocThroughAssoc, at:)).drop()
-            resolver.intern(TyKind.Error)
-        },
+    match resolver.program.impls[block].header() {
+        Some(header) => assoc_value(resolver, def, block, header),
+        // What is wrong with the header is reported.
+        None => resolver.intern(TyKind.Error),
     }
 }
 

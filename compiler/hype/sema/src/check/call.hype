@@ -398,20 +398,16 @@ pub(parent) fn call(
                     Ok(named) => Ok((named:, stated: StatedArgs.Unstated)),
                     Err(reported) => Err(reported),
                 }
-            } else if checker.names.node(callee) == Node.Name {
-                // A binding, which may hold a `fn` or refer to one.
+            } else {
+                // A binding or a value indexed, which may be a `fn` or refer to one.
                 let place = place(checker, callee, Expect.Anything)
                 return call_fn(checker, place, callee, args, node)
-            } else {
-                // A value indexed, which is called in no batch yet.
-                Err(checker.names.unbuilt(Unbuilt.Callee, callee))
             },
         },
-        .Paren(..) => {
+        _ => {
             let place = place(checker, callee, Expect.Anything)
             return call_fn(checker, place, callee, args, node)
         },
-        _ => Err(checker.names.unbuilt(Unbuilt.Callee, callee)),
     }
     match named {
         Ok((named: .Def(def), stated: written)) => match checker.names.program.defs[def].kind {

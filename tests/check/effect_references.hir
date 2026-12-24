@@ -121,13 +121,13 @@ main.values(Fs: &impl Fs) -> i64
           Ref: &main.values.{closure#1}[impl Fs]
             Closure: main.values.{closure#1}[impl Fs]
         Binding Fs: &impl Fs
-main.values.{closure#0}(arg0: i64, Fs#1: &dyn Fs) -> File
+main.values.{closure#0}(number: i64, Fs#1: &dyn Fs) -> File
   Call open[dyn Fs]: File
-    Binding arg0: i64
-    Binding Fs#1: &dyn Fs
-main.values.{closure#1}(number: i64, Fs#2: &dyn Fs) -> File
-  Call File.open[dyn Fs]: File
     Binding number: i64
+    Binding Fs#1: &dyn Fs
+main.values.{closure#1}(number#1: i64, Fs#2: &dyn Fs) -> File
+  Call File.open[dyn Fs]: File
+    Binding number#1: i64
     Binding Fs#2: &dyn Fs
 main.deferred(Fs: &impl Fs) -> ()
   Block: ()

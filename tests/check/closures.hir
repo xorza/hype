@@ -143,8 +143,41 @@ main.main.{closure#3}() -> ()
   Call store: ()
     Move: Player
       Binding name: Player
-main.main.{closure#4}(arg0: &Player) -> ()
+main.main.{closure#4}(p#3: &Player) -> ()
   Call print_player: ()
-    Binding arg0: &Player
+    Binding p#3: &Player
 main.main.{closure#5}(a: &i32, b: &i32) -> &i32
   Binding a: &i32
+main.parts(pair: (count: i32, kept: Player), f: fn((count: i32, kept: Player), i32) -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Move: (count: i32, kept: Player)
+        Binding pair: (count: i32, kept: Player)
+      Literal 2: i32
+      Move: fn((count: i32, kept: Player), i32) -> i32
+        Binding f: fn((count: i32, kept: Player), i32) -> i32
+main.of_patterns() -> i32
+  Block: i32
+    value: Call parts: i32
+      Tuple: (count: i32, kept: Player)
+        kept: Struct: Player
+          hp: Literal 1: i32
+        count: Literal 1: i32
+      Own: fn((count: i32, kept: Player), i32) -> i32
+        Closure: main.of_patterns.{closure#0}
+main.of_patterns.{closure#0}((kept:, count: _): (count: i32, kept: Player), n: i32) -> i32
+  Block: i32
+    Let: (count: i32, kept: Player)
+      Tuple: (count: i32, kept: Player)
+        count: Wild: i32
+        kept: Binding kept: Player
+      Move: (count: i32, kept: Player)
+        Binding (kept:, count: _): (count: i32, kept: Player)
+    value: Block: i32
+      Assign Add: ()
+        Binding n: i32
+        Literal 1: i32
+      Call store: ()
+        Move: Player
+          Binding kept: Player
+      value: Binding n: i32

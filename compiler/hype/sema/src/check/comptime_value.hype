@@ -24,6 +24,7 @@ use program.error.resolve_error.ResolveError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
+use program.lazy.Lazy
 use program.names.run_place
 use program.options.SetOption
 use program.ownership.moved_behind
@@ -56,7 +57,14 @@ pub fn evaluate(
             checker.names.declare_local(*name, *local)
         }
         let lowered = comptime_body(&mut checker, def)
-        checker.end_body().drop()
+        let closures = checker.end_body().closure_defs.move()
+        let done = match &lowered {
+            Ok(_) => Ok(()),
+            Err(reported) => Err(*reported),
+        }
+        for closure in closures.move() {
+            checker.names.program.bodies[closure] = Lazy.Done(done)
+        }
         lowered.move()?
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))

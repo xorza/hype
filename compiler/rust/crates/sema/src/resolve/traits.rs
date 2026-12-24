@@ -189,39 +189,56 @@ impl Resolver<'_> {
             let Def {
                 kind: DefKind::AssocType,
                 parent: Parent::Impl(block),
-                node,
                 ..
             } = self.program.defs[def]
             else {
                 continue;
             };
-            let Some(header) = self.program.impls[block].header() else {
-                continue;
-            };
-            let audience = self.audience_of_impl(block, header);
-            self.enter_function(def);
-            let Node::AssocType {
-                attributes,
-                bounds,
-                ty,
-                ..
-            } = self.node(node)
-            else {
-                unreachable!("an associated type's node is its declaration");
-            };
-            // What it may be, the trait says.
-            if !attributes.is_empty() || bounds.is_some() {
-                let at = self.program.def_location(def);
-                self.error(SemaError::Trait(TraitError::AssocBoundInImpl { at }));
+            if let Some(header) = self.program.impls[block].header() {
+                self.assoc_value(def, block, header);
             }
-            let value = if let Some(ty) = ty {
-                Ok(self.ty_behind(ty, audience, Behind::Mark))
-            } else {
-                let at = self.program.def_location(def);
-                Err(self.error(SemaError::Trait(TraitError::AssocTypeUnset { at })))
-            };
-            self.program.assoc_values.insert(def, value);
         }
+    }
+
+    /// The type that the associated type `def` of the impl `block` of `header` states, read once:
+    /// one that needs itself is reported, and is the error.
+    fn assoc_value(&mut self, def: DefId, block: ImplId, header: TraitRef) -> TyId {
+        let read = match self.program.assoc_values.get(&def).copied() {
+            Some(Lazy::Done(value)) => value,
+            Some(Lazy::Running) => {
+                let at = self.program.def_location(def);
+                Err(self.error(SemaError::Resolve(ResolveError::TypeNameCycle { def, at })))
+            }
+            Some(Lazy::Pending) | None => {
+                self.program.assoc_values.insert(def, Lazy::Running);
+                let audience = self.audience_of_impl(block, header);
+                let value = self.away(|resolver| {
+                    resolver.enter_function(def);
+                    let Node::AssocType {
+                        attributes,
+                        bounds,
+                        ty,
+                        ..
+                    } = resolver.node(resolver.program.defs[def].node)
+                    else {
+                        unreachable!("an associated type's node is its declaration");
+                    };
+                    let at = resolver.program.def_location(def);
+                    // What it may be, the trait says.
+                    if !attributes.is_empty() || bounds.is_some() {
+                        resolver.error(SemaError::Trait(TraitError::AssocBoundInImpl { at }));
+                    }
+                    if let Some(ty) = ty {
+                        Ok(resolver.ty_behind(ty, audience, Behind::Mark))
+                    } else {
+                        Err(resolver.error(SemaError::Trait(TraitError::AssocTypeUnset { at })))
+                    }
+                });
+                self.program.assoc_values.insert(def, Lazy::Done(value));
+                value
+            }
+        };
+        read.unwrap_or_else(|Reported(())| self.intern(TyKind::Error))
     }
 
     /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of
@@ -1004,7 +1021,7 @@ impl Resolver<'_> {
             .iter()
             .filter(|&(&(owner, _), _)| owner == block)
             .filter_map(|(_, &def)| match self.program.assoc_values.get(&def) {
-                Some(&Ok(ty)) => Some((def, ty)),
+                Some(&Lazy::Done(Ok(ty))) => Some((def, ty)),
                 _ => None,
             })
             .collect()
@@ -1148,9 +1165,9 @@ impl Resolver<'_> {
         ast.derive_list(text, attribute).is_some()
     }
 
-    /// The associated type `name` that the impl being read states: `Self.Item`, written at `node`
-    /// in one for `self_ty`.
-    pub(crate) fn own_assoc_ty(&mut self, self_ty: TyId, name: TokenId, node: NodeId) -> TyId {
+    /// The associated type `name` that the impl being read states: `Self.Item`, in one for
+    /// `self_ty`.
+    pub(crate) fn own_assoc_ty(&mut self, self_ty: TyId, name: TokenId) -> TyId {
         let Some(Parent::Impl(block)) = self.current_parent() else {
             unreachable!("`Self` of an impl is read in an item of one");
         };
@@ -1159,18 +1176,10 @@ impl Resolver<'_> {
         let Some(def) = def.filter(|&def| self.program.defs[def].kind == DefKind::AssocType) else {
             return self.no_assoc_ty(self_ty, name);
         };
-        match self.program.assoc_values.get(&def) {
-            Some(&Ok(ty)) => ty,
-            Some(Err(Reported(()))) => self.intern(TyKind::Error),
-            // One associated type stated through another is not read yet.
-            None => {
-                let at = self.at(node);
-                self.error(SemaError::Unbuilt {
-                    what: Unbuilt::AssocThroughAssoc,
-                    at,
-                });
-                self.intern(TyKind::Error)
-            }
+        match self.program.impls[block].header() {
+            Some(header) => self.assoc_value(def, block, header),
+            // What is wrong with the header is reported.
+            None => self.intern(TyKind::Error),
         }
     }
 
