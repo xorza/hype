@@ -24,6 +24,11 @@ proposal when it is next, which takes over what stands here, and it leaves this 
 6. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name
    in the whole workspace**.
 7. **Parameters, locals and their types in the debug info.**
+8. **Tests by properties**: a rule held to many made values, and a failing one made smaller. The values are made by reflection, as `Show`
+   is derived.
+9. **A scheduler of tasks that runs by a seed**, with a clock that is not real, so a test repeats an order exactly. `Tasks` and `Clock` are
+   effects, so a test gives its own.
+10. **What a dependency may use**, `Fs` or `Net`, stated in the manifest beside `allow_unsafe`.
 
 ## Waits for closer research
 
