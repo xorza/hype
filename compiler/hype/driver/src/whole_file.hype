@@ -6,15 +6,13 @@ use core.io_error.IoError
 use core.panic.assert
 use core.path.{join, name, parent}
 use core.string.String
-use std.clock.{Clock, Duration}
+use core.sync.Atomic
+use std.clock.{Clock, Instant}
 use std.fs.{File, Fs, OpenMode}
+use std.threads.Threads
 
-/// How many folders are made beside a file that is written, those of runs that were killed among them.
-comptime SCRATCH_MAX: u32 = 1000
-
-/// How long a file or a folder that is not let go of is asked for: on Windows none moves while a program has
-/// it open, as one that looks for viruses has a new one.
-comptime MOVE_MAX: Duration = Duration(ns: 2_000_000_000)
+/// How many names a new folder is given at most, where each is another run's.
+comptime NAMES_MAX: u32 = 1000
 
 /// Writes `bytes` beside `path` and moves them there. What was there is another file, whose mode goes with it.
 pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
@@ -23,7 +21,7 @@ pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(),
     let scratch = make_scratch(heap, parent(path) else "")?
     let new = join(heap, scratch.as_str(), name)
     let written = match create(new.as_str(), bytes, mode) {
-        Ok(_) => move_to(new.as_str(), path),
+        Ok(_) => Fs.rename(new.as_str(), path),
         Err(cause) => Err(cause),
     }
     // What stays is no more than room taken, under a name that no package has.
@@ -57,23 +55,12 @@ pub fn create(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
     written.move()
 }
 
-/// Moves what is at `new` to `place`.
-pub fn move_to(new: &Str, place: &Str) -> Result[(), IoError]
-        uses Clock, Fs {
-    let end = Clock.now() + MOVE_MAX
-    loop {
-        let moved = Fs.rename(new, place)
-        if moved != Err(IoError.NoPermission) || Clock.now() >= end {
-            return moved.move()
-        }
-    }
-}
-
-/// Makes a folder in `folder` that no other run has.
+/// Makes a folder in `folder` that no other run has, named by the moment. A name counted from 0 would be
+/// that of a folder another run just took away, and Windows refuses it while a program has that one open.
 pub fn make_scratch(heap: Heap, folder: &Str) -> Result[String, IoError]
-        uses Fs {
-    for nth in 0..SCRATCH_MAX {
-        let scratch = join(heap, folder, String.from(heap, ".hype-${nth}").as_str())
+        uses Clock, Fs {
+    for _ in 0..NAMES_MAX {
+        let scratch = join(heap, folder, String.from(heap, ".hype-${Clock.now().ns}").as_str())
         match Fs.make_folder(scratch.as_str()) {
             Ok(_) => return Ok(scratch.move()),
             Err(.AlreadyExists) => { },
@@ -114,12 +101,53 @@ test "a file is replaced where it holds what was read" fn(heap: Heap) -> Result[
     Fs.remove_all(heap, folder)
 }
 
+/// A clock that says each moment twice, from 0 on.
+@when(test)
+struct TwiceClock { asked: Atomic[u64] }
+
+impl Clock for TwiceClock {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: i64.wrapping_from(self.asked.add(1) / 2))
+    }
+}
+
 test "what a run that was killed left is passed over" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     let folder = "build/whole-scratch"
     Fs.remove_all(heap, folder).drop()
     Fs.make_folders("build/whole-scratch/.hype-0")?
-    assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-1")
-    assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-2")
+    with Clock = TwiceClock(asked: Atomic.new(0)) {
+        assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-1")
+        assert(make_scratch(heap, folder)?.as_str() == "build/whole-scratch/.hype-2")
+    }
+    Fs.remove_all(heap, folder)
+}
+
+test "a folder that many write to at once has each file whole and nothing else" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Clock, Fs, Threads {
+    let folder = "build/whole-many"
+    Fs.remove_all(heap, folder).drop()
+    Fs.make_folders(folder)?
+    let next = Atomic.new(0_usize)
+    Threads.run(8, |_| {
+        loop {
+            let nth = next.add(1)
+            if nth >= 400 {
+                break
+            }
+            let name = String.from(heap, "${nth}")
+            let path = join(heap, folder, name.as_str())
+            let written = write(heap, path.as_str(), name.as_str().as_bytes(), OpenMode.Write)
+            assert(written == Ok(()))
+        }
+    })
+    let names = Fs.list(heap, folder)?
+    assert(names.len() == 400)
+    for name in &names {
+        let path = join(heap, folder, name.as_str())
+        assert(text_of(heap, path.as_str())?.as_str() == name.as_str())
+    }
     Fs.remove_all(heap, folder)
 }

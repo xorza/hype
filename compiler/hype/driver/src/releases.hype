@@ -73,7 +73,7 @@ impl Releases {
 
     /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
     pub fn newest(self: &mut Self, repository: &Str, by: &Str) -> Result[Option[Version], LoadError]
-            uses Env, Fs, Processes {
+            uses Clock, Env, Fs, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
         let versions: Vec[Version] = cache.with_scratch(|scratch| {

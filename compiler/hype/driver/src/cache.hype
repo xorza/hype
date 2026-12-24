@@ -74,7 +74,7 @@ impl Cache {
         list: &ContentList,
         files: &[ContentFile],
     ) -> Result[String, LoadError]
-            uses Clock, Fs {
+            uses Fs {
         let heap = self.heap
         let new = join(heap, scratch, "files")
         of_path(heap, new.as_str(), Fs.make_folder(new.as_str()))?
@@ -136,7 +136,7 @@ impl Cache {
         other: &Origin,
         holds: bool,
     ) -> Result[(), LoadError]
-            uses Clock, Fs {
+            uses Fs {
         let new = join(self.heap, scratch, "history")
         let text = if holds { YES } else { NO }
         self.write(new.as_str(), text.as_bytes())?
@@ -149,7 +149,7 @@ impl Cache {
         self: &Self,
         work: &mut fn(&Str) -> Result[T, LoadError],
     ) -> Result[T, LoadError]
-            uses Fs {
+            uses Clock, Fs {
         let scratch = self.scratch()?
         let done = work(scratch.as_str())
         // What stays is no more than room taken.
@@ -158,7 +158,7 @@ impl Cache {
     }
 
     fn scratch(self: &Self) -> Result[String, LoadError]
-            uses Fs {
+            uses Clock, Fs {
         let above = join(self.heap, self.root.as_str(), "scratch")
         of_path(self.heap, above.as_str(), Fs.make_folders(above.as_str()))?
         of_path(self.heap, above.as_str(), whole_file.make_scratch(self.heap, above.as_str()))
@@ -171,11 +171,11 @@ impl Cache {
 
     /// Moves `new` to its place, unless another run has put the same there.
     fn keep(self: &Self, new: &Str, kind: &Str, name: &Str) -> Result[(), LoadError]
-            uses Clock, Fs {
+            uses Fs {
         let folder = join(self.heap, self.root.as_str(), kind)
         of_path(self.heap, folder.as_str(), Fs.make_folders(folder.as_str()))?
         let place = join(self.heap, folder.as_str(), name)
-        match whole_file.move_to(new, place.as_str()) {
+        match Fs.rename(new, place.as_str()) {
             Ok(_) | Err(.AlreadyExists) => Ok(()),
             Err(cause) => fail LoadError.Io(path: place.move(), cause:),
         }

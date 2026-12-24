@@ -21,9 +21,14 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. Cost: the new file has the mode of a
   new one.
 - **What is kept is written beside its place and moved there**, so two runs at once do no harm. Refused: a lock, which the
-  library has none of, and which a run that was killed leaves. On Windows the move is tried again for 2 seconds, as a
-  program that looks for viruses holds new files open, which
-  [Go met](https://github.com/golang/go/issues/36568).
+  library has none of, and which a run that was killed leaves.
+- **What the system refuses is an error at once**, as a wait hides what is wrong. Refused: to ask again for a while, as
+  [Go](https://tip.golang.org/src/cmd/internal/robustio/robustio_flaky.go) does on Windows. Cost: a program that looks for
+  viruses may hold a new package open there, and what fetched it is then run again.
+- **What is written beside a place has a name no other run had**, by the clock. Refused: names counted from 0, where runs at
+  once take away and make the same one: Windows
+  [keeps a folder](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-removedirectoryw) that is taken away until
+  every program has closed it.
 - **No repository is kept**, but the answers to which commit has which in its history, by the hashes of what they hold as
   well as their names, as a tag may be moved. Refused: a bare
   repository beside the packages, which two runs would write to at once. Cost: commits of one repository are fetched anew
