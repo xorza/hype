@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
@@ -128,10 +129,7 @@ fn map(heap: Heap, rows: &[Entry[u8, u8]]) -> SparseMap[u8, u8] {
 
 /// Whether the map at `nth` has these rows, which are in their order, and no others.
 fn holds(heap: Heap, maps: &SparseMaps[u8, u8], nth: usize, rows: &[Entry[u8, u8]]) -> bool {
-    mut found = Vec.new(heap)
-    for entry in maps.entries(nth) {
-        found.push(*entry)
-    }
+    mut found = Vec.from_slice(heap, maps.entries(nth))
     found.as_mut_slice().sort_by(|a, b| a.id.cmp(&b.id))
     found.as_slice() == rows
 }

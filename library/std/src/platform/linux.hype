@@ -4,6 +4,7 @@
 @when(target.os == Os.Linux) module
 
 use core.io_error.IoError
+use core.iter.DoubleEndedIterator
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -240,8 +241,8 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
             digits += 1
         }
         left = file
-        for nth in 0..digits {
-            link.as_mut_slice()[14 + digits - 1 - nth] = u8.from(0x30 + left % 10)
+        for nth in (0..digits).rev() {
+            link.as_mut_slice()[14 + nth] = u8.from(0x30 + left % 10)
             left /= 10
         }
         let link = Str.from_bytes_unchecked(&link.as_slice()[..14 + digits])

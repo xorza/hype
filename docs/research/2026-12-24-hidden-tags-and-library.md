@@ -50,6 +50,10 @@ Iterators written in Hype over 4 million `u64`, built by `hype`, the least of 20
 | Backwards | 2.94 ms | 3.01 ms |
 | Mapped by a closure that captures | 1.32 ms | 1.31 ms |
 
+As `core` has them since, of the same values: with `enumerate` 2.06 ms where the loop by index takes 1.35, with `zip` 2.84 for 2.21, with `map` 1.39 for
+1.29, with `rev` 3.37 for 3.32, with `filter` 11.1 for 11.6, and a list by `collect` 12.2 for 18.7 by `push`. The rest is that an address made
+before a tag is asked for is not joined to the load behind it.
+
 - **An iterator over another is a method of the trait today**, `fn numbered(self: Self) -> Numbered[Self]`, with nothing new in the compiler.
 - **One that holds a closure lives as long as its statement**: `for x in xs.iter().map(|x| x + n)` works, and
   `mut it = xs.iter().map(|x| x + n)` is an error until the closure has a name.

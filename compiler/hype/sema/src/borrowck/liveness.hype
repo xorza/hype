@@ -7,7 +7,7 @@ use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.assert
 use core.vec.Vec
 use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Statement}
@@ -73,8 +73,8 @@ pub(parent) fn live_runs(
         mut is_changed = false
         liveness.found.clear()
         liveness.start = points.count()
-        for back in 0..block_count {
-            let block = BlockId.new(block_count - 1 - back)
+        for nth in (0..block_count).rev() {
+            let block = BlockId.new(nth)
             liveness.start_after(block, &continued, &entry, &mut next_live)
             // Its end, then its statements, the last first.
             let end = mir.end_of(block)

@@ -5,6 +5,7 @@ use core.alloc.Heap
 use core.cmp.Ord
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
+use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -123,10 +124,7 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
     mut files = Table.new(heap)
     let file = files.push(source.move())
     mut report = String.new(heap)
-    mut diagnostics = Vec.new(heap)
-    for error in ast.errors() {
-        diagnostics.push(error.diagnostic(heap, file))
-    }
+    mut diagnostics = ast.errors().iter().map(|error| error.diagnostic(heap, file)).collect(heap)
     for error in errors {
         diagnostics.push(error.diagnostic(heap, file))
     }

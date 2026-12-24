@@ -317,9 +317,10 @@ export fn upcast_slot(program: &Program, from: TyId, to: TyId) -> Option[usize] 
 /// follow those of its instances.
 export fn vtable_upcasts(program: &Program, table: VTableId) -> Vec[VTableId] {
     let VTable(ty:, of:) = program.tables[table]
-    mut tables = Vec.new(program.heap)
-    for to in program.tables.upcasts(&program.types, of) {
-        tables.push(vtable(program, ty, *to))
-    }
+    let tables = program.tables
+        .upcasts(&program.types, of)
+        .iter()
+        .map(|to| vtable(program, ty, *to))
+        .collect(program.heap)
     tables.move()
 }

@@ -2,7 +2,7 @@
 
 use cmp.{Eq, Ord, Ordering}
 use copy.copy_values
-use iter.{IntoIterator, Iterator}
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.Copy
 use panic.assert
 use sort
@@ -43,11 +43,12 @@ impl[T] [T] {
 
     /// The values in turn, each lent.
     export fn iter(self: &Self) -> Iter[T] {
-        Iter(items: self, next: 0)
+        Iter(items: self, next: 0, end: self.len())
     }
 
     export fn iter_mut(self: &mut Self) -> IterMut[T] {
-        IterMut(items: self, next: 0)
+        let end = self.len()
+        IterMut(items: self, next: 0, end:)
     }
 
     /// Two values change places.
@@ -172,33 +173,62 @@ export unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
 @intrinsic
 export unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]
 
-/// The values of a slice from `next` on.
-export struct Iter[T] { items: &[T], next: usize }
+/// The values of a slice from `next` on and before `end`.
+export struct Iter[T] { items: &[T], next: usize, end: usize }
 
 impl[T] Iterator for Iter[T] {
     type Item = &T
 
     fn next(self: &mut Self) -> Option[&T] {
-        if self.next >= self.items.len() {
+        if self.next >= self.end {
             return None
         }
         self.next += 1
         Some(&self.items[self.next - 1])
     }
+
+    fn left_min(self: &Self) -> usize {
+        self.end - self.next
+    }
 }
 
-/// The values of a slice from `next` on, each to change.
-export struct IterMut[T] { items: &mut [T], next: usize }
+impl[T] DoubleEndedIterator for Iter[T] {
+    fn next_back(self: &mut Self) -> Option[&T] {
+        if self.next >= self.end {
+            return None
+        }
+        self.end -= 1
+        Some(&self.items[self.end])
+    }
+}
+
+/// The values of a slice from `next` on and before `end`, each to change.
+export struct IterMut[T] { items: &mut [T], next: usize, end: usize }
 
 impl[T] Iterator for IterMut[T] {
     type Item = &mut T
 
     fn next(self: &mut Self) -> Option[&mut T] {
-        if self.next >= self.items.len() {
+        if self.next >= self.end {
             return None
         }
         self.next += 1
         // No value is given twice.
         Some(unsafe { &mut *self.items.as_mut_ptr().add(self.next - 1) })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.end - self.next
+    }
+}
+
+impl[T] DoubleEndedIterator for IterMut[T] {
+    fn next_back(self: &mut Self) -> Option[&mut T] {
+        if self.next >= self.end {
+            return None
+        }
+        self.end -= 1
+        // No value is given twice.
+        Some(unsafe { &mut *self.items.as_mut_ptr().add(self.end) })
     }
 }

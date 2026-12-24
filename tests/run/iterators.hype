@@ -1,0 +1,219 @@
+//- package
+name = "corpus.iterators"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The iterators over another: what each gives, that it asks for no more than it needs, and the
+// iterators that end at either end.
+use core.alloc.{Alloc, Heap}
+use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use core.map.Map
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+/// The numbers from 1 to `last`, and how many were asked for.
+struct Counted { asked: &mut i32, last: i32 }
+
+impl Iterator for Counted {
+    type Item = i32
+
+    fn next(self: &mut Self) -> Option[i32] {
+        *self.asked += 1
+        if *self.asked > self.last { None } else { Some(*self.asked) }
+    }
+}
+
+fn adapters(heap: Heap) {
+    let values = [4_i32, 5, 6, 7]
+    let more = 10_i32
+    let mapped = values.iter().map(|value| *value + more).collect(heap)
+    assert(mapped == Vec.from(heap, [14_i32, 15, 16, 17]))
+    let odd = values.iter().filter(|value| **value % 2 == 1).collect(heap)
+    assert(odd.len() == 2)
+    assert(*odd[0] == 5)
+    assert(*odd[1] == 7)
+
+    mut sum = 0_usize
+    for (at:, item:) in values.iter().enumerate() {
+        sum = sum * 10 + at + usize.from(*item)
+    }
+    assert(sum == 4690)
+    mut sum = 0_i32
+    for (first:, second:) in values.iter().zip([10_i32, 20, 30].iter()) {
+        sum += *first * *second
+    }
+    assert(sum == 40 + 100 + 180)
+
+    assert(values.iter().take(2).map(|value| *value).collect(heap) == Vec.from(heap, [4_i32, 5]))
+    assert(values.iter().take(9).count() == 4)
+    assert(values.iter().skip(3).map(|value| *value).collect(heap) == Vec.from(heap, [7_i32]))
+    assert(values.iter().skip(4).next() == None)
+    assert(values.iter().skip(9).next() == None)
+    assert(values.iter().skip(0).count() == 4)
+
+    // A closure may keep a count, and the methods follow one another.
+    mut seen = 0_i32
+    let texts = values
+        .iter()
+        .filter(|value| **value != 5)
+        .map(|value| {
+            seen += 1
+            String.from(heap, *value * seen)
+        })
+        .enumerate()
+        .collect(heap)
+    assert(seen == 3)
+    assert(texts.len() == 3)
+    assert(texts[2].at == 2)
+    assert(texts[2].item.as_str() == "21")
+}
+
+/// None is asked for before it is needed, and none past the last that is.
+fn asks() {
+    mut asked = 0_i32
+    let taken = Counted(asked: &mut asked, last: 9).take(3).count()
+    assert(taken == 3)
+    assert(asked == 3)
+
+    mut asked = 0_i32
+    assert(Counted(asked: &mut asked, last: 9).take(0).next() == None)
+    assert(asked == 0)
+
+    // The second is not asked where the first has no more.
+    mut asked = 0_i32
+    let pairs = (0..2_i32).zip(Counted(asked: &mut asked, last: 9)).count()
+    assert(pairs == 2)
+    assert(asked == 2)
+
+    mut asked = 0_i32
+    mut skipped = Counted(asked: &mut asked, last: 9).skip(4)
+    assert(skipped.next() == Some(5))
+    assert(skipped.next() == Some(6))
+    skipped.drop()
+    assert(asked == 6)
+}
+
+fn backwards(heap: Heap) {
+    let values = [1_i32, 2, 3]
+    mut digits = 0_i32
+    for value in values.iter().rev() {
+        digits = digits * 10 + *value
+    }
+    assert(digits == 321)
+    // From both ends, up to the middle, and none twice.
+    mut iter = values.iter()
+    assert(iter.next_back() == Some(&3))
+    assert(iter.next() == Some(&1))
+    assert(iter.left_min() == 1)
+    assert(iter.next_back() == Some(&2))
+    assert(iter.next() == None)
+    assert(iter.next_back() == None)
+
+    mut changed = [1_i32, 2, 3]
+    for (at:, item:) in changed.iter_mut().rev().enumerate() {
+        *item *= 10 + i32.from(at)
+    }
+    assert(changed == [12_i32, 22, 30])
+
+    let doubled = values.iter().map(|value| *value * 2).rev().collect(heap)
+    assert(doubled == Vec.from(heap, [6_i32, 4, 2]))
+    let odd = values.iter().filter(|value| **value != 2).rev().map(|value| *value).collect(heap)
+    assert(odd == Vec.from(heap, [3_i32, 1]))
+    assert(values.iter().rev().rev().next() == Some(&1))
+
+    mut text = String.new(heap)
+    for c in "aé三".chars().rev() {
+        text.append(c)
+    }
+    assert(text.as_str() == "三éa")
+
+    // A value given away is an owner's: the rest end with the iterator.
+    let names = Vec.from(heap, [String.from(heap, "a"), String.from(heap, "b")])
+    mut taken = names.move().into_iter()
+    assert(taken.next_back() == Some(String.from(heap, "b")))
+    taken.drop()
+
+    mut map: Map[i32, i32] = Map.new(heap)
+    for key in 1..=3_i32 {
+        map.insert(key, key * key).drop()
+    }
+    map.remove(&3_i32).drop()
+    mut digits = 0_i32
+    for (key:, value:) in map.iter().rev() {
+        digits = digits * 100 + *key * 10 + *value
+    }
+    assert(digits == 2411)
+    for (value:, ..) in map.iter_mut().rev() {
+        *value += digits
+        digits = 0
+    }
+    assert(map.get(&2_i32) == Some(&2415))
+    assert(map.get(&1_i32) == Some(&1))
+}
+
+/// What a range gives, from the start and from the end, and how many it says are left.
+fn ranges(heap: Heap) {
+    let forward = (1..4_u8).collect(heap)
+    assert(forward == Vec.from(heap, [1_u8, 2, 3]))
+    assert((1..4_u8).rev().collect(heap) == Vec.from(heap, [3_u8, 2, 1]))
+    assert((3..3_u8).next() == None)
+    assert((4..3_u8).next_back() == None)
+    assert((-2..=1_i64).rev().collect(heap) == Vec.from(heap, [1_i64, 0, -1, -2]))
+
+    // To the last value of a type, and to the first, where no number follows.
+    assert((254..=255_u8).collect(heap) == Vec.from(heap, [254_u8, 255]))
+    assert((0..=1_u8).rev().collect(heap) == Vec.from(heap, [1_u8, 0]))
+    assert((-128..=-128_i8).rev().collect(heap) == Vec.from(heap, [-128_i8]))
+    assert((0..=255_u8).count() == 256)
+    assert((-128..=127_i8).rev().count() == 256)
+    assert((-1..=0_i1).collect(heap) == Vec.from(heap, [-1_i1, 0]))
+    assert((-1..=0_i1).rev().collect(heap) == Vec.from(heap, [0_i1, -1]))
+    assert((0..=1_u1).rev().collect(heap) == Vec.from(heap, [1_u1, 0]))
+    assert((-1..0_i1).collect(heap) == Vec.from(heap, [-1_i1]))
+
+    assert((0..7_u8).left_min() == 7)
+    assert((7..0_u8).left_min() == 0)
+    assert((0..=7_u8).left_min() == 8)
+    assert((7..=0_u8).left_min() == 0)
+    assert((-128..127_i8).left_min() == 255)
+    assert((-9223372036854775808..9223372036854775807_i64).left_min() == 18446744073709551615)
+}
+
+/// How many are left at the least, by each.
+fn left() {
+    let values = [1_i32, 2, 3, 4, 5]
+    assert(values.iter().left_min() == 5)
+    assert(values.iter().map(|value| *value).left_min() == 5)
+    assert(values.iter().filter(|_| true).left_min() == 0)
+    assert(values.iter().enumerate().left_min() == 5)
+    assert(values.iter().zip((0..3_u8)).left_min() == 3)
+    assert(values.iter().take(2).left_min() == 2)
+    assert(values.iter().take(9).left_min() == 5)
+    assert(values.iter().skip(2).left_min() == 3)
+    assert(values.iter().skip(9).left_min() == 0)
+    assert(values.iter().rev().left_min() == 5)
+    assert("ab".chars().left_min() == 0)
+}
+
+comptime SUM: u32 = squares(4)
+
+fn squares(count: u32) -> u32 {
+    mut sum = 0_u32
+    for square in (1..=count).rev().map(|n| n * n) {
+        sum += square
+    }
+    sum
+}
+
+fn main(heap: Heap)
+        uses Out {
+    adapters(heap)
+    asks()
+    backwards(heap)
+    ranges(heap)
+    left()
+    assert(SUM == 30)
+    Out.print("${squares(5)}")
+}

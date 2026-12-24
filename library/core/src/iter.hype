@@ -1,11 +1,21 @@
 //! Values one after another.
 
+use adapters.{Enumerated, Filtered, Mapped, Reversed, Skipped, Taken, Zipped}
+use alloc.Alloc
+use vec.Vec
+
 /// What gives the values, one a call, until it gives `None`: what `for` goes through.
 @lang(iterator)
 export trait Iterator {
     type Item
 
     fn next(self: &mut Self) -> Option[Self.Item]
+
+    /// How many are left at the least, so what holds them asks for room once: 0 where nothing is
+    /// known of it.
+    fn left_min(self: &Self) -> usize {
+        0
+    }
 
     /// Whether `holds` is true of any that are left, asked of each up to the first it is of.
     fn any(self: &mut Self, mut holds: &mut fn(Self.Item) -> bool) -> bool {
@@ -56,6 +66,59 @@ export trait Iterator {
             count += 1
         }
         count
+    }
+
+    /// What `f` gives of each.
+    fn map[R](self: Self, f: &mut fn(Self.Item) -> R) -> Mapped[Self, R] from (self, f) {
+        Mapped(iter: self.move(), f:)
+    }
+
+    /// Those that `holds` is true of.
+    fn filter(self: Self, holds: &mut fn(&Self.Item) -> bool) -> Filtered[Self] from (self, holds) {
+        Filtered(iter: self.move(), holds:)
+    }
+
+    /// Each with how many came before it: `for (at:, item:) in xs.iter().enumerate()`.
+    fn enumerate(self: Self) -> Enumerated[Self] {
+        Enumerated(iter: self.move(), next: 0)
+    }
+
+    /// Each with the one of `other` at its place, as long as both have one:
+    /// `for (first:, second:) in xs.iter().zip(ys.iter())`.
+    fn zip[J: Iterator](self: Self, other: J) -> Zipped[Self, J] {
+        Zipped(first: self.move(), second: other.move())
+    }
+
+    /// The first `count`, or all where there are fewer.
+    fn take(self: Self, count: usize) -> Taken[Self] {
+        Taken(iter: self.move(), left: count)
+    }
+
+    /// Those after the first `count`.
+    fn skip(self: Self, count: usize) -> Skipped[Self] {
+        Skipped(iter: self.move(), count:)
+    }
+
+    /// A list of those that are left.
+    fn collect[A: Alloc](self: Self, alloc: A) -> Vec[Self.Item, A] {
+        mut iter = self.move()
+        mut list: Vec[Self.Item, A] = Vec.new(alloc.move())
+        list.reserve(iter.left_min())
+        while iter.next() is Some(item) {
+            list.push(item.move())
+        }
+        list.move()
+    }
+}
+
+/// An `Iterator` that gives its values from the end too.
+export trait DoubleEndedIterator: Iterator {
+    /// The last that is left.
+    fn next_back(self: &mut Self) -> Option[Self.Item]
+
+    /// Those that are left, the last first: `for at in (0..count).rev()`.
+    fn rev(self: Self) -> Reversed[Self] {
+        Reversed(iter: self.move())
     }
 }
 

@@ -3,7 +3,7 @@ use collections.id.Run
 use collections.interner.SliceInterner
 use collections.table.Table
 use core.alloc.Heap
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
@@ -394,8 +394,7 @@ impl Elaborator {
             next
         }
         // From the last step back: each goes on to the one after it.
-        for back in 0..steps.len() {
-            let nth = steps.end() - 1 - back
+        for nth in (steps.start()..steps.end()).rev() {
             let Step(place:, flag:) = self.steps[nth]
             let drop = Terminator.Drop(place:, next: after)
             let terminator = match flag {

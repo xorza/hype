@@ -114,10 +114,11 @@ pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) | .Closure(..) => CopyRule.Moved,
         .Tuple(fields) => {
             CopyRule.Parts({
-                mut found = Vec.new(program.heap)
-                for field in program.types.tuples.get(fields) {
-                    found.push(field.ty)
-                }
+                let found = program.types.tuples
+                    .get(fields)
+                    .iter()
+                    .map(|field| field.ty)
+                    .collect(program.heap)
                 found.move()
             })
         },

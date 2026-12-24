@@ -12,6 +12,7 @@ use code.{Code, Label}
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -272,8 +273,8 @@ impl Machine for A64Assembler {
             self.push(Inst.LdpPost(rt: ZR, rt2:, base: SP, offset: 16))
         }
         let whole = saved.len() / 2
-        for nth in 0..whole {
-            let first = 2 * (whole - 1 - nth)
+        for nth in (0..whole).rev() {
+            let first = 2 * nth
             let rt = saved[first].reg()
             let rt2 = saved[first + 1].reg()
             self.push(Inst.LdpPost(rt:, rt2:, base: SP, offset: 16))

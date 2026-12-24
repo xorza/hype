@@ -1,6 +1,7 @@
 use collections.id.{Id, NO_RUN}
 use core.alloc.Heap
 use core.cmp.min
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
@@ -214,10 +215,7 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
     }
     // A way down from each block of which another leaves: the nearest above two is that of the walk up.
     let long = 40_usize
-    mut parts: Vec[Array[usize, 2]] = Vec.new(heap)
-    for block in 0..long {
-        parts.push([block + 1, long + 1 + block])
-    }
+    let parts = (0..long).map(|block| [block + 1, long + 1 + block]).collect(heap)
     mut ways: Vec[&[usize]] = Vec.new(heap)
     for part in &parts {
         ways.push(part)

@@ -157,10 +157,7 @@ fn through_impl[R: Copy](
         }
         given.push(&env[param])
     }
-    mut target: Vec[Arg] = Vec.new(program.heap)
-    for given in &given {
-        target.push(given.arg)
-    }
+    let target = given.iter().map(|given| given.arg).collect(program.heap)
     let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
     let name = program.defs[assocty.item].name
     let item = program.impl_items.get(&ImplItemKey(block:, name:))?

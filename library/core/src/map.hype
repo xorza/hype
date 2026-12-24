@@ -4,7 +4,7 @@ use alloc.{Alloc, Heap}
 use cmp.Eq
 use hash.{Hash, HashKey, Hasher}
 use intrinsics.random_word
-use iter.{IntoIterator, Iterator}
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.Copy
 use mem.replace
 use panic.{assert, panic}
@@ -358,6 +358,17 @@ impl[K, V] Iterator for Iter[K, V] {
     }
 }
 
+impl[K, V] DoubleEndedIterator for Iter[K, V] {
+    fn next_back(self: &mut Self) -> Option[(key: &K, value: &V)] {
+        loop {
+            match self.entries.next_back()? {
+                Some(entry) => return Some((key: &entry.key, value: &entry.value)),
+                None => (),
+            }
+        }
+    }
+}
+
 export struct IterMut[K, V] { entries: slice.IterMut[Option[Entry[K, V]]] }
 
 impl[K, V] Iterator for IterMut[K, V] {
@@ -366,6 +377,17 @@ impl[K, V] Iterator for IterMut[K, V] {
     fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
         loop {
             match self.entries.next()? {
+                Some(entry) => return Some((key: &entry.key, value: &mut entry.value)),
+                None => (),
+            }
+        }
+    }
+}
+
+impl[K, V] DoubleEndedIterator for IterMut[K, V] {
+    fn next_back(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+        loop {
+            match self.entries.next_back()? {
                 Some(entry) => return Some((key: &entry.key, value: &mut entry.value)),
                 None => (),
             }

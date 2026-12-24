@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.path.{extension, join, name, parent, stem}
 use core.string.String
@@ -120,10 +121,10 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
             }
             let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
             let last = last else { panic("a folder lists names") }
-            mut names = Vec.new(heap)
-            for name in &folder.names {
-                names.push(String.from(heap, name.as_str()))
-            }
+            mut names = folder.names
+                .iter()
+                .map(|name| String.from(heap, name.as_str()))
+                .collect(heap)
             names.push(String.from(heap, last))
             if !is_folder {
                 modules.push(ModuleFile(path: path.move(), names: names.move()))

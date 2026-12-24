@@ -6,7 +6,7 @@ use cmp.{Eq, Ord, Ordering, min}
 use copy.{copy_values, copy_values_down, copy_values_up}
 use fmt.{Show, Writer}
 use hash.{Hash, Hasher}
-use iter.{IntoIterator, Iterator}
+use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.{Copy, Send, Sync}
 use mem.{align_of, forget, size_of}
 use ops.{Destroy, Index, IndexMut}
@@ -369,6 +369,20 @@ impl[T, A: Alloc] Iterator for Drain[T, A] {
         }
         self.next += 1
         Some(unsafe { self.list.start.add(self.next - 1).read() })
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.end - self.next
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
+    fn next_back(self: &mut Self) -> Option[T] {
+        if self.next == self.end {
+            return None
+        }
+        self.end -= 1
+        Some(unsafe { self.list.start.add(self.end).read() })
     }
 }
 

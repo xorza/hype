@@ -3,7 +3,7 @@
 
 use alloc.Alloc
 use chars.Chars
-use iter.Iterator
+use iter.{DoubleEndedIterator, Iterator}
 use panic.panic
 use pattern
 use pattern.{Pattern, text_of}

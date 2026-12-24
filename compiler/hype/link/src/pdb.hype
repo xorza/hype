@@ -10,6 +10,7 @@ use calls.CallTree
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{Ord, min}
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -129,10 +130,10 @@ impl Pdb {
         }
         let module = Module.new(heap, object)
         let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
-        mut names = Vec.new(heap)
-        for source in &object.sources {
-            names.push(object.text(source.name).as_bytes())
-        }
+        let names = object.sources
+            .iter()
+            .map(|source| object.text(source.name).as_bytes())
+            .collect(heap)
         let names = names.as_slice()
         let program = program_stream(heap, object, &module, names, section_headers)
         mut module_stream = module.symbols.move()

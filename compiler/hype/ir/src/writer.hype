@@ -3,6 +3,7 @@ use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.float.{f32_bits, f64_bits}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -131,8 +132,7 @@ impl Writer {
         }
         self.stands.clear()
         self.stands.resize(count, ENTRY)
-        for nth in 0..count {
-            let nth = count - 1 - nth
+        for nth in (0..count).rev() {
             let on = self.leads_on(nth)
             let stand = match on {
                 // A block after it has its own already.

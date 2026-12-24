@@ -16,7 +16,7 @@ use collections.sparse_map.SparseMap
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, min}
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
 use core.mem.replace
@@ -573,8 +573,8 @@ impl Borrowck {
         // A place reached through a reference is lent no longer than that reference lives;
         // through a `&`, which is copied, no longer than that one, whatever it is reached
         // through.
-        for back in 0..self.derefs.len() {
-            let (region: through, mutability:) = self.derefs[self.derefs.len() - 1 - back]
+        for back in (0..self.derefs.len()).rev() {
+            let (region: through, mutability:) = self.derefs[back]
             self.regions.outlives(through, region, at)
             if mutability == Mutability.Shared {
                 break
@@ -771,10 +771,7 @@ impl Borrowck {
                 .Ty(ty) => (count: region_count(program, ty), lent: self.lent_in(heap, ty)),
                 .Value(..) => (count: 0, lent: Vec.new(heap)),
             }
-            mut regions = Vec.new(heap)
-            for _ in 0..count {
-                regions.push(self.regions.add())
-            }
+            let regions = (0..count).map(|_| self.regions.add()).collect(heap)
             self.groups.push(ArgRegions(arg: *arg, regions: regions.move(), lent: lent.move()))
         }
         mut regions = Vec.new(heap)

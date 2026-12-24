@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.box.Box
+use core.iter.Iterator
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
@@ -247,10 +248,7 @@ test "a block is freed by another thread than asked for it" fn(heap: Heap)
 comptime BLOCKS = 125000_u64
 
 fn blocks(heap: Heap, start: u64) -> Vec[Box[u64]] {
-    mut made: Vec[Box[u64]] = Vec.new(heap)
-    for n in start..start + BLOCKS {
-        made.push(Box.new(heap, n))
-    }
+    let made = (start..start + BLOCKS).map(|n| Box.new(heap, n)).collect(heap)
     made.move()
 }
 

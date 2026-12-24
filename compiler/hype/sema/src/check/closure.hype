@@ -15,7 +15,7 @@ use check.walk.Called
 use collections.id.Run
 use collections.list_pool.IdList
 use core.cmp.{Eq, Ord}
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
@@ -958,8 +958,7 @@ pub(parent) fn out_of_capture(
 /// Notes that the code being checked uses a binding: each closure around it that the binding
 /// is declared outside of captures it, as one holds what the ones inside it do.
 pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
-    for back in 0..checker.walk.closure_frames.len() {
-        let nth = checker.walk.closure_frames.len() - 1 - back
+    for nth in (0..checker.walk.closure_frames.len()).rev() {
         let frame = &checker.walk.closure_frames[nth]
         if binding.index() >= frame.first || frame.captured(binding) is Some(_) {
             return
@@ -1028,8 +1027,7 @@ pub(parent) fn is_in_own_closure(checker: &Checker) -> bool {
 /// Each closure around it that captures it, up to one that holds a value of its own, is
 /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
 pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) {
-    for back in 0..checker.walk.closure_frames.len() {
-        let at_frame = checker.walk.closure_frames.len() - 1 - back
+    for at_frame in (0..checker.walk.closure_frames.len()).rev() {
         let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return }
         let frame = &mut checker.walk.closure_frames[at_frame]
         if frame.env == Env.Shared {

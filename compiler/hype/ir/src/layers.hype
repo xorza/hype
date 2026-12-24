@@ -1,6 +1,7 @@
 use collections.groups.Groups
 use core.alloc.Heap
 use core.cmp.{max, min}
+use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
 
@@ -56,10 +57,7 @@ struct Met {
 impl Layers {
     pub fn find(heap: Heap, calls: &Calls) -> Self {
         let count = calls.len()
-        mut met: Vec[Met] = Vec.new(heap)
-        for _ in 0..count {
-            met.push(Met(at: 0, low: 0, is_on_stack: false))
-        }
+        mut met = (0..count).map(|_| Met(at: 0, low: 0, is_on_stack: false)).collect(heap)
         mut layer_of: Vec[usize] = Vec.filled(heap, count, 0_usize)
         mut are_rings: Vec[bool] = Vec.filled(heap, count, false)
         mut stack: Vec[usize] = Vec.new(heap)

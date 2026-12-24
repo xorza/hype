@@ -4,7 +4,7 @@ use collections.table.Table
 use collections.variant_index.VariantIndex
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
@@ -571,9 +571,8 @@ impl Lowerer {
 
     /// Ends a run of `live`, the last first.
     fn end_run(self: &mut Self, run: Run, node: NodeId) {
-        for back in 0..run.len() {
-            let local = self.live[run.end() - 1 - back]
-            self.end_local(local, node)
+        for nth in (run.start()..run.end()).rev() {
+            self.end_local(self.live[nth], node)
         }
     }
 
@@ -582,16 +581,14 @@ impl Lowerer {
     /// innermost first, what its statement is made with, then its deferred calls, the last
     /// first, then its bindings.
     fn leave_scopes(self: &mut Self, heap: Heap, depth: usize, mark: usize, node: NodeId) {
-        for back in depth..self.scopes.len() {
-            let nth = self.scopes.len() - 1 - back + depth
+        for nth in (depth..self.scopes.len()).rev() {
             let scope = self.scopes[nth]
             let (live_end:, defers_end:) = match self.scopes.as_slice().get(nth + 1) {
                 Some(inner) => (live_end: inner.live, defers_end: inner.defers),
                 None => (live_end: self.live.len(), defers_end: self.defers.len()),
             }
             self.end_run(Run.new(scope.temps, live_end), node)
-            for back in scope.defers..defers_end {
-                let defer_ = defers_end - 1 - back + scope.defers
+            for defer_ in (scope.defers..defers_end).rev() {
                 self.lower_deferred(heap, self.defers[defer_])
             }
             self.end_run(Run.new(scope.live, scope.temps), node)
@@ -633,8 +630,7 @@ impl Lowerer {
             None => None,
         }) else { panic("a scope is open") }
         assert(scope.temps == self.live.len())
-        for back in scope.defers..self.defers.len() {
-            let defer_ = self.defers.len() - 1 - back + scope.defers
+        for defer_ in (scope.defers..self.defers.len()).rev() {
             self.lower_deferred(heap, self.defers[defer_])
         }
         self.defers.truncate(scope.defers)
@@ -651,8 +647,7 @@ impl Lowerer {
     /// The parameters end, the last first, where the function returns: their values, as
     /// their storage is the call's.
     fn end_params(self: &mut Self, node: NodeId) {
-        for back in 0..self.param_count {
-            let nth = self.param_count - 1 - back
+        for nth in (0..self.param_count).rev() {
             self.drop_local(Mir.param(nth), node)
         }
     }
@@ -2603,8 +2598,7 @@ impl Lowerer {
     /// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
     fn push_operands(self: &mut Self, heap: Heap, count: usize, expr: &fn(usize) -> ExprId) {
         mut last_active = None
-        for back in 0..count {
-            let nth = count - 1 - back
+        for nth in (0..count).rev() {
             if !self.is_inert(expr(nth)) {
                 last_active = Some(nth)
                 break

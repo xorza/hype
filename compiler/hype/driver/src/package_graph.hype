@@ -495,10 +495,11 @@ impl PackageGraph {
             Workspace.read(heap, &ast, text, &mut self.symbols, &mut errors).drop()
             fail broken(heap, workspace.source.copy(heap), &ast, errors.as_slice())
         }
-        mut paths: Vec[String] = Vec.new(heap)
-        for member in stated.members() {
-            paths.push(String.from(heap, member.path.as_str()))
-        }
+        let paths = stated
+            .members()
+            .iter()
+            .map(|member| String.from(heap, member.path.as_str()))
+            .collect(heap)
         mut members: Vec[usize] = Vec.new(heap)
         for path in paths.move() {
             let above = self.workspaces[place].folder.shown.as_str()

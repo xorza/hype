@@ -8,6 +8,7 @@ use check.closure.capture
 use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
 use check.statement.held
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
@@ -101,8 +102,8 @@ pub(parent) fn in_force(
     }
     if user is .Function(..) {
         let in_force = checker.walk.in_force.as_slice()
-        for back in 0..in_force.len() {
-            let InForce(effect_def: of, binding:, ..) = in_force[in_force.len() - 1 - back]
+        for back in (0..in_force.len()).rev() {
+            let InForce(effect_def: of, binding:, ..) = in_force[back]
             if of == effect_def {
                 return binding
             }

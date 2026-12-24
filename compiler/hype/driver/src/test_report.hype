@@ -3,6 +3,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
+use core.iter.Iterator
 use core.mem.replace
 use core.panic.assert
 use core.string.String
@@ -119,10 +120,7 @@ pub struct TestReport {
 
 impl TestReport {
     pub fn new(heap: Heap, names: Vec[String], left_out: usize) -> TestReport {
-        mut held = Vec.new(heap)
-        for _ in 0..names.len() {
-            held.push(None)
-        }
+        let held = (0..names.len()).map(|_| None).collect(heap)
         TestReport(heap:, names: names.move(), left_out:, held: held.move(), printed: 0, failed: 0)
     }
 
@@ -199,10 +197,7 @@ fn exited(heap: Heap, status: u32) -> TestEnd {
 /// A report of tests with these names.
 @when(test)
 fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
-    mut owned = Vec.new(heap)
-    for name in names {
-        owned.push(String.from(heap, *name))
-    }
+    let owned = names.iter().map(|name| String.from(heap, *name)).collect(heap)
     TestReport.new(heap, owned.move(), left_out)
 }
 

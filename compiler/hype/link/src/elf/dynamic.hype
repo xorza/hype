@@ -126,10 +126,10 @@ impl Dynamic {
                 searched.push(*library)
             }
         }
-        mut libraries = Vec.new(heap)
-        for library in &searched {
-            libraries.push(add_name(&mut names, "", *library))
-        }
+        let libraries = searched
+            .iter()
+            .map(|library| add_name(&mut names, "", *library))
+            .collect(heap)
         // One list, which is empty: nobody finds a function in the executable.
         mut hash = File.new(heap)
         hash.put_u32(1)

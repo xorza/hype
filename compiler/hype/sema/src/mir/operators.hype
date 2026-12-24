@@ -247,10 +247,7 @@ impl Operators {
 pub fn of_operator(heap: Heap, called: Instance, params: &[TyId], ret: TyId, node: NodeId) -> Mir {
     mut mir = empty(heap, params.len())
     let dest = mir.push_local(ret)
-    mut args = Vec.new(heap)
-    for param in params {
-        args.push(Operand.Move(mir.push_local(*param)))
-    }
+    let args = params.iter().map(|param| Operand.Move(mir.push_local(*param))).collect(heap)
     let args = mir.operands.intern(args.as_slice())
     let next = BlockId.new(1)
     let call = Terminator.Call(

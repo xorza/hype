@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
@@ -80,8 +81,8 @@ impl[T, V: Copy] SparseMap[T, V] {
     export fn retain(self: &mut Self, mut keeps: &mut fn(Id[T]) -> bool) {
         // The last entry takes the place of one that goes, and was asked about before.
         let count = self.entries.len()
-        for back in 0..count {
-            let id = self.entries[count - 1 - back].id
+        for back in (0..count).rev() {
+            let id = self.entries[back].id
             if !keeps(id) {
                 self.remove(id).drop()
             }

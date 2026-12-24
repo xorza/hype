@@ -1,6 +1,6 @@
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.assert
 use core.vec.Vec
 
@@ -89,8 +89,8 @@ impl File {
 
     fn put_be(self: &mut Self, value: usize, size: usize) {
         assert(size == 8 || value >> 8 * size == 0)
-        for nth in 0..size {
-            self.bytes.push(u8.wrapping_from(value >> 8 * (size - 1 - nth)))
+        for nth in (0..size).rev() {
+            self.bytes.push(u8.wrapping_from(value >> 8 * nth))
         }
     }
 

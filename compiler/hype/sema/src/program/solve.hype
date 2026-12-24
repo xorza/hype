@@ -349,10 +349,11 @@ fn solve_thread(
         .Ref(mutability: .Mutable, pointee: held) | .ArrayTy(elem: held, ..) | .Slice(held) =>
             Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
         .Tuple(fields) => {
-            mut found = Vec.new(program.heap)
-            for field in program.types.tuples.get(fields) {
-                found.push(Part(step: None, which:, ty: field.ty))
-            }
+            let found = program.types.tuples
+                .get(fields)
+                .iter()
+                .map(|field| Part(step: None, which:, ty: field.ty))
+                .collect(program.heap)
             found.move()
         },
         .Adt(def:, args:) => {

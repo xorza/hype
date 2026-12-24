@@ -25,6 +25,7 @@
 use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
 use core.cmp.min
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
@@ -453,10 +454,7 @@ fn filled_places(
     addresses: usize,
     places: &[usize],
 ) -> Vec[usize] {
-    mut filled = Vec.new(heap)
-    for nth in 0..import_count {
-        filled.push(SLOT_LEN * nth)
-    }
+    mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)
     for place in places {
         filled.push(addresses + *place)
     }
@@ -695,10 +693,10 @@ impl Layout {
             commands.segment(Segment.of("__DATA", self.data, writable, 0), &[section])
         }
         if !debug.is_empty() {
-            mut names = Vec.new(heap)
-            for section in debug {
-                names.push(String.from(heap, "__${section.name}"))
-            }
+            let names = debug
+                .iter()
+                .map(|section| String.from(heap, "__${section.name}"))
+                .collect(heap)
             mut offset = self.debug.offset
             mut sections = Vec.new(heap)
             for nth in 0..debug.len() {
@@ -866,10 +864,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         signature:,
     )
 
-    mut slot_addrs = Vec.new(heap)
-    for nth in 0..import_count {
-        slot_addrs.push(BASE + slots.offset + SLOT_LEN * nth)
-    }
+    let slot_addrs = (0..import_count).map(|nth| BASE + slots.offset + SLOT_LEN * nth).collect(heap)
     let addrs = Addresses(
         text: BASE + text.offset,
         read_only: BASE + read_only.offset,

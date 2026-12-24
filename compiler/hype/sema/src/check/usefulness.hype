@@ -13,7 +13,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.float.f64_of
 use core.hash.Hash
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -335,11 +335,10 @@ impl Check {
         if self.case(first, wilds.as_slice(), all)? is Some(witness) {
             mut value = String.new(self.heap)
             mut grows: Option[DefId] = None
-            for back in 0..witness.len() {
-                if back > 0 {
+            for (at:, item: of) in witness.iter().rev().enumerate() {
+                if at > 0 {
                     value.append(", ")
                 }
-                let of = &witness[witness.len() - 1 - back]
                 write_witness(self.of.program, of, &mut value, &mut grows)
             }
             findings.push(Finding.Missing(value: value.move(), grows:))
@@ -626,10 +625,9 @@ impl Check {
             .Growing(def) => Witness.Later(def),
             .Incomplete(None) => Witness.Wild,
             .Incomplete(Some(ctor)) => {
-                mut fields: Vec[Witness] = Vec.new(self.heap)
-                for _ in 0..field_tys(self.of.program, self.heap, ty, ctor).len() {
-                    fields.push(Witness.Wild)
-                }
+                let fields = (0..field_tys(self.of.program, self.heap, ty, ctor).len())
+                    .map(|_| Witness.Wild)
+                    .collect(self.heap)
                 Witness.Ctor(ctor:, ty:, fields: fields.move())
             },
         }
@@ -654,10 +652,9 @@ impl Check {
         first.push_all(rest)
         let specialized = self.specialized(node, ty, ctor)
         mut witness = self.useful(specialized, first.as_slice(), before)? else { return Ok(None) }
-        mut fields: Vec[Witness] = Vec.new(self.heap)
-        for _ in 0..arity {
-            fields.push(witness.pop() else { panic("a witness has a value for each column") })
-        }
+        let fields = (0..arity)
+            .map(|_| witness.pop() else { panic("a witness has a value for each column") })
+            .collect(self.heap)
         witness.push(Witness.Ctor(ctor:, ty:, fields: fields.move()))
         Ok(Some(witness.move()))
     }

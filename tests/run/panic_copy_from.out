@@ -1,5 +1,5 @@
 --- stderr
-hype.core/src/slice.hype:126:9: panic: assertion `left == right` failed
+hype.core/src/slice.hype:127:9: panic: assertion `left == right` failed
   left:  2
   right: 3
 --- status 101

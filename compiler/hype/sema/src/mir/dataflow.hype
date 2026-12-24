@@ -2,7 +2,7 @@ use collections.bit_set.BitSet
 use collections.sparse_map.SparseMap
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -366,8 +366,8 @@ impl Dataflow {
             if end is Some(end) && back == 0 {
                 effects.truncate(end)
             }
-            for nth in 0..effects.len() {
-                let effect_def = effects[effects.len() - 1 - nth]
+            for nth in (0..effects.len()).rev() {
+                let effect_def = effects[nth]
                 let place = match effect_def {
                     .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => place,
                     .Read(..) => continue,

@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The characters of a text from both ends, and what each is.
 use core.character.encode
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.panic.assert
 use std.out.Out
 

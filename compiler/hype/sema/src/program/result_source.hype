@@ -4,6 +4,7 @@
 use collections.id.Id
 use core.cmp.Eq
 use core.hash.Hash
+use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use program.Program
@@ -111,9 +112,10 @@ pub fn is_by_rule(
 /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
 /// further each, after its captures.
 pub fn past_captures(program: &Program, sources: Id[[ResultSource]]) -> Vec[ResultSource] {
-    mut past = Vec.new(program.heap)
-    for source in program.result_sources.get(sources) {
-        past.push(source.at(source.param() + 1))
-    }
+    let past = program.result_sources
+        .get(sources)
+        .iter()
+        .map(|source| source.at(source.param() + 1))
+        .collect(program.heap)
     past
 }

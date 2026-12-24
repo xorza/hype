@@ -330,10 +330,11 @@ impl Classes {
 
     /// Generic arguments, each region of theirs one of its own.
     fn args(self: &mut Self, program: &Program, args: ArgsId) -> Vec[ArgRegions[RegionId]] {
-        mut found = Vec.new(program.heap)
-        for arg in program.types.args.get(args) {
-            found.push(self.arg(program, *arg))
-        }
+        let found = program.types.args
+            .get(args)
+            .iter()
+            .map(|arg| self.arg(program, *arg))
+            .collect(program.heap)
         found
     }
 
@@ -342,10 +343,7 @@ impl Classes {
             .Ty(ty) => region_count(program, ty),
             .Value(..) => 0,
         }
-        mut regions = Vec.new(program.heap)
-        for _ in 0..count {
-            regions.push(self.add())
-        }
+        let regions = (0..count).map(|_| self.add()).collect(program.heap)
         ArgRegions.new(program.heap, arg, regions.move())
     }
 
@@ -574,10 +572,7 @@ impl Classes {
                 continue
             }
             let Goal(trait_ref:, args:) = goal.move()
-            mut target: Vec[Arg] = Vec.new(program.heap)
-            for given in &args {
-                target.push(given.arg)
-            }
+            let target = args.iter().map(|given| given.arg).collect(program.heap)
             // A bound of the body's own function has no impl, and a body is told of no region of
             // its parameters.
             let (block:, args: bindings) = match_impl(
@@ -658,9 +653,6 @@ impl Classes {
 }
 
 fn somes(heap: Heap, regions: &[RegionId]) -> Vec[Option[RegionId]] {
-    mut found = Vec.new(heap)
-    for region in regions {
-        found.push(Some(*region))
-    }
+    let found = regions.iter().map(|region| Some(*region)).collect(heap)
     found
 }

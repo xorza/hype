@@ -1,5 +1,6 @@
 use core.alloc.Heap
 use core.cmp.Ord
+use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -44,10 +45,7 @@ fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
         .Manifest(entries) => (docs: NO_NODES, when: None, items: entries),
         _ => { panic("a root is a file or a manifest") },
     }
-    mut parts = Vec.new(heap)
-    for doc in ast.list(docs) {
-        parts.push(dumped(heap, ast, text, *doc))
-    }
+    mut parts = ast.list(docs).iter().map(|doc| dumped(heap, ast, text, *doc)).collect(heap)
     if when is Some(when) {
         parts.push(dumped(heap, ast, text, when))
     }

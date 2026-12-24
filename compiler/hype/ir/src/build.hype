@@ -5,7 +5,7 @@ use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_blo
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -157,8 +157,8 @@ impl Builder {
             }
         }
         self.waits.clear()
-        for nth in 0..self.order.len() {
-            let block = self.order[self.order.len() - 1 - nth]
+        for nth in (0..self.order.len()).rev() {
+            let block = self.order[nth]
             if wait_at(program, mir, block) is Some(_) {
                 self.waits.push(block)
             }
@@ -166,8 +166,8 @@ impl Builder {
         // The first block is the function's own, which takes its parameters. What picks where a run goes
         // on follows it.
         mut next = 1 + self.waits.len()
-        for nth in 0..self.order.len() {
-            let block = self.order[self.order.len() - 1 - nth]
+        for nth in (0..self.order.len()).rev() {
+            let block = self.order[nth]
             self.blocks[block.index()] = Some(BlockId.new(next))
             next += match mir.blocks[block].terminator {
                 // A block for each case, but where there is none.
@@ -250,8 +250,8 @@ impl Building {
             Some(frame) => start_run(self, frame),
             None => self.start(),
         }
-        for nth in 0..self.by.order.len() {
-            let block = self.by.order[self.by.order.len() - 1 - nth]
+        for nth in (0..self.by.order.len()).rev() {
+            let block = self.by.order[nth]
             self.block(block)?
         }
         Ok(())

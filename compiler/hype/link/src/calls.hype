@@ -4,6 +4,7 @@
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
+use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
@@ -108,8 +109,7 @@ impl CallTree {
         self.next.resize(count, None)
         mut at: Option[usize] = None
         // From the last on, so each is put before those after it.
-        for back in 0..count {
-            let call = count - 1 - back
+        for call in (0..count).rev() {
             if self.lasts[call] is None {
                 continue
             }

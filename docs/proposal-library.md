@@ -5,10 +5,6 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Decided one by one
 
-- **An `Iterator` has `map`, `filter`, `take`, `skip`, `enumerate`, `zip` and `rev`, and a `Vec` is made of one**, `Vec.from_iter(heap, xs.iter().map(|x| x + n))`, under
-  [Rust's](https://doc.rust-lang.org/std/iter/trait.Iterator.html) names, as `any`, `find` and `position` have them. Of 2,174 loops 173 go by a number to have it and the item, 38 walk
-  backwards by `count - 1 - nth`, and 234 only gather a list. Refused: only what a `for` cannot say, as [Go](https://pkg.go.dev/slices), by which a list made of another takes
-  three lines; none. Cost: two ways to write most loops, and one with a closure that captures is held in a name only once the closure has one.
 - **`Set`, `Deque` and `OrderedMap`.** `Set[T]` is a `Map` with no values, in the order they came, with `union` and the like; `Deque[T]` a ring that takes and gives at both ends;
   `OrderedMap[K, V]` a B-tree, whose keys stand in order as it changes, and which walks from a key on. Refused: no map in order, where the keys of a `Map` are
   sorted at each change.
@@ -25,9 +21,6 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
 
 ## Decided by the language and the library as they are
 
-- **`enumerate` gives a `(at:, item:)` and `zip` a `(first:, second:)`**, tuples with names as a `Map`'s `(key:, value:)`. `zip` ends with the shorter.
-- **`rev` is of what has two ends**, a slice, a `Vec`, a `Deque`, a range of integers and an `OrderedMap`, by a trait beside `Iterator`, as Rust's
-  [`DoubleEndedIterator`](https://doc.rust-lang.org/std/iter/trait.DoubleEndedIterator.html).
 - **What `std` asks the system is implemented for Linux, macOS and Windows at once**, with one answer: a `modified` in nanoseconds, of the precision the system keeps.
 
 ## Decisions
@@ -36,9 +29,14 @@ candidates cost, is [measured](research/2026-12-24-hidden-tags-and-library.md#lo
   in Hype and needs no change of a compiler. Refused: each as an operation of both compilers, as `count_ones`, whose bodies would be written twice; a block for each
   of the 130 types; a trait for integers, which each file would bring in by `use`, as [`num`](https://docs.rs/num-traits) has it in Rust.
 
+## Changed
+
+- **A list is made of an iterator by `iter.collect(heap)`, not `Vec.from_iter(heap, iter)`**, as no bound says that a list's `T` is the iterator's `Item`.
+- **The compiler's loops by index that need the item and its number stay**: `enumerate` is no shorter there. Those that walk backwards or only gather a list are
+  `rev` and `collect`.
+
 ## Batches
 
-2. The iterators, and the compiler's own loops that they shorten. A numbered and a paired walk cost 0.2 ns an item more than a loop by index today, which the backend is measured on.
 3. `Set`, for the 27 lines of `Map[_, ()]`, `Deque`, then `OrderedMap`.
 4. `Time` and `Date`, then `Fs.info`, which gives a `Time`.
 5. `Random`.

@@ -823,10 +823,7 @@ fn fn_ty(
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, audience)
     let result_from = match effects.move() {
         Ok(effects) => {
-            mut defs: Vec[DefId] = Vec.new(resolver.program.heap)
-            for used in &effects {
-                defs.push(used.def)
-            }
+            mut defs = effects.iter().map(|used| used.def).collect(resolver.program.heap)
             defs.as_mut_slice().sort()
             for def in &defs {
                 let item = effect_pair(resolver.program, *def)

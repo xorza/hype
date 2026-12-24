@@ -1,6 +1,6 @@
 //! The characters of a text.
 
-use iter.Iterator
+use iter.{DoubleEndedIterator, Iterator}
 
 /// The characters of a text that are not given yet, from either end.
 export struct Chars { rest: &Str }
@@ -13,20 +13,6 @@ impl Chars {
     /// The text of those not given yet.
     export fn as_str(self: &Self) -> &Str from inner(self) {
         self.rest
-    }
-
-    /// The last of them.
-    export fn next_back(self: &mut Self) -> Option[char] {
-        let bytes = self.rest.as_bytes()
-        if bytes.is_empty() {
-            return None
-        }
-        mut start = bytes.len() - 1
-        while bytes[start] & 0xc0 == 0x80 {
-            start -= 1
-        }
-        self.rest = &self.rest[..start]
-        Some(decode(&bytes[start..]))
     }
 }
 
@@ -50,6 +36,21 @@ impl Iterator for Chars {
         }
         self.rest = &self.rest[len..bytes.len()]
         Some(decode(&bytes[..len]))
+    }
+}
+
+impl DoubleEndedIterator for Chars {
+    fn next_back(self: &mut Self) -> Option[char] {
+        let bytes = self.rest.as_bytes()
+        if bytes.is_empty() {
+            return None
+        }
+        mut start = bytes.len() - 1
+        while bytes[start] & 0xc0 == 0x80 {
+            start -= 1
+        }
+        self.rest = &self.rest[..start]
+        Some(decode(&bytes[start..]))
     }
 }
 

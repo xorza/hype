@@ -115,10 +115,7 @@ impl Collector {
     fn options(self: &mut Self, module: ModuleId) {
         let package = &self.program.packages[self.program.modules[module].package]
         let manifest = package.manifest() catch _ { panic("it declares options, so it is read") }
-        mut fields = Vec.new(self.program.heap)
-        for option in manifest.options() {
-            fields.push(option.field)
-        }
+        let fields = manifest.options().iter().map(|option| option.field).collect(self.program.heap)
         for field in &fields {
             self.declare(module, *field, Parent.Module)
         }

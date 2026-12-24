@@ -113,10 +113,7 @@ fn lowered(byte: u8) -> u8 {
 }
 
 fn lowercase(heap: Heap, text: &Str) -> String {
-    mut folded: Vec[u8] = Vec.new(heap)
-    for byte in text.as_bytes() {
-        folded.push(lowered(*byte))
-    }
+    let folded = text.as_bytes().iter().map(|byte| lowered(*byte)).collect(heap)
     String.from_bytes(folded.move()) else { panic("a letter for a letter") }
 }
 

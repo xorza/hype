@@ -16,7 +16,7 @@ use check.reflection.variant_of_name
 use check.traits.oblige
 use collections.list_pool.{IdList, no_ids}
 use core.cmp.Eq
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
@@ -182,8 +182,8 @@ pub(parent) fn through_layers(
     layers: &[TyId],
     node: NodeId,
 ) -> PatId {
-    for back in 0..layers.len() {
-        let layer = layers[layers.len() - 1 - back]
+    for back in (0..layers.len()).rev() {
+        let layer = layers[back]
         // What is wrong inside is so of the whole.
         let is_known = checker.body.pat_tys[pat] != checker.error
         let ty = if is_known { layer } else { checker.error }
@@ -1058,8 +1058,8 @@ fn bind(
     let (lent:, ty:) = bound_ty(checker, token, mutability, part)
     // The innermost `|` past its first side decides what the name is.
     mut binding = None
-    for back in 0..checker.walk.or_frames.len() {
-        let frame = &checker.walk.or_frames[checker.walk.or_frames.len() - 1 - back]
+    for back in (0..checker.walk.or_frames.len()).rev() {
+        let frame = &checker.walk.or_frames[back]
         let end = frame.first_end else { continue }
         let at = checker.names.at_token(token)
         let found = checker.walk.or_names[frame.first..end]

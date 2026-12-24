@@ -418,10 +418,7 @@ pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
     }
     mut variances = Vec.new(program.heap)
     region_variances(program, fn_ty.ret, Variance.Covariant, |each| { variances.push(each) })
-    mut found = Vec.new(program.heap)
-    for position in given {
-        found.push(variances[*position])
-    }
+    let found = given.iter().map(|position| variances[*position]).collect(program.heap)
     found
 }
 
@@ -676,10 +673,7 @@ fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] 
             .Ty(ty) => region_count(program, ty),
             .Value(..) => 0,
         }
-        mut regions = Vec.new(program.heap)
-        for region in start..start + count {
-            regions.push(region)
-        }
+        let regions = (start..start + count).collect(program.heap)
         env.push(ArgRegions.new(program.heap, args[nth], regions.move()))
     }
     env

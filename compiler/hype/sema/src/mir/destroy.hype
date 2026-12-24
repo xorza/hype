@@ -1,5 +1,6 @@
 use collections.id.Run
 use core.alloc.Heap
+use core.iter.DoubleEndedIterator
 use core.panic.panic
 use core.vec.Vec
 use hir.Borrow
@@ -84,8 +85,7 @@ impl Destroyer {
             .Adt(def:, ..) => if self.program.defs[def].kind == DefKind.Enum {
                 next = self.variants(heap, place, ty, next, node)
             } else {
-                for back in 0..field_count(self.program, ty) {
-                    let field = field_count(self.program, ty) - 1 - back
+                for field in (0..field_count(self.program, ty)).rev() {
                     let part = field_ty(self.program, ty, field)
                     if may_destroy(self.program, part) {
                         let at = self.mir.project(heap, place, Projection.Field(field))
@@ -94,8 +94,7 @@ impl Destroyer {
                 }
             },
             .Tuple(..) | .Closure(..) => {
-                for back in 0..field_count(self.program, ty) {
-                    let field = field_count(self.program, ty) - 1 - back
+                for field in (0..field_count(self.program, ty)).rev() {
                     let part = field_ty(self.program, ty, field)
                     if may_destroy(self.program, part) {
                         let at = self.mir.project(heap, place, Projection.Field(field))
@@ -201,8 +200,7 @@ impl Destroyer {
         for variant in 0..variants_of(self.program, ty).len() {
             let fields = variants_of(self.program, ty)[variant].fields
             mut first = next
-            for back in 0..fields.end() - fields.start() {
-                let field = fields.end() - fields.start() - 1 - back
+            for field in (0..fields.end() - fields.start()).rev() {
                 let part = variant_field_ty(self.program, ty, variant, field)
                 if may_destroy(self.program, part) {
                     let at = self.mir.project(

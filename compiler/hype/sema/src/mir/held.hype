@@ -2,7 +2,7 @@
 
 use collections.bit_set.BitSet
 use core.alloc.Heap
-use core.iter.Iterator
+use core.iter.{DoubleEndedIterator, Iterator}
 use core.vec.Vec
 use mir.{Block, BlockId, ENTRY, Local, Mir, Place, Point, Projection, RESULT, Statement}
 use mir.move_paths.{Effect, MovePaths}
@@ -115,10 +115,7 @@ impl Held {
         let heap = program.heap
         let flow = Flow(heap:, mir:, by_address: &self.by_address)
         let count = mir.locals.len()
-        mut found: Vec[BitSet[Local]] = Vec.new(heap)
-        for _ in 0..count {
-            found.push(BitSet.new(heap, count))
-        }
+        mut found = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
         mut now: BitSet[Local] = BitSet.new(heap, count)
         for block in mir.blocks.ids() {
             now.set(&self.written[block.index()])
@@ -215,8 +212,8 @@ impl Flow {
         // As above.
         loop {
             mut is_grown = false
-            for back in 0..block_count {
-                let block = BlockId.new(block_count - 1 - back)
+            for nth in (0..block_count).rev() {
+                let block = BlockId.new(nth)
                 now.clear()
                 self.mir.successors(block, |next| now.union(&found[next.index()]).drop())
                 let statement_count = self.mir.blocks[block].statements.len()
@@ -235,10 +232,9 @@ impl Flow {
     }
 
     fn nothing_at_starts(self: &Self) -> Vec[BitSet[Local]] {
-        mut found: Vec[BitSet[Local]] = Vec.new(self.heap)
-        for _ in 0..self.mir.blocks.len() {
-            found.push(BitSet.new(self.heap, self.mir.locals.len()))
-        }
+        let found = (0..self.mir.blocks.len())
+            .map(|_| BitSet.new(self.heap, self.mir.locals.len()))
+            .collect(self.heap)
         found
     }
 
@@ -286,8 +282,8 @@ impl Flow {
         }
         effects.clear()
         MovePaths.effects(self.mir, at, |effect_def| effects.push(effect_def))
-        for back in 0..effects.len() {
-            match effects[effects.len() - 1 - back] {
+        for back in (0..effects.len()).rev() {
+            match effects[back] {
                 .Read(place) | .Move(place) => now.insert(place.local),
                 .Write(place) => self.unwrite(place, now),
                 // Neither is code: what a value runs as it ends is written out.

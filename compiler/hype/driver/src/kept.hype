@@ -49,10 +49,7 @@ impl Kept {
             if extension(inner) != Some(EXTENSION) {
                 continue
             }
-            mut names: Vec[String] = Vec.new(heap)
-            for name in inner.split('/') {
-                names.push(String.from(heap, name))
-            }
+            mut names = inner.split('/').map(|name| String.from(heap, name)).collect(heap)
             if names.len() > FOLDER_DEPTH_MAX {
                 fail LoadError.TooDeep(join(heap, self.folder.as_str(), parent(*path) else ""))
             }

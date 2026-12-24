@@ -146,10 +146,7 @@ impl Regions {
             constraints: Vec.new(program.heap),
             found: Vec.new(program.heap),
             lists: {
-                mut found = Vec.new(program.heap)
-                for each in 0..count {
-                    found.push(RegionId.new(each))
-                }
+                let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)
                 found.move()
             },
             values: None,

@@ -6,6 +6,7 @@ use code.{Code, Label}
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -86,18 +87,12 @@ enum Holds {
 }
 
 fn general(heap: Heap, regs: &[Reg]) -> Vec[AnyReg] {
-    mut list = Vec.new(heap)
-    for reg in regs {
-        list.push(AnyReg.general(*reg))
-    }
+    let list = regs.iter().map(|reg| AnyReg.general(*reg)).collect(heap)
     list
 }
 
 fn floats(heap: Heap, count: u8) -> Vec[AnyReg] {
-    mut list = Vec.new(heap)
-    for number in 0..count {
-        list.push(AnyReg.float(FpReg(number:)))
-    }
+    let list = (0..count).map(|number| AnyReg.float(FpReg(number:))).collect(heap)
     list
 }
 

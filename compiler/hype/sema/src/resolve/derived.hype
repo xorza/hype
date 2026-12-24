@@ -2,6 +2,7 @@
 //! they are declared, and as the fields of one type of it.
 
 use collections.id.Run
+use core.iter.DoubleEndedIterator
 use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
@@ -306,8 +307,8 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[O
         }
     }
     let name = resolver.symbol(resolver.first_token(root))
-    for back in 0..reading.around.len() {
-        let around = &reading.around[reading.around.len() - 1 - back]
+    for back in (0..reading.around.len()).rev() {
+        let around = &reading.around[back]
         if around.name == name {
             return Vec.from_slice(resolver.program.heap, around.regions.as_slice())
         }

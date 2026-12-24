@@ -3,6 +3,7 @@
 use child.end
 use core.alloc.Heap
 use core.io_error.IoError
+use core.iter.Iterator
 use core.panic.assert
 use core.string.String
 use core.sync.{Atomic, Mutex}
@@ -152,10 +153,7 @@ impl Processes for Scripted {
 
 test "a test that takes long is named once" fn(heap: Heap)
         uses Clock, Threads {
-    mut names = Vec.new(heap)
-    for name in &["a", "b", "c"] {
-        names.push(String.from(heap, *name))
-    }
+    let names = ["a", "b", "c"].iter().map(|name| String.from(heap, *name)).collect(heap)
     let package = PackageTests(
         names: names.move(),
         executable: String.from(heap, "x"),

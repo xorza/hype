@@ -1,5 +1,6 @@
 use core.alloc.Heap
 use core.cmp.min
+use core.iter.Iterator
 use core.marker.{Copy, Send}
 use core.panic.assert
 use core.sync.Atomic
@@ -45,10 +46,7 @@ struct Place { writer: usize, index: usize }
 
 impl[M: Machine + Send] Compiler[M] {
     pub fn new(heap: Heap, system: System, verify: Verify) -> Self {
-        mut writers = Vec.new(heap)
-        for _ in 0..WRITERS_MAX {
-            writers.push(Writer[M].new(heap))
-        }
+        let writers = (0..WRITERS_MAX).map(|_| Writer[M].new(heap)).collect(heap)
         Compiler(
             system:,
             registers: M.registers(heap, system),

@@ -126,10 +126,7 @@ impl PackageLoader {
         while at < files.len() {
             let path = files[at]
             let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            mut names: Vec[&Str] = Vec.new(heap)
-            for name in module.split('/') {
-                names.push(name)
-            }
+            let names = module.split('/').collect(heap)
             let file = self.held_file(folder.as_str(), path, files[at + 1])?
             self.program.add_module(core, names.as_slice(), file.move()).drop()
             at += 2
@@ -286,10 +283,10 @@ impl PackageLoader {
     /// The error of packages that depend on each other, `open`, the last of which on the first.
     fn cycle(self: &Self, open: &[Open]) -> LoadError {
         let heap = self.heap
-        mut folders = Vec.new(heap)
-        for one in open {
-            folders.push(String.from(heap, self.graph.nodes[one.node].folder.shown.as_str()))
-        }
+        mut folders = open
+            .iter()
+            .map(|one| String.from(heap, self.graph.nodes[one.node].folder.shown.as_str()))
+            .collect(heap)
         let first = &self.graph.nodes[open[0].node].folder
         folders.push(String.from(heap, first.shown.as_str()))
         let (shown:, ..) = first.file(heap, MANIFEST_FILE)

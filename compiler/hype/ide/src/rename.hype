@@ -302,10 +302,11 @@ fn entry_count(program: &Program) -> usize {
 }
 
 fn errors_of(program: &Program) -> Vec[String] {
-    mut errors: Vec[String] = Vec.new(program.heap)
-    for diagnostic in program.diagnostics() {
-        errors.push(String.from(program.heap, diagnostic.message.as_str()))
-    }
+    let errors = program
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| String.from(program.heap, diagnostic.message.as_str()))
+        .collect(program.heap)
     errors
 }
 

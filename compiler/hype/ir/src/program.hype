@@ -322,10 +322,7 @@ fn workers_for(count: usize) -> usize {
 
 /// Takes what the threads made, each by its number.
 fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Function]] {
-    mut functions: Vec[Option[Function]] = Vec.new(heap)
-    for _ in 0..count {
-        functions.push(None)
-    }
+    mut functions = (0..count).map(|_| None).collect(heap)
     for worker in &mut *workers {
         loop {
             let (nth:, function:) = worker.made.pop() else { break }
@@ -397,10 +394,7 @@ fn inline_layer(
 }
 
 fn facts_of(heap: Heap, functions: &[Function]) -> Vec[Facts] {
-    mut facts = Vec.new(heap)
-    for function in functions {
-        facts.push(Facts.of(function))
-    }
+    let facts = functions.iter().map(|function| Facts.of(function)).collect(heap)
     facts
 }
 
@@ -429,10 +423,7 @@ fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Laye
     // How often each is called, and whether something else names it: what the system or the runtime
     // calls is named by them.
     mut calls: Vec[usize] = Vec.filled(heap, functions.len(), 0_usize)
-    mut named: Vec[usize] = Vec.new(heap)
-    for root in 0..reached.root_count {
-        named.push(root)
-    }
+    mut named = (0..reached.root_count).collect(heap)
     for function in functions {
         for inst in &function.insts {
             if inst.op is .Call(callee: .Function(callee), ..) {
@@ -445,10 +436,16 @@ fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Laye
     for place in &named {
         calls[*place] += 2
     }
-    mut going = Vec.new(heap)
-    for place in 0..functions.len() {
-        going.push(Going.of(program, reached.list[place], layers.is_ring(place), calls[place] == 1))
-    }
+    let going = (0..functions.len())
+        .map(
+            |place| Going.of(
+                program,
+                reached.list[place],
+                layers.is_ring(place),
+                calls[place] == 1,
+            ),
+        )
+        .collect(heap)
     going
 }
 

@@ -1,5 +1,6 @@
 use collections.table.Table
 use core.alloc.Heap
+use core.iter.DoubleEndedIterator
 use core.mem.replace
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, Function}
@@ -66,8 +67,8 @@ impl Order {
         }
         self.blocks.clear()
         let numbers = &self.numbers
-        for nth in 0..left {
-            mut block = function.blocks[self.done[left - 1 - nth]]
+        for nth in (0..left).rev() {
+            mut block = function.blocks[self.done[nth]]
             block.end = block.end.to(|to| numbers[to.index()])
             self.blocks.push(block).drop()
         }

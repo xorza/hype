@@ -31,10 +31,7 @@ comptime GAP: &Str = "  "
 impl ContentList {
     /// The list of `files`, whatever their order.
     export fn of(heap: Heap, files: &[ContentFile]) -> Self {
-        mut order: Vec[&ContentFile] = Vec.new(heap)
-        for file in files {
-            order.push(file)
-        }
+        mut order = files.iter().collect(heap)
         order.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
         mut text = String.new(heap)
         mut listed: Vec[Listed] = Vec.new(heap)

@@ -3,7 +3,7 @@ use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.hash.Hash
-use core.iter.{IntoIterator, Iterator}
+use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
@@ -564,8 +564,8 @@ impl Memory {
     pub(parent) fn read(self: &Self, at: Pointer, size: u64) -> Result[u64, Undefined] {
         let bytes = self.bytes(at, size)?
         mut bits = 0_u64
-        for nth in 0..bytes.len() {
-            bits = bits << 8 | u64.from(bytes[bytes.len() - 1 - nth])
+        for nth in (0..bytes.len()).rev() {
+            bits = bits << 8 | u64.from(bytes[nth])
         }
         Ok(bits)
     }
@@ -611,10 +611,9 @@ impl Memory {
     pub(parent) fn copied_out(self: &Self, at: Pointer, size: u64) -> Result[Vec[u8], Undefined] {
         let range = self.range(at, size)?
         let allocation = self.allocation(at.base)
-        mut out = Vec.new(self.on)
-        for nth in range.start()..range.end() {
-            out.push(if allocation.is_set[nth] { allocation.bytes[nth] } else { 0_u8 })
-        }
+        mut out = (range.start()..range.end())
+            .map(|nth| if allocation.is_set[nth] { allocation.bytes[nth] } else { 0_u8 })
+            .collect(self.on)
         for pointer in &self.pointers(at, size) {
             for at in pointer.at..pointer.at + POINTER_SIZE {
                 out[usize.from(at)] = 0

@@ -151,6 +151,19 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   place, quadratic for a text someone chose to be.
 - **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
   as upper and lower case do.
+- **An `Iterator` has `map`, `filter`, `take`, `skip`, `enumerate`, `zip`, `rev` and `collect`**, under
+  [Rust's](https://doc.rust-lang.org/std/iter/trait.Iterator.html) names, each a method of the trait that gives a struct over
+  it. What it gives of two is a tuple with names, `(at:, item:)` and `(first:, second:)`, as a `Map`'s `(key:, value:)`. Refused: only
+  what a `for` cannot say, as in [Go](https://pkg.go.dev/slices), by which a list made of another takes three lines. Cost: two
+  ways to write most loops, and one with a closure that captures is held in a name only once the closure has one.
+- **A list is made by `collect(heap)`, a method of the iterator.** Refused: `Vec.from_iter(heap, …)`, whose `T` would have to be the
+  iterator's `Item`, which no bound says.
+- **`left_min` says how many are left at the least**, so `collect` asks for room once; an iterator that knows nothing says 0. Refused:
+  the most beside it, as Rust's [`size_hint`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.size_hint), which nothing
+  asks for.
+- **`rev` is a `DoubleEndedIterator`'s**, of a slice, a list given away, a `Map`, a text's characters and a range of integers.
+  **A range is an iterator itself**, as `(0..count).rev()` is written of one. It holds no mark that it is at its end: past the
+  last value a `RangeInclusive` goes from a number to a smaller one.
 - **`any`, `all`, `find` and `position` of an `Iterator` take a `&mut fn`**, as Rust's take an
   [`FnMut`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.all): one call runs at a time, so the closure may change what is
   around it. Refused: a `&fn`, by which a check that notes what it found is a loop written by hand.
