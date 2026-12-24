@@ -36,15 +36,18 @@ proposal when it is next, which takes over what stands here, and it leaves this 
 - **None there is, one that loads a library included**, and C's code is what it would protect most. To find out: what it costs one that
   loads nothing, which would move its own data as it starts. The code needs no change.
 
-## Waits for a program that needs it
+## Proposed, and not yet in the order
 
-- **TLS, HTTP, the options of a socket and a signal to wait for, as Ctrl-C**, in `std`.
-- **A bench, `bench "name" fn(heap: Heap) { }`, as a test is written**, and `bench` in a condition is whether they are built.
-  Refused: a function under a marker, a second form for what a test already has.
-- **A path of 260 characters or more on Windows**, which fails without a `\\?\` before it, by an `IoError`.
-- **A program for Linux with musl's C library**, and of C on any system a function of Hype that it calls back, a struct passed by value and
-  a library's data, none of which [there is](DESIGN.md#unsafe-code).
-- **Upper and lower case of all of Unicode**, which takes [tables](../library/AGENTS.md): a `char` has them for ASCII alone.
+Each by its proposal. What one asks of another is said there.
+
+- **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and BearSSL and TLS from rustls, in a repository of their own.
+- **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+- **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target. AES needs it.
+- **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`.
+- **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build.
+- **[The rest of C](proposal-c-interop.md)**: a function that C calls back, a struct by value, a library's data, and musl.
+- **[Paths of 260 characters or more on Windows](proposal-long-paths.md).**
+- **[Upper and lower case of all of Unicode](proposal-letter-case.md).**
 
 ## Not planned
 
