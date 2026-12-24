@@ -1,3 +1,4 @@
+#include "float.h"
 #include "mir.h"
 #include <stdlib.h>
 
@@ -7,6 +8,10 @@ static uint64_t read_value(const uint64_t *slots, Operand op) {
 
 static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *result) {
     const Type type = i->left.type;
+    if (type.kind == FLOAT) {
+        *result = float_op(i->op, type.bits, a, b);
+        return true;
+    }
     const uint64_t mask = mask_of(type);
     const bool neg_a = negative(type, a), neg_b = negative(type, b);
     const uint64_t x = neg_a ? (0 - a) & mask : a, y = neg_b ? (0 - b) & mask : b;
@@ -106,6 +111,64 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
     return true;
 }
 
+static bool intrinsic(const Instruction *i, const uint64_t *slots, uint64_t *result) {
+    const Builtin op = i->at->value.builtin;
+    const Type to = i->at->type, from = i->left.type;
+    const uint64_t a = read_value(slots, i->left);
+    const uint64_t b = method_arity(op) ? read_value(slots, i->right) : 0;
+    const uint64_t mask = mask_of(to);
+    switch (op) {
+    case EXACT:
+    case WRAPPING: {
+        if (from.kind == FLOAT || to.kind == FLOAT) {
+            return convert_float(from, to, a, result);
+        }
+        const bool minus = negative(from, a);
+        const uint64_t extended = minus ? a | ~mask_of(from) : a;
+        *result = extended & mask;
+        if (op == WRAPPING) {
+            return true;
+        }
+        if (to.kind == CHARACTER) {
+            return extended <= 0x10ffff && (extended < 0xd800 || extended > 0xdfff);
+        }
+        return negative(to, *result) == minus && (minus ? (*result | ~mask) : *result) == extended;
+    }
+    case WRAP_ADD:
+        *result = (a + b) & mask;
+        break;
+    case WRAP_SUB:
+        *result = (a - b) & mask;
+        break;
+    case WRAP_MUL:
+        *result = (a * b) & mask;
+        break;
+    case COUNT_ONES:
+    case LEADING_ZEROS:
+    case TRAILING_ZEROS: {
+        unsigned count = 0;
+        for (unsigned j = 0; j < from.bits; j++) {
+            const unsigned shift = op == LEADING_ZEROS ? from.bits - 1 - j : j;
+            const unsigned bit = (unsigned)((a >> shift) & 1U);
+            if (op == COUNT_ONES) {
+                count += bit;
+            } else if (bit) {
+                break;
+            } else {
+                count++;
+            }
+        }
+        *result = count;
+        break;
+    }
+    default:
+        *result =
+            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(slots, i->third) : 0);
+        break;
+    }
+    return true;
+}
+
 typedef struct {
     const Function *function;
     const Instruction *call;
@@ -132,7 +195,6 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             break;
         case DEAD:
             break;
-        case MOVE:
         case COPY:
             if (i->dest != SIZE_MAX) {
                 slots[i->dest] = read_value(slots, i->left);
@@ -145,6 +207,18 @@ int interpret(const Function *entry, Buffer *diagnostics) {
             if (!calculate(i, a, b, &result)) {
                 const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
                 trap_text(diagnostics, function, i->at, zero ? ZERO_DIVISION : OVERFLOW);
+                return 101;
+            }
+            if (i->dest != SIZE_MAX) {
+                slots[i->dest] = result;
+            }
+            break;
+        }
+        case INTRINSIC: {
+            uint64_t result = 0;
+            if (!intrinsic(i, slots, &result)) {
+                trap_text(diagnostics, function, i->at,
+                          i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW);
                 return 101;
             }
             if (i->dest != SIZE_MAX) {

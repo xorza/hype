@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.5)
 set(cases "${CMAKE_CURRENT_LIST_DIR}/../../../tests")
-set(work "${CMAKE_CURRENT_BINARY_DIR}/programs")
+set(work "${CMAKE_CURRENT_BINARY_DIR}/programs/${suite}.${name}")
 file(MAKE_DIRECTORY "${work}/src")
 file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\n")
 
@@ -22,13 +22,11 @@ function(run_both status err)
     endif()
 endfunction()
 
-foreach(name IN ITEMS empty control err_loops err_defer branches loops)
-    if(name STREQUAL "branches" OR name STREQUAL "loops")
-        set(suite mir)
-        set(dump mir)
-    else()
-        set(suite check)
+if(suite STREQUAL "check" OR suite STREQUAL "mir")
+    if(suite STREQUAL "check")
         set(dump hir)
+    else()
+        set(dump mir)
     endif()
     file(COPY_FILE "${cases}/${suite}/${name}.hype" "${work}/src/main.hype")
     if(name MATCHES "^err_")
@@ -37,22 +35,33 @@ foreach(name IN ITEMS empty control err_loops err_defer branches loops)
     else()
         file(READ "${cases}/${suite}/${name}.${dump}" expected)
         expect(0 "${expected}" "" "${compiler}" check --dump "${dump}")
-        if(suite STREQUAL "mir")
+        if(name MATCHES "^(loops|branches|defer|statements)$")
             run_both(0 "")
         else()
             expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" build)
         endif()
     endif()
-endforeach()
-
-expect(0 "" "" "${compiler}" check "${cases}/packages/clean")
-expect(21 "" "" "${compiler}" interpret "${cases}/packages/own_core" -- --target unused)
-expect(0 "" "" "${compiler}" build "${cases}/packages/own_core/app" --target x86_64-linux --output bin/app)
-if(native)
-    expect(21 "" "" "${work}/bin/app")
+    return()
 endif()
 
-file(WRITE "${work}/src/main.hype" [=[
+if(name STREQUAL "packages")
+    expect(0 "" "" "${compiler}" check "${cases}/packages/clean")
+    expect(21 "" "" "${compiler}" interpret "${cases}/packages/own_core" -- --target unused)
+    expect(0 "" "" "${compiler}" build "${cases}/packages/own_core/app" --target x86_64-linux --output bin/app)
+    if(native)
+        expect(21 "" "" "${work}/bin/app")
+    endif()
+
+    file(WRITE "${work}/src/main.hype" "fn f(n: i64) -> i64 { f(n + 1) }\nfn main() { f(0).drop() }\n")
+    expect(1 "" "src/main.hype:1:23: error: the interpreter's stack is full: 8 MiB\n" "${compiler}" interpret)
+    file(WRITE "${work}/src/main.hype" "fn main() -> u8 { 256 }\n")
+    expect(1 "" "src/main.hype:1:19: error: this number does not fit `u8`\nfn main() -> u8 { 256 }\n                  ^^^\n" "${compiler}" check)
+    file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nunsafe = maybe\n")
+    expect(1 "" "package.hype:2:10: error: expected `true` or `false`\nunsafe = maybe\n         ^^^^^\n" "${compiler}" check)
+    file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\ndependencies = (again: (path: \".\"))\n")
+    expect(1 "" "package.hype: error: the package depends on itself: . -> .\n" "${compiler}" check)
+elseif(name STREQUAL "arithmetic")
+    file(WRITE "${work}/src/main.hype" [=[
 fn fib(n: u8) -> u8 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
@@ -67,11 +76,99 @@ fn main() -> u8 {
     fib(10)
 }
 ]=])
-run_both(55 "")
+    run_both(55 "")
+elseif(name STREQUAL "numbers")
+    file(WRITE "${work}/src/main.hype" [=[
+fn neg(x: f64) -> f64 { -x }
+fn main() -> u8 {
+    let zero = -0.0_f64
+    if 1.0_f64 / zero >= 0.0 { return 1 }
+    let nan = 0.0_f32 / 0.0
+    if nan == nan || nan < 0.0 || nan >= 0.0 || 1.0_f32 <= nan || 1.0_f32 > nan { return 2 }
+    if !(nan != nan) { return 3 }
+    if 16777216_f32 + 1.0 - 16777216.0 != 0.0 { return 4 }
+    if 16777216_f64 + 1.0 - 16777216.0 != 1.0 { return 5 }
+    if 0.5_f32 * 4.0 != 2.0 || neg(1.25) != -1.25 { return 6 }
+    if '\u{1f63a}' != '😺' || 'a' != '\x61' || '\'' >= 'a' || '\0' > '\n' { return 7 }
+    let a = 3_u8
+    let b = if true { (1 + 2) * a } else { a }
+    let c: u8 = -0
+    b + c
+}
+]=])
+    run_both(9 "")
 
-foreach(expr IN ITEMS "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
-        "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
-        "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1" "1_i8 / 0" "1_u64 % 0")
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() -> u8 {
+    if char.from(0x10ffff_u32) != '\u{10ffff}' { return 1 }
+    if u32.from('😺') != 0x1f63a { return 2 }
+    if i8.wrapping_from(255_u16) != -1 || u64.wrapping_from(-1_i7) != 18446744073709551615 { return 3 }
+    if 0_u3.wrapping_sub(1).wrapping_mul(2).wrapping_add(2) != 0 { return 4 }
+    if (-1_i7).count_ones() != 7 || 0_u17.trailing_zeros() != 17 || 2_u7.leading_zeros() != 5 { return 5 }
+    if 1.5_f32.ceil() != 2.0 || (-1.5_f64).floor() != -2.0 || (-1.5_f32).trunc() != -1.0 { return 6 }
+    if 4.0_f64.sqrt() != 2.0 || 0.5_f32.mul_add(4.0, 1.0) != 3.0 { return 7 }
+    if 134217729.0_f64.mul_add(134217727.0, -18014398509481984.0) != -1.0 { return 8 }
+    if u64.from(18446744073709549568.0_f64) != 18446744073709549568 { return 9 }
+    if f64.from(18446744073709551615_u64) != 18446744073709551616.0 { return 10 }
+    if f32.from(-3_i7) != -3.0 || i7.from(-64.75_f32) != -64 { return 11 }
+    if f32.from(0.25_f64) != 0.25 || f64.from(0.75_f32) != 0.75 { return 12 }
+    if u8.from(-0.99_f64) != 0 || i64.from(-9223372036854775808_f64) != -9223372036854775808 { return 13 }
+    u8.from(u32.from(char.from(65_i8)))
+}
+]=])
+    run_both(65 "")
+elseif(name STREQUAL "moves")
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() -> u8 {
+    mut n = 4_u8
+    let old = n.move()
+    n = old + 1
+    if n > 0 { n.drop()
+               n = 6 }
+    n
+}
+]=])
+    run_both(6 "")
+    file(WRITE "${work}/src/main.hype" [=[
+fn main() {
+    let n = 4_u8
+    if true { n.drop() }
+    n.drop()
+    let a = 1_i8
+    loop { a.move().drop() }
+}
+]=])
+    expect(1 "" [=[src/main.hype:4:5: error: `n` was moved, and holds no value here
+    n.drop()
+    ^
+src/main.hype:3:15: note: moved here
+    if true { n.drop() }
+              ^
+src/main.hype:6:12: error: `a` was moved, and holds no value here
+    loop { a.move().drop() }
+           ^
+src/main.hype:6:12: note: moved here, in an earlier turn of the loop
+    loop { a.move().drop() }
+           ^
+]=] "${compiler}" check)
+elseif(name STREQUAL "conversion_errors")
+    foreach(n IN ITEMS -1_i8 55296_u32 57343_u32 1114112_u64)
+        file(WRITE "${work}/src/main.hype" "fn main() { char.from(${n}).drop() }\n")
+        run_both(101 "src/main.hype:1:13: panic: number is not a character\n")
+    endforeach()
+
+    set(operations "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
+            "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
+elseif(name STREQUAL "integer_errors")
+    set(operations
+            "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
+            "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
+            "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1" "1_i8 / 0" "1_u64 % 0")
+else()
+    message(FATAL_ERROR "Unknown compiler test")
+endif()
+
+foreach(expr IN LISTS operations)
     file(WRITE "${work}/src/main.hype" "fn main() {\n    (${expr}).drop()\n}\n")
     if(expr MATCHES "[/%] 0$")
         set(message "division by zero")
@@ -80,12 +177,3 @@ foreach(expr IN ITEMS "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
     endif()
     run_both(101 "src/main.hype:2:6: panic: ${message}\n")
 endforeach()
-
-file(WRITE "${work}/src/main.hype" "fn f(n: i64) -> i64 { f(n + 1) }\nfn main() { f(0).drop() }\n")
-expect(1 "" "src/main.hype:1:23: error: the interpreter's stack is full: 8 MiB\n" "${compiler}" interpret)
-file(WRITE "${work}/src/main.hype" "fn main() -> u8 { 256 }\n")
-expect(1 "" "src/main.hype:1:19: error: this number does not fit `u8`\nfn main() -> u8 { 256 }\n                  ^^^\n" "${compiler}" check)
-file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nunsafe = maybe\n")
-expect(1 "" "package.hype:2:10: error: expected `true` or `false`\nunsafe = maybe\n         ^^^^^\n" "${compiler}" check)
-file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\ndependencies = (again: (path: \".\"))\n")
-expect(1 "" "package.hype: error: the package depends on itself: . -> .\n" "${compiler}" check)

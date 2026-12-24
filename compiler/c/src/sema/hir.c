@@ -1,4 +1,6 @@
 #include "hir.h"
+#include "float.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -45,31 +47,134 @@ const char *op_name(Tag op) {
         [V_ASSIGN] = "Assign"};
     return names[op];
 }
+
+static void show_character(Buffer *out, uint32_t code) {
+    repeat(out, '\'', 1);
+    switch (code) {
+    case '\0':
+        write_string(out, "\\0");
+        break;
+    case '\t':
+        write_string(out, "\\t");
+        break;
+    case '\r':
+        write_string(out, "\\r");
+        break;
+    case '\n':
+        write_string(out, "\\n");
+        break;
+    case '\'':
+        write_string(out, "\\'");
+        break;
+    case '\\':
+        write_string(out, "\\\\");
+        break;
+    default:
+        if (hidden(code) || !cells(code)) {
+            char s[12];
+            const int n = snprintf(s, sizeof s, "\\u{%x}", (unsigned)code);
+            if (n < 0 || (size_t)n >= sizeof s) {
+                abort();
+            }
+            write_string(out, s);
+        } else if (code < 128) {
+            repeat(out, (char)code, 1);
+        } else {
+            const unsigned extra = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+            char bytes[4];
+            for (unsigned i = extra; i; i--) {
+                bytes[i] = (char)(0x80U | (code & 63U));
+                code >>= 6U;
+            }
+            bytes[0] = (char)((0xffU << (7 - extra)) | code);
+            append(out, (Text){bytes, extra + 1});
+        }
+    }
+    repeat(out, '\'', 1);
+}
+void show_literal(Buffer *out, Type type, uint64_t bits) {
+    switch (type.kind) {
+    case UNIT:
+        write_string(out, "()");
+        break;
+    case BOOLEAN:
+        write_string(out, bits ? "true" : "false");
+        break;
+    case CHARACTER:
+        show_character(out, (uint32_t)bits);
+        break;
+    case FLOAT:
+        show_float(out, type.bits, bits);
+        break;
+    case SIGNED:
+    case UNSIGNED:
+        if (negative(type, bits)) {
+            repeat(out, '-', 1);
+            bits = (0 - bits) & mask_of(type);
+        }
+        decimal(out, (size_t)bits);
+        break;
+    default:
+        abort();
+    }
+}
+static void show_binding(Buffer *out, const Binding *binding) {
+    write_string(out, binding->name);
+    if (binding->occurrence) {
+        repeat(out, '#', 1);
+        decimal(out, binding->occurrence);
+    }
+}
+
+const char *builtin_name(Builtin op) {
+    static const char *const names[BUILTIN_COUNT] = {[EXACT] = "Exact",
+                                                     [WRAPPING] = "Wrapping",
+                                                     [WRAP_ADD] = "AddWrapping",
+                                                     [WRAP_SUB] = "SubWrapping",
+                                                     [WRAP_MUL] = "MulWrapping",
+                                                     [COUNT_ONES] = "CountOnes",
+                                                     [LEADING_ZEROS] = "LeadingZeros",
+                                                     [TRAILING_ZEROS] = "TrailingZeros",
+                                                     [SQUARE_ROOT] = "Sqrt",
+                                                     [FLOOR] = "Floor",
+                                                     [CEIL] = "Ceil",
+                                                     [TRUNC] = "Trunc",
+                                                     [MUL_ADD] = "MulAdd"};
+    return names[op];
+}
+size_t method_arity(Builtin op) {
+    if (op == MUL_ADD) {
+        return 2;
+    }
+    return op >= WRAP_ADD && op <= WRAP_MUL ? 1 : 0;
+}
 static void binding_name(Buffer *out, const Binding *b) {
     if (b->mutable) {
         write_string(out, "mut ");
     }
-    write_string(out, b->name);
+    show_binding(out, b);
     write_string(out, ": ");
     write_string(out, b->type.name);
 }
 static void show(Buffer *out, const Expr *expr, size_t indent, const char *label) {
-    static const char *const names[] = {[LITERAL] = "Literal ",
-                                        [BINDING] = "Binding ",
-                                        [LET] = "Let ",
-                                        [BLOCK] = "Block",
-                                        [CALL] = "Call ",
-                                        [DROP] = "Drop",
-                                        [IF] = "If",
-                                        [WHILE] = "While",
-                                        [LOOP] = "Loop",
-                                        [BREAK] = "Break",
-                                        [CONTINUE] = "Continue",
-                                        [RETURN] = "Return",
-                                        [DEFER] = "Defer"};
+    static const char *const names[] = {
+        [LITERAL] = "Literal ", [BINDING] = "Binding ", [LET] = "Let ",    [BLOCK] = "Block",
+        [CALL] = "Call ",       [TAKE] = "Move",        [DROP] = "Drop",   [IF] = "If",
+        [WHILE] = "While",      [LOOP] = "Loop",        [BREAK] = "Break", [CONTINUE] = "Continue",
+        [RETURN] = "Return",    [DEFER] = "Defer"};
     repeat(out, ' ', indent);
     write_string(out, label);
-    if (expr->kind == UNARY || expr->kind == BINARY) {
+    if (expr->kind == BUILTIN) {
+        const Builtin op = expr->value.builtin;
+        if (op == EXACT || op == WRAPPING) {
+            write_string(out, "Convert ");
+            write_string(out, builtin_name(op));
+            write_string(out, " to ");
+            write_string(out, expr->type.name);
+        } else {
+            write_string(out, builtin_name(op));
+        }
+    } else if (expr->kind == UNARY || expr->kind == BINARY) {
         Tag op = expr->value.op;
         if (op > V_ASSIGN) {
             write_string(out, "Assign ");
@@ -81,19 +186,10 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     }
     switch (expr->kind) {
     case LITERAL:
-        if (expr->type.kind == UNIT) {
-            write_string(out, "()");
-        } else if (expr->type.kind == BOOLEAN) {
-            write_string(out, expr->value.integer ? "true" : "false");
-        } else if (negative(expr->type, expr->value.integer)) {
-            write_string(out, "-");
-            decimal(out, (size_t)((0 - expr->value.integer) & mask_of(expr->type)));
-        } else {
-            decimal(out, (size_t)expr->value.integer);
-        }
+        show_literal(out, expr->type, expr->value.bits);
         break;
     case BINDING:
-        write_string(out, expr->value.binding->name);
+        show_binding(out, expr->value.binding);
         break;
     case LET:
         binding_name(out, expr->value.binding);
@@ -109,13 +205,6 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->type.name);
     }
     write_string(out, "\n");
-    if (expr->kind == DROP && expr->first->kind == BINDING) {
-        repeat(out, ' ', indent + 2);
-        write_string(out, "Move: ");
-        write_string(out, expr->first->type.name);
-        write_string(out, "\n");
-        indent += 2;
-    }
     for (const Expr *item = expr->first; item; item = item->next) {
         const char *prefix = "";
         if (expr->kind == BLOCK && !item->next && item->kind != LET && item->kind != DEFER) {

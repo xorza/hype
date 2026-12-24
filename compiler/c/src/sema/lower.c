@@ -97,17 +97,21 @@ static void unwind(Builder *b, Cleanup *mark) {
 }
 static Operand operand(Builder *b, const Expr *e) {
     if (e->kind == LITERAL) {
-        return (Operand){e->type, SIZE_MAX, e->value.integer};
+        return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
     }
-    if (e->kind == BINDING) {
-        return (Operand){.type = e->type, .slot = e->value.binding->slot};
+    if (e->kind == BINDING || e->kind == TAKE) {
+        if (e->kind == TAKE) {
+            b->mir->has_moves = true;
+        }
+        const Binding *binding = e->kind == TAKE ? e->first->value.binding : e->value.binding;
+        return (Operand){.type = e->type, .slot = binding->slot, .use = e};
     }
     const size_t slot = local(b, e->type, NULL);
     into(b, e, slot);
     return (Operand){.type = e->type, .slot = slot};
 }
 static bool mutates(const Expr *e) {
-    if (e->kind == BINARY && e->value.op >= V_ASSIGN) {
+    if (e->kind == TAKE || (e->kind == BINARY && e->value.op >= V_ASSIGN)) {
         return true;
     }
     for (const Expr *child = e->first; child; child = child->next) {
@@ -119,12 +123,13 @@ static bool mutates(const Expr *e) {
 }
 static Operand capture(Builder *b, const Expr *e) {
     Operand value = operand(b, e);
-    if (e->kind == BINDING && e->value.binding->mutable) {
+    if (e->kind == TAKE || e->kind == BINDING) {
         for (const Expr *next = e->next; next; next = next->next) {
             if (mutates(next)) {
                 const size_t slot = local(b, e->type, NULL);
                 emit(b, (Instruction){.kind = COPY, .dest = slot, .left = value});
                 value.slot = slot;
+                value.use = NULL;
                 break;
             }
         }
@@ -248,15 +253,26 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
     switch (expr->kind) {
     case BLOCK: {
         Cleanup *outer = b->cleanup;
+        Cleanup *oldest_defer = NULL;
         for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
             if (stmt->kind == DEFER) {
                 cleanup(b, 0, stmt->first);
+                if (!oldest_defer) {
+                    oldest_defer = b->cleanup;
+                }
                 continue;
             }
             Cleanup *mark = b->cleanup;
             if (stmt->kind == LET) {
                 Binding *binding = stmt->value.binding;
                 binding->slot = local(b, binding->type, binding->name);
+                // All locals outlive every deferred call in their own block.
+                if (oldest_defer) {
+                    Cleanup *storage = b->cleanup;
+                    b->cleanup = storage->outer;
+                    storage->outer = oldest_defer->outer;
+                    oldest_defer->outer = storage;
+                }
                 mark = b->cleanup;
                 into(b, stmt->first, binding->slot);
             } else {
@@ -298,6 +314,18 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
         }
         break;
     }
+    case BUILTIN: {
+        Instruction op = {.kind = INTRINSIC, .at = expr, .dest = dest};
+        op.left = capture(b, arg);
+        if (arg->next) {
+            op.right = capture(b, arg->next);
+            if (arg->next->next) {
+                op.third = operand(b, arg->next->next);
+            }
+        }
+        emit(b, op);
+        break;
+    }
     case UNARY: {
         const Operand value = operand(b, arg);
         emit(b,
@@ -309,17 +337,17 @@ static void into(Builder *b, const Expr *expr, size_t dest) {
         binary(b, expr, dest);
         break;
     case LITERAL:
+    case TAKE:
     case BINDING:
-        if (dest != SIZE_MAX && (expr->type.kind != UNIT || expr->kind == BINDING)) {
+        if (dest != SIZE_MAX && (expr->type.kind != UNIT || expr->kind != LITERAL)) {
             const Operand value = operand(b, expr);
             emit(b, (Instruction){.kind = COPY, .dest = dest, .left = value});
         }
         break;
     case DROP:
-        if (arg->kind == BINDING) {
+        if (arg->kind == TAKE) {
             const size_t slot = local(b, arg->type, NULL);
-            const Operand value = operand(b, arg);
-            emit(b, (Instruction){.kind = MOVE, .dest = slot, .left = value});
+            into(b, arg, slot);
         } else {
             into(b, arg, SIZE_MAX);
         }

@@ -46,7 +46,9 @@ add_executable(bootstrap-c
     src/codegen/x86.c
     src/sema/check.c
     src/sema/hir.c
+    src/sema/float.c
     src/sema/mir.c
+    src/sema/moves.c
     src/sema/lower.c
     src/sema/interpret.c
     src/driver/command.c
@@ -59,6 +61,10 @@ add_executable(bootstrap-c
 set_source_files_properties(src/driver/unix.c PROPERTIES COMPILE_DEFINITIONS "_XOPEN_SOURCE=700")
 target_include_directories(bootstrap-c PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(bootstrap-c PRIVATE frontend checks)
+if(UNIX)
+    # The host C library provides the C99 math functions in libm.
+    target_link_libraries(bootstrap-c PRIVATE m)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -81,11 +87,18 @@ if(BUILD_TESTING)
     if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_HOST_SYSTEM_PROCESSOR STREQUAL "x86_64")
         set(native ON)
     endif()
-    add_test(NAME programs
-        COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
-                -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs.cmake"
-        BUILD_DEPENDS bootstrap-c tests/programs.cmake)
-    set_tests_properties(programs PROPERTIES TIMEOUT 20)
+    function(program_tests suite)
+        foreach(name IN LISTS ARGN)
+            add_test(NAME "${suite}.${name}"
+                COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
+                        "-Dsuite=${suite}" "-Dname=${name}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs.cmake"
+                BUILD_DEPENDS bootstrap-c tests/programs.cmake)
+            set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 10)
+        endforeach()
+    endfunction()
+    program_tests(check empty control statements operators err_loops err_defer err_literals err_numbers err_generic_main)
+    program_tests(mir branches loops defer straight)
+    program_tests(programs packages arithmetic numbers moves conversion_errors integer_errors)
 
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"

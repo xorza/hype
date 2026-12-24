@@ -1,9 +1,11 @@
+#include "float.h"
 #include "hir.h"
 #include <stdlib.h>
 #include <string.h>
 
 static const Type unit = {UNIT, 0, "()"}, never = {NEVER, 0, "Never"},
-                  boolean = {BOOLEAN, 1, "bool"}, unknown = {UNKNOWN, 0, "?"};
+                  character = {CHARACTER, 32, "char"}, boolean = {BOOLEAN, 1, "bool"},
+                  unknown = {UNKNOWN, 0, "?"};
 typedef struct Use Use;
 struct Use {
     const char *name;
@@ -22,7 +24,7 @@ typedef struct {
     Arena *arena;
     Function *function;
     Syntax *syntax;
-    Binding *bindings;
+    Binding *bindings, *history;
     Loop *loop;
     Use *uses;
     bool deferred;
@@ -50,6 +52,15 @@ static void unsupported(Checker *c, const Node *n) {
     error(c, n, "the C bootstrap does not check this yet");
 }
 static Type primitive(const char *name) {
+    if (!strcmp(name, "char")) {
+        return character;
+    }
+    if (!strcmp(name, "f32")) {
+        return (Type){FLOAT, 32, name};
+    }
+    if (!strcmp(name, "f64")) {
+        return (Type){FLOAT, 64, name};
+    }
     if (!strcmp(name, "bool")) {
         return boolean;
     }
@@ -81,6 +92,12 @@ static Type primitive(const char *name) {
 static bool integer(Type type) {
     return type.kind == UNSIGNED || type.kind == SIGNED;
 }
+static bool unbound(Type type) {
+    return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
+}
+static bool numeric(Type type) {
+    return integer(type) || type.kind == FLOAT || unbound(type);
+}
 static Type read_type(Checker *c, const Node *n) {
     if (!n) {
         return unknown;
@@ -106,8 +123,8 @@ static void mismatch(Checker *c, const Node *n, Type want, const char *found) {
     error(c, n, combine(c->arena, prefix, found, ""));
 }
 static void require_type(Checker *c, const Node *n, Type want, Type actual) {
-    if (want.kind == UNKNOWN || actual.kind == UNKNOWN || actual.kind == NEVER ||
-        !strcmp(want.name, actual.name)) {
+    if (unbound(want) || unbound(actual) || want.kind == UNKNOWN || actual.kind == UNKNOWN ||
+        actual.kind == NEVER || !strcmp(want.name, actual.name)) {
         return;
     }
     if (want.kind == UNIT) {
@@ -322,116 +339,279 @@ static unsigned digit_value(char ch) {
     return 16;
 }
 typedef enum { POSITIVE, NEGATIVE } Sign;
+
 typedef struct {
     Type suffix;
-    uint64_t magnitude;
-    bool overflow, unsupported;
+    Text digits;
+    unsigned radix;
 } Number;
 static Number number(Checker *c, const Node *n) {
-    const char *s = text(c, n->first);
+    Text digits = spelling(c->syntax, n->first);
     unsigned radix = 10;
-    if (s[0] == '0') {
-        if (s[1] == 'x') {
+    if (digits.length >= 2 && digits.data[0] == '0') {
+        if (digits.data[1] == 'x') {
             radix = 16;
-        } else if (s[1] == 'o') {
+        }
+        if (digits.data[1] == 'o') {
             radix = 8;
-        } else if (s[1] == 'b') {
+        }
+        if (digits.data[1] == 'b') {
             radix = 2;
         }
     }
     if (radix != 10) {
-        s += 2;
+        digits.data += 2;
+        digits.length -= 2;
     }
-    Number value = {.suffix = unknown};
-    while (*s) {
-        if (*s == '_') {
-            s++;
+    Type suffix = unknown;
+    for (size_t i = digits.length; i > 0; i--) {
+        if (digits.data[i - 1] != '_') {
             continue;
         }
-        const unsigned digit = digit_value(*s);
-        if (digit >= radix) {
-            value.suffix = primitive(s);
-            if (value.suffix.kind == UNKNOWN) {
-                value.unsupported = true;
-            }
-            break;
+        const char *rest = digits.data + i;
+        if (*rest == 'i' || *rest == 'u' || (*rest == 'f' && radix == 10)) {
+            suffix = primitive(copy_text(c->arena, (Text){rest, digits.length - i}));
+            digits.length = i - 1;
         }
-        if (value.magnitude > (UINT64_MAX - digit) / radix) {
-            value.overflow = true;
-        }
-        value.magnitude = value.magnitude * radix + digit;
-        ++s;
+        break;
     }
-    return value;
+    return (Number){suffix, digits, radix};
 }
-static Expr *literal(Checker *c, const Node *n, Type want, Sign sign) {
-    const Number number_value = number(c, sign == NEGATIVE ? required(n, R_OPERAND) : n);
-    if (number_value.unsupported) {
-        unsupported(c, n);
-        return make(c, n, LITERAL, unknown, NULL);
-    }
-    const Type type = number_value.suffix.kind == UNKNOWN ? want : number_value.suffix;
-    if (!integer(type)) {
-        if (type.kind == UNKNOWN) {
-            error(c, n,
-                  "a number needs a type here: a suffix, as `5_i32`, or a place that states one");
-        } else {
-            mismatch(c, n, type, "an integer");
-        }
-        return make(c, n, LITERAL, unknown, NULL);
-    }
+static bool integer_bits(Number number_value, Sign sign, Type type, uint64_t *bits) {
     const uint64_t mask = mask_of(type);
     const uint64_t limit = type.kind == SIGNED ? (mask >> 1U) + (sign == NEGATIVE ? 1U : 0U) : mask;
-    if (number_value.overflow || number_value.magnitude > limit ||
-        (type.kind == UNSIGNED && sign == NEGATIVE)) {
-        error(c, n, combine(c->arena, "this number does not fit `", type.name, "`"));
+    uint64_t magnitude = 0;
+    for (size_t i = 0; i < number_value.digits.length; ++i) {
+        const char ch = number_value.digits.data[i];
+        if (ch == '_') {
+            continue;
+        }
+        const unsigned digit = digit_value(ch);
+        if (digit > limit || magnitude > (limit - digit) / number_value.radix) {
+            return false;
+        }
+        magnitude = magnitude * number_value.radix + digit;
+    }
+    if (type.kind == UNSIGNED && sign == NEGATIVE && magnitude) {
+        return false;
+    }
+    *bits = sign == NEGATIVE ? (0 - magnitude) & mask : magnitude;
+    return true;
+}
+static Expr *literal(Checker *c, const Node *n, Type want, Sign sign) {
+    const Node *token = sign == NEGATIVE ? required(n, R_OPERAND) : n;
+    const Number parsed = number(c, token);
+    const Type type = parsed.suffix.kind == UNKNOWN ? want : parsed.suffix;
+    const bool floating = token->kind == N_FLOAT || parsed.suffix.kind == FLOAT;
+    const Type inferred =
+        floating ? (Type){UNBOUND_FLOAT, 0, "a float"} : (Type){UNBOUND_INT, 0, "an integer"};
+    if (type.kind == UNKNOWN || type.kind == UNIT) {
+        error(c, n, "a number needs a type here: a suffix, as `5_i32`, or a place that states one");
+        return make(c, n, LITERAL, inferred, NULL);
+    }
+    if (unbound(type)) {
+        if (type.kind != inferred.kind) {
+            error(c, n,
+                  combine(c->arena, combine(c->arena, "expected ", type.name, ", found "),
+                          inferred.name, ""));
+        }
+        return make(c, n, LITERAL, inferred, NULL);
+    }
+    if (floating ? type.kind != FLOAT : !integer(type)) {
+        mismatch(c, n, type, inferred.name);
+        return make(c, n, LITERAL, unknown, NULL);
     }
     Expr *e = make(c, n, LITERAL, type, NULL);
-    e->value.integer =
-        sign == NEGATIVE ? (0 - number_value.magnitude) & mask : number_value.magnitude;
+    bool fits = false;
+    if (floating) {
+        char *digits = copy_text(c->arena, parsed.digits);
+        size_t len = 0;
+        for (size_t i = 0; i < parsed.digits.length; ++i) {
+            if (digits[i] != '_') {
+                digits[len++] = digits[i];
+            }
+        }
+        digits[len] = 0;
+        fits = parse_float(type.bits, digits, &e->value.bits);
+        if (sign == NEGATIVE) {
+            e->value.bits ^= UINT64_C(1) << (type.bits - 1);
+        }
+    } else {
+        fits = integer_bits(parsed, sign, type, &e->value.bits);
+    }
+    if (!fits) {
+        error(c, n, combine(c->arena, "this number does not fit `", type.name, "`"));
+    }
     return e;
 }
-static Expr *call(Checker *c, const Node *n) {
+
+static bool arguments(Checker *c, const Node *n, size_t arity) {
+    const size_t actual = count(child(n, R_ARGS));
+    if (actual == arity) {
+        return true;
+    }
+    Buffer msg = {.arena = c->arena};
+    write_string(&msg, "expected ");
+    decimal(&msg, arity);
+    write_string(&msg, arity == 1 ? " argument, found " : " arguments, found ");
+    decimal(&msg, actual);
+    repeat(&msg, 0, 1);
+    error(c, n, msg.data);
+    return false;
+}
+static Expr *argument(Checker *c, const Node *n, Type type) {
+    if (n->kind == N_LABELED) {
+        error(c, n, "a call does not name its arguments");
+        n = required(n, R_VALUE);
+    }
+    return check_expr(c, n, type);
+}
+static Expr *builtin(Checker *c, const Node *n, Builtin op, Type result, Expr *value) {
+    Expr *e = make(c, n, BUILTIN, result, value);
+    e->value.builtin = op;
+    return e;
+}
+static Expr *no_method(Checker *c, const Node *n, Type type, const Token *at) {
+    if (type.kind != UNKNOWN && !unbound(type)) {
+        const char *start = combine(c->arena, "`", type.name, "` has no method `");
+        diagnose(c->syntax,
+                 (Problem){.span = at->span, .text = combine(c->arena, start, text(c, at), "`")});
+    }
+    return make(c, n, CALL, unknown, NULL);
+}
+static Expr *conversion(Checker *c, const Node *n, const Node *base, Type to, Builtin op) {
+    if (!arguments(c, n, 1)) {
+        return make(c, n, CALL, unknown, NULL);
+    }
+    const Node *arg = required(n, R_ARGS);
+    Expr *value = argument(c, arg, unknown);
+    const Type from = value->type;
+    if (from.kind == UNKNOWN || unbound(from)) {
+        return value;
+    }
+    if (to.kind == CHARACTER) {
+        if (!integer(from)) {
+            error(c, arg,
+                  combine(c->arena, "a `char` is made of its number, an integer, and this is `",
+                          from.name, "`"));
+        }
+    } else if (from.kind == CHARACTER) {
+        if (op != EXACT || strcmp(to.name, "u32") != 0) {
+            error(c, arg, "a `char` becomes a number by `u32.from` alone");
+        }
+    } else if (op == WRAPPING && (from.kind == FLOAT || to.kind == FLOAT)) {
+        const bool target = to.kind == FLOAT;
+        error(c, target ? base : arg,
+              combine(c->arena, "`wrapping_from` keeps the low bits of an integer, and `",
+                      target ? to.name : from.name, "` is a float"));
+    } else if (!numeric(from)) {
+        error(c, arg, combine(c->arena, "`from` converts a number, and this is `", from.name, "`"));
+    }
+    return builtin(c, n, op, to, value);
+}
+static Builtin method(Text name) {
+    static const char *const methods[BUILTIN_COUNT] = {[EXACT] = "from",
+                                                       [WRAPPING] = "wrapping_from",
+                                                       [WRAP_ADD] = "wrapping_add",
+                                                       [WRAP_SUB] = "wrapping_sub",
+                                                       [WRAP_MUL] = "wrapping_mul",
+                                                       [COUNT_ONES] = "count_ones",
+                                                       [LEADING_ZEROS] = "leading_zeros",
+                                                       [TRAILING_ZEROS] = "trailing_zeros",
+                                                       [SQUARE_ROOT] = "sqrt",
+                                                       [FLOOR] = "floor",
+                                                       [CEIL] = "ceil",
+                                                       [TRUNC] = "trunc",
+                                                       [MUL_ADD] = "mul_add"};
+    for (size_t i = 0; i < BUILTIN_COUNT; ++i) {
+        if (equals(name, methods[i])) {
+            return (Builtin)i;
+        }
+    }
+    return BUILTIN_COUNT;
+}
+static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type want) {
+    const Node *base = required(callee, R_BASE);
+    const Token *at = token_of(callee, R_NAME);
+    const Text name = spelling(c->syntax, at);
+    const Builtin op = method(name);
+    if (base->kind == N_NAME) {
+        const char *id = text(c, base->first);
+        const Use *u = used(c, id);
+        if (u && !u->function && !lookup(c, id)) {
+            return NULL;
+        }
+        const Type to = primitive(id);
+        if (to.kind != UNKNOWN && !lookup(c, id)) {
+            if ((op == EXACT || op == WRAPPING) &&
+                (numeric(to) || (to.kind == CHARACTER && op == EXACT))) {
+                return conversion(c, n, base, to, op);
+            }
+            return no_method(c, n, to, at);
+        }
+    }
+    const bool drop = equals(name, "drop");
+    if (drop || equals(name, "move")) {
+        if (!arguments(c, n, 0)) {
+            return make(c, n, CALL, unknown, NULL);
+        }
+        Expr *value = check_expr(c, base, unknown);
+        if (value->kind == BINDING) {
+            value = make(c, base, TAKE, value->type, value);
+        } else if (!drop && value->type.kind != UNKNOWN) {
+            error(c, base, "this value is in no place, and is given away without `.move()`");
+        }
+        return drop ? make(c, n, DROP, unit, value) : value;
+    }
+    const bool floating = op >= SQUARE_ROOT && op <= MUL_ADD;
+    const bool wrapping = op >= WRAP_ADD && op <= WRAP_MUL;
+    const Type hint_type =
+        (wrapping && integer(want)) || (floating && want.kind == FLOAT) ? want : unknown;
+    Expr *value = check_expr(c, base, hint_type);
+    Type type = value->type;
+    if (op == BUILTIN_COUNT || op == EXACT || op == WRAPPING ||
+        (floating ? type.kind != FLOAT : !integer(type))) {
+        return no_method(c, n, type, at);
+    }
+    if (!arguments(c, n, method_arity(op))) {
+        return make(c, n, CALL, unknown, NULL);
+    }
+    if (op >= COUNT_ONES && op <= TRAILING_ZEROS) {
+        if (type.kind == SIGNED) {
+            type = primitive(combine(c->arena, "u", type.name + 1, ""));
+            value = builtin(c, n, WRAPPING, type, value);
+        }
+        Expr *result = builtin(c, n, op, type, value);
+        return type.bits == 32 ? result : builtin(c, n, WRAPPING, primitive("u32"), result);
+    }
+    Expr *tail = value;
+    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
+        tail->next = argument(c, arg, type);
+        tail = tail->next;
+    }
+    return builtin(c, n, op, type, value);
+}
+static Expr *call(Checker *c, const Node *n, Type want) {
     const Node *callee = required(n, R_CALLEE);
     while (callee->kind == N_PAREN) {
         callee = required(callee, R_INNER);
     }
-    const Node *args = child(n, R_ARGS);
-    const bool drop =
-        callee->kind == N_FIELD && equals(spelling(c->syntax, token_of(callee, R_NAME)), "drop");
-    Function *f = drop ? NULL : lookup_call(c, callee);
-    if (!drop && !f) {
+    if (callee->kind == N_FIELD) {
+        Expr *result = method_call(c, n, callee, want);
+        if (result) {
+            return result;
+        }
+    }
+    Function *f = lookup_call(c, callee);
+    if (!f || !arguments(c, n, f->arity)) {
         return make(c, n, CALL, unknown, NULL);
-    }
-    const size_t arity = f ? f->arity : 0;
-    if (count(args) != arity) {
-        Buffer msg = {.arena = c->arena};
-        write_string(&msg, "expected ");
-        decimal(&msg, arity);
-        write_string(&msg, arity == 1 ? " argument, found " : " arguments, found ");
-        decimal(&msg, count(args));
-        repeat(&msg, 0, 1);
-        error(c, n, msg.data);
-        return make(c, n, CALL, unknown, NULL);
-    }
-    if (drop) {
-        Expr *value = check_expr(c, required(callee, R_BASE), unknown);
-        return make(c, n, DROP, unit, value);
-    }
-    if (!f) {
-        abort();
     }
     Expr *e = make(c, n, CALL, f->result, NULL);
     e->value.callee = f;
     Expr **tail = &e->first;
     size_t index = 0;
-    for (const Node *a = args; a; a = a->next) {
-        const Node *arg = a;
-        if (a->kind == N_LABELED) {
-            error(c, a, "a call does not name its arguments");
-            arg = required(a, R_VALUE);
-        }
-        *tail = check_expr(c, arg, f->params[index++].type);
+    for (const Node *a = child(n, R_ARGS); a; a = a->next) {
+        *tail = argument(c, a, f->params[index++].type);
         tail = &(*tail)->next;
     }
     return e;
@@ -444,7 +624,26 @@ static Type hint(Checker *c, const Node *n) {
             return b->type;
         }
     }
-    if (n->kind == N_INT) {
+    if (n->kind == N_CHAR) {
+        return character;
+    }
+    if (n->kind == N_PAREN) {
+        return hint(c, required(n, R_INNER));
+    }
+    if (n->kind == N_UNARY) {
+        return hint(c, required(n, R_OPERAND));
+    }
+    if (n->kind == N_BLOCK) {
+        const Node *stmt = child(n, R_STATEMENTS);
+        if (!stmt) {
+            return unit;
+        }
+        while (stmt->next) {
+            stmt = stmt->next;
+        }
+        return hint(c, stmt);
+    }
+    if (n->kind == N_INT || n->kind == N_FLOAT) {
         return number(c, n).suffix;
     }
     if (n->kind == N_TRUE || n->kind == N_FALSE) {
@@ -465,12 +664,15 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
     const bool compare = op >= V_EQ && op <= V_GE;
     const bool logic = op == V_AND || op == V_OR;
     const bool assign = op >= V_ASSIGN;
-    Type expected = logic ? boolean : !compare && !assign && integer(want) ? want : unknown;
-    if (expected.kind == UNKNOWN && left->kind == N_INT) {
-        expected = hint(c, right);
+    Type expected = logic ? boolean : !compare && !assign && numeric(want) ? want : unknown;
+    if (expected.kind == UNKNOWN && !assign && !logic && hint(c, left).kind == UNKNOWN) {
+        const Type other = hint(c, right);
+        if (numeric(other)) {
+            expected = other;
+        }
     }
     Expr *lhs = check_expr(c, left, expected);
-    Expr *rhs = check_expr(c, right, lhs->type);
+    Expr *rhs = check_expr(c, right, logic ? boolean : lhs->type);
     lhs->next = rhs;
     if (assign) {
         if (lhs->kind != BINDING) {
@@ -485,9 +687,15 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
                                .note = "declared here"});
         }
     }
-    if (!logic && op != V_ASSIGN && lhs->type.kind != UNKNOWN && !integer(lhs->type) &&
-        !((op == V_EQ || op == V_NE) && lhs->type.kind == BOOLEAN)) {
-        unsupported(c, n);
+    const Tag operation = op > V_ASSIGN ? assignment_op(op) : op;
+    const bool arithmetic =
+        operation == V_ADD || operation == V_SUB || operation == V_MUL || operation == V_DIV;
+    const Type type = lhs->type;
+    if (!logic && op != V_ASSIGN && type.kind != UNKNOWN && type.kind != NEVER && !integer(type) &&
+        type.kind != UNBOUND_INT && !(compare && type.kind == CHARACTER) &&
+        !((compare || arithmetic) && (type.kind == FLOAT || type.kind == UNBOUND_FLOAT)) &&
+        !((op == V_EQ || op == V_NE) && type.kind == BOOLEAN)) {
+        error(c, left, combine(c->arena, "this operator does not take `", type.name, "`"));
     }
     Expr *expr = make(c, n, BINARY, assign ? unit : compare || logic ? boolean : lhs->type, lhs);
     expr->value.op = op;
@@ -532,6 +740,14 @@ static Expr *check_inner(Checker *c, const Node *n, Type want) {
                        .type = ty.kind == UNKNOWN ? value->type : ty,
                        .mutable = pat->kind == N_MUT_BIND,
                        .outer = c->bindings};
+        for (const Binding *older = c->history; older; older = older->previous) {
+            if (!strcmp(older->name, b->name)) {
+                b->occurrence = older->occurrence + 1;
+                break;
+            }
+        }
+        b->previous = c->history;
+        c->history = b;
         c->bindings = b;
         Expr *e = make(c, n, LET, unit, value);
         e->value.binding = b;
@@ -551,36 +767,36 @@ static Expr *check_inner(Checker *c, const Node *n, Type want) {
     case N_UNIT:
         return make(c, n, LITERAL, unit, NULL);
     case N_INT:
-        return literal(c, n, want, POSITIVE);
     case N_FLOAT:
-        if (integer(want)) {
-            mismatch(c, n, want, "a float");
-            return make(c, n, LITERAL, unknown, NULL);
-        }
-        break;
+        return literal(c, n, want, POSITIVE);
+    case N_CHAR: {
+        Expr *e = make(c, n, LITERAL, character, NULL);
+        e->value.bits = n->first->character;
+        return e;
+    }
     case N_TRUE:
     case N_FALSE: {
         Expr *e = make(c, n, LITERAL, boolean, NULL);
-        e->value.integer = n->kind == N_TRUE;
+        e->value.bits = n->kind == N_TRUE;
         return e;
     }
     case N_CALL:
-        return call(c, n);
+        return call(c, n, want);
     case N_UNARY: {
         const Tag op = tag_of(n, R_OP);
         const Node *operand = required(n, R_OPERAND);
-        if (op == V_NEG && operand->kind == N_INT) {
+        if (op == V_NEG && (operand->kind == N_INT || operand->kind == N_FLOAT)) {
             return literal(c, n, want, NEGATIVE);
         }
         if (op != V_NEG && op != V_NOT) {
             break;
         }
         Expr *arg = check_expr(c, operand, want);
-        if (op == V_NEG && arg->type.kind != SIGNED) {
-            break;
-        }
-        if (op == V_NOT && !integer(arg->type) && arg->type.kind != BOOLEAN) {
-            break;
+        const Type type = arg->type;
+        if (type.kind != UNKNOWN && type.kind != NEVER &&
+            (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound(type)
+                         : !integer(type) && type.kind != UNBOUND_INT && type.kind != BOOLEAN)) {
+            error(c, arg->node, combine(c->arena, "this operator does not take `", type.name, "`"));
         }
         Expr *e = make(c, n, UNARY, arg->type, arg);
         e->value.op = op;
@@ -591,7 +807,14 @@ static Expr *check_inner(Checker *c, const Node *n, Type want) {
     case N_IF: {
         Expr *cond = check_expr(c, required(n, R_CONDITION), boolean);
         const Node *other = child(n, R_OTHERWISE);
-        Expr *then = check_expr(c, required(n, R_THEN), other ? want : unit);
+        Type branch_type = other ? want : unit;
+        if (other && branch_type.kind == UNKNOWN && hint(c, required(n, R_THEN)).kind == UNKNOWN) {
+            const Type other_type = hint(c, other);
+            if (numeric(other_type)) {
+                branch_type = other_type;
+            }
+        }
+        Expr *then = check_expr(c, required(n, R_THEN), branch_type);
         cond->next = then;
         Type result = unit;
         if (other) {
@@ -693,6 +916,11 @@ static void declare(Checker *c, Function *f, size_t built) {
     if (find(c->checked, f->package, f->module->name, f->name)) {
         named(c, at, "` is already declared");
     }
+    const bool main_function = !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
+    if (main_function && child(n, R_GENERICS)) {
+        named(c, at, "` takes no generic parameters");
+        return;
+    }
     if (token_of(n, R_VARIADIC) || child(n, R_FROM) || child(n, R_GENERICS) || child(n, R_USES) ||
         child(n, R_WHEN) || child(n, R_ATTRIBUTES) || tag_of(n, R_LINKAGE) == V_EXTERN ||
         tag_of(n, R_SAFETY) == V_UNSAFE || !child(n, R_BODY)) {
@@ -711,6 +939,7 @@ static void declare(Checker *c, Function *f, size_t built) {
                        .type = read_type(c, required(params, R_TY)),
                        .mutable = tag_of(params, R_MUTABILITY) == V_MUTABLE,
                        .outer = i ? &f->params[i - 1] : NULL,
+                       .previous = i ? &f->params[i - 1] : NULL,
                        .slot = i + 1};
         for (Binding *other = b->outer; other; other = other->outer) {
             if (!strcmp(b->name, other->name)) {
@@ -719,7 +948,7 @@ static void declare(Checker *c, Function *f, size_t built) {
             }
         }
     }
-    if (!strcmp(f->name, "main") && !strcmp(f->module->name, "main")) {
+    if (main_function) {
         if (f->arity || (f->result.kind != UNIT && strcmp(f->result.name, "u8") != 0)) {
             diagnose(c->syntax,
                      (Problem){.span = at->span,
@@ -785,7 +1014,7 @@ bool check(Checked *checked) {
             }
             while (f && f->module == m) {
                 c->function = f;
-                c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
+                c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
                 f->body = check_expr(c, required(f->node, R_BODY), f->result);
                 f = f->next;
             }

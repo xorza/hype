@@ -12,6 +12,7 @@ typedef struct {
     Text text;
     size_t pos;
     Quote *quote;
+    uint32_t character;
 } Lexer;
 
 static char byte(const Lexer *l, size_t at) {
@@ -28,7 +29,7 @@ static void error(const Lexer *l, SyntaxError kind, size_t start, size_t end) {
 }
 static void emit(const Lexer *l, Kind kind, size_t start, size_t end) {
     Syntax *s = l->syntax;
-    s->tokens[s->count++] = (Token){kind, {start, end}};
+    s->tokens[s->count++] = (Token){kind, kind == T_CHAR ? l->character : 0, {start, end}};
 }
 static bool digit(char c) {
     return c >= '0' && c <= '9';
@@ -73,23 +74,34 @@ static size_t spaces(const Lexer *l, size_t at) {
     return at;
 }
 
-static void escape(Lexer *l) {
+static uint32_t escape(Lexer *l) {
     const size_t start = l->pos++;
     if (line_end(l)) {
         error(l, ERR_UNKNOWN_ESCAPE, start, l->pos);
-        return;
+        return 0;
     }
     const uint32_t c = scalar(l->text.data, &l->pos);
     if (c != 'u' && c != 'x') {
         if (!c || c > 127 || !strchr("nrt0\\\"'$", (int)c)) {
             error(l, ERR_UNKNOWN_ESCAPE, start, l->pos);
         }
-        return;
+        switch (c) {
+        case '0':
+            return 0;
+        case 'r':
+            return '\r';
+        case 't':
+            return '\t';
+        case 'n':
+            return '\n';
+        default:
+            return c;
+        }
     }
     if (c == 'u') {
         if (current(l) != '{') {
             error(l, ERR_INVALID_ESCAPE, start, l->pos);
-            return;
+            return 0;
         }
         l->pos++;
     }
@@ -113,6 +125,7 @@ static void escape(Lexer *l) {
             error(l, ERR_INVALID_ESCAPE, start, l->pos);
         }
     }
+    return value;
 }
 
 static Kind character(Lexer *l) {
@@ -120,9 +133,9 @@ static Kind character(Lexer *l) {
     size_t count = 0;
     while (!line_end(l) && current(l) != '\'') {
         if (current(l) == '\\') {
-            escape(l);
+            l->character = escape(l);
         } else {
-            (void)scalar(l->text.data, &l->pos);
+            l->character = scalar(l->text.data, &l->pos);
         }
         ++count;
     }

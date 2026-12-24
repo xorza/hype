@@ -17,7 +17,7 @@ Source source_make(Arena *arena, const char *path, Text text) {
     return file;
 }
 
-static size_t cells(uint32_t code) {
+size_t cells(uint32_t code) {
     static const struct {
         uint32_t lo, hi, width;
     } widths[] = {

@@ -97,6 +97,10 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     lower(&checked);
+    if (!check_moves(&checked)) {
+        report_errors(program);
+        return EXIT_FAILURE;
+    }
     if (command->kind == COMMAND_CHECK) {
         Buffer dump = {.arena = program->arena};
         if (command->options.dump == DUMP_HIR) {

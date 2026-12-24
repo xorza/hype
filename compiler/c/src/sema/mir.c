@@ -10,20 +10,15 @@ static void label(Buffer *out, const BasicBlock *block) {
     decimal(out, block->id);
 }
 static void value(Buffer *out, Operand op) {
+    if (op.use && op.use->kind == TAKE) {
+        write_string(out, "move ");
+    }
     if (op.slot != SIZE_MAX) {
         slot(out, op.slot);
         return;
     }
-    if (op.type.kind == UNIT) {
-        write_string(out, "()");
-    } else if (op.type.kind == BOOLEAN) {
-        write_string(out, op.value ? "true" : "false");
-    } else {
-        if (negative(op.type, op.value)) {
-            write_string(out, "-");
-            op.value = (0 - op.value) & mask_of(op.type);
-        }
-        decimal(out, (size_t)op.value);
+    show_literal(out, op.type, op.value);
+    if (op.type.kind == FLOAT || op.type.kind == SIGNED || op.type.kind == UNSIGNED) {
         write_string(out, "_");
         write_string(out, op.type.name);
     }
@@ -41,10 +36,6 @@ static void instruction(Buffer *out, const Instruction *i) {
         write_string(out, ")");
         break;
     case COPY:
-    case MOVE:
-        if (i->kind == MOVE) {
-            write_string(out, "move ");
-        }
         value(out, i->left);
         break;
     case CALCULATE:
@@ -57,6 +48,25 @@ static void instruction(Buffer *out, const Instruction *i) {
         }
         write_string(out, ")");
         break;
+    case INTRINSIC: {
+        const Builtin op = i->at->value.builtin;
+        write_string(out, builtin_name(op));
+        repeat(out, '(', 1);
+        value(out, i->left);
+        if (op == EXACT || op == WRAPPING) {
+            write_string(out, " to ");
+            write_string(out, i->at->type.name);
+        } else if (method_arity(op)) {
+            write_string(out, ", ");
+            value(out, i->right);
+            if (method_arity(op) == 2) {
+                write_string(out, ", ");
+                value(out, i->third);
+            }
+        }
+        repeat(out, ')', 1);
+        break;
+    }
     case INVOKE:
         write_string(out, "call ");
         write_string(out, i->callee->qualified);
@@ -139,7 +149,9 @@ void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
     decimal(out, line + 1);
     write_string(out, ":");
     decimal(out, col);
-    if (trap == STACK_FULL) {
+    if (trap == NOT_CHAR) {
+        write_string(out, ": panic: number is not a character\n");
+    } else if (trap == STACK_FULL) {
         write_string(out, ": error: the interpreter's stack is full: 8 MiB\n");
     } else {
         write_string(out, trap == OVERFLOW ? ": panic: integer overflow\n"

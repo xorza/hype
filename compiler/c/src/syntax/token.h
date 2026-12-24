@@ -107,6 +107,7 @@ typedef enum {
 } Kind;
 typedef struct {
     Kind kind;
+    uint32_t character;
     Span span;
 } Token;
 
