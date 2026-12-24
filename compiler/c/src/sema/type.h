@@ -32,6 +32,10 @@ typedef struct Item Item;
 typedef struct Function Function;
 typedef struct Type Type;
 typedef struct Parameter Parameter;
+typedef struct Bound Bound;
+typedef struct Trait Trait;
+typedef struct Implementation Implementation;
+typedef struct Associated Associated;
 typedef struct {
     size_t size, alignment;
 } Layout;
@@ -50,6 +54,8 @@ struct Parameter {
     const Node *node;
     size_t index;
     Type value_type, fallback;
+    Bound *bounds;
+    const Associated *projection;
     bool reading_default;
     bool copyable, unsized, must_close, exact;
 };
@@ -83,7 +89,7 @@ struct Variant {
 struct Record {
     size_t count, depth, expanding;
     Layout layout;
-    bool copyable, needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
+    bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
     Member *members;
     Variant *variants;
     size_t variant_count;
@@ -103,6 +109,7 @@ Type slice_of(Arena *arena, Type element);
 Type array_of(Arena *arena, Type element, Argument length);
 Type reference_to(Arena *arena, TypeKind kind, Type target);
 bool copyable(Type type);
+bool record_copy(Type type);
 bool needs_drop(Type type);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);

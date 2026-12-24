@@ -7,8 +7,8 @@ struct Cleanup {
     const Expr *deferred, *end;
     Cleanup *outer;
 };
-typedef struct Loop Loop;
-struct Loop {
+typedef struct LoopTargets LoopTargets;
+struct LoopTargets {
     BasicBlock *head, *exit;
     Cleanup *mark;
 };
@@ -17,7 +17,7 @@ typedef struct {
     Mir *mir;
     BasicBlock *block;
     Cleanup *cleanup;
-    Loop *loop;
+    LoopTargets *loop;
     size_t parameter_count;
     const Expr *scope, *statement;
     Checked *checked;

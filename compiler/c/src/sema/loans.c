@@ -285,31 +285,28 @@ static bool uses_references(const Mir *mir) {
     }
     return false;
 }
-void check_loans(const Checked *checked) {
-    Arena *arena = checked->program->arena;
-    for (Function *f = checked->functions; f; f = f->next) {
-        if (!f->mir || f->origin || !uses_references(f->mir)) {
-            continue;
-        }
-        const ArenaMark mark = arena_mark(arena);
-        const size_t count = f->mir->count;
-        Loans loans = {.arena = arena,
-                       .function = f,
-                       .syntax = &f->module->syntax,
-                       .locals = (const Local **)NEW(arena, const Local *, count),
-                       .values = NEW(arena, Value, count),
-                       .active = NEW(arena, size_t, count)};
-        memset(loans.values, 0, count * sizeof(Value));
-        for (const Local *l = f->mir->locals; l; l = l->next) {
-            loans.locals[l->slot] = l;
-        }
-        const size_t before = loans.syntax->problem_count;
-        liveness(&loans);
-        flow(&loans);
-        if (loans.syntax->problem_count != before) {
-            f->invalid = true;
-        } else {
-            arena_rewind(arena, mark);
-        }
+void check_loans(Function *f, Arena *arena) {
+    if (f->origin || !uses_references(f->mir)) {
+        return;
+    }
+    const ArenaMark mark = arena_mark(arena);
+    const size_t count = f->mir->count;
+    Loans loans = {.arena = arena,
+                   .function = f,
+                   .syntax = &f->module->syntax,
+                   .locals = (const Local **)NEW(arena, const Local *, count),
+                   .values = NEW(arena, Value, count),
+                   .active = NEW(arena, size_t, count)};
+    memset(loans.values, 0, count * sizeof(Value));
+    for (const Local *l = f->mir->locals; l; l = l->next) {
+        loans.locals[l->slot] = l;
+    }
+    const size_t before = loans.syntax->problem_count;
+    liveness(&loans);
+    flow(&loans);
+    if (loans.syntax->problem_count != before) {
+        f->invalid = true;
+    } else {
+        arena_rewind(arena, mark);
     }
 }

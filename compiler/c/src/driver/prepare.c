@@ -16,10 +16,11 @@ bool prepare(Checked *checked) {
         }
     }
     check(checked);
-    lower(checked);
+    lower(checked, checked->functions);
     specialize(checked);
-    check_moves(checked);
-    check_loans(checked);
+    for (Function *f = checked->functions; f; f = f->next) {
+        check_flow(f, program->arena);
+    }
     return !report_errors(program);
 }
 void dump_checked(const Checked *checked, Dump form, Buffer *out) {

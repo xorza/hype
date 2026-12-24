@@ -91,6 +91,25 @@ static const Binding *place_binding(const Expr *e) {
     return e->kind == BINDING ? e->value.binding : NULL;
 }
 Operand operand(Builder *b, const Expr *e) {
+    if (e->kind == GLOBAL) {
+        const Type ref = reference_to(b->arena, SHARED_REF, e->type);
+        size_t slot = local(b, ref, NULL);
+        Expr *address = NEW(b->arena, Expr, 1);
+        *address = *e;
+        address->type = ref;
+        emit(b, (Instruction){.kind = ADDRESS,
+                              .at = address,
+                              .dest = slot,
+                              .left = {.type = e->type, .slot = SIZE_MAX},
+                              .constant = e->named->offset});
+        Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
+        if (copyable(e->type)) {
+            return stored;
+        }
+        const size_t copy = local(b, e->type, NULL);
+        emit(b, (Instruction){.kind = COPY, .at = e, .dest = copy, .left = stored});
+        return (Operand){.type = e->type, .slot = copy, .moving = true};
+    }
     if (e->kind == PARAM_VALUE) {
         return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
     }
@@ -116,11 +135,7 @@ Operand operand(Builder *b, const Expr *e) {
     if (e->kind == DEREF) {
         Operand base = e->first->kind == TAKE || e->first->kind == LITERAL ? in_temp(b, e->first)
                                                                            : operand(b, e->first);
-        Projection *path = NEW(b->arena, Projection, 1);
-        *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
-        base.field = path;
-        base.type = e->type;
-        base.moving = false;
+        base = pointed_to(b->arena, base);
         if (base.use) {
             base.use = e;
         }
@@ -263,8 +278,8 @@ static void branch(Builder *b, const Expr *expr, size_t dest) {
     }
 }
 static void loop_body(Builder *b, const Expr *expr) {
-    Loop *outer = b->loop;
-    Loop loop = {fresh(b), fresh(b), b->cleanup};
+    LoopTargets *outer = b->loop;
+    LoopTargets loop = {fresh(b), fresh(b), b->cleanup};
     jump(b, loop.head);
     place(b, loop.head);
     const Expr *body = expr->first;
@@ -545,7 +560,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     }
     case BORROW: {
-        if (expr->type.kind == SHARED_REF && promotable(arg)) {
+        if (expr->type.kind == SHARED_REF && copyable(arg->type) && promotable(arg)) {
             emit(b, (Instruction){.kind = ADDRESS,
                                   .at = expr,
                                   .dest = dest,
@@ -553,8 +568,8 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                                   .constant = promote(b, arg)});
             break;
         }
-        Operand of = arg->kind == BINDING || arg->kind == PROJECT || arg->kind == DEREF ||
-                             arg->kind == INDEX || arg->kind == SLICE
+        Operand of = arg->kind == GLOBAL || arg->kind == BINDING || arg->kind == PROJECT ||
+                             arg->kind == DEREF || arg->kind == INDEX || arg->kind == SLICE
                          ? operand(b, arg)
                          : in_temp(b, arg);
         of.moving = false;
@@ -567,6 +582,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case PROJECT:
     case LITERAL:
     case PARAM_VALUE:
+    case GLOBAL:
     case TAKE:
     case BINDING:
         if ((expr->kind == PROJECT || expr->kind == DEREF || expr->kind == INDEX ||
@@ -596,7 +612,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     case BREAK:
     case CONTINUE: {
-        Loop *loop = b->loop;
+        LoopTargets *loop = b->loop;
         if (!loop) {
             abort();
         }
@@ -622,24 +638,32 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     }
 }
 
-void lower(Checked *checked) {
-    checked->constants.arena = checked->program->arena;
-    for (Function *f = checked->functions; f; f = f->next) {
-        if (!f->body || f->invalid) {
-            continue;
+void lower(Checked *checked, Function *first) {
+    for (Function *f = first; f; f = f->next) {
+        if (!f->origin) {
+            lower_body(checked, f);
         }
-        Arena *arena = checked->program->arena;
-        f->mir = NEW(arena, Mir, 1);
-        *f->mir = (Mir){0};
-        Builder b = {
-            .arena = arena, .mir = f->mir, .parameter_count = f->arity, .checked = checked};
-        local(&b, f->result, NULL);
-        for (size_t i = 0; i < f->arity; i++) {
-            local(&b, f->params[i].type, f->params[i].name);
-        }
-        place(&b, fresh(&b));
-        into(&b, f->body, 0);
-        unwind(&b, NULL);
-        emit(&b, (Instruction){.kind = RET});
     }
+}
+void lower_body(Checked *checked, Function *f) {
+    if (!f->body || f->invalid || f->mir) {
+        return;
+    }
+    Arena *arena = checked->program->arena;
+    f->mir = NEW(arena, Mir, 1);
+    *f->mir = (Mir){0};
+    Builder b = {.arena = arena,
+                 .mir = f->mir,
+                 .parameter_count = f->arity,
+                 .checked = checked,
+                 .scope = f->body,
+                 .statement = f->body};
+    local(&b, f->result, NULL);
+    for (size_t i = 0; i < f->arity; i++) {
+        local(&b, f->params[i].type, f->params[i].name);
+    }
+    place(&b, fresh(&b));
+    into(&b, f->body, 0);
+    unwind(&b, NULL);
+    emit(&b, (Instruction){.kind = RET});
 }

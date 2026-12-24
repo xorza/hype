@@ -4,7 +4,7 @@
 static void ambiguous(Checker *c, const Function *f, size_t candidates) {
     Buffer message = {.arena = c->arena};
     write_string(&message, "the result may borrow from ");
-    Span *notes = NEW(c->arena, Span, candidates);
+    Note *notes = NEW(c->arena, Note, candidates);
     size_t count = 0;
     for (size_t i = 0; i < f->arity; ++i) {
         const Binding *b = &f->params[i];
@@ -17,17 +17,17 @@ static void ambiguous(Checker *c, const Function *f, size_t candidates) {
         repeat(&message, '`', 1);
         write_string(&message, b->name);
         repeat(&message, '`', 1);
-        notes[count++] = b->at->span;
+        notes[count++] = (Note){&c->syntax->file, b->at->span, "one that it may borrow from"};
     }
     write_string(&message, ": `from` after its type says which");
     repeat(&message, 0, 1);
     diagnose(c->syntax, (Problem){.span = span_of(required(f->node, R_RET)),
                                   .text = message.data,
                                   .note_file = &c->syntax->file,
-                                  .note_span = notes[0],
+                                  .note_span = notes[0].span,
                                   .more_notes = notes + 1,
                                   .note_count = count - 1,
-                                  .note = "one that it may borrow from"});
+                                  .note = notes[0].text});
 }
 static bool set_source(Checker *c, const Function *f, const Node *source) {
     const bool inner = source->kind == N_INNER;

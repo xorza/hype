@@ -231,8 +231,9 @@ static void propagate(Scan *scan) {
         }
     }
 }
-static void layout(Function *f, Arena *arena) {
+static void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
+    mir->frame_size = 0;
     mir->offsets = NEW(arena, size_t, mir->count + 1);
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
@@ -268,28 +269,28 @@ static void layout(Function *f, Arena *arena) {
     }
     mir->offsets[mir->count] = mir->frame_size;
 }
-void check_moves(const Checked *checked) {
-    for (Function *f = checked->functions; f; f = f->next) {
-        Mir *mir = f->mir;
-        if (!mir || f->invalid) {
-            continue;
+void check_flow(Function *f, Arena *arena) {
+    Mir *mir = f->mir;
+    if (!mir || f->invalid || mir->offsets) {
+        return;
+    }
+    if (mir->has_moves) {
+        Flow flow = {.arena = arena, .function = f};
+        const size_t before = f->module->syntax.problem_count;
+        collect_paths(&flow);
+        Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
+        for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
+            scan_block(&scan);
         }
-        Arena *arena = checked->program->arena;
-        if (mir->has_moves) {
-            Flow flow = {.arena = arena, .function = f};
-            const size_t before = f->module->syntax.problem_count;
-            collect_paths(&flow);
-            Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
-            for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
-                scan_block(&scan);
-            }
-            propagate(&scan);
-            if (scan.syntax->problem_count != before) {
-                f->invalid = true;
-                continue;
-            }
+        propagate(&scan);
+        if (scan.syntax->problem_count != before) {
+            f->invalid = true;
+        } else {
             elaborate_drops(&flow);
         }
-        layout(f, arena);
+    }
+    check_loans(f, arena);
+    if (!f->invalid) {
+        prepare_frame(f, arena);
     }
 }

@@ -339,7 +339,14 @@ void report(Syntax *s, Buffer *out) {
             const Text note = {issue->note, strlen(issue->note)};
             render(issue->note_file, issue->note_span, "note", note, out);
             for (size_t j = 0; j < issue->note_count; j++) {
-                render(issue->note_file, issue->more_notes[j], "note", note, out);
+                const Note next = issue->more_notes[j];
+                if (next.file) {
+                    render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
+                } else {
+                    write_string(out, "note: ");
+                    write_string(out, next.text);
+                    repeat(out, '\n', 1);
+                }
             }
         }
     }

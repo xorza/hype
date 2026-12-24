@@ -27,8 +27,8 @@ bool taken_in_guard(Checker *c, const Expr *place) {
                         "` is taken here: it is the arm's once the guard holds"));
     return true;
 }
-void changeable(Checker *c, const Expr *place, Change change) {
-    const Expr *base = place;
+void changeable(Checker *c, Expr *place, Change change) {
+    Expr *base = place;
     bool indirect = false;
     while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
            base->kind == SLICE) {
@@ -40,6 +40,12 @@ void changeable(Checker *c, const Expr *place, Change change) {
                         "this is behind a `*T`, and only a `*mut T` changes what it points to");
                 }
                 return;
+            }
+            Expr *index = mutable_index(c, base->first);
+            if (index) {
+                base = index;
+                indirect = false;
+                continue;
             }
             if (base->first->type.kind == SHARED_REF) {
                 check_error(c, place->node,
@@ -57,6 +63,13 @@ void changeable(Checker *c, const Expr *place, Change change) {
         return;
     }
     if (indirect || base->type.kind == UNKNOWN) {
+        return;
+    }
+    if (base->named || base->kind == PARAM_VALUE) {
+        const char *name = base->named ? base->named->item->name : base->value.parameter->name;
+        const char *first = combine(c->arena, "`", name,
+                                    "` is known at compile time and never changes: `mut copy = ");
+        check_error(c, base->node, combine(c->arena, first, name, "` makes a value that does"));
         return;
     }
     if (base->kind != BINDING) {

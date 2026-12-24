@@ -1,4 +1,4 @@
-#include "check.h"
+#include "comptime.h"
 #include <assert.h>
 #include <string.h>
 
@@ -234,7 +234,15 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
             } else {
                 const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
                 const Item *item = lookup_item(c->module, id);
-                if (item && item->node && item->node->kind == N_STRUCT) {
+                if (type_name(item)) {
+                    Type named = named_type(c, item, callee);
+                    if (named.kind == STRUCT_TYPE && same_type(named, type)) {
+                        return aggregate(p, n, type, NULL);
+                    }
+                    if (named.kind != UNKNOWN) {
+                        check_error(c, n, "expected a pattern");
+                    }
+                } else if (item && item->node && item->node->kind == N_STRUCT) {
                     if (n->kind != N_CALL) {
                         check_error(c, n,
                                     combine(c->arena, "`", item->name,
@@ -263,8 +271,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                n->kind == N_UNIT || n->kind == N_INT || n->kind == N_FLOAT ||
                (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
         if (n->kind == N_STR) {
-            (void)require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n),
-                               "a text is matched by");
+            text_equality(c, n);
         }
         return check_as(c, n, type, GIVEN);
     } else {

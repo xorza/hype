@@ -1,0 +1,317 @@
+#include "instance.h"
+#include "traits.h"
+#include <assert.h>
+#include <string.h>
+
+static const char *id(Checker *c, const Token *token) {
+    return copy_text(c->arena, spelling(c->syntax, token));
+}
+static void trait_error(Checker *c, const Trait *trait, Span at, const char *message) {
+    const Item *item = trait->item;
+    diagnose(c->syntax, (Problem){.span = at,
+                                  .text = message,
+                                  .note_file = &item->module->syntax.file,
+                                  .note_span = item->at->span,
+                                  .note = "the trait is declared here"});
+}
+static void check_copy(Checker *c, const Implementation *impl) {
+    const Node *at = impl->header.at;
+    const Type type = impl->header.args.args[0].type;
+    const Record *record = type.record;
+    if (!record || !record->item) {
+        check_error(
+            c, at,
+            combine(c->arena,
+                    "`Copy` is implemented for a struct or an enum: the language decides whether `",
+                    type.name, "` is copied"));
+        return;
+    }
+    if (record->must_close) {
+        check_error(c, at,
+                    combine(c->arena, "`", type.name,
+                            "` is must-close, and a must-close value is not copied"));
+        return;
+    }
+    for (size_t i = 0; i < record->count; ++i) {
+        const Member *field = &record->members[i];
+        if (field->type.kind != UNKNOWN && !copyable(field->type)) {
+            diagnose(c->syntax,
+                     (Problem){
+                         .span = span_of(at),
+                         .text = combine(c->arena,
+                                         "`Copy` is implemented where every field is copied, and `",
+                                         field->type.name, "` is not"),
+                         .note_file = &record->item->module->syntax.file,
+                         .note_span = field->at->span,
+                         .note = "this field"});
+        }
+    }
+}
+static bool permitted(const Implementation *impl) {
+    const Bound *header = &impl->header;
+    if (header->trait->item->module == impl->module) {
+        return true;
+    }
+    for (size_t i = 0; i < header->args.count; ++i) {
+        Type type = header->args.args[i].type;
+        while (reference(type)) {
+            assert(type.element);
+            type = *type.element;
+        }
+        if (type.kind == TYPE_PARAM) {
+            return false;
+        }
+        if (type.record && type.record->item && type.record->item->module == impl->module) {
+            return true;
+        }
+    }
+    return false;
+}
+static bool matches_header(Arena *arena, const Implementation *impl, Generics goal) {
+    const Generics pattern = impl->header.args;
+    Generics args = fresh_arguments(arena, impl->generics);
+    for (size_t i = 0; i < pattern.count; ++i) {
+        infer(args, pattern.args[i].type, goal.args[i].type);
+    }
+    return inferred(args) && same_arguments(goal, substitute_arguments(arena, args, pattern));
+}
+static void check_header(Checker *c, const Implementation *impl) {
+    const Bound *header = &impl->header;
+    const Trait *trait = header->trait;
+    const Node *at = header->at;
+    const Type owner = header->args.args[0].type;
+    if (!permitted(impl)) {
+        trait_error(c, trait, span_of(at),
+                    "an impl of a trait is written in the module of the trait, or of a struct or "
+                    "an enum its header names before any bare parameter");
+    }
+    const bool unsafe_impl = impl->node->kind == N_IMPL && tag_of(impl->node, R_SAFETY) == V_UNSAFE;
+    if (unsafe_impl != (tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
+        check_error(c, at,
+                    unsafe_impl ? "an `unsafe impl` is of an `unsafe trait` alone"
+                                : combine(c->arena, "`", trait->item->name,
+                                          "` is an `unsafe trait`, implemented by an `unsafe "
+                                          "impl`: no check finds that what it asks holds"));
+    }
+    if (unsized(owner) && !trait->generics.params[0]->unsized) {
+        const char *prefix = combine(c->arena, "`", owner.name, "` has no size of its own, and `");
+        trait_error(c, trait, span_of(at),
+                    combine(c->arena, prefix, trait->item->name,
+                            "` takes no such type: a trait that does is marked `@unsized`"));
+    }
+    if (builtin_overlap(impl)) {
+        check_error(c, at,
+                    combine(c->arena, "this impl of `", bound_name(c->arena, header),
+                            "` fits a number or a `bool`, which has the trait from the language"));
+    } else {
+        for (const Implementation *other = impl->next; other; other = other->next) {
+            const Type peer = other->header.args.args[0].type;
+            if (owner.record && peer.record && owner.record->item != peer.record->item) {
+                continue;
+            }
+            if (matches_header(c->arena, other, header->args) ||
+                matches_header(c->arena, impl, other->header.args)) {
+                diagnose(c->syntax,
+                         (Problem){.span = span_of(at),
+                                   .text = combine(c->arena, "this impl of `", trait->item->name,
+                                                   "` overlaps another: some type fits both"),
+                                   .note_file = &other->module->syntax.file,
+                                   .note_span = span_of(other->header.at),
+                                   .note = "the other impl"});
+                break;
+            }
+        }
+    }
+    Generics used = fresh_arguments(c->arena, impl->generics);
+    for (size_t i = 0; i < header->args.count; ++i) {
+        const Type ty = header->args.args[i].type;
+        infer(used, ty, ty);
+    }
+    for (size_t i = 0; i < used.count; ++i) {
+        if (used.args[i].type.kind == UNKNOWN) {
+            const Parameter *p = used.params[i];
+            diagnose(c->syntax,
+                     (Problem){.span = token_of(p->node, R_NAME)->span,
+                               .text = combine(
+                                   c->arena, "`", p->name,
+                                   "` is a parameter of the impl that its header does not name")});
+        }
+    }
+    for (const Bound *s = trait->supers; s; s = s->next) {
+        if (s->inherited) {
+            continue;
+        }
+        Bound need = *s;
+        need.args = substitute_arguments(c->arena, header->args, s->args);
+        (void)check_requirement(c, at, &need);
+    }
+}
+static const Node *trait_item(const Trait *trait, const char *name) {
+    const Item *item = trait->item;
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
+            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
+            return n;
+        }
+    }
+    return NULL;
+}
+static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
+                        const Parameter *right) {
+    const Bound *l = left->bounds;
+    const Bound *r = right->bounds;
+    while (l && r) {
+        if (l->trait != r->trait ||
+            !same_arguments(substitute_arguments(arena, args, l->args), r->args)) {
+            return false;
+        }
+        l = l->next;
+        r = r->next;
+    }
+    return !l && !r && left->unsized == right->unsized && left->must_close == right->must_close;
+}
+static bool same_signature(Arena *arena, const Function *f, const Function *decl) {
+    if (f->arity != decl->arity ||
+        f->generics.count - f->impl_count != decl->generics.count - decl->impl_count) {
+        return false;
+    }
+    Generics g = fresh_arguments(arena, decl->generics);
+    for (size_t i = 0; i < decl->impl_count; ++i) {
+        g.args[i] = f->implementation->header.args.args[i];
+    }
+    for (size_t i = decl->impl_count; i < g.count; ++i) {
+        g.args[i] = f->generics.args[f->impl_count + i - decl->impl_count];
+    }
+    for (size_t i = decl->impl_count; i < g.count; ++i) {
+        if (!same_bounds(arena, g, g.params[i],
+                         f->generics.params[f->impl_count + i - decl->impl_count])) {
+            return false;
+        }
+    }
+    const Type result = substitute(arena, g, decl->result);
+    if (result.kind != UNKNOWN && f->result.kind != UNKNOWN && !same_type(result, f->result)) {
+        return false;
+    }
+    for (size_t i = 0; i < f->arity; ++i) {
+        const Type ty = substitute(arena, g, decl->params[i].type);
+        const Type actual = f->params[i].type;
+        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN && !same_type(ty, actual)) {
+            return false;
+        }
+    }
+    return true;
+}
+static void check_method(Checker *c, Function *f) {
+    const Trait *trait = f->implementation->header.trait;
+    const Token *token = token_of(f->node, R_NAME);
+    const char *name = id(c, token);
+    Function *decl = method_of(trait, name);
+    if (!decl) {
+        trait_error(c, trait, token->span,
+                    combine(c->arena, "`", name, "` is no item of the trait"));
+        return;
+    }
+    signature(c->checked, decl);
+    if (!decl->result.name || !f->result.name) {
+        return;
+    }
+    const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
+    const char *message = NULL;
+    if (unsafe_fn != (tag_of(decl->node, R_SAFETY) == V_UNSAFE)) {
+        message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
+                            : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
+    } else if (!same_signature(c->arena, f, decl)) {
+        message =
+            combine(c->arena, "`", name,
+                    "` is not of the shape its trait declares, with the impl's arguments put in");
+    }
+    if (message) {
+        diagnose(c->syntax, (Problem){.span = token->span,
+                                      .text = message,
+                                      .note_file = &decl->module->syntax.file,
+                                      .note_span = token_of(decl->node, R_NAME)->span,
+                                      .note = "declared here"});
+        f->invalid = true;
+    }
+}
+static void check_items(Checker *c, const Implementation *impl) {
+    const Trait *trait = impl->header.trait;
+    const Item *item = trait->item;
+    const Node *items = impl->node->kind == N_IMPL ? child(impl->node, R_ITEMS) : NULL;
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        if (n->kind != N_ASSOC_TYPE && (n->kind != N_FN || child(n, R_BODY))) {
+            continue;
+        }
+        const Token *at = token_of(n, R_NAME);
+        const char *name = copy_text(c->arena, spelling(&item->module->syntax, at));
+        const Node *it = items;
+        while (it) {
+            if ((it->kind == N_ASSOC_TYPE || it->kind == N_FN) &&
+                equals(spelling(c->syntax, token_of(it, R_NAME)), name)) {
+                break;
+            }
+            it = it->next;
+        }
+        if (!it) {
+            diagnose(c->syntax,
+                     (Problem){.span = span_of(impl->header.at),
+                               .text = combine(c->arena, "the impl lacks `", name,
+                                               "`, which the trait declares with no default"),
+                               .note_file = &item->module->syntax.file,
+                               .note_span = at->span,
+                               .note = "declared here"});
+        }
+    }
+    for (Association *a = impl->associated; a; a = a->next) {
+        const Node *decl = trait_item(trait, a->name);
+        if (!decl || decl->kind != N_ASSOC_TYPE) {
+            trait_error(c, trait, token_of(a->node, R_NAME)->span,
+                        combine(c->arena, "`", a->name, "` is no item of the trait"));
+        }
+        (void)impl_type(impl, a);
+    }
+    for (Function *f = impl->methods; f; f = f->next_method) {
+        check_method(c, f);
+    }
+}
+void verify_traits(Checker *c) {
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Item *it = m->scope->first; it; it = it->next) {
+                if (it->node->kind != N_TRAIT) {
+                    continue;
+                }
+                const Trait *trait = it->value.trait;
+                for (const Bound *b = trait->supers; b; b = b->next) {
+                    if (b->trait->generics.params[0]->bounds) {
+                        for (const Bound *other = b->trait->generics.params[0]->bounds; other;
+                             other = other->next) {
+                            if (other->trait == trait) {
+                                diagnose(
+                                    &m->syntax,
+                                    (Problem){
+                                        .span = it->at->span,
+                                        .text = combine(
+                                            c->arena, "`", it->name,
+                                            "` is bounded by itself, through its own bounds")});
+                                break;
+                            }
+                        }
+                    }
+                }
+                for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+                    if (impl->module->scope->package->embedded) {
+                        continue;
+                    }
+                    c->module = impl->module;
+                    c->syntax = &impl->module->syntax;
+                    check_header(c, impl);
+                    if (trait->lang == LI_COPY) {
+                        check_copy(c, impl);
+                    }
+                    check_items(c, impl);
+                }
+            }
+        }
+    }
+}

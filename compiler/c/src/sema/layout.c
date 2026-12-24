@@ -2,7 +2,8 @@
 #include <assert.h>
 
 bool unsized(Type type) {
-    return type.kind == STR_TYPE || type.kind == SLICE_TYPE;
+    return type.kind == STR_TYPE || type.kind == SLICE_TYPE ||
+           (type.kind == TYPE_PARAM && type.parameter->unsized);
 }
 size_t align_up(size_t size, size_t alignment) {
     assert(alignment);

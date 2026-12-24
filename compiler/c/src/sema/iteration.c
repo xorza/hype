@@ -1,5 +1,5 @@
-#include "check.h"
 #include "instance.h"
+#include "traits.h"
 #include <assert.h>
 
 static const Type unit = {.kind = UNIT, .name = "()"}, unknown = {.name = "?"};
@@ -126,10 +126,64 @@ static Expr *positions(Checker *c, const Node *n, Binding *array) {
     init->next = body(c, n, item, step, cond);
     return make_expr(c, n, BLOCK, unit, init);
 }
+static Function *iterator_call(Checker *c, Type type, Lang lang, const char *method) {
+    const Item *item = c->checked->lang.items[lang];
+    if (!item || item->value.trait->generics.count != 1) {
+        return NULL;
+    }
+    Trait *trait = item->value.trait;
+    Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, trait->generics)};
+    goal.args.args[0].type = type;
+    if (select_impl(c->arena, &goal).kind == MISSING) {
+        return NULL;
+    }
+    Function *f = method_of(trait, method);
+    if (!f) {
+        return NULL;
+    }
+    signature(c->checked, f);
+    if (f->invalid || f->generics.count != 1 || f->arity != 1) {
+        return NULL;
+    }
+    Function *instance = function_instance(c->arena, f, goal.args);
+    (void)resolve_method(c->arena, instance);
+    return instance;
+}
+static Expr *iterate(Checker *c, const Node *n, Binding *var, Function *method) {
+    const Type option = method->result;
+    if (!is_lang(option, LI_OPTION) || option.record->count != 1 ||
+        option.record->variant_count != 2) {
+        return NULL;
+    }
+    var->mutable = true;
+    Expr *receiver = borrow(c, n, name(c, n, var), MUT_REF);
+    Expr *next = make_expr(c, n, CALL, option, receiver);
+    next->value.callee = method;
+    const Type item = option.record->members[0].type;
+    Expr subject = {.kind = CALL, .node = n, .type = item};
+    const Node *pattern = required(n, R_PATTERN);
+    const size_t before = c->syntax->problem_count;
+    Expr *pat = check_pattern(c, pattern, &subject, c->bindings);
+    if (c->syntax->problem_count == before && item.kind != UNKNOWN) {
+        Expr *unpack = make_expr(c, n, UNPACK, item, pat);
+        pat->next = &subject;
+        check_cases(c, unpack);
+        pat->next = NULL;
+    }
+    Expr *some = make_variant(c, n, option, 0, pat);
+    Expr *block = check_as(c, required(n, R_BODY), unit, DISCARD);
+    Expr *arm = match_arm(c, n, some, block);
+    Expr *none = make_variant(c, n, option, 1, NULL);
+    arm->next = match_arm(c, n, none, make_expr(c, n, BREAK, primitive("Never"), NULL));
+    arm->next->next = next;
+    Expr *match = make_expr(c, n, MATCH, unit, arm);
+    match->value.arity = 1;
+    return make_expr(c, n, LOOP, unit, match);
+}
 Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown, GIVEN);
-    const Type type = value->type;
+    Type type = value->type;
     Binding *outer = c->bindings;
     Loop *enclosing = c->loop;
     Loop loop = {0};
@@ -144,12 +198,28 @@ Expr *for_loop(Checker *c, const Node *n) {
                (type.element->kind == ARRAY_TYPE || type.element->kind == SLICE_TYPE)) {
         each = positions(c, n, var);
     } else if (type.kind != UNKNOWN && type.kind != NEVER) {
-        check_error(
-            c, source,
-            combine(c->arena,
-                    "`for` takes a range of integers, a reference to an array or a slice, or a "
-                    "value whose type implements `Iterator` or `IntoIterator`, and this is `",
-                    type.name, "`"));
+        Function *next = iterator_call(c, type, LI_ITERATOR, "next");
+        if (!next) {
+            Function *convert = iterator_call(c, type, LI_INTO_ITERATOR, "into_iter");
+            if (convert) {
+                type = convert->result;
+                value = make_expr(c, source, CALL, type, value);
+                value->value.callee = convert;
+                var->type = type;
+                next = iterator_call(c, type, LI_ITERATOR, "next");
+            }
+        }
+        if (next) {
+            each = iterate(c, n, var, next);
+        }
+        if (!next && type.kind != UNKNOWN) {
+            check_error(
+                c, source,
+                combine(c->arena,
+                        "`for` takes a range of integers, a reference to an array or a slice, or a "
+                        "value whose type implements `Iterator` or `IntoIterator`, and this is `",
+                        type.name, "`"));
+        }
     }
     c->loop = enclosing;
     c->bindings = outer;

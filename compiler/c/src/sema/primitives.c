@@ -1,16 +1,6 @@
 #include "lower.h"
 #include <assert.h>
 
-static Operand pointed_to(Builder *b, Operand base) {
-    assert(base.type.element);
-    Projection *path = NEW(b->arena, Projection, 1);
-    *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
-    base.type = *base.type.element;
-    base.field = path;
-    base.moving = false;
-    return base;
-}
-
 static void assert_true(Builder *b, const Expr *at, Operand value, Trap trap) {
     BasicBlock *after = fresh(b);
     emit(b, (Instruction){
@@ -59,14 +49,14 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         break;
     case SEQ_LEN:
         i.kind = LENGTH;
-        i.left = pointed_to(b, i.left);
+        i.left = pointed_to(b->arena, i.left);
         break;
     case PTR_READ:
         i.kind = COPY;
-        i.left = pointed_to(b, i.left);
+        i.left = pointed_to(b->arena, i.left);
         break;
     case PTR_WRITE: {
-        const Operand target = pointed_to(b, i.left);
+        const Operand target = pointed_to(b->arena, i.left);
         i = (Instruction){
             .kind = COPY, .dest = target.slot, .field = target.field, .left = args[1], .at = expr};
         break;

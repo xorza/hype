@@ -183,6 +183,11 @@ typedef enum {
     EXPECT_LINE_END
 } Expected;
 typedef struct {
+    const Source *file;
+    Span span;
+    const char *text;
+} Note;
+typedef struct {
     Span span;
     SyntaxError error;
     Expected expected;
@@ -191,7 +196,7 @@ typedef struct {
     const Source *note_file;
     Span note_span;
     const char *note;
-    const Span *more_notes;
+    const Note *more_notes;
     size_t note_count, order;
     bool after_inference;
     enum { AT_SPAN, AT_FILE } place;

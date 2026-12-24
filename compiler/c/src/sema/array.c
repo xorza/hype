@@ -80,9 +80,16 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return result;
 }
-Expr *index_expr(Checker *c, const Node *n) {
-    Expr *base = auto_deref(c, check_as(c, required(n, R_BASE), unknown, PLACE));
+Expr *index_expr(Checker *c, const Node *n, Type want) {
+    const Node *of = required(n, R_BASE);
     const Node *arg = child(n, R_ARGS);
+    Expr *base = NULL;
+    if (of->kind == N_ARRAY && want.kind != UNKNOWN) {
+        Type array = arg && arg->kind == N_RANGE ? want : slice_of(c->arena, want);
+        base = array_literal(c, of, array, PLACE);
+    } else {
+        base = auto_deref(c, check_as(c, of, unknown, PLACE));
+    }
     const Type type = base->type;
     if (!arg || arg->next) {
         check_error(c, n,
@@ -91,6 +98,9 @@ Expr *index_expr(Checker *c, const Node *n) {
     }
     const bool range = arg->kind == N_RANGE;
     if (type.kind != SLICE_TYPE && type.kind != ARRAY_TYPE && !(range && type.kind == STR_TYPE)) {
+        if (!builtin_operand(type) && type.kind != STR_TYPE) {
+            return index_trait(c, n, base, arg);
+        }
         if (type.kind != UNKNOWN) {
             check_error(c, n,
                         combine(c->arena, "`", type.name,

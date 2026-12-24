@@ -1,4 +1,4 @@
-#include "scope.h"
+#include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,17 +136,24 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
                           .note_span = item->at->span,
                           .note = "declared here"});
 }
-void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
-                      const Token *declared) {
+bool visible_from(const Module *from, const Module *owner, const Node *item) {
     const Tag visible = tag_of(item, R_VISIBILITY);
     if (from == owner || visible == V_EXPORTED) {
-        return;
+        return true;
     }
     const bool own = owner->scope && owner->scope->package == from->scope->package;
     if (own &&
         (visible == V_PACKAGE || (visible == V_PARENT && within(parent(owner), from->name)))) {
+        return true;
+    }
+    return false;
+}
+void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+                      const Token *declared) {
+    if (visible_from(from, owner, item)) {
         return;
     }
+    const Tag visible = tag_of(item, R_VISIBILITY);
     Syntax *s = &from->syntax;
     diagnose(
         s, (Problem){.span = at->span,
@@ -315,12 +322,13 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
         }
-        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM) {
+        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM && n->kind != N_TRAIT &&
+            n->kind != N_COMPTIME_LET) {
             if (!package->embedded) {
                 diagnose(s, (Problem){.span = span_of(n),
                                       .text = "the C bootstrap does not check this yet"});
             }
-            if (n->kind != N_TRAIT && n->kind != N_EFFECT && n->kind != N_COMPTIME_LET) {
+            if (n->kind != N_EFFECT) {
                 continue;
             }
         }
@@ -346,6 +354,12 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             Function *fn = NEW(arena, Function, 1);
             *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
             item->value.function = fn;
+        } else if (n->kind == N_COMPTIME_LET) {
+            Constant *value = NEW(arena, Constant, 1);
+            *value = (Constant){.item = item};
+            item->value.constant = value;
+        } else if (n->kind == N_TRAIT) {
+            item->value.trait = declare_trait(arena, item, kind);
         } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
             Record *record = NEW(arena, Record, 1);
             *record = (Record){.item = item};

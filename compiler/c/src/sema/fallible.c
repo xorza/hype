@@ -9,7 +9,7 @@ static bool holds(Type type, Lang lang) {
     return r->variant_count == 2 && r->variants[0].count == 1 &&
            r->variants[1].count == (lang == LI_RESULT ? 1U : 0U);
 }
-static Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
+Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value) {
     const Variant *v = &type.record->variants[which];
     if (value) {
         value->label = &type.record->members[v->start];

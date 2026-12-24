@@ -156,6 +156,7 @@ static void binding_name(Buffer *out, const Binding *b) {
 }
 static void show(Buffer *out, const Expr *expr, size_t indent, const char *label) {
     static const char *const names[] = {[LITERAL] = "Literal ",
+                                        [GLOBAL] = "Comptime ",
                                         [PARAM_VALUE] = "Literal ",
                                         [BINDING] = "Binding ",
                                         [LET] = "Let ",
@@ -219,6 +220,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     switch (expr->kind) {
     case VARIANT:
         write_string(out, expr->value.variant->name);
+        break;
+    case GLOBAL:
+        write_string(out, expr->named->function->qualified);
         break;
     case PARAM_VALUE:
         write_string(out, expr->value.parameter->name);
@@ -291,7 +295,7 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     }
 }
 void dump_hir(const Checked *checked, Buffer *out) {
-    for (const Function *f = checked->functions; f; f = f->next) {
+    for (const Function *f = checked->bodies; f; f = f->next_body) {
         if (!f->body || f->origin || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }

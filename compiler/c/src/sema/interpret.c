@@ -1,11 +1,10 @@
+#include "interpret.h"
 #include "base/bytes.h"
 #include "float.h"
-#include "mir.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { STACK_BYTES = 8 * 1024 * 1024 };
 typedef struct {
     unsigned char *data;
     size_t base, limit;
@@ -13,7 +12,6 @@ typedef struct {
 } Stack;
 
 // Zero is the null address. All offsets from the start of the stack are biased by a word.
-enum { FIRST_ADDRESS = 8 };
 static size_t read_index(const Stack *stack, const Mir *mir, size_t slot) {
     return (size_t)read_bits(stack->data + stack->base + mir->offsets[slot], 8);
 }
@@ -273,33 +271,54 @@ typedef struct {
     const Instruction *call;
     size_t base;
 } Frame;
-int interpret(const Checked *checked, Buffer *diagnostics) {
-    const Function *entry = checked->entry;
+struct Machine {
+    Frame *frames;
+    unsigned char *memory;
+    size_t size;
+};
+static void run(const Checked *checked, const Function *entry, Machine *machine, Execution *out) {
     jmp_buf invalid;
     if (setjmp(invalid)) {
-        write_string(diagnostics, "error: the interpreter read an invalid reference\n");
-        return 1;
+        out->status = INVALID_REFERENCE;
+        return;
     }
-    Arena *arena = diagnostics->arena;
+    Arena *arena = checked->program->arena;
     const size_t capacity = STACK_BYTES;
     const size_t limit = capacity + checked->constants.length;
-    unsigned char *memory = NEW(arena, unsigned char, limit);
+    if (machine->size < limit) {
+        machine->size = limit <= SIZE_MAX - 65536 ? align_up(limit, 65536) : limit;
+        machine->memory = NEW(arena, unsigned char, machine->size);
+    }
+    unsigned char *memory = machine->memory;
     if (checked->constants.length) {
         memcpy(memory + capacity, checked->constants.data, checked->constants.length);
         for (const Relocation *r = checked->relocations; r; r = r->next) {
             write_bits(memory + capacity + r->offset, 8, capacity + FIRST_ADDRESS + r->target);
         }
     }
-    Frame *frames = NEW(arena, Frame, STACK_BYTES / sizeof(Frame));
+    const size_t calls = entry->constant ? CONSTANT_CALLS : STACK_BYTES / sizeof(Frame);
+    if (!machine->frames) {
+        machine->frames = NEW(arena, Frame, calls);
+    }
+    Frame *frames = machine->frames;
+    uint64_t steps = entry->constant ? CONSTANT_STEPS : UINT64_MAX;
     size_t depth = 0, base = 0;
     const Function *function = entry;
     const Instruction *i = entry->mir->blocks->first;
+    out->function = entry;
     if (entry->mir->frame_size > STACK_BYTES) {
-        trap_text(diagnostics, entry, entry->body, STACK_FULL);
-        return 1;
+        out->status = CALL_LIMIT;
+        return;
     }
-    memory[0] = 0;
+    memset(memory, 0, layout_of(entry->result).size);
     for (;;) {
+        out->function = function;
+        out->at = i;
+        if (!steps) {
+            out->status = OUT_OF_STEPS;
+            return;
+        }
+        --steps;
         const Stack frame = {.data = memory, .base = base, .limit = limit, .invalid = &invalid};
         const Stack *stack = &frame;
         const Mir *mir = function->mir;
@@ -419,8 +438,9 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
             uint64_t result = 0;
             if (!calculate(i, a, b, &result)) {
                 const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
-                trap_text(diagnostics, function, i->at, zero ? ZERO_DIVISION : OVERFLOW);
-                return 101;
+                out->trap = zero ? ZERO_DIVISION : OVERFLOW;
+                out->status = PANICKED;
+                return;
             }
             if (i->dest != SIZE_MAX) {
                 write_bits(memory + dest, width, result);
@@ -430,9 +450,9 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
         case INTRINSIC: {
             uint64_t result = 0;
             if (!intrinsic(mir, i, stack, &result)) {
-                trap_text(diagnostics, function, i->at,
-                          i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW);
-                return 101;
+                out->trap = i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW;
+                out->status = PANICKED;
+                return;
             }
             if (i->dest != SIZE_MAX) {
                 write_bits(memory + dest, width, result);
@@ -441,16 +461,15 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
         }
         case INVOKE: {
             if (!i->callee->mir) {
-                write_string(diagnostics, "error: the interpreter has no external function `");
-                write_string(diagnostics, i->callee->name);
-                write_string(diagnostics, "` of these types\n");
-                return 1;
+                out->status = NO_EXTERNAL;
+                return;
             }
             const size_t next = base + mir->frame_size;
             const size_t used = next + (depth + 1) * sizeof(Frame);
-            if (used > STACK_BYTES || i->callee->mir->frame_size > STACK_BYTES - used) {
-                trap_text(diagnostics, function, i->at, STACK_FULL);
-                return 1;
+            if (depth == calls || used > STACK_BYTES ||
+                i->callee->mir->frame_size > STACK_BYTES - used) {
+                out->status = CALL_LIMIT;
+                return;
             }
             frames[depth++] = (Frame){function, i, base};
             function = i->callee;
@@ -468,8 +487,9 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
             continue;
         case ASSERT_VALUE:
             if (!read_value(mir, stack, i->left)) {
-                trap_text(diagnostics, function, i->at, i->trap);
-                return 101;
+                out->trap = i->trap;
+                out->status = PANICKED;
+                return;
             }
             i = i->target->first;
             continue;
@@ -479,17 +499,58 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
         case RET: {
             const size_t size = layout_of(function->result).size;
             if (!depth) {
-                return size ? (int)memory[base] : 0;
+                out->bytes = memory + base;
+                out->status = FINISHED;
+                return;
             }
             const Frame caller = frames[--depth];
             base = caller.base;
             function = caller.function;
-            memcpy(memory + base + function->mir->offsets[caller.call->dest], memory + frame.base,
-                   size);
+            if (caller.call->dest != SIZE_MAX && size) {
+                memcpy(memory + base + function->mir->offsets[caller.call->dest],
+                       memory + frame.base, size);
+            }
             i = caller.call->target->first;
             continue;
         }
         }
         i = i->next;
     }
+}
+Execution evaluate_constant(Checked *checked, const Function *entry) {
+    assert(entry->constant);
+    if (!checked->machine) {
+        checked->machine = NEW(checked->program->arena, Machine, 1);
+        *checked->machine = (Machine){0};
+    }
+    Execution out = {0};
+    run(checked, entry, checked->machine, &out);
+    return out;
+}
+int interpret(const Checked *checked, Buffer *diagnostics) {
+    Execution out = {0};
+    Machine machine = {0};
+    run(checked, checked->entry, &machine, &out);
+    switch (out.status) {
+    case FINISHED:
+        return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;
+    case PANICKED:
+        trap_text(diagnostics, out.function, out.at->at, out.trap);
+        return 101;
+    case CALL_LIMIT:
+        trap_text(diagnostics, out.function, out.at ? out.at->at : out.function->body, STACK_FULL);
+        break;
+    case INVALID_REFERENCE:
+        write_string(diagnostics, "error: the interpreter read an invalid reference\n");
+        break;
+    case NO_EXTERNAL:
+        write_string(diagnostics, "error: the interpreter has no external function `");
+        write_string(diagnostics, out.at->callee->name);
+        write_string(diagnostics, "` of these types\n");
+        break;
+    case OUT_OF_STEPS:
+        write_string(diagnostics, "error: the interpreter ran out of steps\n");
+        break;
+    }
+    return 1;
 }

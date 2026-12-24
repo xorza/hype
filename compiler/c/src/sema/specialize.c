@@ -1,5 +1,6 @@
 #include "instance.h"
 #include "mir.h"
+#include "traits.h"
 #include <assert.h>
 
 typedef struct {
@@ -97,39 +98,56 @@ static void too_deep(Arena *arena, const Function *caller, const Instruction *i)
         root = root->caller;
     }
     const char *name = i->callee->origin->name;
-    Span *again = NEW(arena, Span, 1);
-    *again = span_of(i->at->node);
+    const Function *stated = i->at->kind == CALL ? i->at->value.callee : NULL;
+    const char *called_name = stated && stated->origin ? stated->origin->name : name;
+    Note *again = NEW(arena, Note, 1);
+    *again = (Note){&caller->module->syntax.file, span_of(i->at->node),
+                    combine(arena, "an instance of `", name, "` is made here")};
     const bool same_module = root->caller && root->caller->module == caller->module;
     diagnose(
         &caller->module->syntax,
-        (Problem){.span = *again,
+        (Problem){.span = again->span,
                   .text = combine(
-                      arena, "this call makes an instance of `", name,
+                      arena, "this call makes an instance of `", called_name,
                       caller->depth >= 128
                           ? "` deeper than the 128 instances a program may make inside one another"
                           : "` whose arguments are written with more than 65536 types"),
                   .note_file = &caller->module->syntax.file,
-                  .note_span = same_module ? span_of(root->called_at) : *again,
+                  .note_span = same_module ? span_of(root->called_at) : again->span,
                   .more_notes = again,
                   .note_count = same_module ? 1U : 0U,
-                  .note = combine(arena, "an instance of `", name, "` is made here")});
+                  .note = again->text});
+}
+void instantiate_body(Checked *checked, Function *f) {
+    if (!f->mir && f->origin->mir) {
+        f->body = f->origin->body;
+        f->mir = body(checked->program->arena, f);
+        finish_body(checked, f);
+    }
 }
 void specialize(Checked *checked) {
     Arena *arena = checked->program->arena;
-    Function **tail = &checked->functions;
-    while (*tail) {
-        tail = &(*tail)->next;
-    }
     for (Function *caller = checked->functions; caller; caller = caller->next) {
-        if (caller->origin && caller->origin->mir) {
-            caller->body = caller->origin->body;
-            caller->mir = body(arena, caller);
+        if (caller->origin) {
+            instantiate_body(checked, caller);
         }
         if (!caller->mir || (caller->generics.count && !caller->origin)) {
             continue;
         }
         for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
             Function *callee = b->last->callee;
+            if (callee && callee->trait) {
+                if (lower_operator(checked, caller->mir, b->last)) {
+                    continue;
+                }
+                Function **pending = checked->tail;
+                callee = resolve_method(arena, callee);
+                if (*pending) {
+                    check_bodies(checked, *pending);
+                    lower(checked, *pending);
+                }
+                b->last->callee = callee;
+            }
             if (!callee || !callee->origin || callee->index != SIZE_MAX) {
                 continue;
             }
@@ -141,9 +159,7 @@ void specialize(Checked *checked) {
             callee->depth = caller->depth + 1;
             callee->caller = caller;
             callee->called_at = b->last->at->node;
-            callee->index = checked->count++;
-            *tail = callee;
-            tail = &callee->next;
+            enqueue(checked, callee);
         }
     }
 }

@@ -7,6 +7,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g);
 Type substitute(Arena *arena, Generics g, Type pattern);
 void infer(Generics g, Type pattern, Type actual);
 bool inferred(Generics g);
+bool same_arguments(Generics a, Generics b);
 size_t argument_types(Generics g);
 Type record_instance(Arena *arena, Record *master, Generics args);
 void fill_instances(Arena *arena, Record *master);

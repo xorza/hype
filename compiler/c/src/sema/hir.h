@@ -22,6 +22,8 @@ typedef enum {
 } Builtin;
 const char *builtin_name(Builtin op);
 size_t method_arity(Builtin op);
+typedef struct Machine Machine;
+typedef struct Constant Constant;
 typedef struct Binding Binding;
 struct Binding {
     const char *name;
@@ -32,6 +34,8 @@ struct Binding {
     const Node *from;
     size_t slot, guard_slot;
     size_t occurrence;
+    Constant *constant;
+    Function *function;
     Binding *outer, *previous;
 };
 typedef struct Expr Expr;
@@ -42,6 +46,7 @@ struct Shape {
 };
 typedef enum {
     LITERAL,
+    GLOBAL,
     PARAM_VALUE,
     BINDING,
     LET,
@@ -85,6 +90,7 @@ struct Expr {
     const Node *node;
     Expr *first, *next;
     const Member *label;
+    const Constant *named;
     union {
         uint64_t bits;
         Text text;
@@ -122,22 +128,40 @@ struct Function {
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
+    Trait *trait;
+    const Implementation *implementation;
     Intrinsic intrinsic;
-    bool invalid;
+    bool invalid, checking;
+    Constant *constant;
     Mir *mir;
-    Function *next, *next_method;
+    Function *next, *next_method, *next_body;
 };
+struct Constant {
+    const Item *item;
+    Function *function;
+    Constant *previous;
+    Binding *scope;
+    enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
+    enum { PENDING, EVALUATING, EVALUATED } state;
+    Type type;
+    Expr *value;
+    size_t offset;
+};
+
 typedef struct Relocation Relocation;
 struct Relocation {
     size_t offset, target;
+    const Expr *referent;
     Relocation *next;
 };
 
 typedef struct {
     Program *program;
     LangItems lang;
-    Function *functions, *entry, **tail, *builtin_methods;
-    size_t built;
+    Function *functions, *entry, **tail, *builtin_methods, *text_eq;
+    Function *bodies, **body_tail;
+    size_t built, constant_depth;
+    Machine *machine;
     Buffer constants;
     Relocation *relocations;
     size_t count;

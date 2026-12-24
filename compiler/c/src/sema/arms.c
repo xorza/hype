@@ -38,25 +38,43 @@ static Operand subject(Builder *b, const Expr *expr) {
     }
 }
 
-static Operand through(Builder *b, Operand value) {
-    Projection *path = NEW(b->arena, Projection, 1);
-    *path = (Projection){.kind = DEREF_PATH, .parent = value.field};
-    value.type = *value.type.element;
-    value.field = path;
-    value.moving = false;
-    return value;
-}
 static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
     const Member *member = &value.type.record->members[field_start(p) + index];
     Operand field = project(b->arena, value, member);
     field.moving = value.moving;
     return field;
 }
+static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
+    Expr *loan = NEW(b->arena, Expr, 1);
+    Expr *place_expr = NEW(b->arena, Expr, 1);
+    *place_expr = *site;
+    *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
+    source.moving = false;
+    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .left = source});
+}
+static Operand matches_text(Builder *b, Operand value, const Expr *p) {
+    Operand *args = NEW(b->arena, Operand, 2);
+    args[0] = (Operand){.type = p->type, .slot = add_local(b->arena, b->mir, p->type, NULL)};
+    lend(b, pointed_to(b->arena, value), args[0].slot, p, p->type);
+    args[1] = operand(b, p);
+    const Type boolean = primitive("bool");
+    Operand result = {.type = boolean, .slot = add_local(b->arena, b->mir, boolean, NULL)};
+    BasicBlock *next = fresh(b);
+    emit(b, (Instruction){.kind = INVOKE,
+                          .dest = result.slot,
+                          .callee = b->checked->text_eq,
+                          .arity = 2,
+                          .args = args,
+                          .target = next,
+                          .at = p});
+    place(b, next);
+    return result;
+}
 static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail) {
     const Expr *p = shape->pattern;
     value.moving = false;
     if (p->kind == DEREF) {
-        test(b, through(b, value), shape->fields, fail);
+        test(b, pointed_to(b->arena, value), shape->fields, fail);
         return;
     }
     if (p->kind == VARIANT || (p->kind == LITERAL && p->type.kind != UNIT)) {
@@ -67,7 +85,10 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             key = (Operand){.slot = add_local(b->arena, b->mir, tag, NULL), .type = tag};
             emit(b, (Instruction){.kind = DISCRIMINANT, .left = value, .dest = key.slot, .at = p});
             bits = p->value.variant->index;
-        } else if (p->type.kind == FLOAT || reference(p->type)) {
+        } else if (reference(p->type)) {
+            key = matches_text(b, value, p);
+            bits = 1;
+        } else if (p->type.kind == FLOAT) {
             const Type boolean = primitive("bool");
             key = (Operand){.slot = add_local(b->arena, b->mir, boolean, NULL), .type = boolean};
             emit(b, (Instruction){.kind = CALCULATE,
@@ -91,14 +112,6 @@ static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail
             test(b, part(b, value, p, i), &shape->fields[i], fail);
         }
     }
-}
-static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
-    Expr *loan = NEW(b->arena, Expr, 1);
-    Expr *place_expr = NEW(b->arena, Expr, 1);
-    *place_expr = *site;
-    *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
-    source.moving = false;
-    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .left = source});
 }
 static void protect(Builder *b, Subject *s) {
     const Type ty = reference_to(b->arena, SHARED_REF, s->value.type);
@@ -149,7 +162,7 @@ static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase pha
             emit(b, (Instruction){.kind = COPY, .left = value, .dest = held, .at = p});
             value = (Operand){.slot = held, .type = value.type};
         }
-        bind_fields(b, through(b, value), shape->fields, phase);
+        bind_fields(b, pointed_to(b->arena, value), shape->fields, phase);
     } else if (shape->fields) {
         for (size_t i = 0; i < field_count(p); i++) {
             bind_fields(b, part(b, value, p, i), &shape->fields[i], phase);

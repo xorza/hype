@@ -1,5 +1,5 @@
-#include "check.h"
 #include "instance.h"
+#include "traits.h"
 
 static const Type unknown = {.name = "?"};
 
@@ -92,7 +92,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                      .syntax = &item->module->syntax,
                      .type_depth = c->type_depth + 1};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (lang_marker(inner.syntax, a)) {
+        if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a)) {
             continue;
         }
         const Node *mark = required(a, R_VALUE);

@@ -1,6 +1,7 @@
-#include "check.h"
+#include "comptime.h"
 #include "float.h"
 #include "instance.h"
+#include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -189,6 +190,16 @@ Type type_expression(Checker *c, const Node *n) {
         check_error(c, n, "expected a type");
         return unknown;
     }
+    if (base->kind == N_FIELD && required(base, R_BASE)->kind == N_NAME) {
+        const char *id = text(c, base->first);
+        if (!strcmp(id, "Self") && c->function && c->function->owner.name) {
+            return associated_type(c, c->function->owner, base);
+        }
+        const Parameter *param = parameter_named(c->generics, id);
+        if (param && param->node->kind == N_TYPE_PARAM) {
+            return associated_type(c, c->generics.args[param->index].type, base);
+        }
+    }
     if (base->kind == N_NAME && implicit_variant(spelling(c->syntax, base->first)) != LI_NONE) {
         check_error(c, n, "expected a type");
         return unknown;
@@ -196,6 +207,10 @@ Type type_expression(Checker *c, const Node *n) {
     const Item *item = lookup_item(c->module, base);
     if (!item || !item->node) {
         return unknown;
+    }
+    if (type_name(item)) {
+        check_exposure(c->module, base->last, c->exposure, item);
+        return named_type(c, item, n);
     }
     if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
         check_exposure(c->module, base->last, c->exposure, item);
@@ -220,6 +235,13 @@ static void mismatch(Checker *c, const Node *n, Type want, const char *found) {
     check_error(c, n, combine(c->arena, prefix, found, ""));
 }
 static void require_type(Checker *c, const Node *n, Type want, Type actual) {
+    if (unbound(want) && !unbound(actual) && actual.kind != UNKNOWN && actual.kind != NEVER &&
+        !numeric(actual)) {
+        check_error(c, n,
+                    combine(c->arena, combine(c->arena, "expected ", want.name, ", found `"),
+                            actual.name, "`"));
+        return;
+    }
     if (unbound(want) || unbound(actual) || want.kind == UNKNOWN || actual.kind == UNKNOWN ||
         actual.kind == NEVER || same_type(want, actual)) {
         return;
@@ -494,11 +516,11 @@ static Builtin method(Text name) {
     return BUILTIN_COUNT;
 }
 static void declare(Checker *c, Function *f);
-static void signature(Checked *checked, Function *f) {
+void signature(Checked *checked, Function *f) {
     if (f->qualified) {
         return;
     }
-    if (f->package->embedded) {
+    if (f->package->embedded && !f->trait) {
         enqueue(checked, f);
     }
     Checker c = {.checked = checked,
@@ -515,8 +537,15 @@ static void signature(Checked *checked, Function *f) {
     declare(&c, f);
     f->invalid = before != c.syntax->problem_count || f->result.kind == UNKNOWN;
 }
-static Expr *invoke(Checker *c, const Node *n, Function *f, Expr *receiver, Type want) {
+typedef struct {
+    Expr *receiver;
+    Type owner;
+    Type want;
+} CallSite;
+static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
+    Expr *receiver = site.receiver;
+    const Type want = site.want;
     if (tag_of(f->node, R_SAFETY) == V_UNSAFE && !c->in_unsafe) {
         check_error(c, n, "an `unsafe fn` is called in an `unsafe` block");
     }
@@ -528,7 +557,10 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, Expr *receiver, Type
     const Node *callee = required(n, R_CALLEE);
     const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
     Generics g = fresh_arguments(c->arena, f->generics);
-    if (id->kind == N_FIELD && !receiver && f->owner.name) {
+    if (f->trait && !receiver && site.owner.kind != UNKNOWN) {
+        infer(g, f->owner, site.owner);
+    }
+    if (id->kind == N_FIELD && !receiver && f->owner.name && !f->trait) {
         const Node *base = required(id, R_BASE);
         const char *name = f->owner.record ? f->owner.record->item->name : text(c, base->first);
         if (base->kind == N_BRACKET && !read_arguments(c, base, name, g, 0, f->impl_count)) {
@@ -536,6 +568,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, Expr *receiver, Type
         }
         if (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Self")) {
             infer(g, f->owner, c->function->owner);
+        } else if (site.owner.record && site.owner.record->item &&
+                   site.owner.record != site.owner.record->item->value.record) {
+            infer(g, f->owner, site.owner);
         }
     }
     if (callee->kind == N_BRACKET &&
@@ -544,6 +579,16 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, Expr *receiver, Type
     }
     if (receiver) {
         infer(g, f->params[0].type, receiver->type);
+    }
+    if (f->trait && g.args[0].type.kind == TYPE_PARAM) {
+        for (const Bound *b = g.args[0].type.parameter->bounds; b; b = b->next) {
+            if (b->trait == f->trait) {
+                for (size_t i = 1; i < b->args.count; ++i) {
+                    g.args[i] = b->args.args[i];
+                }
+                break;
+            }
+        }
     }
     infer(g, f->result, want);
     size_t index = start;
@@ -576,16 +621,22 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, Expr *receiver, Type
     }
     if ((inferred(g) || (!f->invalid && c->invalid_hint != n)) &&
         complete_arguments(c, callee, g)) {
+        (void)check_bounds(c, n, g);
         e->value.callee = function_instance(c->arena, f, g);
         e->type = e->value.callee->result;
+        if (f->trait) {
+            (void)resolve_method(c->arena, e->value.callee);
+        }
     }
     return e;
 }
 
-static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, Expr *base,
-                         Type want) {
+static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
+    Expr *base = site.receiver;
     signature(c->checked, f);
-    check_visibility(c->module, at, f->module, f->node, token_of(f->node, R_NAME));
+    if (!f->trait) {
+        check_visibility(c->module, at, f->module, f->node, token_of(f->node, R_NAME));
+    }
     if (!f->result.name) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
@@ -613,11 +664,16 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
             }
         }
     }
-    return invoke(c, n, f, base, want);
+    site.receiver = base;
+    return invoke(c, n, f, site);
 }
 static Expr *type_method(Checker *c, const Node *n, Type owner, const Token *at, Type want) {
     Function *f = method_named(c->checked, owner, text(c, at));
-    return f ? call_method(c, n, f, at, NULL, want) : no_method(c, n, owner, at);
+    if (!f) {
+        f = trait_method(c, owner, at);
+    }
+    return f ? call_method(c, n, f, at, (CallSite){.owner = owner, .want = want})
+             : no_method(c, n, owner, at);
 }
 
 static Type receiver_type(Type type) {
@@ -651,7 +707,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             return NULL;
         }
         if (!lookup(c, id) && !strcmp(id, "Self") && c->function->owner.name) {
-            if (!c->function->owner.record) {
+            if (!c->function->owner.record && !c->function->trait && !c->function->implementation) {
                 check_error(c, base,
                             combine(c->arena, "`Self` is `", c->function->owner.name,
                                     "` here, and names a struct or an enum alone where a value is: "
@@ -660,7 +716,19 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             }
             return type_method(c, n, c->function->owner, at, want);
         }
+        const Parameter *p = parameter_named(c->generics, id);
+        if (p && !lookup(c, id) && p->node->kind == N_TYPE_PARAM) {
+            return type_method(c, n, c->generics.args[p->index].type, at, want);
+        }
         if (u && u->node && !lookup(c, id)) {
+            if (u->node->kind == N_TRAIT) {
+                Function *f = method_of(u->value.trait, text(c, at));
+                if (f) {
+                    return call_method(c, n, f, at, (CallSite){.want = want});
+                }
+                named(c, at, "` is no function of the trait");
+                return make_expr(c, n, CALL, unknown, NULL);
+            }
             if (u->node->kind == N_STRUCT || u->node->kind == N_ENUM) {
                 return type_method(c, n, declared_type(c, u, base), at, want);
             }
@@ -671,7 +739,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
                 return make_expr(c, n, CALL, unknown, NULL);
             }
         }
-        const Type to = primitive(id);
+        const Type to = type_name(u) ? named_type(c, u, base) : primitive(id);
         if (to.kind != UNKNOWN && !lookup(c, id)) {
             if ((op == EXACT || op == WRAPPING || op == FITS) &&
                 (numeric(to) || (to.kind == CHARACTER && op != WRAPPING))) {
@@ -684,6 +752,9 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         const Item *module = item_named(c->module, id);
         if (module && module->node && module->node->kind == N_FILE && !lookup(c, id)) {
             const Item *item = lookup_item(c->module, base);
+            if (type_name(item)) {
+                return type_method(c, n, named_type(c, item, base), at, want);
+            }
             if (item && item->node && item->node->kind == N_STRUCT) {
                 return type_method(c, n, declared_type(c, item, base), at, want);
             }
@@ -716,9 +787,10 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         (wrapping && integer(want)) || (floating && want.kind == FLOAT) ? want : unknown;
     Expr *value = check_as(c, base, hint_type, PLACE);
     Type type = receiver_type(value->type);
-    Function *fn = method_named(c->checked, type, text(c, at));
+    Function *fn = op == BUILTIN_COUNT ? receiver_method(c, type, at)
+                                       : method_named(c->checked, type, text(c, at));
     if (fn) {
-        return call_method(c, n, fn, at, value, want);
+        return call_method(c, n, fn, at, (CallSite){.receiver = value, .want = want});
     }
     value = auto_deref(c, value);
     if (op == BUILTIN_COUNT || op == EXACT || op == WRAPPING || op == FITS ||
@@ -750,6 +822,13 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     value->value.variant = variant;
     const Record *record = type.record;
     if (!record) {
+        if (type.kind != UNKNOWN) {
+            check_error(c, ctor.base,
+                        combine(c->arena, "`Self` is `", type.name,
+                                "` here, and names a struct or an enum alone where a value is: the "
+                                "type is written itself"));
+            value->type = unknown;
+        }
         return value;
     }
     const Node *callee = ctor.base;
@@ -760,7 +839,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         value->type = unknown;
         return value;
     }
-    if (callee->kind == N_VARIANT_NAME ||
+    if (record != record->item->value.record || callee->kind == N_VARIANT_NAME ||
         (callee->kind == N_NAME && equals(spelling(c->syntax, callee->first), "Self"))) {
         g = record->generics;
     }
@@ -847,6 +926,16 @@ static Expr *call(Checker *c, const Node *n, Type want) {
     if (!item || !item->node) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
+    if (type_name(item)) {
+        Type owner = named_type(c, item, required(n, R_CALLEE));
+        if (owner.kind == STRUCT_TYPE) {
+            return construct(c, n, (Constructor){.type = owner, .base = callee}, want);
+        }
+        if (owner.kind != UNKNOWN) {
+            check_error(c, callee, "expected a function");
+        }
+        return make_expr(c, n, CALL, unknown, NULL);
+    }
     if (item->node->kind == N_STRUCT) {
         return construct(
             c, n,
@@ -857,7 +946,7 @@ static Expr *call(Checker *c, const Node *n, Type want) {
         check_error(c, callee, "expected a function");
         return make_expr(c, n, CALL, unknown, NULL);
     }
-    return invoke(c, n, item->value.function, NULL, want);
+    return invoke(c, n, item->value.function, (CallSite){.want = want});
 }
 
 Type hint(Checker *c, const Node *n) {
@@ -901,7 +990,11 @@ Type hint(Checker *c, const Node *n) {
     }
     if (n->kind == N_CALL && required(n, R_CALLEE)->kind == N_FIELD) {
         const Node *callee = required(n, R_CALLEE);
-        const Type owner = receiver_type(hint(c, required(callee, R_BASE)));
+        const Type base = hint(c, required(callee, R_BASE));
+        if (equals(spelling(c->syntax, token_of(callee, R_NAME)), "move")) {
+            return base;
+        }
+        const Type owner = receiver_type(base);
         Function *f = method_named(c->checked, owner, text(c, token_of(callee, R_NAME)));
         if (f && owner.kind != UNKNOWN) {
             signature(c->checked, f);
@@ -914,12 +1007,20 @@ Type hint(Checker *c, const Node *n) {
     }
     if (n->kind == N_CALL && required(n, R_CALLEE)->kind == N_NAME) {
         const Item *item = item_named(c->module, text(c, n->first));
+        if (item && item->node && item->node->kind == N_STRUCT &&
+            !item->value.record->generics.count) {
+            return declared_type(c, item, n);
+        }
         if (item && item->node && item->node->kind == N_FN &&
             !item->value.function->generics.count && item->value.function->result.name) {
             return item->value.function->result;
         }
     }
     return unknown;
+}
+static void wrong_operand(Checker *c, const Node *n, Type type) {
+    const char *name = unbound(type) ? type.name : combine(c->arena, "`", type.name, "`");
+    check_error(c, n, combine(c->arena, "this operator does not take ", name, ""));
 }
 static Expr *binary_expr(Checker *c, const Node *n, Type want) {
     const Tag op = tag_of(n, R_OP);
@@ -938,13 +1039,19 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
             expected = other;
         }
     }
-    const Expect usage = assign ? PLACE : GIVEN;
-    Expr *lhs = check_as(c, left, expected, usage);
-    Expr *rhs = check_expr(c, right, logic ? boolean : lhs->type);
-    if ((op == V_EQ || op == V_NE) && reference(lhs->type) && same_type(lhs->type, rhs->type)) {
-        lhs = auto_deref(c, lhs);
-        rhs = auto_deref(c, rhs);
+    Expr *lhs = check_as(c, left, expected, PLACE);
+    if (!logic && op != V_ASSIGN && !builtin_operand(lhs->type)) {
+        return binary_trait(c, n, lhs);
     }
+    if (!assign) {
+        lhs = given(c, lhs, expected, GIVEN);
+    }
+    if (!compare && !logic && op != V_ASSIGN && numeric(lhs->type) &&
+        mixed_operator(c, op, lhs->type, hint(c, right))) {
+        return binary_trait(c, n, lhs);
+    }
+    const Expect rhs_usage = lhs->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
+    Expr *rhs = check_as(c, right, logic ? boolean : lhs->type, rhs_usage);
     lhs->next = rhs;
     if (assign && lhs->type.kind != UNKNOWN) {
         changeable(c, lhs, ASSIGN_VALUE);
@@ -957,7 +1064,7 @@ static Expr *binary_expr(Checker *c, const Node *n, Type want) {
         type.kind != UNBOUND_INT && !(compare && type.kind == CHARACTER) &&
         !((compare || arithmetic) && (type.kind == FLOAT || type.kind == UNBOUND_FLOAT)) &&
         !((op == V_EQ || op == V_NE) && type.kind == BOOLEAN)) {
-        check_error(c, left, combine(c->arena, "this operator does not take `", type.name, "`"));
+        wrong_operand(c, left, type);
     }
     Type result = type;
     if (assign) {
@@ -975,7 +1082,8 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     Expr **tail = &block->first;
     bool has_value = false;
     for (const Node *stmt = child(n, R_STATEMENTS); stmt; stmt = stmt->next) {
-        const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_DEFER;
+        const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_COMPTIME_LET &&
+                           stmt->kind != N_DEFER;
         has_value = value;
         const Expect usage = value ? expect : DISCARD;
         Expr *e = check_as(c, stmt, value ? want : unit, usage);
@@ -999,7 +1107,8 @@ Binding *bind_local(Checker *c, const Node *pat, Type type) {
 }
 Binding *bind_name(Checker *c, const Token *at, Type type) {
     Binding *b = NEW(c->arena, Binding, 1);
-    *b = (Binding){.name = text(c, at), .at = at, .type = type, .outer = c->bindings};
+    *b = (Binding){
+        .function = c->function, .name = text(c, at), .at = at, .type = type, .outer = c->bindings};
     check_name(c->syntax, at, b->name);
     for (const Binding *older = c->history; older; older = older->previous) {
         if (!strcmp(older->name, b->name)) {
@@ -1062,6 +1171,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         c->in_unsafe = previous;
         return body;
     }
+    case N_COMPTIME_LET:
+        return local_constant(c, n);
     case N_LET: {
         const Node *pat = required(n, R_PATTERN);
         const Node *annotation = child(n, R_TY);
@@ -1076,13 +1187,27 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_ARRAY:
         return array_literal(c, n, want, expect);
     case N_BRACKET:
-        return index_expr(c, n);
+        return index_expr(c, n, want);
     case N_TUPLE: {
         Expr *value = make_expr(c, n, TUPLE, unknown, NULL);
         value->type = tuple(c, n, value, want);
         return value;
     }
     case N_FIELD: {
+        if (required(n, R_BASE)->kind == N_NAME && !lookup(c, text(c, n->first))) {
+            const Item *module = item_named(c->module, text(c, n->first));
+            if (module && module->node && module->node->kind == N_FILE) {
+                const Item *member = lookup_item(c->module, n);
+                if (member && member->node && member->node->kind == N_COMPTIME_LET &&
+                    !type_name(member)) {
+                    return computed(c, member->value.constant, n);
+                }
+                if (member) {
+                    check_error(c, n, "expected a value");
+                }
+                return make_expr(c, n, LITERAL, unknown, NULL);
+            }
+        }
         Expr *base = auto_deref(c, check_as(c, required(n, R_BASE), unknown, PLACE));
         const Member *field = find_member(c, base->type, token_of(n, R_NAME));
         Expr *e = make_expr(c, n, PROJECT, field ? field->type : unknown, base);
@@ -1099,11 +1224,24 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             return value;
         }
         if (!b) {
+            const Item *constant = constant_item(c, n);
+            if (!param && constant) {
+                return computed(c, constant->value.constant, n);
+            }
             if (param || item_named(c->module, name)) {
                 check_error(c, n, "expected a value");
             } else {
                 named(c, n->first, "` is not declared");
             }
+            return make_expr(c, n, LITERAL, unknown, NULL);
+        }
+        if (b->constant) {
+            return computed(c, b->constant, n);
+        }
+        if (c->function->constant && b->function != c->function) {
+            check_error(c, n,
+                        combine(c->arena, "`", b->name,
+                                "` is no comptime value: it is known only as the program runs"));
             return make_expr(c, n, LITERAL, unknown, NULL);
         }
         Expr *e = make_expr(c, n, BINDING, b->type, NULL);
@@ -1125,7 +1263,10 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             } else if (p->kind == N_LINE_END) {
                 repeat(&decoded, '\n', 1);
             } else {
-                unsupported(c, p);
+                if (require_lang(c->syntax, &c->checked->lang, LI_FMT, span_of(n),
+                                 "a literal with a substitution is")) {
+                    unsupported(c, p);
+                }
                 return make_expr(c, n, LITERAL, unknown, NULL);
             }
         }
@@ -1176,20 +1317,17 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         if (op != V_NEG && op != V_NOT) {
             break;
         }
-        Expr *arg = check_expr(c, operand, want.kind == UNIT ? unknown : want);
-        if (reference(arg->type)) {
-            check_error(
-                c, n,
-                combine(c->arena, "`", arg->type.name,
-                        op == V_NEG ? "` does not implement `Neg`" : "` does not implement `Not`"));
-            return make_expr(c, n, UNARY, unknown, arg);
+        const Type operand_hint =
+            numeric(want) && builtin_operand(hint(c, operand)) ? want : unknown;
+        Expr *arg = check_as(c, operand, operand_hint, PLACE);
+        if (op == V_NEG && !builtin_operand(arg->type)) {
+            return negate_trait(c, n, arg);
         }
         const Type type = arg->type;
         if (type.kind != UNKNOWN && type.kind != NEVER &&
             (op == V_NEG ? type.kind != SIGNED && type.kind != FLOAT && !unbound(type)
                          : !integer(type) && type.kind != UNBOUND_INT && type.kind != BOOLEAN)) {
-            check_error(c, arg->node,
-                        combine(c->arena, "this operator does not take `", type.name, "`"));
+            wrong_operand(c, arg->node, type);
         }
         Expr *e = make_expr(c, n, UNARY, arg->type, arg);
         e->value.op = op;
@@ -1362,19 +1500,24 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     return e;
 }
 
-static void declare(Checker *c, Function *f) {
-    const Node *n = f->node;
-    const Token *at = token_of(n, R_NAME);
-    const char *name = combine(c->arena, f->module->name, ".", f->name);
-    char *qualified = copy_text(c->arena, (Text){name, strlen(name)});
+const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
+                           const char *identifier) {
+    const Package *package = module->scope->package;
+    const char *name = combine(arena, module->name, ".", identifier);
+    char *qualified = copy_text(arena, (Text){name, strlen(name)});
     for (char *s = qualified; *s; s++) {
         if (*s == '/') {
             *s = '.';
         }
     }
-    f->qualified = c->checked->built == 1 && f->package->built
-                       ? qualified
-                       : combine(c->arena, f->package->manifest.name, "/", qualified);
+    return checked->built == 1 && package->built
+               ? qualified
+               : combine(arena, package->manifest.name, "/", qualified);
+}
+static void declare(Checker *c, Function *f) {
+    const Node *n = f->node;
+    const Token *at = token_of(n, R_NAME);
+    f->qualified = qualified_name(c->arena, c->checked, f->module, f->name);
     const bool main_function = !strcmp(f->name, "main") && !strcmp(f->module->name, "main");
     if (main_function && child(n, R_GENERICS)) {
         named(c, at, "` takes no generic parameters");
@@ -1424,12 +1567,15 @@ static void declare(Checker *c, Function *f) {
         unsupported(c, n);
         return;
     }
-    if (!external && !intrinsic && !child(n, R_BODY)) {
+    if (!external && !intrinsic && !f->trait && !child(n, R_BODY)) {
         diagnose(c->syntax, (Problem){.span = at->span, .text = "this function has no body"});
     }
     const Tag outer =
         f->owner.record ? tag_of(f->owner.record->item->node, R_VISIBILITY) : V_EXPORTED;
-    c->exposure = test ? V_PRIVATE : exposed_by(c->module, n, outer);
+    c->exposure = f->trait ? tag_of(f->trait->item->node, R_VISIBILITY)
+                  : test   ? V_PRIVATE
+                           : exposed_by(c->module, n, outer);
+    read_bounds(c, f->generics, f->impl_count);
     f->result = child(n, R_RET) ? read_type(c, child(n, R_RET)) : unit;
     const Node *params = child(n, R_PARAMS);
     f->arity = node_count(params);
@@ -1504,6 +1650,9 @@ void check(Checked *checked) {
             ++checked->built;
         }
     }
+    checked->tail = &checked->functions;
+    checked->body_tail = &checked->bodies;
+    checked->constants.arena = c->arena;
     resolve(checked);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
@@ -1514,11 +1663,35 @@ void check(Checked *checked) {
                     Record *r = item->value.record;
                     r->generics = parameters(c, (Generics){0}, item->node);
                     r->name = instance_name(c->arena, item->name, r->generics);
+                } else if (item->node->kind == N_TRAIT) {
+                    define_trait(c, item);
                 }
             }
         }
     }
     for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            c->syntax = &m->syntax;
+            c->module = m;
+            for (Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind == N_TRAIT) {
+                    supertraits(c, item->value.trait);
+                }
+            }
+        }
+    }
+    for (Package *p = program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            c->syntax = &m->syntax;
+            c->module = m;
+            for (Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
+                    c->exposure = tag_of(item->node, R_VISIBILITY);
+                    read_bounds(c, item->value.record->generics, 0);
+                    c->exposure = V_PRIVATE;
+                }
+            }
+        }
         if (p->embedded) {
             continue;
         }
@@ -1540,10 +1713,35 @@ void check(Checked *checked) {
     }
     collect_functions(c);
     for (Function *f = checked->functions; f; f = f->next) {
-        signature(checked, f);
+        if (f->node->kind != N_COMPTIME_LET) {
+            signature(checked, f);
+        }
     }
+    for (Package *p = program->first; p; p = p->following) {
+        if (p->embedded) {
+            continue;
+        }
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = &m->syntax;
+            for (Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind != N_COMPTIME_LET) {
+                    continue;
+                }
+                if (type_name(item)) {
+                    (void)named_type(c, item, item->node);
+                }
+            }
+        }
+    }
+    verify_traits(c);
+    check_bodies(checked, checked->functions);
+}
+
+void check_bodies(Checked *checked, Function *first) {
+    Program *program = checked->program;
     bool first_test = true;
-    for (Function *f = checked->functions; f; f = f->next) {
+    for (Function *f = first; f; f = f->next) {
         if (first_test && f->node->kind == N_TEST && f->package->built &&
             f->package != program->core) {
             first_test = false;
@@ -1553,19 +1751,47 @@ void check(Checked *checked) {
                 (void)require_lang(&f->module->syntax, &checked->lang, LI_NO_TEST, span, use);
             }
         }
-        const Node *body = child(f->node, R_BODY);
-        if (!f->result.name || !body) {
-            continue;
-        }
-        c->function = f;
-        c->generics = f->generics;
-        c->syntax = &f->module->syntax;
-        c->module = f->module;
-        c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
-        const size_t before = c->syntax->problem_count;
-        f->body = check_as(c, body, f->result, f->result.kind == UNIT ? DISCARD : RETURNED);
-        if (before != c->syntax->problem_count) {
-            f->invalid = true;
+        if (!f->origin) {
+            check_body(checked, f);
         }
     }
+}
+void finish_body(Checked *checked, Function *f) {
+    *checked->body_tail = f;
+    checked->body_tail = &f->next_body;
+}
+void check_body(Checked *checked, Function *f) {
+    if (f->body || f->checking) {
+        return;
+    }
+    Checker context = {.checked = checked,
+                       .arena = checked->program->arena,
+                       .module = f->module,
+                       .syntax = &f->module->syntax};
+    Checker *c = &context;
+    if (f->constant) {
+        compute_item(c, f->constant->item, f->node);
+        return;
+    }
+    signature(checked, f);
+    const Node *body = child(f->node, R_BODY);
+    if (!f->result.name || !body) {
+        return;
+    }
+    f->checking = true;
+    c->function = f;
+    c->generics = f->generics;
+    c->syntax = &f->module->syntax;
+    c->module = f->module;
+    c->history = c->bindings = f->arity ? &f->params[f->arity - 1] : NULL;
+    const size_t before = c->syntax->problem_count;
+    const Expect usage = f->result.kind == UNIT      ? DISCARD
+                         : f->result.kind == UNKNOWN ? INVALID_HINT
+                                                     : RETURNED;
+    f->body = check_as(c, body, f->result, usage);
+    if (before != c->syntax->problem_count) {
+        f->invalid = true;
+    }
+    f->checking = false;
+    finish_body(checked, f);
 }

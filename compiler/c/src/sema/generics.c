@@ -1,4 +1,4 @@
-#include "check.h"
+#include "comptime.h"
 #include "instance.h"
 #include <string.h>
 
@@ -10,15 +10,6 @@ const Parameter *parameter_named(Generics g, const char *name) {
         }
     }
     return NULL;
-}
-static bool has_copy(const Syntax *s, const Node *bound) {
-    if (!bound) {
-        return false;
-    }
-    if (bound->kind == N_BINARY && tag_of(bound, R_OP) == V_ADD) {
-        return has_copy(s, required(bound, R_LHS)) || has_copy(s, required(bound, R_RHS));
-    }
-    return bound->kind == N_NAME && equals(spelling(s, bound->first), "Copy");
 }
 static size_t count(const Node *list) {
     size_t total = 0;
@@ -79,7 +70,6 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
             p->value_type = type;
             arg = (Argument){.symbol = p, .type = type};
         } else {
-            p->copyable = has_copy(c->syntax, child(n, R_BOUND));
             for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
                 const Text ident = spelling(c->syntax, required(attr, R_VALUE)->first);
                 if (equals(ident, "unsized")) {
@@ -107,6 +97,38 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
             return true;
         }
     }
+    Constant *constant = NULL;
+    if (n->kind == N_NAME) {
+        for (Binding *b = c->bindings; b; b = b->outer) {
+            if (equals(spelling(c->syntax, n->first), b->name)) {
+                if (!b->constant) {
+                    check_error(
+                        c, n,
+                        combine(c->arena, "`", b->name,
+                                "` is no comptime value: it is known only as the program runs"));
+                    return false;
+                }
+                constant = b->constant;
+                break;
+            }
+        }
+    }
+    if (!constant) {
+        const Item *value = constant_item(c, n);
+        if (value) {
+            constant = value->value.constant;
+        }
+    }
+    if (constant) {
+        Expr *e = computed(c, constant, n);
+        if (e->type.kind == UNKNOWN) {
+            return false;
+        }
+        if (e->kind == LITERAL && same_type(e->type, type)) {
+            *out = (Argument){.type = type, .bits = e->value.bits};
+            return true;
+        }
+    }
     uint64_t bits = 0;
     if (read_integer(c, n, type, &bits)) {
         *out = (Argument){.type = type, .bits = bits};
@@ -118,8 +140,8 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
                 "`: an integer literal, a value parameter of the type, or a comptime value of it"));
     return false;
 }
-static void wrong_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
-                        size_t written) {
+void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
+                         size_t written) {
     Buffer message = {.arena = c->arena};
     write_string(&message, "`");
     write_string(&message, name);
@@ -140,7 +162,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
     const Node *list = at->kind == N_BRACKET ? child(at, R_ARGS) : NULL;
     const size_t written = count(list);
     if (written > total) {
-        wrong_count(c, at, name, total, total, written);
+        wrong_generic_count(c, at, name, total, total, written);
         return false;
     }
     size_t i = first;
@@ -152,7 +174,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
                 valid = false;
             }
         } else {
-            const Type ty = read_type(c, n);
+            const Type ty = p->unsized ? type_expression(c, n) : read_type(c, n);
             if (ty.kind == UNKNOWN) {
                 valid = false;
             }
@@ -192,7 +214,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         --min;
     }
     if (written < min || written > g.count) {
-        wrong_count(c, site, item->name, min, g.count, written);
+        wrong_generic_count(c, site, item->name, min, g.count, written);
         return unknown;
     }
     if (declared_type(c, item, n).kind == UNKNOWN) {

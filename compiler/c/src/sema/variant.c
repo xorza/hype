@@ -1,4 +1,4 @@
-#include "check.h"
+#include "comptime.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -17,13 +17,16 @@ static Type owner_of(Checker *c, const Node *base) {
         required(id, R_BASE)->kind == N_NAME) {
         const char *member = copy_text(c->arena, spelling(c->syntax, id->last));
         const Item *other = item_named(item->module, member);
-        if (other && other->node && other->node->kind == N_ENUM) {
+        if (other && other->node && (other->node->kind == N_ENUM || type_name(other))) {
             item = lookup_item(c->module, id);
         } else {
             return unknown;
         }
     } else if (id->kind != N_NAME) {
         return unknown;
+    }
+    if (type_name(item)) {
+        return named_type(c, item, base);
     }
     return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item, base)
                                                             : unknown;

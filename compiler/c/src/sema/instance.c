@@ -1,5 +1,5 @@
 #include "instance.h"
-#include "scope.h"
+#include "traits.h"
 #include <assert.h>
 #include <string.h>
 
@@ -28,7 +28,7 @@ bool inferred(Generics g) {
     }
     return true;
 }
-static bool same_arguments(Generics a, Generics b) {
+bool same_arguments(Generics a, Generics b) {
     assert(a.count == b.count);
     for (size_t i = 0; i < a.count; i++) {
         const Argument x = a.args[i], y = b.args[i];
@@ -41,7 +41,7 @@ static bool same_arguments(Generics a, Generics b) {
 size_t argument_types(Generics g) {
     size_t count = 0;
     for (size_t i = 0; i < g.count && count <= TYPE_LIMIT; i++) {
-        if (g.params[i]->node->kind == N_TYPE_PARAM) {
+        if (g.params[i]->node->kind != N_VALUE_PARAM) {
             count += g.args[i].type.nested + 1;
         }
     }
@@ -145,6 +145,9 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         return pattern;
     }
     if (pattern.kind == TYPE_PARAM) {
+        if (pattern.parameter->projection) {
+            return specialize_assoc(arena, pattern.parameter, g);
+        }
         const Argument *arg = argument_for(g, pattern.parameter);
         if (!arg) {
             return pattern;
@@ -208,7 +211,6 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->members = NEW(arena, Member, master->count);
     record->depth = 1;
     record->must_close = master->must_close;
-    record->copyable = master->copyable;
     for (size_t i = 0; i < master->count; i++) {
         Member *m = &record->members[i];
         *m = master->members[i];
@@ -275,6 +277,8 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->origin = master;
     f->instances = master->instances;
     f->next = NULL;
+    f->next_body = NULL;
+    f->checking = false;
     f->mir = NULL;
     master->instances = f;
     return f;

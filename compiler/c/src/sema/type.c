@@ -115,7 +115,17 @@ bool copyable(Type type) {
     if (type.kind == TYPE_PARAM) {
         return type.parameter->copyable;
     }
-    return !unsized(type) && type.kind != MUT_REF && (!type.record || type.record->copyable);
+    if (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) {
+        return record_copy(type);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; ++i) {
+            if (!copyable(type.record->members[i].type)) {
+                return false;
+            }
+        }
+    }
+    return !unsized(type) && type.kind != MUT_REF;
 }
 bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
@@ -204,8 +214,7 @@ const Member *member_of(Type type, const char *name) {
 
 Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
-    *record = (Record){
-        .count = count, .members = members, .copyable = true, .depth = 1, .state = COMPLETE};
+    *record = (Record){.count = count, .members = members, .depth = 1, .state = COMPLETE};
     size_t nested = 0;
     for (size_t i = 0; i < count && nested < TYPE_LIMIT; i++) {
         nested += members[i].type.nested + 1;
@@ -224,7 +233,6 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         write_string(&name, field->name);
         write_string(&name, ": ");
         write_string(&name, field->type.name);
-        record->copyable = record->copyable && copyable(field->type);
         record->needs_drop = record->needs_drop || needs_drop(field->type);
         record->holds_ref = record->holds_ref || holds_reference(field->type);
         if (field->type.record && field->type.record->depth >= record->depth) {

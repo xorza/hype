@@ -1,5 +1,6 @@
-#include "check.h"
+#include "comptime.h"
 #include "instance.h"
+#include "traits.h"
 #include <string.h>
 
 static bool builtin_owner(Type a, Type b) {
@@ -32,7 +33,8 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
         return;
     }
     const Type ty = reference(b->type) ? *b->type.element : b->type;
-    if (index || (ty.kind != UNKNOWN && !same_type(ty, f->owner))) {
+    if (index ||
+        (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
         const char *message =
             "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`";
         diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
@@ -68,14 +70,8 @@ static bool builtin_header(Type type, Generics g) {
 static void methods(Checker *c, const Node *block) {
     const Node *trait = child(block, R_IMPLEMENTED);
     const bool library = c->module->scope->package->embedded;
-    if (library && trait) {
-        return;
-    }
     if (trait) {
-        const Item *item = lookup_item(c->module, trait);
-        if (item) {
-            check_error(c, trait, "expected a trait");
-        }
+        implement(c, block);
         return;
     }
     const Node *ty = required(block, R_TY);
@@ -84,6 +80,7 @@ static void methods(Checker *c, const Node *block) {
     const bool builtin = child(block, R_ATTRIBUTES) && before == c->syntax->problem_count &&
                          lang_marker(c->syntax, child(block, R_ATTRIBUTES));
     c->generics = parameters(c, (Generics){0}, block);
+    read_bounds(c, c->generics, 0);
     c->indirect = library;
     Type owner = type_expression(c, ty);
     c->indirect = false;
@@ -208,23 +205,39 @@ static void collect_test(Checker *c, Package *p, const Node *n) {
     enqueue(c->checked, test);
 }
 void collect_functions(Checker *c) {
-    c->checked->tail = &c->checked->functions;
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = &m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
-                if (n->kind == N_TEST && !p->embedded) {
+                if (n->kind == N_TRAIT || n->kind == N_STRUCT || n->kind == N_ENUM) {
+                    const Item *item = item_named(
+                        m, copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME))));
+                    if (!item || item->node != n) {
+                        continue;
+                    }
+                    if (n->kind == N_TRAIT) {
+                        trait_items(c, item->value.trait);
+                    } else {
+                        derive(c, item);
+                    }
+                } else if (n->kind == N_TEST && !p->embedded) {
                     collect_test(c, p, n);
                 } else if (n->kind == N_IMPL) {
                     methods(c, n);
                     c->generics = (Generics){0};
-                } else if (n->kind == N_FN && !p->embedded) {
+                } else if ((n->kind == N_FN || n->kind == N_COMPTIME_LET) && !p->embedded) {
                     const char *name =
                         copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME)));
                     const Item *it = item_named(m, name);
                     if (it && it->node == n) {
-                        enqueue(c->checked, it->value.function);
+                        if (n->kind == N_COMPTIME_LET) {
+                            if (!type_name(it)) {
+                                collect_constant(c->checked, it);
+                            }
+                        } else {
+                            enqueue(c->checked, it->value.function);
+                        }
                     }
                 }
             }

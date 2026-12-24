@@ -1,6 +1,18 @@
 #include "mir.h"
+#include "instance.h"
+#include "traits.h"
 #include <assert.h>
 #include <string.h>
+
+Operand pointed_to(Arena *arena, Operand base) {
+    assert(base.type.element);
+    Projection *path = NEW(arena, Projection, 1);
+    *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
+    base.type = *base.type.element;
+    base.field = path;
+    base.moving = false;
+    return base;
+}
 
 Operand project(Arena *arena, Operand base, const Member *field) {
     Projection *path = NEW(arena, Projection, 1);
@@ -109,6 +121,9 @@ Operand input_at(const Instruction *i, size_t index) {
 }
 
 Type written_type(const Instruction *i) {
+    if (i->kind == INVOKE) {
+        return i->callee->result;
+    }
     if (i->kind == DISCRIMINANT) {
         return tag_type(i->left.type.record);
     }
@@ -195,7 +210,7 @@ static void value(Buffer *out, Operand op) {
         write_string(out, op.type.name);
     }
 }
-static const char *trap_message(Trap trap) {
+const char *trap_message(Trap trap) {
     static const char *const messages[] = {[INDEX_BOUNDS] = "index out of bounds",
                                            [ALLOC_FAILED] = "memory allocation failed",
                                            [UNIMPLEMENTED] = "not implemented",
@@ -209,7 +224,75 @@ static const char *trap_message(Trap trap) {
                                            [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
     return messages[trap];
 }
-static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
+static const char *callee_name(Arena *arena, const Function *f) {
+    if (!f->implementation) {
+        return f->qualified;
+    }
+    const Bound *bound = &f->implementation->header;
+    const Checked *checked = bound->trait->checked;
+    const Item *item = bound->trait->item;
+    const Type owner = bound->args.args[0].type;
+    const char *self = owner.name;
+    if (owner.record && owner.record->item) {
+        self = qualified_name(arena, checked, owner.record->item->module, self);
+    }
+    const char *trait = qualified_name(arena, checked, item->module, bound_name(arena, bound));
+    const char *prefix = combine(arena, combine(arena, "<", self, " as "), trait, ">.");
+    const char *name = copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
+    const char *full = qualified_name(arena, checked, f->module, combine(arena, prefix, name, ""));
+    return f->origin ? instance_name(arena, full, f->generics) : full;
+}
+
+static void show_constant(Buffer *out, const Checked *checked, const Expr *e, size_t start) {
+    if (e->kind == LITERAL && reference(e->type)) {
+        show_text(out, e->value.text);
+        return;
+    }
+    write_string(out, "const ");
+    if (e->kind == GLOBAL) {
+        write_string(out, e->named->function->qualified);
+        return;
+    }
+    write_string(out, e->type.name);
+    write_string(out, " \"");
+    const char *digits = "0123456789abcdef";
+    const size_t bytes = layout_of(e->type).size;
+    for (size_t j = 0; j < bytes; ++j) {
+        const unsigned byte = (unsigned char)checked->constants.data[start + j];
+        repeat(out, digits[byte >> 4U], 1);
+        repeat(out, digits[byte & 15U], 1);
+    }
+    repeat(out, '"', 1);
+    if (!holds_reference(e->type)) {
+        return;
+    }
+    size_t from = start;
+    for (;;) {
+        const Relocation *found = NULL;
+        for (const Relocation *r = checked->relocations; r; r = r->next) {
+            if (r->offset >= from && r->offset - start < bytes &&
+                (!found || r->offset < found->offset)) {
+                found = r;
+            }
+        }
+        if (!found) {
+            break;
+        }
+        write_string(out, from == start ? " (" : ", ");
+        decimal(out, found->offset - start);
+        write_string(out, ": ");
+        if (found->referent) {
+            show_constant(out, checked, found->referent, found->target);
+        } else {
+            decimal(out, found->target);
+        }
+        from = found->offset + 8;
+    }
+    if (from != start) {
+        repeat(out, ')', 1);
+    }
+}
+static void instruction(Buffer *out, const Instruction *i, const Checked *checked) {
     if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
         slot(out, i->dest, i->field);
         write_string(out, " = ");
@@ -230,18 +313,8 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
     case ADDRESS:
         write_string(out, i->at->type.kind == MUT_REF ? "&mut " : "&");
         if (i->left.slot == SIZE_MAX) {
-            const Type type = i->left.type;
-            write_string(out, "const ");
-            write_string(out, type.name);
-            write_string(out, " \"");
-            const char *digits = "0123456789abcdef";
-            const size_t bytes = layout_of(type).size;
-            for (size_t j = 0; j < bytes; ++j) {
-                const unsigned byte = (unsigned char)pool->data[i->constant + j];
-                repeat(out, digits[byte >> 4U], 1);
-                repeat(out, digits[byte & 15U], 1);
-            }
-            repeat(out, '"', 1);
+            const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
+            show_constant(out, checked, value, i->constant);
         } else {
             slot(out, i->left.slot, i->left.field);
         }
@@ -336,7 +409,7 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
     }
     case INVOKE:
         write_string(out, "call ");
-        write_string(out, i->callee->qualified);
+        write_string(out, callee_name(out->arena, i->callee));
         write_string(out, "(");
         for (size_t a = 0; a < i->arity; a++) {
             if (a) {
@@ -387,7 +460,7 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
     write_string(out, "\n");
 }
 void dump_mir(const Checked *checked, Buffer *out) {
-    for (const Function *f = checked->functions; f; f = f->next) {
+    for (const Function *f = checked->bodies; f; f = f->next_body) {
         if (!f->mir || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
@@ -409,7 +482,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
             write_string(out, ":\n");
             for (const Instruction *i = block->first; i; i = i->next) {
                 write_string(out, "    ");
-                instruction(out, i, &checked->constants);
+                instruction(out, i, checked);
             }
         }
     }

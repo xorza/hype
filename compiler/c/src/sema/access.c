@@ -1,4 +1,5 @@
 #include "loans.h"
+#include "lower.h"
 #include <assert.h>
 #include <string.h>
 
@@ -80,8 +81,24 @@ static void ended(const Loans *loans, const Instruction *loan, size_t holder, co
         result
             ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
             : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
+    const Expr *of = loan->at->first;
+    const Expr *base = of;
+    while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
+        base = base->first;
+    }
+    Note *why = NULL;
+    if (!local->name && loan->at->type.kind == SHARED_REF && !copyable(local->type) &&
+        (base->kind == GLOBAL || promotable(of))) {
+        why = NEW(loans->arena, Note, 1);
+        *why = (Note){.text = combine(
+                          loans->arena,
+                          "a constant lives as long as the program where its type is `Copy`, and `",
+                          local->type.name, "` is not")};
+    }
     diagnose(loans->syntax,
-             (Problem){.span = span_of(loan->at->node),
+             (Problem){.more_notes = why,
+                       .note_count = why ? 1U : 0U,
+                       .span = span_of(loan->at->node),
                        .text = text,
                        .note_file = &loans->syntax->file,
                        .note_span = local->name ? at->last->span : span_of(at),
