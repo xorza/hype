@@ -559,7 +559,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
     ),
     // What may change behind a `&`, so no tag is hidden in it.
-    LangSpec::structure("shared", "Shared", &["T"], &[field("value", LangTy::Param(0))]),
+    LangSpec::structure(
+        "shared",
+        "Shared",
+        &["T"],
+        &[field("value", LangTy::Param(0))],
+    ),
     LangSpec::traits(
         "show",
         "Show",

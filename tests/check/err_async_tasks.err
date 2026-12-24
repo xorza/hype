@@ -70,6 +70,6 @@ src/main.hype:78:42: error: `*u8` does not implement `Send`
 src/main.hype:78:42: note: this closure captures `locked`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                                          ^^^^^
-hype.core/src/sync.hype:42:22: note: required by this impl
+hype.core/src/sync.hype:41:22: note: required by this impl
 unsafe impl[T: Send] Sync for Mutex[T] { }
                      ^^^^
