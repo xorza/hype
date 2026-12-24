@@ -180,9 +180,9 @@ impl Program {
                 .any(|field| self.destroys_with(field.ty, params)),
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.destroys_with(elem, params),
             TyKind::Closure(_) => self.destroys_with(self.captures(ty), params),
-            // Any type may stand behind it.
-            TyKind::Dyn(_) => true,
-            TyKind::Param(_) | TyKind::Assoc(_) => params == Params::AsMarked,
+            // Any type may stand behind it, and any may an impl give.
+            TyKind::Dyn(_) | TyKind::Assoc(_) => true,
+            TyKind::Param(_) => params == Params::AsMarked,
             TyKind::Bool
             | TyKind::Char
             | TyKind::Int(_)

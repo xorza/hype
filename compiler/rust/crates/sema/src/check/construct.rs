@@ -55,6 +55,7 @@ impl Checker<'_> {
         let Ok(args) = self.item_args(def, written, node) else {
             return self.error_expr(node);
         };
+        self.oblige(def, args, node);
         let ty = self.names.intern(TyKind::Adt { def, args });
         let inits = IdList::default();
         self.push(Expr::Variant { variant, inits }, ty, node)
@@ -447,6 +448,7 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
+        self.oblige(def, adt_args, node);
         let Ok(of) = self.struct_fields(def, adt_args, node) else {
             self.forget_args(adt_args);
             self.arguments_alone(args);
@@ -487,6 +489,7 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
+        self.oblige(def, adt_args, node);
         let ty = self.names.intern(TyKind::Adt {
             def,
             args: adt_args,

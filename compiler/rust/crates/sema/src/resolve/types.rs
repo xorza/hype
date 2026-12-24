@@ -3,6 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
+use source::Location;
 use syntax::{IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, UnaryOp};
 
 use crate::program::Program;
@@ -19,10 +20,13 @@ use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
+use crate::program::named_type::NamedType;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
+use crate::program::trait_ref::{Bound, BoundsOf, TraitRef};
 use crate::program::ty::{
-    Arg, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
+    Arg, ArgsId, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId,
+    TyKind,
 };
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::dyn_types::DynWritten;
@@ -106,6 +110,7 @@ impl Resolver<'_> {
             _ => (node, None),
         };
         if let Some(reflected) = self.reflected_ty(base) {
+            self.reflected_ty_count += 1;
             if let Some(given) = &mut self.given {
                 let index = index::from_usize(self.generic_scope.len() + given.len());
                 given.push(base);
@@ -503,6 +508,7 @@ impl Resolver<'_> {
         audience: Audience,
         node: NodeId,
     ) -> TyId {
+        let reflected_ty_count = self.reflected_ty_count;
         let mark = self.args.len();
         let params = self.program.generics[def].clone();
         let count = params.end - params.start;
@@ -577,12 +583,66 @@ impl Resolver<'_> {
         let ty = match result {
             Ok(()) => {
                 let args = self.program.types.args.intern(&self.args[mark..]);
+                // What a loop gives the member of a struct is known in each type of it, where the
+                // member is read again.
+                let is_reflected = self.reflected_ty_count > reflected_ty_count;
+                let is_stand_in = is_reflected && !self.program.are_structs_read;
+                if !is_stand_in && self.given.is_none() {
+                    self.hold_type(def, args, at);
+                }
                 TyKind::Adt { def, args }
             }
             Err(Reported(())) => TyKind::Error,
         };
         self.args.truncate(mark);
         self.intern(ty)
+    }
+
+    /// Holds the arguments `args` of the struct or enum `def`, named at `at`, to the bounds it
+    /// states, now or once every declaration is read.
+    fn hold_type(&mut self, def: DefId, args: ArgsId, at: Location) {
+        if args == Program::NO_ARGS {
+            return;
+        }
+        let of = self.reading;
+        let named = NamedType { def, args, of, at };
+        if self.program.are_structs_read {
+            self.hold_args(named);
+        } else {
+            self.program.named_types.push(named);
+        }
+    }
+
+    /// Holds the arguments of a type named in another item than the one being read, once every
+    /// declaration is.
+    pub(crate) fn hold_elsewhere(&mut self, named: NamedType) {
+        match named.of {
+            Some(BoundsOf::Def(def)) => {
+                self.enter_item(def);
+                self.env = self.program.bounds[def].clone();
+            }
+            Some(BoundsOf::Impl(block)) => {
+                self.enter(self.program.impls[block].module);
+                self.env = self.program.impl_bounds[block].clone();
+            }
+            None => {}
+        }
+        self.reading = named.of;
+        self.hold_args(named);
+    }
+
+    fn hold_args(&mut self, NamedType { def, args, at, .. }: NamedType) {
+        for nth in self.program.bounds[def].clone() {
+            let Bound { trait_ref, node } = self.program.predicates[index::to_usize(nth)];
+            let goal = TraitRef {
+                def: trait_ref.def,
+                args: self.program.subst_args(trait_ref.args, args),
+            };
+            if let Err(unmet) = self.program.solve(goal, self.env()) {
+                let bound_at = self.program.location(def, node);
+                self.unmet(unmet, at, Some(bound_at));
+            }
+        }
     }
 
     /// Holds the argument of a type parameter to the parameter's mark, now or once every
@@ -760,9 +820,11 @@ impl Resolver<'_> {
             self.error(SemaError::Resolve(ResolveError::DefaultCycle { at }));
             return self.intern(TyKind::Error);
         }
+        // It may name an associated type of a parameter before it.
+        self.type_bounds_of(def);
         self.defaults_open.push((def, nth));
         let ty = self.away(|resolver| {
-            resolver.enter_item(def);
+            resolver.enter_adt(def);
             let start = resolver.program.generics[def].start;
             resolver.generic_scope = start..start + nth;
             resolver.ty(node, resolver.program.audience_of(def))

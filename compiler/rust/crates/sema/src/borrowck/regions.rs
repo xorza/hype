@@ -11,6 +11,7 @@ use crate::mir::{
 };
 use crate::program::Program;
 use crate::program::adt_region::Variance;
+use crate::program::assoc_regions::OfRegion;
 use crate::program::ty::{TyId, TyKind};
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
@@ -47,6 +48,8 @@ pub(crate) struct Regions {
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
     lists: Vec<RegionId>,
+    /// What each region of the part being read is of.
+    found: Vec<OfRegion<u32>>,
     pub(crate) constraints: Vec<Outlives>,
     /// What each region holds, once [`solve`](Self::solve) has found it.
     pub(crate) values: Vec<BitSet<Element>>,
@@ -145,6 +148,7 @@ impl Regions {
             universal_count,
             count,
             constraints: Vec::new(),
+            found: Vec::new(),
             lists: (0..count).map(RegionId::new).collect(),
             values: Vec::new(),
         }
@@ -186,13 +190,15 @@ impl Regions {
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
-    /// part's regions, which are among them.
+    /// part's regions, which are among them, or the constant data's. Those that one of the part's
+    /// is of are one, `at` which the part is read or written.
     pub(crate) fn part(
         &mut self,
         program: &Program,
         ty: TyId,
         regions: PlaceRegions,
         step: Projection,
+        at: Point,
     ) -> (TyId, PlaceRegions) {
         // A value an array is made of, at its position.
         if let (TyKind::Array { elem, .. }, Projection::Field(_)) = (program.types[ty], step) {
@@ -213,10 +219,23 @@ impl Regions {
             _ => ty,
         };
         let start = index::from_usize(self.lists.len());
-        program.field_regions(captured, position, part, &mut |nth| {
-            let region = self.nth(regions, nth);
-            self.lists.push(region);
-        });
+        let mut found = mem::take(&mut self.found);
+        found.clear();
+        program.field_regions(captured, position, part, &mut found);
+        for of in &found {
+            let region = of
+                .region
+                .map_or(Self::CONSTANT, |nth| self.nth(regions, nth));
+            let slot = index::to_usize(start + of.position);
+            if let Some(&first) = self.lists.get(slot) {
+                self.outlives(first, region, at);
+                self.outlives(region, first, at);
+            } else {
+                debug_assert_eq!(slot, self.lists.len());
+                self.lists.push(region);
+            }
+        }
+        self.found = found;
         let len = index::from_usize(self.lists.len()) - start;
         debug_assert_eq!(len, program.region_count(part));
         (part, PlaceRegions { start, len })
@@ -239,6 +258,7 @@ impl Regions {
         mir: &Mir,
         place: Place,
         derefs: &mut Vec<(RegionId, Mutability)>,
+        at: Point,
     ) -> (TyId, PlaceRegions) {
         let mut ty = mir.locals[place.local].ty;
         let mut regions = self.of_local(place.local);
@@ -248,7 +268,7 @@ impl Regions {
                 | Projection::VariantField { .. }
                 | Projection::Index(_)
                 | Projection::Range { .. } => {
-                    (ty, regions) = self.part(program, ty, regions, step);
+                    (ty, regions) = self.part(program, ty, regions, step, at);
                 }
                 Projection::Deref => match program.types[ty] {
                     TyKind::Ref {

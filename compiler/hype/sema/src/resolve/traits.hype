@@ -1,6 +1,7 @@
 //! What the resolver reads of traits: the header of each impl, its associated types, the
 //! bounds of every definition and block, and the rules impls are held to.
 
+use collections.bit_set.BitSet
 use collections.id.Run
 use core.cmp.Ord
 use core.iter.Iterator
@@ -35,7 +36,6 @@ use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_args_in, subst_in}
 use program.trait_ref.{Bound, BoundsOf, TraitRef, UnreadBound}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait, TyId, TyKind}
-use program.unbuilt.Unbuilt
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
@@ -283,48 +283,88 @@ fn with_def(program: &Program, audience: Audience, def: DefId, package: PackageI
     }
 }
 
-/// Reads the bounds of every `impl` block and every definition, in their order: an item of
+/// Reads the bounds of every trait and of its associated types, then of every struct and enum:
+/// the header of an `impl` may name a type that takes a default, which may be an associated type
+/// of a parameter before it.
+pub fn type_bounds(resolver: &mut Resolver) {
+    resolver.unread_types = BitSet.new(resolver.program.heap, resolver.program.defs.len())
+    mut types = Vec.new(resolver.program.heap)
+    for def in resolver.program.defs.ids() {
+        let row = resolver.program.bounds.push(Run.new(0, 0))
+        assert(row == def)
+        if resolver.program.defs[def].kind is .Struct | .Enum {
+            resolver.unread_types.insert(def)
+            types.push(def)
+        }
+    }
+    for of in &[DefKind.Trait, DefKind.AssocType] {
+        for def in resolver.program.defs.ids() {
+            let Def(kind:, parent:, ..) = resolver.program.defs[def]
+            if kind == *of && !(parent is .Impl(..)) {
+                def_bounds(resolver, def)
+            }
+        }
+    }
+    for def in types.move() {
+        type_bounds_of(resolver, def)
+    }
+}
+
+/// Reads the bounds of `def`, a struct or an enum, where they are still to be read.
+pub(parent) fn type_bounds_of(resolver: &mut Resolver, def: DefId) {
+    if resolver.unread_types.contains(def) {
+        resolver.unread_types.remove(def)
+        resolver.away(|resolver| { def_bounds(resolver, def) })
+    }
+}
+
+/// Reads the bounds of every `impl` block and every definition left, in their order: an item of
 /// a block or a trait has the block's or the trait's first, and a trait's item `Self`'s
 /// bound by the trait before them. Then reports each trait that bounds itself, through
 /// others or not.
 pub fn bounds(resolver: &mut Resolver) {
     for block in resolver.program.impls.ids() {
-        let start = resolver.program.predicates.len()
-        block_bounds(resolver, block)
-        let run = Run.new(start, resolver.program.predicates.len())
+        mut bounds = Vec.new(resolver.program.heap)
+        block_bounds(resolver, block, &mut bounds)
+        let run = resolver.program.keep_bounds(bounds.as_slice())
         let row = resolver.program.impl_bounds.push(run)
         assert(row == block)
     }
     for def in resolver.program.defs.ids() {
-        let start = resolver.program.predicates.len()
-        def_bounds(resolver, def)
-        let run = Run.new(start, resolver.program.predicates.len())
-        let row = resolver.program.bounds.push(run)
-        assert(row == def)
+        let Def(kind:, parent:, ..) = resolver.program.defs[def]
+        let is_read = match kind {
+            .Trait | .Struct | .Enum => true,
+            .AssocType => !(parent is .Impl(..)),
+            _ => false,
+        }
+        if !is_read {
+            def_bounds(resolver, def)
+        }
     }
     effect_bounds(resolver)
     trait_cycles(resolver)
 }
 
-fn block_bounds(resolver: &mut Resolver, block: ImplId) {
+fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound]) {
     let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
     resolver.enter(module)
+    resolver.reading = Some(BoundsOf.Impl(block))
     resolver.known = condition_of_impl(resolver.program, block)
     resolver.generic_scope = resolver.program.impl_generics[block]
     match of {
-        // A derived impl bounds each type parameter of its type by its trait.
-        .Trait(derived: Some(_), header:, ..) => {
+        // A derived impl has the bounds of its type, whose parameters it has, and bounds each
+        // type parameter by its trait.
+        .Trait(derived: Some(def), header:, ..) => {
             let header = match header {
                 .Done(Ok(header)) => header,
                 _ => { return },
             }
+            bounds.push_all(resolver.program.bounds_of(def))
             for nth in 0..resolver.generic_scope.len() {
                 match resolver.param_arg(nth) {
                     Ok(.Ty(ty)) => {
                         let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
-                        resolver.program.predicates.push(
-                            Bound(trait_ref: TraitRef(def: header.def, args:), node:),
-                        )
+                        bounds.push(Bound(trait_ref: TraitRef(def: header.def, args:), node:))
                     },
                     _ => { },
                 }
@@ -335,7 +375,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId) {
                 .Impl(generics:, ..) => generics,
                 _ => { panic("a written block's node is its `impl`") },
             }
-            param_bounds(resolver, generics, 0, BoundsOf.Impl(block), Audience.Module)
+            param_bounds(resolver, generics, 0, Audience.Module, bounds)
         },
     }
 }
@@ -358,7 +398,15 @@ fn trait_self(resolver: &mut Resolver) -> TyId {
     }
 }
 
+/// Reads the bounds of `def`, and keeps them.
 fn def_bounds(resolver: &mut Resolver, def: DefId) {
+    mut bounds = Vec.new(resolver.program.heap)
+    read_bounds(resolver, def, &mut bounds)
+    let run = resolver.program.keep_bounds(bounds.as_slice())
+    resolver.program.bounds[def] = run
+}
+
+fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
     let Def(kind:, node:, parent:, ..) = resolver.program.defs[def]
     let audience = audience_of(resolver.program, def)
     // Each definition's own are read where it is: a body's comptime value has its
@@ -367,6 +415,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
         return
     }
     enter_function_scope(resolver, def)
+    resolver.reading = Some(BoundsOf.Def(def))
     let inherited = match parent {
         .Module => Run.new(0, 0),
         .Impl(block) => resolver.program.impl_bounds[block],
@@ -374,9 +423,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
         .Trait(owner) => {
             if own_args(resolver, owner) is Some(args) {
                 let owner_node = resolver.program.defs[owner].node
-                resolver.program.predicates.push(
-                    Bound(trait_ref: TraitRef(def: owner, args:), node: owner_node),
-                )
+                bounds.push(Bound(trait_ref: TraitRef(def: owner, args:), node: owner_node))
             } else {
                 let ty = trait_self(resolver)
                 resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
@@ -384,9 +431,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
             resolver.program.bounds[owner]
         },
     }
-    for at in inherited.start()..inherited.end() {
-        resolver.program.predicates.push(resolver.program.predicates[at])
-    }
+    bounds.push_all(&resolver.program.predicates[inherited.start()..inherited.end()])
     let before = match parent {
         .Module => 0,
         .Impl(block) => resolver.program.impl_generics[block].len(),
@@ -394,41 +439,40 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
         .Body(..) => panic("a closure has the bounds of its body"),
     }
     match resolver.node(node) {
-        .Test(used_effects:, ..) => read_uses(resolver, def, used_effects, before, audience),
+        .Test(used_effects:, ..) => read_uses(
+            resolver,
+            def,
+            used_effects,
+            before,
+            audience,
+            bounds,
+        ),
         .Fn(generics:, used_effects:, ..) => {
-            param_bounds(resolver, generics, before, BoundsOf.Def(def), audience)
-            read_uses(resolver, def, used_effects, before + generics.len(), audience)
+            param_bounds(resolver, generics, before, audience, bounds)
+            read_uses(resolver, def, used_effects, before + generics.len(), audience, bounds)
         },
-        .Trait(generics:, bounds:, ..) => {
-            if bounds is Some(bounds) {
+        .Trait(generics:, bounds: written, ..) => {
+            if written is Some(written) {
                 let self_ty = trait_self(resolver)
-                bounds_of(resolver, bounds, self_ty, BoundsOf.Def(def), audience)
+                bounds_of(resolver, written, self_ty, audience, bounds)
             }
-            param_bounds(resolver, generics, 1, BoundsOf.Def(def), audience)
+            param_bounds(resolver, generics, 1, audience, bounds)
         },
-        .AssocType(bounds:, ty:, ..) => {
+        .AssocType(bounds: written, ty:, ..) => {
             if parent is .Trait(owner) {
                 if ty is Some(_) {
                     let at = resolver.program.def_location(def)
                     resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
                 }
-                if bounds is Some(bounds) && own_args(resolver, owner) is Some(args) {
+                if written is Some(written) && own_args(resolver, owner) is Some(args) {
                     let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
                     let audience = audience_of(resolver.program, owner)
-                    bounds_of(resolver, bounds, ty, BoundsOf.Def(def), audience)
+                    bounds_of(resolver, written, ty, audience, bounds)
                 }
             }
         },
-        // A bound of a type's parameter is not checked yet where the type is named.
         .Struct(generics:, ..) | .Enum(generics:, ..) => {
-            for nth in 0..generics.len() {
-                match resolver.node(resolver.nth(generics, nth)) {
-                    .TypeParam(bound: Some(bound), ..) => {
-                        resolver.unbuilt(Unbuilt.TypeBound, bound).drop()
-                    },
-                    _ => { },
-                }
-            }
+            param_bounds(resolver, generics, 0, audience, bounds)
         },
         _ => { },
     }
@@ -441,13 +485,13 @@ pub(parent) fn enter_function_scope(resolver: &mut Resolver, def: DefId) {
 }
 
 /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
-/// scope's run, as `of`, an item that `audience` sees, states them.
+/// scope's run, as what is being read, which `audience` sees, states them.
 fn param_bounds(
     resolver: &mut Resolver,
     list: NodeList,
     first: usize,
-    of: BoundsOf,
     audience: Audience,
+    bounds: &mut Vec[Bound],
 ) {
     for nth in 0..list.len() {
         let bound = match resolver.node(resolver.nth(list, nth)) {
@@ -458,17 +502,25 @@ fn param_bounds(
             Ok(.Ty(ty)) => ty,
             _ => { continue },
         }
-        bounds_of(resolver, bound, ty, of, audience)
+        bounds_of(resolver, bound, ty, audience, bounds)
     }
 }
 
-/// Reads the bound written at `node`, traits joined by `+`, which `of` states of the type `ty`.
-fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: TyId, of: BoundsOf, audience: Audience) {
+/// Reads the bound written at `node`, traits joined by `+`, which what is being read states of
+/// the type `ty`.
+fn bounds_of(
+    resolver: &mut Resolver,
+    node: NodeId,
+    ty: TyId,
+    audience: Audience,
+    bounds: &mut Vec[Bound],
+) {
+    let of = resolver.reading else { panic("a bound is stated by an item or a block") }
     mut traits = Vec.new(resolver.program.heap)
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
         match trait_ref(resolver, written, ty, audience, Wanted.Trait) {
-            Ok(trait_ref) => resolver.program.predicates.push(Bound(trait_ref:, node: written)),
+            Ok(trait_ref) => bounds.push(Bound(trait_ref:, node: written)),
             Err(_) => resolver.program.unread_bounds.push(UnreadBound(of:, ty:)),
         }
     }
@@ -1279,19 +1331,25 @@ pub fn has_unread_bound(resolver: &mut Resolver, ty: TyId) -> bool {
     if resolver.program.unread_bounds.is_empty() {
         return false
     }
-    if resolver.item is Some(item) {
-        let item = match specialized(resolver.program, item) {
-            Some(Instance(def:, ..)) => def,
-            None => item,
-        }
-        let around = match resolver.program.defs[item].parent {
-            .Impl(block) => Some(BoundsOf.Impl(block)),
-            .Trait(owner) => Some(BoundsOf.Def(owner)),
-            .Module | .Body(..) => None,
+    if resolver.reading is Some(reading) {
+        let (own:, around:) = match reading {
+            .Def(item) => {
+                let item = match specialized(resolver.program, item) {
+                    Some(Instance(def:, ..)) => def,
+                    None => item,
+                }
+                let around = match resolver.program.defs[item].parent {
+                    .Impl(block) => Some(BoundsOf.Impl(block)),
+                    .Trait(owner) => Some(BoundsOf.Def(owner)),
+                    .Module | .Body(..) => None,
+                }
+                (own: BoundsOf.Def(item), around:)
+            },
+            .Impl(..) => (own: reading, around: None),
         }
         for nth in 0..resolver.program.unread_bounds.len() {
             let UnreadBound(of:, ty: bounded) = resolver.program.unread_bounds[nth]
-            let is_around = of == BoundsOf.Def(item) || Some(of) == around
+            let is_around = of == own || Some(of) == around
             if is_around && resolver.in_instance(bounded) == ty {
                 return true
             }

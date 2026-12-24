@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
 
-use collections::{IndexMap, index};
+use collections::{BitSet, IndexMap, index};
 use source::{FileId, Location, Span};
 use syntax::{Function, Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 
@@ -28,6 +28,7 @@ use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
+use crate::program::trait_ref::BoundsOf;
 use crate::program::ty::{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
 use crate::program::unbuilt::Unbuilt;
 use crate::program::variant::Variant;
@@ -59,8 +60,9 @@ pub(crate) struct Resolver<'p> {
     pub(crate) file: FileId,
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
     self_of: Option<Result<SelfOf, Reported>>,
-    /// The item being read, where one is.
-    item: Option<DefId>,
+    /// What states the bounds that hold where a type is being read, where anything does: the item,
+    /// or the `impl` block whose header it is.
+    reading: Option<BoundsOf>,
     /// The bounds that hold where the item is being read, a run of the program's
     /// `predicates`.
     env: Range<u32>,
@@ -90,6 +92,8 @@ pub(crate) struct Resolver<'p> {
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
     /// regions are being found: each stands as a parameter past the struct's own.
     given: Option<Vec<NodeId>>,
+    /// How many types read so far what is reflected gave.
+    reflected_ty_count: u32,
     /// The arguments of the types being read, the innermost last.
     args: Vec<Arg>,
     /// The parameters whose default is being read, the innermost last: one that is again is
@@ -98,6 +102,8 @@ pub(crate) struct Resolver<'p> {
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     marked_args: Option<Vec<MarkedArg>>,
+    /// The structs and enums with parameters whose bounds are still to be read.
+    unread_types: BitSet<Def>,
     /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
     /// takes them.
     exact_params: Vec<ExactParam>,
@@ -237,7 +243,8 @@ impl<'p> Resolver<'p> {
             module,
             file,
             self_of: None,
-            item: None,
+            reading: None,
+            unread_types: BitSet::new(0),
             env: 0..0,
             path: Vec::new(),
             path_tokens: Vec::new(),
@@ -250,6 +257,7 @@ impl<'p> Resolver<'p> {
             gathered: None,
             instance_args: None,
             given: None,
+            reflected_ty_count: 0,
             args: Vec::new(),
             defaults_open: Vec::new(),
             marked_args: (!program_structs_read).then(Vec::new),
@@ -304,7 +312,7 @@ impl<'p> Resolver<'p> {
         self.module = module;
         self.file = self.program.modules[module].file;
         self.self_of = None;
-        self.item = None;
+        self.reading = None;
         self.env = 0..0;
         self.generic_scope = 0..0;
         self.instance_args = None;
@@ -326,7 +334,7 @@ impl<'p> Resolver<'p> {
             Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
             Parent::Body(_) => unreachable!("a closure is checked with its body"),
         };
-        self.item = Some(def);
+        self.reading = Some(BoundsOf::Def(def));
         // The body of one instance names the parameters of its function.
         let declared = match self.program.specialized(def) {
             Some(Instance { def, args }) => {
@@ -369,7 +377,10 @@ impl<'p> Resolver<'p> {
 
     /// What the item being read is declared in.
     pub(crate) fn current_parent(&self) -> Option<Parent> {
-        self.item.map(|def| self.program.defs[def].parent)
+        match self.reading {
+            Some(BoundsOf::Def(def)) => Some(self.program.defs[def].parent),
+            Some(BoundsOf::Impl(_)) | None => None,
+        }
     }
 
     /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
@@ -423,6 +434,8 @@ impl<'p> Resolver<'p> {
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
     fn enter_adt(&mut self, def: DefId) {
         self.enter_item(def);
+        self.reading = Some(BoundsOf::Def(def));
+        self.env = self.program.bounds[def].clone();
         self.generic_scope = self.program.generics[def].clone();
     }
 
@@ -430,10 +443,10 @@ impl<'p> Resolver<'p> {
     /// name that a body being read here declares.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
         let (known, gathered) = (self.known, self.gathered.take());
-        let (module, self_of, item, env, scope, instance_args) = (
+        let (module, self_of, reading, env, scope, instance_args) = (
             self.module,
             self.self_of,
-            self.item,
+            self.reading,
             self.env.clone(),
             self.generic_scope.clone(),
             self.instance_args,
@@ -444,7 +457,7 @@ impl<'p> Resolver<'p> {
         self.hidden = hidden;
         self.enter(module);
         self.self_of = self_of;
-        self.item = item;
+        self.reading = reading;
         self.env = env;
         self.generic_scope = scope;
         self.instance_args = instance_args;
@@ -743,6 +756,7 @@ impl<'p> Resolver<'p> {
     /// Reads the header of the `impl` block `block` by `read`: the block is there where its own
     /// condition holds and all its header names is.
     fn gathering<T>(&mut self, block: ImplId, read: impl FnOnce(&mut Self) -> T) -> T {
+        self.reading = Some(BoundsOf::Impl(block));
         self.gathered = Some(self.program.condition_of_impl(block));
         let result = read(self);
         let gathered = self.gathered.take().expect("set above");

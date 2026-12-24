@@ -195,9 +195,9 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
             .any(|field| destroys_with(program, field.ty, params)),
         .ArrayTy(elem:, ..) | .Slice(elem) => destroys_with(program, elem, params),
         .Closure(..) => destroys_with(program, captures(program, ty), params),
-        // Any type may stand behind it.
-        .Dyn(..) => true,
-        .Param(..) | .Assoc(..) => params == Params.AsMarked,
+        // Any type may stand behind it, and any may an impl give.
+        .Dyn(..) | .Assoc(..) => true,
+        .Param(..) => params == Params.AsMarked,
         .Bool |
         .Char |
         .Int(..) |

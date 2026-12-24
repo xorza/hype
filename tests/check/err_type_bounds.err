@@ -1,0 +1,154 @@
+src/main.hype:6:37: error: this field makes `Peek[Chain]` hold itself, by what an `impl` gives for its associated type
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+                                    ^^^^
+src/main.hype:29:22: error: `i32` does not implement `Iterator`
+struct Field { peek: Peek[i32] }
+                     ^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:31:27: error: `I` does not implement `Iterator`
+struct Repeats[I] { peek: Peek[I] }
+                          ^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:35:17: error: `Str` does not implement `Iterator`
+fn param(peek: &Peek[Str]) { }
+                ^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:35:22: error: `Str` has no size of its own, and `I` of `Peek` takes no such type: a parameter marked `@unsized` does
+fn param(peek: &Peek[Str]) { }
+                     ^^^
+src/main.hype:37:24: error: `I` does not implement `Iterator`
+fn unbounded[I](peek: &Peek[I]) { }
+                       ^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:39:9: error: `I` does not implement `Iterator`
+impl[I] Peek[I] {
+        ^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:45:15: error: `bool` does not implement `Iterator`
+impl Seen for Peek[bool] { }
+              ^^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:49:19: error: `char` does not implement `Iterator`
+fn bounded[T: Has[Peek[char]]](value: &T) { }
+                  ^^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:51:23: error: `T` does not implement `Iterator`
+struct Default[T, P = Peek[T]] { value: T, peek: P }
+                      ^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:53:16: error: `u8` does not implement `Iterator`
+comptime Row = Peek[u8]
+               ^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:63:22: error: `Array[u8, 2]` does not implement `Three`
+struct Named { rows: Rows[Array[u8, WIDE]] }
+                     ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:61:16: note: required by this bound
+struct Rows[T: Three] { rows: T }
+               ^^^^^
+src/main.hype:65:16: error: `Array[u8, 2]` does not implement `Three`
+fn named(rows: Rows[Array[u8, WIDE]]) { }
+               ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:61:16: note: required by this bound
+struct Rows[T: Three] { rows: T }
+               ^^^^^
+src/main.hype:68:23: error: `u16` does not implement `Iterator`
+    let value: Option[Peek[u16]] = None
+                      ^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:69:16: error: `i64` does not implement `Iterator`
+    let made = Peek(iter: 1_i64, held: None)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+src/main.hype:71:43: error: expected `Option[i32]`, found `Option[bool]`
+    let wrong = Peek(iter: Count(), held: Some(true))
+                                          ^^^^^^^^^^
+src/main.hype:78:16: error: `f32` does not implement `Iterator`
+    let right: Either[f32] = Either.Right
+               ^^^^^^^^^^^
+src/main.hype:74:16: note: required by this bound
+enum Either[I: Iterator] { Left(item: I.Item), Right }
+               ^^^^^^^^
+src/main.hype:78:30: error: `f32` does not implement `Iterator`
+    let right: Either[f32] = Either.Right
+                             ^^^^^^^^^^^^
+src/main.hype:74:16: note: required by this bound
+enum Either[I: Iterator] { Left(item: I.Item), Right }
+               ^^^^^^^^
+src/main.hype:79:15: error: `f64` does not implement `Iterator`
+    let own = Either[f64].Right
+              ^^^^^^^^^^^^^^^^^
+src/main.hype:74:16: note: required by this bound
+enum Either[I: Iterator] { Left(item: I.Item), Right }
+               ^^^^^^^^
+src/main.hype:87:26: error: `text` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+        peek.held = Some(text.as_str())
+                         ^^^^
+src/main.hype:88:5: note: it ends here
+    }
+    ^
+src/main.hype:92:41: error: `text` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+        Peek(iter: Digits(), held: Some(text.as_str()))
+                                        ^^^^
+src/main.hype:93:5: note: it ends here
+    }
+    ^
+src/main.hype:108:26: error: `second` ends while a reference to it is still used
+        peek.held = Some(&second)
+                         ^^^^^^^
+src/main.hype:109:5: note: it ends here
+    }
+    ^
+src/main.hype:132:34: error: `second` ends while a reference to it is still used
+    peek.held = Some(Loud(value: &second))
+                                 ^^^^^^^
+src/main.hype:133:1: note: it ends here
+}
+^
+src/main.hype:146:43: error: the result refers to `second`, which ends with the call
+    let peek = Peek(iter: Of(a: first, b: &second), held: Some(first))
+                                          ^^^^^^^
+src/main.hype:148:1: note: it ends here
+}
+^
+src/main.hype:157:17: error: `i32` does not implement `Iterator`
+        f.name: Peek[f.type],
+                ^^^^^^^^^^^^
+src/main.hype:6:16: note: required by this bound
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+               ^^^^^^^^
+note: found in the instance `Peeks[Bare]`
+src/main.hype:172:29: error: `second` ends while a reference to it is still used
+        peeks.b.held = Some(&second)
+                            ^^^^^^^
+src/main.hype:173:5: note: it ends here
+    }
+    ^
+src/main.hype:178:18: error: `Missing` is not declared
+struct Unread[T: Missing] { item: T.Item }
+                 ^^^^^^^
+src/main.hype:180:9: error: `Missing` is not declared
+impl[T: Missing] Unread[T] { }
+        ^^^^^^^

@@ -115,13 +115,14 @@ impl Program {
         }
         let mut named = Vec::new();
         self.types.values_named(Arg::Ty(ty), &mut named);
-        for value in named {
+        for &value in &named {
             // One that a name for a type brings is written where that is declared.
             let place = self.place_named(value, within).unwrap_or(0);
             if self.compute_named(value, place).is_err() {
                 return self.types.intern(TyKind::Error);
             }
         }
+        self.hold_named(&named);
         self.subst(ty, Self::NO_ARGS)
     }
 
@@ -255,12 +256,13 @@ impl Resolver<'_> {
             }
         }
         let named: Vec<ValueId> = self.program.named_at.keys().copied().collect();
-        for value in named {
+        for &value in &named {
             for nth in 0..self.program.named_at.get(&value).map_or(0, Vec::len) {
                 // What is wrong with it is reported.
                 let _computed = self.program.compute_named(value, nth);
             }
         }
+        self.program.hold_named(&named);
         self.impl_types();
     }
 }

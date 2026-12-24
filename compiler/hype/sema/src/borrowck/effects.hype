@@ -13,7 +13,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.path.name
 use core.vec.Vec
-use mir.Point
+use mir.{ENTRY, Point}
 use mir.lower.{Given, Implementation}
 use program.{Program, adt}
 use program.adt.adt_fields
@@ -80,7 +80,7 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
     }
     let origins = origins(borrowck, heap)
     for (effect_def:, place:, at:) in operations.move() {
-        let (regions:, ..) = borrowck.place(place)
+        let (regions:, ..) = borrowck.place(place, at)
         if held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) is
                 Some(held) {
             let at = borrowck.location(borrowck.node(at))
@@ -113,8 +113,9 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
     let mir = borrowck.mir
     mut origins = Vec.new(heap)
     let lowered = borrowck.lowered
+    let start = Point(block: ENTRY, statement: 0)
     for Given(place:, given:) in &lowered.given {
-        let (ty:, regions:) = borrowck.place(*place)
+        let (ty:, regions:) = borrowck.place(*place, start)
         let held = match *given {
             .Effect(effect_def) => OriginOf.Effect(effect_def),
             .Value(name) => {
@@ -127,8 +128,8 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
         origins.push(Origin(regions:, held:))
     }
     for block in mir.blocks.ids() {
-        for statement in mir.statements(block) {
-            let (place:, erased:) = match *statement {
+        for statement in 0..mir.statements(block).len() {
+            let (place:, erased:) = match mir.statements(block)[statement] {
                 .Assign(place:, value: .Erase(operand: .Copy(from) | .Move(from), ..)) => (
                     place:,
                     erased: program.pointee(mir.place_ty(program, from)),
@@ -142,7 +143,7 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
             if !holds_param(program, erased, borrowck.body.def) {
                 continue
             }
-            let (regions:, ..) = borrowck.place(place)
+            let (regions:, ..) = borrowck.place(place, Point(block:, statement:))
             let held = OriginOf.Unknown(EffectHeld.Param)
             origins.push(Origin(regions:, held:))
         }

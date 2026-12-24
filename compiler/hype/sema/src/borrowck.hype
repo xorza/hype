@@ -315,10 +315,10 @@ impl Borrowck {
                     .Assign(place:, value:) => (place:, value:),
                     _ => { continue },
                 }
-                let (regions: dest, ..) = self.place(place)
+                let (regions: dest, ..) = self.place(place, at)
                 match value {
                     .Use(operand) => {
-                        if self.operand(operand) is Some((ty:, regions: value)) {
+                        if self.operand(operand, at) is Some((ty:, regions: value)) {
                             let to = mir.place_ty(program, place)
                             if given_param_regions(program, ty).len() ==
                                     given_param_regions(program, to).len() {
@@ -338,7 +338,7 @@ impl Borrowck {
                     // A slice of an array has the regions the array has, and a pointer moved
                     // those it had.
                     .Unsize(operand) | .Offset(pointer: operand, ..) => {
-                        if self.operand(operand) is Some((ty:, regions: value)) {
+                        if self.operand(operand, at) is Some((ty:, regions: value)) {
                             self.regions.relate(program, ty, value, dest, Variance.Covariant, at)
                         }
                     },
@@ -349,7 +349,7 @@ impl Borrowck {
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
                     .Erase(operand:, ty: to) => {
-                        if self.operand(operand) is Some((ty:, regions: value)) {
+                        if self.operand(operand, at) is Some((ty:, regions: value)) {
                             let taken = given_param_regions(program, mir.place_ty(program, place))
                             self.hide(heap, ty, dest, taken, at)
                             let from = program.pointee(ty)
@@ -416,21 +416,33 @@ impl Borrowck {
                     .Aggregate(ty: whole, fields:) | .Variant(ty: whole, fields:, ..) => {
                         for nth in 0..mir.operands(fields).len() {
                             let operand = mir.operands(fields)[nth]
-                            let (ty:, regions: given) = self.operand(operand) else { continue }
+                            let (ty:, regions: given) = self.operand(operand, at) else { continue }
                             let step = match value {
                                 .Variant(variant:, ..) => {
                                     Projection.VariantField(variant:, field: nth)
                                 },
                                 _ => Projection.Field(nth),
                             }
-                            let (regions: field, ..) = self.regions.part(program, whole, dest, step)
+                            let (regions: field, ..) = self.regions.part(
+                                program,
+                                whole,
+                                dest,
+                                step,
+                                at,
+                            )
                             self.regions.relate(program, ty, given, field, Variance.Covariant, at)
                         }
                     },
                     .Repeat(ty: whole, value: operand) => {
-                        if self.operand(operand) is Some((ty:, regions: given)) {
+                        if self.operand(operand, at) is Some((ty:, regions: given)) {
                             let step = Projection.Field(0)
-                            let (regions: elem, ..) = self.regions.part(program, whole, dest, step)
+                            let (regions: elem, ..) = self.regions.part(
+                                program,
+                                whole,
+                                dest,
+                                step,
+                                at,
+                            )
                             self.regions.relate(program, ty, given, elem, Variance.Covariant, at)
                         }
                     },
@@ -438,7 +450,7 @@ impl Borrowck {
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
                     .Pointer(operand) => {
-                        if self.operand(operand) is Some((ty:, regions: value)) {
+                        if self.operand(operand, at) is Some((ty:, regions: value)) {
                             let (pointee:, value:) = match program.types[ty] {
                                 .Ref(pointee:, ..) => (pointee:, value: value.inner()),
                                 .Ptr(pointee:, ..) => (pointee:, value:),
@@ -465,7 +477,7 @@ impl Borrowck {
                     // The values of the slice have the regions they had through the pointer,
                     // which bounds no loan of its own.
                     .Parts(pointer:, ..) => {
-                        if self.operand(pointer) is Some((ty:, regions: value)) {
+                        if self.operand(pointer, at) is Some((ty:, regions: value)) {
                             let (mutability:, pointee:) = match program.types[ty] {
                                 .Ptr(mutability:, pointee:) => (mutability:, pointee:),
                                 _ => { panic("a slice is made of a pointer") },
@@ -484,7 +496,7 @@ impl Borrowck {
                     .Cast(operand) => {
                         let to = mir.place_ty(program, place)
                         if program.types[to] is .Ref(pointee:, ..) &&
-                                self.operand(operand) is Some((ty: from, regions: value)) {
+                                self.operand(operand, at) is Some((ty: from, regions: value)) {
                             if program.pointee(from) == pointee {
                                 // What implements an effect, for an operation that changes it.
                                 self.regions.relate(
@@ -514,14 +526,18 @@ impl Borrowck {
         }
     }
 
-    pub fn place(self: &mut Self, place: Place) -> (ty: TyId, regions: PlaceRegions) {
+    pub fn place(self: &mut Self, place: Place, at: Point) -> (ty: TyId, regions: PlaceRegions) {
         self.derefs.clear()
-        self.regions.place(self.program, self.mir, place, &mut self.derefs)
+        self.regions.place(self.program, self.mir, place, &mut self.derefs, at)
     }
 
-    fn operand(self: &mut Self, operand: Operand) -> Option[(ty: TyId, regions: PlaceRegions)] {
+    fn operand(
+        self: &mut Self,
+        operand: Operand,
+        at: Point,
+    ) -> Option[(ty: TyId, regions: PlaceRegions)] {
         match operand {
-            .Copy(place) | .Move(place) => Some(self.place(place)),
+            .Copy(place) | .Move(place) => Some(self.place(place, at)),
             // A constant's references are to the program's constant data, which outlives
             // every region.
             .Const(..) => None,
@@ -539,14 +555,14 @@ impl Borrowck {
         at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
         if self.mir.is_behind_pointer(self.program, lent) {
-            return self.place(lent)
+            return self.place(lent, at)
         }
         let region = self.regions.add()
         assert(borrow != Borrow.TwoPhase || self.mir.projection(holder).is_empty())
         self.loans.push(Loan(place: lent, holder: holder.local, borrow:, at:, region:)).drop()
         let reference = self.regions.nth(dest, 0)
         self.regions.outlives(region, reference, at)
-        let (ty:, regions: inner) = self.place(lent)
+        let (ty:, regions: inner) = self.place(lent, at)
         // What the place refers to outlives the loan, as a type's references outlive a
         // reference to it.
         for nth in 0..inner.len() {
@@ -632,7 +648,7 @@ impl Borrowck {
             .Item(def: callee, args: generics) => {
                 let signature = program.signature(callee)
                 if program.types.args.get(generics).is_empty() {
-                    let (regions: results, ..) = self.place(dest)
+                    let (regions: results, ..) = self.place(dest, at)
                     written.push_all(self.regions.listed(results))
                 } else {
                     self.relate_params(heap, callee, generics, args, dest, &mut written, at)
@@ -641,7 +657,7 @@ impl Borrowck {
             },
             // What a closure's function is given after its captures.
             .Fn(fn_ty) => {
-                let (regions: results, ..) = self.place(dest)
+                let (regions: results, ..) = self.place(dest, at)
                 let given = program.positions.get(fn_ty.given)
                 for nth in 0..results.len() {
                     if !given.contains(&nth) {
@@ -655,7 +671,7 @@ impl Borrowck {
         }
         for source in &sources {
             let arg = self.mir.operands(args)[source.param()]
-            let (ty:, regions: arg) = self.operand(arg) else { continue }
+            let (ty:, regions: arg) = self.operand(arg, at) else { continue }
             let from = Borrowck.source_regions(program, *source, ty, arg)
             for nth in 0..from.len() {
                 let long = self.regions.nth(from, nth)
@@ -687,7 +703,7 @@ impl Borrowck {
         at: Point,
     ) {
         let program = self.program
-        let (ty:, regions: called) = self.operand(self.mir.operands(args)[0]) else { return }
+        let (ty:, regions: called) = self.operand(self.mir.operands(args)[0], at) else { return }
         let first = match program.types[ty] {
             .Ref(..) => 2_usize,
             _ => 1,
@@ -714,7 +730,7 @@ impl Borrowck {
             let start = next
             next += region_count(program, params[nth])
             // What is called stands before what it is given.
-            let arg = self.operand(self.mir.operands(args)[nth + 1])
+            let arg = self.operand(self.mir.operands(args)[nth + 1], at)
             let (regions: arg, ..) = arg else { continue }
             mut variances = Vec.new(program.heap)
             region_variances(program, params[nth], Variance.Covariant, |each| variances.push(each))
@@ -771,11 +787,11 @@ impl Borrowck {
         self.handed = handed.move()
         for nth in 0..program.types.lists.get(signature.params).len() {
             let declared = program.types.lists.get(signature.params)[nth]
-            if self.operand(self.mir.operands(args)[nth]) is Some((ty:, regions:)) {
+            if self.operand(self.mir.operands(args)[nth], at) is Some((ty:, regions:)) {
                 self.relate_declared(heap, declared, ty, regions, Side.Argument, at, |_| { })
             }
         }
-        let (ty:, regions:) = self.place(dest)
+        let (ty:, regions:) = self.place(dest, at)
         self.relate_declared(
             heap,
             signature.ret,

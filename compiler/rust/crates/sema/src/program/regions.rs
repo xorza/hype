@@ -9,11 +9,12 @@ use syntax::Mutability;
 
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
+use crate::program::assoc_regions::{ArgRegions, OfRegion};
 use crate::program::error::SemaError;
 use crate::program::error::marker_error::MarkerError;
 use crate::program::generic_param::{ExactParam, Held};
 use crate::program::ty::{
-    Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
+    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
 };
 
 /// The `fn` that a type is, refers to or holds in a `Box`, and where the `fn`'s regions start
@@ -558,34 +559,100 @@ impl Program {
         next
     }
 
-    /// The regions of the field of the type `part` at a position of a tuple, or of the run of a
-    /// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
+    /// What each region of the field of the type `part` at a position of a tuple, or of the run of
+    /// a struct's or an enum's fields, `ty`, is of, to `found`: of those of `ty`, by their
+    /// positions. One of an associated type's value may be of several, which are then one.
     pub(crate) fn field_regions(
         &self,
         ty: TyId,
         field: u32,
         part: TyId,
-        each: &mut impl FnMut(u32),
+        found: &mut Vec<OfRegion<u32>>,
     ) {
+        let run = |start: u32| {
+            (0..self.region_count(part)).map(move |position| OfRegion {
+                position,
+                region: Some(start + position),
+            })
+        };
         if let TyKind::Tuple(fields) = self.types[ty] {
             let before = &self.types.tuples[fields][..index::to_usize(field)];
             let start: u32 = before.iter().map(|field| self.region_count(field.ty)).sum();
-            return (start..start + self.region_count(part)).for_each(each);
+            return found.extend(run(start));
         }
         if let Some(shape) = self.shapes.get(&ty) {
-            return shape.regions.field(field).iter().copied().for_each(each);
+            return found.extend_from_slice(shape.regions.field(field));
         }
         let declared = self.declared_field_ty(ty, field);
-        self.declared_regions(declared, part, &mut |region, count| match region {
-            DeclaredRegion::Written { .. } => (0..count).for_each(|_| each(0)),
-            DeclaredRegion::Param(param) => {
-                let start = self.arg_regions(ty, param);
-                (start..start + count).for_each(&mut *each);
+        self.member_regions(ty, declared, part, &[], found);
+    }
+
+    /// What each region of `part`, the type of a field of the struct or enum `ty` that its
+    /// declaration writes as `declared`, is of, to `found`. A parameter past those of `ty` has the
+    /// regions of `given`, in their order.
+    pub(crate) fn member_regions(
+        &self,
+        ty: TyId,
+        declared: TyId,
+        part: TyId,
+        given: &[Vec<OfRegion<u32>>],
+        found: &mut Vec<OfRegion<u32>>,
+    ) {
+        let TyKind::Adt { args, .. } = self.types[ty] else {
+            unreachable!("a struct or an enum has fields");
+        };
+        let own = self.types.args[args].len();
+        let mut env = Vec::new();
+        let mut next = 0;
+        self.declared_regions(declared, part, &mut |region, count| {
+            match region {
+                DeclaredRegion::Written { .. } => {
+                    found.extend((next..next + count).map(|position| OfRegion {
+                        position,
+                        region: Some(0),
+                    }));
+                }
+                DeclaredRegion::Param(param) => {
+                    if let Some(nth) = index::to_usize(param).checked_sub(own) {
+                        found.extend(given[nth].iter().map(|of| OfRegion {
+                            position: next + of.position,
+                            ..*of
+                        }));
+                    } else {
+                        let start = self.arg_regions(ty, param);
+                        found.extend((0..count).map(|nth| OfRegion {
+                            position: next + nth,
+                            region: Some(start + nth),
+                        }));
+                    }
+                }
+                DeclaredRegion::Assoc {
+                    declared,
+                    ty: value,
+                } => {
+                    if env.is_empty() {
+                        env = self.arg_env(ty, args);
+                    }
+                    declared.regions(self, value, &env, next, found);
+                }
+                DeclaredRegion::Inferred => unreachable!("a field is declared"),
             }
-            DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
-                unreachable!("a struct's parameter has no bound, so no associated type")
-            }
+            next += count;
         });
+    }
+
+    /// The arguments `args` of `ty`, a struct or an enum, with their regions among its own.
+    fn arg_env(&self, ty: TyId, args: ArgsId) -> Vec<ArgRegions<u32>> {
+        let each = (0..).zip(&self.types.args[args]);
+        each.map(|(nth, &arg)| {
+            let start = self.arg_regions(ty, nth);
+            let count = match arg {
+                Arg::Ty(ty) => self.region_count(ty),
+                Arg::Value(_) => 0,
+            };
+            ArgRegions::new(arg, (start..start + count).collect())
+        })
+        .collect()
     }
 
     /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among

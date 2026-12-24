@@ -44,6 +44,7 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
+use program.named_type.{NamedType, hold_named}
 use program.named_values.{NamedAt, UnsureFn, settle_values}
 use program.names.{PathKind, args_text, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
@@ -74,7 +75,7 @@ use resolve.dyn_types.{DynWritten, refuse_dyns}
 use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
-use resolve.traits.{assoc_values, bounds, coherence, trait_impls}
+use resolve.traits.{assoc_values, bounds, coherence, trait_impls, type_bounds}
 use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
@@ -134,6 +135,11 @@ export struct Program {
     pub predicates: Vec[Bound],
     /// The bounds that name no trait, which are reported.
     pub unread_bounds: Vec[UnreadBound],
+    /// The types named with arguments before every declaration is read, which are still to be held to
+    /// the bounds they state.
+    pub named_types: Vec[NamedType],
+    /// The types whose fields are being filled in, each held by value by the one before it.
+    pub filling: Vec[TyId],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub bounds: SideTable[Def, Run],
     /// Each `impl` block's run of `predicates`.
@@ -388,6 +394,8 @@ impl Program {
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
             unread_bounds: Vec.new(heap),
+            named_types: Vec.new(heap),
+            filling: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
             unmet_chains: Vec.new(heap),
@@ -773,6 +781,7 @@ impl Program {
         Collector(program: self).run()
         set_options(self)
         let nested = self.read_declarations(first) else { return }
+        hold_named(self, &[])
         self.are_structs_read = true
         // Each after those it holds, so none waits on the depth they nest to.
         for def in nested.move() {
@@ -795,6 +804,7 @@ impl Program {
         imports(&mut resolver)
         conditions(&mut resolver)
         find_type_names(&mut resolver)
+        type_bounds(&mut resolver)
         resolver.impls()
         bounds(&mut resolver)
         assoc_values(&mut resolver)
@@ -806,6 +816,13 @@ impl Program {
         }
         trait_impls(&mut resolver)
         Some(nested.move())
+    }
+
+    /// Keeps the bounds that one item or `impl` block states, one run.
+    pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
+        let start = self.predicates.len()
+        self.predicates.push_all(bounds)
+        Run.new(start, self.predicates.len())
     }
 
     /// The bounds `def` states of its parameters.

@@ -5,9 +5,12 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program}
+use program.adt.adt_fields
 use program.closure.{captures, fill_closure, subst_fn}
 use program.comptime_value.Comptime
 use program.def.DefId
+use program.error.SemaError
+use program.error.instance_error.InstanceError
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.{normalize, normalize_in}
@@ -155,12 +158,18 @@ pub fn is_concrete(program: &Program, ty: TyId) -> bool {
 /// Finds the types of the fields of a type a body holds, where it is a struct or an
 /// enum with arguments, and of each type it holds by value, which a body's places reach:
 /// and the layout of each of them that is concrete. A struct or an enum of no
-/// parameters has its found so once every one is read. Types are held by value without a
-/// circle, so this ends.
+/// parameters has its found so once every one is read. No declaration holds itself by value,
+/// but what an impl gives for an associated type may, which is reported.
 pub fn fill(program: &mut Program, ty: TyId) {
     match program.types[ty] {
         .Adt(args:, ..) => {
             if program.field_tys.contains(&ty) {
+                for nth in 0..program.filling.len() {
+                    if program.filling[nth] == ty && holds_itself(program, nth) {
+                        program.broken_tys.insert(ty, ()).drop()
+                        break
+                    }
+                }
                 return
             }
             // One whose fields are an error holds what is reported.
@@ -170,9 +179,13 @@ pub fn fill(program: &mut Program, ty: TyId) {
             }
             // To find one may compute a value, which fills types of its own.
             mut substituted = Vec.new(program.heap)
+            let are_concrete = program.types.args_facts(args).is_concrete()
             for field in fields {
                 let declared = program.fields[field].ty
-                substituted.push(subst(program, declared, args))
+                let field = subst(program, declared, args)
+                // An argument has not the trait, which is reported where the type is named.
+                let is_unmet = are_concrete && program.types.facts(field).holds_assoc
+                substituted.push(if is_unmet { program.types.intern(TyKind.Error) } else { field })
             }
             let start = program.substituted.len()
             for field in &substituted {
@@ -180,13 +193,18 @@ pub fn fill(program: &mut Program, ty: TyId) {
             }
             let run = Run.new(start, program.substituted.len())
             program.field_tys.insert(ty, run).drop()
+            program.filling.push(ty)
             for nth in run {
                 let field = program.substituted[nth]
-                fill(program, field)
-                if is_broken(program, field) {
+                let is_endless = program.filling.len() >= FILL_DEPTH_MAX && holds_itself(program, 0)
+                if !is_endless {
+                    fill(program, field)
+                }
+                if is_endless || is_broken(program, field) {
                     program.broken_tys.insert(ty, ()).drop()
                 }
             }
+            program.filling.pop().drop()
             if is_concrete(program, ty) {
                 lay_out(program, ty)
             }
@@ -203,6 +221,39 @@ pub fn fill(program: &mut Program, ty: TyId) {
         },
         _ => { },
     }
+}
+
+/// How many types may hold one another by value where an impl gives one of them: past it, they
+/// have no end.
+comptime FILL_DEPTH_MAX: usize = 128
+
+/// Reports the field that makes a type hold itself by value, of the types being filled in from
+/// the one at `first`: the first with an associated type in it, once a field. `false` where none
+/// has one, as then their declarations say where they end.
+fn holds_itself(program: &mut Program, first: usize) -> bool {
+    for nth in first..program.filling.len() {
+        let ty = program.filling[nth]
+        let def = match program.types[ty] {
+            .Adt(def:, ..) => def,
+            _ => { panic("a struct or an enum has fields") },
+        }
+        let run = adt_fields(program, def) else { panic("its fields are filled in") }
+        for nth in run {
+            let field = program.fields[nth]
+            if !program.types.facts(field.ty).holds_assoc {
+                continue
+            }
+            let at = program.field_location(def, &field)
+            let is_reported = program.errors
+                .iter()
+                .any(|error| *error is .Instance(.HoldsItself(at: other, ..)) && other == at)
+            if !is_reported {
+                program.report(SemaError.Instance(InstanceError.HoldsItself(ty:, at:))).drop()
+            }
+            return true
+        }
+    }
+    false
 }
 
 /// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by

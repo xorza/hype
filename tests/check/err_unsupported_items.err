@@ -1,84 +1,81 @@
 src/main.hype:15:14: error: expected a name
 struct Odd { Held.value: i32 }
              ^^^^^^^^^^
-src/main.hype:17:19: error: the compiler does not check this yet: a bound of a type's parameter
-struct Bounded[T: Has] { value: T }
-                  ^^^
-src/main.hype:23:37: error: an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself
+src/main.hype:21:37: error: an associated type is named after a type parameter, or after `Self` in a trait or an impl of one: the type that this stands for is written itself
 impl Held { fn item(self: &Self) -> Self.Item { 1 } }
                                     ^^^^^^^^^
-src/main.hype:31:35: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:29:35: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
 comptime BY_CLOSURE: i32 = takes(&|x| x)
                                   ^^^^^
-src/main.hype:37:11: error: `move` is called: `held.move()`
+src/main.hype:35:11: error: `move` is called: `held.move()`
     known(held.move)
           ^^^^^^^^^
-src/main.hype:38:19: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+src/main.hype:36:19: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
     let _picked = pick[i32]
                   ^^^^^^^^^
-src/main.hype:39:17: error: expected a value
+src/main.hype:37:17: error: expected a value
     let _type = Type
                 ^^^^
-src/main.hype:40:5: error: the field `value` is missing
+src/main.hype:38:5: error: the field `value` is missing
     Type()
     ^^^^^^
-src/main.hype:40:5: error: this value is not used: `.drop()` discards it
+src/main.hype:38:5: error: this value is not used: `.drop()` discards it
     Type()
     ^^^^^^
-src/main.hype:41:5: error: expected a function
+src/main.hype:39:5: error: expected a function
     (held.value)()
     ^^^^^^^^^^^^
-src/main.hype:47:5: error: `known` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/main.hype:45:5: error: `known` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
     known.now()
     ^^^^^
-src/main.hype:48:5: error: `Never` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+src/main.hype:46:5: error: `Never` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
     Never.now()
     ^^^^^
-src/main.hype:49:5: error: this takes no generic arguments
+src/main.hype:47:5: error: this takes no generic arguments
     i32[u8].max(1, 2)
     ^^^^^^^
-src/main.hype:50:16: error: expected a value
+src/main.hype:48:16: error: expected a value
     let _all = Held[i32]
                ^^^^^^^^^
-src/main.hype:55:18: error: `known` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
+src/main.hype:53:18: error: `known` is no module: a type, a trait or a value is named after one here, and an associated type after a type parameter
     type Other = known.Item
                  ^^^^^
-src/main.hype:56:34: error: `Self` is `i32` here, and names a struct or an enum alone where a value is: the type is written itself
+src/main.hype:54:34: error: `Self` is `i32` here, and names a struct or an enum alone where a value is: the type is written itself
     fn get(self: &Self) -> i32 { Self(value: 1) }
                                  ^^^^
-src/main.hype:57:5: error: an impl of a trait holds the functions and the associated types of the trait
+src/main.hype:55:5: error: an impl of a trait holds the functions and the associated types of the trait
     comptime WIDE = 1_i32
     ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:62:5: error: a trait holds functions and associated types alone
+src/main.hype:60:5: error: a trait holds functions and associated types alone
     comptime WIDTH: i32 = 1
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:63:5: error: a trait holds functions and associated types alone
+src/main.hype:61:5: error: a trait holds functions and associated types alone
     struct Inner { }
     ^^^^^^^^^^^^^^^^
-src/main.hype:67:5: error: an effect holds functions alone
+src/main.hype:65:5: error: an effect holds functions alone
     type Tick
     ^^^^^^^^^
-src/main.hype:70:1: error: an associated type is a trait's or an impl's of one: `comptime Name = …` names a type
+src/main.hype:68:1: error: an associated type is a trait's or an impl's of one: `comptime Name = …` names a type
 type Alone
 ^^^^^^^^^^
-src/main.hype:72:13: error: an `impl` block of no trait holds functions alone
+src/main.hype:70:13: error: an `impl` block of no trait holds functions alone
 impl Held { type Item = i32 }
             ^^^^^^^^^^^^^^^
-src/main.hype:74:6: error: `dyn Sized` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/main.hype:72:6: error: `dyn Sized` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl dyn Sized { fn of_any(self: &Self) { } }
      ^^^^^^^^^
-src/main.hype:76:9: error: `T` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
+src/main.hype:74:9: error: `T` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
 impl[T] T { fn of_all(self: &Self) { } }
         ^
-src/main.hype:78:6: error: expected a type
+src/main.hype:76:6: error: expected a type
 impl 1 { }
      ^
-src/main.hype:80:6: error: expected a trait or an effect
+src/main.hype:78:6: error: expected a trait or an effect
 impl 1 for Held { }
      ^
-src/main.hype:89:6: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
+src/main.hype:87:6: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
 impl Grid[u8] { fn sum(self: &Self) { } }
      ^^^^^^^^
-src/main.hype:91:13: error: the compiler does not check this yet: an item of this kind here
+src/main.hype:89:13: error: the compiler does not check this yet: an item of this kind here
 impl Held { comptime WIDE = 1_i32 }
             ^^^^^^^^^^^^^^^^^^^^^

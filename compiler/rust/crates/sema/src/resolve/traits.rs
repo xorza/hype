@@ -5,7 +5,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use collections::{IndexMap, index};
+use collections::{BitSet, IndexMap, index};
 use source::Location;
 use syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId};
 
@@ -26,7 +26,6 @@ use crate::program::signature::{FnTypes, Signature};
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, BoundsOf, TraitRef, UnreadBound};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::{Behind, Named, Resolver, Wanted};
 
@@ -274,49 +273,92 @@ impl Resolver<'_> {
         audience
     }
 
-    /// Reads the bounds of every `impl` block and every definition, in their order: an item of
+    /// Reads the bounds of every trait and of its associated types, then of every struct and enum:
+    /// the header of an `impl` may name a type that takes a default, which may be an associated type
+    /// of a parameter before it.
+    pub(crate) fn type_bounds(&mut self) {
+        self.unread_types = BitSet::new(self.program.defs.len());
+        let mut types = Vec::new();
+        for def in self.program.defs.ids() {
+            let row = self.program.bounds.push(0..0);
+            debug_assert_eq!(row, def);
+            let Def { kind, .. } = self.program.defs[def];
+            if matches!(kind, DefKind::Struct | DefKind::Enum) {
+                self.unread_types.insert(def);
+                types.push(def);
+            }
+        }
+        for of in [DefKind::Trait, DefKind::AssocType] {
+            for def in self.program.defs.ids() {
+                let Def { kind, parent, .. } = self.program.defs[def];
+                if kind == of && !matches!(parent, Parent::Impl(_)) {
+                    self.def_bounds(def);
+                }
+            }
+        }
+        for def in types {
+            self.type_bounds_of(def);
+        }
+    }
+
+    /// Reads the bounds of `def`, a struct or an enum, where they are still to be read.
+    pub(super) fn type_bounds_of(&mut self, def: DefId) {
+        if self.unread_types.contains(def) {
+            self.unread_types.remove(def);
+            self.away(|resolver| resolver.def_bounds(def));
+        }
+    }
+
+    /// Reads the bounds of every `impl` block and every definition left, in their order: an item of
     /// a block or a trait has the block's or the trait's first, and a trait's item `Self`'s
     /// bound by the trait before them. Then reports each trait that bounds itself, through
     /// others or not.
     pub(crate) fn bounds(&mut self) {
         for block in self.program.impls.ids() {
-            let start = index::from_usize(self.program.predicates.len());
-            self.block_bounds(block);
-            let run = start..index::from_usize(self.program.predicates.len());
+            let mut bounds = Vec::new();
+            self.block_bounds(block, &mut bounds);
+            let run = self.program.keep_bounds(&bounds);
             let row = self.program.impl_bounds.push(run);
             debug_assert_eq!(row, block);
         }
         for def in self.program.defs.ids() {
-            let start = index::from_usize(self.program.predicates.len());
-            self.def_bounds(def);
-            let run = start..index::from_usize(self.program.predicates.len());
-            let row = self.program.bounds.push(run);
-            debug_assert_eq!(row, def);
+            let Def { kind, parent, .. } = self.program.defs[def];
+            let is_read = match kind {
+                DefKind::Trait | DefKind::Struct | DefKind::Enum => true,
+                DefKind::AssocType => !matches!(parent, Parent::Impl(_)),
+                _ => false,
+            };
+            if !is_read {
+                self.def_bounds(def);
+            }
         }
         self.effect_bounds();
         self.trait_cycles();
     }
 
-    fn block_bounds(&mut self, block: ImplId) {
+    fn block_bounds(&mut self, block: ImplId, bounds: &mut Vec<Bound>) {
         let ImplBlock { module, node, of } = self.program.impls[block];
         self.enter(module);
+        self.reading = Some(BoundsOf::Impl(block));
         self.known = self.program.condition_of_impl(block);
         self.generic_scope = self.program.impl_generics[block].clone();
         match of {
-            // A derived impl bounds each type parameter of its type by its trait.
+            // A derived impl has the bounds of its type, whose parameters it has, and bounds each
+            // type parameter by its trait.
             ImplOf::Trait {
-                derived: Some(_),
+                derived: Some(def),
                 header,
                 ..
             } => {
                 let Lazy::Done(Ok(header)) = header else {
                     return;
                 };
+                bounds.extend_from_slice(self.program.bounds_of(def));
                 for nth in 0..self.generic_scope.len() {
                     let nth = index::from_usize(nth);
                     if let Ok(Arg::Ty(ty)) = self.param_arg(nth) {
                         let args = self.program.types.args.intern(&[Arg::Ty(ty)]);
-                        self.program.predicates.push(Bound {
+                        bounds.push(Bound {
                             trait_ref: TraitRef {
                                 def: header.def,
                                 args,
@@ -330,7 +372,7 @@ impl Resolver<'_> {
                 let Node::Impl { generics, .. } = self.node(node) else {
                     unreachable!("a written block's node is its `impl`");
                 };
-                self.param_bounds(generics, 0, BoundsOf::Impl(block), Audience::Module);
+                self.param_bounds(generics, 0, Audience::Module, bounds);
             }
         }
     }
@@ -351,7 +393,14 @@ impl Resolver<'_> {
         ty
     }
 
+    /// Reads the bounds of `def`, and keeps them.
     fn def_bounds(&mut self, def: DefId) {
+        let mut bounds = Vec::new();
+        self.read_bounds(def, &mut bounds);
+        self.program.bounds[def] = self.program.keep_bounds(&bounds);
+    }
+
+    fn read_bounds(&mut self, def: DefId, bounds: &mut Vec<Bound>) {
         let Def {
             kind, node, parent, ..
         } = self.program.defs[def];
@@ -362,6 +411,7 @@ impl Resolver<'_> {
             return;
         }
         self.enter_function_scope(def);
+        self.reading = Some(BoundsOf::Def(def));
         let inherited = match parent {
             Parent::Module => 0..0,
             Parent::Impl(block) => self.program.impl_bounds[block].clone(),
@@ -369,7 +419,7 @@ impl Resolver<'_> {
             Parent::Trait(owner) => {
                 if let Some(args) = self.own_args(owner) {
                     let owner_node = self.program.defs[owner].node;
-                    self.program.predicates.push(Bound {
+                    bounds.push(Bound {
                         trait_ref: TraitRef { def: owner, args },
                         node: owner_node,
                     });
@@ -381,9 +431,8 @@ impl Resolver<'_> {
                 self.program.bounds[owner].clone()
             }
         };
-        self.program
-            .predicates
-            .extend_from_within(index::to_usize(inherited.start)..index::to_usize(inherited.end));
+        let inherited = index::to_usize(inherited.start)..index::to_usize(inherited.end);
+        bounds.extend_from_slice(&self.program.predicates[inherited]);
         let before = match parent {
             Parent::Module => 0,
             Parent::Impl(block) => self.program.impl_generics[block].len(),
@@ -392,43 +441,41 @@ impl Resolver<'_> {
         };
         let before = index::from_usize(before);
         match self.node(node) {
-            Node::Test { uses, .. } => self.read_uses(def, uses, before, audience),
+            Node::Test { uses, .. } => self.read_uses(def, uses, before, audience, bounds),
             Node::Fn { generics, uses, .. } => {
-                self.param_bounds(generics, before, BoundsOf::Def(def), audience);
-                self.read_uses(def, uses, before + generics.len(), audience);
+                self.param_bounds(generics, before, audience, bounds);
+                self.read_uses(def, uses, before + generics.len(), audience, bounds);
             }
             Node::Trait {
-                generics, bounds, ..
+                generics,
+                bounds: written,
+                ..
             } => {
-                if let Some(bounds) = bounds {
+                if let Some(written) = written {
                     let self_ty = self.trait_self();
-                    self.bounds_of(bounds, self_ty, BoundsOf::Def(def), audience);
+                    self.bounds_of(written, self_ty, audience, bounds);
                 }
-                self.param_bounds(generics, 1, BoundsOf::Def(def), audience);
+                self.param_bounds(generics, 1, audience, bounds);
             }
-            Node::AssocType { bounds, ty, .. } if let Parent::Trait(owner) = parent => {
+            Node::AssocType {
+                bounds: written,
+                ty,
+                ..
+            } if let Parent::Trait(owner) = parent => {
                 if ty.is_some() {
                     let at = self.program.def_location(def);
                     self.error(SemaError::Trait(TraitError::AssocTypeSet { at }));
                 }
-                if let Some(bounds) = bounds
+                if let Some(written) = written
                     && let Some(args) = self.own_args(owner)
                 {
                     let ty = self.intern(TyKind::Assoc(AssocTy { item: def, args }));
                     let audience = self.program.audience_of(owner);
-                    self.bounds_of(bounds, ty, BoundsOf::Def(def), audience);
+                    self.bounds_of(written, ty, audience, bounds);
                 }
             }
-            // A bound of a type's parameter is not checked yet where the type is named.
             Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
-                for nth in 0..generics.len() {
-                    if let Node::TypeParam {
-                        bound: Some(bound), ..
-                    } = self.node(self.nth(generics, nth))
-                    {
-                        self.unbuilt(Unbuilt::TypeBound, bound);
-                    }
-                }
+                self.param_bounds(generics, 0, audience, bounds);
             }
             _ => {}
         }
@@ -441,8 +488,14 @@ impl Resolver<'_> {
     }
 
     /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
-    /// scope's run, as `of`, an item that `audience` sees, states them.
-    fn param_bounds(&mut self, list: NodeList, first: u32, of: BoundsOf, audience: Audience) {
+    /// scope's run, as what is being read, which `audience` sees, states them.
+    fn param_bounds(
+        &mut self,
+        list: NodeList,
+        first: u32,
+        audience: Audience,
+        bounds: &mut Vec<Bound>,
+    ) {
         for nth in 0..list.len() {
             let Node::TypeParam {
                 bound: Some(bound), ..
@@ -453,17 +506,21 @@ impl Resolver<'_> {
             let Ok(Arg::Ty(ty)) = self.param_arg(first + nth) else {
                 continue;
             };
-            self.bounds_of(bound, ty, of, audience);
+            self.bounds_of(bound, ty, audience, bounds);
         }
     }
 
-    /// Reads the bound written at `node`, traits joined by `+`, which `of` states of the type `ty`.
-    fn bounds_of(&mut self, node: NodeId, ty: TyId, of: BoundsOf, audience: Audience) {
+    /// Reads the bound written at `node`, traits joined by `+`, which what is being read states of
+    /// the type `ty`.
+    fn bounds_of(&mut self, node: NodeId, ty: TyId, audience: Audience, bounds: &mut Vec<Bound>) {
+        let of = self
+            .reading
+            .expect("a bound is stated by an item or a block");
         let mut traits = Vec::new();
         self.bound_list(node, &mut traits);
         for written in traits {
             match self.trait_ref(written, ty, audience, Wanted::Trait) {
-                Ok(trait_ref) => self.program.predicates.push(Bound {
+                Ok(trait_ref) => bounds.push(Bound {
                     trait_ref,
                     node: written,
                 }),
@@ -1299,19 +1356,23 @@ impl Resolver<'_> {
         if self.program.unread_bounds.is_empty() {
             return false;
         }
-        if let Some(item) = self.item {
-            let item = self
-                .program
-                .specialized(item)
-                .map_or(item, |instance| instance.def);
-            let around = match self.program.defs[item].parent {
-                Parent::Impl(block) => Some(BoundsOf::Impl(block)),
-                Parent::Trait(owner) => Some(BoundsOf::Def(owner)),
-                Parent::Module | Parent::Body(_) => None,
+        if let Some(reading) = self.reading {
+            let (own, around) = match reading {
+                BoundsOf::Def(item) => {
+                    let instance = self.program.specialized(item);
+                    let item = instance.map_or(item, |instance| instance.def);
+                    let around = match self.program.defs[item].parent {
+                        Parent::Impl(block) => Some(BoundsOf::Impl(block)),
+                        Parent::Trait(owner) => Some(BoundsOf::Def(owner)),
+                        Parent::Module | Parent::Body(_) => None,
+                    };
+                    (BoundsOf::Def(item), around)
+                }
+                BoundsOf::Impl(_) => (reading, None),
             };
             for nth in 0..self.program.unread_bounds.len() {
                 let UnreadBound { of, ty: bounded } = self.program.unread_bounds[nth];
-                let is_around = of == BoundsOf::Def(item) || Some(of) == around;
+                let is_around = of == own || Some(of) == around;
                 if is_around && self.in_instance(bounded) == ty {
                     return true;
                 }

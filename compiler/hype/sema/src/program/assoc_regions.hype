@@ -37,6 +37,28 @@ impl[R] ArgRegions[R] {
 @derive(Copy, Eq)
 pub struct OfRegion[R] { pub position: usize, pub region: Option[R] }
 
+/// What the regions `regions`, by their positions among those of a type, are of where those of
+/// the type are of `whole`.
+pub fn through(
+    heap: Heap,
+    regions: &[OfRegion[usize]],
+    whole: &[OfRegion[usize]],
+) -> Vec[OfRegion[usize]] {
+    mut found = Vec.new(heap)
+    for of in regions {
+        let nth = of.region else {
+            found.push(*of)
+            continue
+        }
+        for whole in whole {
+            if whole.position == nth {
+                found.push(OfRegion(position: of.position, region: whole.region))
+            }
+        }
+    }
+    found
+}
+
 /// How many impls an associated type is found through, each one's given by the next: past
 /// it, a region is of everything it could be.
 comptime DEPTH_MAX: usize = 32

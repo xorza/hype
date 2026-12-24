@@ -1,0 +1,210 @@
+//- package
+name = "corpus.err_type_bounds"
+//- main
+use core.alloc.Heap
+use core.iter.Iterator
+use core.ops.Destroy
+use core.string.String
+
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+
+impl[I: Iterator] Peek[I] {
+    fn new(iter: I) -> Self { Peek(iter: iter.move(), held: None) }
+}
+
+struct Count { }
+
+impl Iterator for Count {
+    type Item = i32
+
+    fn next(self: &mut Self) -> Option[i32] { None }
+}
+
+struct Digits { }
+
+impl Iterator for Digits {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] { None }
+}
+
+// Each place that names the type.
+struct Field { peek: Peek[i32] }
+
+struct Repeats[I] { peek: Peek[I] }
+
+struct Whole[I: Iterator] { peek: Peek[I] }
+
+fn param(peek: &Peek[Str]) { }
+
+fn unbounded[I](peek: &Peek[I]) { }
+
+impl[I] Peek[I] {
+    fn count(self: &Self) -> i32 { 0 }
+}
+
+trait Seen { }
+
+impl Seen for Peek[bool] { }
+
+trait Has[T] { }
+
+fn bounded[T: Has[Peek[char]]](value: &T) { }
+
+struct Default[T, P = Peek[T]] { value: T, peek: P }
+
+comptime Row = Peek[u8]
+
+comptime WIDE = 2_usize
+
+trait Three { }
+
+impl Three for Array[u8, 3] { }
+
+struct Rows[T: Three] { rows: T }
+
+struct Named { rows: Rows[Array[u8, WIDE]] }
+
+fn named(rows: Rows[Array[u8, WIDE]]) { }
+
+fn body() {
+    let value: Option[Peek[u16]] = None
+    let made = Peek(iter: 1_i64, held: None)
+    let fits = Peek(iter: Count(), held: Some(3))
+    let wrong = Peek(iter: Count(), held: Some(true))
+}
+
+enum Either[I: Iterator] { Left(item: I.Item), Right }
+
+fn variants() {
+    let left: Either[Count] = Either.Left(1_i32)
+    let right: Either[f32] = Either.Right
+    let own = Either[f64].Right
+}
+
+// What an impl gives with no reference is constant data.
+fn kept(heap: Heap) {
+    mut peek = Peek.new(Digits())
+    {
+        let text = String.from(heap, "text")
+        peek.held = Some(text.as_str())
+    }
+    peek.held = Some("text")
+    let made = {
+        let text = String.from(heap, "text")
+        Peek(iter: Digits(), held: Some(text.as_str()))
+    }
+}
+
+struct Refs[T] { value: T }
+
+impl[T] Iterator for Refs[&T] {
+    type Item = &T
+
+    fn next(self: &mut Self) -> Option[&T] { Some(self.value) }
+}
+
+fn lent(first: &i32) {
+    mut peek = Peek.new(Refs(value: first))
+    {
+        let second = 2_i32
+        peek.held = Some(&second)
+    }
+    peek.held.drop()
+}
+
+// Its destructor reads what it refers to.
+struct Loud { value: &i32 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) { }
+}
+
+struct Louds { value: &i32 }
+
+impl Iterator for Louds {
+    type Item = Loud
+
+    fn next(self: &mut Self) -> Option[Loud] { Some(Loud(value: self.value)) }
+}
+
+fn destroyed() {
+    let first = 1_i32
+    mut peek = Peek.new(Louds(value: &first))
+    let second = 2_i32
+    peek.held = Some(Loud(value: &second))
+}
+
+// What an item refers to may be any that the header does, so all of them are one.
+struct Of[A, B] { a: A, b: B }
+
+impl Iterator for Of[&i32, &u8] {
+    type Item = &i32
+
+    fn next(self: &mut Self) -> Option[&i32] { Some(self.a) }
+}
+
+fn of_two(first: &i32) -> &i32 {
+    let second = 2_u8
+    let peek = Peek(iter: Of(a: first, b: &second), held: Some(first))
+    peek.held else first
+}
+
+// What a loop gives is held to the bound where it is known.
+struct Pair[T] { a: Count, b: T }
+
+struct Bare { x: i32 }
+
+struct Peeks[T] {
+    comptime for f in T.fields {
+        f.name: Peek[f.type],
+    }
+}
+
+fn reflected() {
+    let peeks: Option[Peeks[Bare]] = None
+}
+
+fn each_lent(first: &i32) {
+    mut peeks = Peeks[Pair[Refs[&i32]]](
+        a: Peek(iter: Count(), held: None),
+        b: Peek(iter: Refs(value: first), held: None),
+    )
+    {
+        let second = 2_i32
+        peeks.b.held = Some(&second)
+    }
+    peeks.b.held.drop()
+}
+
+// A bound that names nothing is told once.
+struct Unread[T: Missing] { item: T.Item }
+
+impl[T: Missing] Unread[T] { }
+
+// A value of it holds one of itself.
+struct Chain { }
+
+impl Iterator for Chain {
+    type Item = Peek[Chain]
+
+    fn next(self: &mut Self) -> Option[Peek[Chain]] { None }
+}
+
+fn chained() {
+    let peek = Peek.new(Chain())
+}
+
+struct Grows[T] { value: T }
+
+impl[T] Iterator for Grows[T] {
+    type Item = Peek[Grows[Grows[T]]]
+
+    fn next(self: &mut Self) -> Option[Peek[Grows[Grows[T]]]] { None }
+}
+
+fn grown() {
+    let peek = Peek.new(Grows(value: 1_i32))
+}
+
+fn main() { }

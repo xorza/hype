@@ -15,8 +15,6 @@ impl Has for Held {
 
 struct Odd { Held.value: i32 }
 
-struct Bounded[T: Has] { value: T }
-
 fn of_types(ty: Type) { }
 
 fn known(held: Held) { }

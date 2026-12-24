@@ -1,0 +1,220 @@
+//- package
+name = "corpus.type_bounds"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Send
+use core.mem.{replace, size_of}
+use core.ops.Destroy
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+trait Keep {
+    type Item: Eq
+
+    fn made(self: &Self) -> Self.Item
+}
+
+@derive(Eq)
+struct Small { x: u8 }
+
+impl Keep for Small {
+    type Item = u16
+
+    fn made(self: &Self) -> u16 {
+        7
+    }
+}
+
+@derive(Eq)
+struct Both[K: Keep] { keep: K, item: K.Item }
+
+// A default is an associated type of a parameter before it.
+struct Cached[K: Keep, V = K.Item] { keep: K, value: V }
+
+fn cached[K: Keep](keep: K) -> Cached[K] {
+    let value = keep.made()
+    Cached(keep: keep.move(), value: value.move())
+}
+
+fn value[K: Keep](cached: &Cached[K]) -> &K.Item {
+    &cached.value
+}
+
+comptime WIDE = 2_usize + 1
+
+trait Counted {
+    type Of
+}
+
+impl Counted for Array[u8, 3] {
+    type Of = u32
+}
+
+struct Sized[T: Counted] { of: T.Of }
+
+struct ByName { sized: Sized[Array[u8, WIDE]] }
+
+fn by_name(sized: &Sized[Array[u8, WIDE]]) -> u32 {
+    sized.of
+}
+
+// The members of a struct derived from another's.
+struct Point { x: i32, y: i32 }
+
+struct Rows[T, K: Keep] {
+    comptime for f in T.fields { f.name: Option[f.type] }
+    last: Option[K.Item],
+}
+
+struct Loud { name: i32 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) { }
+}
+
+enum Held[I: Iterator] { Empty, One(item: I.Item), More(first: I.Item, rest: I) }
+
+struct Names { texts: Vec[String] }
+
+impl Iterator for Names {
+    type Item = String
+
+    fn next(self: &mut Self) -> Option[String] {
+        self.texts.pop()
+    }
+}
+
+fn first[I: Iterator](held: Held[I]) -> Option[I.Item] {
+    match held.move() {
+        .Empty => None,
+        .One(item) => Some(item.move()),
+        .More(first:, ..) => Some(first.move()),
+    }
+}
+
+struct Shared[T: Send] { value: T }
+
+struct Two[A, B] { a: A, b: B }
+
+impl[A, B] Iterator for Two[&A, &B] {
+    type Item = &A
+
+    fn next(self: &mut Self) -> Option[&A] {
+        Some(self.a)
+    }
+}
+
+// Reads one item ahead of what it gives.
+struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
+
+impl[I: Iterator] Peek[I] {
+    fn new(iter: I) -> Self {
+        Peek(iter: iter.move(), held: None)
+    }
+
+    fn first(self: &mut Self) -> Option[&I.Item] {
+        if self.held is None {
+            self.held = self.iter.next()
+        }
+        self.held.as_ref()
+    }
+}
+
+impl[I: Iterator] Iterator for Peek[I] {
+    type Item = I.Item
+
+    fn next(self: &mut Self) -> Option[I.Item] {
+        match replace(&mut self.held, None) {
+            Some(item) => Some(item.move()),
+            None => self.iter.next(),
+        }
+    }
+}
+
+struct Count { at: i32, end: i32 }
+
+impl Iterator for Count {
+    type Item = i32
+
+    fn next(self: &mut Self) -> Option[i32] {
+        if self.at == self.end {
+            return None
+        }
+        self.at += 1
+        Some(self.at)
+    }
+}
+
+struct Digits { left: i32 }
+
+impl Iterator for Digits {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        Some("digit")
+    }
+}
+
+fn held[I: Iterator](peek: &Peek[I]) -> &Option[I.Item] {
+    &peek.held
+}
+
+struct Of[T] { a: Count, b: T }
+
+// Each field of another struct behind the bounded type.
+struct Peeks[T] { comptime for f in T.fields { f.name: Peek[f.type] } }
+
+fn main(heap: Heap)
+        uses Out {
+    let both = Both(keep: Small(x: 1), item: 2)
+    let other = Both(keep: Small(x: 1), item: 3)
+    Out.print("${both == other} ${both == both}")
+    let cached = cached(Small(x: 1))
+    Out.print("${value(&cached)} ${size_of[Cached[Small]]()}")
+    let sized: Sized[Array[u8, WIDE]] = Sized[Array[u8, WIDE]](of: 9)
+    Out.print("${by_name(&sized)}")
+    let named = ByName(sized: Sized(of: 4_u32))
+    Out.print("${named.sized.of}")
+    let rows: Rows[Point, Small] = Rows[Point, Small](x: Some(1), y: None, last: Some(5))
+    Out.print("${rows.x} ${rows.last}")
+    mut texts = Vec.new(heap)
+    texts.push(String.from(heap, "a"))
+    texts.push(String.from(heap, "b"))
+    mut names = Names(texts: texts.move())
+    let one = names.next() else String.new(heap)
+    Out.print("${first(Held.More(first: one.move(), rest: names.move()))}")
+    Out.print("${Shared(value: 1_i32).value}")
+    let a = 5_i32
+    let b = 6_i64
+    mut ahead = Peek(iter: Two(a: &a, b: &b), held: Some(&a))
+    ahead.held = ahead.iter.next()
+    Out.print("${ahead.held}")
+    mut peek = Peek.new(Count(at: 0, end: 3))
+    Out.print("${peek.first()}")
+    Out.print("${peek.next()}")
+    for n in peek.move() {
+        Out.print("${n}")
+    }
+    let digits = {
+        mut digits = Peek.new(Digits(left: 2))
+        digits.first().drop()
+        digits.move()
+    }
+    let last: &Str = digits.held else "none"
+    Out.print(last)
+    mut peeks = Peeks[Of[Two[&i32, &i64]]](
+        a: Peek(iter: Count(at: 0, end: 1), held: Some(4)),
+        b: Peek(iter: Two(a: &a, b: &b), held: None),
+    )
+    peeks.b.held = peeks.b.iter.next()
+    Out.print("${peeks.a.held} ${peeks.b.held}")
+}

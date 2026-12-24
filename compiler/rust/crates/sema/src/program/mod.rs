@@ -40,6 +40,7 @@ use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
+use crate::program::named_type::NamedType;
 use crate::program::named_values::{NamedAt, UnsureFn};
 use crate::program::options::{Options, Shared};
 use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
@@ -91,6 +92,7 @@ mod layouts;
 pub(crate) mod lazy;
 pub(crate) mod module;
 pub(crate) mod must_close;
+pub(crate) mod named_type;
 pub(crate) mod named_values;
 pub(crate) mod names;
 pub(crate) mod options;
@@ -160,6 +162,10 @@ pub struct Program {
     pub(crate) predicates: Vec<Bound>,
     /// The bounds that name no trait, which are reported.
     pub(crate) unread_bounds: Vec<UnreadBound>,
+    /// The types with arguments named before the bounds they state could be asked for.
+    pub(crate) named_types: Vec<NamedType>,
+    /// The types whose fields are being filled in, each held by value by the one before it.
+    pub(crate) filling: Vec<TyId>,
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
     pub(crate) bounds: SideTable<Def, Range<u32>>,
     /// Each `impl` block's run of `predicates`.
@@ -374,6 +380,8 @@ impl Program {
             trait_impls: Vec::new(),
             predicates: Vec::new(),
             unread_bounds: Vec::new(),
+            named_types: Vec::new(),
+            filling: Vec::new(),
             bounds: SideTable::default(),
             impl_bounds: SideTable::default(),
             unmet_chains: Vec::new(),
@@ -744,6 +752,7 @@ impl Program {
         resolver.imports();
         resolver.conditions();
         resolver.find_type_names();
+        resolver.type_bounds();
         resolver.impls();
         resolver.bounds();
         resolver.assoc_values();
@@ -754,6 +763,7 @@ impl Program {
             return;
         }
         resolver.trait_impls();
+        self.hold_named(&[]);
         self.are_structs_read = true;
         // Each after those it holds, so none waits on the depth they nest to.
         for def in nested {
@@ -775,6 +785,13 @@ impl Program {
         if self.reach_instances(roots, RunBy::Executable).is_err() {
             self.assert_reported();
         }
+    }
+
+    /// Keeps the bounds that one item or `impl` block states, one run.
+    pub(crate) fn keep_bounds(&mut self, bounds: &[Bound]) -> Range<u32> {
+        let start = index::from_usize(self.predicates.len());
+        self.predicates.extend_from_slice(bounds);
+        start..index::from_usize(self.predicates.len())
     }
 
     /// The bounds `def` states of its parameters.

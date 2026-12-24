@@ -1,3 +1,4 @@
+use collections.bit_set.BitSet
 use collections.id.{Run, items_of}
 use core.cmp.Eq
 use core.convert.From
@@ -38,6 +39,7 @@ use program.reported.Reported
 use program.solve.self_arg
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_value}
+use program.trait_ref.BoundsOf
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.unbuilt.Unbuilt
 use program.used_effect.is_effect
@@ -64,8 +66,9 @@ pub struct Resolver {
     pub file: FileId,
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
     pub self_of: Option[Result[SelfOf, Reported]],
-    /// The item being read, where one is.
-    pub item: Option[DefId],
+    /// What states the bounds that hold where a type is being read, where anything does: the item,
+    /// or the `impl` block whose header it is.
+    pub reading: Option[BoundsOf],
     /// The bounds that hold where the item is being read, a run of the program's
     /// `predicates`.
     pub env: Run,
@@ -98,6 +101,8 @@ pub struct Resolver {
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
     /// regions are being found: each stands as a parameter past the struct's own.
     pub given: Option[Vec[NodeId]],
+    /// How many types read so far what is reflected gave.
+    pub reflected_ty_count: usize,
     /// The arguments of the types being read, the innermost last.
     pub args: Vec[Arg],
     /// The parameters whose default is being read, the innermost last: one that is again is
@@ -106,6 +111,8 @@ pub struct Resolver {
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     pub marked_args: Option[Vec[MarkedArg]],
+    /// The structs and enums with parameters whose bounds are still to be read.
+    pub unread_types: BitSet[Def],
     /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
     /// takes them.
     pub exact_params: Vec[ExactParam],
@@ -244,7 +251,8 @@ impl Resolver {
             module:,
             file:,
             self_of: None,
-            item: None,
+            reading: None,
+            unread_types: BitSet.new(heap, 0),
             env: Run.new(0, 0),
             path: Vec.new(heap),
             path_tokens: Vec.new(heap),
@@ -258,6 +266,7 @@ impl Resolver {
             has_offered: false,
             instance_args: None,
             given: None,
+            reflected_ty_count: 0,
             args: Vec.new(heap),
             defaults_open: Vec.new(heap),
             marked_args: is_marking.then(|| Vec.new(heap)),
@@ -316,7 +325,7 @@ impl Resolver {
         self.module = module
         self.file = self.program.modules[module].file
         self.self_of = None
-        self.item = None
+        self.reading = None
         self.env = Run.new(0, 0)
         self.generic_scope = Run.new(0, 0)
         self.instance_args = None
@@ -338,7 +347,7 @@ impl Resolver {
             .Trait(..) => Some(Ok(SelfOf.Trait)),
             .Body(..) => panic("a closure is checked with its body"),
         }
-        self.item = Some(def)
+        self.reading = Some(BoundsOf.Def(def))
         // The body of one instance names the parameters of its function.
         let declared = match specialized(self.program, def) {
             Some(Instance(def:, args:)) => {
@@ -381,9 +390,9 @@ impl Resolver {
 
     /// What the item being read is declared in.
     pub fn current_parent(self: &Self) -> Option[Parent] {
-        match self.item {
-            Some(def) => Some(self.program.defs[def].parent),
-            None => None,
+        match self.reading {
+            Some(.Def(def)) => Some(self.program.defs[def].parent),
+            Some(.Impl(..)) | None => None,
         }
     }
 
@@ -438,6 +447,8 @@ impl Resolver {
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
     pub fn enter_adt(self: &mut Self, def: DefId) {
         self.enter_item(def)
+        self.reading = Some(BoundsOf.Def(def))
+        self.env = self.program.bounds[def]
         self.generic_scope = self.program.generics[def]
     }
 
@@ -448,7 +459,7 @@ impl Resolver {
         let gathered = replace(&mut self.gathered, None)
         let module = self.module
         let self_of = self.self_of
-        let item = self.item
+        let reading = self.reading
         let env = self.env
         let scope = self.generic_scope
         let instance_args = self.instance_args
@@ -459,7 +470,7 @@ impl Resolver {
         self.hidden = hidden.move()
         self.enter(module)
         self.self_of = self_of
-        self.item = item
+        self.reading = reading
         self.env = env
         self.generic_scope = scope
         self.instance_args = instance_args
@@ -858,6 +869,7 @@ impl Resolver {
     /// Reads the header of the `impl` block `block` by `read`: the block is there where its own
     /// condition holds and all its header names is.
     pub fn gathering[T](self: &mut Self, block: ImplId, read: fn(&mut Self) -> T) -> T {
+        self.reading = Some(BoundsOf.Impl(block))
         self.gathered = Some(condition_of_impl(self.program, block))
         let result = read(self)
         let gathered = replace(&mut self.gathered, None) else { panic("set above") }

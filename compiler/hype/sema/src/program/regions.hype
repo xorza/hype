@@ -6,14 +6,15 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{Program, adt}
+use program.{Program, adt, assoc_regions}
 use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
+use program.assoc_regions.{ArgRegions, OfRegion}
 use program.closure.captures
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
-use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
+use program.ty.{ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use syntax.node.Mutability
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -557,46 +558,101 @@ fn push_given(
     next
 }
 
-/// The regions of the field of the type `part` at a position of a tuple, or of the run of a
-/// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
-pub fn field_regions(program: &Program, ty: TyId, field: usize, part: TyId, each: &mut fn(usize)) {
-    match program.types[ty] {
-        .Tuple(fields) => {
-            let before = &program.types.tuples.get(fields)[..field]
-            mut start = 0_usize
-            for field in before {
-                start += region_count(program, field.ty)
-            }
-            for at in start..start + region_count(program, part) {
-                each(at)
-            }
-            return
-        },
-        _ => { },
-    }
-    if program.shapes.get(&ty) is Some(shape) {
-        for region in shape.regions.field(field) {
-            each(*region)
+/// What each region of the field of the type `part` at a position of a tuple, or of the run of a
+/// struct's or an enum's fields, `ty`, is of, to `found`: of those of `ty`, by their positions.
+/// One of an associated type's value may be of several, which are then one.
+pub fn field_regions(
+    program: &Program,
+    ty: TyId,
+    field: usize,
+    part: TyId,
+    found: &mut Vec[OfRegion[usize]],
+) {
+    if program.types[ty] is .Tuple(fields) {
+        let before = &program.types.tuples.get(fields)[..field]
+        mut start = 0_usize
+        for field in before {
+            start += region_count(program, field.ty)
+        }
+        for position in 0..region_count(program, part) {
+            found.push(OfRegion(position:, region: Some(start + position)))
         }
         return
     }
+    if program.shapes.get(&ty) is Some(shape) {
+        found.push_all(shape.regions.field(field))
+        return
+    }
     let declared = declared_field_ty(program, ty, field)
-    declared_regions(program, declared, part, |region, count| match region {
-        .Written(..) => {
-            for _ in Run.new(0, count) {
-                each(0)
-            }
-        },
-        .Param(param) => {
-            let start = arg_regions(program, ty, param)
-            for at in Run.new(start, start + count) {
-                each(at)
-            }
-        },
-        .Assoc(..) | .Inferred => {
-            panic("a struct's parameter has no bound, so no associated type")
-        },
+    member_regions(program, ty, declared, part, &[], found)
+}
+
+/// What each region of `part`, the type of a field of the struct or enum `ty` that its
+/// declaration writes as `declared`, is of, to `found`. A parameter past those of `ty` has the
+/// regions of `given`, in their order.
+pub fn member_regions(
+    program: &Program,
+    ty: TyId,
+    declared: TyId,
+    part: TyId,
+    given: &[Vec[OfRegion[usize]]],
+    found: &mut Vec[OfRegion[usize]],
+) {
+    let args = match program.types[ty] {
+        .Adt(args:, ..) => args,
+        _ => { panic("a struct or an enum has fields") },
+    }
+    let own = program.types.args.get(args).len()
+    mut env: Vec[ArgRegions[usize]] = Vec.new(program.heap)
+    mut next = 0_usize
+    declared_regions(program, declared, part, |region, count| {
+        match region {
+            .Written(..) => {
+                for nth in 0..count {
+                    found.push(OfRegion(position: next + nth, region: Some(0)))
+                }
+            },
+            .Param(param) => {
+                if param >= own {
+                    for of in &given[param - own] {
+                        found.push(OfRegion(position: next + of.position, region: of.region))
+                    }
+                } else {
+                    let start = arg_regions(program, ty, param)
+                    for nth in 0..count {
+                        found.push(OfRegion(position: next + nth, region: Some(start + nth)))
+                    }
+                }
+            },
+            .Assoc(declared:, ty: value) => {
+                if env.is_empty() {
+                    env = arg_env(program, ty, args)
+                }
+                assoc_regions.regions(declared, program, value, env.as_slice(), next, found)
+            },
+            .Inferred => panic("a field is declared"),
+        }
+        next += count
     })
+}
+
+/// The arguments `args` of `ty`, a struct or an enum, with their regions among its own.
+fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] {
+    mut env = Vec.new(program.heap)
+    let args = program.types.args.get(args)
+    for nth in 0..args.len() {
+        let start = arg_regions(program, ty, nth)
+        let count = match args[nth] {
+            .Ty(ty) => region_count(program, ty),
+            .Value(..) => 0,
+        }
+        mut regions = Vec.new(program.heap)
+        for region in start..start + count {
+            regions.push(region)
+        }
+        env.push(ArgRegions.new(program.heap, args[nth], regions.move()))
+    }
+    env
 }
 
 /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among

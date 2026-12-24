@@ -11,6 +11,7 @@ use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection,
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.Variance
+use program.assoc_regions.OfRegion
 use program.closure.captures
 use program.regions.{field_regions, region_count, region_variances}
 use program.ty.TyId
@@ -51,6 +52,8 @@ pub struct Regions {
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
     pub(parent) lists: Vec[RegionId],
+    /// What each region of the part being read is of.
+    found: Vec[OfRegion[usize]],
     pub(parent) constraints: Vec[Outlives],
     /// What each region holds, once [`solve`](Self::solve) has found it.
     pub(parent) values: Vec[BitSet[Element]],
@@ -140,6 +143,7 @@ impl Regions {
             universal_count:,
             count:,
             constraints: Vec.new(program.heap),
+            found: Vec.new(program.heap),
             lists: {
                 mut found = Vec.new(program.heap)
                 for each in 0..count {
@@ -178,13 +182,15 @@ impl Regions {
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
-    /// part's regions, which are among them.
+    /// part's regions, which are among them, or the constant data's. Those that one of the part's
+    /// is of are one, `at` which the part is read or written.
     pub(parent) fn part(
         self: &mut Self,
         program: &Program,
         ty: TyId,
         regions: PlaceRegions,
         step: Projection,
+        at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
         // A value an array is made of, at its position.
         match program.types[ty], step {
@@ -204,10 +210,25 @@ impl Regions {
             _ => ty,
         }
         let start = self.lists.len()
-        field_regions(program, captured, position, part, |nth| {
-            let region = self.nth(regions, nth)
-            self.lists.push(region)
-        })
+        mut found = replace(&mut self.found, Vec.new(program.heap))
+        found.clear()
+        field_regions(program, captured, position, part, &mut found)
+        for of in &found {
+            let region = match of.region {
+                Some(nth) => self.nth(regions, nth),
+                None => CONSTANT,
+            }
+            let slot = start + of.position
+            if slot < self.lists.len() {
+                let first = self.lists[slot]
+                self.outlives(first, region, at)
+                self.outlives(region, first, at)
+            } else {
+                assert(slot == self.lists.len())
+                self.lists.push(region)
+            }
+        }
+        self.found = found.move()
         let len = self.lists.len() - start
         assert(len == region_count(program, part))
         (ty: part, regions: PlaceRegions(start:, len:))
@@ -228,13 +249,14 @@ impl Regions {
         mir: &Mir,
         place: Place,
         derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
+        at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
         mut ty = mir.locals[place.local].ty
         mut regions = self.of_local(place.local)
         for step in mir.projection(place) {
             match *step {
                 .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
-                    let given = self.part(program, ty, regions, *step)
+                    let given = self.part(program, ty, regions, *step, at)
                     ty = given.ty
                     regions = given.regions
                 },

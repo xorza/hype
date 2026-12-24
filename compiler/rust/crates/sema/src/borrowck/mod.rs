@@ -312,10 +312,10 @@ impl<'a> Borrowck<'a> {
                 let Statement::Assign(place, value) = each else {
                     continue;
                 };
-                let (_, dest) = self.place(place);
+                let (_, dest) = self.place(place, at);
                 match value {
                     Rvalue::Use(operand) => {
-                        if let Some((ty, value)) = self.operand(operand) {
+                        if let Some((ty, value)) = self.operand(operand, at) {
                             let to = mir.place_ty(program, place);
                             let taken = |ty| program.given_param_regions(ty).len();
                             if taken(ty) == taken(to) {
@@ -338,7 +338,7 @@ impl<'a> Borrowck<'a> {
                     | Rvalue::Offset {
                         pointer: operand, ..
                     } => {
-                        if let Some((ty, value)) = self.operand(operand) {
+                        if let Some((ty, value)) = self.operand(operand, at) {
                             self.regions
                                 .relate(program, ty, value, dest, Variance::Covariant, at);
                         }
@@ -350,7 +350,7 @@ impl<'a> Borrowck<'a> {
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
                     Rvalue::Erase { operand, ty: to } => {
-                        if let Some((ty, value)) = self.operand(operand) {
+                        if let Some((ty, value)) = self.operand(operand, at) {
                             let taken = program.given_param_regions(mir.place_ty(program, place));
                             self.hide(ty, dest, &taken, at);
                             let from = program.pointee(ty);
@@ -419,18 +419,18 @@ impl<'a> Borrowck<'a> {
                             _ => Projection::Field(field),
                         };
                         for (nth, &operand) in (0..).zip(mir.operands(fields)) {
-                            let Some((ty, given)) = self.operand(operand) else {
+                            let Some((ty, given)) = self.operand(operand, at) else {
                                 continue;
                             };
-                            let (_, field) = self.regions.part(program, whole, dest, step(nth));
+                            let (_, field) = self.regions.part(program, whole, dest, step(nth), at);
                             self.regions
                                 .relate(program, ty, given, field, Variance::Covariant, at);
                         }
                     }
                     Rvalue::Repeat { ty: whole, value } => {
-                        if let Some((ty, given)) = self.operand(value) {
+                        if let Some((ty, given)) = self.operand(value, at) {
                             let step = Projection::Field(0);
-                            let (_, elem) = self.regions.part(program, whole, dest, step);
+                            let (_, elem) = self.regions.part(program, whole, dest, step, at);
                             self.regions
                                 .relate(program, ty, given, elem, Variance::Covariant, at);
                         }
@@ -439,7 +439,7 @@ impl<'a> Borrowck<'a> {
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
                     Rvalue::Pointer(operand) => {
-                        if let Some((ty, value)) = self.operand(operand) {
+                        if let Some((ty, value)) = self.operand(operand, at) {
                             let (pointee, value) = match program.types[ty] {
                                 TyKind::Ref { pointee, .. } => (pointee, value.inner()),
                                 TyKind::Ptr { pointee, .. } => (pointee, value),
@@ -470,7 +470,7 @@ impl<'a> Borrowck<'a> {
                     // The values of the slice have the regions they had through the pointer,
                     // which bounds no loan of its own.
                     Rvalue::Parts { pointer, .. } => {
-                        if let Some((ty, value)) = self.operand(pointer) {
+                        if let Some((ty, value)) = self.operand(pointer, at) {
                             let TyKind::Ptr {
                                 mutability,
                                 pointee,
@@ -499,7 +499,7 @@ impl<'a> Borrowck<'a> {
                     Rvalue::Cast(operand) => {
                         let to = mir.place_ty(program, place);
                         if let TyKind::Ref { pointee, .. } = program.types[to]
-                            && let Some((from, value)) = self.operand(operand)
+                            && let Some((from, value)) = self.operand(operand, at)
                         {
                             if program.pointee(from) == pointee {
                                 // What implements an effect, for an operation that changes it.
@@ -535,15 +535,15 @@ impl<'a> Borrowck<'a> {
         }
     }
 
-    fn place(&mut self, place: Place) -> (TyId, PlaceRegions) {
+    fn place(&mut self, place: Place, at: Point) -> (TyId, PlaceRegions) {
         self.derefs.clear();
         self.regions
-            .place(self.program, self.mir, place, &mut self.derefs)
+            .place(self.program, self.mir, place, &mut self.derefs, at)
     }
 
-    fn operand(&mut self, operand: Operand) -> Option<(TyId, PlaceRegions)> {
+    fn operand(&mut self, operand: Operand, at: Point) -> Option<(TyId, PlaceRegions)> {
         match operand {
-            Operand::Copy(place) | Operand::Move(place) => Some(self.place(place)),
+            Operand::Copy(place) | Operand::Move(place) => Some(self.place(place, at)),
             // A constant's references are to the program's constant data, which outlives
             // every region.
             Operand::Const(_) => None,
@@ -561,7 +561,7 @@ impl<'a> Borrowck<'a> {
         at: Point,
     ) -> (TyId, PlaceRegions) {
         if self.mir.is_behind_pointer(self.program, lent) {
-            return self.place(lent);
+            return self.place(lent, at);
         }
         let region = self.regions.add();
         if borrow == Borrow::TwoPhase {
@@ -579,7 +579,7 @@ impl<'a> Borrowck<'a> {
         });
         let reference = self.regions.nth(dest, 0);
         self.regions.outlives(region, reference, at);
-        let (ty, inner) = self.place(lent);
+        let (ty, inner) = self.place(lent, at);
         // What the place refers to outlives the loan, as a type's references outlive a
         // reference to it.
         for nth in 0..inner.len() {
@@ -663,14 +663,14 @@ impl<'a> Borrowck<'a> {
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
             }
             Callee::Item { def: callee, .. } => {
-                let (_, results) = self.place(dest);
+                let (_, results) = self.place(dest, at);
                 written.extend(self.regions.iter(results));
                 let signature = program.signature(callee);
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
             }
             // What a closure's function is given after its captures.
             Callee::Fn(fn_ty) => {
-                let (_, results) = self.place(dest);
+                let (_, results) = self.place(dest, at);
                 let given = &program.positions[fn_ty.given];
                 let of_call = (0..).zip(self.regions.iter(results));
                 written.extend(
@@ -687,7 +687,7 @@ impl<'a> Borrowck<'a> {
         }
         for &source in &sources {
             let arg = self.mir.operands(args)[index::to_usize(source.param())];
-            let Some((ty, arg)) = self.operand(arg) else {
+            let Some((ty, arg)) = self.operand(arg, at) else {
                 continue;
             };
             let from = Self::source_regions(program, source, ty, arg);
@@ -717,7 +717,7 @@ impl<'a> Borrowck<'a> {
     /// called has them after its own.
     fn relate_given(&mut self, fn_ty: FnTy, args: OperandsId, results: PlaceRegions, at: Point) {
         let program = self.program;
-        let Some((ty, called)) = self.operand(self.mir.operands(args)[0]) else {
+        let Some((ty, called)) = self.operand(self.mir.operands(args)[0], at) else {
             return;
         };
         let first = match program.types[ty] {
@@ -742,7 +742,7 @@ impl<'a> Borrowck<'a> {
         for (&param, &arg) in params.zip(&self.mir.operands(args)[1..]) {
             let own = next..next + program.region_count(param);
             next = own.end;
-            let Some((_, arg)) = self.operand(arg) else {
+            let Some((_, arg)) = self.operand(arg, at) else {
                 continue;
             };
             let mut variances = Vec::new();
@@ -794,11 +794,11 @@ impl<'a> Borrowck<'a> {
         program.handed_params(signature.params, &mut handed);
         self.handed = handed;
         for (nth, &declared) in program.types.lists[signature.params].iter().enumerate() {
-            if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
+            if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth], at) {
                 self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
             }
         }
-        let (ty, regions) = self.place(dest);
+        let (ty, regions) = self.place(dest, at);
         let each = |region| written.push(region);
         self.relate_declared(signature.ret, ty, regions, Side::Result, at, each);
     }

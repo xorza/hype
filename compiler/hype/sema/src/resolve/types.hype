@@ -5,7 +5,7 @@ use collections.id.Run
 use core.iter.Iterator
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use program.NO_POSITIONS
+use program.{NO_ARGS, NO_POSITIONS}
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
@@ -19,22 +19,27 @@ use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.lazy.Lazy
+use program.named_type.NamedType
 use program.named_values.{computed_arg, named_value, with_values}
 use program.ownership.is_unsized
 use program.regions.gives_param
 use program.reported.Reported
-use program.subst.subst
+use program.solve.solve
+use program.subst.{subst, subst_args}
+use program.trait_ref.{Bound, TraitRef}
 use program.ty.{
-    Arg, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId, TyKind,
+    Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
+    TyKind,
 }
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
-use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
+use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, traits, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
-use resolve.traits.{assoc_ty, own_assoc_ty, trait_written}
+use resolve.traits.{assoc_ty, own_assoc_ty, trait_written, type_bounds_of}
 use resolve.type_names.{is_wrong_type_name, named_ty}
+use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
@@ -94,6 +99,7 @@ pub(parent) fn ty_behind(
         _ => (base: node, written: None),
     }
     if reflected_ty(resolver, base) is Some(reflected) {
+        resolver.reflected_ty_count += 1
         if &mut resolver.given is Some(given) {
             let index = resolver.generic_scope.len() + given.len()
             given.push(base)
@@ -494,6 +500,7 @@ fn adt_ty(
     audience: Audience,
     node: NodeId,
 ) -> TyId {
+    let reflected_ty_count = resolver.reflected_ty_count
     let mark = resolver.args.len()
     let params = resolver.program.generics[def]
     let count = params.end() - params.start()
@@ -551,12 +558,64 @@ fn adt_ty(
     let ty = match result {
         Ok(()) => {
             let args = resolver.program.types.args.intern(&resolver.args[mark..])
+            // What a loop gives the member of a struct is known in each type of it, where the
+            // member is read again.
+            let is_reflected = resolver.reflected_ty_count > reflected_ty_count
+            let is_stand_in = is_reflected && !resolver.program.are_structs_read
+            if !is_stand_in && resolver.given is None {
+                hold_type(resolver, def, args, at)
+            }
             TyKind.Adt(def:, args:)
         },
         Err(_) => TyKind.Error,
     }
     resolver.args.truncate(mark)
     resolver.intern(ty)
+}
+
+/// Holds the arguments `args` of the struct or enum `def`, named at `at`, to the bounds it
+/// states, now or once every declaration is read.
+fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
+    if args == NO_ARGS {
+        return
+    }
+    let named = NamedType(def:, args:, of: resolver.reading, at:)
+    if resolver.program.are_structs_read {
+        hold_args(resolver, named)
+    } else {
+        resolver.program.named_types.push(named)
+    }
+}
+
+/// Holds the arguments of a type named in another item than the one being read, once every
+/// declaration is.
+pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
+    match named.of {
+        Some(.Def(def)) => {
+            resolver.enter_item(def)
+            resolver.env = resolver.program.bounds[def]
+        },
+        Some(.Impl(block)) => {
+            resolver.enter(resolver.program.impls[block].module)
+            resolver.env = resolver.program.impl_bounds[block]
+        },
+        None => { },
+    }
+    resolver.reading = named.of
+    hold_args(resolver, named)
+}
+
+fn hold_args(resolver: &mut Resolver, named: NamedType) {
+    let NamedType(def:, args:, at:, ..) = named
+    for nth in resolver.program.bounds[def] {
+        let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
+        let args = subst_args(resolver.program, trait_ref.args, args)
+        let env = resolver.env()
+        if solve(resolver.program, TraitRef(def: trait_ref.def, args:), env) is Err(unmet) {
+            let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
+            traits.unmet(resolver, unmet.move(), at, Some(bound_at)).drop()
+        }
+    }
 }
 
 /// Holds the argument of a type parameter to the parameter's mark, now or once every
@@ -735,9 +794,11 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
         resolver.error(SemaError.Resolve(ResolveError.DefaultCycle(at))).drop()
         return resolver.intern(TyKind.Error)
     }
+    // It may name an associated type of a parameter before it.
+    type_bounds_of(resolver, def)
     resolver.defaults_open.push((def:, nth:))
     let ty = resolver.away(|resolver| {
-        resolver.enter_item(def)
+        resolver.enter_adt(def)
         let start = resolver.program.generics[def].start()
         resolver.generic_scope = Run.new(start, start + nth)
         let audience = audience_of(resolver.program, def)

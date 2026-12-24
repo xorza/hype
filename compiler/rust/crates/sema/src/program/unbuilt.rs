@@ -6,7 +6,6 @@ pub(crate) enum Unbuilt {
     /// An item of a kind that its block or its type has none of.
     Member,
     /// A bound of a type's parameter.
-    TypeBound,
     /// An `impl` block of a type that has none, or of some arguments of one alone.
     Block,
     /// A `dyn` of one trait where a `dyn` of another is stated.
@@ -20,7 +19,6 @@ impl Unbuilt {
         match self {
             Self::FnUnstated => "a closure or a function's name where nothing states a `fn` type",
             Self::Member => "an item of this kind here",
-            Self::TypeBound => "a bound of a type's parameter",
             Self::Block => "an `impl` block of this type, or of some arguments of it alone",
             Self::DynOfOther => "a `dyn` taken as one of another trait",
             Self::DynArgs => "a `dyn` whose arguments hold a reference or a type parameter",

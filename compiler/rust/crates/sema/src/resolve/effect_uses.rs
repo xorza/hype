@@ -85,7 +85,14 @@ impl Resolver<'_> {
     /// Reads the effects of the function `def`, that `audience` sees, and the bound of each
     /// generic parameter that stands for an implementation: those of the function's run from
     /// `first` on, which take the order of the effects here, before any type names one.
-    pub(super) fn read_uses(&mut self, def: DefId, uses: NodeList, first: u32, audience: Audience) {
+    pub(super) fn read_uses(
+        &mut self,
+        def: DefId,
+        uses: NodeList,
+        first: u32,
+        audience: Audience,
+        bounds: &mut Vec<Bound>,
+    ) {
         if uses.is_empty() {
             return;
         }
@@ -116,18 +123,18 @@ impl Resolver<'_> {
         self.program.uses.insert(def, Ok(read));
         for (nth, used) in (first..).zip(effects.iter().filter(is_impl)) {
             let node = self.program.generic_params[index::to_usize(run.start + nth)].node;
-            self.push_effect_bound(used.def, nth, node);
+            bounds.push(self.effect_bound(used.def, nth, node));
         }
     }
 
-    /// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
-    fn push_effect_bound(&mut self, effect: DefId, nth: u32, node: NodeId) {
+    /// That the parameter `nth` of the scope implements `effect`, as `node` states.
+    fn effect_bound(&mut self, effect: DefId, nth: u32, node: NodeId) -> Bound {
         let implementation = self.effect_param(nth);
         let args = self.program.types.args.intern(&[Arg::Ty(implementation)]);
-        self.program.predicates.push(Bound {
+        Bound {
             trait_ref: TraitRef { def: effect, args },
             node,
-        });
+        }
     }
 
     /// The generic parameter `nth` of the scope, one that stands for an implementation.
@@ -146,9 +153,9 @@ impl Resolver<'_> {
                 continue;
             }
             self.enter_function_scope(def);
-            let nth = index::from_usize(self.program.predicates.len());
-            self.push_effect_bound(def, 0, self.program.defs[def].node);
-            self.program.effect_bounds.insert(def, nth);
+            let bound = self.effect_bound(def, 0, self.program.defs[def].node);
+            let run = self.program.keep_bounds(&[bound]);
+            self.program.effect_bounds.insert(def, run.start);
         }
     }
 

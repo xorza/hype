@@ -49,27 +49,6 @@ apply(if fast { add } else { slow_add })
 - An `async` closure in a `let` stays an error, until a program needs it.
 - `DESIGN.md` loses "a closure literal is written directly in the argument".
 
-### 2. A bound on a type's parameter
-
-**Decided: built, and every signature and `impl` that names the type states the bound too.** `TypeBound`:
-
-```
-struct Peek[I: Iterator] { iter: I, held: Option[I.Item] }
-fn first[I: Iterator](p: &Peek[I]) -> &Option[I.Item] { &p.held }
-```
-
-- Without it such a type cannot be written with its methods: `Peek[I, T]` finds a `T` where `iter.next()` gives an `I.Item`, and
-  `impl[I: Iterator] Peek[I, I.Item]` is an error, as [the header of an `impl` names no associated type](DESIGN.md#traits).
-- **A type named with an argument that does not meet the bound is an error where it is named.** As in
-  [Rust](https://doc.rust-lang.org/reference/items/generics.html), whose
-  [`Peekable`](https://doc.rust-lang.org/std/iter/struct.Peekable.html) is this one. Refused: the bound implied wherever the type is
-  named, as [Go](https://go.dev/ref/spec#Method_declarations) has it of a method's receiver, by which a signature does not say all it
-  asks and a bound added to a type changes its functions. Cost: the bound is written again at each.
-- A bound that only a method needs still belongs to its `impl`, as Rust's [guidelines][struct-bounds] advise.
-- `@derive(Eq)` on such a type states the type's own bounds beside `I: Eq`.
-
-[struct-bounds]: https://rust-lang.github.io/api-guidelines/future-proofing.html#data-structures-do-not-duplicate-derived-trait-bounds-c-struct-bounds
-
 ### 3. An `impl` for some arguments of a type
 
 **Decided: built, with a name declared once for the type.** `Block`:
@@ -149,10 +128,13 @@ Taken as the work was done.
   number. They say which impl a type has, which the value's own body may ask, and a header names no associated type for the like
   reason. [Rust](https://doc.rust-lang.org/reference/const_eval.html#const-context) takes one. My own choice, and one that can be built
   later.
+- **A type that holds itself by what an `impl` gives is an error at the field that names the associated type.** Past 128 types that
+  hold one another by value, one of which an `impl` gives, they have no end. [Rust](https://doc.rust-lang.org/reference/attributes/limits.html#the-recursion_limit-attribute)
+  stops at the same count, with an error of its own at the use.
+- **What a `comptime for` gives a member is held to a bound in each type of the struct**, as the body of a function that reflects is.
 
 ## The order
 
-3. **The bound on a type's parameter.**
 4. **The `impl` for some arguments of a type, and the constant in an `impl`.**
 5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**

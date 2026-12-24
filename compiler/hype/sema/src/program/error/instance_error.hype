@@ -21,6 +21,9 @@ pub enum InstanceError {
     /// The fields of `ty`, which a member's condition needs to say which they are. `at` is the
     /// struct's name.
     ShapeCycle(ty: TyId, at: Location),
+    /// A field, at `at`, by which a value of the type `ty` holds one of its own, or others without
+    /// an end: what an impl gives for the associated type it names.
+    HoldsItself(ty: TyId, at: Location),
     /// A struct with more bytes than a value has. `at` is its name.
     TooLarge(at: Location),
     /// A value of a type no struct holds, of a function at `at`, that is too large to lay
@@ -63,6 +66,13 @@ impl InstanceError {
                 message: String.from(
                     program.heap,
                     "which fields `${ty_name(program, ty)}` has hangs on its own fields",
+                ),
+                location: at,
+            ),
+            .HoldsItself(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this field makes `${ty_name(program, ty)}` hold itself, by what an `impl` gives for its associated type",
                 ),
                 location: at,
             ),

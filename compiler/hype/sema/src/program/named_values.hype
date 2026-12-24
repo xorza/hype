@@ -16,6 +16,7 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.lazy.Lazy
+use program.named_type.hold_named
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.solve.is_written_alike
@@ -127,6 +128,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
             return program.types.intern(TyKind.Error)
         }
     }
+    hold_named(program, named.as_slice())
     subst(program, ty, NO_ARGS)
 }
 
@@ -263,5 +265,6 @@ pub fn settle_values(resolver: &mut Resolver) {
             nth += 1
         }
     }
+    hold_named(program, named.as_slice())
     impl_types(resolver)
 }

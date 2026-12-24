@@ -61,6 +61,26 @@ impl<R: Copy> OfRegion<R> {
     }
 }
 
+impl OfRegion<u32> {
+    /// What the regions `regions`, by their positions among those of a type, are of where those of
+    /// the type are of `whole`.
+    pub(crate) fn through(regions: &[Self], whole: &[Self]) -> Vec<Self> {
+        let mut found = Vec::new();
+        for of in regions {
+            match of.region {
+                Some(nth) => found.extend(whole.iter().filter(|whole| whole.position == nth).map(
+                    |whole| Self {
+                        position: of.position,
+                        ..*whole
+                    },
+                )),
+                None => found.push(*of),
+            }
+        }
+        found
+    }
+}
+
 impl AssocTy {
     /// How many impls an associated type is found through, each one's given by the next: past
     /// it, a region is of everything it could be.

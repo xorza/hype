@@ -11,7 +11,7 @@ use collections::{BitSet, index};
 use crate::borrowck::Borrowck;
 use crate::borrowck::regions::{PlaceRegions, Region, RegionId};
 use crate::mir::lower::{Given, GivenAs, Implementation};
-use crate::mir::{Callee, Operand, Point, Rvalue, Statement, Terminator};
+use crate::mir::{Callee, Mir, Operand, Point, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
@@ -83,7 +83,7 @@ impl Borrowck<'_> {
         }
         let origins = self.origins();
         for (effect, place, at) in operations {
-            let (_, regions) = self.place(place);
+            let (_, regions) = self.place(place, at);
             if let Some(held) = self.held(&origins, regions, Refused::One(effect)) {
                 let at = self.location(self.node(at));
                 errors.push(SemaError::Effect(EffectError::OperationReached {
@@ -126,8 +126,12 @@ impl Borrowck<'_> {
     fn origins(&mut self) -> Vec<Origin> {
         let (program, mir) = (self.program, self.mir);
         let mut origins = Vec::new();
+        let start = Point {
+            block: Mir::ENTRY,
+            statement: 0,
+        };
         for &Given { place, given } in &self.lowered.given {
-            let (ty, regions) = self.place(place);
+            let (ty, regions) = self.place(place, start);
             let held = match given {
                 GivenAs::Effect(effect) => OriginOf::Effect(effect),
                 GivenAs::Value(_) if !program.may_hold_effect(ty) => continue,
@@ -136,8 +140,8 @@ impl Borrowck<'_> {
             origins.push(Origin { regions, held });
         }
         for block in mir.blocks.ids() {
-            for &statement in mir.statements(block) {
-                let (place, erased) = match statement {
+            for (statement, &each) in (0..).zip(mir.statements(block)) {
+                let (place, erased) = match each {
                     Statement::Assign(
                         place,
                         Rvalue::Erase {
@@ -154,7 +158,7 @@ impl Borrowck<'_> {
                 if !program.holds_param(erased, self.body.def) {
                     continue;
                 }
-                let (_, regions) = self.place(place);
+                let (_, regions) = self.place(place, Point { block, statement });
                 let held = OriginOf::Unknown(EffectHeld::Param);
                 origins.push(Origin { regions, held });
             }

@@ -6,6 +6,7 @@ use check.comptime_value.{Picked, picked}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, seeing_module}
+use check.traits.oblige
 use collections.list_pool.{IdList, no_ids}
 use core.iter.Iterator
 use core.mem.replace
@@ -64,6 +65,7 @@ pub(parent) fn unit_variant(
         return checker.error_expr(node)
     }
     let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
+    oblige(checker, def, args, node)
     let ty = checker.names.intern(TyKind.Adt(def:, args:))
     let inits = no_ids()
     checker.push(Expr.Variant(variant:, inits:), ty, node)
@@ -461,6 +463,7 @@ pub(parent) fn struct_value(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
+    oblige(checker, def, adt_args, node)
     let of = struct_fields(checker, def, adt_args, node) catch _ {
         forget_args(checker, adt_args)
         arguments_alone(checker, args)
@@ -497,6 +500,7 @@ pub(parent) fn variant_value(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
+    oblige(checker, def, adt_args, node)
     let ty = checker.names.intern(TyKind.Adt(def:, args: adt_args))
     let (inits:, is_known:) = inits(checker, FieldsOf.Variant(ty:, variant:), args, node)
     if !is_known {

@@ -18,6 +18,9 @@ pub(crate) enum InstanceError {
     /// The fields of `ty`, which a member's condition needs to say which they are. `at` is the
     /// struct's name.
     ShapeCycle { ty: TyId, at: Location },
+    /// A field, at `at`, by which a value of the type `ty` holds one of its own, or others without
+    /// an end: what an impl gives for the associated type it names.
+    HoldsItself { ty: TyId, at: Location },
     /// A struct with more bytes than a value has. `at` is its name.
     TooLarge { at: Location },
     /// A value of a type no struct holds, of a function at `at`, that is too large to lay
@@ -67,6 +70,14 @@ impl InstanceError {
             Self::ShapeCycle { ty, at } => (
                 format!(
                     "which fields `{}` has hangs on its own fields",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::HoldsItself { ty, at } => (
+                format!(
+                    "this field makes `{}` hold itself, by what an `impl` gives for its associated \
+                     type",
                     program.ty_name(ty)
                 ),
                 at,

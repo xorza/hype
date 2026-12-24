@@ -98,6 +98,7 @@ pub(parent) fn read_uses(
     used_effects: NodeList,
     first: usize,
     audience: Audience,
+    bounds: &mut Vec[Bound],
 ) {
     if used_effects.is_empty() {
         return
@@ -136,16 +137,16 @@ pub(parent) fn read_uses(
             let nth = nth_next
             nth_next += 1
             let node = resolver.program.generic_params[run.start() + nth].node
-            push_effect_bound(resolver, used.def, nth, node)
+            bounds.push(effect_bound(resolver, used.def, nth, node))
         }
     }
 }
 
-/// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
-fn push_effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) {
+/// That the parameter `nth` of the scope implements `effect_def`, as `node` states.
+fn effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) -> Bound {
     let implementation = effect_param(resolver, nth)
     let args = resolver.program.types.args.intern(&[Arg.Ty(implementation)])
-    resolver.program.predicates.push(Bound(trait_ref: TraitRef(def: effect_def, args:), node:))
+    Bound(trait_ref: TraitRef(def: effect_def, args:), node:)
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
@@ -164,9 +165,9 @@ pub(parent) fn effect_bounds(resolver: &mut Resolver) {
             continue
         }
         enter_function_scope(resolver, def)
-        let nth = resolver.program.predicates.len()
-        push_effect_bound(resolver, def, 0, resolver.program.defs[def].node)
-        resolver.program.effect_bounds.insert(def, nth).drop()
+        let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
+        let run = resolver.program.keep_bounds(&[bound])
+        resolver.program.effect_bounds.insert(def, run.start()).drop()
     }
 }
 

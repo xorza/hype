@@ -3,9 +3,10 @@
 
 use collections.id.Run
 use core.mem.replace
-use core.panic.{assert, panic, unreachable}
+use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.adt.variant_field_index
+use program.assoc_regions.{OfRegion, through}
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
@@ -13,7 +14,8 @@ use program.error.trait_error.TraitError
 use program.field.Field
 use program.member_key.MemberKey
 use program.package.Symbol
-use program.regions.{arg_regions, declared_regions, field_regions, region_count}
+use program.regions
+use program.regions.{arg_regions, field_regions, region_count}
 use program.reported.Reported
 use program.shape.ShapeRegions
 use program.ty.{TyId, TyKind}
@@ -32,7 +34,7 @@ struct Reading {
     pub(parent) regions: ShapeRegions,
     /// The name of each `comptime for` around the member being read, the innermost last, with
     /// the regions of the field it stands for, by their positions among the type's.
-    around: Vec[(name: Symbol, regions: Vec[usize])],
+    around: Vec[(name: Symbol, regions: Vec[OfRegion[usize]])],
 }
 
 /// Reads the members of the derived struct `def` as they are declared, whatever its
@@ -171,10 +173,8 @@ fn read_member(
                             },
                         }
                         mut regions = Vec.new(resolver.program.heap)
-                        field_regions(resolver.program, ty, position, part, |nth| {
-                            regions.push(whole[nth])
-                        })
-                        regions.move()
+                        field_regions(resolver.program, ty, position, part, &mut regions)
+                        through(resolver.program.heap, regions.as_slice(), whole.as_slice())
                     },
                     // Its fields hold what the enum does.
                     _ => regions_of(resolver, reading, iterable),
@@ -282,40 +282,17 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     let declared = types.ty(resolver, node, Audience.Module)
     let nodes = replace(&mut resolver.given, None) else unreachable()
     resolver.instance_args = args
-    mut given: Vec[Vec[usize]] = Vec.new(resolver.program.heap)
+    mut given: Vec[Vec[OfRegion[usize]]] = Vec.new(resolver.program.heap)
     for node in nodes.move() {
         given.push(regions_of(resolver, reading, node))
     }
-    let own = resolver.generic_scope.len()
-    mut positions = replace(&mut reading.regions.positions, Vec.new(resolver.program.heap))
-    let program = &*resolver.program
-    declared_regions(program, declared, ty, |region, count| match region {
-        .Written(..) => {
-            for _ in 0..count {
-                positions.push(0)
-            }
-        },
-        .Param(param) => {
-            if param >= own {
-                assert(given[param - own].len() == count)
-                positions.push_all(given[param - own].as_slice())
-            } else {
-                let start = arg_regions(program, reading.ty, param)
-                for item in start..start + count {
-                    positions.push(item)
-                }
-            }
-        },
-        .Assoc(..) | .Inferred => {
-            panic("a struct's parameter has no bound, so no associated type")
-        },
-    })
-    reading.regions.positions = positions.move()
+    let positions = &mut reading.regions.positions
+    regions.member_regions(resolver.program, reading.ty, declared, ty, given.as_slice(), positions)
 }
 
-/// The regions of the type that `node`, as `T`, `f.type`, `T.fields` or `f.type.fields`,
-/// names or asks something of, by their positions among those of the type being read.
-fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[usize] {
+/// What the regions of the type that `node`, as `T`, `f.type`, `T.fields` or `f.type.fields`,
+/// names or asks something of, are of: of those of the type being read, by their positions.
+fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[OfRegion[usize]] {
     mut root = node
     loop {
         match resolver.node(root) {
@@ -343,8 +320,8 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[u
     }
     let start = arg_regions(resolver.program, reading.ty, nth)
     mut found = Vec.new(resolver.program.heap)
-    for item in start..start + count {
-        found.push(item)
+    for position in 0..count {
+        found.push(OfRegion(position:, region: Some(start + position)))
     }
     found
 }

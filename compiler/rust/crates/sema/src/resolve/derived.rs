@@ -2,13 +2,12 @@
 //! they are declared, and as the fields of one type of it.
 
 use alloc::vec::Vec;
-use core::mem;
 use core::ops::Range;
 
 use collections::index;
 use syntax::{Node, NodeId, NodeList};
 
-use crate::program::adt_region::DeclaredRegion;
+use crate::program::assoc_regions::OfRegion;
 use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
@@ -31,7 +30,7 @@ struct Reading {
     regions: ShapeRegions,
     /// The name of each `comptime for` around the member being read, the innermost last, with
     /// the regions of the field it stands for, by their positions among the type's.
-    around: Vec<(Symbol, Vec<u32>)>,
+    around: Vec<(Symbol, Vec<OfRegion<u32>>)>,
 }
 
 impl Resolver<'_> {
@@ -173,10 +172,8 @@ impl Resolver<'_> {
                                 }
                             };
                             let mut regions = Vec::new();
-                            self.program.field_regions(ty, position, part, &mut |nth| {
-                                regions.push(whole[index::to_usize(nth)]);
-                            });
-                            regions
+                            self.program.field_regions(ty, position, part, &mut regions);
+                            OfRegion::through(&regions, &whole)
                         }
                         // Its fields hold what the enum does.
                         _ => self.regions_of(reading, iterable),
@@ -295,34 +292,18 @@ impl Resolver<'_> {
         let declared = self.ty(node, Audience::Module);
         let given = self.given.take().expect("set above");
         self.instance_args = args;
-        let given: Vec<Vec<u32>> = given
+        let given: Vec<Vec<OfRegion<u32>>> = given
             .into_iter()
             .map(|node| self.regions_of(reading, node))
             .collect();
-        let own = self.generic_scope.len();
-        let mut positions = mem::take(&mut reading.regions.positions);
-        let program = &*self.program;
-        program.declared_regions(declared, ty, &mut |region, count| match region {
-            DeclaredRegion::Written { .. } => (0..count).for_each(|_| positions.push(0)),
-            DeclaredRegion::Param(param) => {
-                if let Some(nth) = index::to_usize(param).checked_sub(own) {
-                    debug_assert_eq!(given[nth].len(), index::to_usize(count));
-                    positions.extend_from_slice(&given[nth]);
-                } else {
-                    let start = program.arg_regions(reading.ty, param);
-                    positions.extend(start..start + count);
-                }
-            }
-            DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
-                unreachable!("a struct's parameter has no bound, so no associated type")
-            }
-        });
-        reading.regions.positions = positions;
+        let positions = &mut reading.regions.positions;
+        self.program
+            .member_regions(reading.ty, declared, ty, &given, positions);
     }
 
-    /// The regions of the type that `node`, as `T`, `f.type`, `T.fields` or `f.type.fields`,
-    /// names or asks something of, by their positions among those of the type being read.
-    fn regions_of(&mut self, reading: &Reading, node: NodeId) -> Vec<u32> {
+    /// What the regions of the type that `node`, as `T`, `f.type`, `T.fields` or `f.type.fields`,
+    /// names or asks something of, are of: of those of the type being read, by their positions.
+    fn regions_of(&mut self, reading: &Reading, node: NodeId) -> Vec<OfRegion<u32>> {
         let mut root = node;
         while let Node::Field { base: inner, .. } | Node::Paren { inner } = self.node(root) {
             root = inner;
@@ -342,6 +323,10 @@ impl Resolver<'_> {
             Arg::Value(_) => 0,
         };
         let start = self.program.arg_regions(reading.ty, nth);
-        (start..start + count).collect()
+        let each = (0..count).map(|position| OfRegion {
+            position,
+            region: Some(start + position),
+        });
+        each.collect()
     }
 }

@@ -7,6 +7,7 @@ use core::ops::Range;
 use collections::index;
 
 use crate::program::Program;
+use crate::program::assoc_regions::OfRegion;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::instance_error::InstanceError;
@@ -25,17 +26,17 @@ pub(crate) struct Shape {
     pub(crate) regions: ShapeRegions,
 }
 
-/// The regions of each field of a shape, by their positions among the type's: `of_field` holds
-/// where each field's end, one field's after another's.
+/// What each region of each field of a shape is of, by their positions among the type's: `of_field`
+/// holds where each field's end, one field's after another's.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ShapeRegions {
-    pub(crate) positions: Vec<u32>,
+    pub(crate) positions: Vec<OfRegion<u32>>,
     pub(crate) of_field: Vec<u32>,
 }
 
 impl ShapeRegions {
     /// Those of the field at the position `field`.
-    pub(crate) fn field(&self, field: u32) -> &[u32] {
+    pub(crate) fn field(&self, field: u32) -> &[OfRegion<u32>] {
         let field = index::to_usize(field);
         let start = field
             .checked_sub(1)

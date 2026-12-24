@@ -8,6 +8,8 @@ use collections::index;
 use crate::program::Program;
 use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::def::DefId;
+use crate::program::error::SemaError;
+use crate::program::error::instance_error::InstanceError;
 use crate::program::lazy::Lazy;
 use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind};
 use crate::value::{Value, ValueId};
@@ -174,12 +176,17 @@ impl Program {
     /// Finds the types of the fields of a type a body holds, where it is a struct or an
     /// enum with arguments, and of each type it holds by value, which a body's places reach:
     /// and the layout of each of them that is concrete. A struct or an enum of no
-    /// parameters has its found so once every one is read. Types are held by value without a
-    /// circle, so this ends.
+    /// parameters has its found so once every one is read. No declaration holds itself by value,
+    /// but what an impl gives for an associated type may, which is reported.
     pub(crate) fn fill(&mut self, ty: TyId) {
         match self.types[ty] {
             TyKind::Adt { args, .. } => {
                 if self.field_tys.contains_key(&ty) {
+                    if let Some(nth) = self.filling.iter().position(|&open| open == ty)
+                        && self.holds_itself(nth)
+                    {
+                        self.broken_tys.insert(ty, ());
+                    }
                     return;
                 }
                 // One whose fields are an error holds what is reported.
@@ -189,21 +196,33 @@ impl Program {
                 };
                 // To find one may compute a value, which fills types of its own.
                 let mut substituted = Vec::with_capacity(fields.len());
+                let is_concrete = self.types.args_facts(args).is_concrete();
                 for field in fields {
                     let declared = self.fields[index::to_usize(field)].ty;
-                    substituted.push(self.subst(declared, args));
+                    let mut field = self.subst(declared, args);
+                    // An argument has not the trait, which is reported where the type is named.
+                    if is_concrete && self.types.facts(field).holds_assoc {
+                        field = self.types.intern(TyKind::Error);
+                    }
+                    substituted.push(field);
                 }
                 let start = index::from_usize(self.substituted.len());
                 self.substituted.extend(substituted);
                 let run = start..index::from_usize(self.substituted.len());
                 self.field_tys.insert(ty, run.clone());
+                self.filling.push(ty);
                 for nth in run {
                     let field = self.substituted[index::to_usize(nth)];
-                    self.fill(field);
-                    if self.is_broken(field) {
+                    let is_endless =
+                        self.filling.len() >= Self::FILL_DEPTH_MAX && self.holds_itself(0);
+                    if !is_endless {
+                        self.fill(field);
+                    }
+                    if is_endless || self.is_broken(field) {
                         self.broken_tys.insert(ty, ());
                     }
                 }
+                self.filling.pop();
                 if self.is_concrete(ty) {
                     self.lay_out(ty);
                 }
@@ -220,6 +239,38 @@ impl Program {
             }
             _ => {}
         }
+    }
+
+    /// How many types may hold one another by value where an impl gives one of them: past it, they
+    /// have no end.
+    const FILL_DEPTH_MAX: usize = 128;
+
+    /// Reports the field that makes a type hold itself by value, of the types being filled in from
+    /// the one at `first`: the first with an associated type in it, once a field. `false` where none
+    /// has one, as then their declarations say where they end.
+    fn holds_itself(&mut self, first: usize) -> bool {
+        for nth in first..self.filling.len() {
+            let ty = self.filling[nth];
+            let TyKind::Adt { def, .. } = self.types[ty] else {
+                unreachable!("a struct or an enum has fields");
+            };
+            let fields = self.adt_fields(def).expect("its fields are filled in");
+            let mut fields = self.fields(fields).iter();
+            let Some(&field) = fields.find(|field| self.types.facts(field.ty).holds_assoc) else {
+                continue;
+            };
+            let at = self.field_location(def, &field);
+            let is_same = |error: &SemaError| match *error {
+                SemaError::Instance(InstanceError::HoldsItself { at: other, .. }) => other == at,
+                _ => false,
+            };
+            if !self.errors.iter().any(is_same) {
+                self.errors
+                    .push(SemaError::Instance(InstanceError::HoldsItself { ty, at }));
+            }
+            return true;
+        }
+        false
     }
 
     /// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by
