@@ -5,6 +5,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
+use program.Program
 use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
@@ -153,7 +154,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
         },
         .Field(of:, nth:) => {
             let found = match read {
-                "name" => Some(Reflected.Text(reflected_symbol(resolver.program, of, nth))),
+                "name" => Some(Reflected.Text(name_of_field(resolver.program, of, nth))),
                 "type" => Some(Reflected.Ty(field_type(resolver, of, nth))),
                 _ => None,
             }
@@ -161,7 +162,12 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
         },
         .Variant(of:, nth:) => {
             let found = match read {
-                "name" => Some(Reflected.Text(variant_symbol(resolver.program, of, nth))),
+                "name" => Some(
+                    Reflected.Text(match resolver.program.types[of] {
+                        .Param(param) => param.name,
+                        _ => variant_symbol(resolver.program, of, nth),
+                    }),
+                ),
                 "fields" => Some(Reflected.Fields(FieldsIn.Variant(of:, nth:))),
                 "index" => Some(Reflected.Index(nth)),
                 _ => None,
@@ -177,6 +183,15 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             Ok(found)
         },
         None => fail resolver.error(SemaError.Comptime(ComptimeError.NoReflection(what:, at:))),
+    }
+}
+
+/// The name of the field at the position `nth` of `of`, whose fields are read. A parameter's,
+/// in the members of a derived struct as they are declared, stands as the parameter's own.
+fn name_of_field(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
+    match program.types[of.ty()] {
+        .Param(param) => param.name,
+        _ => reflected_symbol(program, of, nth),
     }
 }
 

@@ -111,4 +111,8 @@ impl[T] Net[T] {
 fn owns() { let a = Net[(dirty_too: bool)].own()
     let b = Net[Named].other() }
 
+// A name is no type, of a field or a variant of a parameter too.
+struct ByName[T] { comptime for f in T.fields { a: f.name } }
+struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f in v.fields { b: f.name } } }
+
 fn main() { }

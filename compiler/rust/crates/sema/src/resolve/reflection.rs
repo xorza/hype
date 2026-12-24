@@ -148,7 +148,7 @@ impl Resolver<'_> {
             }
             Reflected::Field { of, nth } => {
                 let found = match read {
-                    "name" => Some(Reflected::Text(self.program.reflected_symbol(of, nth))),
+                    "name" => Some(Reflected::Text(self.field_symbol(of, nth))),
                     "type" => Some(Reflected::Type(self.field_type(of, nth))),
                     _ => None,
                 };
@@ -156,7 +156,10 @@ impl Resolver<'_> {
             }
             Reflected::Variant { of, nth } => {
                 let found = match read {
-                    "name" => Some(Reflected::Text(self.program.variant_symbol(of, nth))),
+                    "name" => Some(Reflected::Text(match self.program.types[of] {
+                        TyKind::Param(param) => param.name,
+                        _ => self.program.variant_symbol(of, nth),
+                    })),
                     "fields" => Some(Reflected::Fields(FieldsIn::Variant { of, nth })),
                     "index" => Some(Reflected::Index(nth)),
                     _ => None,
@@ -174,6 +177,15 @@ impl Resolver<'_> {
                 at,
             }))
         })
+    }
+
+    /// The name of the field at the position `nth` of `of`, whose fields are read. A parameter's,
+    /// in the members of a derived struct as they are declared, stands as the parameter's own.
+    fn field_symbol(&self, of: FieldsIn, nth: u32) -> Symbol {
+        match self.program.types[of.ty()] {
+            TyKind::Param(param) => param.name,
+            _ => self.program.reflected_symbol(of, nth),
+        }
     }
 
     /// The type of the field at the position `nth` of `of`. A parameter's, in the members of a

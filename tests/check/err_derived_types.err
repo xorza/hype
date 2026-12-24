@@ -172,3 +172,12 @@ src/main.hype:105:31: error: which fields `Net[T]` has is known once each of its
 src/main.hype:106:26: error: this takes no generic arguments
     fn given() { let a = Self[Vec2](dirty: true) }
                          ^^^^^^^^^^
+src/main.hype:112:52: error: expected a type
+struct ByName[T] { comptime for f in T.fields { a: f.name } }
+                                                   ^^^^^^
+src/main.hype:113:57: error: expected a type
+struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f in v.fields { b: f.name } } }
+                                                        ^^^^^^
+src/main.hype:113:97: error: expected a type
+struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f in v.fields { b: f.name } } }
+                                                                                                ^^^^^^
