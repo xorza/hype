@@ -1,0 +1,43 @@
+//! The functions of a float that no processor has: each the exact result, rounded once. Ported from
+//! [CORE-MATH](https://core-math.gitlabpages.inria.fr/), which proves how near its first step comes
+//! to the exact result, and takes a second, longer one where that does not tell how to round.
+//!
+//! Copyright (c) 2022-2023 Alexei Sibidanov and Paul Zimmermann.
+//!
+//! Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+//! and associated documentation files (the "Software"), to deal in the Software without
+//! restriction, including without limitation the rights to use, copy, modify, merge, publish,
+//! distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+//! Software is furnished to do so, subject to the following conditions:
+//!
+//! The above copyright notice and this permission notice shall be included in all copies or
+//! substantial portions of the Software.
+//!
+//! THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+//! BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+//! NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+//! DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+//! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+use float.{f32_bits, f32_of, f64_bits, f64_of}
+
+pub comptime INFINITE32: f32 = f32_of(0x7f80_0000)
+pub comptime NAN32: f32 = f32_of(0x7fc0_0000)
+
+/// The whole number nearest to `value`, which is below `2^51`, and of two as near the even one.
+pub fn nearest_even(value: f64) -> f64 {
+    (value + 6755399441055744.0) - 6755399441055744.0
+}
+
+/// `2^exponent`, which is no subnormal.
+pub fn power_of_two(exponent: i64) -> f64 {
+    f64_of(u64.from(exponent + 1023) << 52)
+}
+
+pub fn with_sign32(magnitude: f32, sign_of: f32) -> f32 {
+    f32_of(f32_bits(magnitude) & 0x7fff_ffff | f32_bits(sign_of) & 0x8000_0000)
+}
+
+pub fn with_sign64(magnitude: f64, sign_of: f64) -> f64 {
+    f64_of(f64_bits(magnitude) & 0x7fff_ffff_ffff_ffff | f64_bits(sign_of) & 0x8000_0000_0000_0000)
+}

@@ -1,0 +1,44 @@
+//! A number as the sum of two floats, the second below the last place of the first.
+
+use marker.Copy
+
+@derive(Copy)
+pub struct Pair { pub high: f64, pub low: f64 }
+
+impl Pair {
+    pub fn new(parts: Array[f64, 2]) -> Pair {
+        Pair(high: parts[0], low: parts[1])
+    }
+
+    /// `numerator / denominator`.
+    pub fn quotient(numerator: f64, denominator: f64) -> Pair {
+        let high = numerator / denominator
+        Pair(high:, low: high.mul_add(-denominator, numerator) / denominator)
+    }
+
+    pub fn mul(self: Self, other: Pair) -> Pair {
+        let high = other.high * self.high
+        let rest = other.high.mul_add(self.high, -high) +
+            (other.low * self.high + other.high * self.low)
+        let sum = high + rest
+        Pair(high: sum, low: (high - sum) + rest)
+    }
+
+    pub fn scale(self: Self, by: f64) -> Pair {
+        Pair(high: self.high * by, low: self.low * by)
+    }
+
+    /// `coefficients[0] + coefficients[1] * self + coefficients[2] * self^2` and so on.
+    pub fn polynomial(self: Self, coefficients: &[Array[f64, 2]]) -> Pair {
+        mut at = coefficients.len() - 1
+        mut sum = Pair.new(coefficients[at])
+        while at > 0 {
+            at -= 1
+            let next = Pair.new(coefficients[at])
+            let product = self.mul(sum)
+            let high = product.high + next.high
+            sum = Pair(high:, low: product.low + (((next.high - high) + product.high) + next.low))
+        }
+        sum
+    }
+}

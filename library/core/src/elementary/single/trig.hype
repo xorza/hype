@@ -1,0 +1,163 @@
+//! `sin`, `cos` and `tan` of an `f32`.
+
+use elementary.{INFINITE32, with_sign32}
+use float.f64_bits
+use iter.Iterator
+
+/// `2 / pi` after its point, 32 bits each, the lowest first.
+comptime TWO_OVER_PI: Array[u64, 8] = [
+    0xdebbc562, 0xfe5163ab, 0x3c439041, 0xdb629599, 0xf534ddc0, 0xfc2757d1, 0x4e441529, 0xa2f9836e,
+]
+
+/// `sin(n * pi / 16)`.
+comptime SINES: Array[f64, 32] = [
+    0.0, 0.19509032201612828, 0.3826834323650898, 0.5555702330196022, 0.7071067811865476,
+    0.8314696123025452, 0.9238795325112867, 0.9807852804032304, 1.0, 0.9807852804032304,
+    0.9238795325112867, 0.8314696123025452, 0.7071067811865476, 0.5555702330196022,
+    0.3826834323650898, 0.19509032201612828, 0.0, -0.19509032201612828, -0.3826834323650898,
+    -0.5555702330196022, -0.7071067811865476, -0.8314696123025452, -0.9238795325112867,
+    -0.9807852804032304, -1.0, -0.9807852804032304, -0.9238795325112867, -0.8314696123025452,
+    -0.7071067811865476, -0.5555702330196022, -0.3826834323650898, -0.19509032201612828,
+]
+
+comptime ODD: Array[f64, 4] = [
+    0.19634954084936204, -0.0012616486279372187, 2.432025854080733e-6, -2.2318367225754577e-9,
+]
+comptime EVEN: Array[f64, 4] = [
+    0.019276571095877645, -6.193103220211784e-5, 7.958785981094399e-8, -5.4777514393633976e-11,
+]
+
+comptime TAN_ABOVE: Array[f64, 4] = [
+    1.5707963267948966, -0.49720165641032027, 0.02683402276915988, -0.00017660096093977045,
+]
+comptime TAN_BELOW: Array[f64, 4] = [
+    1.0, -1.1389954387488281, 0.1421268437745497, -0.0031314039049681057,
+]
+
+/// An angle whose result comes too near to halfway between two floats, and the right one of them.
+struct Hard { angle: f32, result: f32 }
+
+/// The only one of `sin`.
+comptime HARD_SINE = Hard(angle: 9830.398, result: -0.34761325)
+/// All of `cos`.
+comptime HARD_COSINES = [
+    Hard(angle: 2861650800000000.0, result: 0.5339164),
+    Hard(angle: 1.1004678e19, result: 0.9964101),
+    Hard(angle: 1.7269983e20, result: 0.969058),
+]
+
+/// An angle in parts of the circle: the nearest whole number of them, whose last bits are right,
+/// and what is left, from -0.5 to 0.5.
+struct Reduced { whole: u64, rest: f64 }
+
+impl Reduced {
+    /// Of `angle * 2 / pi`, and `angle` is zero or above, with 24 bits at most.
+    fn new(angle: f64) -> Reduced {
+        if angle >= 268435456.0 {
+            return Reduced.of_large(angle)
+        }
+        // Twice as many bits where so much of the first goes to the whole number.
+        let high = 0.6366197727620602 * angle
+        let low = -3.944788223297384e-10 * angle
+        let shifted = high + 6755399441055744.0
+        Reduced(whole: f64_bits(shifted), rest: (high - (shifted - 6755399441055744.0)) + low)
+    }
+
+    fn of_large(angle: f64) -> Reduced {
+        let bits = f64_bits(angle)
+        let mantissa = bits >> 29 & 0x7f_ffff | 0x80_0000
+        // The product has 256 bits after its point, `scale` of which stand before that of the angle.
+        let scale = usize.from((bits >> 52) - 1023 - 23)
+        mut product: Array[u64, 10] = Array.filled(0)
+        mut carry = 0_u64
+        for (at:, item:) in TWO_OVER_PI.iter().enumerate() {
+            let sum = mantissa * *item + carry
+            product[at] = sum & 0xffff_ffff
+            carry = sum >> 32
+        }
+        product[8] = carry
+        let rest = bits_from(&product, 192 - scale)
+        // What is past a half counts down from the next whole number.
+        let whole = bits_from(&product, 256 - scale).wrapping_add(rest >> 63)
+        Reduced(whole:, rest: f64.from(i64.wrapping_from(rest)) * 5.421010862427522e-20)
+    }
+}
+
+/// The 64 bits of `words`, 32 in each, from the bit `at` on.
+fn bits_from(words: &Array[u64, 10], at: usize) -> u64 {
+    let word = at / 32
+    let shift = u64.from(at % 32)
+    let low = words[word] | words[word + 1] << 32
+    if shift == 0 { low } else { low >> shift | words[word + 2] << (64 - shift) }
+}
+
+/// `sin` of the angle, in 16ths of a half circle.
+fn sin_of(angle: Reduced) -> f64 {
+    let z = angle.rest
+    let z2 = z * z
+    let z4 = z2 * z2
+    let odd = (ODD[0] + z2 * ODD[1]) + z4 * (ODD[2] + z2 * ODD[3])
+    let even = (EVEN[0] + z2 * EVEN[1]) + z4 * (EVEN[2] + z2 * EVEN[3])
+    let sine = SINES[usize.from(angle.whole & 31)]
+    let cosine = SINES[usize.from(angle.whole.wrapping_add(8) & 31)]
+    sine + z * (odd * cosine - even * (z * sine))
+}
+
+pub fn sin(value: f32) -> f32 {
+    let magnitude = value.abs()
+    if !(magnitude < INFINITE32) {
+        return value - value
+    }
+    if magnitude < 0.000244140625 {
+        return with_sign32(
+            magnitude - 0.1666666716337204 * magnitude * (magnitude * magnitude),
+            value,
+        )
+    }
+    let result = if magnitude == HARD_SINE.angle {
+        HARD_SINE.result
+    } else {
+        f32.from(sin_of(Reduced.new(f64.from(magnitude) * 8.0)))
+    }
+    if value < 0.0 { -result } else { result }
+}
+
+pub fn cos(value: f32) -> f32 {
+    let magnitude = value.abs()
+    if !(magnitude < INFINITE32) {
+        return value - value
+    }
+    if magnitude < 0.000244140625 {
+        return 1.0 - 0.5 * magnitude * magnitude
+    }
+    if magnitude >= HARD_COSINES[0].angle {
+        for hard in &HARD_COSINES {
+            if magnitude == hard.angle {
+                return hard.result
+            }
+        }
+    }
+    let angle = Reduced.new(f64.from(magnitude) * 8.0)
+    f32.from(sin_of(Reduced(whole: angle.whole.wrapping_add(8), rest: angle.rest)))
+}
+
+pub fn tan(value: f32) -> f32 {
+    let magnitude = value.abs()
+    if !(magnitude < INFINITE32) {
+        return value - value
+    }
+    if magnitude < 0.000244140625 {
+        return with_sign32(
+            magnitude.mul_add(0.3333333432674408 * (magnitude * magnitude), magnitude),
+            value,
+        )
+    }
+    let angle = Reduced.new(f64.from(magnitude))
+    let z = angle.rest
+    let z2 = z * z
+    let z4 = z2 * z2
+    let above = z * ((TAN_ABOVE[0] + z2 * TAN_ABOVE[1]) + z4 * (TAN_ABOVE[2] + z2 * TAN_ABOVE[3]))
+    let below = (TAN_BELOW[0] + z2 * TAN_BELOW[1]) + z4 * (TAN_BELOW[2] + z2 * TAN_BELOW[3])
+    let result = f32.from(if angle.whole & 1 == 0 { above / below } else { -below / above })
+    if value < 0.0 { -result } else { result }
+}

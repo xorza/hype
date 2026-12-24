@@ -208,6 +208,13 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each program that prints a float, and
   [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
   it. Of a text's digits 768 are read, and whether one after them is not zero.
+- **`sin`, `exp`, `ln`, `pow` and the others of a float give the exact result, rounded once**, ported from
+  [CORE-MATH](https://core-math.gitlabpages.inria.fr/) under its MIT license, so every system and the compiler give one number, and no later
+  version changes it. Refused: [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better
+  version changes what programs compute; the system's, which differ. They are methods of `core`, as they ask the system for nothing.
+- **A function of an `f32` that changes is run for each of the 2^32 there are against [MPFR](https://www.mpfr.org/)**, which takes seconds, and one of two
+  numbers for some hundred million pairs and CORE-MATH's list of the hardest. The case `tests/run/float_functions` has a sum of 200 results
+  of each, by MPFR. Refused: a proof of each step kept as it was, by which no line of the C may be left out.
 - **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
   program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that

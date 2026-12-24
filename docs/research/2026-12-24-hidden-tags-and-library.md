@@ -80,6 +80,10 @@ before a tag is asked for is not joined to the load behind it.
 - They multiply and add with one rounding, which each processor Hype builds for has.
 - musl's, which are off by less than one place in the last digit, are 70 to 130 lines each and 340 for `pow`, and some 1,300 of tables and reduction between them.
 - Rust calls the system's, and [says](https://doc.rust-lang.org/std/primitive.f64.html) that a result may differ by platform and by version.
+- **The `f32` ones in Hype** take, on a high-end x86-64 laptop processor, 12 ns for `exp` and `ln`, 14 for `sin` and `cos`, 19 for `sin` past 10^20, 11 for `tan`, `asin` and `acos`,
+  7 for `atan2` and 23 for `pow`, where a call that does nothing takes 1.5. All twelve are 43 KB of text in `core`.
+- Against MPFR, each of the 2^32 results of the ten with one argument is right, and so are 192 million pairs each of `atan2` and `pow`, with CORE-MATH's lists of 400 and 129,187
+  hard ones. `tan` needs none of the eight exceptions the C lists, `sin` one of four, `cos` three of five, and `asin` and `acos` no first step apart from the second.
 
 ## Time and random numbers
 

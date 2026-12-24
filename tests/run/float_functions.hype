@@ -1,0 +1,126 @@
+//- package
+name = "corpus.float_functions"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each function of a float gives the exact result rounded once, so one number on every system,
+// in the interpreter and at compile time. What stands here, the sums too, is computed by MPFR.
+use core.float.{f32_bits, f32_of}
+use core.panic.assert
+use std.out.Out
+
+comptime AT_COMPILE_TIME: f32 = (0.5_f32).sin()
+
+/// The next of a row of numbers that look random.
+fn next(state: &mut u64) -> u32 {
+    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+    u32.wrapping_from(*state >> 32)
+}
+
+/// What the bits of 200 results come to, of numbers of any size.
+fn sum(f: &fn(f32) -> f32) -> u32 {
+    mut state = 1_u64
+    mut sum = 0_u32
+    for _ in 0..200_i32 {
+        let result = f(f32_of(next(&mut state)))
+        sum = add(sum, result)
+    }
+    sum
+}
+
+/// As `sum`, of numbers from -1 to 1.
+fn sum_of_small(f: &fn(f32) -> f32) -> u32 {
+    mut state = 2_u64
+    mut sum = 0_u32
+    for _ in 0..200_i32 {
+        let part = i32.wrapping_from(next(&mut state))
+        let result = f(f32.from(part) / 2147483648.0)
+        sum = add(sum, result)
+    }
+    sum
+}
+
+fn sum_of_pairs(f: &fn(f32, f32) -> f32) -> u32 {
+    mut state = 3_u64
+    mut sum = 0_u32
+    for _ in 0..200_i32 {
+        // From 0 to 16, and from -8 to 8.
+        let first = f32.from(next(&mut state)) / 268435456.0
+        let second = f32.from(i32.wrapping_from(next(&mut state))) / 268435456.0
+        sum = add(sum, f(first, second))
+    }
+    sum
+}
+
+/// Any result that is no number counts as one.
+fn add(sum: u32, result: f32) -> u32 {
+    let bits = if result == result { f32_bits(result) } else { 1 }
+    sum.wrapping_mul(31).wrapping_add(bits)
+}
+
+fn main()
+        uses Out {
+    let infinite = 1.0_f32 / 0.0
+    let not_a_number = 0.0_f32 / 0.0
+
+    Out.print(
+        "exp ${(1.0_f32).exp()} ${(-104.0_f32).exp()} ${(88.72283_f32).exp()} ${(88.72284_f32).exp()}",
+    )
+    Out.print(
+        "ln ${(10.0_f32).ln()} ${(1.0_f32).ln()} ${(0.0_f32).ln()} ${(-1.0_f32).ln()} ${(1e-45_f32).ln()}",
+    )
+    Out.print(
+        "log2 ${(8.0_f32).log2()} ${(1e-45_f32).log2()} ${(10.0_f32).log2()} ${infinite.log2()}",
+    )
+    Out.print("log10 ${(1000.0_f32).log10()} ${(1e10_f32).log10()} ${(2.0_f32).log10()}")
+    Out.print("sin ${(1.0_f32).sin()} ${(1e22_f32).sin()} ${(-0.0_f32).sin()} ${infinite.sin()}")
+    Out.print("cos ${(1.0_f32).cos()} ${(1e22_f32).cos()} ${(0.0_f32).cos()}")
+    Out.print("tan ${(1.0_f32).tan()} ${(1e22_f32).tan()} ${(1.5707964_f32).tan()}")
+    Out.print("asin ${(1.0_f32).asin()} ${(-0.5_f32).asin()} ${(1.0000001_f32).asin()}")
+    Out.print("acos ${(1.0_f32).acos()} ${(-1.0_f32).acos()} ${(0.5_f32).acos()}")
+    Out.print("atan ${(1.0_f32).atan()} ${(-infinite).atan()} ${(1e-20_f32).atan()}")
+
+    // The angle of a point in each quarter, and on each half of the axes.
+    let zero = 0.0_f32
+    Out.print(
+        "atan2 ${(1.0_f32).atan2(2.0)} ${(1.0_f32).atan2(-2.0)} ${(-1.0_f32).atan2(-2.0)} ${(-1.0_f32).atan2(2.0)}",
+    )
+    Out.print(
+        "${zero.atan2(1.0)} ${zero.atan2(-1.0)} ${(-zero).atan2(-1.0)} ${zero.atan2(zero)} ${zero.atan2(-zero)}",
+    )
+    Out.print("${(3.0_f32).atan2(zero)} ${infinite.atan2(-infinite)} ${(1.0_f32).atan2(-infinite)}")
+
+    Out.print(
+        "pow ${(2.0_f32).pow(0.5)} ${(-2.0_f32).pow(3.0)} ${(-2.0_f32).pow(0.5)} ${(2.0_f32).pow(-149.0)}",
+    )
+    Out.print(
+        "${(10.0_f32).pow(38.0)} ${(10.0_f32).pow(39.0)} ${(-10.0_f32).pow(39.0)} ${(9.0_f32).pow(1.5)}",
+    )
+    Out.print(
+        "${not_a_number.pow(0.0)} ${(1.0_f32).pow(not_a_number)} ${zero.pow(-1.0)} ${(-zero).pow(-1.0)}",
+    )
+    Out.print("${(-1.0_f32).pow(infinite)} ${(0.5_f32).pow(infinite)} ${(0.5_f32).pow(-infinite)}")
+
+    // The results nearest to halfway between two floats.
+    assert((9830.398_f32).sin() == -0.34761325)
+    assert((2861650800000000.0_f32).cos() == 0.5339164)
+    assert(f32_of(0x3f083a1a).asin() == f32_of(0x3f0fa5b2))
+    assert(f32_of(0x328885a3).acos() == f32_of(0x3fc90fdb))
+    assert(f32_of(0x7bd63180).pow(f32_of(0x3f800cf1)) == 2.29906104e36)
+
+    let angle = 0.5_f32
+    assert(angle.sin() == AT_COMPILE_TIME)
+
+    Out.print(
+        "${sum(&|x: f32| x.exp())} ${sum(&|x: f32| x.ln())} ${sum(&|x: f32| x.log2())} ${sum(&|x: f32| x.log10())}",
+    )
+    Out.print(
+        "${sum(&|x: f32| x.sin())} ${sum(&|x: f32| x.cos())} ${sum(&|x: f32| x.tan())} ${sum(&|x: f32| x.atan())}",
+    )
+    Out.print(
+        "${sum_of_small(&|x: f32| x.asin())} ${sum_of_small(&|x: f32| x.acos())} ${sum_of_small(&|x: f32| x.exp())}",
+    )
+    Out.print(
+        "${sum_of_pairs(&|x: f32, y: f32| x.pow(y))} ${sum_of_pairs(&|x: f32, y: f32| y.atan2(x))}",
+    )
+}

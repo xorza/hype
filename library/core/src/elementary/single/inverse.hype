@@ -1,0 +1,214 @@
+//! `asin`, `acos`, `atan` and `atan2` of an `f32`.
+
+use elementary.{INFINITE32, NAN32, with_sign32, with_sign64}
+use elementary.pair.Pair
+use float.{f32_bits, f64_bits, f64_of}
+
+comptime HALF_PI: f64 = 1.5707963267948966
+comptime PI: f64 = 3.141592653589793
+
+/// Of `(asin(x) / x - 1) / x^2` by `x^2`, below a half.
+comptime ASIN_LOW: Array[f64, 12] = [
+    0.1666666666666473, 0.07500000000425495, 0.044642856775806136, 0.030381960865898193,
+    0.022371723076598973, 0.01736016508415668, 0.01388117521087077, 0.012193412697105537,
+    0.0064317722535114155, 0.019772599269663224, -0.016582844751635805, 0.03214361520381252,
+]
+/// Of `acos(1 - x) / sqrt(x)` by `x`.
+comptime ACOS_HIGH: Array[f64, 12] = [
+    1.4142135623730947, 0.11785113019794026, 0.026516504277464867, 0.007891817376506467,
+    0.0026853981502991025, 0.000988848836905083, 0.00038253952347123667, 0.00015842231966484147,
+    5.141249514992934e-5, 5.100236375743145e-5, -1.66352623873716e-5, 2.1931983490736225e-5,
+]
+
+fn polynomial(c: &Array[f64, 12], x: f64) -> f64 {
+    let x2 = x * x
+    let x4 = x2 * x2
+    let low = (c[0] + x * c[1]) + (c[2] + x * c[3]) * x2
+    let middle = (c[4] + x * c[5]) + (c[6] + x * c[7]) * x2
+    let high = (c[8] + x * c[9]) + x2 * (c[10] + x * c[11])
+    low + x4 * (middle + x4 * high)
+}
+
+pub fn asin(value: f32) -> f32 {
+    let magnitude = value.abs()
+    if !(magnitude <= 1.0) {
+        return NAN32
+    }
+    // Too near to halfway between two floats, as those of `acos`.
+    if magnitude == 0.53213656 {
+        return with_sign32(0.56112206, value)
+    }
+    let x = f64.from(magnitude)
+    let result = if magnitude < 0.5 {
+        let square = x * x
+        x + (x * square) * polynomial(&ASIN_LOW, square)
+    } else {
+        let left = 1.0 - x
+        HALF_PI - left.sqrt() * polynomial(&ACOS_HIGH, left)
+    }
+    with_sign32(f32.from(result), value)
+}
+
+pub fn acos(value: f32) -> f32 {
+    if !(value.abs() <= 1.0) {
+        return NAN32
+    }
+    if value == 1.5893255e-8 {
+        return 1.5707964
+    }
+    if value == 0.00024868647 {
+        return 1.5705477
+    }
+    let x = f64.from(value)
+    if value.abs() < 0.5 {
+        let square = x * x
+        return f32.from((HALF_PI - x) - (x * square) * polynomial(&ASIN_LOW, square))
+    }
+    let left = 1.0 - x.abs()
+    let result = left.sqrt() * polynomial(&ACOS_HIGH, left)
+    f32.from(if value > 0.0 { result } else { PI - result })
+}
+
+comptime ATAN_ABOVE: Array[f64, 7] = [
+    0.33000489885804146, 0.8269936260181494, 0.7536692267812706, 0.3041250206581639,
+    0.052585465033265374, 0.0030928116297212196, 2.6680447001914062e-5,
+]
+comptime ATAN_BELOW: Array[f64, 7] = [
+    0.3300048988580414, 0.9369952589708292, 1.0, 0.4972028591750377, 0.1155090060414157,
+    0.0109022453539874, 0.00027322693677761577,
+]
+comptime ATAN2_ABOVE: Array[f64, 7] = [
+    1.0, 2.506848521335565, 2.2855336234350774, 0.9227540611112051, 0.15965700667756133,
+    0.0093982071883745, 8.116266383809054e-5,
+]
+comptime ATAN2_BELOW: Array[f64, 7] = [
+    1.0, 2.840181854668896, 3.03226090832491, 1.5083284691366383, 0.35061013533424623,
+    0.03311601651598859, 0.0008307046818566012,
+]
+
+/// By `square`, which is that of the `x` it is of.
+fn polynomial7(c: &Array[f64, 7], square: f64) -> f64 {
+    let x4 = square * square
+    let x8 = x4 * x4
+    ((c[0] + square * c[1]) + x4 * (c[2] + square * c[3])) +
+        x8 * ((c[4] + square * c[5]) + x4 * c[6])
+}
+
+pub fn atan(value: f32) -> f32 {
+    let magnitude = value.abs()
+    if magnitude < 0.0001220703125 {
+        return with_sign32(
+            (-0.3333333333333333 * magnitude).mul_add(magnitude * magnitude, magnitude),
+            value,
+        )
+    }
+    let is_above = magnitude >= 1.0
+    let z = if is_above { 1.0 / f64.from(value) } else { f64.from(value) }
+    let square = z * z
+    let near = z * polynomial7(&ATAN_ABOVE, square) / polynomial7(&ATAN_BELOW, square)
+    if !is_above {
+        return f32.from(near)
+    }
+    // Half of pi in two parts, that their sum is rounded once.
+    f32.from((with_sign64(0.008296326794896619, z) - near) + with_sign64(1.5625, z))
+}
+
+/// Of `atan(x) / x` by `x^2`.
+comptime ATAN2_EXACT: Array[Array[f64, 2], 32] = [
+    [1.0, -9.999371390980276e-27],
+    [-0.3333333333333333, -1.8503696081891694e-17],
+    [0.2, -1.1109570448589454e-17],
+    [-0.14285714285714285, -6.906377603268134e-18],
+    [0.11111111111111104, -6.04986207547041e-19],
+    [-0.0909090909090874, -4.813186107306423e-18],
+    [0.07692307692296789, 6.0635784048294865e-18],
+    [-0.06666666666423005, 5.357368392422845e-19],
+    [0.05882352937094788, -3.0234229312063074e-18],
+    [-0.052631578418319884, 7.121906314230013e-19],
+    [0.047619042181978474, 3.2606056478649954e-18],
+    [-0.04347821570541953, 2.1474249882470664e-18],
+    [0.039999692056834395, -1.4496021955960109e-18],
+    [-0.037035291887394496, 8.394614713005368e-19],
+    [0.03447445331733282, 3.57321674047701e-19],
+    [-0.03222458593057924, -6.05919930630252e-19],
+    [0.030187892413408284, 8.550359777848272e-19],
+    [-0.028231467664296316, 8.645756239029875e-19],
+    [0.026160406443643782, -1.1013132206776929e-18],
+    [-0.02372363694711401, 5.82053126354201e-19],
+    [0.0206884675894418, 8.78953163493978e-19],
+    [-0.016981732349686016, 9.51948710384928e-19],
+    [0.012817485672589527, -7.742239346647683e-19],
+    [-0.008687313963361743, -5.63071564570556e-19],
+    [0.005163618439611815, 3.2806307955849715e-19],
+    [-0.00262691892479603, -1.373777510443008e-19],
+    [0.0011135875725313154, -6.618746076431752e-20],
+    [-0.0003808088264492978, 1.5620808802045265e-20],
+    [0.00010056717515235685, -5.194627331100907e-21],
+    [-1.919552508092125e-5, 8.202890655529531e-22],
+    [2.35167210652331e-6, -1.3883775330103416e-22],
+    [-1.3863591848022874e-7, -1.0947593470915086e-23],
+]
+
+/// The angle of the point `(x, y)`.
+pub fn atan2(y: f32, x: f32) -> f32 {
+    if x != x || y != y {
+        return x + y
+    }
+    let is_left = f32_bits(x) >> 31 == 1
+    let width = x.abs()
+    let height = y.abs()
+    if width == INFINITE32 && height == INFINITE32 {
+        return with_sign32(if is_left { 2.356194496154785 } else { 0.7853981852531433 }, y)
+    }
+    if height == 0.0 || width == INFINITE32 {
+        return with_sign32(if is_left { 3.1415927410125732 } else { 0.0 }, y)
+    }
+    if width == 0.0 || height == INFINITE32 {
+        return with_sign32(1.5707963705062866, y)
+    }
+    let is_steep = height > width
+    let dx = f64.from(x)
+    let dy = f64.from(y)
+    // The angle is that of `ratio`, turned, and past `start`.
+    let ratio = if is_steep { -dx / dy } else { dy / dx }
+    let square = ratio * ratio
+    let turn = if is_steep {
+        Pair(high: 1.5707963267948966, low: 6.123233995736766e-17)
+    } else if is_left {
+        Pair(high: 3.141592653589793, low: 1.2246467991473532e-16)
+    } else {
+        Pair(high: 0.0, low: 0.0)
+    }
+    let start = turn.scale(if y < 0.0 { -1.0 } else { 1.0 })
+    let near = ratio * (polynomial7(&ATAN2_ABOVE, square) / polynomial7(&ATAN2_BELOW, square)) +
+        start.high
+    if f64_bits(near).wrapping_add(8) & 0xfff_ffff > 16 {
+        return f32.from(near)
+    }
+    if width > height && f32_bits(width) - f32_bits(height) >= 25 << 23 {
+        return atan2_flat(dy, dx)
+    }
+    let ratio = if is_steep { Pair.quotient(-dx, dy) } else { Pair.quotient(dy, dx) }
+    let angle = ratio.mul(ratio.mul(ratio).polynomial(&ATAN2_EXACT))
+    let high = angle.high + start.high
+    let low = (((start.high - high) + angle.high) + angle.low) + start.low
+    let rounded = f64.from(f32.from(high))
+    mut rest = (high - rounded) + low
+    if rounded + rounded * 8.673617379884035e-19 == rounded - rounded * 8.673617379884035e-19 {
+        // Halfway from the float to the next, or nearly.
+        let half = f64_of((f64_bits(rounded) & 0x7ff0_0000_0000_0000) - (24 << 52))
+        rest *= if rest.abs() > half { 1.25 } else { 0.75 }
+    }
+    f32.from(rounded + rest)
+}
+
+/// Where `y / x` is so small that its cube says how to round alone.
+fn atan2_flat(y: f64, x: f64) -> f32 {
+    let ratio = y / x
+    let rest = (-ratio).mul_add(x, y) / x + -0.3333333333333333 * ratio * (ratio * ratio)
+    let bits = f64_bits(ratio)
+    if bits & 0xfff_ffff != 0 {
+        return f32.from(ratio)
+    }
+    f32.from(f64_of(if ratio * rest > 0.0 { bits + 1 } else { bits - 1 }))
+}
