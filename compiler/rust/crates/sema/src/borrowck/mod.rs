@@ -1168,7 +1168,8 @@ impl<'a> Borrowck<'a> {
     fn holder_name(&self, holder: Holder) -> Symbol {
         let Some(nth) = holder.capture else {
             let name = self.mir.locals[holder.local].name;
-            return name.expect("a parameter is a binding the source declares");
+            let name = name.expect("a parameter is a binding the source declares");
+            return name.text();
         };
         // The field of an effect is named by its path, and a function's parameter is not.
         let effect = self

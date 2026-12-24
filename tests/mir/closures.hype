@@ -7,6 +7,8 @@ fn change(f: &mut fn(i64)) { f(2) }
 
 fn own(f: fn() -> i64) -> i64 { f() }
 
+fn pair(f: &fn((a: i64, b: i64)) -> i64) -> i64 { f((a: 3, b: 4)) }
+
 fn main() {
     let bonus = 10_i64
     let a = read(|x| x + bonus)
@@ -14,4 +16,5 @@ fn main() {
     change(|x| total += x)
     let b = own(move || bonus + total)
     change(|x| change(|y| total += x + y))
+    let c = pair(|(a:, b: _)| a)
 }

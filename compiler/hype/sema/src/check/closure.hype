@@ -169,8 +169,9 @@ pub(parent) fn closure(
             .MutBind(name) => (name:, mutability: Mutability.Mutable),
             written => {
                 let param = checker.push_binding(token, declared, Mutability.Shared)
-                checker.body.bindings[param].name = checker.names.node_symbol(pattern)
                 if written != Node.Wildcard {
+                    checker.body.bindings[param].name = checker.names.node_symbol(pattern)
+                    checker.body.bindings[param].role = Role.Pattern
                     taken_apart.push((pattern:, param:))
                 }
                 continue

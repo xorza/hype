@@ -65,7 +65,23 @@ pub struct Block {
 pub struct Local {
     pub ty: TyId,
     /// The binding it is, where the source declares it.
-    pub(crate) name: Option<Symbol>,
+    pub(crate) name: Option<LocalName>,
+}
+
+/// What the source calls a local.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalName {
+    Name(Symbol),
+    /// The text of the pattern that takes it apart, over as many lines as the source has it.
+    Pattern(Symbol),
+}
+
+impl LocalName {
+    pub(crate) const fn text(self) -> Symbol {
+        match self {
+            Self::Name(text) | Self::Pattern(text) => text,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -784,8 +800,12 @@ impl Mir {
         let written = "a `String` takes every write";
         for (nth, local) in self.locals.iter().enumerate() {
             write!(out, "    _{nth}: {}", program.ty_name(local.ty)).expect(written);
-            if let Some(name) = local.name {
-                write!(out, " {}", &program.symbols[name]).expect(written);
+            match local.name {
+                Some(LocalName::Name(name)) => {
+                    write!(out, " {}", &program.symbols[name]).expect(written);
+                }
+                Some(LocalName::Pattern(_)) => out.push_str(" _"),
+                None => {}
             }
             out.push('\n');
         }

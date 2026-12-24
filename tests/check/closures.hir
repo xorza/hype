@@ -165,14 +165,14 @@ main.of_patterns() -> i32
         count: Literal 1: i32
       Own: fn((count: i32, kept: Player), i32) -> i32
         Closure: main.of_patterns.{closure#0}
-main.of_patterns.{closure#0}((kept:, count: _): (count: i32, kept: Player), n: i32) -> i32
+main.of_patterns.{closure#0}(_: (count: i32, kept: Player), n: i32) -> i32
   Block: i32
     Let: (count: i32, kept: Player)
       Tuple: (count: i32, kept: Player)
         count: Wild: i32
         kept: Binding kept: Player
       Move: (count: i32, kept: Player)
-        Binding (kept:, count: _): (count: i32, kept: Player)
+        Binding _: (count: i32, kept: Player)
     value: Block: i32
       Assign Add: ()
         Binding n: i32
@@ -181,3 +181,35 @@ main.of_patterns.{closure#0}((kept:, count: _): (count: i32, kept: Player), n: i
         Move: Player
           Binding kept: Player
       value: Binding n: i32
+main.two(f: fn((x: i32, y: i32), i32, (x: i32, y: i32)) -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Tuple: (x: i32, y: i32)
+        x: Literal 1: i32
+        y: Literal 2: i32
+      Literal 3: i32
+      Tuple: (x: i32, y: i32)
+        x: Literal 4: i32
+        y: Literal 5: i32
+      Move: fn((x: i32, y: i32), i32, (x: i32, y: i32)) -> i32
+        Binding f: fn((x: i32, y: i32), i32, (x: i32, y: i32)) -> i32
+main.of_long_patterns() -> i32
+  Block: i32
+    value: Call two: i32
+      Own: fn((x: i32, y: i32), i32, (x: i32, y: i32)) -> i32
+        Closure: main.of_long_patterns.{closure#0}
+main.of_long_patterns.{closure#0}(_: (x: i32, y: i32), _#1: i32, _#2: (x: i32, y: i32)) -> i32
+  Block: i32
+    Let: (x: i32, y: i32)
+      Tuple: (x: i32, y: i32)
+        x: Binding x: i32
+        y: Wild: i32
+      Binding _: (x: i32, y: i32)
+    Let: (x: i32, y: i32)
+      Tuple: (x: i32, y: i32)
+        x: Wild: i32
+        y: Binding z: i32
+      Binding _#2: (x: i32, y: i32)
+    value: Add: i32
+      Binding x: i32
+      Binding z: i32

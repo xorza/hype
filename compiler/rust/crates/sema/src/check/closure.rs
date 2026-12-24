@@ -139,8 +139,10 @@ impl Checker<'_> {
                 Node::MutBind { name } => (name, Mutability::Mutable),
                 node => {
                     let param = self.push_binding(token, declared, Mutability::Shared);
-                    self.body.bindings[param].name = self.names.node_symbol(pattern);
                     if node != Node::Wildcard {
+                        let binding = &mut self.body.bindings[param];
+                        binding.name = self.names.node_symbol(pattern);
+                        binding.role = Role::Pattern;
                         taken_apart.push((pattern, param));
                     }
                     continue;

@@ -147,6 +147,9 @@ export struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutabili
 pub enum Role {
     /// A name the source declares.
     Named,
+    /// The argument that a closure's parameter takes apart by a pattern, whose text is its name in an
+    /// error. No name in the source reaches it.
+    Pattern,
     /// What the body was passed for an effect, or made of the value of a `with`: a `&` to the
     /// implementation, or its pair, copied to each call that uses the effect. No name in the
     /// source reaches it, nor the next.
@@ -156,16 +159,25 @@ pub enum Role {
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
-/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`.
+/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`. One
+/// that a pattern takes apart is `_`.
 fn binding_name(hir: &Hir, program: &Program, id: BindingId) -> BindingName from program {
-    let name = hir.bindings[id].name
+    let name = dumped_name(hir, program, id)
     mut count = 0_usize
     for nth in 0..id.index() {
-        if hir.bindings[BindingId.new(nth)].name == name {
+        if dumped_name(hir, program, BindingId.new(nth)) == name {
             count += 1
         }
     }
-    BindingName(name: program.symbols.text(name), earlier_count: count)
+    BindingName(name:, earlier_count: count)
+}
+
+fn dumped_name(hir: &Hir, program: &Program, id: BindingId) -> &Str from program {
+    let Binding(name:, role:, ..) = hir.bindings[id]
+    match role {
+        .Pattern => "_",
+        .Named | .Effect(..) | .Implementation(..) => program.symbols.text(name),
+    }
 }
 
 struct BindingName {

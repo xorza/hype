@@ -67,7 +67,23 @@ export struct Block {
 export struct Local {
     export ty: TyId,
     /// The binding it is, where the source declares it.
-    pub name: Option[Symbol],
+    pub name: Option[LocalName],
+}
+
+/// What the source calls a local.
+@derive(Copy, Eq)
+pub enum LocalName {
+    Name(text: Symbol),
+    /// The text of the pattern that takes it apart, over as many lines as the source has it.
+    Pattern(text: Symbol),
+}
+
+impl LocalName {
+    pub fn text(self: Self) -> Symbol {
+        match self {
+            .Name(text) | .Pattern(text) => text,
+        }
+    }
 }
 
 @derive(Copy, Eq)
@@ -651,8 +667,10 @@ impl Mir {
             let nth = nth_next
             nth_next += 1
             out.append("    _${nth}: ${ty_name(program, local.ty)}")
-            if local.name is Some(name) {
-                out.append(" ${program.symbols.text(name)}")
+            match local.name {
+                Some(.Name(name)) => out.append(" ${program.symbols.text(name)}"),
+                Some(.Pattern(..)) => out.append(" _"),
+                None => { },
             }
             out.append('\n')
         }

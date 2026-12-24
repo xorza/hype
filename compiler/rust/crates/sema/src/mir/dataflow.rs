@@ -7,7 +7,7 @@ use syntax::NodeId;
 
 use crate::mir::lower::Lowered;
 use crate::mir::move_paths::{Effect, Found, MovePath, MovePathId, MovePaths};
-use crate::mir::{Block, BlockId, Mir, Point, Projection, Terminator};
+use crate::mir::{Block, BlockId, LocalName, Mir, Point, Projection, Terminator};
 use crate::program::Program;
 use crate::program::def::DefKind;
 use crate::program::must_close::MustClose;
@@ -273,7 +273,7 @@ impl Dataflow {
                 if self.is_open(program, at, ty, state) {
                     let ended = mir.blocks[block].node;
                     found.push(Unclosed {
-                        name: mir.locals[place.local].name,
+                        name: mir.locals[place.local].name.map(LocalName::text),
                         ended,
                     });
                 }

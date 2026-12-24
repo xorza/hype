@@ -137,6 +137,9 @@ pub(crate) struct Binding {
 pub(crate) enum Role {
     /// A name the source declares.
     Named,
+    /// The argument that a closure's parameter takes apart by a pattern, whose text is its name in an
+    /// error. No name in the source reaches it.
+    Pattern,
     /// What the body was passed for an effect, or made of the value of a `with`: a `&` to the
     /// implementation, or its pair, copied to each call that uses the effect. No name in the
     /// source reaches it, nor the next.
@@ -146,7 +149,8 @@ pub(crate) enum Role {
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
-/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`.
+/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`. One
+/// that a pattern takes apart is `_`.
 struct BindingName<'a> {
     name: &'a str,
     /// How many bindings declared before it in the body have its name.
@@ -450,13 +454,17 @@ impl Hir {
     }
 
     fn binding_name<'a>(&self, program: &'a Program, id: BindingId) -> BindingName<'a> {
-        let name = self.bindings[id].name;
+        let name = |id| {
+            let Binding { name, role, .. } = self.bindings[id];
+            match role {
+                Role::Pattern => "_",
+                Role::Named | Role::Effect(_) | Role::Implementation(_) => &program.symbols[name],
+            }
+        };
         let earlier = self.bindings.ids().take_while(|&earlier| earlier != id);
         BindingName {
-            name: &program.symbols[name],
-            earlier_count: earlier
-                .filter(|&earlier| self.bindings[earlier].name == name)
-                .count(),
+            name: name(id),
+            earlier_count: earlier.filter(|&earlier| name(earlier) == name(id)).count(),
         }
     }
 

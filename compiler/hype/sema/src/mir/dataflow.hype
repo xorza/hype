@@ -271,7 +271,11 @@ impl Dataflow {
                     let at = self.paths.find(mir, place)
                     if self.is_open(program, at, ty, state) {
                         let ended = mir.blocks[block].node
-                        found.push(Unclosed(name: mir.locals[place.local].name, ended:))
+                        let name = match mir.locals[place.local].name {
+                            Some(name) => Some(name.text()),
+                            None => None,
+                        }
+                        found.push(Unclosed(name:, ended:))
                     }
                 },
                 _ => { },

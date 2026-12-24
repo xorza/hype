@@ -23,6 +23,21 @@ bb0:
     _0 = call slot 1 of move _1() -> bb1
 bb1:
     return
+main.pair
+    _0: i64
+    _1: &fn((a: i64, b: i64)) -> i64 f
+    _2: &fn((a: i64, b: i64)) -> i64
+    _3: (a: i64, b: i64)
+bb0:
+    StorageLive(_2)
+    _2 = _1
+    StorageLive(_3)
+    _3 = (a: 3_i64, b: 4_i64)
+    _0 = call slot 1 of _2(_3) -> bb1
+bb1:
+    StorageDead(_3)
+    StorageDead(_2)
+    return
 main.main
     _0: ()
     _1: i64 bonus
@@ -44,6 +59,10 @@ main.main
     _17: &mut main.main.{closure#4}
     _18: main.main.{closure#4}
     _19: &mut i64
+    _20: ()
+    _21: i64 c
+    _22: &fn((a: i64, b: i64)) -> i64
+    _23: &main.main.{closure#5}
 bb0:
     StorageLive(_1)
     _1 = 10_i64
@@ -97,12 +116,24 @@ bb3:
     _18 = (total: move _19)
     _17 = &mut _18
     _16 = Erase(move _17 as fn(i64))
-    _0 = call main.change(move _16) -> bb4
+    StorageLive(_20)
+    _20 = call main.change(move _16) -> bb4
 bb4:
+    StorageDead(_20)
     StorageDead(_19)
     StorageDead(_18)
     StorageDead(_17)
     StorageDead(_16)
+    StorageLive(_21)
+    StorageLive(_22)
+    StorageLive(_23)
+    _23 = &const () ""
+    _22 = Erase(_23 as fn((a: i64, b: i64)) -> i64)
+    _21 = call main.pair(_22) -> bb5
+bb5:
+    StorageDead(_23)
+    StorageDead(_22)
+    StorageDead(_21)
     StorageDead(_13)
     StorageDead(_7)
     StorageDead(_2)
@@ -169,5 +200,18 @@ bb1:
     StorageDead(_6)
     StorageDead(_5)
     StorageDead(_4)
+    StorageDead(_3)
+    return
+main.main.{closure#5}
+    _0: i64
+    _1: &main.main.{closure#5} captures
+    _2: (a: i64, b: i64) _
+    _3: i64 a
+bb0:
+    StorageLive(_3)
+    _3 = _2.a
+    goto bb1
+bb1:
+    _0 = _3
     StorageDead(_3)
     return

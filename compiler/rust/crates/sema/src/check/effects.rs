@@ -61,6 +61,7 @@ impl Checker<'_> {
                 program.symbols.intern(&path)
             }
             Role::Implementation(_) => unreachable!("a closure holds what is passed for it"),
+            Role::Pattern => unreachable!("no name reaches the argument"),
         }
     }
 

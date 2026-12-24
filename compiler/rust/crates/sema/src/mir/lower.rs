@@ -17,8 +17,8 @@ use crate::hir::{
 use crate::mir::constant_writer::ConstantWriter;
 use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
-    Block, BlockId, Callee, Case, Local, LocalId, Measure, Mir, Operand, Place, Point, Projection,
-    Rvalue, Statement, Step, Terminator,
+    Block, BlockId, Callee, Case, Local, LocalId, LocalName, Measure, Mir, Operand, Place, Point,
+    Projection, Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -442,7 +442,7 @@ impl<'a> Lowerer<'a> {
         let captures_symbol = self.program.symbols.intern("captures");
         let env = self.locals.push(Local {
             ty: env_ty,
-            name: Some(captures_symbol),
+            name: Some(LocalName::Name(captures_symbol)),
         });
         for binding in closure.params.clone() {
             self.declare(BindingId::new(binding));
@@ -485,7 +485,11 @@ impl<'a> Lowerer<'a> {
 
     /// The local of a binding, which is declared here.
     fn declare(&mut self, binding: BindingId) -> LocalId {
-        let Binding { name, ty, .. } = self.hir.bindings[binding];
+        let Binding { name, ty, role, .. } = self.hir.bindings[binding];
+        let name = match role {
+            Role::Pattern => LocalName::Pattern(name),
+            Role::Named | Role::Effect(_) | Role::Implementation(_) => LocalName::Name(name),
+        };
         let local = self.locals.push(Local {
             ty,
             name: Some(name),
@@ -3084,8 +3088,10 @@ impl<'a> Lowerer<'a> {
                 let Binding { name, role, .. } = self.hir.bindings[binding];
                 let given = match role {
                     Role::Effect(effect) => GivenAs::Effect(effect),
-                    Role::Named if place.local.index() <= self.param_count => GivenAs::Value(name),
-                    Role::Named | Role::Implementation(_) => return None,
+                    Role::Named | Role::Pattern if place.local.index() <= self.param_count => {
+                        GivenAs::Value(name)
+                    }
+                    Role::Named | Role::Pattern | Role::Implementation(_) => return None,
                 };
                 Some(Given { place, given })
             })

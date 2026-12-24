@@ -82,6 +82,7 @@ pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol
             program.symbols.intern(path.as_str())
         },
         .Implementation(..) => panic("a closure holds what is passed for it"),
+        .Pattern => panic("no name reaches the argument"),
     }
 }
 
