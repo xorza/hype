@@ -40,6 +40,19 @@ impl Collector<'_> {
                 self.item(module, item);
             }
         }
+        self.trait_functions();
+    }
+
+    /// Lists the functions of the traits by their names, once every item is read.
+    fn trait_functions(&mut self) {
+        let program = &mut *self.program;
+        let functions = program
+            .trait_items
+            .iter()
+            .filter(|&(_, &def)| program.defs[def].kind == DefKind::Fn);
+        let mut found: Vec<_> = functions.map(|(&(of, name), _)| (name, of)).collect();
+        found.sort_unstable();
+        program.trait_functions = found;
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and

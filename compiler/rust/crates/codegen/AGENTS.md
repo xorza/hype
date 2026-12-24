@@ -20,8 +20,8 @@ Decisions of the backend, and of the files `link` writes for it.
   saving the five in each function that uses them, which is every one.
 - **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the
   function, which is the optimizing backend's.
-- **SSE2 is x86-64's floor**, which every processor of it has. Refused: x86-64-v2 or v3, for instructions
-  this backend would not use.
+- **The floor is the language's, x86-64-v3 and ARMv8.1**, and a program of this backend does not ask the processor for
+  it, as it runs where the compiler is developed. Cost: on an older one it ends by a signal, or `lzcnt` counts wrong.
 - **An external function is called by its system's rule, a function of Hype by one of its own.** Apple's
   packs what it passes on the stack; Microsoft's passes four arguments, by position, and leaves the callee
   32 bytes.

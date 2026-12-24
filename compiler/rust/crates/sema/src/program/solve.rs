@@ -436,6 +436,17 @@ impl Program {
         })
     }
 
+    /// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number
+    /// has those of its operators, and an iterator `IntoIterator`.
+    pub(crate) fn is_given(&self, trait_def: DefId, ty: TyId) -> bool {
+        self.impls_of(trait_def)
+            .any(|(block, _)| self.fits_impl_self(block, ty))
+            || self
+                .lang
+                .item_of(trait_def)
+                .is_some_and(|item| self.is_builtin(item, ty))
+    }
+
     /// The impls of the trait `trait_def`, each with its header.
     pub(crate) fn impls_of(
         &self,

@@ -25,6 +25,13 @@ what is never written there.
   [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
   [backend](../compiler/hype/ir/AGENTS.md) does without.
 
+## Names with nothing behind them
+
+- **Random numbers have no effect in the library**, which `DESIGN.md` lists among those that reach the system: what asks the
+  system for some is private to the lookup of a name. It waits for a program that needs them.
+- **`Type` is a name of the language that no value or function can use.** Reflection is done with `comptime for` and what a
+  type is asked of, and what a function over `Type` would add is not known yet.
+
 ## The network
 
 - **TLS, HTTP, the options of a socket and a signal to wait for, as Ctrl-C, are not in `std`**, until a program needs one.

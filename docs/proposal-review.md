@@ -433,6 +433,8 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 ## Changed
 
+- **The names a body sees** are a map from a name to what it stands for, and no list with a place for every name of the program that `Program` lends: a comptime
+  value is computed while the body around it has the lent one, and a map costs what a body declares.
 - **A body's tables** are `BodyTables`, as the borrow check has a `Body` of its own. What the check is in the middle of, empty between two bodies, is a third
   struct, `Walk`, and a closure's `Flow` is what it had: the result and the loops. An `unsafe` block, a guard and an effect in force are the closure's too.
   What a body's moves and borrows break is found and told by one function, and is no field.
@@ -476,18 +478,6 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
-
-### 8. Shape
-
-- [ ] `sema/borrowck.hype:1336`, `:1482`: each point goes through every loan: 1.0 s for 8,000 lines that lend, against 0.07 s, and 36% of
-      the 1.57 s that a check of `sema` takes. The set bits alone, and the loans of a local by the local.
-- [ ] `sema/check/traits.hype:143`: each method call goes through every impl of the program, 10.6% of a check of `sema`. In `Program`, made once the
-      items are read: `named: Vec[(name: Symbol, def: DefId)]`, each function of a trait with its trait, sorted by name, and a binary search.
-- [ ] `sema/resolve.hype:258`: a `Resolver` is made for each comptime value and each body an instance asks for, and grows a `visible` with a
-      place for every name of the program: 5.6% of a check of `sema`. `Program`
-      lends the one it keeps, which is empty again as each body ends.
-- [ ] The documents: `DESIGN.md:46`, `:149`, `:274`, `:365`, `:454`, `:533`, `:551`; `library/AGENTS.md:132`, `:308`; `compiler/rust/crates/codegen/AGENTS.md:23`;
-      `compiler/hype/codegen/AGENTS.md:19`, `:23`.
 
 ### 9. Smaller
 

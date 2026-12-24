@@ -119,25 +119,14 @@ impl Checker<'_> {
                         .values()
                         .any(|import| import.target == Ok(Entity::Def(def)))
             };
-            for &(def, block) in &program.trait_impls {
+            let functions = &program.trait_functions;
+            let first = functions.partition_point(|&(name, _)| name < symbol);
+            for &(_, def) in functions[first..]
+                .iter()
+                .take_while(|each| each.0 == symbol)
+            {
                 // An effect's operations are called through its name alone.
-                if !program.is_effect(def)
-                    && has_method(program, def)
-                    && !found.iter().any(|candidate| candidate.def == def)
-                    && program.fits_impl_self(block, ty)
-                    && is_in_scope(def)
-                {
-                    found.push(Candidate { def, args: None });
-                }
-            }
-            // The traits of the operators a number has are the compiler's to give, and an
-            // iterator's `IntoIterator`.
-            for (item, def) in program.lang.iter() {
-                if program.is_builtin(item, ty)
-                    && has_method(program, def)
-                    && !found.iter().any(|candidate| candidate.def == def)
-                    && is_in_scope(def)
-                {
+                if !program.is_effect(def) && is_in_scope(def) && program.is_given(def, ty) {
                     found.push(Candidate { def, args: None });
                 }
             }

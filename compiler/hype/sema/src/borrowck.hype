@@ -10,13 +10,13 @@ use borrowck.assoc_regions
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.effects.check_effects
 use borrowck.instance.{declared, known_by_params, param_region}
-use borrowck.regions.{PlaceRegions, Points, Region, RegionId, Regions}
+use borrowck.regions.{Element, PlaceRegions, Points, Region, RegionId, Regions}
 use borrowck.same_regions.{Erased, Same, SameRegions, erased_by}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, min}
+use core.cmp.{Eq, Ord, min}
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
@@ -60,6 +60,8 @@ comptime LoanId = Id[Loan]
 @derive(Copy, Eq)
 struct Loan {
     pub place: Place,
+    /// The local the reference is written to, or into.
+    holder: LocalId,
     borrow: Borrow,
     /// The statement that makes the reference.
     pub at: Point,
@@ -132,7 +134,13 @@ pub struct Borrowck {
     pub file: FileId,
     points: Points,
     pub regions: Regions,
+    /// The loans, those of one local a run, in the order of the locals.
     loans: Table[Loan],
+    /// The first loan of each local, by the local's index, then how many there are.
+    loan_starts: Vec[usize],
+    /// Where a loan is used no more, though it was at the point before: in the order of the
+    /// points, those of one block being a run.
+    loan_ends: Vec[(element: Id[Element], loan: LoanId)],
     /// The loan of each statement that makes one, by the statement's point.
     loan_at: Map[usize, LoanId],
     /// The loan in two phases of each local a `&mut` is lent to for a call.
@@ -215,6 +223,8 @@ impl Borrowck {
             points: Points.new(program.heap, mir),
             regions: Regions.new(program, mir),
             loans: Table.new(program.heap),
+            loan_starts: Vec.new(program.heap),
+            loan_ends: Vec.new(program.heap),
             loan_at: Map.new(program.heap),
             two_phase: Map.new(program.heap),
             entry: Vec.new(program.heap),
@@ -230,6 +240,7 @@ impl Borrowck {
         )
         check.lend_params(program.heap)
         check.constrain(program.heap)
+        check.order_loans(program.heap)
         check.regions.solve(program.heap, mir, destroying, &check.points)
         check.check_same(errors)
         check.check_signature(program.heap, errors)
@@ -532,12 +543,8 @@ impl Borrowck {
             return self.place(lent)
         }
         let region = self.regions.add()
-        let loan = self.loans.push(Loan(place: lent, borrow:, at:, region:))
-        self.loan_at.insert(self.points.index(at), loan).drop()
-        if borrow == Borrow.TwoPhase {
-            assert(self.mir.projection(holder).is_empty())
-            self.two_phase.insert(holder.local, loan).drop()
-        }
+        assert(borrow != Borrow.TwoPhase || self.mir.projection(holder).is_empty())
+        self.loans.push(Loan(place: lent, holder: holder.local, borrow:, at:, region:)).drop()
         let reference = self.regions.nth(dest, 0)
         self.regions.outlives(region, reference, at)
         let (ty:, regions: inner) = self.place(lent)
@@ -1315,9 +1322,62 @@ impl Borrowck {
         panic("a region holds another's end through the regions between")
     }
 
+    /// Numbers the loans by the local each lends, so that a use of one asks those alone.
+    fn order_loans(self: &mut Self, heap: Heap) {
+        mut loans = replace(&mut self.loans, Table.new(heap)).into_rows()
+        // Those of one local stay in the order of what makes them.
+        loans.as_mut_slice().sort_by(|a, b| {
+            match a.place.local.index().cmp(&b.place.local.index()) {
+                .Equal => self.points.index(a.at).cmp(&self.points.index(b.at)),
+                order => order,
+            }
+        })
+        for local in self.mir.locals.ids() {
+            self.loan_starts.push(
+                loans.as_slice().count_before(|loan| loan.place.local.index() < local.index()),
+            )
+        }
+        self.loan_starts.push(loans.len())
+        for loan in loans.move() {
+            let id = self.loans.push(loan)
+            self.loan_at.insert(self.points.index(loan.at), id).drop()
+            if loan.borrow == Borrow.TwoPhase {
+                self.two_phase.insert(loan.holder, id).drop()
+            }
+        }
+    }
+
+    /// Finds where the region of each loan ends.
+    fn end_loans(self: &mut Self, heap: Heap) {
+        mut ends = Vec.new(heap)
+        for loan in self.loans.ids() {
+            for run in self.region_of(loan).runs() {
+                ends.push((element: Id.new(run.end()), loan:))
+            }
+        }
+        ends.as_mut_slice().sort_by(|a, b| {
+            match a.element.index().cmp(&b.element.index()) {
+                .Equal => a.loan.index().cmp(&b.loan.index()),
+                order => order,
+            }
+        })
+        self.loan_ends = ends.move()
+    }
+
+    /// Where a loan may be used.
+    fn region_of(self: &Self, loan: LoanId) -> &BitSet[Element] {
+        &self.regions.values[self.loans[loan].region.index()]
+    }
+
+    /// The loans of a local, by their positions.
+    fn loans_of(self: &Self, local: LocalId) -> Run {
+        Run.new(self.loan_starts[local.index()], self.loan_starts[local.index() + 1])
+    }
+
     /// Runs every block until nothing more may hold where one starts. A block runs once it
     /// is reached, and again only when a loan joined one of the two sets at its start.
     fn flow(self: &mut Self, heap: Heap) {
+        self.end_loans(heap)
         let loan_count = self.loans.len()
         let block_count = self.mir.blocks.len()
         for _ in 0..block_count {
@@ -1356,12 +1416,19 @@ impl Borrowck {
     ) {
         let mir = self.mir
         state.set(&self.entry[block.index()])
+        // A loan is used no more where its region does not reach.
+        let first = self.points.element(Point(block:, statement: 0))
+        let all = Run.new(0, self.loans.len())
+        state.in_scope.retain(all, |loan| self.region_of(loan).contains(first))
+        mut ended = self.loan_ends
+            .as_slice()
+            .count_before(|end| end.element.index() <= first.index())
         for at in mir.points_of(block) {
-            // A loan is used no more where its region does not reach.
-            let element = self.points.element(at)
-            state.in_scope.retain(
-                |loan| self.regions.values[self.loans[loan].region.index()].contains(element),
-            )
+            while ended < self.loan_ends.len() &&
+                    self.loan_ends[ended].element == self.points.element(at) {
+                state.in_scope.remove(self.loan_ends[ended].loan)
+                ended += 1
+            }
             if at.statement < mir.statements(block).len() {
                 self.walk_statement(at, mir.statements(block)[at.statement], state, each)
                 continue
@@ -1478,7 +1545,11 @@ impl Borrowck {
         match value {
             .Ref(..) | .Own(..) => {
                 if self.loan_at.get(&self.points.index(at)) is Some(loan) {
-                    state.in_scope.insert(*loan)
+                    // One whose reference nothing reads ends as it is made.
+                    let next = Point(block: at.block, statement: at.statement + 1)
+                    if self.region_of(*loan).contains(self.points.element(next)) {
+                        state.in_scope.insert(*loan)
+                    }
                     state.activated.remove(*loan)
                 }
             },
@@ -1506,7 +1577,8 @@ impl Borrowck {
     /// The loans of what an assignment or an end leaves no longer reached through `place`:
     /// a reference that refers to it refers to what it held before.
     fn kill(self: &Self, place: Place, state: &mut LoanState) {
-        state.in_scope.retain(|loan| !self.overwrites(place, self.loans[loan].place))
+        let lent = self.loans_of(place.local)
+        state.in_scope.retain(lent, |loan| !self.overwrites(place, self.loans[loan].place))
     }
 
     /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
@@ -1606,37 +1678,43 @@ impl Borrowck {
         // are one place in the source: what both find is reported once.
         mut reported: Vec[(node: NodeId, loan: LoanId)] = Vec.new(heap)
         for block in self.mir.blocks.ids() {
-            self.walk(block, &mut state, |at, used, state| for loan in &state.in_scope {
-                if !self.forbids(loan, used, state) {
-                    continue
-                }
-                if used.kind == UseKind.End {
-                    if !is_end_reported.contains(loan) {
-                        is_end_reported.insert(loan)
-                        errors.push(self.ended_while_lent(at, used.place, loan))
+            self.walk(
+                block,
+                &mut state,
+                |at, used, state| for loan in state.in_scope.iter_in(
+                    self.loans_of(used.place.local),
+                ) {
+                    if !self.forbids(loan, used, state) {
+                        continue
+                    }
+                    if used.kind == UseKind.End {
+                        if !is_end_reported.contains(loan) {
+                            is_end_reported.insert(loan)
+                            errors.push(self.ended_while_lent(at, used.place, loan))
+                        }
+                        break
+                    }
+                    let node = self.node_of_use(at, used)
+                    if !reported.iter().any(|one| one.node == node && one.loan == loan) {
+                        reported.push((node:, loan:))
+                        let is_end = used.kind == UseKind.Destroy
+                        errors.push(
+                            SemaError.Borrow(
+                                BorrowError.LentConflict(
+                                    at: if is_end {
+                                        self.end_location(node)
+                                    } else {
+                                        self.location(node)
+                                    },
+                                    access: access(used.kind),
+                                    lent: self.lent(loan),
+                                ),
+                            ),
+                        )
                     }
                     break
-                }
-                let node = self.node_of_use(at, used)
-                if !reported.iter().any(|one| one.node == node && one.loan == loan) {
-                    reported.push((node:, loan:))
-                    let is_end = used.kind == UseKind.Destroy
-                    errors.push(
-                        SemaError.Borrow(
-                            BorrowError.LentConflict(
-                                at: if is_end {
-                                    self.end_location(node)
-                                } else {
-                                    self.location(node)
-                                },
-                                access: access(used.kind),
-                                lent: self.lent(loan),
-                            ),
-                        ),
-                    )
-                }
-                break
-            })
+                },
+            )
         }
     }
 

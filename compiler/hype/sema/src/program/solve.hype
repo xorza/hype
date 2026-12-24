@@ -441,6 +441,16 @@ fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
     })
 }
 
+/// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number has
+/// those of its operators, and an iterator `IntoIterator`.
+pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> bool {
+    if impls_of(program, trait_def).any(|found| fits_impl_self(program, found.block, ty)) {
+        return true
+    }
+    let item = program.lang.item_of(trait_def) else { return false }
+    is_builtin(program, item, ty)
+}
+
 /// The impls of the trait `trait_def`, each with its header.
 pub fn impls_of(program: &Program, trait_def: DefId) -> ImplsOf {
     let first = program.trait_impls.as_slice().count_before(|row| row.def < trait_def)

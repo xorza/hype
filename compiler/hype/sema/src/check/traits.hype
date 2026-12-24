@@ -23,8 +23,8 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SUPERTRAITS_MAX, assoc_bounds, fits_impl_self, is_builtin, iterator_bound, self_arg, solve,
-    thread_goal, with_supertraits,
+    SUPERTRAITS_MAX, assoc_bounds, is_given, iterator_bound, self_arg, solve, thread_goal,
+    with_supertraits,
 }
 use program.subst.subst_args
 use program.trait_ref.TraitRef
@@ -138,29 +138,42 @@ pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec
             }
         }
     } else {
-        for (def:, block:) in &program.trait_impls {
-            // An effect's operations are called through its name alone.
-            if !is_effect(program, *def) &&
-                    sought.is_met_by(program, *def) &&
-                    !found.iter().any(|candidate| candidate.def == *def) &&
-                    fits_impl_self(program, *block, ty) &&
-                    sought.is_reached(program, module_id, *def) {
-                found.push(Candidate(def: *def, args: None))
-            }
+        let traits = match sought {
+            .Method(name) => traits_with(program, name),
+            .All => all_traits(program),
         }
-        // The traits of the operators a number has are the compiler's to give, and an
-        // iterator's `IntoIterator`.
-        for item in &LANG_ITEMS {
-            let def = program.lang.get(*item) else { continue }
-            if is_builtin(program, *item, ty) &&
-                    sought.is_met_by(program, def) &&
-                    !found.iter().any(|candidate| candidate.def == def) &&
-                    sought.is_reached(program, module_id, def) {
+        for def in traits.move() {
+            // An effect's operations are called through its name alone.
+            if !is_effect(program, def) &&
+                    sought.is_reached(program, module_id, def) &&
+                    is_given(program, def, ty) {
                 found.push(Candidate(def:, args: None))
             }
         }
     }
     found
+}
+
+/// The traits that have a function `name`, in their order.
+fn traits_with(program: &Program, name: Symbol) -> Vec[DefId] {
+    let functions = program.trait_functions.as_slice()
+    let first = functions.count_before(|each| each.name < name)
+    let end = functions.count_before(|each| each.name <= name)
+    mut found = Vec.new(program.heap)
+    for each in &functions[first..end] {
+        found.push(each.of)
+    }
+    found.move()
+}
+
+fn all_traits(program: &Program) -> Vec[DefId] {
+    mut found = Vec.new(program.heap)
+    for def in program.defs.ids() {
+        if program.defs[def].kind == DefKind.Trait {
+            found.push(def)
+        }
+    }
+    found.move()
 }
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`

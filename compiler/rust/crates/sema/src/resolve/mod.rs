@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 use core::mem;
 use core::ops::Range;
 
-use collections::index;
+use collections::{IndexMap, index};
 use source::{FileId, Location, Span};
 use syntax::{Function, Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 
@@ -101,9 +101,9 @@ pub(crate) struct Resolver<'p> {
     /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
     /// takes them.
     exact_params: Vec<ExactParam>,
-    /// What each name a body declares stands for where the body is being read, by the
-    /// name's index: so a type written in a body sees it, as its expressions do.
-    visible: Vec<Option<Local>>,
+    /// What each name a body declares stands for where the body is being read, `None` past the
+    /// block it is declared in: so a type written in a body sees it, as its expressions do.
+    visible: IndexMap<Symbol, Option<Local>>,
     /// What each declaration of an open block hid, to put back at the block's end.
     hidden: Vec<(Symbol, Option<Local>)>,
 }
@@ -254,24 +254,21 @@ impl<'p> Resolver<'p> {
             defaults_open: Vec::new(),
             marked_args: (!program_structs_read).then(Vec::new),
             exact_params: Vec::new(),
-            visible: Vec::new(),
+            visible: IndexMap::new(),
             hidden: Vec::new(),
         }
     }
 
     /// What a name a body declares stands for where the body is being read, if one does.
     pub(crate) fn local(&self, name: Symbol) -> Option<Local> {
-        *self.visible.get(index::to_usize(name.index()))?
+        *self.visible.get(&name)?
     }
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
     /// ends.
     pub(crate) fn declare_local(&mut self, name: Symbol, local: Local) {
-        let slot = index::to_usize(name.index());
-        if slot >= self.visible.len() {
-            self.visible.resize(slot + 1, None);
-        }
-        self.hidden.push((name, self.visible[slot].replace(local)));
+        let before = self.visible.insert(name, Some(local));
+        self.hidden.push((name, before.flatten()));
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
@@ -297,7 +294,7 @@ impl<'p> Resolver<'p> {
     pub(crate) fn leave(&mut self, mark: usize) {
         while self.hidden.len() > mark {
             let (name, before) = self.hidden.pop().expect("longer than the mark");
-            self.visible[index::to_usize(name.index())] = before;
+            self.visible.insert(name, before);
         }
     }
 

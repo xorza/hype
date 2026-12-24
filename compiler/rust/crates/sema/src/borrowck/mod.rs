@@ -16,7 +16,7 @@ use source::{FileId, Location};
 use syntax::{Mutability, NodeId};
 
 use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
-use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
+use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
 pub(crate) use crate::borrowck::same_regions::SameRegions;
 use crate::borrowck::same_regions::{Erased, Same};
 use crate::hir::Borrow;
@@ -53,6 +53,8 @@ type LoanId = Id<Loan>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Loan {
     place: Place,
+    /// The local the reference is written to, or into.
+    holder: LocalId,
     borrow: Borrow,
     /// The statement that makes the reference.
     at: Point,
@@ -133,7 +135,13 @@ pub(crate) struct Borrowck<'a> {
     file: FileId,
     points: Points,
     regions: Regions,
+    /// The loans, those of one local a run, in the order of the locals.
     loans: Table<Loan>,
+    /// The first loan of each local, by the local's index, then how many there are.
+    loan_starts: Vec<u32>,
+    /// Where a loan is used no more, though it was at the point before: in the order of the
+    /// points, those of one block being a run.
+    loan_ends: Vec<(Id<Element>, LoanId)>,
     /// The loan of each statement that makes one, by the statement's point.
     loan_at: IndexMap<u32, LoanId>,
     /// The loan in two phases of each local a `&mut` is lent to for a call.
@@ -219,6 +227,8 @@ impl<'a> Borrowck<'a> {
             points: Points::new(mir),
             regions: Regions::new(program, mir),
             loans: Table::new(),
+            loan_starts: Vec::new(),
+            loan_ends: Vec::new(),
             loan_at: IndexMap::new(),
             two_phase: IndexMap::new(),
             entry: Vec::new(),
@@ -234,6 +244,7 @@ impl<'a> Borrowck<'a> {
         };
         check.lend_params();
         check.constrain();
+        check.order_loans();
         check.regions.solve(mir, destroying, &check.points);
         check.check_same(errors);
         check.check_signature(errors);
@@ -554,20 +565,19 @@ impl<'a> Borrowck<'a> {
             return self.place(lent);
         }
         let region = self.regions.add();
-        let loan = self.loans.push(Loan {
-            place: lent,
-            borrow,
-            at,
-            region,
-        });
-        self.loan_at.insert(self.points.index(at), loan);
         if borrow == Borrow::TwoPhase {
             assert!(
                 self.mir.projection(holder).is_empty(),
                 "a `&mut` lent to a call is held by a local of its own"
             );
-            self.two_phase.insert(holder.local, loan);
         }
+        self.loans.push(Loan {
+            place: lent,
+            holder: holder.local,
+            borrow,
+            at,
+            region,
+        });
         let reference = self.regions.nth(dest, 0);
         self.regions.outlives(region, reference, at);
         let (ty, inner) = self.place(lent);
@@ -1294,9 +1304,51 @@ impl<'a> Borrowck<'a> {
         unreachable!("a region holds another's end through the regions between");
     }
 
+    /// Numbers the loans by the local each lends, so that a use of one asks those alone.
+    fn order_loans(&mut self) {
+        let mut loans: Vec<Loan> = mem::take(&mut self.loans).into_iter().copied().collect();
+        // Those of one local stay in the order of what makes them.
+        loans.sort_unstable_by_key(|loan| (loan.place.local.index(), self.points.index(loan.at)));
+        for local in self.mir.locals.ids() {
+            let start = loans.partition_point(|loan| loan.place.local.index() < local.index());
+            self.loan_starts.push(index::from_usize(start));
+        }
+        self.loan_starts.push(index::from_usize(loans.len()));
+        for loan in loans {
+            let id = self.loans.push(loan);
+            self.loan_at.insert(self.points.index(loan.at), id);
+            if loan.borrow == Borrow::TwoPhase {
+                self.two_phase.insert(loan.holder, id);
+            }
+        }
+    }
+
+    /// Finds where the region of each loan ends.
+    fn end_loans(&mut self) {
+        let mut ends = Vec::new();
+        for loan in self.loans.ids() {
+            let runs = self.region_of(loan).runs();
+            ends.extend(runs.map(|run| (Id::new(run.end), loan)));
+        }
+        ends.sort_unstable_by_key(|&(element, loan)| (element.index(), loan.index()));
+        self.loan_ends = ends;
+    }
+
+    /// Where a loan may be used.
+    fn region_of(&self, loan: LoanId) -> &BitSet<Element> {
+        &self.regions.values[index::to_usize(self.loans[loan].region.index())]
+    }
+
+    /// The loans of a local, by their positions.
+    fn loans_of(&self, local: LocalId) -> Range<u32> {
+        let slot = index::to_usize(local.index());
+        self.loan_starts[slot]..self.loan_starts[slot + 1]
+    }
+
     /// Runs every block until nothing more may hold where one starts. A block runs once it
     /// is reached, and again only when a loan joined one of the two sets at its start.
     fn flow(&mut self) {
+        self.end_loans();
         let loan_count = self.loans.len();
         let block_count = index::to_usize(self.mir.blocks.len());
         self.entry = vec![LoanState::new(loan_count); block_count];
@@ -1330,13 +1382,23 @@ impl<'a> Borrowck<'a> {
     ) {
         let mir = self.mir;
         state.set(&self.entry[index::to_usize(block.index())]);
+        // A loan is used no more where its region does not reach.
+        let first = self.points.element(Point {
+            block,
+            statement: 0,
+        });
+        state.in_scope.retain(0..self.loans.len(), |loan| {
+            self.region_of(loan).contains(first)
+        });
+        let after = self
+            .loan_ends
+            .partition_point(|&(element, _)| element.index() <= first.index());
+        let mut ended = self.loan_ends[after..].iter().peekable();
         for at in mir.points_of(block) {
-            // A loan is used no more where its region does not reach.
             let element = self.points.element(at);
-            state.in_scope.retain(|loan| {
-                let region = self.loans[loan].region;
-                self.regions.values[index::to_usize(region.index())].contains(element)
-            });
+            while let Some(&(_, loan)) = ended.next_if(|&&(end, _)| end == element) {
+                state.in_scope.remove(loan);
+            }
             // A place reads the positions of its indexes first.
             let mut used = |place: Place, depth: Depth, kind: UseKind, state: &LoanState| {
                 for local in mir.index_locals(place) {
@@ -1428,7 +1490,14 @@ impl<'a> Borrowck<'a> {
                         if let Rvalue::Ref { .. } | Rvalue::Own { .. } = value
                             && let Some(&loan) = self.loan_at.get(&self.points.index(at))
                         {
-                            state.in_scope.insert(loan);
+                            // One whose reference nothing reads ends as it is made.
+                            let next = Point {
+                                block,
+                                statement: at.statement + 1,
+                            };
+                            if self.region_of(loan).contains(self.points.element(next)) {
+                                state.in_scope.insert(loan);
+                            }
                             state.activated.remove(loan);
                         }
                     }
@@ -1491,7 +1560,7 @@ impl<'a> Borrowck<'a> {
     /// a reference that refers to it refers to what it held before.
     fn kill(&self, place: Place, state: &mut LoanState) {
         let is_kept = |loan| !self.overwrites(place, self.loans[loan].place);
-        state.in_scope.retain(is_kept);
+        state.in_scope.retain(self.loans_of(place.local), is_kept);
     }
 
     /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
@@ -1605,7 +1674,7 @@ impl<'a> Borrowck<'a> {
             self.walk(block, &mut state, |at, used, state| {
                 let Some(loan) = state
                     .in_scope
-                    .iter()
+                    .iter_in(self.loans_of(used.place.local))
                     .find(|&loan| self.forbids(loan, used, state))
                 else {
                     return;
@@ -1617,8 +1686,7 @@ impl<'a> Borrowck<'a> {
                             return;
                         }
                         is_end_reported.insert(loan);
-                        let region =
-                            &self.regions.values[index::to_usize(self.loans[loan].region.index())];
+                        let region = self.region_of(loan);
                         let results = self.regions.of_local(Mir::RESULT);
                         let outlived = if self
                             .regions

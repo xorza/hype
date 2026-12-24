@@ -115,6 +115,8 @@ export struct Program {
     pub methods: Map[OwnedName, DefId],
     /// The method or associated type of each name that a trait declares.
     pub trait_items: Map[MemberKey, DefId],
+    /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
+    pub trait_functions: Vec[(name: Symbol, of: DefId)],
     /// The function or associated type of each name an impl of a trait declares.
     pub impl_items: Map[ImplItemKey, DefId],
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
@@ -369,6 +371,7 @@ impl Program {
             impls: Table.new(heap),
             methods: Map.new(heap),
             trait_items: Map.new(heap),
+            trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
             misfits: Map.new(heap),
             unsized_assocs: Map.new(heap),

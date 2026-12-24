@@ -2,6 +2,7 @@ use collections.id.{Run, items_of}
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
@@ -108,9 +109,9 @@ pub struct Resolver {
     /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
     /// takes them.
     pub exact_params: Vec[ExactParam],
-    /// What each name a body declares stands for where the body is being read, by the
-    /// name's index: so a type written in a body sees it, as its expressions do.
-    visible: Vec[Option[Local]],
+    /// What each name a body declares stands for where the body is being read, `None` past the
+    /// block it is declared in: so a type written in a body sees it, as its expressions do.
+    visible: Map[Symbol, Option[Local]],
     /// What each declaration of an open block hid, to put back at the block's end.
     hidden: Vec[(name: Symbol, local: Option[Local])],
 }
@@ -261,24 +262,22 @@ impl Resolver {
             defaults_open: Vec.new(heap),
             marked_args: is_marking.then(|| Vec.new(heap)),
             exact_params: Vec.new(heap),
-            visible: Vec.new(heap),
+            visible: Map.new(heap),
             hidden: Vec.new(heap),
         )
     }
 
     /// What a name a body declares stands for where the body is being read, if one does.
     pub fn local(self: &Self, name: Symbol) -> Option[Local] {
-        *self.visible.as_slice().get(name.index())?
+        *self.visible.get(&name)?
     }
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
     /// ends.
     pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
-        let slot = name.index()
-        if slot >= self.visible.len() {
-            self.visible.resize(slot + 1, None)
-        }
-        self.hidden.push((name:, local: replace(&mut self.visible[slot], Some(local))))
+        let before = self.local(name)
+        self.visible.insert(name, Some(local)).drop()
+        self.hidden.push((name:, local: before))
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
@@ -307,7 +306,7 @@ impl Resolver {
     pub fn leave(self: &mut Self, mark: usize) {
         while self.hidden.len() > mark {
             let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
-            self.visible[name.index()] = before
+            self.visible.insert(name, before).drop()
         }
     }
 
@@ -453,7 +452,7 @@ impl Resolver {
         let env = self.env
         let scope = self.generic_scope
         let instance_args = self.instance_args
-        let visible = replace(&mut self.visible, Vec.new(self.program.heap))
+        let visible = replace(&mut self.visible, Map.new(self.program.heap))
         let hidden = replace(&mut self.hidden, Vec.new(self.program.heap))
         let result = read(self)
         self.visible = visible.move()

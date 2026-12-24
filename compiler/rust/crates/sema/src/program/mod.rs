@@ -139,6 +139,8 @@ pub struct Program {
     pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
     /// The method or associated type of each name that a trait declares.
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
+    /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
+    pub(crate) trait_functions: Vec<(Symbol, DefId)>,
     /// The function or associated type of each name an impl of a trait declares.
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
@@ -357,6 +359,7 @@ impl Program {
             misfits: IndexMap::default(),
             unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
+            trait_functions: Vec::new(),
             trait_impls: Vec::new(),
             predicates: Vec::new(),
             bounds: SideTable::default(),

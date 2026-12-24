@@ -1,5 +1,5 @@
 use collections.bit_set.BitSet
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
@@ -54,6 +54,23 @@ impl Collector {
                 self.item(module, item)
             }
         }
+        self.trait_functions()
+    }
+
+    /// Lists the functions of the traits by their names, once every item is read.
+    fn trait_functions(self: &mut Self) {
+        let program = &mut *self.program
+        mut found = Vec.new(program.heap)
+        for (key:, value: def) in &program.trait_items {
+            if program.defs[*def].kind == DefKind.Fn {
+                found.push((name: key.name, of: key.def))
+            }
+        }
+        found.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
+            .Equal => a.of.cmp(&b.of),
+            order => order,
+        })
+        program.trait_functions = found.move()
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and

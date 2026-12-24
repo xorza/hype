@@ -144,7 +144,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each program that prints a float, and
   [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
   it. Of a text's digits 768 are read, and whether one after them is not zero.
-- **Windows is asked through `kernel32.dll` alone**, so a program loads nothing else. The library splits the
+- **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
+  program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
   reads its arguments.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the
@@ -327,7 +328,7 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 
 - A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig,
   so one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of
-  several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread
+  several children in one loop, beside the one of `Tasks`. Cost: several children at once are read by a thread
   each.
 - A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile,
   where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
