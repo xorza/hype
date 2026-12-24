@@ -16,21 +16,21 @@ what an editor and a debugger lack.
    tags](proposal-layouts.md).
 4. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
    a function that C calls back.
-5. **An executable at a random address, on Linux.** None there is, one that loads a library included, and C's code is what it would protect most. To
-   find out first: what it costs one that loads nothing, which would move its own data as it starts. The code needs no change.
+5. **[An executable at a random address, on Linux](proposal-random-address.md)**, a static one too.
 6. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
-7. **Tests by properties**: a rule held to many made values, and a failing one made smaller. The values are made by reflection, as `Show` is derived.
-   `Simd`, `f16` and each reader of a message from the network are held by such rules.
+7. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
+   reader of a message from the network are held by such rules.
 8. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
 9. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
 10. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and BearSSL and TLS from rustls, in a repository
     of their own. AES takes `Simd`.
-11. **A scheduler of tasks that runs by a seed**, with a clock that is not real, so a test repeats an order exactly. `Tasks` and `Clock` are effects,
-    so a test gives its own. HTTP/2 has many tasks on one connection, which is where it is needed.
+11. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
+    HTTP/2 has many tasks on one connection, which is where it is needed. After tests by properties.
 12. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-13. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name in the
-    whole workspace**.
-14. **Parameters, locals and their types in the debug info.**
+13. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the
+    whole workspace.
+14. **[Debug info in a file of its own, with parameters, locals and their types](proposal-debug-info.md)**. The file alone, by which `--strip` goes, is
+    best done before the first release.
 
 ## Not planned
 
