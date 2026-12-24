@@ -56,7 +56,7 @@ Decisions of the backend, and of the files `link` writes for it.
 - **On macOS the program calls `libSystem`**, never the kernel, whose calls are no interface Apple keeps.
 - **A Mach-O file declares macOS 12**, the first whose loader reads chained fixups. Refused: the newest SDK,
   a number to raise with each system; the older binding opcodes, a second way to bind.
-- **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` names a function of it. Refused:
+- **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` that names no library is a function of it. Refused:
   `ntdll.dll`, whose entry points Microsoft does not promise to keep.
 - **Data that refers to data holds addresses**, which the program reads as pointers of its own, so an array
   of `&Str` is one of any `&Str`. The loader moves them in the Mach-O and the PE file, by the chain that

@@ -1,6 +1,6 @@
 # link
 
-Decisions of the debug info, which this compiler alone writes. How an executable is written otherwise is
+Decisions of the debug info and of the libraries a program names, which this compiler alone writes. How an executable is written otherwise is
 [`codegen`](../../rust/crates/codegen/AGENTS.md)'s.
 
 - **The backend gives rows with no format in them**, an offset, a file, a line and a column, and `link`
@@ -35,3 +35,18 @@ Decisions of the debug info, which this compiler alone writes. How an executable
   functions of one module across the places they are used.
 - **Every string of the DWARF stands where it is used.** Refused: the string sections, which share a text that is
   here never written twice but for the first file's name.
+
+## Libraries
+
+- **An ELF executable with an import is one that glibc's loader starts, and any other is static**, so a program with none runs on every
+  Linux.
+- **The loader's tables stand among the headers, in the code's segment**, as they are only read. What the loader writes is a
+  segment of its own up to a page of 64 KiB, the largest there is, which it makes read-only whole, as
+  [`-z relro`](https://sourceware.org/binutils/docs/ld/Options.html) has it.
+- **Every address is there before the program starts.** Refused: a function bound at its first call, by a table of jumps, as the
+  code calls through the address itself.
+- **The libraries are searched in the order reached, `libpthread.so.0` and `libc.so.6` last**, as a C compiler names them last,
+  so a library with its own `malloc` is asked before C's.
+- **A Mach-O file loads 240 libraries at most**, as
+  [the loader reads a larger number as one below zero](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h).
+  Refused: the form of an import with 16 bits for it, a second one to keep.

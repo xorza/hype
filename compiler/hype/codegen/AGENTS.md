@@ -32,6 +32,10 @@ compilers share, the runtime, the data and the systems' conventions, is
 - **A program asks the processor before all else**, `cpuid` for each part of x86-64-v3 or Linux for the atomics of ARMv8.1,
   and says what is lacking, by instructions every processor of the kind has. macOS is asked nothing, as every Mac that runs
   the program has them. The one in Rust asks nothing, as it builds this compiler alone.
+- **A program for Linux that loads a library goes through
+  [`__libc_start_main`](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html)**,
+  which sets the libraries up, calls the program's `main` as C's and ends it by `exit`. On macOS a program ends by `exit` too. A panic
+  ends by the system call, and by `_exit`.
 - **The rest is code for that floor**, each choice [measured](../../../docs/research/2026-12-23-processor-core-source-text.md):
   a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time; an atomic
   operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.

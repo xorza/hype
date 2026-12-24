@@ -944,3 +944,20 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     assert(file.len() == signature.end())
     Ok(file.bytes.move())
 }
+
+test "an executable loads as many libraries as an import can number" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6]).drop()
+    // The system's library is the first, so 239 others fit.
+    for nth in 0..239_u32 {
+        let path = String.from(heap, "/lib/${nth}.dylib")
+        object.add_import("f", Some(path.as_str())).drop()
+    }
+    let last = object.add_import("g", Some("/lib/238.dylib"))
+    let import = object.imports[last]
+    assert(libraries_of(heap, &object).len() == 240)
+    assert(library_number(&object, libraries_of(heap, &object).as_slice(), import) == 240)
+    assert(link(heap, &object) is Ok(_))
+    object.add_import("f", Some("/lib/239.dylib")).drop()
+    assert(link(heap, &object) is Err(.TooLarge))
+}

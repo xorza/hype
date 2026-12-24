@@ -43,6 +43,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A closure is passed by its address however small**, as a function called through a table is given it where it is.
 - **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
   C's conventions ask.
+- **What a program for Linux reaches says whether it loads a library, and then glibc's threads take the place of `std`'s**, whose
+  calls are changed once all is built. Refused: a `comptime` constant that says so, as what is reached is known after the check; a
+  key of the manifest, which a person must remember; the start of a thread as the backend's own instructions, a call of five
+  functions for each processor.
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 

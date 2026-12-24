@@ -24,6 +24,7 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   a part for a case's sake, which programs then use.
 - **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells
   them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any.
+  `linked.hype` has none either, as the compiler names what is in it.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
   [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
   test counts them. Refused: one that joins freed neighbours, until a program measures a need.
@@ -53,6 +54,9 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
+- **Where a program for Linux loads a library, its threads are glibc's**, by `platform/linked.hype`, as a bare one shares `errno`
+  and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, which has them before glibc
+  [2.34](https://sourceware.org/pipermail/libc-alpha/2021-August/129718.html) and is an empty file that leads to them after.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for
   good. A panic inside a panic's message finds its own. Refused: a lock of the system's, which ends the program where a
   thread takes it twice.

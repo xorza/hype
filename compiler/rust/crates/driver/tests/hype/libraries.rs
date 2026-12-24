@@ -1,11 +1,12 @@
-//! Executables that load libraries on Linux: what the file says of them, and what runs with one that is
-//! built here.
+//! Executables that load C libraries: what a file for Linux says of them, and what runs with one that is built
+//! here.
 
 use std::fs;
+use std::process::Command;
 
 use corpus::Dynamic;
 
-use crate::host::HOST;
+use crate::host::{HOST, WINDOWS};
 use crate::library_beside;
 use crate::program::Program;
 use crate::run::{ended, gave, transcript};
@@ -102,4 +103,110 @@ pub fn call() { unsafe { f() } }
         let ran = ended(&mut calls.native(), &calls.above);
         assert_eq!(ran, gave(7, "1.50 -3 0.5\n", ""));
     }
+}
+
+/// A library of C beside the executable runs as in a program of C: it is set up before `main`, its arguments
+/// are where it looks, each thread has an `errno` and an allocator's cache of its own, and what it printed
+/// to a pipe is written at the end.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_library_of_c_runs_as_in_a_program_of_c() {
+    const LIBRARY: &str = "\
+#include <errno.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static int ready;
+__attribute__((constructor)) static void set_up(void) { ready = 41; }
+__attribute__((destructor)) static void end(void) { puts(\"ended\"); }
+
+int foo_ready(void) { return ready + 1; }
+
+double foo_sum(int count, ...) {
+    va_list list;
+    va_start(list, count);
+    double sum = 0;
+    for (int i = 0; i < count; i++) {
+        sum += va_arg(list, double);
+        sum += va_arg(list, long);
+    }
+    va_end(list);
+    return sum;
+}
+
+long foo_mix(signed char a, float b, short c, double d, long e, long f, long g, long h, int i, signed char j, float k) {
+    return a + (long)b * 10 + c * 100 + (long)d * 1000 + e + f + g + h + i * 10000L + j * 100000L + (long)k * 1000000L;
+}
+
+int foo_work(int n) {
+    int bad = 0;
+    for (int i = 0; i < 2000; i++) {
+        errno = n;
+        int *p = malloc(16 + i * n % 300);
+        *p = n;
+        bad += errno != n || *p != n;
+        free(p);
+    }
+    return bad;
+}
+
+void foo_say(int n) { printf(\"said %d\\n\", n); }
+";
+    const PROGRAM: &str = "\
+use std.out.Out
+use std.threads.Threads
+use core.sync.Atomic
+
+unsafe extern \"PATH\" fn foo_ready() -> i32
+unsafe extern \"PATH\" fn foo_sum(count: i32, ...) -> f64
+unsafe extern \"PATH\" fn foo_mix(a: i8, b: f32, c: i16, d: f64, e: i64, f: i64, g: i64, h: i64, i: i32, j: i8, k: f32) -> i64
+unsafe extern \"PATH\" fn foo_work(n: i32) -> i32
+unsafe extern \"PATH\" fn foo_say(n: i32)
+
+fn main() -> u8 uses Out, Threads {
+    Out.print(unsafe { foo_ready() })
+    Out.print(unsafe {
+        foo_sum(5, 0.5_f64, 1_i64, 0.5_f64, 2_i64, 0.5_f64, 3_i64, 0.5_f64, 4_i64, 0.5_f64, 5_i64)
+    })
+    Out.print(unsafe { foo_mix(-1, 2.0, -3, 4.0, 5, 6, 7, 8, 9, -7, 3.0) })
+    let bad = Atomic.new(0_u64)
+    mut items = [1_i32, 2, 3, 4, 5, 6, 7, 8]
+    for _ in 0..4_u32 {
+        Threads.each(&mut items, |n| { bad.add(u64.from(unsafe { foo_work(*n) })).drop() })
+    }
+    Out.print(bad.load())
+    unsafe { foo_say(5) }
+    3
+}
+";
+    // Windows' machine has no `cc`, and its libraries are called in every program there.
+    if *HOST == WINDOWS {
+        return;
+    }
+    let path = if HOST.ends_with("macos") {
+        "@executable_path/libfoo.dylib"
+    } else {
+        "$ORIGIN/libfoo.so"
+    };
+    let group = "self/library_of_c";
+    library_beside(group);
+    let program = PROGRAM.replace("PATH", path);
+    let text = format!("//- package\n{MANIFEST}//- main\n{program}");
+    let program = Program::of_case(group, "app", &text);
+    let built = hype(&program.above, &["build", "--verify", &program.name]);
+    assert_eq!(transcript(built), "--- status 0\n");
+
+    let executable = program.executable(*HOST);
+    let folder = executable.parent().unwrap();
+    fs::write(folder.join("foo.c"), LIBRARY).unwrap();
+    let (_, file) = path.split_once('/').unwrap();
+    let mut cc = Command::new("cc");
+    cc.args(["-shared", "-fPIC", "-o", file, "foo.c"]);
+    assert_eq!(transcript(ended(&mut cc, folder)), "--- status 0\n");
+
+    // 5 * 0.5 + (1 + 2 + 3 + 4 + 5), then -1 + 20 - 300 + 4000 + 26 + 90000 - 700000 + 3000000.
+    let expected = "42\n17.5\n2393745\n0\nsaid 5\nended\n";
+    let ran = ended(&mut program.native(), &program.above);
+    assert_eq!(ran, gave(3, expected, ""));
 }
