@@ -41,6 +41,14 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html). An impl for a struct says all there is
   for it. An error names the type in the way and each field that leads to it. Refused: a mark kept on
   each struct, which a type parameter and a closure would still need the search for.
+- **A derived struct whose argument is open is not `Send`**, with the reason, as what it holds is not known. Refused: to ask
+  each instance again, by which a generic function passes its check and fails where it is called.
+- **Facts are kept with a type as it is interned**, as rustc's
+  [`TypeFlags`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_type_ir/src/flags.rs). Refused: a memo in each walk
+  that asks for one.
+- **A type of an instance has a bound on its nodes, beside the one on nesting**, as rustc's
+  [`type_length_limit`](https://doc.rust-lang.org/reference/attributes/limits.html#the-type_length_limit-attribute). Refused: the
+  nesting alone, which a type that doubles meets after 2^128 nodes.
 - **What a closure holds for an effect is judged by the effect**, not by the type of what implements it:
   a type may be `Sync` and its operations still take `&mut Self`.
 - **What a derived struct may hold is told from its declaration**, every branch counted, so it is known
@@ -63,6 +71,16 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
 - **Borrows are checked by RFC 2094**, on the `Mir` as lowered, before its drops are decided. Refused:
   [Polonius](https://github.com/rust-lang/polonius), more precise and more to build than "as in Rust"
   asks.
+- **A use of a place says how deep it goes, one of three, and what ends a value asks a question of its own**, as rustc's
+  [`AccessDepth` and `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs).
+  Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
+- **An assignment writes its place once, when each scope in its value has ended**: what one statement or call writes goes straight
+  there, and any other value is made in a local first, as rustc's
+  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. Refused:
+  a local for each, a copy more in every `x = f(y)`.
+- **An array of equal values is one value, `Repeat`**, as rustc's
+  [`Rvalue::Repeat`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.Rvalue.html), which a backend writes once
+  and copies after itself, twice as much each time. Refused: a loop in the `Mir`, a step of the interpreter for each byte.
 - **A drop is written out as calls once the types are known.** Refused: a drop that the interpreter and
   the backend each walk, two engines for one order.
 - **An instance has a `Mir` of its own, its arguments put in once.** Refused: a generic one that each
@@ -88,6 +106,9 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   would see.
 - **Each allocation is its own buffer**, and the heap's calls make one each, so a use after a free, a
   second free and a read past an end are caught where they happen.
+- **The pointers in an allocation are a `Vec` sorted by offset**, as rustc's interpreter keeps its
+  [provenance](https://github.com/rust-lang/rust/blob/master/compiler/rustc_middle/src/mir/interpret/allocation/provenance_map.rs).
+  Refused: a tree, as a list is pushed to at its end.
 - **A run has one thread: `start_thread` always says that there is none to have**, so the library runs each closure where
   it is. Refused: threads in an order from a seed, as Miri runs them. Cost: no race in `unsafe` code is found.
 - **A lock taken inside itself is reported where it is**, though it breaks no rule of

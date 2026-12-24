@@ -95,6 +95,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **`Fs.rename` puts a file in the place of a file, and nothing in that of a folder**, on every system. Refused:
   what each system does, as POSIX
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
+- **A folder opened to be read is `IsAFolder`**, on every system. Refused: what each does, as Linux and macOS open it and fail the first
+  read.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
@@ -131,6 +133,9 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   place, quadratic for a text someone chose to be.
 - **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
   as upper and lower case do.
+- **`any`, `all`, `find` and `position` of an `Iterator` take a `&mut fn`**, as Rust's take an
+  [`FnMut`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.all): one call runs at a time, so the closure may change what is
+  around it. Refused: a `&fn`, by which a check that notes what it found is a loop written by hand.
 - **`b.then(|| x)` is `Some(x)` or `None`**, as Rust's [`then`](https://doc.rust-lang.org/std/primitive.bool.html#method.then),
   and calls the closure only where `b` is `true`. Refused: `then_some(x)` beside it, a second spelling that computes `x` either
   way. Cost: a result that is a reference takes `move ||`, as a closure captures by reference.
