@@ -1,99 +1,96 @@
-src/main.hype:57:19: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+src/main.hype:48:19: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
     let generic: &dyn Generic = square
                   ^^^^^^^^^^^
-src/main.hype:14:8: note: declared here
+src/main.hype:13:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
-src/main.hype:58:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+src/main.hype:49:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
     let made: &dyn Made = square
                ^^^^^^^^
-src/main.hype:18:8: note: declared here
+src/main.hype:17:8: note: declared here
     fn new() -> i64
        ^^^
-src/main.hype:59:17: error: `dyn Based` calls its trait's functions through a table, and `main.Compared.same` names `Self` past its `self`
+src/main.hype:50:17: error: `dyn Based` calls its trait's functions through a table, and `main.Compared.same` names `Self` past its `self`
     let based: &dyn Based = square
                 ^^^^^^^^^
-src/main.hype:22:8: note: declared here
+src/main.hype:21:8: note: declared here
     fn same(self: &Self, other: &Self) -> bool
        ^^^^
-src/main.hype:60:34: error: the compiler does not check this yet: a `dyn` whose arguments hold a reference or a type parameter
-    let held: &dyn Holds[&i64] = square
-                                 ^^^^^^
-src/main.hype:63:40: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+src/main.hype:53:40: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
 fn called(shape: &dyn Shape, generic: &dyn Generic) -> i64 {
                                        ^^^^^^^^^^^
-src/main.hype:14:8: note: declared here
+src/main.hype:13:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
-src/main.hype:64:27: error: `dyn Shape` is reached through a reference alone, and a function that takes `self` by value is not called through one
+src/main.hype:54:27: error: `dyn Shape` is reached through a reference alone, and a function that takes `self` by value is not called through one
     generic.map(1_i64) + (*shape).consume()
                           ^^^^^^
-src/main.hype:68:29: error: `i64` does not implement `Shape`
+src/main.hype:58:29: error: `i64` does not implement `Shape`
     let shape: &dyn Shape = value
                             ^^^^^
-src/main.hype:69:35: error: expected `&mut dyn Shape`, found `&Square`
+src/main.hype:59:35: error: expected `&mut dyn Shape`, found `&Square`
     let mutable: &mut dyn Shape = square
                                   ^^^^^^
-src/main.hype:72:23: error: `dyn Shape` has no size of its own, so it is held behind a reference or a pointer
+src/main.hype:62:23: error: `dyn Shape` has no size of its own, so it is held behind a reference or a pointer
 fn unsupported(shape: dyn Shape) { }
                       ^^^^^^^^^
-src/main.hype:81:27: error: expected `&dyn Area`, found `&dyn Shape`
+src/main.hype:71:27: error: expected `&dyn Area`, found `&dyn Shape`
     let down: &dyn Area = shape
                           ^^^^^
-src/main.hype:82:29: error: expected `&dyn Shape`, found `&dyn Other`
+src/main.hype:72:29: error: expected `&dyn Shape`, found `&dyn Other`
     let aside: &dyn Shape = other
                             ^^^^^
-src/main.hype:83:39: error: `dyn Area` does not implement `Send`, as it does not end with `+ Send`
+src/main.hype:73:39: error: `dyn Area` does not implement `Send`, as it does not end with `+ Send`
     let marked: &(dyn Shape + Send) = area
                                       ^^^^
-src/main.hype:84:35: error: expected `&mut dyn Shape`, found `&dyn Area`
+src/main.hype:74:35: error: expected `&mut dyn Shape`, found `&dyn Area`
     let changed: &mut dyn Shape = area
                                   ^^^^
-src/main.hype:96:32: error: `dyn Numbers` does not implement `Puts[u8]`
+src/main.hype:86:32: error: `dyn Numbers` does not implement `Puts[u8]`
     let other: &dyn Puts[u8] = numbers
                                ^^^^^^^
-src/main.hype:101:36: error: expected `Box[dyn Shape, B]`, found `Box[dyn Area, A]`
+src/main.hype:91:36: error: expected `Box[dyn Shape, B]`, found `Box[dyn Area, A]`
     let moved: Box[dyn Shape, B] = other.move()
                                    ^^^^^
-src/main.hype:102:35: error: expected `Box[dyn Area, Heap]`, found `Box[dyn Shape, Heap]`
+src/main.hype:92:35: error: expected `Box[dyn Area, Heap]`, found `Box[dyn Shape, Heap]`
     let narrowed: Box[dyn Area] = down.move()
                                   ^^^^
-src/main.hype:107:27: error: the result refers to `square`, which ends with the call
+src/main.hype:97:27: error: the result refers to `square`, which ends with the call
     let area: &dyn Area = &square
                           ^^^^^^^
-src/main.hype:110:1: note: it ends here
+src/main.hype:100:1: note: it ends here
 }
 ^
-src/main.hype:115:28: error: the result refers to `square`, which ends with the call
+src/main.hype:105:28: error: the result refers to `square`, which ends with the call
     let made: &dyn Shape = &square
                            ^^^^^^^
-src/main.hype:117:1: note: it ends here
+src/main.hype:107:1: note: it ends here
 }
 ^
-src/main.hype:125:43: error: expected `&dyn Runs`, found `&fn()`
+src/main.hype:115:43: error: expected `&dyn Runs`, found `&fn()`
 fn wide(f: &fn()) { let runs: &dyn Runs = f }
                                           ^
-src/main.hype:127:58: error: expected `&dyn Runs`, found `&T`
+src/main.hype:117:58: error: expected `&dyn Runs`, found `&T`
 fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
                                                          ^
-src/main.hype:134:24: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+src/main.hype:124:24: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
 struct Holder { made: &dyn Made }
                        ^^^^^^^^
-src/main.hype:18:8: note: declared here
+src/main.hype:17:8: note: declared here
     fn new() -> i64
        ^^^
-src/main.hype:137:43: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+src/main.hype:127:43: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
 trait Takes { fn take(self: &Self, made: &dyn Made) }
                                           ^^^^^^^^
-src/main.hype:18:8: note: declared here
+src/main.hype:17:8: note: declared here
     fn new() -> i64
        ^^^
-src/main.hype:138:24: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+src/main.hype:128:24: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
 comptime NONE: Option[&dyn Generic] = None
                        ^^^^^^^^^^^
-src/main.hype:14:8: note: declared here
+src/main.hype:13:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
-src/main.hype:147:59: error: `Square` has no field `depth`
+src/main.hype:137:59: error: `Square` has no field `depth`
 impl Deep for Square { fn deep(self: &Self) -> i64 { self.depth } }
                                                           ^^^^^

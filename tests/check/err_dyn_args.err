@@ -1,0 +1,63 @@
+src/main.hype:31:18: error: `short` ends while a reference to it is still used
+        sink.put(&short)
+                 ^^^^^^
+src/main.hype:32:5: note: it ends here
+    }
+    ^
+src/main.hype:41:32: error: `short` ends while a reference to it is still used
+        let slot = Slot(value: &short)
+                               ^^^^^^
+src/main.hype:44:5: note: it ends here
+    }
+    ^
+src/main.hype:55:18: error: `short` ends while a reference to it is still used
+        both.put(&short)
+                 ^^^^^^
+src/main.hype:56:5: note: it ends here
+    }
+    ^
+src/main.hype:67:18: error: `short` ends while a reference to it is still used
+        sink.put(&short)
+                 ^^^^^^
+src/main.hype:68:5: note: it ends here
+    }
+    ^
+src/main.hype:79:18: error: `short` ends while a reference to it is still used
+        bus.send(&short)
+                 ^^^^^^
+src/main.hype:80:5: note: it ends here
+    }
+    ^
+src/main.hype:89:18: error: `short` ends while a reference to it is still used
+        sink.put(&short)
+                 ^^^^^^
+src/main.hype:90:5: note: it ends here
+    }
+    ^
+src/main.hype:95:47: error: a reference from `x` is stored in what `sink` reaches, which no signature can show: the function returns a new value instead
+fn given(sink: &mut dyn Put[&i64], x: &i64) { sink.put(x) }
+                                              ^^^^
+src/main.hype:99:14: error: `x` ends while a reference to it is still used
+    sink.put(&x)
+             ^^
+src/main.hype:100:1: note: it ends here
+}
+^
+src/main.hype:111:5: error: `dyn Put[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+    feed(sink)
+    ^^^^^^^^^^
+src/main.hype:143:13: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+    numbers(slot)
+            ^^^^
+src/main.hype:144:5: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+    all_numbers(slot)
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:158:25: error: `short` ends while a reference to it is still used
+        pair(&mut slot, &short)
+                        ^^^^^^
+src/main.hype:159:5: note: it ends here
+    }
+    ^
+src/main.hype:168:13: error: `Sum` does not implement `Put[i64]`
+    sink_of(sum, 1_i64)
+            ^^^

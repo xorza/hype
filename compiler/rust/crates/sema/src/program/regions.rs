@@ -331,8 +331,9 @@ impl Program {
     /// those of each type argument, which are invariant where the parameter stands behind a
     /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
     /// at each call, then those of its parameters that are, which are invariant, as those of
-    /// Rust's `dyn Fn(T)`. A parameter has none in the body it is declared for:
-    /// what a call gives it is held to the call.
+    /// Rust's `dyn Fn(T)`; a `dyn`'s own, then those of its trait's arguments, invariant too. A
+    /// parameter has none in the body it is declared for: what a call gives it is held to the
+    /// call.
     pub(crate) fn region_variances(
         &self,
         ty: TyId,
@@ -364,9 +365,16 @@ impl Program {
                 mutability,
                 pointee,
             } => self.region_variances(pointee, behind(mutability), each),
-            // How long what its closure captured, or what the value holds, lives: `dyn Trait + 'a`
+            // How long what the value holds, or what its closure captured, lives: `dyn Trait + 'a`
             // to Rust.
-            TyKind::Dyn(_) => each(outer),
+            TyKind::Dyn(DynTy { args, .. }) => {
+                each(outer);
+                for &arg in &self.types.args[args] {
+                    if let Arg::Ty(arg) = arg {
+                        self.region_variances(arg, Variance::Invariant, each);
+                    }
+                }
+            }
             TyKind::Fn(fn_ty) => {
                 each(outer);
                 let given = self.given_variances(fn_ty);
@@ -478,6 +486,15 @@ impl Program {
                     }
                 }
             }
+            (TyKind::Dyn(outer), TyKind::Dyn(dyn_ty)) => {
+                each(DeclaredRegion::Written { hides: true }, 1);
+                let outer = &self.types.args[outer.args];
+                for (&outer, &arg) in outer.iter().zip(&self.types.args[dyn_ty.args]) {
+                    if let (Arg::Ty(outer), Arg::Ty(arg)) = (outer, arg) {
+                        self.declared_regions(outer, arg, each);
+                    }
+                }
+            }
             (TyKind::Tuple(outer), TyKind::Tuple(fields)) => {
                 for (outer, field) in self.types.tuples[outer]
                     .iter()
@@ -493,34 +510,44 @@ impl Program {
         }
     }
 
-    /// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions
-    /// among its own, and the `fn`.
-    pub(crate) fn fn_regions(&self, ty: TyId) -> Option<FnRegions> {
-        let (start, of) = match self.types[ty] {
-            TyKind::Fn(_) => (0, ty),
+    /// The type that a type is, refers to or is a `Box` of, and where its regions start among the
+    /// type's.
+    fn lent_regions(&self, ty: TyId) -> (u32, TyId) {
+        match self.types[ty] {
             TyKind::Ref { pointee, .. } => (1, pointee),
             TyKind::Ptr { pointee, .. } => (0, pointee),
             TyKind::Adt { args, .. } => match self.types.args[args].first() {
                 Some(&Arg::Ty(of)) => (self.arg_regions(ty, 0), of),
-                _ => return None,
+                _ => (0, ty),
             },
-            _ => return None,
-        };
+            _ => (0, ty),
+        }
+    }
+
+    /// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions
+    /// among its own, and the `fn`.
+    pub(crate) fn fn_regions(&self, ty: TyId) -> Option<FnRegions> {
+        let (start, of) = self.lent_regions(ty);
         match self.types[of] {
             TyKind::Fn(fn_ty) => Some(FnRegions { start, fn_ty }),
             _ => None,
         }
     }
 
-    /// Where [`fn_regions`](Self::fn_regions) has those of the `fn`'s parameters that are the
-    /// same at each call: they say nothing of what the closure holds.
-    pub(crate) fn given_param_regions(&self, ty: TyId) -> Range<u32> {
-        let Some(FnRegions { start, fn_ty }) = self.fn_regions(ty) else {
-            return 0..0;
-        };
-        let count = |given: PositionsId| index::from_usize(self.positions[given].len());
-        let first = start + 1 + count(fn_ty.given);
-        first..first + count(fn_ty.given_params)
+    /// Where a type that is a `fn` or a `dyn`, refers to one or is a `Box` of one has the regions
+    /// that say nothing of what is hidden there: those of the `fn`'s parameters that are the same at
+    /// each call, and those of the arguments of the `dyn`'s trait.
+    pub(crate) fn asked_regions(&self, ty: TyId) -> Range<u32> {
+        let (start, of) = self.lent_regions(ty);
+        match self.types[of] {
+            TyKind::Fn(fn_ty) => {
+                let count = |given: PositionsId| index::from_usize(self.positions[given].len());
+                let first = start + 1 + count(fn_ty.given);
+                first..first + count(fn_ty.given_params)
+            }
+            TyKind::Dyn(_) => start + 1..start + self.region_count(of),
+            _ => 0..0,
+        }
     }
 
     /// What each region of a `fn`'s result and of its parameters that is the same at each call
@@ -709,6 +736,15 @@ impl Program {
                 let mut next = first;
                 for field in &self.types.tuples[fields] {
                     next = self.nested_regions(field.ty, next, each);
+                }
+                next
+            }
+            TyKind::Dyn(DynTy { args, .. }) => {
+                let mut next = first + 1;
+                for &arg in &self.types.args[args] {
+                    if let Arg::Ty(arg) = arg {
+                        next = self.nested_regions(arg, next, each);
+                    }
                 }
                 next
             }

@@ -9,7 +9,7 @@ use crate::check::Use;
 use crate::check::infer::InferTable;
 use crate::hir::{Binding, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId};
 use crate::program::def::DefId;
-use crate::program::ty::{ArgsId, ThreadMarks, TyId};
+use crate::program::ty::{ArgsId, DynTy, ThreadMarks, TyId};
 use crate::resolve::MarkedArg;
 
 /// What is known of the body being checked, which ends as it does.
@@ -46,6 +46,8 @@ pub(super) struct BodyTables {
     pub(super) put_off: Vec<PutOff>,
     /// The bounds of the body's calls.
     pub(super) obligations: Vec<Obligation>,
+    /// The values hidden behind a `dyn`.
+    pub(super) hidings: Vec<Hiding>,
     /// The values taken as ones that go to another thread.
     pub(super) crossings: Vec<Crossing>,
     /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
@@ -162,6 +164,15 @@ pub(super) struct Obligation {
     pub(super) bound: u32,
     pub(super) callee: DefId,
     pub(super) args: ArgsId,
+    pub(super) node: NodeId,
+}
+
+/// A value of the type `ty` taken at `node` as a `dyn`, whose trait it is held to implement once
+/// the body's types are known.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Hiding {
+    pub(super) ty: TyId,
+    pub(super) dyn_ty: DynTy,
     pub(super) node: NodeId,
 }
 

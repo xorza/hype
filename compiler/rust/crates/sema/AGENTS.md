@@ -19,8 +19,8 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   tree may be the recovery's alone. Refused: checking such trees, which an editor needs and a compiler
   run from a terminal does not. Cost: that round shows no other error.
 - **One mistake, one error**: what does not fit has the error type from then on, which fits everywhere.
-- **What the compiler does not check yet is an error at the place**, `SemaError::Unsupported`. Refused:
-  taking it unchecked, which turns into errors later in code that was called correct.
+- **A closure that a `let` binds is called through its table**, as a `&fn` to it is, so there is one way into a
+  closure. The compiler in Hype calls it straight where the table is known.
 - **`?`, `else`, `catch`, `fail` and `for` are made of other `Hir`**, so no later stage knows
   them. Refused: a node for each, which every later stage would learn.
 - **What a number has, `wrapping_add` or `sqrt`, the checker gives**, as an operator of the `Hir`. Refused: functions of

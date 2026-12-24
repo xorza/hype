@@ -1,6 +1,5 @@
 // A `dyn` of a trait a table cannot hold every function of; one of a type that does not
-// implement the trait; one held by value; one taken as a `dyn` of a trait it does not build on; and
-// what the check does not take yet: one of arguments with a reference.
+// implement the trait; one held by value; and one taken as a `dyn` of a trait it does not build on.
 use core.alloc.Alloc
 use core.box.Box
 use core.marker.Send
@@ -24,10 +23,6 @@ trait Compared {
 
 trait Based: Compared { }
 
-trait Holds[T] {
-    fn get(self: &Self) -> i64
-}
-
 struct Square { side: i64 }
 
 impl Shape for Square {
@@ -49,15 +44,10 @@ impl Compared for Square {
 
 impl Based for Square { }
 
-impl Holds[&i64] for Square {
-    fn get(self: &Self) -> i64 { 1 }
-}
-
 fn refused(square: &Square) {
     let generic: &dyn Generic = square
     let made: &dyn Made = square
     let based: &dyn Based = square
-    let held: &dyn Holds[&i64] = square
 }
 
 fn called(shape: &dyn Shape, generic: &dyn Generic) -> i64 {

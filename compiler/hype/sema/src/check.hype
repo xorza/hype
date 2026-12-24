@@ -21,7 +21,7 @@ use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
     unsafe_block,
 }
-use check.traits.{settle_crossings, settle_obligations}
+use check.traits.{settle_crossings, settle_hidings, settle_obligations}
 use check.usefulness.{Arm, Finding, Side, Usefulness}
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
@@ -570,6 +570,7 @@ impl Checker {
         }
         self.check_matched()
         settle_obligations(self)
+        settle_hidings(self)
         settle_crossings(self)
         note_bindings(self)
     }

@@ -1,0 +1,149 @@
+//- package
+name = "corpus.dyn_args"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `dyn` of a trait whose arguments hold a type parameter or a reference: made in a generic
+// function and held in a generic struct, called for each type put in, taken as one of a trait it
+// builds on, in a `Box`, and in a value that is computed.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Copy
+use core.ops.Destroy
+use std.out.Out
+
+trait Sink[T] {
+    fn put(self: &mut Self, x: T)
+    fn count(self: &Self) -> usize
+}
+
+trait Source[T] {
+    fn get(self: &Self) -> T
+}
+
+trait Cell[T]: Sink[T] + Source[T] { }
+
+struct Last[T] { value: T, puts: usize }
+impl[T] Sink[T] for Last[T] {
+    fn put(self: &mut Self, x: T) {
+        self.value = x.move()
+        self.puts += 1
+    }
+    fn count(self: &Self) -> usize {
+        self.puts
+    }
+}
+impl[T: Copy] Source[T] for Last[T] {
+    fn get(self: &Self) -> T {
+        self.value
+    }
+}
+impl[T: Copy] Cell[T] for Last[T] { }
+
+struct Total { sum: i64, puts: usize }
+impl Sink[&i64] for Total {
+    fn put(self: &mut Self, x: &i64) {
+        self.sum += *x
+        self.puts += 1
+    }
+    fn count(self: &Self) -> usize {
+        self.puts
+    }
+}
+impl Sink[(a: &Str, b: i64)] for Total {
+    fn put(self: &mut Self, x: (a: &Str, b: i64)) {
+        self.sum += i64.from(x.a.len()) * x.b
+    }
+    fn count(self: &Self) -> usize {
+        100
+    }
+}
+
+// Has an end of its own, to be ended by whoever it was given to.
+struct Named { name: &Str, log: &mut i64 }
+impl Destroy for Named {
+    fn destroy(self: &mut Self) {
+        *self.log += i64.from(self.name.len())
+    }
+}
+
+struct Bus[T] { sink: &mut dyn Sink[T], sent: usize }
+impl[T] Bus[T] {
+    fn send(self: &mut Self, x: T) {
+        self.sent += 1
+        self.sink.put(x.move())
+    }
+}
+
+fn send_two[T: Copy](sink: &mut dyn Sink[T], x: T) -> usize {
+    mut bus = Bus(sink:, sent: 0)
+    bus.send(x)
+    bus.send(x)
+    bus.sent + sink.count()
+}
+
+fn erased[T: Copy](cell: &mut Last[T], x: T) -> T {
+    let cell: &mut dyn Cell[T] = cell
+    cell.put(x)
+    let source: &dyn Source[T] = cell
+    source.get()
+}
+
+fn boxed[T: Copy](heap: Heap, x: T) -> Box[dyn Cell[T]] {
+    Box.new(heap, Last(value: x, puts: 5))
+}
+
+fn longest(sources: &[&dyn Source[&Str]]) -> &Str {
+    mut found = ""
+    for source in sources {
+        if source.get().len() > found.len() {
+            found = source.get()
+        }
+    }
+    found
+}
+
+comptime COMPUTED: i64 = {
+    let six = 6_i64
+    let seven = 7_i64
+    mut last = Last(value: &six, puts: 0)
+    *erased(&mut last, &seven) * 10 + *last.value
+}
+
+fn main(heap: Heap)
+        uses Out {
+    // 2 sent and 2 put.
+    mut bytes = Last(value: 0_u8, puts: 0)
+    Out.print("${send_two(&mut bytes, 9_u8)} ${bytes.value}")
+    // 2 sent and 2 put, 4 + 4.
+    let four = 4_i64
+    mut total = Total(sum: 0, puts: 0)
+    Out.print("${send_two[&i64](&mut total, &four)} ${total.sum}")
+    // 2 sent and 100, 8 and 3 * 5 twice.
+    Out.print("${send_two(&mut total, (a: "abc", b: 5_i64))} ${total.sum}")
+
+    mut word = Last(value: "one", puts: 0)
+    Out.print("${erased(&mut word, "three")} ${word.puts}")
+    let other = Last(value: "seventeen", puts: 0)
+    Out.print("${longest(&[&word, &other])} ${longest(&[&word])} ${longest(&[])}.")
+
+    mut cell = boxed(heap, &four)
+    let five = 5_i64
+    cell.put(&five)
+    Out.print("${cell.get()} ${cell.count()}")
+    mut sink: Box[dyn Sink[&i64]] = cell.move()
+    sink.put(&four)
+    Out.print("${sink.count()}")
+    // 77 + 7.
+    Out.print("${COMPUTED}")
+
+    // The first ends as the second takes its place, and the second with the slot: 2, then 2 + 5.
+    mut log = 0_i64
+    mut later = 0_i64
+    {
+        mut names = Last(value: Named(name: "ab", log: &mut log), puts: 0)
+        let sink: &mut dyn Sink[Named] = &mut names
+        sink.put(Named(name: "abcde", log: &mut later))
+    }
+    Out.print("${log} ${later}")
+}

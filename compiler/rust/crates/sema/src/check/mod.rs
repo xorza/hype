@@ -553,6 +553,7 @@ impl<'p> Checker<'p> {
         }
         self.check_matched();
         self.settle_obligations();
+        self.settle_hidings();
         self.settle_crossings();
     }
 

@@ -19,7 +19,6 @@ use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.names.{item_name, ty_phrase}
 use program.ty.TyId
-use program.unbuilt.Unbuilt
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
 use source.span.{Location, Span}
 
@@ -27,7 +26,6 @@ use source.span.{Location, Span}
 /// place a reader is shown.
 @derive(Copy, Eq)
 pub enum SemaError {
-    Unbuilt(what: Unbuilt, at: Location),
     Package(error: PackageError),
     Resolve(error: ResolveError),
     Marker(error: MarkerError),
@@ -71,11 +69,6 @@ impl SemaError {
     /// The error as a reader sees it, in the program it was found in.
     pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         match self {
-            .Unbuilt(what:, at:) => told(
-                String.from(program.heap, "the compiler does not check this yet: ${what.phrase()}"),
-                *at,
-                Vec.new(program.heap),
-            ),
             .Package(error) => error.diagnostic(program),
             .Resolve(error) => error.diagnostic(program),
             .Marker(error) => error.diagnostic(program),

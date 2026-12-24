@@ -20,10 +20,10 @@ use program.assoc_regions.ArgRegions
 use program.def.DefId
 use program.instance.Instance
 use program.regions.{declared_regions, region_count}
-use program.solve.match_impl
+use program.solve.{SUPERTRAITS_MAX, is_self, match_impl, self_arg}
 use program.subst.subst_args
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, TyId}
+use program.ty.{Arg, ArgsId, DynTy, TyId}
 use program.used_effect.operation_of
 use program.vtable.dyn_trait_ref
 
@@ -51,8 +51,48 @@ pub struct SameRegions {
 @derive(Copy, Eq, Hash)
 pub(parent) struct Erased { pub from: TyId, pub to: TyId }
 
-/// A trait asked of types, each with its regions.
-struct Goal { trait_ref: TraitRef, args: Vec[ArgRegions[RegionId]] }
+/// A trait asked of types, or held by them, each with its regions.
+@derive(Eq)
+struct Goal[R] { trait_ref: TraitRef, args: Vec[ArgRegions[R]] }
+
+impl[R: Copy] Goal[R] {
+    /// The bound `declared`, with `args` put in for the parameters, whose regions `env` has, and
+    /// `written` for each reference that it writes.
+    fn of_bound(
+        program: &mut Program,
+        declared: TraitRef,
+        args: ArgsId,
+        env: &[ArgRegions[R]],
+        written: &mut fn(TraitRef) -> R,
+    ) -> Self {
+        let put = subst_args(program, declared.args, args)
+        let trait_ref = TraitRef(def: declared.def, args: put)
+        mut given = Vec.new(program.heap)
+        for nth in 0..program.types.args.get(put).len() {
+            let arg = program.types.args.get(put)[nth]
+            mut regions: Vec[R] = Vec.new(program.heap)
+            match program.types.args.get(declared.args)[nth], arg {
+                .Ty(declared), .Ty(ty) => {
+                    declared_regions(program, declared, ty, |region, count| {
+                        match region {
+                            .Param(param) => regions.push_all(env[param].regions.as_slice()),
+                            .Written(..) => {
+                                for _ in 0..count {
+                                    regions.push(written(trait_ref))
+                                }
+                            },
+                            .Assoc(..) => panic("a bound names no associated type"),
+                            .Inferred => panic("a bound is declared"),
+                        }
+                    })
+                },
+                _, _ => { },
+            }
+            given.push(ArgRegions.new(program.heap, arg, regions.move()))
+        }
+        Goal(trait_ref:, args: given.move())
+    }
+}
 
 /// The regions that one call's goals speak of, in classes of those that are one.
 struct Classes {
@@ -204,59 +244,96 @@ impl Classes {
         bounds: Run,
         args: ArgsId,
         env: &[ArgRegions[RegionId]],
-        goals: &mut Vec[Goal],
+        goals: &mut Vec[Goal[RegionId]],
     ) {
         for nth in bounds.start()..bounds.end() {
             let declared = program.predicates[nth].trait_ref
-            let put = subst_args(program, declared.args, args)
-            let trait_ref = TraitRef(def: declared.def, args: put)
-            mut given = Vec.new(program.heap)
-            for nth in 0..program.types.args.get(put).len() {
-                let arg = program.types.args.get(put)[nth]
-                let regions = match program.types.args.get(declared.args)[nth], arg {
-                    .Ty(declared), .Ty(ty) => self.of_bound(program, declared, ty, env, trait_ref),
-                    _, _ => Vec.new(program.heap),
-                }
-                given.push(ArgRegions.new(program.heap, arg, regions.move()))
-            }
-            goals.push(Goal(trait_ref:, args: given.move()))
+            goals.push(
+                Goal.of_bound(program, declared, args, env, |bound| {
+                    let any = self.add()
+                    self.any.push((region: any, bound:))
+                    any
+                }),
+            )
         }
     }
 
-    /// The regions of `ty`, which a bound writes as `declared`: those of the arguments `env`, and
-    /// one of its own for each reference written.
-    fn of_bound(
+    /// Joins the regions of `goal`, asked of the `dyn` that is its `Self`, with those that the
+    /// `dyn`'s trait, or one it builds on, has there: whether the `dyn` is of the trait asked, and so
+    /// needs no impl. A reference that a trait writes of one it builds on stands for any.
+    fn join_dyn(
         self: &mut Self,
-        program: &Program,
-        declared: TyId,
-        ty: TyId,
-        env: &[ArgRegions[RegionId]],
-        bound: TraitRef,
-    ) -> Vec[RegionId] {
-        mut regions: Vec[RegionId] = Vec.new(program.heap)
-        declared_regions(program, declared, ty, |region, count| {
-            match region {
-                .Param(param) => regions.push_all(env[param].regions.as_slice()),
-                .Written(..) => {
-                    for _ in 0..count {
-                        let any = self.add()
-                        self.any.push((region: any, bound:))
-                        regions.push(any)
-                    }
-                },
-                .Assoc(..) => panic("a bound names no associated type"),
-                .Inferred => panic("a bound is declared"),
+        program: &mut Program,
+        dyn_ty: DynTy,
+        goal: &Goal[RegionId],
+    ) -> bool {
+        let heap = program.heap
+        let own = &goal.args[0]
+        let ty = match own.arg {
+            .Ty(ty) => ty,
+            _ => { panic("a trait's `Self` is a type") },
+        }
+        let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
+        mut args = Vec.new(heap)
+        args.push(ArgRegions.new(heap, own.arg, somes(heap, own.regions.as_slice())))
+        // After the `dyn`'s own region.
+        mut next = 1_usize
+        for arg in program.types.args.get(dyn_ty.args) {
+            let count = match *arg {
+                .Ty(ty) => region_count(program, ty),
+                .Value(..) => 0,
             }
-        })
-        regions
+            let regions = somes(heap, &own.regions[next..next + count])
+            next += count
+            args.push(ArgRegions.new(heap, *arg, regions.move()))
+        }
+        mut held: Vec[Goal[Option[RegionId]]] = Vec.new(heap)
+        held.push(Goal(trait_ref:, args: args.move()))
+        mut is_of = false
+        for nth in 0..SUPERTRAITS_MAX {
+            if nth == held.len() {
+                break
+            }
+            let trait_ref = held[nth].trait_ref
+            if trait_ref == goal.trait_ref {
+                is_of = true
+                for at in 0..goal.args.len() {
+                    let asked = &goal.args[at].regions
+                    let regions = &held[nth].args[at].regions
+                    for at in 0..asked.len() {
+                        if regions[at] is Some(region) {
+                            self.join(region, asked[at])
+                        }
+                    }
+                }
+            }
+            let bounds = program.bounds[trait_ref.def]
+            for bound in bounds.start()..bounds.end() {
+                let declared = program.predicates[bound].trait_ref
+                if !is_self(program, self_arg(program, declared)) {
+                    continue
+                }
+                let env = held[nth].args.as_slice()
+                let built_on = Goal.of_bound(program, declared, trait_ref.args, env, |_| None)
+                if !held.contains(&built_on) {
+                    held.push(built_on.move())
+                }
+            }
+        }
+        is_of
     }
 
-    /// Joins what the impl that meets each goal has one parameter for, and what the impl's own
-    /// bounds come to, and says so of the first `own` regions.
-    fn solve(self: &mut Self, program: &mut Program, own: usize, goals: &mut Vec[Goal]) -> Same {
+    /// Joins what the impl that meets each goal has one parameter for, and what the bounds of the
+    /// impl and of its trait come to, and says so of the first `own` regions.
+    fn solve(
+        self: &mut Self,
+        program: &mut Program,
+        own: usize,
+        goals: &mut Vec[Goal[RegionId]],
+    ) -> Same {
         mut left = GOALS_MAX
         loop {
-            let Goal(trait_ref:, args:) = goals.pop() else { break }
+            let goal = goals.pop() else { break }
             if left == 0 {
                 for region in 1..self.before.len() {
                     self.join(RegionId.new(0), RegionId.new(region))
@@ -264,9 +341,14 @@ impl Classes {
                 break
             }
             left -= 1
-            if args.iter().all(|arg| arg.regions.is_empty()) {
+            if goal.args.iter().all(|arg| arg.regions.is_empty()) {
                 continue
             }
+            if program.types[self_arg(program, goal.trait_ref)] is .Dyn(dyn_ty) &&
+                    self.join_dyn(program, dyn_ty, &goal) {
+                continue
+            }
+            let Goal(trait_ref:, args:) = goal.move()
             mut target: Vec[Arg] = Vec.new(program.heap)
             for given in &args {
                 target.push(given.arg)
@@ -278,6 +360,9 @@ impl Classes {
                 trait_ref.def,
                 target.as_slice(),
             ) else { continue }
+            // What the trait asks of its `Self` and of its arguments, those it builds on among them.
+            let bounds = program.bounds[trait_ref.def]
+            self.goals(program, bounds, trait_ref.args, args.as_slice(), goals)
             let header = program.impls[block].header() else {
                 panic("an impl that is found has its header read")
             }
@@ -336,4 +421,12 @@ impl Classes {
         }
         Same(joined: joined.move(), narrow:)
     }
+}
+
+fn somes(heap: Heap, regions: &[RegionId]) -> Vec[Option[RegionId]] {
+    mut found = Vec.new(heap)
+    for region in regions {
+        found.push(Some(*region))
+    }
+    found
 }

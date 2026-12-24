@@ -317,7 +317,7 @@ impl<'a> Borrowck<'a> {
                     Rvalue::Use(operand) => {
                         if let Some((ty, value)) = self.operand(operand, at) {
                             let to = mir.place_ty(program, place);
-                            let taken = |ty| program.given_param_regions(ty).len();
+                            let taken = |ty| program.asked_regions(ty).len();
                             if taken(ty) == taken(to) {
                                 self.regions.relate(
                                     program,
@@ -348,18 +348,20 @@ impl<'a> Borrowck<'a> {
                     // reads it
                     // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
                     // A `fn` has a region of its own for its closure's, which those outlive
-                    // with the reference.
+                    // with the reference. The regions of the arguments of a `dyn`'s trait are the
+                    // type's it is made of where an impl says so.
                     Rvalue::Erase { operand, ty: to } => {
                         if let Some((ty, value)) = self.operand(operand, at) {
-                            let taken = program.given_param_regions(mir.place_ty(program, place));
+                            let taken = program.asked_regions(mir.place_ty(program, place));
                             self.hide(ty, dest, &taken, at);
                             let from = program.pointee(ty);
                             if let Some(same) = self.same.of_erased(Erased { from, to }) {
                                 // A reference has a region of its own before.
                                 let own = value.len() - program.region_count(from);
-                                let regions =
+                                let held =
                                     (own..value.len()).map(|nth| self.regions.nth(value, nth));
-                                let regions: Vec<RegionId> = regions.collect();
+                                let asked = taken.clone().map(|nth| self.regions.nth(dest, nth));
+                                let regions: Vec<RegionId> = held.chain(asked).collect();
                                 self.join(same, &regions, at);
                             }
                             let is_lent = matches!(program.types[ty], TyKind::Ref { .. });
@@ -397,7 +399,7 @@ impl<'a> Borrowck<'a> {
                     // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
                     Rvalue::Own { place: lent, .. } => {
                         let (ty, captured) = self.lend(Borrow::Mutable, lent, place, dest, at);
-                        let taken = program.given_param_regions(mir.place_ty(program, place));
+                        let taken = program.asked_regions(mir.place_ty(program, place));
                         self.hide(ty, dest, &taken, at);
                         // What it gives, past its own region, it captured by reference.
                         for long in 0..captured.len() {
@@ -600,7 +602,7 @@ impl<'a> Borrowck<'a> {
     }
 
     /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`, of
-    /// which those of `taken` are of what a `fn` takes and none of what it holds.
+    /// which those of `taken` are of what it is given and none of what it holds.
     fn hide(&mut self, ty: TyId, dest: PlaceRegions, taken: &Range<u32>, at: Point) {
         for long in self.lent_in(ty) {
             for nth in (0..dest.len()).filter(|nth| !taken.contains(nth)) {
@@ -624,7 +626,7 @@ impl<'a> Borrowck<'a> {
         let narrow = program.fn_regions(to).expect("it is taken as a `fn`");
         let before = &program.positions[wide.fn_ty.given_params];
         let after = &program.positions[narrow.fn_ty.given_params];
-        let taken = program.given_param_regions(to);
+        let taken = program.asked_regions(to);
         let mut shorts = Vec::new();
         for short in 0..dest.len() {
             let is_new = taken.contains(&short)

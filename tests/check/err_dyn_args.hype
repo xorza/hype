@@ -1,0 +1,169 @@
+// The references in the arguments of a `dyn`'s trait live exactly as long as those of the value
+// it is made of, where an impl has one parameter for both, however the `dyn` is reached.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Copy
+
+trait Put[T] { fn put(self: &mut Self, x: T) }
+trait Get[T] { fn get(self: &Self) -> T }
+trait Both[T]: Put[T] + Get[T] { }
+
+struct Slot[T] { value: T }
+impl[X] Put[X] for Slot[X] { fn put(self: &mut Self, x: X) { self.value = x.move() } }
+impl[X: Copy] Get[X] for Slot[X] { fn get(self: &Self) -> X { self.value } }
+impl[X: Copy] Both[X] for Slot[X] { }
+
+// Keeps nothing of what it is given.
+struct Sum { total: i64 }
+impl Put[&i64] for Sum { fn put(self: &mut Self, x: &i64) { self.total += *x } }
+
+struct Bus[T] { sink: &mut dyn Put[T] }
+impl[T] Bus[T] { fn send(self: &mut Self, x: T) { self.sink.put(x.move()) } }
+
+fn last(x: &i64) { }
+
+fn put_short() {
+    let long = 1_i64
+    mut slot = Slot(value: &long)
+    {
+        let short = 2_i64
+        let sink: &mut dyn Put[&i64] = &mut slot
+        sink.put(&short)
+    }
+    last(slot.value)
+}
+
+fn got_late() {
+    let long = 1_i64
+    mut got = &long
+    {
+        let short = 2_i64
+        let slot = Slot(value: &short)
+        let source: &dyn Get[&i64] = &slot
+        got = source.get()
+    }
+    last(got)
+}
+
+// By a trait it builds on, and as a `dyn` of that.
+fn both_short() {
+    let long = 1_i64
+    mut slot = Slot(value: &long)
+    {
+        let short = 2_i64
+        let both: &mut dyn Both[&i64] = &mut slot
+        both.put(&short)
+    }
+    last(slot.value)
+}
+
+fn upcast_short() {
+    let long = 1_i64
+    mut slot = Slot(value: &long)
+    {
+        let short = 2_i64
+        let both: &mut dyn Both[&i64] = &mut slot
+        let sink: &mut dyn Put[&i64] = both
+        sink.put(&short)
+    }
+    last(slot.value)
+}
+
+// In a struct's field, and in a `Box`.
+fn sent_short() {
+    let long = 1_i64
+    mut slot = Slot(value: &long)
+    {
+        let short = 2_i64
+        mut bus = Bus(sink: &mut slot)
+        bus.send(&short)
+    }
+    last(slot.value)
+}
+
+fn boxed_short(heap: Heap) {
+    let long = 1_i64
+    mut sink: Box[dyn Put[&i64]] = Box.new(heap, Slot(value: &long))
+    {
+        let short = 2_i64
+        sink.put(&short)
+    }
+    sink.put(&long)
+}
+
+// What a signature writes is one reference of the caller's.
+fn given(sink: &mut dyn Put[&i64], x: &i64) { sink.put(x) }
+
+fn own(sink: &mut dyn Put[&i64]) {
+    let x = 1_i64
+    sink.put(&x)
+}
+
+// A bound that writes a reference asks for any, which no such `dyn` takes, and a type that keeps
+// none does.
+fn feed[@unsized P: Put[&i64]](p: &mut P) {
+    let x = 1_i64
+    p.put(&x)
+}
+
+fn fed(sink: &mut dyn Put[&i64], sum: &mut Sum) {
+    feed(sum)
+    feed(sink)
+}
+
+fn kept_nowhere() {
+    mut sum = Sum(total: 0)
+    {
+        let short = 2_i64
+        let sink: &mut dyn Put[&i64] = &mut sum
+        sink.put(&short)
+    }
+    sum.total += 1
+}
+
+// A trait that writes a reference of one it builds on asks the same of each type, by a bound and
+// behind a `dyn`.
+trait Numbers: Put[&i64] { }
+impl Numbers for Sum { }
+impl Numbers for Slot[&i64] { }
+
+fn numbers(n: &mut dyn Numbers) {
+    let x = 1_i64
+    n.put(&x)
+}
+
+fn all_numbers[N: Numbers](n: &mut N) {
+    let x = 1_i64
+    n.put(&x)
+}
+
+fn of_numbers(sum: &mut Sum, slot: &mut Slot[&i64]) {
+    numbers(sum)
+    all_numbers(sum)
+    numbers(slot)
+    all_numbers(slot)
+}
+
+// The one it builds on ties the two where the impl does not.
+trait Pair[T]: Put[T] { }
+impl Pair[&i64] for Slot[&i64] { }
+
+fn pair[P: Pair[T], T](p: &mut P, x: T) { p.put(x.move()) }
+
+fn paired_short() {
+    let long = 1_i64
+    mut slot = Slot(value: &long)
+    {
+        let short = 2_i64
+        pair(&mut slot, &short)
+    }
+    last(slot.value)
+}
+
+// An argument that a later one tells is held to the trait once it is known.
+fn sink_of[T](sink: &mut dyn Put[T], x: T) { sink.put(x.move()) }
+
+fn told_later(sum: &mut Sum, slot: &mut Slot[u8]) {
+    sink_of(slot, 1_u8)
+    sink_of(sum, 1_i64)
+}

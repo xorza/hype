@@ -1,7 +1,7 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
 use check.{Change, Checker, Expect, Reach, Use}
-use check.body_tables.{Asked, PutOff, Question}
+use check.body_tables.{Asked, Hiding, PutOff, Question}
 use check.call.forget_ty
 use check.closure.{closure_as, closure_given, out_of_capture}
 use check.fallible.{converted_by_from, fallible, is_err_returned, wrapped, wrapped_in}
@@ -22,15 +22,12 @@ use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
 use program.ownership.{is_copy, is_must_close, is_unsized}
-use program.regions.region_count
 use program.solve.solve
-use program.subst.is_concrete
 use program.ty.{
     ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
-use program.unbuilt.Unbuilt
 use program.used_effect.is_effect
-use program.vtable.{dyn_trait_ref, dyn_traits}
+use program.vtable.dyn_traits
 use resolve.traits
 use resolve.types.reference
 use source.span.Location
@@ -435,14 +432,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             false,
         _, .Dyn(dyn_ty) => {
             crosses(checker, pointee, dyn_ty.threads, at)
-            let at = checker.names.at(at)
-            dyn_made(checker, dyn_ty, at)
-            let goal = dyn_trait_ref(checker.names.program, pointee, dyn_ty)
-            let env = checker.names.env()
-            match solve(checker.names.program, goal, env) {
-                Err(unmet) => { traits.unmet(&mut checker.names, unmet.move(), at, None).drop() },
-                _ => { },
-            }
+            checker.body.hidings.push(Hiding(ty: pointee, dyn_ty:, node: at))
             true
         },
         _, _ => false,
@@ -534,19 +524,6 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locatio
         _ => { return false },
     }
     (from == Mutability.Mutable || to == Mutability.Shared) && is_same(checker, found, expected, at)
-}
-
-/// Reports a `dyn` made at `at` of arguments the check does not take yet: one with a reference in
-/// it, now or once a parameter is given one, would need the regions a `dyn` hides.
-pub(parent) fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
-    let program = &mut *checker.names.program
-    let is_plain = program.types.args.get(dyn_ty.args).iter().all(|arg| match *arg {
-        .Ty(ty) => is_concrete(program, ty) && region_count(program, ty) == 0,
-        .Value(..) => true,
-    })
-    if !is_plain {
-        checker.names.error(SemaError.Unbuilt(what: Unbuilt.DynArgs, at:)).drop()
-    }
 }
 
 /// Whether a value of the type `found` is taken where `expected` is, at `at`, both resolved. A

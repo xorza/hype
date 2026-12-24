@@ -45,7 +45,6 @@ use program.subst.{subst, subst_args}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
-use program.unbuilt.Unbuilt
 use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, traits, types}

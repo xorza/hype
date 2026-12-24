@@ -6,7 +6,7 @@ use core::mem;
 use source::Location;
 use syntax::{Mutability, NodeId};
 
-use crate::check::body_tables::{Asked, PutOff, Question};
+use crate::check::body_tables::{Asked, Hiding, PutOff, Question};
 use crate::check::{Change, Checker, Expect, Reach, Use};
 use crate::hir::{Borrow, Env, Expr, ExprId};
 use crate::program::def::DefId;
@@ -17,7 +17,6 @@ use crate::program::lang::LangItem;
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 };
-use crate::program::unbuilt::Unbuilt;
 use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
@@ -452,13 +451,11 @@ impl Checker<'_> {
             }
             (_, TyKind::Dyn(dyn_ty)) => {
                 self.crosses(pointee, dyn_ty.threads, at);
-                let at = self.names.at(at);
-                self.dyn_made(dyn_ty, at);
-                let goal = self.names.program.dyn_trait_ref(pointee, dyn_ty);
-                let env = self.names.env();
-                if let Err(unmet) = self.names.program.solve(goal, env) {
-                    self.names.unmet(unmet, at, None);
-                }
+                self.body.hidings.push(Hiding {
+                    ty: pointee,
+                    dyn_ty,
+                    node: at,
+                });
                 true
             }
             _ => false,
@@ -569,24 +566,6 @@ impl Checker<'_> {
         };
         (from == Mutability::Mutable || to == Mutability::Shared)
             && self.is_same(found, expected, at)
-    }
-
-    /// Reports a `dyn` made at `at` of arguments the check does not take yet: one with a reference
-    /// in it, now or once a parameter is given one, would need the regions a `dyn` hides.
-    pub(super) fn dyn_made(&mut self, dyn_ty: DynTy, at: Location) {
-        let program = &mut *self.names.program;
-        let is_plain = program.types.args[dyn_ty.args]
-            .iter()
-            .all(|&arg| match arg {
-                Arg::Ty(ty) => program.is_concrete(ty) && program.region_count(ty) == 0,
-                Arg::Value(_) => true,
-            });
-        if !is_plain {
-            self.names.error(SemaError::Unbuilt {
-                what: Unbuilt::DynArgs,
-                at,
-            });
-        }
     }
 
     /// Whether a value of the type `found` is taken where `expected` is, at `at`, both resolved. A

@@ -34,13 +34,11 @@ use crate::program::error::place_error::PlaceError;
 use crate::program::error::resolve_error::ResolveError;
 use crate::program::error::trait_error::TraitError;
 use crate::program::ty::TyId;
-use crate::program::unbuilt::Unbuilt;
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SemaError {
-    Unbuilt { what: Unbuilt, at: Location },
     Package(PackageError),
     Resolve(ResolveError),
     Marker(MarkerError),
@@ -59,11 +57,6 @@ impl SemaError {
     /// The error as a reader sees it, in the program it was found in.
     pub(crate) fn diagnostic(&self, program: &Program) -> Diagnostic {
         match self {
-            Self::Unbuilt { what, at } => told(
-                format!("the compiler does not check this yet: {}", what.phrase()),
-                *at,
-                Vec::new(),
-            ),
             Self::Package(error) => error.diagnostic(program),
             Self::Resolve(error) => error.diagnostic(program),
             Self::Marker(error) => error.diagnostic(program),

@@ -10,7 +10,7 @@ use core.mem.replace
 use core.vec.Vec
 use hir.{Binding, Captured, ClosureBody, Expr, ExprId, Hir, Pat, PatId}
 use program.def.DefId
-use program.ty.{ArgsId, ThreadMarks, TyId}
+use program.ty.{ArgsId, DynTy, ThreadMarks, TyId}
 use resolve.MarkedArg
 use source.span.Location
 use syntax.node.NodeId
@@ -51,6 +51,8 @@ pub struct BodyTables {
     pub obligations: Vec[Obligation],
     /// The values taken as ones that go to another thread.
     pub crossings: Vec[Crossing],
+    /// The values hidden behind a `dyn`.
+    pub hidings: Vec[Hiding],
     /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
     /// wrote is in none, and stays what it is.
     pub lendings: Map[ExprId, Lending],
@@ -87,6 +89,7 @@ impl BodyTables {
             put_off: Vec.new(heap),
             obligations: Vec.new(heap),
             crossings: Vec.new(heap),
+            hidings: Vec.new(heap),
             lendings: Map.new(heap),
             turn_count: 0,
             closures: Vec.new(heap),
@@ -179,3 +182,8 @@ pub struct Obligation { pub bound: usize, pub callee: DefId, pub args: ArgsId, p
 /// which it is held to once the body's types are known.
 @derive(Copy)
 pub struct Crossing { pub ty: TyId, pub threads: ThreadMarks, pub node: NodeId }
+
+/// A value of the type `ty` taken at `node` as a `dyn`, whose trait it is held to implement once
+/// the body's types are known.
+@derive(Copy)
+pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }

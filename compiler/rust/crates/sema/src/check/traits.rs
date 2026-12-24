@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{NodeId, NodeList, TokenId};
 
-use crate::check::body_tables::{Crossing, Obligation};
+use crate::check::body_tables::{Crossing, Hiding, Obligation};
 use crate::check::{Checker, Inference};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
@@ -19,9 +19,11 @@ use crate::program::lang::LangItem;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::solve::{Source, Unmet};
+use crate::program::solve::Unmet;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ThreadMarks, ThreadTrait, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, DynTy, ThreadMarks, ThreadTrait, TyId, TyKind, VarKind,
+};
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
@@ -399,17 +401,32 @@ impl Checker<'_> {
             let Some(goal) = self.goal_of(obligation) else {
                 continue;
             };
-            match self.names.program.solve(goal, env.clone()) {
-                Ok(Source::Dyn(dyn_ty)) if self.is_of_own_trait(obligation) => {
-                    let at = self.names.at(obligation.node);
-                    self.dyn_made(dyn_ty, at);
-                }
-                Ok(_) => {}
-                Err(unmet) => self.bound_unmet(obligation, unmet),
+            if let Err(unmet) = self.names.program.solve(goal, env.clone()) {
+                self.bound_unmet(obligation, unmet);
             }
         }
         self.body.obligations = obligations;
         self.body.obligations.clear();
+    }
+
+    /// Holds each value hidden behind a `dyn` to implement its trait.
+    pub(super) fn settle_hidings(&mut self) {
+        let env = self.names.env();
+        for nth in 0..self.body.hidings.len() {
+            let Hiding { ty, dyn_ty, node } = self.body.hidings[nth];
+            let ty = self.resolved(ty);
+            // One with an argument that is an error is reported.
+            let Ok(args) = self.resolved_args(dyn_ty.args) else {
+                continue;
+            };
+            let program = &mut *self.names.program;
+            let goal = program.dyn_trait_ref(ty, DynTy { args, ..dyn_ty });
+            if let Err(unmet) = program.solve(goal, env.clone()) {
+                let at = self.names.at(node);
+                self.names.unmet(unmet, at, None);
+            }
+        }
+        self.body.hidings.clear();
     }
 
     /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.

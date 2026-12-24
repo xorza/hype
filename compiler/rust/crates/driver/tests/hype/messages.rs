@@ -112,8 +112,7 @@ fn each_text_of_an_error_is_shown_by_a_test() {
     let mut unshown = Vec::new();
     let mut count = 0;
     for path in hype_files() {
-        let is_of_errors = path.ends_with("error.hype") || path.ends_with("/unbuilt.hype");
-        if !(path.starts_with("compiler/") && is_of_errors) {
+        if !(path.starts_with("compiler/") && path.ends_with("error.hype")) {
             continue;
         }
         let code = fs::read_to_string(repository().join(&path)).unwrap();

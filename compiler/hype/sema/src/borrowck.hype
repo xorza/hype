@@ -39,8 +39,8 @@ use program.generic_param.ParamOrigin
 use program.ownership.has_destructor
 use program.package.Symbol
 use program.regions.{
-    declared_regions, fn_regions, given_param_regions, given_variances, handed_params,
-    nested_regions, params_in, region_count, region_variances,
+    asked_regions, declared_regions, fn_regions, given_variances, handed_params, nested_regions,
+    params_in, region_count, region_variances,
 }
 use program.result_source.{ResultSource, is_by_rule, past_captures, result_of}
 use program.signature.Signature
@@ -320,8 +320,8 @@ impl Borrowck {
                     .Use(operand) => {
                         if self.operand(operand, at) is Some((ty:, regions: value)) {
                             let to = mir.place_ty(program, place)
-                            if given_param_regions(program, ty).len() ==
-                                    given_param_regions(program, to).len() {
+                            if asked_regions(program, ty).len() ==
+                                    asked_regions(program, to).len() {
                                 self.regions.relate(
                                     program,
                                     ty,
@@ -347,10 +347,11 @@ impl Borrowck {
                     // reads it
                     // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
                     // A `fn` has a region of its own for its closure's, which those outlive
-                    // with the reference.
+                    // with the reference. The regions of the arguments of a `dyn`'s trait are the
+                    // type's it is made of where an impl says so.
                     .Erase(operand:, ty: to) => {
                         if self.operand(operand, at) is Some((ty:, regions: value)) {
-                            let taken = given_param_regions(program, mir.place_ty(program, place))
+                            let taken = asked_regions(program, mir.place_ty(program, place))
                             self.hide(heap, ty, dest, taken, at)
                             let from = program.pointee(ty)
                             if self.same.of_erased(Erased(from:, to:)) is Some(same) {
@@ -358,6 +359,9 @@ impl Borrowck {
                                 // A reference has a region of its own before.
                                 for nth in value.len() - region_count(program, from)..value.len() {
                                     regions.push(self.regions.nth(value, nth))
+                                }
+                                for nth in taken {
+                                    regions.push(self.regions.nth(dest, nth))
                                 }
                                 self.join(same, regions.as_slice(), at)
                             }
@@ -400,7 +404,7 @@ impl Borrowck {
                             dest,
                             at,
                         )
-                        let taken = given_param_regions(program, mir.place_ty(program, place))
+                        let taken = asked_regions(program, mir.place_ty(program, place))
                         self.hide(heap, ty, dest, taken, at)
                         // What it gives, past its own region, it captured by reference.
                         for long in 0..captured.len() {
@@ -612,7 +616,7 @@ impl Borrowck {
         let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
         let before = program.positions.get(fn_ty.given_params)
         let after = program.positions.get(narrow.given_params)
-        let taken = given_param_regions(program, to)
+        let taken = asked_regions(program, to)
         mut nth = 0_usize
         mut pairs: Vec[(long: usize, short: usize)] = Vec.new(program.heap)
         for short in 0..dest.len() {

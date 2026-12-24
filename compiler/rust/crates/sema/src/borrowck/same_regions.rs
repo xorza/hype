@@ -17,7 +17,7 @@ use crate::program::assoc_regions::ArgRegions;
 use crate::program::def::DefId;
 use crate::program::instance::Instance;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
 
 /// What the impls that the bounds of a call are met by say of the regions of its generic
 /// arguments, which are counted from 0, one argument's after another's.
@@ -51,10 +51,51 @@ pub(super) struct Erased {
     pub(super) to: TyId,
 }
 
-/// A trait asked of types, each with its regions.
-struct Goal {
+/// A trait asked of types, or held by them, each with its regions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Goal<R> {
     trait_ref: TraitRef,
-    args: Vec<ArgRegions<RegionId>>,
+    args: Vec<ArgRegions<R>>,
+}
+
+impl<R: Copy> Goal<R> {
+    /// The bound `declared`, with `args` put in for the parameters, whose regions `env` has, and
+    /// `written` for each reference that it writes.
+    fn of_bound(
+        program: &mut Program,
+        declared: TraitRef,
+        args: ArgsId,
+        env: &[ArgRegions<R>],
+        mut written: impl FnMut(TraitRef) -> R,
+    ) -> Self {
+        let trait_ref = TraitRef {
+            def: declared.def,
+            args: program.subst_args(declared.args, args),
+        };
+        let pairs = program.types.args[declared.args]
+            .iter()
+            .zip(&program.types.args[trait_ref.args]);
+        let args = pairs.map(|(&declared, &arg)| {
+            let mut regions = Vec::new();
+            if let (Arg::Ty(declared), Arg::Ty(ty)) = (declared, arg) {
+                program.declared_regions(declared, ty, &mut |region, count| match region {
+                    DeclaredRegion::Param(param) => {
+                        regions.extend_from_slice(&env[index::to_usize(param)].regions);
+                    }
+                    DeclaredRegion::Written { .. } => {
+                        regions.extend((0..count).map(|_| written(trait_ref)));
+                    }
+                    DeclaredRegion::Assoc { .. } => {
+                        unreachable!("a bound names no associated type")
+                    }
+                    DeclaredRegion::Inferred => unreachable!("a bound is declared"),
+                });
+            }
+            ArgRegions::new(arg, regions)
+        });
+        let args = args.collect();
+        Self { trait_ref, args }
+    }
 }
 
 /// The regions that one call's goals speak of, in classes of those that are one.
@@ -202,64 +243,81 @@ impl Classes {
         bounds: Range<u32>,
         args: ArgsId,
         env: &[ArgRegions<RegionId>],
-        goals: &mut Vec<Goal>,
+        goals: &mut Vec<Goal<RegionId>>,
     ) {
         for nth in bounds {
             let declared = program.predicates[index::to_usize(nth)].trait_ref;
-            let trait_ref = TraitRef {
-                def: declared.def,
-                args: program.subst_args(declared.args, args),
-            };
-            let pairs = program.types.args[declared.args]
-                .iter()
-                .zip(&program.types.args[trait_ref.args]);
-            let args = pairs.map(|(&declared, &arg)| {
-                let regions = match (declared, arg) {
-                    (Arg::Ty(declared), Arg::Ty(ty)) => {
-                        self.of_bound(program, declared, ty, env, trait_ref)
-                    }
-                    _ => Vec::new(),
-                };
-                ArgRegions::new(arg, regions)
-            });
-            let args = args.collect();
-            goals.push(Goal { trait_ref, args });
+            goals.push(Goal::of_bound(program, declared, args, env, |bound| {
+                let any = self.add();
+                self.any.push((any, bound));
+                any
+            }));
         }
     }
 
-    /// The regions of `ty`, which a bound writes as `declared`: those of the arguments `env`, and
-    /// one of its own for each reference written.
-    fn of_bound(
-        &mut self,
-        program: &Program,
-        declared: TyId,
-        ty: TyId,
-        env: &[ArgRegions<RegionId>],
-        bound: TraitRef,
-    ) -> Vec<RegionId> {
-        let mut regions = Vec::new();
-        program.declared_regions(declared, ty, &mut |region, count| match region {
-            DeclaredRegion::Param(param) => {
-                regions.extend_from_slice(&env[index::to_usize(param)].regions);
-            }
-            DeclaredRegion::Written { .. } => {
-                for _ in 0..count {
-                    let any = self.add();
-                    self.any.push((any, bound));
-                    regions.push(any);
+    /// Joins the regions of `goal`, asked of the `dyn` that is its `Self`, with those that the
+    /// `dyn`'s trait, or one it builds on, has there: whether the `dyn` is of the trait asked, and so
+    /// needs no impl. A reference that a trait writes of one it builds on stands for any.
+    fn join_dyn(&mut self, program: &mut Program, dyn_ty: DynTy, goal: &Goal<RegionId>) -> bool {
+        let own = &goal.args[0];
+        let Arg::Ty(ty) = own.arg else {
+            unreachable!("a trait's `Self` is a type");
+        };
+        let trait_ref = program.dyn_trait_ref(ty, dyn_ty);
+        // After the `dyn`'s own region.
+        let mut next = 1;
+        let mut args = vec![ArgRegions::new(
+            own.arg,
+            own.regions.iter().copied().map(Some).collect(),
+        )];
+        for &arg in &program.types.args[dyn_ty.args] {
+            let count = match arg {
+                Arg::Ty(ty) => index::to_usize(program.region_count(ty)),
+                Arg::Value(_) => 0,
+            };
+            let regions = &own.regions[next..next + count];
+            next += count;
+            args.push(ArgRegions::new(
+                arg,
+                regions.iter().copied().map(Some).collect(),
+            ));
+        }
+        let mut held = vec![Goal { trait_ref, args }];
+        let mut is_of = false;
+        for nth in 0..Program::SUPERTRAITS_MAX {
+            let Some(next) = held.get(nth).cloned() else {
+                break;
+            };
+            if next.trait_ref == goal.trait_ref {
+                is_of = true;
+                for (held, asked) in next.args.iter().zip(&goal.args) {
+                    for (&held, &asked) in held.regions.iter().zip(&asked.regions) {
+                        if let Some(held) = held {
+                            self.join(held, asked);
+                        }
+                    }
                 }
             }
-            DeclaredRegion::Assoc { .. } => unreachable!("a bound names no associated type"),
-            DeclaredRegion::Inferred => unreachable!("a bound is declared"),
-        });
-        regions
+            for bound in program.bounds[next.trait_ref.def].clone() {
+                let declared = program.predicates[index::to_usize(bound)].trait_ref;
+                if !program.is_self(program.self_arg(declared)) {
+                    continue;
+                }
+                let args = next.trait_ref.args;
+                let built_on = Goal::of_bound(program, declared, args, &next.args, |_| None);
+                if !held.contains(&built_on) {
+                    held.push(built_on);
+                }
+            }
+        }
+        is_of
     }
 
-    /// Joins what the impl that meets each goal has one parameter for, and what the impl's own
-    /// bounds come to, and says so of the first `own` regions.
-    fn solve(mut self, program: &mut Program, own: usize, mut goals: Vec<Goal>) -> Same {
+    /// Joins what the impl that meets each goal has one parameter for, and what the bounds of the
+    /// impl and of its trait come to, and says so of the first `own` regions.
+    fn solve(mut self, program: &mut Program, own: usize, mut goals: Vec<Goal<RegionId>>) -> Same {
         let mut left = Self::GOALS_MAX;
-        while let Some(Goal { trait_ref, args }) = goals.pop() {
+        while let Some(goal) = goals.pop() {
             if left == 0 {
                 for region in 1..self.before.len() {
                     let region = RegionId::new(index::from_usize(region));
@@ -268,15 +326,24 @@ impl Classes {
                 break;
             }
             left -= 1;
-            if args.iter().all(|arg| arg.regions.is_empty()) {
+            if goal.args.iter().all(|arg| arg.regions.is_empty()) {
                 continue;
             }
+            if let TyKind::Dyn(dyn_ty) = program.types[program.self_arg(goal.trait_ref)]
+                && self.join_dyn(program, dyn_ty, &goal)
+            {
+                continue;
+            }
+            let Goal { trait_ref, args } = goal;
             let target: Vec<Arg> = args.iter().map(|given| given.arg).collect();
             // A bound of the body's own function has no impl, and a body is told of no region of
             // its parameters.
             let Some((block, bindings)) = program.match_impl(trait_ref.def, &target) else {
                 continue;
             };
+            // What the trait asks of its `Self` and of its arguments, those it builds on among them.
+            let bounds = program.bounds[trait_ref.def].clone();
+            self.goals(program, bounds, trait_ref.args, &args, &mut goals);
             let header = program.impls[block].header();
             let header = header.expect("an impl that is found has its header read");
             let mut env: Vec<Option<Vec<RegionId>>> = vec![None; bindings.len()];

@@ -112,7 +112,6 @@ mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
 pub(crate) mod types;
-pub(crate) mod unbuilt;
 mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;

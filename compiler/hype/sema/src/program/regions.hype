@@ -329,8 +329,8 @@ fn hides(program: &Program, ty: TyId) -> bool {
 /// those of each type argument, which are invariant where the parameter stands behind a
 /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
 /// at each call, then those of its parameters that are, which are invariant, as those of Rust's
-/// `dyn Fn(T)`. A parameter has none in the body it is declared for:
-/// what a call gives it is held to the call.
+/// `dyn Fn(T)`; a `dyn`'s own, then those of its trait's arguments, invariant too. A parameter has
+/// none in the body it is declared for: what a call gives it is held to the call.
 pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut fn(Variance)) {
     match program.types[ty] {
         .Ref(mutability:, pointee:) => {
@@ -352,9 +352,16 @@ pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut
             behind(mutability, outer),
             each,
         ),
-        // How long what its closure captured, or what the value holds, lives: `dyn Trait + 'a`
+        // How long what the value holds, or what its closure captured, lives: `dyn Trait + 'a`
         // to Rust.
-        .Dyn(..) => each(outer),
+        .Dyn(DynTy(args:, ..)) => {
+            each(outer)
+            for arg in program.types.args.get(args) {
+                if *arg is .Ty(arg) {
+                    region_variances(program, arg, Variance.Invariant, each)
+                }
+            }
+        },
         .Fn(fn_ty) => {
             each(outer)
             let given = given_variances(program, fn_ty)
@@ -471,6 +478,17 @@ pub fn declared_regions(
                 }
             }
         },
+        .Dyn(outer), .Dyn(dyn_ty) => {
+            each(DeclaredRegion.Written(true), 1)
+            for nth in 0..program.types.args.get(outer.args).len() {
+                let outer = program.types.args.get(outer.args)[nth]
+                let arg = program.types.args.get(dyn_ty.args)[nth]
+                match outer, arg {
+                    .Ty(outer), .Ty(arg) => { declared_regions(program, outer, arg, each) },
+                    _, _ => { },
+                }
+            }
+        },
         .Tuple(outer), .Tuple(fields) => {
             for nth in 0..program.types.tuples.get(outer).len() {
                 let outer = &program.types.tuples.get(outer)[nth]
@@ -485,31 +503,43 @@ pub fn declared_regions(
     }
 }
 
-/// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions among
-/// its own, and the `fn`.
-pub fn fn_regions(program: &Program, ty: TyId) -> Option[(start: usize, fn_ty: FnTy)] {
-    let (start:, of:) = match program.types[ty] {
-        .Fn(..) => (start: 0_usize, of: ty),
+/// The type that a type is, refers to or is a `Box` of, and where its regions start among the
+/// type's.
+fn lent_regions(program: &Program, ty: TyId) -> (start: usize, of: TyId) {
+    match program.types[ty] {
         .Ref(pointee:, ..) => (start: 1, of: pointee),
         .Ptr(pointee:, ..) => (start: 0, of: pointee),
         .Adt(args:, ..) => match program.types.args.get(args).first() {
             Some(.Ty(of)) => (start: arg_regions(program, ty, 0), of: *of),
-            _ => { return None },
+            _ => (start: 0, of: ty),
         },
-        _ => return None,
+        _ => (start: 0, of: ty),
     }
+}
+
+/// Where a type that is a `fn`, refers to one or is a `Box` of one has the `fn`'s regions among
+/// its own, and the `fn`.
+pub fn fn_regions(program: &Program, ty: TyId) -> Option[(start: usize, fn_ty: FnTy)] {
+    let (start:, of:) = lent_regions(program, ty)
     match program.types[of] {
         .Fn(fn_ty) => Some((start:, fn_ty:)),
         _ => None,
     }
 }
 
-/// Where [`fn_regions`] has those of the `fn`'s parameters that are the same at each call: they
-/// say nothing of what the closure holds.
-pub fn given_param_regions(program: &Program, ty: TyId) -> Run {
-    let (start:, fn_ty:) = fn_regions(program, ty) else { return Run.new(0, 0) }
-    let first = start + 1 + program.positions.get(fn_ty.given).len()
-    Run.new(first, first + program.positions.get(fn_ty.given_params).len())
+/// Where a type that is a `fn` or a `dyn`, refers to one or is a `Box` of one has the regions that
+/// say nothing of what is hidden there: those of the `fn`'s parameters that are the same at each
+/// call, and those of the arguments of the `dyn`'s trait.
+pub fn asked_regions(program: &Program, ty: TyId) -> Run {
+    let (start:, of:) = lent_regions(program, ty)
+    match program.types[of] {
+        .Fn(fn_ty) => {
+            let first = start + 1 + program.positions.get(fn_ty.given).len()
+            Run.new(first, first + program.positions.get(fn_ty.given_params).len())
+        },
+        .Dyn(..) => Run.new(start + 1, start + region_count(program, of)),
+        _ => Run.new(0, 0),
+    }
 }
 
 /// What each region of a `fn`'s result and of its parameters that is the same at each call is,
@@ -719,6 +749,15 @@ pub fn nested_regions(
             mut next = first
             for field in program.types.tuples.get(fields) {
                 next = nested_regions(program, field.ty, next, each)
+            }
+            next
+        },
+        .Dyn(DynTy(args:, ..)) => {
+            mut next = first + 1
+            for arg in program.types.args.get(args) {
+                if *arg is .Ty(arg) {
+                    next = nested_regions(program, arg, next, each)
+                }
             }
             next
         },
