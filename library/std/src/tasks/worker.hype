@@ -10,7 +10,7 @@ use tasks.run.resume
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task, TaskState}
 use tasks.timers.{NEVER, Timers}
-use threads.{ThreadStart, ThreadWork}
+use threads.{Placed, PlacedWork, ThreadStart}
 
 /// After how many turns in a row a worker looks whether a timer's time is up.
 comptime TURNS_PER_LOOK = 64_u32
@@ -20,6 +20,8 @@ pub struct Worker {
     /// Its number among the scheduler's.
     pub nth: usize,
     pub start: ThreadStart,
+    /// What it is started with.
+    work: Placed[Worker],
     /// What `start_thread` fills. Nobody waits for its end, as it has none before the program's.
     pub thread: Array[u64, 2],
     /// What it waits by, where it does not wait in the poller.
@@ -45,15 +47,19 @@ pub struct Worker {
     turns: u32,
 }
 
-impl ThreadWork for Worker {
-    fn work(self: &Self) {
-        let worker: *Worker = self
-        unsafe { Worker.run(worker.cast_mut()) }
+impl PlacedWork for Worker {
+    /// Runs tasks until that of `main` ends, which the first worker alone meets.
+    unsafe fn run(worker: *mut Worker) {
+        loop {
+            unsafe {
+                let task = Worker.next(worker)
+                if Worker.turn(worker, task) {
+                    return
+                }
+            }
+        }
     }
 }
-
-// What threads share of it is behind a lock.
-unsafe impl Sync for Worker { }
 
 impl Worker {
     /// One that lies at `worker`, for good.
@@ -66,7 +72,8 @@ impl Worker {
         Worker(
             scheduler:,
             nth:,
-            start: unsafe { ThreadStart.new(&*worker) },
+            start: unsafe { ThreadStart.new(&(*worker).work) },
+            work: Placed.new(worker),
             thread: [0, 0],
             signal: 0,
             events:,
@@ -91,18 +98,6 @@ impl Worker {
                 (*worker).first_ns.store(timers.first_ns())
                 result.move()
             })
-        }
-    }
-
-    /// Runs tasks until that of `main` ends, which the first worker alone meets.
-    pub unsafe fn run(worker: *mut Worker) {
-        loop {
-            unsafe {
-                let task = Worker.next(worker)
-                if Worker.turn(worker, task) {
-                    return
-                }
-            }
         }
     }
 

@@ -10,7 +10,7 @@ use platform.system
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.task.Task
-use threads.{ThreadStart, ThreadWork}
+use threads.{Placed, PlacedWork, ThreadStart, ThreadWork}
 
 /// The most threads. What is asked for past them waits its turn.
 comptime THREADS_MAX = 512_usize
@@ -87,6 +87,8 @@ struct State {
 struct PoolThread {
     pool: *Pool,
     start: ThreadStart,
+    /// What it is started with.
+    work: Placed[PoolThread],
     thread: Array[u64, 2],
     /// What it waits by.
     signal: u64,
@@ -94,9 +96,8 @@ struct PoolThread {
     next: Option[*mut PoolThread],
 }
 
-// What threads share of each is behind a lock.
+// What threads share of it is behind a lock.
 unsafe impl Sync for Pool { }
-unsafe impl Sync for PoolThread { }
 
 impl Pool {
     pub fn new() -> Pool {
@@ -225,7 +226,8 @@ unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
         thread.write(
             PoolThread(
                 pool:,
-                start: ThreadStart.new(&*thread),
+                start: ThreadStart.new(&(*thread).work),
+                work: Placed.new(thread),
                 thread: [0, 0],
                 signal: 0,
                 request: Some(request),
@@ -243,10 +245,8 @@ unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
     }
 }
 
-impl ThreadWork for PoolThread {
-    fn work(self: &Self) {
-        let thread: *PoolThread = self
-        let thread = thread.cast_mut()
+impl PlacedWork for PoolThread {
+    unsafe fn run(thread: *mut PoolThread) {
         unsafe {
             let pool = &*(*thread).pool
             mut request = (*thread).request

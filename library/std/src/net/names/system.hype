@@ -19,7 +19,7 @@ use net.raw_address.{RawAddress, family_number}
 use tasks.pool.{Block, Request}
 use tasks.source.Family
 use tasks.task.{Task, this_task}
-use threads.ThreadWork
+use threads.{Placed, PlacedWork}
 
 comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
 
@@ -28,6 +28,7 @@ comptime SOCK_STREAM = 1_i32
 /// What is asked for, and what is given.
 struct Lookup {
     request: Request,
+    work: Placed[Lookup],
     /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
     name: Array[u8, 255],
     /// The most addresses that are kept of a name.
@@ -51,9 +52,6 @@ struct Info {
     next: usize,
 }
 
-// One thread at a time has it: that of the pool until it is done.
-unsafe impl Sync for Lookup { }
-
 pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
     let task = this_task().await()
     unsafe {
@@ -67,7 +65,8 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
         let lookup: *mut Lookup = block.at.cast()
         lookup.write(
             Lookup(
-                request: Request.new(&*lookup, task, Some(block)),
+                request: Request.new(&(*lookup).work, task, Some(block)),
+                work: Placed.new(lookup),
                 name: ended(name),
                 ips: Array.filled(NONE),
                 count: 0,
@@ -98,15 +97,9 @@ fn ended(name: &Str) -> Array[u8, 255] {
     bytes
 }
 
-impl ThreadWork for Lookup {
-    fn work(self: &Self) {
-        let at: *Lookup = self
-        unsafe { (*at.cast_mut()).ask() }
-    }
-}
-
-impl Lookup {
-    unsafe fn ask(self: &mut Self) {
+impl PlacedWork for Lookup {
+    /// The thread of the pool alone has it until it is done.
+    unsafe fn run(lookup: *mut Lookup) {
         let none: *u8 = from_address[u8](0)
         // One of each address, and not one for each kind of socket.
         let wanted = Info(
@@ -122,16 +115,16 @@ impl Lookup {
         )
         mut first = 0_usize
         unsafe {
-            if call(&self.name, &wanted, &mut first) is Err(error) {
-                self.error = Some(error)
+            if call(&(*lookup).name, &wanted, &mut first) is Err(error) {
+                (*lookup).error = Some(error)
                 return
             }
             mut next = first
-            while next != 0 && self.count < self.ips.len() {
+            while next != 0 && (*lookup).count < (*lookup).ips.len() {
                 let info: *Info = from_address(next)
                 if ip_of(&*info) is Some(ip) {
-                    self.ips[self.count] = ip
-                    self.count += 1
+                    (*lookup).ips[(*lookup).count] = ip
+                    (*lookup).count += 1
                 }
                 next = (*info).next
             }
@@ -140,9 +133,9 @@ impl Lookup {
             } else {
                 libsystem.freeaddrinfo(first)
             }
-        }
-        if self.count == 0 {
-            self.error = Some(NetError.NameNotFound)
+            if (*lookup).count == 0 {
+                (*lookup).error = Some(NetError.NameNotFound)
+            }
         }
     }
 }

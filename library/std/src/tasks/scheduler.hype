@@ -22,7 +22,7 @@ use tasks.source.{Family, Source}
 use tasks.task.{Task, is_at}
 use tasks.timers.{NEVER, Timer, Timers}
 use tasks.worker.Worker
-use threads.ThreadStart
+use threads.{PlacedWork, ThreadStart}
 
 pub struct Scheduler {
     /// One for each processor. The first is `main`'s thread, and `Idle.started` says how many run.

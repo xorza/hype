@@ -96,6 +96,29 @@ pub trait ThreadWork {
     fn work(self: &Self)
 }
 
+/// The work of a thread that changes the value it is for, through the pointer it is given: the thread itself
+/// is started with a `&`, through which nothing is written.
+pub trait PlacedWork {
+    unsafe fn run(at: *mut Self)
+}
+
+/// The work of the value at a place, kept beside it. No other thread has the value but behind its locks.
+pub struct Placed[T: PlacedWork] { at: *mut T }
+
+unsafe impl[T: PlacedWork] Sync for Placed[T] { }
+
+impl[T: PlacedWork] Placed[T] {
+    pub fn new(at: *mut T) -> Placed[T] {
+        Placed(at:)
+    }
+}
+
+impl[T: PlacedWork] ThreadWork for Placed[T] {
+    fn work(self: &Self) {
+        unsafe { T.run(self.at) }
+    }
+}
+
 /// What a thread is started with. It and the work stay where they are until the thread has done it.
 pub struct ThreadStart { work: Erased }
 
