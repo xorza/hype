@@ -10,6 +10,7 @@ src/main.hype:43:14: error: `|| x` ends while a reference to it is still used
 src/main.hype:43:9: note: a value in no place ends with its statement
         pass(|| x)
         ^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:43:17: error: `x` ends while a reference to it is still used
         pass(|| x)
                 ^
@@ -46,15 +47,15 @@ src/main.hype:65:9: error: expected `fn(i32, i32) -> i32`, found `fn(_) -> _`
 src/main.hype:68:5: error: expected a function
     n()
     ^
-src/main.hype:69:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:69:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let f = |x| x
-            ^^^^^
+             ^
 src/main.hype:70:9: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
     run(tell)
         ^^^^
-src/main.hype:71:11: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:71:12: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     each(&|p| { })
-          ^^^^^^^
+           ^
 src/main.hype:77:27: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     each(|p| for_each(|q| total += q.hp))
                           ^^^^^
@@ -112,6 +113,7 @@ src/main.hype:151:37: error: `|| &x` ends while a reference to it is still used
 src/main.hype:151:9: note: a value in no place ends with its statement
         let give = Later(f: pass_on(|| &x))
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:151:41: error: `x` ends while a reference to it is still used
         let give = Later(f: pass_on(|| &x))
                                         ^

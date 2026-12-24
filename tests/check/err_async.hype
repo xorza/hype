@@ -83,3 +83,10 @@ fn both(plain: &fn(), waits: &async fn()) {
     starts(plain)
     starts(waits)
 }
+
+// A closure in a `let` is a value of its own type, and the run of one that waits lies in what
+// holds it.
+fn unstated() {
+    let _waits = async |n: i32| n
+    let _named = one
+}

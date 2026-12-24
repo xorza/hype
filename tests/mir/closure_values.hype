@@ -1,0 +1,20 @@
+//- package
+name = "hype.core"
+unsafe = true
+//- main
+// How a closure is lent: one that captures nothing is the program's data, as a `fn` held by value
+// too, and one that a `let` holds is lent where it is. A `fn` nothing calls ends its closure.
+struct Player { hp: i32 }
+
+fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
+
+fn drop(f: fn() -> i32) { }
+
+fn main() {
+    let n = 1_i32
+    let empty: &fn(i32) -> i32 = |x| x
+    let owned: fn() -> i32 = || 1
+    let bound = |x: i32| x + n
+    let a = apply(&bound) + bound(1)
+    drop(move || n)
+}

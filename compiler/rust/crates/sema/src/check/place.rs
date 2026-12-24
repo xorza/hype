@@ -241,7 +241,9 @@ impl Checker<'_> {
         ty = self.resolved(ty);
         loop {
             ty = match self.kind(ty) {
-                TyKind::Fn(_) => return Some(self.field_of(base, name, self.node(base))),
+                TyKind::Fn(_) | TyKind::Closure(_) => {
+                    return Some(self.field_of(base, name, self.node(base)));
+                }
                 TyKind::Ref { pointee, .. } => pointee,
                 _ => self.boxed(ty)?,
             };
@@ -403,9 +405,11 @@ impl Checker<'_> {
                     self.expected(Expected::Value, base);
                     self.error_expr(node)
                 }
+                // A function's name is a closure, which has no fields.
                 Ok(named) => {
-                    self.named_value(named, base, Expect::None);
-                    self.error_expr(node)
+                    let base = self.named_value(named, base, Expect::None);
+                    let name = self.field_name(name);
+                    self.field_of(base, name, node)
                 }
                 Err(Reported(())) => self.error_expr(node),
             };

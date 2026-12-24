@@ -43,6 +43,10 @@ pub enum PlaceError {
     /// A binding a closure captures, `name`, changed by a closure taken as `&fn`, which
     /// changes nothing it holds.
     ClosureChanges(name: Symbol, at: Location),
+    /// A closure that changes what it captured, taken at `at` as one that does not.
+    ClosureLentChanges(at: Location),
+    /// A closure that gives away what it captured, lent at `at`.
+    ClosureLentOnce(at: Location),
     /// A call at `at` of an `async` closure that a `&` leads to.
     RunBehindShared(at: Location),
     /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
@@ -108,6 +112,13 @@ impl PlaceError {
                     location: at,
                 )
             },
+            .NotCopyable(ty:, at:) if program.types[ty] is .Closure(..) => (
+                message: String.from(
+                    program.heap,
+                    "a closure is not copyable: `&` lends it, and `.move()` gives it away",
+                ),
+                location: at,
+            ),
             .NotCopyable(ty:, at:) => (
                 message: String.from(
                     program.heap,
@@ -175,6 +186,20 @@ impl PlaceError {
                 message: String.from(
                     program.heap,
                     "the closure changes `${program.symbols.text(name)}`, and is taken as `&fn`, which changes nothing: `&mut fn` does",
+                ),
+                location: at,
+            ),
+            .ClosureLentChanges(at) => (
+                message: String.from(
+                    program.heap,
+                    "this closure changes what it captured, and is taken as one that changes nothing: `&mut` lends it, as a `&mut fn`",
+                ),
+                location: at,
+            ),
+            .ClosureLentOnce(at) => (
+                message: String.from(
+                    program.heap,
+                    "this closure gives away what it captured, so it is called once: `.move()` gives it, as a `fn`",
                 ),
                 location: at,
             ),

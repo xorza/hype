@@ -153,7 +153,7 @@ impl Kept {
                 open.push(Reached(of:, at:, ty: elem, count: len * count))
                 return Ok(None)
             },
-            .Adt(..) | .Tuple(..) | .Closure(..) | .Ref(..) | .Ptr(..) if count != 1 => {
+            .Adt(..) | .Tuple(..) | .Ref(..) | .Ptr(..) if count != 1 => {
                 for nth in 0..count {
                     open.push(Reached(of:, at: at.moved(size * nth), ty:, count: 1))
                 }
@@ -172,7 +172,7 @@ impl Kept {
                 }
                 return Ok(None)
             },
-            .Adt(..) | .Tuple(..) | .Closure(..) => {
+            .Adt(..) | .Tuple(..) => {
                 for field in 0..field_count(program, ty) {
                     let slot = field_slot(program, ty, field)
                     open.push(Reached(of:, at: at.moved(slot.offset), ty: slot.ty, count: 1))

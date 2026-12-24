@@ -172,6 +172,7 @@ pub fn ty_phrase(program: &Program, ty: TyId) -> String {
                 .Any => "a type not known yet",
             })
         },
+        .Closure(..) => String.from(program.heap, "a closure"),
         _ => String.from(program.heap, "`${ty_name(program, ty)}`"),
     }
 }

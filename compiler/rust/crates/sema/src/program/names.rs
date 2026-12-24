@@ -213,6 +213,7 @@ impl Program {
                 VarKind::Float => "a float",
                 VarKind::Any => "a type not known yet",
             }),
+            TyKind::Closure(_) => String::from("a closure"),
             _ => alloc::format!("`{}`", self.ty_name(ty)),
         }
     }

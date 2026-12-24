@@ -2,7 +2,7 @@ use borrowck.{Body, Borrowck}
 use borrowck.same_regions.SameRegions
 use check.body_tables.BodyTables
 use check.call.{call, check_variadic, is_passed_in_a_register}
-use check.closure.{capture, closure, function_value, settle_closures}
+use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
 use check.comptime_value.{
     comptime_if, comptime_match, comptime_value, constant_body, is_test_word, settle_constant,
 }
@@ -68,7 +68,6 @@ use program.specialize.reflects
 use program.subst.fill
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
 use program.types.NODES_MAX
-use program.unbuilt.Unbuilt
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, Named, Resolver}
 use resolve.dyn_types.refuse_dyns
@@ -560,6 +559,7 @@ impl Checker {
             self.body.pat_tys[pat] = ty
         }
         settle_closures(self)
+        refuse_fn_of_closure(self)
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program
         for ty in &self.body.tys {
@@ -852,11 +852,6 @@ impl Checker {
     /// An expression that stands where an error is already reported.
     pub fn error_expr(self: &mut Self, node: NodeId) -> ExprId {
         self.push(Expr.Error, self.error, node)
-    }
-
-    pub fn unbuilt(self: &mut Self, what: Unbuilt, node: NodeId) -> ExprId {
-        self.names.unbuilt(what, node).drop()
-        self.error_expr(node)
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.

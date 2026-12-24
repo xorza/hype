@@ -721,6 +721,11 @@ impl Lowerer {
         if is_copy(self.program, ty, self.env) { Operand.Copy(place) } else { Operand.Move(place) }
     }
 
+    /// Whether `expr` is a closure where it is written, and no name of one.
+    fn is_closure_written(self: &Self, expr: ExprId) -> bool {
+        self.hir.exprs[expr] is .Struct(..) && self.program.types[self.ty(expr)] is .Closure(..)
+    }
+
     /// The place of the program's data that `expr` names.
     fn named_data(self: &mut Self, expr: ExprId) -> Place {
         let lent = match self.hir.exprs[expr] {
@@ -1023,12 +1028,35 @@ impl Lowerer {
                 let place = self.place_of(dest, expr)
                 self.push(place, Rvalue.Pointer(reference), node)
             },
-            // The closure is made in a local of its own, which the `fn` keeps.
+            // The closure is made in a local of its own, which the `fn` keeps, or is the program's
+            // data where it holds nothing.
             .Own(closure) => {
-                let closure = self.place(heap, closure)
-                let place = self.place_of(dest, expr)
+                let is_closure = self.is_closure_written(closure)
+                let constant = if is_closure {
+                    constant_data(self.program, hir, self.env, closure)
+                } else {
+                    None
+                }
+                let place = match constant {
+                    Some(global) => {
+                        let ty = self.program.types.intern(
+                            TyKind.Ref(mutability: Mutability.Mutable, pointee: self.ty(closure)),
+                        )
+                        let reference = self.temp(ty, node)
+                        self.push(reference, Rvalue.Lend(global), node)
+                        self.part(reference, Projection.Deref)
+                    },
+                    None => {
+                        let place = self.place(heap, closure)
+                        if is_closure {
+                            self.uncopied.push(place.local)
+                        }
+                        place
+                    },
+                }
+                let dest = self.place_of(dest, expr)
                 let ty = self.ty(expr)
-                self.push(place, Rvalue.Own(place: closure, ty:), node)
+                self.push(dest, Rvalue.Own(place:, ty:), node)
             },
             .Len(of) => {
                 let of = self.place(heap, of)
@@ -1123,17 +1151,21 @@ impl Lowerer {
                 self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
             },
             .Ref(borrow:, place: of) => {
-                let constant = match borrow {
-                    .Shared => constant_data(self.program, hir, self.env, of),
-                    _ => None,
+                let is_closure = self.is_closure_written(of)
+                // One that holds nothing has nothing that a `&mut` to it changes.
+                let constant = if borrow == Borrow.Shared || is_closure {
+                    constant_data(self.program, hir, self.env, of)
+                } else {
+                    None
                 }
-                if constant is Some(global) && is_copy(self.program, self.ty(of), self.env) {
+                if (constant is Some(global) &&
+                    (is_closure || is_copy(self.program, self.ty(of), self.env))) {
                     let dest = self.place_of(dest, expr)
                     self.push(dest, Rvalue.Lend(global), node)
                     return
                 }
                 let place = self.place(heap, of)
-                if constant is Some(_) || self.is_of_copied_name(of) {
+                if constant is Some(_) || is_closure || self.is_of_copied_name(of) {
                     self.uncopied.push(place.local)
                 }
                 self.note_read(place, hir.nodes[of])

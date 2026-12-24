@@ -21,6 +21,10 @@ pub(crate) struct TyFacts {
     pub(crate) holds_error: bool,
     /// Whether it holds the name of a value in place of the value, [`Value::Named`].
     pub(crate) names_value: bool,
+    /// Whether it holds a closure's own type.
+    pub(crate) holds_closure: bool,
+    /// Whether it holds a `fn` that takes or gives a value of one.
+    pub(crate) holds_fn_of_closure: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub(crate) node_count: u32,
 }
@@ -33,6 +37,8 @@ impl TyFacts {
             holds_infer: self.holds_infer || other.holds_infer,
             holds_error: self.holds_error || other.holds_error,
             names_value: self.names_value || other.names_value,
+            holds_closure: self.holds_closure || other.holds_closure,
+            holds_fn_of_closure: self.holds_fn_of_closure || other.holds_fn_of_closure,
             node_count: (self.node_count + other.node_count).min(NODES_MAX + 1),
         }
     }
@@ -73,12 +79,15 @@ impl Types {
                 holds_infer: matches!(kind, TyKind::Infer(_)),
                 holds_error: kind == TyKind::Error,
                 names_value: false,
+                holds_closure: matches!(kind, TyKind::Closure(_)),
+                holds_fn_of_closure: false,
                 node_count: 1,
             };
             self.any_part(ty, |part| {
                 facts = facts.and(self.arg_facts(part));
                 false
             });
+            facts.holds_fn_of_closure |= matches!(kind, TyKind::Fn(_)) && facts.holds_closure;
             let _: Id<TyKind> = self.facts.push(facts);
         }
         ty

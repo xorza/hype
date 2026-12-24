@@ -10,6 +10,7 @@ src/main.hype:50:18: error: `|| Fs.read()` ends while a reference to it is still
 src/main.hype:50:5: note: a value in no place ends with its statement
     rule.check = || Fs.read()
     ^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:54:15: error: `Disk(at: 0)` ends while a reference to it is still used
     with Fs = Disk(at: 0) { rule.check = get }
               ^^^^^^^^^^^
@@ -22,6 +23,7 @@ src/main.hype:54:42: error: `get` ends while a reference to it is still used
 src/main.hype:54:29: note: a value in no place ends with its statement
     with Fs = Disk(at: 0) { rule.check = get }
                             ^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:66:5: error: what is passed here uses `Out`, and an operation of `Out` changes its implementation as it runs
     Out.each(|| {
     ^^^^^^^^^^^^^
@@ -34,12 +36,14 @@ src/main.hype:73:28: error: `|| Fs.read()` ends while a reference to it is still
 src/main.hype:73:5: note: a value in no place ends with its statement
     let rule = Rule(check: || Fs.read())
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:78:28: error: `|| Fs.read()` ends while a reference to it is still used
     let rule = Rule(check: || Fs.read())
                            ^^^^^^^^^^^^
 src/main.hype:78:5: note: a value in no place ends with its statement
     let rule = Rule(check: || Fs.read())
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`
 src/main.hype:79:5: error: what is passed here uses `Fs`, and an operation of `Fs` changes its implementation as it runs
     Fs.with_each(rule.check)
     ^^^^^^^^^^^^^^^^^^^^^^^^
@@ -76,3 +80,4 @@ src/main.hype:126:26: error: `|| Fs.read()` ends while a reference to it is stil
 src/main.hype:126:13: note: a value in no place ends with its statement
     hold(|| rule.check = || Fs.read())
             ^^^^^^^^^^^^^^^^^^^^^^^^^
+note: a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`

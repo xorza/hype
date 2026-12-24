@@ -13,18 +13,12 @@ src/main.hype:11:13: error: expected a value
 src/main.hype:12:13: error: expected a value
     let e = map
             ^^^
-src/main.hype:13:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
-    let g = f
-            ^
 src/main.hype:15:13: error: expected a function
     let i = map()
             ^^^
 src/main.hype:16:13: error: expected a function
     let j = bool(1_i32)
             ^^^^
-src/main.hype:17:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
-    let k = map.size
-            ^^^^^^^^
 src/main.hype:18:13: error: expected a value
     let l = map.Tile
             ^^^^^^^^

@@ -3,7 +3,7 @@
 use check.{Change, Checker, Expect, Reach, Use}
 use check.body_tables.{Asked, PutOff, Question}
 use check.call.forget_ty
-use check.closure.{is_closure_of, out_of_capture}
+use check.closure.{closure_as, closure_given, out_of_capture}
 use check.fallible.{converted_by_from, fallible, is_err_returned, wrapped, wrapped_in}
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
@@ -14,7 +14,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
-use hir.{Borrow, Expr, ExprId}
+use hir.{Borrow, Env, Expr, ExprId}
 use program.closure.{given_params_through, given_through}
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -332,6 +332,9 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
                 }
                 return expr
             }
+            if closure_given(checker, expr, found, expected) is Some(given) {
+                return given
+            }
             if is_unsized_to(checker, found, expected, at) {
                 return checker.push(Expr.Unsize(expr), expected, at)
             }
@@ -408,8 +411,13 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             is_same(checker, found, expected, checker.names.at(at))
         },
         .Closure(ClosureTy(def:, ..)), .Fn(fn_ty) => {
-            crosses(checker, pointee, fn_ty.head.threads, at)
-            is_closure_of(checker, def, fn_ty, checker.names.at(at))
+            // A `Box[fn]` is called as a `&fn` is.
+            let env = match checker.kind(found) {
+                .Ref(mutability: .Mutable, ..) => Env.Mutable,
+                _ => Env.Shared,
+            }
+            closure_as(checker, def, pointee, fn_ty, env, at)
+            true
         },
         // The effect's name alone gives a reference to an implementation: one in force, whose
         // `with` has seen that it holds no effect.

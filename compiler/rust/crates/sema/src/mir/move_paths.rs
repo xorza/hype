@@ -260,6 +260,8 @@ impl MovePaths {
                 Rvalue::Ref { place, .. } | Rvalue::Discriminant(place) | Rvalue::Len(place) => {
                     each(Effect::Read(place));
                 }
+                // One that is the program's data stays that.
+                Rvalue::Own { place, .. } if mir.is_behind(place) => each(Effect::Read(place)),
                 // The `fn` owns the closure from here, where it stays.
                 Rvalue::Own { place, .. } => each(Effect::Move(place)),
             }

@@ -7,7 +7,7 @@ use source::{Diagnostic, Location};
 use crate::program::Program;
 use crate::program::error::{note, text_at, told};
 use crate::program::package::Symbol;
-use crate::program::ty::TyId;
+use crate::program::ty::{TyId, TyKind};
 
 /// What is wrong with what a body does to a place: a change, a move, or a value that is not closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +50,10 @@ pub(crate) enum PlaceError {
     /// A binding a closure captures, `name`, changed by a closure taken as `&fn`, which
     /// changes nothing it holds.
     ClosureChanges { name: Symbol, at: Location },
+    /// A closure that changes what it captured, taken at `at` as one that does not.
+    ClosureLentChanges { at: Location },
+    /// A closure that gives away what it captured, lent at `at`.
+    ClosureLentOnce { at: Location },
     /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
     /// would leave open where it is never called.
     CaptureMustClose { ty: TyId, at: Location },
@@ -103,6 +107,12 @@ impl PlaceError {
                         "this is behind a `*T`, and only a `*mut T` changes what it points to"
                     }
                 }),
+                at,
+            ),
+            Self::NotCopyable { ty, at } if matches!(program.types[ty], TyKind::Closure(_)) => (
+                String::from(
+                    "a closure is not copyable: `&` lends it, and `.move()` gives it away",
+                ),
                 at,
             ),
             Self::NotCopyable { ty, at } => (
@@ -168,6 +178,20 @@ impl PlaceError {
                     "the closure changes `{}`, and is taken as `&fn`, which changes nothing: \
                      `&mut fn` does",
                     &program.symbols[name]
+                ),
+                at,
+            ),
+            Self::ClosureLentChanges { at } => (
+                String::from(
+                    "this closure changes what it captured, and is taken as one that changes \
+                     nothing: `&mut` lends it, as a `&mut fn`",
+                ),
+                at,
+            ),
+            Self::ClosureLentOnce { at } => (
+                String::from(
+                    "this closure gives away what it captured, so it is called once: `.move()` \
+                     gives it, as a `fn`",
                 ),
                 at,
             ),

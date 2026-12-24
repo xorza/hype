@@ -8,14 +8,13 @@ use syntax::{Mutability, NodeId};
 
 use crate::check::body_tables::{Asked, PutOff, Question};
 use crate::check::{Change, Checker, Expect, Reach, Use};
-use crate::hir::{Borrow, Expr, ExprId};
+use crate::hir::{Borrow, Env, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
 use crate::program::error::place_error::PlaceError;
 use crate::program::lang::LangItem;
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind,
-    VarKind,
+    Arg, ArgsId, AssocTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 };
 use crate::program::unbuilt::Unbuilt;
 use crate::value::{Value, ValueId};
@@ -324,6 +323,9 @@ impl Checker<'_> {
                     }
                     return expr;
                 }
+                if let Some(given) = self.closure_given(expr, found, expected) {
+                    return given;
+                }
                 if self.is_unsized_to(found, expected, at) {
                     return self.push(Expr::Unsize(expr), expected, at);
                 }
@@ -416,9 +418,17 @@ impl Checker<'_> {
             (TyKind::Array { elem: found, .. }, TyKind::Slice(expected)) => {
                 self.is_same(found, expected, self.names.at(at))
             }
-            (TyKind::Closure(ClosureTy { def, .. }), TyKind::Fn(fn_ty)) => {
-                self.crosses(pointee, fn_ty.head.threads, at);
-                self.is_closure_of(def, fn_ty, self.names.at(at))
+            (TyKind::Closure(closure), TyKind::Fn(fn_ty)) => {
+                // A `Box[fn]` is called as a `&fn` is.
+                let env = match self.kind(found) {
+                    TyKind::Ref {
+                        mutability: Mutability::Mutable,
+                        ..
+                    } => Env::Mutable,
+                    _ => Env::Shared,
+                };
+                self.closure_as(closure, pointee, fn_ty, env, at);
+                true
             }
             // The effect's name alone gives a reference to an implementation: one in force, whose
             // `with` has seen that it holds no effect.

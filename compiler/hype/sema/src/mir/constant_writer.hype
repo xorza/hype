@@ -1,5 +1,6 @@
 use collections.id.Run
 use core.cmp.Ord
+use core.iter.Iterator
 use core.panic.panic
 use hir.{ExprId, Hir}
 use program.Program
@@ -7,12 +8,15 @@ use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
+use program.ty.{ClosureTy, TyKind}
+use program.used_effect.written_generic_count
+use syntax.node.Asyncness
 use value.scalar.Scalar
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
-/// is `Copy`. An operator and a call are none, so nothing is computed, and nothing can fail,
-/// where a reference is taken.
+/// is `Copy`, or a closure that captures nothing. An operator and a call are none, so nothing is
+/// computed, and nothing can fail, where a reference is taken.
 struct ConstantWriter {
     program: &mut Program,
     hir: &Hir,
@@ -34,6 +38,21 @@ pub(parent) fn constant_data(
 ) -> Option[GlobalId] {
     match hir.exprs[expr] {
         .Global(global) => return Some(global),
+        .Struct(inits) if program.types[hir.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
+            // The run of one that waits lies in it, so each is a value of its own.
+            let is_async = hir.closures
+                .iter()
+                .any(|closure| closure.def == def && closure.asyncness == Asyncness.Async)
+            if (!hir.lists.get(inits).is_empty() ||
+                written_generic_count(program, def) > 0 ||
+                is_async) {
+                return None
+            }
+            // It holds nothing, so its data is that of a `()`.
+            let unit = program.types.intern(TyKind.Unit)
+            let value = Constant.zeroed(program.heap, 0)
+            return Some(program.push_global(None, unit, &value))
+        },
         .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },
         _ => return None,
     }

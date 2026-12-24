@@ -36,7 +36,6 @@ use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind};
 use crate::program::types::NODES_MAX;
-use crate::program::unbuilt::Unbuilt;
 use crate::program::used_effect::Passing;
 use crate::resolve::{Local, Named, Resolver};
 use crate::value::Value;
@@ -546,6 +545,7 @@ impl<'p> Checker<'p> {
             self.body.pat_tys[pat] = self.resolved(self.body.pat_tys[pat]);
         }
         self.settle_closures();
+        self.refuse_fn_of_closure();
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program;
         for &ty in self.body.tys.iter().chain(self.body.pat_tys.iter()) {
@@ -853,11 +853,6 @@ impl<'p> Checker<'p> {
     /// An expression that stands where an error is already reported.
     fn error_expr(&mut self, node: NodeId) -> ExprId {
         self.push(Expr::Error, self.error, node)
-    }
-
-    fn unbuilt(&mut self, what: Unbuilt, node: NodeId) -> ExprId {
-        self.names.unbuilt(what, node);
-        self.error_expr(node)
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.

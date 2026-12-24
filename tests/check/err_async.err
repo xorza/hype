@@ -79,3 +79,9 @@ src/main.hype:80:5: error: `async fn()` does not implement `Runs`
 src/main.hype:76:23: note: required by this bound
 fn starts[@unsized T: Runs](x: &T) { x.start() }
                       ^^^^
+src/main.hype:86:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+    let _waits = async |n: i32| n
+                 ^^^^^^^^^^^^^^^^
+src/main.hype:87:18: error: an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it
+    let _named = one
+                 ^^^

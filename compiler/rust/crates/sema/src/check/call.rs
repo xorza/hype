@@ -88,10 +88,10 @@ impl Checker<'_> {
             | TyKind::Dyn(_)
             | TyKind::Fn(_)
             | TyKind::Ref { .. }
+            | TyKind::Closure(_)
             | TyKind::Param(_)
             | TyKind::Assoc(_) => false,
             TyKind::Infer(_) => unreachable!("a signature states its types"),
-            TyKind::Closure(_) => unreachable!("a closure's type is written nowhere"),
         }
     }
 

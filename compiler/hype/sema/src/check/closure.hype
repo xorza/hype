@@ -14,7 +14,7 @@ use check.traits.{crosses, oblige}
 use check.walk.Called
 use collections.id.Run
 use collections.list_pool.IdList
-use core.cmp.Ord
+use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -32,11 +32,14 @@ use program.error.effect_error.EffectCallee
 use program.error.place_error.{CaptureWhy, PlaceError}
 use program.error.resolve_error.Expected
 use program.lazy.Lazy
+use program.package.Symbol
 use program.reported.Reported
-use program.result_source.{ResultSource, past_captures}
+use program.result_source.{ResultOf, ResultSource, past_captures, sources_meant}
 use program.signature.{Arity, Signature}
-use program.ty.{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind}
-use program.unbuilt.Unbuilt
+use program.ty.{
+    ArgsId, ClosureTy, FnHead, FnTy, NO_THREADS, ThreadMarks, TupleField, TyId, TyKind, TysId,
+    VarKind,
+}
 use program.used_effect.{
     Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
     passed_effects, written_count,
@@ -53,6 +56,7 @@ pub struct ClosureFrame {
     pub(parent) first: usize,
     pub(parent) asyncness: Asyncness,
     pub(parent) env: Env,
+    env_by: EnvBy,
     written: Capture,
     /// What it captures so far, which joins the body's `captures` once it is whole.
     pub(parent) captures: Vec[Captured],
@@ -65,17 +69,27 @@ impl ClosureFrame {
     }
 }
 
+/// What says how a closure is given its captures.
+@derive(Copy, Eq)
+enum EnvBy {
+    /// The `fn` it is taken as.
+    Place,
+    /// Its own body, by what it does with them, as far as it is checked.
+    Body,
+}
+
 /// A `fn` type a closure is given to: how, and the `fn`.
 @derive(Copy)
 struct Taken {
     pub(parent) env: Env,
     fn_ty: FnTy,
     /// The type of the place: `&fn`, `&mut fn` or `fn`; `None` where the closure is a value of
-    /// its own type, which a `Box` is made of.
+    /// its own type.
     pub(parent) ty: Option[TyId],
 }
 
-/// `|p| …` or `move |p| …`, written where `expect` states a `&fn`, a `&mut fn` or a `fn`.
+/// `|p| …` or `move |p| …`, as what `expect` states of a `&fn`, a `&mut fn` and a `fn`, or as a
+/// value of its own type, whose parameters state theirs and whose body says how it is called.
 pub(parent) fn closure(
     checker: &mut Checker,
     node: NodeId,
@@ -85,35 +99,55 @@ pub(parent) fn closure(
     body: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
-    if asyncness != taken.fn_ty.head.asyncness {
-        let at = checker.names.at(node)
-        checker.names
-            .error(
-                SemaError.Check(
-                    CheckError.ClosureAsyncness(expected: taken.fn_ty.head.asyncness, at:),
-                ),
-            )
-            .drop()
+    if is_error_taken(checker, expect) {
         return checker.error_expr(node)
     }
-    let declared = fn_written_count(checker.names.program, taken.fn_ty.params)
-    if declared != params.len() {
-        let at = checker.names.at(node)
-        checker.names
-            .error(
-                SemaError.Check(
-                    CheckError.ClosureParams(expected: declared, found: params.len(), at:),
-                ),
+    let stated = fn_taken(checker, expect)
+    let (ret:, env:, env_by:) = match stated {
+        Some(taken) => {
+            if asyncness != taken.fn_ty.head.asyncness {
+                let at = checker.names.at(node)
+                checker.names
+                    .error(
+                        SemaError.Check(
+                            CheckError.ClosureAsyncness(expected: taken.fn_ty.head.asyncness, at:),
+                        ),
+                    )
+                    .drop()
+                return checker.error_expr(node)
+            }
+            let declared = fn_written_count(checker.names.program, taken.fn_ty.params)
+            if declared != params.len() {
+                let at = checker.names.at(node)
+                checker.names
+                    .error(
+                        SemaError.Check(
+                            CheckError.ClosureParams(expected: declared, found: params.len(), at:),
+                        ),
+                    )
+                    .drop()
+                return checker.error_expr(node)
+            }
+            (
+                ret: stated_result(checker, taken.fn_ty.ret, body),
+                env: taken.env,
+                env_by: EnvBy.Place,
             )
-            .drop()
-        return checker.error_expr(node)
+        },
+        None => {
+            if asyncness == Asyncness.Async {
+                return async_unstated(checker, node)
+            }
+            let types = &mut checker.names.program.types
+            let ret = checker.body.infer.fresh(VarKind.Any, types)
+            (ret:, env: Env.Shared, env_by: EnvBy.Body)
+        },
     }
-    let ret = stated_result(checker, taken.fn_ty.ret, body)
     let first = checker.body.bindings.len()
+    let first_expr = checker.body.exprs.len()
     let outer = enter_closure(
         checker,
-        ClosureFrame(first:, asyncness:, env: taken.env, written:, captures: Vec.new(checker.heap)),
+        ClosureFrame(first:, asyncness:, env:, env_by:, written:, captures: Vec.new(checker.heap)),
         ret,
     )
     let scope = checker.names.locals_mark()
@@ -124,20 +158,11 @@ pub(parent) fn closure(
             .ClosureParam(pattern:, ty:) => (pattern:, ty:),
             _ => { panic("a closure's parameters are its own") },
         }
-        let declared = checker.names.program.types.lists.get(taken.fn_ty.params)[nth]
-        if ty is Some(ty) {
-            let written = types.ty(&mut checker.names, ty, Audience.Module)
-            let at = checker.names.at(ty)
-            if !fits(checker, written, declared, at) {
-                checker.names
-                    .error(
-                        SemaError.Check(
-                            CheckError.Mismatch(expected: declared, found: written, at:),
-                        ),
-                    )
-                    .drop()
-            }
+        let declared = match stated {
+            Some(taken) => Some(checker.names.program.types.lists.get(taken.fn_ty.params)[nth]),
+            None => None,
         }
+        let declared = closure_param(checker, pattern, ty, declared)
         let token = checker.names.first_token(pattern)
         let (name:, mutability:) = match checker.names.node(pattern) {
             .Name => (name: token, mutability: Mutability.Shared),
@@ -156,7 +181,9 @@ pub(parent) fn closure(
         checker.declare(name, declared, mutability).drop()
     }
     let in_force = checker.walk.in_force.len()
-    enter_fn_effects(checker, taken.fn_ty, node)
+    if stated is Some(taken) {
+        enter_fn_effects(checker, taken.fn_ty, node)
+    }
     let params = Run.new(first, checker.body.bindings.len())
     let stmts = take_apart(checker, taken_apart.move())
     checker.walk.pat_names.truncate(names)
@@ -169,7 +196,103 @@ pub(parent) fn closure(
     checker.names.leave(scope)
     checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
+    let taken = match stated {
+        Some(taken) => taken,
+        None => Taken(
+            env: env_found(checker, &frame, first_expr),
+            fn_ty: fn_found(checker, params, ret),
+            ty: None,
+        ),
+    }
     closure_value(checker, node, taken, frame.move(), params, root)
+}
+
+/// Reports an `async` closure or function at `node` that no `async fn` takes: its run lies in the
+/// closure, so what holds it is to say so.
+fn async_unstated(checker: &mut Checker, node: NodeId) -> ExprId {
+    let at = checker.names.at(node)
+    checker.names.error(SemaError.Check(CheckError.AsyncUnstated(at))).drop()
+    checker.error_expr(node)
+}
+
+/// The type of a closure's parameter, bound by `pattern`: what its `fn` has declared, which the
+/// type written at `ty` is held to, or else that alone.
+fn closure_param(
+    checker: &mut Checker,
+    pattern: NodeId,
+    ty: Option[NodeId],
+    declared: Option[TyId],
+) -> TyId {
+    let ty = ty else {
+        return declared else {
+            let at = checker.names.at(pattern)
+            checker.names.error(SemaError.Check(CheckError.ClosureParamType(at))).drop()
+            checker.error
+        }
+    }
+    let written = types.ty(&mut checker.names, ty, Audience.Module)
+    let declared = declared else { return written }
+    let at = checker.names.at(ty)
+    if !fits(checker, written, declared, at) {
+        checker.names
+            .error(SemaError.Check(CheckError.Mismatch(expected: declared, found: written, at:)))
+            .drop()
+    }
+    declared
+}
+
+/// How a closure that no `fn` states is given its captures: by value where its body, the
+/// expressions from `first_expr` on, moves one out, and else as what it changes says.
+fn env_found(checker: &Checker, frame: &ClosureFrame, first_expr: usize) -> Env {
+    for nth in first_expr..checker.body.exprs.len() {
+        mut place = match checker.body.exprs[ExprId.new(nth)] {
+            .Move(place) => place,
+            _ => { continue },
+        }
+        loop {
+            place = match checker.body.exprs[place] {
+                .Field(base:, ..) => base,
+                _ => { break },
+            }
+        }
+        match checker.body.exprs[place] {
+            .Binding(binding) if frame.captured(binding) is Some(_) => return Env.Owned,
+            _ => { },
+        }
+    }
+    frame.env
+}
+
+/// The `fn` type of a closure that no place states one of, of the parameters `params`: a
+/// result that holds a reference depends on each parameter that does, and where none does on
+/// what the closure captures.
+fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
+    let params = param_tys(checker, params)
+    let found = checker.resolved(ret)
+    let program = &mut *checker.names.program
+    let params_written = program.types.lists.get(params)
+    let sources = sources_meant(program, params_written, found, ResultOf.Function)
+    FnTy(
+        head: FnHead(
+            asyncness: Asyncness.Plain,
+            result_from: program.result_sources.intern(sources.as_slice()),
+            threads: NO_THREADS,
+        ),
+        params:,
+        // The references of a type put in for a variable are given.
+        ret: if sources.is_empty() { ret } else { found },
+        given: NO_POSITIONS,
+        given_params: NO_POSITIONS,
+    )
+}
+
+/// The types of the bindings `params`, as far as they are known.
+fn param_tys(checker: &mut Checker, params: Run) -> TysId {
+    mut tys = Vec.new(checker.heap)
+    for binding in params {
+        tys.push(checker.resolved(checker.body.bindings[BindingId.new(binding)].ty))
+    }
+    checker.names.program.types.lists.intern(tys.as_slice())
 }
 
 /// The statements that take the arguments of a closure's parameters apart, each by its pattern.
@@ -189,20 +312,26 @@ fn take_apart(
     checker.take_list(mark)
 }
 
-/// A function, `def`, named where `expect` states a `&fn`, a `&mut fn` or a `fn`: a
-/// closure that captures nothing and calls it.
+/// A function, `def`, named where a value is, as what `expect` states of a `&fn`, a `&mut fn`
+/// and a `fn`, or as a value of its own type: a closure that captures nothing and calls it.
 pub(parent) fn function_value(
     checker: &mut Checker,
     def: DefId,
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
+    if is_error_taken(checker, expect) {
+        return checker.error_expr(node)
+    }
+    let stated = fn_taken(checker, expect)
     let signature = signature(&mut checker.names, def) catch _ { return checker.error_expr(node) }
     if signature.safety == Safety.Unsafe {
         let at = checker.names.at(node)
         checker.names.error(SemaError.Check(CheckError.UnsafeFnValue(at))).drop()
         return checker.error_expr(node)
+    }
+    if stated is None && signature.asyncness == Asyncness.Async {
+        return async_unstated(checker, node)
     }
     let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
         return checker.error_expr(node)
@@ -210,7 +339,14 @@ pub(parent) fn function_value(
     // What each uses is not held to the other's here: the closure passes the function what
     // its type is given and what is in force, and says where it has neither.
     let count = written_count(checker.names.program, signature)
-    let found = fn_of(checker, signature, generics, taken.fn_ty.head.threads)
+    let threads = match stated {
+        Some(taken) => taken.fn_ty.head.threads,
+        None => NO_THREADS,
+    }
+    let found = fn_of(checker, signature, generics, threads)
+    let taken = stated else {
+        Taken(env: Env.Shared, fn_ty: written_fn(checker, found, count), ty: None)
+    }
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
@@ -256,18 +392,15 @@ pub(parent) fn function_value(
         first:,
         asyncness: signature.asyncness,
         env: taken.env,
+        env_by: EnvBy.Place,
         written: Capture.ByRef,
         captures: Vec.new(checker.heap),
     )
-    let token = checker.names.first_token(node)
     let mark = checker.walk.stack.len()
     for nth in 0..count {
         let ty = checker.names.program.types.lists.get(written.params)[nth]
         let name = checker.names.param_name(def, nth)
-        let binding = checker.body.bindings.push(
-            Binding(name:, ty:, mutability: Mutability.Shared, role: Role.Named),
-        )
-        checker.body.binding_tokens.push(token)
+        let binding = hidden_binding(checker, name, ty, Mutability.Shared, node)
         let arg = checker.push(Expr.Binding(binding), ty, node)
         checker.walk.stack.push(arg)
     }
@@ -393,13 +526,22 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     )
 }
 
-/// A closure or a function written where no `fn` is taken: one where the type taken is
-/// an error says nothing more.
-fn not_taken(checker: &mut Checker, expect: Expect, node: NodeId) -> ExprId {
-    match expect.ty() {
-        Some(ty) if checker.resolved(ty) == checker.error => { checker.error_expr(node) },
-        _ => checker.unbuilt(Unbuilt.FnUnstated, node),
-    }
+/// Whether the place is of a type that is reported, and says nothing more.
+fn is_error_taken(checker: &mut Checker, expect: Expect) -> bool {
+    expect.ty() is Some(ty) && checker.resolved(ty) == checker.error
+}
+
+/// A binding that no name of the program reaches, of what is written at `node`.
+fn hidden_binding(
+    checker: &mut Checker,
+    name: Symbol,
+    ty: TyId,
+    mutability: Mutability,
+    node: NodeId,
+) -> BindingId {
+    let token = checker.names.first_token(node)
+    checker.body.binding_tokens.push(token)
+    checker.body.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
 }
 
 /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
@@ -453,8 +595,6 @@ fn closure_value(
     params: Run,
     root: ExprId,
 ) -> ExprId {
-    let owner = checker.body.function else { panic("a body is being checked") }
-    let def = closure_def(checker, owner, node)
     // In the order of the fields of the tuple of them, by name.
     let program = &*checker.names.program
     frame.captures
@@ -469,12 +609,28 @@ fn closure_value(
         checker.walk.stack.push(init)
     }
     let inits = checker.take_list(mark)
+    closure_of(checker, node, taken, frame.captures.as_slice(), inits, params, root)
+}
+
+/// The closure whose body `root` is, as [`closure_value`] gives it, with each of `captures` set by
+/// its place in `inits`.
+fn closure_of(
+    checker: &mut Checker,
+    node: NodeId,
+    taken: Taken,
+    captures: &[Captured],
+    inits: IdList[Expr],
+    params: Run,
+    root: ExprId,
+) -> ExprId {
+    let owner = checker.body.function else { panic("a body is being checked") }
+    let def = closure_def(checker, owner, node)
     let closure_ty = match identity_args(checker, owner) {
         Ok(args) => checker.names.intern(TyKind.Closure(ClosureTy(def:, args:))),
         Err(_) => checker.error,
     }
     let value = checker.push(Expr.Struct(inits), closure_ty, node)
-    // One a `Box` is made of is held to what the `Box` is taken as.
+    // One of its own type is held to what it is taken as, where it is.
     if taken.ty is Some(_) {
         crosses(checker, closure_ty, taken.fn_ty.head.threads, node)
     }
@@ -492,7 +648,7 @@ fn closure_value(
         Some(taken_ty), .Owned => checker.push(Expr.Own(value), taken_ty, node),
     }
     let start = checker.body.captures.len()
-    checker.body.captures.push_all(frame.captures.as_slice())
+    checker.body.captures.push_all(captures)
     let captures = Run.new(start, checker.body.captures.len())
     checker.body.closures.push(
         ClosureBody(
@@ -508,6 +664,7 @@ fn closure_value(
             given: taken.fn_ty.given,
         ),
     )
+    keep_captures(checker, checker.body.closures.len() - 1)
     value
 }
 
@@ -568,28 +725,181 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     def
 }
 
-/// Whether the closure `def`, written in the body, is one of `fn_ty`.
-pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy, at: Location) -> bool {
+/// The closure `def` of the body.
+fn closure_body(checker: &Checker, def: DefId) -> ClosureBody {
     let nth = checker.body.closures.iter().position(|closure| closure.def == def) else {
-        return false
+        panic("a closure's type is of the body it is written in")
     }
-    let closure = checker.body.closures[nth]
-    let count = closure.params.end() - closure.params.start()
-    if checker.names.program.types.lists.get(fn_ty.params).len() != count {
+    checker.body.closures[nth]
+}
+
+/// The `fn` type of a closure of the body, as far as its types are known.
+fn fn_of_closure(checker: &mut Checker, closure: ClosureBody) -> FnTy {
+    FnTy(
+        head: FnHead(
+            asyncness: closure.asyncness,
+            result_from: closure.result_from,
+            threads: NO_THREADS,
+        ),
+        params: param_tys(checker, closure.params),
+        ret: closure.ret,
+        given: closure.given,
+        given_params: NO_POSITIONS,
+    )
+}
+
+/// Holds the closure `def`, of the type `closure_ty`, given as `env` says at `node`, to the
+/// `fn_ty` it is taken as. What it is not is reported.
+pub(parent) fn closure_as(
+    checker: &mut Checker,
+    def: DefId,
+    closure_ty: TyId,
+    fn_ty: FnTy,
+    env: Env,
+    node: NodeId,
+) {
+    crosses(checker, closure_ty, fn_ty.head.threads, node)
+    let closure = closure_body(checker, def)
+    let at = checker.names.at(node)
+    let found = fn_of_closure(checker, closure)
+    if !is_fn_of_closure(checker, found, fn_ty, at) {
+        let found = FnTy(
+            head: found.head,
+            params: found.params,
+            ret: checker.resolved(found.ret),
+            given: found.given,
+            given_params: found.given_params,
+        )
+        let ty = checker.names.intern(TyKind.Fn(found))
+        if !checker.names.program.types.facts(ty).holds_error {
+            other_fn(checker, found, fn_ty, node).drop()
+        }
+        return
+    }
+    let error = match closure.env, env {
+        .Mutable, .Shared => PlaceError.ClosureLentChanges(at),
+        .Owned, .Shared | .Mutable => PlaceError.ClosureLentOnce(at),
+        _, _ => return,
+    }
+    checker.names.error(SemaError.Place(error)).drop()
+}
+
+/// Whether a closure of the `fn` type `found` is one of `expected`.
+fn is_fn_of_closure(checker: &mut Checker, found: FnTy, expected: FnTy, at: Location) -> bool {
+    let count = checker.names.program.types.lists.get(found.params).len()
+    if checker.names.program.types.lists.get(expected.params).len() != count {
         return false
     }
     for nth in 0..count {
-        let found = checker.body.bindings[BindingId.new(closure.params.start() + nth)].ty
-        let expected = checker.names.program.types.lists.get(fn_ty.params)[nth]
-        if !is_same(checker, found, expected, at) {
+        let lists = &checker.names.program.types.lists
+        let (own:, other:) = (
+            own: lists.get(found.params)[nth],
+            other: lists.get(expected.params)[nth],
+        )
+        if !is_same(checker, own, other, at) {
             return false
         }
     }
-    closure.asyncness == fn_ty.head.asyncness &&
-        is_same(checker, closure.ret, fn_ty.ret, at) &&
-        closure.result_from == fn_ty.head.result_from &&
-        settled_given(checker, closure.ret, closure.given) ==
-            settled_given(checker, fn_ty.ret, fn_ty.given)
+    found.head.asyncness == expected.head.asyncness &&
+        is_same(checker, found.ret, expected.ret, at) &&
+        found.head.result_from == expected.head.result_from &&
+        settled_given(checker, found.ret, found.given) ==
+            settled_given(checker, expected.ret, expected.given)
+}
+
+/// `closure`, a value of a closure's own type where a `fn` is taken, as that `fn`; `None`
+/// where the two are not these.
+pub(parent) fn closure_given(
+    checker: &mut Checker,
+    closure: ExprId,
+    found: TyId,
+    expected: TyId,
+) -> Option[ExprId] {
+    let (def:, fn_ty:) = match checker.kind(found), checker.kind(expected) {
+        .Closure(ClosureTy(def:, ..)), .Fn(fn_ty) => (def:, fn_ty:),
+        _, _ => return None,
+    }
+    let node = checker.node(closure)
+    closure_as(checker, def, found, fn_ty, Env.Owned, node)
+    let body = closure_body(checker, def)
+    Some(
+        if body.env == Env.Owned {
+            checker.push(Expr.Own(closure), expected, node)
+        } else {
+            called_once(checker, closure, body, expected, fn_ty)
+        },
+    )
+}
+
+/// `closure`, whose function `body` is lent its captures, as a `fn` of the type `expected`, which
+/// its function owns: another closure, which holds it and calls it.
+fn called_once(
+    checker: &mut Checker,
+    closure: ExprId,
+    body: ClosureBody,
+    expected: TyId,
+    fn_ty: FnTy,
+) -> ExprId {
+    let node = checker.node(closure)
+    let name = checker.names.program.symbols.intern("closure")
+    let held = hidden_binding(checker, name, body.ty, Mutability.Mutable, node)
+    let first = checker.body.bindings.len()
+    let mark = checker.walk.stack.len()
+    for param in body.params {
+        let Binding(name: param_name, ty:, ..) = checker.body.bindings[BindingId.new(param)]
+        let param = hidden_binding(checker, param_name, ty, Mutability.Shared, node)
+        let arg = checker.push(Expr.Binding(param), ty, node)
+        checker.walk.stack.push(arg)
+    }
+    let params = Run.new(first, checker.body.bindings.len())
+    let args = checker.take_list(mark)
+    let place = checker.push(Expr.Binding(held), body.ty, node)
+    let callee = closure_called(checker, place, body)
+    let root = checker.push(Expr.CallFn(callee:, args:), body.ret, node)
+    let init = checker.push(Expr.Init(field: 0, value: closure), body.ty, node)
+    let mark = checker.walk.stack.len()
+    checker.walk.stack.push(init)
+    let inits = checker.take_list(mark)
+    let captures = [Captured(binding: held, by: CaptureBy.Value, node:, name:)]
+    let taken = Taken(
+        env: Env.Owned,
+        fn_ty: FnTy(
+            head: FnHead(
+                asyncness: fn_ty.head.asyncness,
+                result_from: body.result_from,
+                threads: fn_ty.head.threads,
+            ),
+            params: fn_ty.params,
+            ret: body.ret,
+            given: body.given,
+            given_params: fn_ty.given_params,
+        ),
+        ty: Some(expected),
+    )
+    closure_of(checker, node, taken, &captures, inits, params, root)
+}
+
+/// The closure `body` in `place` as the `fn` that a call of it calls: lent, or given away
+/// where its function owns its captures.
+fn closure_called(checker: &mut Checker, place: ExprId, body: ClosureBody) -> ExprId {
+    let node = checker.node(place)
+    let fn_ty = fn_of_closure(checker, body)
+    let fn_ty = checker.names.intern(TyKind.Fn(fn_ty))
+    let (mutability:, borrow:) = match body.env {
+        .Shared => (mutability: Mutability.Shared, borrow: Borrow.Shared),
+        .Mutable => {
+            changeable(checker, place, Change.Borrow)
+            (mutability: Mutability.Mutable, borrow: Borrow.TwoPhase)
+        },
+        .Owned => {
+            let closure = taken(checker, place)
+            return checker.push(Expr.Own(closure), fn_ty, node)
+        },
+    }
+    let ty = reference(&mut checker.names, mutability, body.ty)
+    let reference_expr = checker.push(Expr.Ref(borrow:, place:), ty, node)
+    let ty = reference(&mut checker.names, mutability, fn_ty)
+    checker.push(Expr.Unsize(reference_expr), ty, node)
 }
 
 /// The generic parameters of `def` as its arguments for itself.
@@ -670,11 +980,17 @@ fn has_exit(checker: &Checker, body: NodeId) -> bool {
 pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
     let frame = checker.walk.closure_frames.last()?
     let nth = frame.captured(binding)?
-    match frame.captures[nth].by, frame.env {
-        .Value, .Owned => None,
-        .Value, _ => Some(Reach.Captured(binding:, value: CaptureWhy.CalledAgain)),
-        .Ref | .Mut, _ => { Some(Reach.Captured(binding:, value: CaptureWhy.ByReference)) },
+    match frame.captures[nth].by {
+        // What it gives away makes it one called once.
+        .Value if frame.env == Env.Owned || frame.env_by == EnvBy.Body => None,
+        .Value => Some(Reach.Captured(binding:, value: CaptureWhy.CalledAgain)),
+        .Ref | .Mut => { Some(Reach.Captured(binding:, value: CaptureWhy.ByReference)) },
     }
+}
+
+/// Whether the code being checked is of a closure that no `fn` type states the result of.
+pub(parent) fn is_in_own_closure(checker: &Checker) -> bool {
+    checker.walk.closure_frames.last() is Some(frame) && frame.env_by == EnvBy.Body
 }
 
 /// The code being checked changes `binding`, or what a `&mut` it holds refers to, at `at`.
@@ -684,22 +1000,25 @@ pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Lo
     for back in 0..checker.walk.closure_frames.len() {
         let at_frame = checker.walk.closure_frames.len() - 1 - back
         let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return }
-        if checker.walk.closure_frames[at_frame].env == Env.Shared {
-            let name = checker.body.bindings[binding].name
-            checker.names.error(SemaError.Place(PlaceError.ClosureChanges(name:, at:))).drop()
+        let frame = &mut checker.walk.closure_frames[at_frame]
+        if frame.env == Env.Shared {
+            if frame.env_by == EnvBy.Place {
+                let name = checker.body.bindings[binding].name
+                checker.names.error(SemaError.Place(PlaceError.ClosureChanges(name:, at:))).drop()
+                return
+            }
+            frame.env = Env.Mutable
+        }
+        if frame.captures[nth].by == CaptureBy.Value {
             return
         }
-        match checker.walk.closure_frames[at_frame].captures[nth].by {
-            .Ref => { checker.walk.closure_frames[at_frame].captures[nth].by = CaptureBy.Mut },
-            .Mut => { },
-            .Value => return,
-        }
+        frame.captures[nth].by = CaptureBy.Mut
     }
 }
 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
-/// `callee`: a call of the closure a `fn` holds, or a `&fn`, a `&mut fn` or a `Box[fn]`
-/// refers to.
+/// `callee`: a call of a closure, or of the one a `fn` holds, or a `&fn`, a `&mut fn` or a
+/// `Box[fn]` refers to.
 pub(parent) fn call_fn(
     checker: &mut Checker,
     mut place: ExprId,
@@ -713,7 +1032,22 @@ pub(parent) fn call_fn(
         place = value
         is_boxed = true
     }
-    let ty = known(checker, checker.body.tys[place], callee)
+    mut ty = known(checker, checker.body.tys[place], callee)
+    loop {
+        let pointee = match checker.kind(ty) {
+            .Ref(pointee:, ..) if checker.kind(pointee) is .Closure(..) | .Ref(..) => pointee,
+            _ => { break },
+        }
+        place = checker.push(Expr.Deref(place), pointee, callee)
+        ty = pointee
+    }
+    match checker.kind(ty) {
+        .Closure(ClosureTy(def:, ..)) => {
+            place = closure_called(checker, place, closure_body(checker, def))
+            ty = checker.ty(place)
+        },
+        _ => { },
+    }
     let fn_ty = match checker.kind(ty) {
         .Ref(pointee:, ..) => match checker.kind(pointee) {
             .Fn(fn_ty) => Some(fn_ty),
@@ -789,44 +1123,70 @@ pub(parent) fn call_fn(
     checker.push(Expr.CallFn(callee:, args:), fn_ty.ret, node)
 }
 
+/// Keeps what the closure `nth` of the body captures, in the types known now: its settled ones
+/// take their place at the body's end.
+fn keep_captures(checker: &mut Checker, nth: usize) {
+    let ClosureBody(def:, ty: closure_ty, captures:, ..) = checker.body.closures[nth]
+    mut fields = Vec.new(checker.heap)
+    mut held = Vec.new(checker.heap)
+    for nth in captures {
+        let Captured(binding:, by:, name:, ..) = checker.body.captures[nth]
+        let Binding(ty:, role:, ..) = checker.body.bindings[binding]
+        match role {
+            .Effect(effect_def) => { held.push((field: name, effect_def:)) },
+            _ => { },
+        }
+        let ty = checker.resolved(ty)
+        let ty = match by {
+            .Ref => reference(&mut checker.names, Mutability.Shared, ty),
+            .Mut => reference(&mut checker.names, Mutability.Mutable, ty),
+            .Value => ty,
+        }
+        fields.push(TupleField(name:, ty:))
+    }
+    let program = &mut *checker.names.program
+    let captures = if fields.is_empty() {
+        program.types.intern(TyKind.Unit)
+    } else {
+        program.tuple(fields.as_mut_slice())
+    }
+    program.closure_captures.insert(def, captures).drop()
+    program.closure_effects.insert(def, held.move()).drop()
+    program.closure_tuples.insert(closure_ty, captures).drop()
+}
+
+/// Reports the first expression whose type holds a `fn` that takes or gives a closure's own
+/// type: which references such a `fn` holds is told before those the closure captures are known.
+pub(parent) fn refuse_fn_of_closure(checker: &mut Checker) {
+    let types = &checker.names.program.types
+    mut written = checker.body.exprs
+        .ids()
+        .find(|expr| types.facts(checker.body.tys[*expr]).holds_fn_of_closure)
+    if written is None {
+        for closure in &checker.body.closures {
+            if types.facts(closure.ret).holds_closure {
+                written = Some(closure.root)
+                break
+            }
+        }
+    }
+    let expr = written else { return }
+    let at = checker.names.at(checker.node(expr))
+    checker.names.error(SemaError.Check(CheckError.ClosureInFn(at))).drop()
+}
+
 /// Each closure of the body with the types its function's settled: what it captures, as
 /// the program keeps it, and its signature.
 pub(parent) fn settle_closures(checker: &mut Checker) {
-    mut fields = Vec.new(checker.heap)
     mut tys = Vec.new(checker.heap)
     for nth in 0..checker.body.closures.len() {
-        let ClosureBody(
-            def:,
-            ty:,
-            params: own,
-            captures:,
-            asyncness:,
-            env:,
-            ret:,
-            result_from:,
-            given:,
-            ..,
-        ) = checker.body.closures[nth]
+        keep_captures(checker, nth)
+        let ClosureBody(def:, ty:, params: own, asyncness:, env:, ret:, result_from:, given:, ..) =
+            checker.body.closures[nth]
         let given = settled_given(checker, ret, given)
         let ret = checker.resolved(ret)
         checker.body.closures[nth].ret = ret
         checker.body.closures[nth].given = given
-        fields.clear()
-        mut held = Vec.new(checker.heap)
-        for nth in captures {
-            let Captured(binding:, by:, name:, ..) = checker.body.captures[nth]
-            let Binding(ty:, role:, ..) = checker.body.bindings[binding]
-            match role {
-                .Effect(effect_def) => { held.push((field: name, effect_def:)) },
-                _ => { },
-            }
-            let ty = match by {
-                .Ref => reference(&mut checker.names, Mutability.Shared, ty),
-                .Mut => reference(&mut checker.names, Mutability.Mutable, ty),
-                .Value => ty,
-            }
-            fields.push(TupleField(name:, ty:))
-        }
         let env_ty = match env {
             .Shared => reference(&mut checker.names, Mutability.Shared, ty),
             .Mutable => reference(&mut checker.names, Mutability.Mutable, ty),
@@ -847,13 +1207,6 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
             }
         }
         let effects = program.effects.intern(passed.as_slice())
-        let captures = if fields.is_empty() {
-            program.types.intern(TyKind.Unit)
-        } else {
-            program.tuple(fields.as_mut_slice())
-        }
-        program.closure_captures.insert(def, captures).drop()
-        program.closure_effects.insert(def, held.move()).drop()
         let sources = past_captures(program, result_from)
         let result_from = program.result_sources.intern(sources.as_slice())
         let params = program.types.lists.intern(tys.as_slice())

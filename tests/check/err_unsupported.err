@@ -19,9 +19,9 @@ src/main.hype:14:13: error: `*mut` writes a type: `&mut x` is taken where a `*mu
 src/main.hype:15:13: error: expected a value
     let f = dyn a
             ^^^^^
-src/main.hype:16:13: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:16:14: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
     let h = |x| x
-            ^^^^^
+             ^
 src/main.hype:18:10: error: `Clock` is not declared
     with Clock = a { }
          ^^^^^

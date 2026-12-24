@@ -260,6 +260,8 @@ impl MovePaths {
                 Effect.Read(place),
                 each,
             ),
+            // One that is the program's data stays that.
+            .Own(place:, ..) if mir.is_behind(place) => give(mir, Effect.Read(place), each),
             // The `fn` owns the closure from here, where it stays.
             .Own(place:, ..) => give(mir, Effect.Move(place), each),
         }

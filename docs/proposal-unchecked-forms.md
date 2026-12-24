@@ -15,40 +15,6 @@ What a form does today was seen by checking 82 small packages with the compiler 
 
 These are questions of the language that no rule of `DESIGN.md` answered.
 
-### 1. A closure kept in a `let`
-
-**Decided: built, by two rules the language has already.** `FnUnstated`. No form of it works today:
-`let f: &fn(i32) -> i32 = |x| x + 1` "ends while a reference to it is still used".
-
-```
-let f = |x: i32| x + n                 // the closure is bound, as any value
-apply(&f)
-f(1)
-
-mut g = |x: i32| total += x            // it changes what it captured
-for_each(&mut g)
-
-let h: &fn(i32) -> i32 = |x| x + 1     // it captures nothing: a constant in place
-apply(if fast { add } else { slow_add })
-```
-
-- **A closure is a value of a type of its own, which a `let` holds and `&` lends.** The check has that type today, a struct of what the
-  closure captures, and takes a `Box` of one as a `Box[fn]`. As `let r = &make()` is an error, by which "the value is bound first", so
-  is a `&fn` made in a `let` of a closure that captures, and the error says to bind it. As in
-  [Rust](https://doc.rust-lang.org/reference/types/closure.html). Refused: such a `let` that holds the closure to the end of
-  the block, an exception to how long a value in no place lives.
-- **What its body does with what it captures says how it is passed**: as `&fn` where it reads, as `&mut fn` where it changes, and by
-  `.move()` alone, once, where it gives a capture away. A call by its name lends it, or gives it away, in the same way.
-- **Its parameters state their types**, as nothing else does, and its result is what the body gives. One with a `?`, a `return` or a
-  `fail` is an error, as a closure is today where no place states what it returns. A function's name states all of it:
-  `let g = add`.
-- **A closure that captures nothing, and a function's name, is a constant in place**, lent for good as `&[1, 2]` and
-  `&P(x: 1)` are, one taken as a `&dyn Shape` too. One in a generic function is none, as its type names the parameters, and
-  neither is one that uses an effect, which it holds as a capture. A `comptime` value still holds no `fn`.
-- Cost: a closure with no captures is kept in either of two ways.
-- An `async` closure in a `let` stays an error, until a program needs it.
-- `DESIGN.md` loses "a closure literal is written directly in the argument".
-
 ### 4. A `dyn` of a type parameter, or of a reference
 
 **Decided: built.** `DynArgs`:
@@ -87,11 +53,19 @@ Taken as the work was done.
 - **A type that holds itself by what an `impl` gives is an error at the field that names the associated type.** Past 128 types that
   hold one another by value, one of which an `impl` gives, they have no end. [Rust](https://doc.rust-lang.org/reference/attributes/limits.html#the-recursion_limit-attribute)
   stops at the same count, with an error of its own at the use.
+- **A bound closure is called as a `&fn` to it is**, through its table, so there is one way into a closure. My own choice.
+- **One that reads or changes is given as a `fn` too**, held by another closure that calls it once, as every `fn` that is held owns
+  what it calls. Refused: an error, by which `run(f.move())` would hang on what the body of `f` does.
+- **A closure is not `Copy`**, and may be made so later. [Rust](https://doc.rust-lang.org/reference/types/closure.html#other-traits)
+  copies one whose captures are all copied.
+- **A `fn` type holds no closure's own type**, as which references a `fn` type gives is told before what a closure captures is known. It
+  may be built later. My own choice.
+- **What a `fn` held by value captured ends with it**, where nothing called it. It did not end at all, so `let f: fn() = …` of a closure
+  that captures is an error now, which asks for a name.
 - **What a `comptime for` gives a member is held to a bound in each type of the struct**, as the body of a function that reflects is.
 
 ## The order
 
-5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**
 7. **The `dyn` of a type parameter.**
 8. **`Unbuilt` goes**.

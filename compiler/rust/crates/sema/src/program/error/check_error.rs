@@ -86,8 +86,20 @@ pub(crate) enum CheckError {
         found: u32,
         at: Location,
     },
+    /// A parameter of a closure that no `fn` type tells the type of, written without one.
+    ClosureParamType {
+        at: Location,
+    },
+    /// A closure's own type among what a `fn` takes or gives.
+    ClosureInFn {
+        at: Location,
+    },
     /// `?` or `fail` in a closure whose result nothing states yet.
     ClosureResult {
+        at: Location,
+    },
+    /// As `ClosureResult`, in a closure that no place takes as a `fn`.
+    OwnClosureResult {
         at: Location,
     },
     /// An index of other than one position or one range.
@@ -310,8 +322,16 @@ impl CheckError {
                 if phrases[0] == phrases[1] {
                     phrases = [expected, found].map(|ty| format!("`{}`", program.ty_path(ty)));
                 }
+                let are_closures = [expected, found]
+                    .iter()
+                    .all(|&ty| matches!(program.types[ty], TyKind::Closure(_)));
                 let [expected, found] = phrases;
-                let text = if expected == found {
+                let text = if are_closures {
+                    String::from(
+                        "this closure is not the one the other values are, and each is of a type \
+                         of its own: a place of the type `&fn` holds any",
+                    )
+                } else if expected == found {
                     // What parts them is not written: whose the regions of a `fn`'s result and of
                     // its parameters are.
                     format!(
@@ -372,11 +392,33 @@ impl CheckError {
                     at,
                 )
             }
+            Self::ClosureParamType { at } => (
+                String::from(
+                    "nothing here states what the closure takes, so its parameter does, as \
+                     `|x: i32|`",
+                ),
+                at,
+            ),
+            Self::ClosureInFn { at } => (
+                String::from(
+                    "a `fn` takes no closure and gives none, as each is of a type of its own: a \
+                     `Box[fn]` holds any",
+                ),
+                at,
+            ),
             Self::ClosureResult { at } => (
                 String::from(
                     "this leaves the closure with an error or a `None`, and nothing states yet what \
                      the closure returns: the place that takes what its call gives does, as \
                      `let x: Result[i32, Error] = ...`",
+                ),
+                at,
+            ),
+            Self::OwnClosureResult { at } => (
+                String::from(
+                    "this leaves the closure with an error or a `None`, and nothing states what the \
+                     closure returns: a function does, or a `fn` type where it is written, as \
+                     `let f: &fn() -> Option[i32] = ...`",
                 ),
                 at,
             ),

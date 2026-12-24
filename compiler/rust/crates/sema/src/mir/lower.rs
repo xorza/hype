@@ -735,6 +735,12 @@ impl<'a> Lowerer<'a> {
         self.program.is_copy(ty, self.env.clone())
     }
 
+    /// Whether `expr` is a closure where it is written, and no name of one.
+    fn is_closure_written(&self, expr: ExprId) -> bool {
+        matches!(self.hir.exprs[expr], Expr::Struct { .. })
+            && matches!(self.program.types[self.ty(expr)], TyKind::Closure(_))
+    }
+
     /// The place of the program's data that `expr` names.
     fn named_data(&mut self, expr: ExprId) -> Place {
         let lent = match self.hir.exprs[expr] {
@@ -1051,12 +1057,32 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Pointer(reference), node);
             }
-            // The closure is made in a local of its own, which the `fn` keeps.
+            // The closure is made in a local of its own, which the `fn` keeps, or is the program's
+            // data where it holds nothing.
             Expr::Own(closure) => {
-                let closure = self.place(closure);
-                let place = self.place_of(dest, expr);
+                let is_closure = self.is_closure_written(closure);
+                let constant = is_closure
+                    .then(|| ConstantWriter::write(self.program, hir, self.env.clone(), closure))
+                    .flatten();
+                let place = if let Some(global) = constant {
+                    let ty = self.ty(closure);
+                    let ty = self.program.types.intern(TyKind::Ref {
+                        mutability: Mutability::Mutable,
+                        pointee: ty,
+                    });
+                    let reference = self.temp(ty, node);
+                    self.push(reference, Rvalue::Lend(global), node);
+                    self.part(reference, Projection::Deref)
+                } else {
+                    let place = self.place(closure);
+                    if is_closure {
+                        self.uncopied.push(place.local);
+                    }
+                    place
+                };
+                let dest = self.place_of(dest, expr);
                 let ty = self.ty(expr);
-                self.push(place, Rvalue::Own { place: closure, ty }, node);
+                self.push(dest, Rvalue::Own { place, ty }, node);
             }
             Expr::Len(of) => {
                 let of = self.place(of);
@@ -1162,20 +1188,21 @@ impl<'a> Lowerer<'a> {
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
             Expr::Ref { borrow, place: of } => {
-                let constant = match borrow {
-                    Borrow::Shared => {
-                        ConstantWriter::write(self.program, hir, self.env.clone(), of)
-                    }
-                    _ => None,
+                let is_closure = self.is_closure_written(of);
+                // One that holds nothing has nothing that a `&mut` to it changes.
+                let constant = if borrow == Borrow::Shared || is_closure {
+                    ConstantWriter::write(self.program, hir, self.env.clone(), of)
+                } else {
+                    None
                 };
-                let is_copy = constant.is_some() && self.is_copy(self.ty(of));
-                if let Some(global) = constant.filter(|_| is_copy) {
+                let is_lent = is_closure || constant.is_some() && self.is_copy(self.ty(of));
+                if let Some(global) = constant.filter(|_| is_lent) {
                     let dest = self.place_of(dest, expr);
                     self.push(dest, Rvalue::Lend(global), node);
                     return;
                 }
                 let place = self.place(of);
-                if constant.is_some() || self.is_of_copied_name(of) {
+                if constant.is_some() || is_closure || self.is_of_copied_name(of) {
                     self.uncopied.push(place.local);
                 }
                 self.note_read(place, hir.nodes[of]);

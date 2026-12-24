@@ -773,7 +773,8 @@ impl Machine {
 
     /// What the function called first returned, of the type `ty`.
     pub fn result(self: &Self, program: &Program, ty: TyId) -> Result[Returned, Unkept] {
-        if holds_table(program, ty) {
+        // A closure's type is of the body it is written in alone.
+        if program.types.facts(ty).holds_closure || holds_table(program, ty) {
             fail Unkept.Reference
         }
         let at = self.result else { panic("the function called first returned") }

@@ -6,6 +6,7 @@
 
 use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.body_tables.Question
+use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.fit.{allowed, ask, fits, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
@@ -293,10 +294,12 @@ fn exit_result(
         return ret
     }
     let ty = checker.resolved(checker.flow.ret)
-    let error = if checker.kind(ty) is .Infer(..) {
-        SemaError.Check(CheckError.ClosureResult(at))
-    } else {
-        other.move()
+    let error = match checker.kind(ty) {
+        .Infer(..) if is_in_own_closure(checker) => {
+            SemaError.Check(CheckError.OwnClosureResult(at))
+        },
+        .Infer(..) => SemaError.Check(CheckError.ClosureResult(at)),
+        _ => other.move(),
     }
     checker.names.error(error.move()).drop()
     None

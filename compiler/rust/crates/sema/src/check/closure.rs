@@ -12,7 +12,7 @@ use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Vis
 use crate::check::body_tables::PutOff;
 use crate::check::flow::Flow;
 use crate::check::walk::Called;
-use crate::check::{Checker, Expect, Reach, StatedArgs, Use};
+use crate::check::{Change, Checker, Expect, Reach, StatedArgs, Use};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
@@ -26,11 +26,13 @@ use crate::program::error::effect_error::EffectCallee;
 use crate::program::error::place_error::{CaptureWhy, PlaceError};
 use crate::program::error::resolve_error::Expected;
 use crate::program::lazy::Lazy;
+use crate::program::package::Symbol;
 use crate::program::reported::Reported;
-use crate::program::result_source::ResultSource;
+use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
+use crate::program::ty::{
+    ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind, TysId, VarKind,
+};
 use crate::program::used_effect::{Passing, UsedEffect};
 
 /// A closure whose body is being checked.
@@ -39,6 +41,7 @@ pub(super) struct ClosureFrame {
     /// Its first binding: one declared before it is of the code around it, and is captured.
     first: u32,
     env: Env,
+    env_by: EnvBy,
     written: Written,
     /// What it captures so far, which joins the body's `captures` once it is whole.
     captures: Vec<Capture>,
@@ -51,18 +54,28 @@ impl ClosureFrame {
     }
 }
 
+/// What says how a closure is given its captures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnvBy {
+    /// The `fn` it is taken as.
+    Place,
+    /// Its own body, by what it does with them, as far as it is checked.
+    Body,
+}
+
 /// A `fn` type a closure is given to: how, and the `fn`.
 #[derive(Debug, Clone, Copy)]
 struct Taken {
     env: Env,
     fn_ty: FnTy,
     /// The type of the place: `&fn`, `&mut fn` or `fn`; `None` where the closure is a value of
-    /// its own type, which a `Box` is made of.
+    /// its own type.
     ty: Option<TyId>,
 }
 
 impl Checker<'_> {
-    /// `|p| …` or `move |p| …`, written where `expect` states a `&fn`, a `&mut fn` or a `fn`.
+    /// `|p| …` or `move |p| …`, as what `expect` states of a `&fn`, a `&mut fn` and a `fn`, or as a
+    /// value of its own type, whose parameters state theirs and whose body says how it is called.
     pub(super) fn closure(
         &mut self,
         node: NodeId,
@@ -71,26 +84,38 @@ impl Checker<'_> {
         body: NodeId,
         expect: Expect,
     ) -> ExprId {
-        let Some(taken) = self.fn_taken(expect) else {
-            return self.not_taken(expect, node);
-        };
-        let declared = self.names.program.fn_written_count(taken.fn_ty.params);
-        if declared != params.len() {
-            let at = self.names.at(node);
-            self.names
-                .error(SemaError::Check(CheckError::ClosureParams {
-                    expected: declared,
-                    found: params.len(),
-                    at,
-                }));
+        if self.is_error_taken(expect) {
             return self.error_expr(node);
         }
-        let ret = self.stated_result(taken.fn_ty.ret, body);
+        let stated = self.fn_taken(expect);
+        if let Some(taken) = stated {
+            let declared = self.names.program.fn_written_count(taken.fn_ty.params);
+            if declared != params.len() {
+                let at = self.names.at(node);
+                self.names
+                    .error(SemaError::Check(CheckError::ClosureParams {
+                        expected: declared,
+                        found: params.len(),
+                        at,
+                    }));
+                return self.error_expr(node);
+            }
+        }
+        let (ret, env, env_by) = if let Some(taken) = stated {
+            let ret = self.stated_result(taken.fn_ty.ret, body);
+            (ret, taken.env, EnvBy::Place)
+        } else {
+            let types = &mut self.names.program.types;
+            let ret = self.body.infer.fresh(VarKind::Any, types);
+            (ret, Env::Shared, EnvBy::Body)
+        };
         let first = self.body.bindings.len();
+        let first_expr = self.body.exprs.len();
         let outer = self.enter_closure(
             ClosureFrame {
                 first,
-                env: taken.env,
+                env,
+                env_by,
                 written,
                 captures: Vec::new(),
             },
@@ -104,18 +129,10 @@ impl Checker<'_> {
             else {
                 unreachable!("a closure's parameters are its own");
             };
-            let declared = self.names.program.types.lists[taken.fn_ty.params][index::to_usize(nth)];
-            if let Some(ty) = ty {
-                let written = self.names.ty(ty, Audience::Module);
-                let at = self.names.at(ty);
-                if !self.fits(written, declared, at) {
-                    self.names.error(SemaError::Check(CheckError::Mismatch {
-                        expected: declared,
-                        found: written,
-                        at,
-                    }));
-                }
-            }
+            let declared = stated.map(|taken| {
+                self.names.program.types.lists[taken.fn_ty.params][index::to_usize(nth)]
+            });
+            let declared = self.closure_param(pattern, ty, declared);
             let token = self.names.first_token(pattern);
             let (name, mutability) = match self.names.node(pattern) {
                 Node::Name => (token, Mutability::Shared),
@@ -134,7 +151,9 @@ impl Checker<'_> {
             self.declare(name, declared, mutability);
         }
         let in_force = self.walk.in_force.len();
-        self.enter_fn_effects(taken.fn_ty, node);
+        if let Some(taken) = stated {
+            self.enter_fn_effects(taken.fn_ty, node);
+        }
         let params = first..self.body.bindings.len();
         let stmts = self.take_apart(&taken_apart);
         self.walk.pat_names.truncate(names);
@@ -152,7 +171,99 @@ impl Checker<'_> {
         self.names.leave(scope);
         self.walk.in_force.truncate(in_force);
         let frame = self.leave_closure(outer);
+        let taken = match stated {
+            Some(taken) => taken,
+            None => Taken {
+                env: self.env_found(&frame, first_expr),
+                fn_ty: self.fn_found(params.clone(), ret),
+                ty: None,
+            },
+        };
         self.closure_value(node, taken, frame, params, root)
+    }
+
+    /// The type of a closure's parameter, bound by `pattern`: what its `fn` has declared, which the
+    /// type written at `ty` is held to, or else that alone.
+    fn closure_param(
+        &mut self,
+        pattern: NodeId,
+        ty: Option<NodeId>,
+        declared: Option<TyId>,
+    ) -> TyId {
+        let written = ty.map(|ty| (self.names.ty(ty, Audience::Module), self.names.at(ty)));
+        match (declared, written) {
+            (Some(declared), Some((written, at))) => {
+                if !self.fits(written, declared, at) {
+                    self.names.error(SemaError::Check(CheckError::Mismatch {
+                        expected: declared,
+                        found: written,
+                        at,
+                    }));
+                }
+                declared
+            }
+            (Some(ty), None) | (None, Some((ty, _))) => ty,
+            (None, None) => {
+                let at = self.names.at(pattern);
+                self.names
+                    .error(SemaError::Check(CheckError::ClosureParamType { at }));
+                self.error
+            }
+        }
+    }
+
+    /// How a closure that no `fn` states is given its captures: by value where its body, the
+    /// expressions from `first_expr` on, moves one out, and else as what it changes says.
+    fn env_found(&self, frame: &ClosureFrame, first_expr: u32) -> Env {
+        let gives_away = |expr: Expr| {
+            let Expr::Move(mut place) = expr else {
+                return false;
+            };
+            while let Expr::Field { base, .. } = self.body.exprs[place] {
+                place = base;
+            }
+            let Expr::Binding(binding) = self.body.exprs[place] else {
+                return false;
+            };
+            let mut captures = frame.captures.iter();
+            captures.any(|capture| capture.binding == binding)
+        };
+        let mut body = (first_expr..self.body.exprs.len()).map(ExprId::new);
+        if body.any(|expr| gives_away(self.body.exprs[expr])) {
+            Env::Owned
+        } else {
+            frame.env
+        }
+    }
+
+    /// The `fn` type of a closure that no place states one of, of the parameters `params`: a
+    /// result that holds a reference depends on each parameter that does, and where none does on
+    /// what the closure captures.
+    fn fn_found(&mut self, params: Range<u32>, ret: TyId) -> FnTy {
+        let params = self.param_tys(params);
+        let found = self.resolved(ret);
+        let program = &mut *self.names.program;
+        let params_written = &program.types.lists[params];
+        let sources = program.sources_meant(params_written, found, ResultOf::Function);
+        FnTy {
+            head: FnHead {
+                result_from: program.result_sources.intern(&sources),
+                threads: ThreadMarks::NONE,
+            },
+            params,
+            // The references of a type put in for a variable are given.
+            ret: if sources.is_empty() { ret } else { found },
+            given: Program::NO_POSITIONS,
+            given_params: Program::NO_POSITIONS,
+        }
+    }
+
+    /// The types of the bindings `params`, as far as they are known.
+    fn param_tys(&mut self, params: Range<u32>) -> TysId {
+        let tys: Vec<TyId> = params
+            .map(|binding| self.resolved(self.body.bindings[BindingId::new(binding)].ty))
+            .collect();
+        self.names.program.types.lists.intern(&tys)
     }
 
     /// The statements that take the arguments of a closure's parameters apart, each by its pattern.
@@ -169,12 +280,13 @@ impl Checker<'_> {
         self.take_list(mark)
     }
 
-    /// A function, `def`, named where `expect` states a `&fn`, a `&mut fn` or a `fn`: a
-    /// closure that captures nothing and calls it.
+    /// A function, `def`, named where a value is, as what `expect` states of a `&fn`, a `&mut fn`
+    /// and a `fn`, or as a value of its own type: a closure that captures nothing and calls it.
     pub(super) fn function_value(&mut self, def: DefId, node: NodeId, expect: Expect) -> ExprId {
-        let Some(taken) = self.fn_taken(expect) else {
-            return self.not_taken(expect, node);
-        };
+        if self.is_error_taken(expect) {
+            return self.error_expr(node);
+        }
+        let stated = self.fn_taken(expect);
         let Ok(signature) = self.names.signature(def) else {
             return self.error_expr(node);
         };
@@ -190,7 +302,13 @@ impl Checker<'_> {
         // What each uses is not held to the other's here: the closure passes the function what
         // its type is given and what is in force, and says where it has neither.
         let count = index::to_usize(self.names.program.written_count(signature));
-        let found = self.fn_of(signature, generics, taken.fn_ty.head.threads);
+        let threads = stated.map_or(ThreadMarks::NONE, |taken| taken.fn_ty.head.threads);
+        let found = self.fn_of(signature, generics, threads);
+        let taken = stated.unwrap_or_else(|| Taken {
+            env: Env::Shared,
+            fn_ty: self.written_fn(found, count),
+            ty: None,
+        });
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
         let written = self.written_fn(found, count);
@@ -236,21 +354,15 @@ impl Checker<'_> {
         let frame = ClosureFrame {
             first,
             env: taken.env,
+            env_by: EnvBy::Place,
             written: Written::ByRef,
             captures: Vec::new(),
         };
-        let token = self.names.first_token(node);
         let mark = self.walk.stack.len();
         for nth in 0..count {
             let ty = self.names.program.types.lists[written.params][nth];
             let name = self.names.param_name(def, index::from_usize(nth));
-            let binding = self.body.bindings.push(Binding {
-                name,
-                ty,
-                mutability: Mutability::Shared,
-                role: Role::Named,
-            });
-            self.body.binding_tokens.push(token);
+            let binding = self.hidden_binding(name, ty, Mutability::Shared, node);
             let arg = self.push(Expr::Binding(binding), ty, node);
             self.walk.stack.push(arg);
         }
@@ -362,13 +474,29 @@ impl Checker<'_> {
         FnTy { params, ..fn_ty }
     }
 
-    /// A closure or a function written where no `fn` is taken: one where the type taken is
-    /// an error says nothing more.
-    fn not_taken(&mut self, expect: Expect, node: NodeId) -> ExprId {
-        match expect.ty() {
-            Some(ty) if self.resolved(ty) == self.error => self.error_expr(node),
-            _ => self.unbuilt(Unbuilt::FnUnstated, node),
-        }
+    /// Whether the place is of a type that is reported, and says nothing more.
+    fn is_error_taken(&mut self, expect: Expect) -> bool {
+        expect
+            .ty()
+            .is_some_and(|ty| self.resolved(ty) == self.error)
+    }
+
+    /// A binding that no name of the program reaches, of what is written at `node`.
+    fn hidden_binding(
+        &mut self,
+        name: Symbol,
+        ty: TyId,
+        mutability: Mutability,
+        node: NodeId,
+    ) -> BindingId {
+        let token = self.names.first_token(node);
+        self.body.binding_tokens.push(token);
+        self.body.bindings.push(Binding {
+            name,
+            ty,
+            mutability,
+            role: Role::Named,
+        })
     }
 
     /// The `fn` type `expect` states, and how a closure is given to it, where it states one.
@@ -433,8 +561,6 @@ impl Checker<'_> {
         params: Range<u32>,
         root: ExprId,
     ) -> ExprId {
-        let owner = self.body.function.expect("a body is being checked");
-        let def = self.closure_def(owner, node);
         // In the order of the fields of the tuple of them, by name.
         let program = &*self.names.program;
         frame
@@ -466,12 +592,28 @@ impl Checker<'_> {
             self.walk.stack.push(init);
         }
         let inits = self.take_list(mark);
+        self.closure_of(node, taken, frame.captures, inits, params, root)
+    }
+
+    /// The closure whose body `root` is, as [`closure_value`](Self::closure_value) gives it, with
+    /// each of `captures` set by its place in `inits`.
+    fn closure_of(
+        &mut self,
+        node: NodeId,
+        taken: Taken,
+        mut captures: Vec<Capture>,
+        inits: IdList<Expr>,
+        params: Range<u32>,
+        root: ExprId,
+    ) -> ExprId {
+        let owner = self.body.function.expect("a body is being checked");
+        let def = self.closure_def(owner, node);
         let closure_ty = match self.identity_args(owner) {
             Ok(args) => self.names.intern(TyKind::Closure(ClosureTy { def, args })),
             Err(Reported(())) => self.error,
         };
         let value = self.push(Expr::Struct { inits }, closure_ty, node);
-        // One a `Box` is made of is held to what the `Box` is taken as.
+        // One of its own type is held to what it is taken as, where it is.
         if taken.ty.is_some() {
             self.crosses(closure_ty, taken.fn_ty.head.threads, node);
         }
@@ -496,7 +638,7 @@ impl Checker<'_> {
             (Some(taken_ty), Env::Owned) => self.push(Expr::Own(value), taken_ty, node),
         };
         let start = index::from_usize(self.body.captures.len());
-        self.body.captures.append(&mut frame.captures);
+        self.body.captures.append(&mut captures);
         let captures = start..index::from_usize(self.body.captures.len());
         self.body.closures.push(ClosureBody {
             def,
@@ -509,6 +651,7 @@ impl Checker<'_> {
             result_from: taken.fn_ty.head.result_from,
             given: taken.fn_ty.given,
         });
+        self.keep_captures(self.body.closures.len() - 1);
         value
     }
 
@@ -539,23 +682,181 @@ impl Checker<'_> {
         def
     }
 
-    /// Whether the closure `def`, written in the body, is one of `fn_ty`.
-    pub(super) fn is_closure_of(&mut self, def: DefId, fn_ty: FnTy, at: Location) -> bool {
-        let Some(closure) = self.body.closures.iter().find(|closure| closure.def == def) else {
-            return false;
-        };
-        let (params, ret) = (closure.params.clone(), closure.ret);
-        let (result_from, given) = (closure.result_from, closure.given);
-        let count = index::to_usize(params.end - params.start);
-        self.names.program.types.lists[fn_ty.params].len() == count
-            && params.zip(0..count).all(|(binding, nth)| {
-                let found = self.body.bindings[BindingId::new(binding)].ty;
-                let expected = self.names.program.types.lists[fn_ty.params][nth];
+    /// The closure `def` of the body.
+    fn closure_body(&self, def: DefId) -> ClosureBody {
+        let mut closures = self.body.closures.iter();
+        let closure = closures.find(|closure| closure.def == def);
+        closure
+            .expect("a closure's type is of the body it is written in")
+            .clone()
+    }
+
+    /// The `fn` type of a closure of the body, as far as its types are known.
+    fn fn_of_closure(&mut self, closure: &ClosureBody) -> FnTy {
+        FnTy {
+            head: FnHead {
+                result_from: closure.result_from,
+                threads: ThreadMarks::NONE,
+            },
+            params: self.param_tys(closure.params.clone()),
+            ret: closure.ret,
+            given: closure.given,
+            given_params: Program::NO_POSITIONS,
+        }
+    }
+
+    /// Holds the closure `def`, of the type `closure_ty`, given as `env` says at `node`, to the
+    /// `fn_ty` it is taken as. What it is not is reported.
+    pub(super) fn closure_as(
+        &mut self,
+        ClosureTy { def, .. }: ClosureTy,
+        closure_ty: TyId,
+        fn_ty: FnTy,
+        env: Env,
+        node: NodeId,
+    ) {
+        self.crosses(closure_ty, fn_ty.head.threads, node);
+        let closure = self.closure_body(def);
+        let at = self.names.at(node);
+        let found = self.fn_of_closure(&closure);
+        if !self.is_fn_of_closure(found, fn_ty, at) {
+            let ret = self.resolved(found.ret);
+            let found = FnTy { ret, ..found };
+            let ty = self.names.intern(TyKind::Fn(found));
+            if !self.names.program.types.facts(ty).holds_error {
+                let _reported = self.other_fn(found, fn_ty, node);
+            }
+            return;
+        }
+        match (closure.env, env) {
+            (Env::Shared, _)
+            | (Env::Mutable, Env::Mutable | Env::Owned)
+            | (Env::Owned, Env::Owned) => {}
+            (Env::Mutable, Env::Shared) => {
+                self.names
+                    .error(SemaError::Place(PlaceError::ClosureLentChanges { at }));
+            }
+            (Env::Owned, Env::Shared | Env::Mutable) => {
+                self.names
+                    .error(SemaError::Place(PlaceError::ClosureLentOnce { at }));
+            }
+        }
+    }
+
+    /// Whether a closure of the `fn` type `found` is one of `expected`.
+    fn is_fn_of_closure(&mut self, found: FnTy, expected: FnTy, at: Location) -> bool {
+        let count = self.names.program.types.lists[found.params].len();
+        self.names.program.types.lists[expected.params].len() == count
+            && (0..count).all(|nth| {
+                let lists = &self.names.program.types.lists;
+                let (found, expected) = (lists[found.params][nth], lists[expected.params][nth]);
                 self.is_same(found, expected, at)
             })
-            && self.is_same(ret, fn_ty.ret, at)
-            && result_from == fn_ty.head.result_from
-            && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
+            && self.is_same(found.ret, expected.ret, at)
+            && found.head.result_from == expected.head.result_from
+            && self.settled_given(found.ret, found.given)
+                == self.settled_given(expected.ret, expected.given)
+    }
+
+    /// `closure`, a value of a closure's own type where a `fn` is taken, as that `fn`; `None`
+    /// where the two are not these.
+    pub(super) fn closure_given(
+        &mut self,
+        closure: ExprId,
+        found: TyId,
+        expected: TyId,
+    ) -> Option<ExprId> {
+        let (TyKind::Closure(closure_ty), TyKind::Fn(fn_ty)) =
+            (self.kind(found), self.kind(expected))
+        else {
+            return None;
+        };
+        let node = self.node(closure);
+        self.closure_as(closure_ty, found, fn_ty, Env::Owned, node);
+        let body = self.closure_body(closure_ty.def);
+        Some(if body.env == Env::Owned {
+            self.push(Expr::Own(closure), expected, node)
+        } else {
+            self.called_once(closure, &body, expected, fn_ty)
+        })
+    }
+
+    /// `closure`, whose function `body` is lent its captures, as a `fn` of the type `expected`,
+    /// which its function owns: another closure, which holds it and calls it.
+    fn called_once(
+        &mut self,
+        closure: ExprId,
+        body: &ClosureBody,
+        expected: TyId,
+        fn_ty: FnTy,
+    ) -> ExprId {
+        let node = self.node(closure);
+        let name = self.names.program.symbols.intern("closure");
+        let held = self.hidden_binding(name, body.ty, Mutability::Mutable, node);
+        let first = self.body.bindings.len();
+        let mark = self.walk.stack.len();
+        for param in body.params.clone() {
+            let Binding { name, ty, .. } = self.body.bindings[BindingId::new(param)];
+            let param = self.hidden_binding(name, ty, Mutability::Shared, node);
+            let arg = self.push(Expr::Binding(param), ty, node);
+            self.walk.stack.push(arg);
+        }
+        let params = first..self.body.bindings.len();
+        let args = self.take_list(mark);
+        let place = self.push(Expr::Binding(held), body.ty, node);
+        let callee = self.closure_called(place, body);
+        let root = self.push(Expr::CallFn { callee, args }, body.ret, node);
+        let init = Expr::Init {
+            field: 0,
+            value: closure,
+        };
+        let init = self.push(init, body.ty, node);
+        let mark = self.walk.stack.len();
+        self.walk.stack.push(init);
+        let inits = self.take_list(mark);
+        let captures = Vec::from([Capture {
+            binding: held,
+            by: CaptureBy::Value,
+            node,
+            name,
+        }]);
+        let taken = Taken {
+            env: Env::Owned,
+            fn_ty: FnTy {
+                head: FnHead {
+                    result_from: body.result_from,
+                    ..fn_ty.head
+                },
+                ret: body.ret,
+                given: body.given,
+                ..fn_ty
+            },
+            ty: Some(expected),
+        };
+        self.closure_of(node, taken, captures, inits, params, root)
+    }
+
+    /// The closure `body` in `place` as the `fn` that a call of it calls: lent, or given away
+    /// where its function owns its captures.
+    fn closure_called(&mut self, place: ExprId, body: &ClosureBody) -> ExprId {
+        let node = self.node(place);
+        let fn_ty = self.fn_of_closure(body);
+        let fn_ty = self.names.intern(TyKind::Fn(fn_ty));
+        let (mutability, borrow) = match body.env {
+            Env::Shared => (Mutability::Shared, Borrow::Shared),
+            Env::Mutable => {
+                self.changeable(place, Change::Borrow);
+                (Mutability::Mutable, Borrow::TwoPhase)
+            }
+            Env::Owned => {
+                let closure = self.taken(place);
+                return self.push(Expr::Own(closure), fn_ty, node);
+            }
+        };
+        let ty = self.names.reference(mutability, body.ty);
+        let reference = self.push(Expr::Ref { borrow, place }, ty, node);
+        let ty = self.names.reference(mutability, fn_ty);
+        self.push(Expr::Unsize(reference), ty, node)
     }
 
     /// The generic parameters of `def` as its arguments for itself.
@@ -634,6 +935,12 @@ impl Checker<'_> {
         false
     }
 
+    /// Whether the code being checked is of a closure that no `fn` type states the result of.
+    pub(super) fn is_in_own_closure(&self) -> bool {
+        let frame = self.walk.closure_frames.last();
+        frame.is_some_and(|frame| frame.env_by == EnvBy::Body)
+    }
+
     /// How a place whose binding is `binding` is reached in the closure being checked, where
     /// the closure captures it and does not own it.
     pub(super) fn captured_reach(&self, binding: BindingId) -> Option<Reach> {
@@ -642,10 +949,13 @@ impl Checker<'_> {
             .captures
             .iter()
             .find(|capture| capture.binding == binding)?;
-        match (capture.by, frame.env) {
-            (CaptureBy::Value, Env::Owned) => None,
-            (CaptureBy::Value, _) => Some(Reach::Captured(binding, CaptureWhy::CalledAgain)),
-            (CaptureBy::Ref | CaptureBy::Mut, _) => {
+        match (capture.by, frame.env, frame.env_by) {
+            // What it gives away makes it one called once.
+            (CaptureBy::Value, Env::Owned, _) | (CaptureBy::Value, _, EnvBy::Body) => None,
+            (CaptureBy::Value, _, EnvBy::Place) => {
+                Some(Reach::Captured(binding, CaptureWhy::CalledAgain))
+            }
+            (CaptureBy::Ref | CaptureBy::Mut, _, _) => {
                 Some(Reach::Captured(binding, CaptureWhy::ByReference))
             }
         }
@@ -656,27 +966,32 @@ impl Checker<'_> {
     /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
     pub(super) fn capture_changed(&mut self, binding: BindingId, at: Location) {
         for frame in self.walk.closure_frames.iter_mut().rev() {
-            let env = frame.env;
+            let (env, env_by) = (frame.env, frame.env_by);
             let Some(capture) = frame.captured(binding) else {
                 return;
             };
-            if env == Env::Shared {
+            if (env, env_by) == (Env::Shared, EnvBy::Place) {
                 let name = self.body.bindings[binding].name;
                 self.names
                     .error(SemaError::Place(PlaceError::ClosureChanges { name, at }));
                 return;
             }
-            match capture.by {
-                CaptureBy::Ref => capture.by = CaptureBy::Mut,
-                CaptureBy::Mut => {}
-                CaptureBy::Value => return,
+            let is_own = capture.by == CaptureBy::Value;
+            if !is_own {
+                capture.by = CaptureBy::Mut;
+            }
+            if env == Env::Shared {
+                frame.env = Env::Mutable;
+            }
+            if is_own {
+                return;
             }
         }
     }
 
     /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
-    /// `callee`: a call of the closure a `fn` holds, or a `&fn`, a `&mut fn` or a `Box[fn]`
-    /// refers to.
+    /// `callee`: a call of a closure, or of the one a `fn` holds, or a `&fn`, a `&mut fn` or a
+    /// `Box[fn]` refers to.
     pub(super) fn call_fn(
         &mut self,
         mut place: ExprId,
@@ -687,7 +1002,18 @@ impl Checker<'_> {
         while let Some(value) = self.box_get(place) {
             place = value;
         }
-        let ty = self.known(self.body.tys[place], callee);
+        let mut ty = self.known(self.body.tys[place], callee);
+        while let TyKind::Ref { pointee, .. } = self.kind(ty)
+            && matches!(self.kind(pointee), TyKind::Closure(_) | TyKind::Ref { .. })
+        {
+            place = self.push(Expr::Deref(place), pointee, callee);
+            ty = pointee;
+        }
+        if let TyKind::Closure(ClosureTy { def, .. }) = self.kind(ty) {
+            let body = self.closure_body(def);
+            place = self.closure_called(place, &body);
+            ty = self.ty(place);
+        }
         let fn_ty = match self.kind(ty) {
             TyKind::Ref { pointee, .. } => match self.kind(pointee) {
                 TyKind::Fn(fn_ty) => Some(fn_ty),
@@ -744,21 +1070,73 @@ impl Checker<'_> {
         self.push(Expr::CallFn { callee, args }, fn_ty.ret, node)
     }
 
+    /// Keeps what the closure `nth` of the body captures, in the types known now: its settled
+    /// ones take their place at the body's end.
+    fn keep_captures(&mut self, nth: usize) {
+        let ClosureBody {
+            def,
+            ty: closure_ty,
+            captures: Range { start, end },
+            ..
+        } = self.body.closures[nth];
+        let mut fields = Vec::new();
+        let mut held = Vec::new();
+        for nth in index::to_usize(start)..index::to_usize(end) {
+            let Capture {
+                binding, by, name, ..
+            } = self.body.captures[nth];
+            let Binding { ty, role, .. } = self.body.bindings[binding];
+            if let Role::Effect(effect) = role {
+                held.push((name, effect));
+            }
+            let ty = self.resolved(ty);
+            let ty = match by {
+                CaptureBy::Ref => self.names.reference(Mutability::Shared, ty),
+                CaptureBy::Mut => self.names.reference(Mutability::Mutable, ty),
+                CaptureBy::Value => ty,
+            };
+            fields.push(TupleField { name, ty });
+        }
+        let program = &mut *self.names.program;
+        let captures = if fields.is_empty() {
+            program.types.intern(TyKind::Unit)
+        } else {
+            program.tuple(&mut fields)
+        };
+        program.closure_captures.insert(def, captures);
+        program.closure_effects.insert(def, held);
+        program.closure_tuples.insert(closure_ty, captures);
+    }
+
+    /// Reports the first expression whose type holds a `fn` that takes or gives a closure's own
+    /// type: which references such a `fn` holds is told before those the closure captures are known.
+    pub(super) fn refuse_fn_of_closure(&mut self) {
+        let types = &self.names.program.types;
+        let is_one = |ty: TyId| types.facts(ty).holds_fn_of_closure;
+        let mut exprs = self.body.exprs.ids();
+        let written = exprs.find(|&expr| is_one(self.body.tys[expr]));
+        let written = written.or_else(|| {
+            let mut closures = self.body.closures.iter();
+            let closure = closures.find(|closure| types.facts(closure.ret).holds_closure);
+            closure.map(|closure| closure.root)
+        });
+        if let Some(expr) = written {
+            let at = self.names.at(self.node(expr));
+            self.names
+                .error(SemaError::Check(CheckError::ClosureInFn { at }));
+        }
+    }
+
     /// Each closure of the body with the types its function's settled: what it captures, as
     /// the program keeps it, and its signature.
     pub(super) fn settle_closures(&mut self) {
-        let mut fields = Vec::new();
         let mut tys = Vec::new();
         for nth in 0..self.body.closures.len() {
+            self.keep_captures(nth);
             let ClosureBody {
                 def,
                 ty,
                 params: Range { start, end },
-                captures:
-                    Range {
-                        start: first,
-                        end: last,
-                    },
                 env,
                 ret,
                 result_from,
@@ -769,23 +1147,6 @@ impl Checker<'_> {
             let ret = self.resolved(ret);
             self.body.closures[nth].ret = ret;
             self.body.closures[nth].given = given;
-            fields.clear();
-            let mut held = Vec::new();
-            for nth in index::to_usize(first)..index::to_usize(last) {
-                let Capture {
-                    binding, by, name, ..
-                } = self.body.captures[nth];
-                let Binding { ty, role, .. } = self.body.bindings[binding];
-                if let Role::Effect(effect) = role {
-                    held.push((name, effect));
-                }
-                let ty = match by {
-                    CaptureBy::Ref => self.names.reference(Mutability::Shared, ty),
-                    CaptureBy::Mut => self.names.reference(Mutability::Mutable, ty),
-                    CaptureBy::Value => ty,
-                };
-                fields.push(TupleField { name, ty });
-            }
             let env_ty = match env {
                 Env::Shared => self.names.reference(Mutability::Shared, ty),
                 Env::Mutable => self.names.reference(Mutability::Mutable, ty),
@@ -802,13 +1163,6 @@ impl Checker<'_> {
                 })
                 .collect();
             let effects = program.effects.intern(&passed);
-            let captures = if fields.is_empty() {
-                program.types.intern(TyKind::Unit)
-            } else {
-                program.tuple(&mut fields)
-            };
-            program.closure_captures.insert(def, captures);
-            program.closure_effects.insert(def, held);
             let result_from = program.past_captures(result_from);
             tys.insert(0, env_ty);
             let params = program.types.lists.intern(&tys);

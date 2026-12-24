@@ -317,6 +317,9 @@ impl Checker<'_> {
             let at = self.names.at_token(token);
             let ty = self.resolved(self.flow.ret);
             self.names.error(match self.kind(ty) {
+                TyKind::Infer(_) if self.is_in_own_closure() => {
+                    SemaError::Check(CheckError::OwnClosureResult { at })
+                }
                 TyKind::Infer(_) => SemaError::Check(CheckError::ClosureResult { at }),
                 _ => other(at),
             });

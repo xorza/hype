@@ -1,0 +1,236 @@
+//- package
+name = "corpus.closure_values"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A closure that a `let` holds: called by its name, lent as a `&fn` and a `&mut fn`, given as a `fn`
+// and in a `Box`, as what its body does with its captures allows. And one that captures nothing,
+// and a function's name, lent for good.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Send
+use core.ops.Destroy
+use core.vec.Vec
+use std.out.Out
+
+struct Counted { name: &Str, ends: *mut i32 }
+impl Destroy for Counted {
+    fn destroy(self: &mut Self) {
+        unsafe { *self.ends += 1 }
+    }
+}
+
+struct Held[T] { value: T }
+
+struct Point { x: i32 }
+
+struct Rule { rule: &fn(i32) -> i32 }
+
+trait Shape {
+    fn area(self: &Self) -> i32
+}
+impl Shape for i32 {
+    fn area(self: &Self) -> i32 {
+        *self * *self
+    }
+}
+
+fn add(n: i32) -> i32 {
+    n + 10
+}
+fn sub(n: i32) -> i32 {
+    n - 10
+}
+
+fn apply(f: &fn(i32) -> i32) -> i32 {
+    f(1)
+}
+fn for_two(f: &mut fn(i32)) {
+    f(3)
+    f(4)
+}
+fn once(f: fn() -> i32) -> i32 {
+    f()
+}
+fn never(f: fn() -> i32) { }
+
+fn sent(f: &fn(i32) -> i32 + Send) -> i32 {
+    f(2)
+}
+
+fn give(counted: Counted) -> i32
+        uses Out {
+    Out.print("given ${counted.name}")
+    1
+}
+
+fn chosen(is_sum: bool) -> &fn(i32) -> i32 {
+    if is_sum { add } else { |x| x }
+}
+fn shape() -> &dyn Shape {
+    &7_i32
+}
+// One in a function that uses an effect, and does not itself, is no less a constant.
+fn quiet() -> Rule
+        uses Out {
+    Out.print("quiet")
+    Rule(rule: |x| x * 100)
+}
+
+fn ends_of(values: &[i32]) -> i32 {
+    let at = |n: usize| &values[n]
+    *at(0) * 10 + *at(values.len() - 1)
+}
+
+fn of_param(p: &Point) -> i32 {
+    let x = |p: &Point| &p.x
+    let other = Point(x: 50)
+    *x(p) + *x(&other)
+}
+
+fn generic[T](value: T, f: fn(T) -> i32) -> i32 {
+    let next = |x: i32| x + 1
+    let same = |value: T| value.move()
+    next(f(same(value.move())))
+}
+
+fn boxed(heap: Heap, n: i32) -> Box[fn(i32) -> i32] {
+    let times = move |x: i32| x * n
+    Box.new(heap, times.move())
+}
+
+fn called(heap: Heap)
+        uses Out {
+    let n = 100_i32
+    let plus = |x: i32| x + n
+    // 101 101 201
+    Out.print("${apply(&plus)} ${plus(1)} ${plus(plus(1))}")
+    let lent = &plus
+    // 102, through the reference, and 102 as one that may be sent.
+    Out.print("${lent(2)} ${sent(&plus)}")
+    let around = |x: i32| plus(x) * 2
+    // (1 + 100) * 2
+    Out.print("${around(1)}")
+    mut total = 0_i32
+    mut count = |x: i32| total += x
+    for_two(&mut count)
+    count(5)
+    // 3 + 4 + 5
+    Out.print("${total}")
+    mut start = 0_i32
+    mut next = move || {
+        start += 1
+        start
+    }
+    // Its own copy goes on: 1 2, and 0 outside.
+    Out.print("${next()} ${next()} ${start}")
+    let by_pattern = |(a:, b:): (a: i32, b: i32), mut c: i32| {
+        c += 1
+        a * b + c
+    }
+    // 2 * 3 + (4 + 1)
+    Out.print("${by_pattern((a: 2, b: 3), 4)}")
+    let early = |x: i32| {
+        if x > 5 {
+            return 5_i32
+        }
+        x
+    }
+    // 5 3
+    Out.print("${early(9)} ${early(3)}")
+    // 4 * 10 + 6, 6 + 50, and (4 + 1) + 1
+    Out.print("${ends_of(&[4, 5, 6])} ${of_param(&Point(x: 6))} ${generic(4_i32, |x| x + 1)}")
+    // 5 * 3
+    Out.print("${boxed(heap, 3)(5)}")
+    let held = Held(value: |x: i32| x - 1)
+    let some = Some(|x: i32| x + 7)
+    // 0 8
+    Out.print("${held.value(1)} ${if &some is Some(f) { f(1) } else { 0 }}")
+    mut list = Vec.new(heap)
+    for n in 1_i32..4 {
+        list.push(move |x: i32| x * n)
+    }
+    mut sum = 0_i32
+    for f in &list {
+        sum += f(10)
+    }
+    // 10 + 20 + 30
+    Out.print("${sum}")
+}
+
+fn length(name: &&Str) -> i32 {
+    if name.len() == 1 { 1 } else { 0 }
+}
+
+fn constant()
+        uses Out {
+    let plus: &fn(i32) -> i32 = |x| x + 1
+    let is_sum = plus(1) == 2
+    // 2 11 -9
+    Out.print(
+        "${plus(1)} ${apply(if is_sum { add } else { sub })} ${apply(if is_sum { sub } else { add })}",
+    )
+    // 17 7 49
+    Out.print("${chosen(true)(7)} ${chosen(false)(7)} ${shape().area()}")
+    Out.print("${quiet().rule(3)}")
+    let named = add
+    // 11 11
+    Out.print("${named(1)} ${apply(&named)}")
+    let n = 1_i32
+    let own = |x: i32| x + n
+    let table: Array[&fn(i32) -> i32, 3] = [add, sub, &own]
+    // 11 -9 2
+    Out.print("${table[0](1)} ${table[1](1)} ${table[2](1)}")
+    let owned: fn() -> i32 = || 9
+    Out.print("${owned()}")
+}
+
+fn given()
+        uses Out {
+    mut count = 0_i32
+    let ends: *mut i32 = &mut count
+    let a = Counted(name: "a", ends:)
+    let gives = move || give(a.move())
+    // Called by its name, it gives `a` away.
+    Out.print("${gives()} ${unsafe { *ends }}")
+    let b = Counted(name: "b", ends:)
+    let gives = move || give(b.move())
+    Out.print("${once(gives.move())} ${unsafe { *ends }}")
+    let c = Counted(name: "c", ends:)
+    let reads = move || length(&c.name)
+    // One that only reads is given too, and ends with its call.
+    Out.print("${reads()} ${reads()} ${unsafe { *ends }}")
+    Out.print("${once(reads.move())} ${unsafe { *ends }}")
+    let d = Counted(name: "d", ends:)
+    mut calls = 0_i32
+    mut changes = move || {
+        calls += 1
+        calls + length(&d.name)
+    }
+    Out.print("${changes()} ${once(changes.move())} ${unsafe { *ends }}")
+    let e = Counted(name: "e", ends:)
+    let reads = move || length(&e.name)
+    never(reads.move())
+    Out.print("${unsafe { *ends }}")
+    let f = Counted(name: "f", ends:)
+    let gives = move || give(f.move())
+    never(gives.move())
+    Out.print("${unsafe { *ends }}")
+    {
+        let g = Counted(name: "g", ends:)
+        let unused = move || give(g.move())
+    }
+    Out.print("${unsafe { *ends }}")
+    let h = Counted(name: "h", ends:)
+    let dropped = move || h.name.len()
+    dropped.drop()
+    Out.print("${unsafe { *ends }}")
+}
+
+fn main(heap: Heap)
+        uses Out {
+    called(heap)
+    constant()
+    given()
+}

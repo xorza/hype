@@ -41,7 +41,6 @@ use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_value}
 use program.trait_ref.BoundsOf
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
-use program.unbuilt.Unbuilt
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
@@ -633,11 +632,6 @@ impl Resolver {
     pub fn error(self: &mut Self, error: SemaError) -> Reported {
         self.program.errors.push(error)
         Reported()
-    }
-
-    pub fn unbuilt(self: &mut Self, what: Unbuilt, node: NodeId) -> Reported {
-        let at = self.at(node)
-        self.error(SemaError.Unbuilt(what:, at:))
     }
 
     /// Reports that `what` belongs where `node` stands.

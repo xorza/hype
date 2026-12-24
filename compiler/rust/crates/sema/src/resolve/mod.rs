@@ -30,7 +30,6 @@ use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::trait_ref::BoundsOf;
 use crate::program::ty::{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
-use crate::program::unbuilt::Unbuilt;
 use crate::program::variant::Variant;
 use crate::value::{Value, ValueId};
 
@@ -621,11 +620,6 @@ impl<'p> Resolver<'p> {
     pub(crate) fn error(&mut self, error: SemaError) -> Reported {
         self.program.errors.push(error);
         Reported(())
-    }
-
-    pub(crate) fn unbuilt(&mut self, what: Unbuilt, node: NodeId) -> Reported {
-        let at = self.at(node);
-        self.error(SemaError::Unbuilt { what, at })
     }
 
     /// Reports that `what` belongs where `node` stands.

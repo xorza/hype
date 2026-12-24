@@ -64,7 +64,6 @@ main.start
     _9: ()
     _10: &fn(i64) uses dyn Out
     _11: &main.start.{closure#0}
-    _12: main.start.{closure#0}
 bb0:
     StorageLive(_1)
     _1 = Quiet()
@@ -101,13 +100,10 @@ bb5:
     StorageDead(_4)
     StorageLive(_10)
     StorageLive(_11)
-    StorageLive(_12)
-    _12 = ()
-    _11 = &_12
+    _11 = &const () ""
     _10 = Erase(_11 as fn(i64) uses dyn Out)
     _0 = call main.call[main.Quiet](_10, _3) -> bb6
 bb6:
-    StorageDead(_12)
     StorageDead(_11)
     StorageDead(_10)
     StorageDead(_3)

@@ -11,7 +11,7 @@ use crate::program::def::DefId;
 use crate::program::error::{note, text_at, told};
 use crate::program::package::Symbol;
 use crate::program::result_source::ResultSource;
-use crate::program::ty::TyId;
+use crate::program::ty::{TyId, TyKind};
 
 /// What is wrong with a reference: what it is lent from, and until when.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,12 +113,21 @@ impl BorrowError {
                     }
                 };
                 if let Some(ty) = uncopied {
-                    notes.push(Note {
-                        message: format!(
+                    let message = if matches!(program.types[ty], TyKind::Closure(_)) {
+                        String::from(
+                            "a closure lives as long as the program where it captures nothing and \
+                             its function has no type parameter: another is bound first, as \
+                             `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`",
+                        )
+                    } else {
+                        format!(
                             "a constant lives as long as the program where its type is `Copy`, \
                              and {} is not",
                             program.ty_phrase(ty)
-                        ),
+                        )
+                    };
+                    notes.push(Note {
+                        message,
                         location: None,
                     });
                 }

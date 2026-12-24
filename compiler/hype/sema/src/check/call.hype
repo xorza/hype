@@ -112,10 +112,10 @@ pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
         .Dyn(..) |
         .Fn(..) |
         .Ref(..) |
+        .Closure(..) |
         .Param(..) |
         .Assoc(..) => false,
         .Infer(..) => panic("a signature states its types"),
-        .Closure(..) => panic("a closure's type is written nowhere"),
     }
 }
 

@@ -1,0 +1,152 @@
+//- main
+// Closures that a `let` holds, used as what their bodies do not allow: one that changes what it
+// captured lent as a `&fn`, one that gives a capture away lent or called twice; one given with no
+// `&` and no `.move()`; one whose parameters or whose result nothing states; one of another `fn`; one
+// that outlives what it captured; one that a `fn` takes or gives; and one in a `comptime` value.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Send
+
+effect Log { fn log(self: &mut Self, x: i32) }
+
+struct Player { hp: i32 }
+
+trait Shape {
+    fn area(self: &Self) -> i32
+}
+
+fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
+fn change(f: &mut fn(i32) -> i32) -> i32 { f(1) }
+fn once(f: fn(i32) -> i32) -> i32 { f(1) }
+fn sent(f: &fn(i32) -> i32 + Send) { }
+fn need[T: Send](x: &T) { }
+fn same[T](x: T) -> T { x.move() }
+fn call[T](f: &fn() -> T) -> T { f() }
+fn eat(p: Player) -> i32 { p.hp }
+
+fn changes() {
+    mut total = 0_i32
+    let fixed = |x: i32| {
+        total += x
+        x
+    }
+    let a = fixed(1)
+    let b = apply(&fixed)
+    mut count = |x: i32| {
+        total += x
+        x
+    }
+    let c = apply(&count)
+    let d = count(1)
+    let shared = &count
+    let e = shared(1)
+}
+
+fn gives(heap: Heap) {
+    let p = Player(hp: 1)
+    let give = move |x: i32| eat(p.move())
+    let a = apply(&give)
+    let b: Box[fn(i32) -> i32] = Box.new(heap, give.move())
+    let r = Player(hp: 1)
+    let by_reference = |x: i32| eat(r.move())
+}
+
+fn uncopied() {
+    let f = |x: i32| x
+    let a = apply(f)
+    let b = f
+}
+
+fn after_given() {
+    let p = Player(hp: 1)
+    let give = move |x: i32| eat(p.move())
+    let a = give(1)
+    let b = give(1)
+    let f = |x: i32| x
+    let c = once(f.move())
+    let d = f(1)
+}
+
+fn unstated() {
+    let a = |x| x
+    let b = a(1_i32)
+    let c = |(a:, b:), _| a
+    let d = |x: Option[i32]| x? + 1
+    let e = |x: i32| fail x
+    let f = |x: i32| { x + 1 }
+    let g: &fn(i64) -> i64 = &f
+    let h = f(1, 2)
+    let i: i32 = |x: i32| x
+    let j: i32 = apply
+    let k = [f.move(), |x: i32| x]
+    let l: &dyn Shape = &|x: i32| x
+    |x: i32| x
+}
+
+fn of_effect()
+        uses Log {
+    let say = |x: i32| {
+        Log.log(x)
+        x
+    }
+    sent(&say)
+    need(&say)
+}
+
+fn lent() -> &fn(i32) -> i32 {
+    let f = |x: i32| x
+    &f
+}
+
+fn generic[T](x: T) -> &fn(i32) -> i32 { |x| x }
+
+fn ended() -> i32 {
+    let n = 5_i32
+    let bound: &fn(i32) -> i32 = |x| x + n
+    let owned: fn() -> i32 = || n
+    let inner = {
+        let m = 1_i32
+        |x: i32| x + m
+    }
+    bound(1) + inner(1)
+}
+
+fn of_arguments(a: &i32) -> i32 {
+    let larger = |a: &i32, b: &i32| if *a > *b { a } else { b }
+    let b = {
+        let near = 1_i32
+        larger(a, &near)
+    }
+    *b
+}
+
+fn while_lent() -> i32 {
+    mut total = 0_i32
+    mut count = |x: i32| total += x
+    count(1)
+    let seen = total
+    count(1)
+    seen
+}
+
+fn of_closure() {
+    let outer = |x: i32| |y: i32| x + y
+}
+
+fn of_closures() {
+    let made = call(|| |y: i32| y)
+    let passed = same(|x: i32| x)
+    let a = passed(1)
+}
+
+fn computed() -> i32 {
+    comptime NEXT = |x: i32| x + 1
+    NEXT(1)
+}
+
+fn main() { }
+
+// A function's name is a closure, which has no fields.
+fn field_of_function() {
+    let a = apply.count
+}

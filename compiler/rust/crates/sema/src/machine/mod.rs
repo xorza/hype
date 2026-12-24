@@ -1001,7 +1001,8 @@ impl Machine {
 
     /// What the function called first returned, of the type `ty`.
     pub(crate) fn result(&self, program: &Program, ty: TyId) -> Result<Returned, Unkept> {
-        if program.holds_table(ty) {
+        // A closure's type is of the body it is written in alone.
+        if program.types.facts(ty).holds_closure || program.holds_table(ty) {
             return Err(Unkept::Reference);
         }
         let at = self.result.expect("the function called first returned");

@@ -22,6 +22,10 @@ pub struct TyFacts {
     pub holds_error: bool,
     /// Whether it holds the name of a value in place of the value, `Value.Named`.
     pub names_value: bool,
+    /// Whether it holds a closure's own type.
+    pub holds_closure: bool,
+    /// Whether it holds a `fn` that takes or gives a value of one.
+    pub holds_fn_of_closure: bool,
     /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
     pub node_count: usize,
 }
@@ -32,6 +36,8 @@ comptime NO_FACTS: TyFacts = TyFacts(
     holds_infer: false,
     holds_error: false,
     names_value: false,
+    holds_closure: false,
+    holds_fn_of_closure: false,
     node_count: 0,
 )
 
@@ -44,6 +50,8 @@ impl TyFacts {
             holds_infer: self.holds_infer || other.holds_infer,
             holds_error: self.holds_error || other.holds_error,
             names_value: self.names_value || other.names_value,
+            holds_closure: self.holds_closure || other.holds_closure,
+            holds_fn_of_closure: self.holds_fn_of_closure || other.holds_fn_of_closure,
             node_count: if node_count > NODES_MAX { NODES_MAX + 1 } else { node_count },
         )
     }
@@ -98,6 +106,8 @@ impl Types {
                 holds_infer: kind is .Infer(..),
                 holds_error: kind is .Error,
                 names_value: false,
+                holds_closure: kind is .Closure(..),
+                holds_fn_of_closure: false,
                 node_count: 1,
             )
             self
@@ -106,6 +116,8 @@ impl Types {
                     false
                 })
                 .drop()
+            facts.holds_fn_of_closure = facts.holds_fn_of_closure ||
+                kind is .Fn(..) && facts.holds_closure
             self.facts.push(facts).drop()
         }
         ty
@@ -133,6 +145,8 @@ impl Types {
                 holds_infer: self.values[value] is .Infer(..),
                 holds_error: false,
                 names_value: self.values[value] is .Named(..),
+                holds_closure: false,
+                holds_fn_of_closure: false,
                 node_count: 0,
             ),
         }

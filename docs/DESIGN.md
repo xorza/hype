@@ -839,8 +839,26 @@ run(move || store(name.move()))
 players.each(print_player)                     // a plain function fits too
 ```
 
-A closure literal is written directly in the argument, without `&`.
+A closure written as an argument has no `&`, as the parameter says how it is passed. One that a name holds is lent or given, as any value:
 
+```
+let add_bonus = |x: i32| x + bonus             // a value of a type of its own
+apply(&add_bonus)
+add_bonus(1)
+
+mut grow = |x: i32| total += x                 // changes what it captured
+values.for_each(&mut grow)
+
+let double: &fn(i32) -> i32 = |x| x * 2        // captures nothing: a constant in place
+apply(if is_fast { add } else { slow_add })
+```
+
+- **A closure is a value of a type of its own**, a struct of what it captured, as in [Rust](https://doc.rust-lang.org/reference/types/closure.html). So a `T` may be one, two closures are never of one type, and a place that takes several states `&fn`. A name that a `let` gives a closure or a function holds one: `let f = |x: i32| x + n`, `let g = add`. Its parameters state their types, as nothing else does, and what it returns is what its body gives, so `?` and `fail` are errors in it, where nothing says what they leave with.
+- **What its body does with what it captured says how it is passed**: as a `&fn` where it reads, as a `&mut fn` where it changes, and by `.move()` alone, once, where it gives a capture away. A call by its name does the same. Any of them is given as a `fn`: `run(f.move())`.
+- **A closure is not copied**, as a struct with no `@derive(Copy)` is not. Refused: a copy where each capture is one, as in Rust, by which a new capture ends the copies of code elsewhere.
+- **A closure that captures something is bound before a `let` lends it**: `let f: &fn() = || Out.print(n)` is an error that says so, as `let r = &make()` is. Refused: such a `let` that holds the closure to the end of the block, an exception to how long a value in no place lives.
+- **A `fn` type takes and gives no closure of its own type**, as `&fn() -> T` with a `T` that is one: a `Box[fn]` is what a function gives.
+- **An `async` closure is written where an `async fn` is taken**, and no `let` holds it by a type of its own, until a program needs it: its run lies in what holds it.
 - **A `fn` held by value is not lent**: `each(&f)` of an `f: fn()` is an error, as it is called at most once and a `&fn` any number of times.
 - **A closure's parameter is a pattern that matches every value**, as a `let`'s is, `pairs.each(|(key:, value:)| …)` and `|mut n| …`, and the argument is given to it whole. As in [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html). A function's parameter is a name, as its type stands beside it.
 - A function is given as a `fn` by its name alone, and the `fn` type says its arguments: `apply(same)` of `fn same[T](x: T) -> T`. Refused: `apply(same[i32])`, until a program needs it, where a closure that calls it says the same.
@@ -976,7 +994,7 @@ sort(&mut PRIMES)                               // an error: `PRIMES` never chan
 
 - **`&NAME` of a `comptime` binding refers to the binding's own data**, and so do `NAME[i]`, `NAME.len()` and `for x in &NAME`, which copy nothing more than they read. Refused: a copy lent, by which a function gives a table through a closure, or builds it on the heap.
 - **Only where its type is `Copy`.** A value with a destructor would end once for each use, and an `Atomic` would be one place that every use changes, as [Rust](https://doc.rust-lang.org/reference/destructors.html#constant-promotion) has it of a value with neither a destructor nor interior mutability. A `&` to another is of a copy, which ends as any value does. Cost: a plain struct needs `@derive(Copy)` to be lent for good.
-- **A constant in place is lent for good too**: `&[1, 2]`, `&5`, `&Point(x: 0, y: 0)`. It is a literal, one with a `-` before it, a `comptime` binding's name, a struct, a tuple, an array or a variant of constants, or a `&` to one, of a type that names no type parameter. Refused: `comptime` names alone. Cost: whether a value lasts is no longer said by a name.
+- **A constant in place is lent for good too**: `&[1, 2]`, `&5`, `&Point(x: 0, y: 0)`. It is a literal, one with a `-` before it, a `comptime` binding's name, a struct, a tuple, an array or a variant of constants, or a `&` to one, of a type that names no type parameter. So is a closure that captures nothing, and a function's name, which have nothing to copy or to end: `let f: &fn(i32) -> i32 = |x| x + 1`. One that uses an effect holds it as a capture, and one in a function with a type parameter is of a type that names it. Refused: `comptime` names alone. Cost: whether a value lasts is no longer said by a name.
 - **An operator and a call make no constant**: `&(a + 1)`, `&(1 / 0)` and `&f()` are of a value that ends with its statement, whatever they hold, so nothing is computed where a reference is taken, and nothing can fail there. Rust took them in and [had to narrow it](https://rust-lang.github.io/rfcs/3027-infallible-promotion.html), as a division by zero in a branch that never runs stopped the build.
 - **A `&` to a `comptime` parameter of a generic is of a copy**, as its data would be each instance's own.
 - **`&mut NAME` is an error**, and so is a method that takes `NAME` by `&mut`: it would change a copy that nobody sees. `mut mine = NAME` makes a copy to change, and `&mut [1, 2]` is a new value. Refused: a warning, as Rust's [`const_item_mutation`](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#const-item-mutation), after which the change is still lost.

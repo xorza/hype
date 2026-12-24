@@ -5,14 +5,14 @@ use core::ops::Range;
 use crate::hir::{Borrow, Expr, ExprId, Hir};
 use crate::program::Program;
 use crate::program::comptime_value::{Constant, GlobalData, GlobalId, GlobalLink, LinkTarget};
-use crate::program::ty::TyKind;
+use crate::program::ty::{ClosureTy, TyKind};
 use crate::value::Value;
 use crate::value::scalar::Scalar;
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
-/// is `Copy`. An operator and a call are none, so nothing is computed, and nothing can fail,
-/// where a reference is taken.
+/// is `Copy`, or a closure that captures nothing. An operator and a call are none, so nothing is
+/// computed, and nothing can fail, where a reference is taken.
 #[derive(Debug)]
 pub(crate) struct ConstantWriter<'a> {
     program: &'a mut Program,
@@ -39,6 +39,15 @@ impl<'a> ConstantWriter<'a> {
             return Some(global);
         }
         let ty = hir.tys[expr];
+        if let (Expr::Struct { inits }, TyKind::Closure(ClosureTy { def, .. })) =
+            (hir.exprs[expr], program.types[ty])
+        {
+            // It holds nothing, so its data is that of a `()`.
+            let is_constant =
+                hir.lists[inits].is_empty() && program.written_generic_count(def) == 0;
+            let unit = program.types.intern(TyKind::Unit);
+            return is_constant.then(|| program.push_global(None, unit, &Constant::zeroed(0)));
+        }
         let may_be = matches!(
             hir.exprs[expr],
             Expr::Literal(_)

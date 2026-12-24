@@ -56,6 +56,14 @@ pub enum CheckError {
     AwaitPlace(callee: AwaitCallee, why: AwaitWhy, at: Location),
     /// `?` or `fail` in a closure whose result nothing states yet.
     ClosureResult(at: Location),
+    /// As `ClosureResult`, in a closure that no place takes as a `fn`.
+    OwnClosureResult(at: Location),
+    /// A parameter of a closure that no `fn` type tells the type of, written without one.
+    ClosureParamType(at: Location),
+    /// A closure's own type among what a `fn` takes or gives.
+    ClosureInFn(at: Location),
+    /// An `async` closure or function that no `async fn` takes.
+    AsyncUnstated(at: Location),
     /// An index of other than one position or one range.
     IndexArgs(at: Location),
     /// An index of a value of the type `ty`, which is no array or slice.
@@ -184,6 +192,13 @@ impl CheckError {
             .Mismatch(expected:, found:, at:) => {
                 // Two types that read the same name types of one name: their modules tell
                 // them apart.
+                if program.types[expected] is .Closure(..) && program.types[found] is .Closure(..) {
+                    let text = String.from(
+                        program.heap,
+                        "this closure is not the one the other values are, and each is of a type of its own: a place of the type `&fn` holds any",
+                    )
+                    return told(text.move(), at, Vec.new(program.heap))
+                }
                 let is_same = ty_phrase(program, expected) == ty_phrase(program, found)
                 let expected = mismatched(program, expected, is_same)
                 let found = mismatched(program, found, is_same)
@@ -304,6 +319,34 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`",
+                ),
+                location: at,
+            ),
+            .OwnClosureResult(at) => (
+                message: String.from(
+                    program.heap,
+                    "this leaves the closure with an error or a `None`, and nothing states what the closure returns: a function does, or a `fn` type where it is written, as `let f: &fn() -> Option[i32] = ...`",
+                ),
+                location: at,
+            ),
+            .ClosureParamType(at) => (
+                message: String.from(
+                    program.heap,
+                    "nothing here states what the closure takes, so its parameter does, as `|x: i32|`",
+                ),
+                location: at,
+            ),
+            .ClosureInFn(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any",
+                ),
+                location: at,
+            ),
+            .AsyncUnstated(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `async` closure or function is a value only where an `async fn` is taken, as its run lies in what holds it",
                 ),
                 location: at,
             ),

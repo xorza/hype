@@ -37,6 +37,9 @@ src/main.hype:18:5: error: this cannot be assigned to
 src/main.hype:19:5: error: this cannot be assigned to
     make() = make()
     ^^^^^^
-src/main.hype:21:5: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:21:5: error: this cannot be assigned to
     assign = 10_i32
     ^^^^^^
+src/main.hype:21:14: error: expected a closure, found `i32`
+    assign = 10_i32
+             ^^^^^^

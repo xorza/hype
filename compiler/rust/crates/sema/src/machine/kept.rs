@@ -155,11 +155,7 @@ impl<'a> Kept<'a> {
                 });
                 return Ok(None);
             }
-            TyKind::Adt { .. }
-            | TyKind::Tuple(_)
-            | TyKind::Closure(_)
-            | TyKind::Ref { .. }
-            | TyKind::Ptr { .. }
+            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Ref { .. } | TyKind::Ptr { .. }
                 if count != 1 =>
             {
                 open.extend((0..count).map(|nth| Reached {
@@ -182,7 +178,7 @@ impl<'a> Kept<'a> {
                 );
                 return Ok(None);
             }
-            TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Closure(_) => {
+            TyKind::Adt { .. } | TyKind::Tuple(_) => {
                 let fields = 0..program.field_count(ty);
                 open.extend(fields.map(|field| part(program.field_slot(ty, field))));
                 return Ok(None);
@@ -192,7 +188,7 @@ impl<'a> Kept<'a> {
                 pointee,
             } => (Some(mutability), pointee),
             TyKind::Ptr { pointee, .. } => (None, pointee),
-            TyKind::Fn(_) => return Err(Unkept::Reference),
+            TyKind::Fn(_) | TyKind::Closure(_) => return Err(Unkept::Reference),
             _ => return Ok(None),
         };
         let (elem, count) = match program.types[pointee] {

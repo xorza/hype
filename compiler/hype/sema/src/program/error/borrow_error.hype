@@ -101,10 +101,17 @@ impl BorrowError {
                     },
                 }
                 if uncopied is Some(ty) {
-                    let message = String.from(
-                        program.heap,
-                        "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)} is not",
-                    )
+                    let message = if program.types[ty] is .Closure(..) {
+                        String.from(
+                            program.heap,
+                            "a closure lives as long as the program where it captures nothing and its function has no type parameter: another is bound first, as `let f = |x: i32| x + n`, and is lent as `&f` or given as `f.move()`",
+                        )
+                    } else {
+                        String.from(
+                            program.heap,
+                            "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)} is not",
+                        )
+                    }
                     notes.push(Note(message: message.move(), location: None))
                 }
                 (message: message.move(), location: lent.at)

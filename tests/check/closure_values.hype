@@ -1,0 +1,58 @@
+//- main
+// A closure as a value of its own type: what its body does with its captures says whether a call
+// lends it as `&fn`, as `&mut fn` or gives it away, and so may what takes it. One given as a `fn`
+// that its body does not make one is held by another, which calls it.
+use core.alloc.Heap
+use core.box.Box
+
+struct Player { hp: i32 }
+
+struct Rule { check: &fn(i32) -> i32 }
+
+fn add(n: i32) -> i32 { n + 1 }
+
+fn same[T](x: T) -> T { x.move() }
+
+fn apply(f: &fn(i32) -> i32) -> i32 { f(1) }
+
+fn change(f: &mut fn(i32)) { f(1) }
+
+fn once(f: fn() -> i32) -> i32 { f() }
+
+fn eat(p: Player) -> i32 { p.hp }
+
+fn main(heap: Heap) {
+    let n = 1_i32
+    let reads = |x: i32| x + n
+    let a = reads(1) + apply(&reads)
+    let b = (&reads)(2)
+    mut total = 0_i32
+    mut changes = |x: i32| total += x
+    changes(1)
+    change(&mut changes)
+    let p = Player(hp: 1)
+    let gives = move || eat(p.move())
+    let c = once(gives.move())
+    let q = Player(hp: 1)
+    let holds = move || q.hp
+    let d = holds() + once(holds.move())
+    let named = add
+    let e = named(1)
+    let generic = same
+    let f = generic(1_i32)
+    let boxed: Box[fn(i32) -> i32] = Box.new(heap, named.move())
+    let g = boxed(1)
+}
+
+fn kept(is_first: bool) -> Rule {
+    let empty: &fn(i32) -> i32 = |x| x
+    let owned: fn() -> i32 = || 1
+    Rule(check: if is_first { add } else { empty })
+}
+
+// Its result is of its parameters, or of what it captured where they refer to nothing.
+fn sources(values: &[i32], a: &i32) -> i32 {
+    let at = |n: usize| &values[n]
+    let larger = |a: &i32, b: &i32| if *a > *b { a } else { b }
+    *at(0) + *larger(a, at(1))
+}

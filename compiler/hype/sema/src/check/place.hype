@@ -272,7 +272,9 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
     ty = checker.resolved(ty)
     loop {
         ty = match checker.kind(ty) {
-            .Fn(..) => return Some(field_of(checker, base, name, checker.node(base))),
+            .Fn(..) | .Closure(..) => {
+                return Some(field_of(checker, base, name, checker.node(base)))
+            },
             .Ref(pointee:, ..) => pointee,
             _ => boxed(checker, ty)?,
         }
@@ -441,9 +443,11 @@ pub(parent) fn field(
                     checker.expected(Expected.Value, base)
                     checker.error_expr(node)
                 },
+                // A function's name is a closure, which has no fields.
                 _ => {
-                    checker.named_value(Named.Def(def), base, Expect.Anything).drop()
-                    checker.error_expr(node)
+                    let base = checker.named_value(Named.Def(def), base, Expect.Anything)
+                    let name = checker.field_name(name)
+                    field_of(checker, base, name, node)
                 },
             },
             Ok(named) => {

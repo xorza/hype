@@ -25,9 +25,9 @@ src/main.hype:14:12: error: a call does not name its arguments
 src/main.hype:15:5: error: expected a function
     two(1, true)(2)
     ^^^^^^^^^^^^
-src/main.hype:16:6: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+src/main.hype:16:5: error: this value is not used: `.drop()` discards it
     (two)(1, true)
-     ^^^
+    ^^^^^^^^^^^^^^
 src/main.hype:18:7: error: `i32` has no method `double`
     x.double().drop()
       ^^^^^^
