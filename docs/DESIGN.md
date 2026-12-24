@@ -2,7 +2,7 @@
 
 # Hype
 
-File extension: `.hype`. Library type and function names in the examples are placeholders, and the examples leave out their `use` lines. What is stated here is decided, built or not: what waits is in [`unbuilt.md`](unbuilt.md) and the [roadmap](roadmap.md).
+File extension: `.hype`. Library type and function names in the examples are placeholders, and the examples leave out their `use` lines. What is stated here is decided, built or not: what is not built is in the [roadmap](roadmap.md).
 
 ## Goals
 

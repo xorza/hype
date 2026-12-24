@@ -52,8 +52,8 @@ Rust, so it is the whole repository's.
 - **A decision lives in the `AGENTS.md` of the folder it governs, or in a doc comment**, with its
   reason and source. Language decisions live in `docs/DESIGN.md`, a refused option beside its rule.
 - **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
-  dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has
-  no proposal yet, `roadmap.md` the order the work is taken in, `todo.md` ideas
+  dated facts and measurements a decision cites, `roadmap.md` what is not built, in the order it is taken in, with what is
+  decided of it, `todo.md` ideas
   nobody has decided, and a `proposal-*.md` one piece of work: its plan and the reasons for what it
   decides. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of a compiler to its `AGENTS.md` or a doc comment; the proposal is deleted with
