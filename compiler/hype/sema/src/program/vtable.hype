@@ -95,7 +95,7 @@ impl Index[VTableId] for Tables {
 pub comptime DROP_SLOT: usize = 0
 
 /// The library's `drop_in_place`, where it declares one.
-pub(parent) fn drop_in_place(program: &Program) -> Option[DefId] {
+pub fn drop_in_place(program: &Program) -> Option[DefId] {
     for (key: def, value: found) in &program.intrinsics {
         if *found == Ok(Intrinsic.DropInPlace) {
             return Some(*def)

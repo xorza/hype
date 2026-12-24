@@ -158,8 +158,8 @@ impl Program {
 
     /// Whether ending a value of the type may run a destructor: a struct's or an enum's that
     /// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
-    /// tuple, an array and a closure may; a type parameter may be any type. A `fn` by value is
-    /// a loan of its closure, whose captures end where it is written.
+    /// tuple, an array and a closure may; a type parameter may be any type, and a `fn` by value,
+    /// which owns its closure, may hold one.
     pub(crate) fn may_destroy(&self, ty: TyId) -> bool {
         self.destroys_with(ty, Params::AsMarked)
     }
@@ -181,7 +181,7 @@ impl Program {
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.destroys_with(elem, params),
             TyKind::Closure(_) => self.destroys_with(self.captures(ty), params),
             // Any type may stand behind it, and any may an impl give.
-            TyKind::Dyn(_) | TyKind::Assoc(_) => true,
+            TyKind::Dyn(_) | TyKind::Fn(_) | TyKind::Assoc(_) => true,
             TyKind::Param(_) => params == Params::AsMarked,
             TyKind::Bool
             | TyKind::Char
@@ -190,7 +190,6 @@ impl Program {
             | TyKind::Unit
             | TyKind::Never
             | TyKind::Str
-            | TyKind::Fn(_)
             | TyKind::Ref { .. }
             | TyKind::Ptr { .. }
             | TyKind::Infer(_)

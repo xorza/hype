@@ -61,13 +61,7 @@ impl<'a> Destroyer<'a> {
                 continue;
             };
             let ty = destroyer.mir.place_ty(destroyer.program, place);
-            // A closure a `fn` held by value lends ends where it is written.
-            let is_erased = matches!(destroyer.program.types[ty], TyKind::Dyn(_) | TyKind::Fn(_))
-                && destroyer.mir.is_behind(place);
-            if is_erased {
-                let first = destroyer.erased(place, next, node);
-                destroyer.mir.blocks[block].terminator = Terminator::Goto(first);
-            } else if destroyer.program.may_destroy(ty) {
+            if destroyer.program.may_destroy(ty) {
                 let first = destroyer.end(place, ty, next, node);
                 destroyer.mir.blocks[block].terminator = Terminator::Goto(first);
             }
@@ -108,6 +102,19 @@ impl<'a> Destroyer<'a> {
                 let first = self.values(place, elem, Operand::Copy(len), next, node);
                 let read = Statement::Assign(len, Rvalue::Len(place));
                 next = self.mir.push_block(&[read], Terminator::Goto(first), node);
+            }
+            TyKind::Dyn(_) | TyKind::Fn(_) => {
+                // No table says how to end what it is of where `core` declares no `drop_in_place`.
+                if self.program.drop_in_place().is_none() {
+                    return next;
+                }
+                // A `fn` held by value says where its closure is itself.
+                let holder = if self.mir.is_behind(place) {
+                    self.mir.holder(place)
+                } else {
+                    place
+                };
+                return self.erased(holder, next, node);
             }
             _ => unreachable!("a type that may run a destructor holds values"),
         }
@@ -153,11 +160,10 @@ impl<'a> Destroyer<'a> {
         self.mir.push_block(&[lend], call, node)
     }
 
-    /// The end of the value `place` holds, whose type a `dyn` or a `fn` hides: the function of
-    /// its table that ends one, given where it is.
-    fn erased(&mut self, place: Place, next: BlockId, node: NodeId) -> BlockId {
-        let pointer = self.mir.holder(place);
-        let args = self.mir.operands.intern(&[Operand::Copy(pointer)]);
+    /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
+    /// function of its table that ends one.
+    fn erased(&mut self, holder: Place, next: BlockId, node: NodeId) -> BlockId {
+        let args = self.mir.operands.intern(&[Operand::Copy(holder)]);
         let unit = self.program.types.intern(TyKind::Unit);
         let no_params = self.program.types.lists.intern(&[]);
         let call = Terminator::Call {

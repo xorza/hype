@@ -162,8 +162,8 @@ pub fn has_destructor(program: &Program, def: DefId) -> bool {
 
 /// Whether ending a value of the type may run a destructor: a struct's or an enum's that
 /// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
-/// tuple, an array and a closure may; a type parameter may be any type. A `fn` by value is
-/// a loan of its closure, whose captures end where it is written.
+/// tuple, an array and a closure may; a type parameter may be any type, and a `fn` by value,
+/// which owns its closure, may hold one.
 pub fn may_destroy(program: &Program, ty: TyId) -> bool {
     destroys_with(program, ty, Params.AsMarked)
 }
@@ -196,7 +196,7 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
         .ArrayTy(elem:, ..) | .Slice(elem) => destroys_with(program, elem, params),
         .Closure(..) => destroys_with(program, captures(program, ty), params),
         // Any type may stand behind it, and any may an impl give.
-        .Dyn(..) | .Assoc(..) => true,
+        .Dyn(..) | .Fn(..) | .Assoc(..) => true,
         .Param(..) => params == Params.AsMarked,
         .Bool |
         .Char |
@@ -205,7 +205,6 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
         .Unit |
         .NeverTy |
         .StrTy |
-        .Fn(..) |
         .Ref(..) |
         .Ptr(..) |
         .Infer(..) |

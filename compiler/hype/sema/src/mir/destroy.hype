@@ -17,7 +17,7 @@ use program.ownership.{has_destructor, may_destroy}
 use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, TyKind}
-use program.vtable.DROP_SLOT
+use program.vtable.{DROP_SLOT, drop_in_place}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
 use value.Value
@@ -61,13 +61,7 @@ impl Destroyer {
                 _ => { continue },
             }
             let ty = destroyer.mir.place_ty(destroyer.program, place)
-            // A closure a `fn` held by value lends ends where it is written.
-            let is_erased = destroyer.program.types[ty] is .Dyn(..) | .Fn(..) &&
-                destroyer.mir.is_behind(place)
-            if is_erased {
-                let first = destroyer.erased(heap, place, next, node)
-                destroyer.mir.blocks[block].terminator = Terminator.Goto(first)
-            } else if may_destroy(destroyer.program, ty) {
+            if may_destroy(destroyer.program, ty) {
                 let first = destroyer.end(heap, place, ty, next, node)
                 destroyer.mir.blocks[block].terminator = Terminator.Goto(first)
             }
@@ -127,6 +121,19 @@ impl Destroyer {
                 let read = Statement.Assign(place: len, value: Rvalue.Len(place))
                 next = self.mir.push_block(&[read], Terminator.Goto(first), node)
             },
+            .Dyn(..) | .Fn(..) => {
+                // No table says how to end what it is of where `core` declares no `drop_in_place`.
+                if drop_in_place(self.program) is None {
+                    return next
+                }
+                // A `fn` held by value says where its closure is itself.
+                let holder = if self.mir.is_behind(place) {
+                    self.mir.holder(heap, place)
+                } else {
+                    place
+                }
+                return self.erased(holder, next, node)
+            },
             _ => panic("a type that may run a destructor holds values"),
         }
         let def = match self.program.types[ty] {
@@ -159,11 +166,10 @@ impl Destroyer {
         self.mir.push_block(&[lend], call, node)
     }
 
-    /// The end of the value `place` holds, whose type a `dyn` or a `fn` hides: the function of
-    /// its table that ends one, given where it is.
-    fn erased(self: &mut Self, heap: Heap, place: Place, next: BlockId, node: NodeId) -> BlockId {
-        let pointer = self.mir.holder(heap, place)
-        let args = self.mir.operands.intern(&[Operand.Copy(pointer)])
+    /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
+    /// function of its table that ends one.
+    fn erased(self: &mut Self, holder: Place, next: BlockId, node: NodeId) -> BlockId {
+        let args = self.mir.operands.intern(&[Operand.Copy(holder)])
         let unit = self.program.types.intern(TyKind.Unit)
         let no_params = self.program.types.lists.intern(&[])
         let call = Terminator.Call(

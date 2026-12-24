@@ -1,0 +1,73 @@
+//- package
+name = "corpus.fn_ends"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a closure owns ends once: after the call of a `fn` held by value, or with the `fn` where
+// nothing calls it.
+use core.ops.Destroy
+use std.out.Out
+
+struct Counted { ends: *mut i32 }
+impl Destroy for Counted {
+    fn destroy(self: &mut Self) {
+        unsafe { *self.ends += 1 }
+    }
+}
+
+fn take(counted: Counted) { }
+
+fn once(f: fn()) {
+    f()
+}
+fn never(f: fn()) { }
+fn if_asked(f: fn(), is_asked: bool) {
+    if is_asked {
+        f()
+    }
+}
+fn never_generic[T](f: T) { }
+// The `fn` is what another closure holds.
+fn passed_never(f: fn()) {
+    never(move || f())
+}
+fn passed_once(f: fn()) {
+    once(move || f())
+}
+
+fn main()
+        uses Out {
+    mut count = 0_i32
+    let ends: *mut i32 = &mut count
+    let a = Counted(ends:)
+    once(move || take(a.move()))
+    Out.print("${unsafe { *ends }}")
+    let b = Counted(ends:)
+    never(move || take(b.move()))
+    Out.print("${unsafe { *ends }}")
+    let c = Counted(ends:)
+    if_asked(move || take(c.move()), true)
+    Out.print("${unsafe { *ends }}")
+    let d = Counted(ends:)
+    if_asked(move || take(d.move()), false)
+    Out.print("${unsafe { *ends }}")
+    // Two in one: 5 and 6.
+    let e = Counted(ends:)
+    let f = Counted(ends:)
+    never(move || {
+        take(e.move())
+        take(f.move())
+    })
+    Out.print("${unsafe { *ends }}")
+    let g = Counted(ends:)
+    never_generic(move || take(g.move()))
+    Out.print("${unsafe { *ends }}")
+    never(|| Out.print("not printed"))
+    let h = Counted(ends:)
+    passed_never(move || take(h.move()))
+    Out.print("${unsafe { *ends }}")
+    let i = Counted(ends:)
+    passed_once(move || take(i.move()))
+    Out.print("${unsafe { *ends }}")
+}
