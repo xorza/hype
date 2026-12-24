@@ -61,6 +61,7 @@ export enum LangItem {
     RuntimeUnlock,
     RuntimeStartThread,
     RuntimeThread,
+    RuntimeFault,
     RuntimeChild,
     RuntimePanicLock,
     RuntimeStart,
@@ -88,7 +89,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 64] = [
+pub comptime LANG_ITEMS: Array[LangItem, 65] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -129,6 +130,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 64] = [
     LangItem.RuntimeUnlock,
     LangItem.RuntimeStartThread,
     LangItem.RuntimeThread,
+    LangItem.RuntimeFault,
     LangItem.RuntimeChild,
     LangItem.RuntimePanicLock,
     LangItem.RuntimeStart,

@@ -143,6 +143,9 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     .RuntimeThread | .RuntimeChild => {
                         is_plain_fn(resolver, def, signature, &[bytes], LangTy.Unit)
                     },
+                    .RuntimeFault => {
+                        is_plain_fn(resolver, def, signature, &[bytes, bytes], LangTy.Unit)
+                    },
                     .RuntimePanicLock | .RuntimeStart => {
                         is_plain_fn(resolver, def, signature, &[], LangTy.Unit)
                     },

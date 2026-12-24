@@ -14,6 +14,8 @@ export enum Name {
     /// Where the system's library starts a thread: it calls the library's `runtime_thread`, this
     /// instance.
     ThreadEntry(runtime: InstanceId),
+    /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
+    FaultEntry(runtime: InstanceId),
     /// The text of a string literal.
     Text(id: Symbol),
     /// Data known at compile time.

@@ -2,12 +2,14 @@
 //! name. A call of one has 32 bytes of the stack to itself above the stack pointer, below
 //! what it is passed there, and takes its first arguments in `rcx`, `rdx`, `r8` and `r9`.
 
+use code.Label
 use extension.Extension
 use machine.{Machine, Mem}
 use names.Names
 use reg.Reg
 use width.Width
 use x86_64.assembler.X64Assembler
+use x86_64.inst.{BinaryOp, Cond}
 use x86_64.reg.{R8, R9, RAX, RCX, RDX, RSP}
 
 /// The frame of a function that calls [`write_error`]: what the call has to itself, its fifth
@@ -20,6 +22,11 @@ comptime WRITTEN: Mem = Mem(base: RSP, offset: 40)
 
 /// `STD_ERROR_HANDLE`, which is -12.
 comptime STDERR: u64 = 0xffff_fff4
+
+comptime STACK_OVERFLOW: u64 = 0xc000_00fd
+
+/// What a handler of exceptions returns to have the next one handle it: `EXCEPTION_CONTINUE_SEARCH`.
+pub(parent) comptime CONTINUE_SEARCH: u64 = 0
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to the standard error: 0
 /// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
@@ -48,4 +55,14 @@ pub(parent) fn exit(asm: &mut X64Assembler, names: &mut Names) {
 pub(parent) fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov_imm(RCX, 0)
     asm.call_system(names.import("ExitThread", None))
+}
+
+/// Goes to `other` where the exception that `rcx` leads to is no `STATUS_STACK_OVERFLOW`. No register that
+/// Windows has kept is lost.
+pub(parent) fn if_no_overflow(asm: &mut X64Assembler, other: Label) {
+    asm.load(Width.X, Extension.Zero, RAX, Mem(base: RCX, offset: 0))
+    asm.load(Width.W, Extension.Zero, RAX, Mem(base: RAX, offset: 0))
+    asm.mov_imm(RDX, STACK_OVERFLOW)
+    asm.arith(BinaryOp.Cmp, RAX, RDX)
+    asm.branch_if(Cond.Ne, other)
 }

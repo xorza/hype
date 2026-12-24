@@ -1235,6 +1235,10 @@ impl Building {
                 let run = runtime(program, called, intrinsic)?
                 self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
             },
+            .FaultEntry => {
+                let run = runtime(program, called, intrinsic)?
+                self.push(Op.Name(Name.FaultEntry(run)), Class.Word)
+            },
             .StartData => self.push(Op.Name(Name.StartData), Class.Word),
             // As many bytes as are written here are copied as a struct of the size is. Of any other
             // number a function copies them.

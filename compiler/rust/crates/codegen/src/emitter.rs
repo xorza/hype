@@ -829,8 +829,12 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                         self.thread_entry(dest, run)?;
                     }
                     Some(Intrinsic::StartData) => self.start_data(dest),
-                    Some(Intrinsic::RandomWord) => {
-                        self.asm.mov_imm(M::LHS, Intrinsic::FIXED_WORD);
+                    Some(fixed @ (Intrinsic::RandomWord | Intrinsic::FaultEntry)) => {
+                        let word = match fixed {
+                            Intrinsic::RandomWord => Intrinsic::FIXED_WORD,
+                            _ => 0,
+                        };
+                        self.asm.mov_imm(M::LHS, word);
                         let (to, ty) = self.place(dest, M::TO);
                         self.store_scalar(self.scalar(ty), M::LHS, to);
                     }

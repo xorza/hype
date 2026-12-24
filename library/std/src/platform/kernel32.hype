@@ -7,6 +7,7 @@ use core.target
 use core.target.Os
 
 pub(parent) unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
+pub(parent) unsafe extern fn AddVectoredExceptionHandler(first: u32, handler: usize) -> usize
 pub unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
 pub unsafe extern fn CloseHandle(handle: isize) -> i32
 pub(parent) unsafe extern fn CompareStringOrdinal(
@@ -156,6 +157,7 @@ pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
 pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
 pub unsafe extern fn SetEvent(event: isize) -> i32
 pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
+pub(parent) unsafe extern fn SetThreadStackGuarantee(size: *mut u32) -> i32
 pub(parent) unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
 pub(parent) unsafe extern fn UpdateProcThreadAttribute(

@@ -102,6 +102,10 @@ pub enum Intrinsic {
     /// thread with: it is given a word by the system's convention, and runs
     /// `@lang(runtime_thread)` with it.
     ThreadEntry,
+    /// `fn fault_entry() -> usize`: the address of a function that the system calls where an address is
+    /// read or written that the program has no memory at. It runs `@lang(runtime_fault)` with what the
+    /// system says of it. 0 in a program this compiler builds, which has no such function.
+    FaultEntry,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -173,6 +177,7 @@ impl Intrinsic {
             (None, "clone") => Self::Clone,
             (None, "clone_child") => Self::CloneChild,
             (None, "thread_entry") => Self::ThreadEntry,
+            (None, "fault_entry") => Self::FaultEntry,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
             (None, "copy_bytes") => Self::CopyBytes,
@@ -264,6 +269,7 @@ impl Intrinsic {
                  e: usize, f: usize) -> isize"
             }
             Self::ThreadEntry => "fn thread_entry() -> usize",
+            Self::FaultEntry => "fn fault_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::CopyBytes => "unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)",
@@ -315,6 +321,7 @@ impl Intrinsic {
                 | Self::Clone
                 | Self::CloneChild
                 | Self::ThreadEntry
+                | Self::FaultEntry
                 | Self::HeapAlloc
                 | Self::HeapFree
                 | Self::CopyBytes
@@ -426,6 +433,7 @@ mod tests {
             ("clone", Intrinsic::Clone),
             ("clone_child", Intrinsic::CloneChild),
             ("thread_entry", Intrinsic::ThreadEntry),
+            ("fault_entry", Intrinsic::FaultEntry),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
         }

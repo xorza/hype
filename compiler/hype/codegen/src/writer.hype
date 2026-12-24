@@ -221,6 +221,10 @@ impl[M: Machine] Writer[M] {
                 let run = self.names.function(Item.Instance(runtime))
                 self.asm.write_thread_entry(&mut self.names, system, run)
             },
+            .FaultEntry(runtime) => {
+                let run = self.names.function(Item.Instance(runtime))
+                self.asm.write_fault_entry(&mut self.names, system, run)
+            },
             .Instance(instance) => {
                 let registers = job.registers
                 let function = job.functions.list.get(&instance) else {
@@ -284,6 +288,7 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) {
         .Main => out.append("run"),
         .Panic => out.append("panic"),
         .ThreadEntry(..) => out.append("thread"),
+        .FaultEntry(..) => out.append("fault"),
         .Instance(value) => out.append(instance_path(program, program.instances[value])),
     }
 }

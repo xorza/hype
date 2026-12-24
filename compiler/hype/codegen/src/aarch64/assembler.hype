@@ -532,6 +532,11 @@ impl Machine for A64Assembler {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
+
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+        mut runtime = Runtime(asm: self, names:, system:)
+        runtime.fault_entry(run)
+    }
 }
 
 /// Whether an instruction of an operator holds its right operand.

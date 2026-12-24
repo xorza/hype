@@ -429,7 +429,7 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Bool &&
                 safety == Safety.Unsafe
         },
-        .ThreadEntry, None => {
+        .ThreadEntry | .FaultEntry, None => {
             generics.is_empty() && params.is_empty() && ret == usize_ty && safety == Safety.Safe
         },
         .Syscall | .Clone | .CloneChild, None => {

@@ -193,6 +193,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
+- **A full stack is told by where the fault is**: at most 64 KiB from the stack pointer, where a program has memory for as long as its stack has room.
+  One rule serves the first thread, those of ours, and C's, on Linux and macOS alike. Windows has an exception for it. Refused: the bounds of the
+  page that guards each thread, as [Rust](https://doc.rust-lang.org/nightly/src/std/sys/pal/unix/stack_overflow/handler_signal.rs.html) has them, asked of each system by calls of
+  its own and kept for each thread. What a fault is told on is 64 KiB of pages for each thread, of which none is touched before. Cost: two system calls more as
+  a thread starts, and two as it ends.
 
 ## Tasks
 

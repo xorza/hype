@@ -122,6 +122,9 @@ fn runtime_unlock(word: *mut u64) -> bool { false }
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) { }
 @lang(runtime_thread)
 fn runtime_thread(argument: usize) { }
+// What the system calls with two words.
+@lang(runtime_fault)
+fn runtime_fault(info: *mut u8) { }
 @lang(runtime_child)
 fn runtime_child(argument: usize) { }
 @lang(runtime_panic_lock)

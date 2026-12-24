@@ -1829,6 +1829,7 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::Clone
             | Intrinsic::CloneChild
             | Intrinsic::ThreadEntry
+            | Intrinsic::FaultEntry
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::CopyBytes

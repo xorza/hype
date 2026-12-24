@@ -114,6 +114,16 @@ impl Runtime {
         self.asm.leave(&[])
     }
 
+    /// What the system calls at a fault, on a stack that has room, with the number of the signal, what is said
+    /// of it, and the registers. It returns to what has those as they were.
+    pub(parent) fn fault_entry(self: &mut Self, run: Id[Named]) {
+        self.asm.enter(&[], 0)
+        self.asm.push(mov(X0, X1))
+        self.asm.push(mov(X1, X2))
+        self.asm.call(run)
+        self.asm.leave(&[])
+    }
+
     /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked. Every register a call does not keep is lost.

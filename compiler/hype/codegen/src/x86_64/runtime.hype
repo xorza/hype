@@ -135,6 +135,33 @@ impl Runtime {
         }
     }
 
+    /// What the system calls at a fault, on a stack that has room.
+    pub(parent) fn fault_entry(self: &mut Self, run: Id[Named]) {
+        match self.system {
+            .Linux => {
+                // The number of the signal, what is said of it, and the registers.
+                self.asm.enter(&[], 0)
+                self.asm.mov(RDI, RSI)
+                self.asm.mov(RSI, RDX)
+                self.asm.call(run)
+                linux.return_from_signal(self.asm)
+            },
+            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Windows => {
+                let other = self.asm.code.label()
+                self.asm.enter(&[], windows.FRAME_SIZE)
+                windows.if_no_overflow(self.asm, other)
+                // `run` returns from no such fault.
+                self.asm.mov(RDI, RCX)
+                self.asm.mov(RSI, RCX)
+                self.asm.call(run)
+                self.asm.code.bind(other)
+                self.asm.mov_imm(RAX, windows.CONTINUE_SEARCH)
+                self.asm.leave(&[])
+            },
+        }
+    }
+
     /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked.

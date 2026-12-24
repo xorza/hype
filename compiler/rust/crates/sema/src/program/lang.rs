@@ -52,6 +52,7 @@ pub(crate) enum LangItem {
     RuntimeUnlock,
     RuntimeStartThread,
     RuntimeThread,
+    RuntimeFault,
     RuntimeChild,
     RuntimePanicLock,
     RuntimeStart,
@@ -498,6 +499,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_thread",
         "fn runtime_thread(argument: *mut u8)",
     ),
+    // What the system calls at a fault.
+    LangSpec::function(
+        "runtime_fault",
+        "runtime_fault",
+        "fn runtime_fault(info: *mut u8, context: *mut u8)",
+    ),
     // What a child runs on Linux until it is another program.
     LangSpec::function(
         "runtime_child",
@@ -704,7 +711,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 60] = [
+    pub(crate) const ALL: [Self; 61] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -744,6 +751,7 @@ impl LangItem {
         Self::RuntimeUnlock,
         Self::RuntimeStartThread,
         Self::RuntimeThread,
+        Self::RuntimeFault,
         Self::RuntimeChild,
         Self::RuntimePanicLock,
         Self::RuntimeStart,

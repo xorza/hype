@@ -8,16 +8,6 @@ Paths under `mir/`, `check/`, `program/` and `borrowck/` are of `sema`, and each
 
 The user has chosen what is marked *decided*, and the options beside it are refused.
 
-### 2. A program that runs out of stack
-
-It ends by a bare SIGSEGV. `DESIGN.md` names no such end.
-
-- **It says so, by a handler on a stack of its own (*decided*)**: ``panic: out of stack`` and the status 101, as every panic, with the place left
-  out where it is not known. [Rust](https://doc.rust-lang.org/nightly/src/std/sys/pal/unix/stack_overflow/handler_signal.rs.html) prints
-  "has overflowed its stack" so. It costs nothing until it happens, and four systems' code in `std`, with an entry in assembly in both backends.
-- A check at the start of each function: a line number for certain, for some instructions in every call.
-- `DESIGN.md` says that it ends by the system's signal, and nothing changes.
-
 ### 8. A `Result` that is bound and never read
 
 `let ignored = save()` drops an error with no word. [Syntax](DESIGN.md#syntax) has a result dropped by `.drop()` alone.
@@ -77,7 +67,7 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. Decision 2, and the warning of decision 8.
+1. The warning of decision 8.
 2. The document, the errors and the examples.
 
 ## Changed
@@ -107,3 +97,5 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 - **A program the Rust compiler builds, and a run of the interpreter, have one fixed number for a random one.** My own choice: that compiler leaves out a file that names a library, as
   Windows needs for its random numbers, and it builds the compiler in Hype alone. A run of the interpreter gives one result each time.
 - **`find` reads eight bytes by a copy of a stated size**, which both backends make one load, so no address has to be aligned. 8 ms for 100 MB, against 88.
+- **What tells a full stack from another fault is how near it is to the stack pointer**, one rule for every thread, where the bounds of each thread's stack would be asked of each system. My own choice.
+  A program the Rust compiler builds still ends by the signal, as that compiler builds the one in Hype alone.

@@ -18,6 +18,9 @@ comptime SYS_WRITE: u64 = 1
 /// `exit_group(status)`: the whole program ends.
 comptime SYS_EXIT_GROUP: u64 = 231
 
+/// `rt_sigreturn()`: the program goes on with the registers that lie above the stack pointer.
+comptime SYS_RT_SIGRETURN: u64 = 15
+
 /// `exit(status)`: the thread ends.
 comptime SYS_EXIT: u64 = 60
 
@@ -71,5 +74,13 @@ pub(parent) fn exit(asm: &mut X64Assembler) {
 pub fn exit_thread(asm: &mut X64Assembler) {
     asm.mov_imm(RDI, 0)
     asm.mov_imm(RAX, SYS_EXIT)
+    asm.push(Inst.Syscall)
+}
+
+/// Ends what a signal called, after `enter`. The kernel left the address to return to below the registers, and
+/// a C library has a function there that does this.
+pub fn return_from_signal(asm: &mut X64Assembler) {
+    asm.address(RSP, Mem(base: RBP, offset: 16))
+    asm.mov_imm(RAX, SYS_RT_SIGRETURN)
     asm.push(Inst.Syscall)
 }

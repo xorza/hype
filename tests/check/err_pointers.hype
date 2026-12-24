@@ -77,6 +77,9 @@ unsafe fn clone(number: usize) -> isize
 fn thread_entry() -> *mut u8
 
 @intrinsic
+fn fault_entry() -> *mut u8
+
+@intrinsic
 fn out_of_memory()
 
 // What a `panic` is made of, with no library to write its message.

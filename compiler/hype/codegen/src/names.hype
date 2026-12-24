@@ -29,6 +29,8 @@ pub enum Item {
     /// Where the system's library starts a thread: it calls the library's `runtime_thread`, this
     /// instance.
     ThreadEntry(runtime: InstanceId),
+    /// What the system calls at a fault: it calls the library's `runtime_fault`, this instance.
+    FaultEntry(runtime: InstanceId),
     /// An instance of a function with a body.
     Instance(value: InstanceId),
 }
@@ -97,6 +99,7 @@ impl Names {
         self.name(match name {
             .Function(instance) => Named.Function(Item.Instance(instance)),
             .ThreadEntry(runtime) => Named.Function(Item.ThreadEntry(runtime)),
+            .FaultEntry(runtime) => Named.Function(Item.FaultEntry(runtime)),
             _ => Named.Data(name),
         })
     }

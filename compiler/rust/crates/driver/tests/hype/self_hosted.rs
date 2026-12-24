@@ -781,6 +781,87 @@ fn never_called() { unsafe { unused() } }
     assert_eq!(built("x86_64-linux"), of_linux);
 }
 
+/// A program whose stack is full says so and ends as one that panicked, whichever thread's it is and however
+/// much of it a function takes at once. Any other fault ends it as the system has it. On Linux a program that
+/// loads a library has threads of another kind.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_with_no_stack_left_says_so() {
+    const PROGRAM: &str = "\
+use core.cmp.{max, min}
+use core.ptr.from_address
+use std.env.Env
+use std.out.Out
+use std.threads.Threads
+LIBRARY
+fn down(n: u64) -> u64 { if n == 0 { 0 } else { down(n + 1) + 1 } }
+
+fn wide(n: u64) -> u64 {
+    let room: Array[u64, 10000] = Array.filled(n)
+    if n == 0 { 0 } else { wide(n + 1) + room[usize.from(n % 10000)] }
+}
+
+fn here() -> usize {
+    mut byte = 0_u8
+    let at: *mut u8 = &mut byte
+    at.address()
+}
+
+fn main() uses Env, Out, Threads {
+    Out.print(\"started\")
+    CALL
+    let args = Env.args() catch _ { return }
+    match args[1] {
+        \"down\" => { down(1).drop() },
+        \"wide\" => { wide(1).drop() },
+        \"thread\" => {
+            let first = here()
+            Threads.run(2, |_| {
+                let apart = max(first, here()) - min(first, here())
+                // The first thread waits for the other to end the program.
+                while apart < 0x100000 && here() != 0 { }
+                down(1).drop()
+            })
+        },
+        _ => {
+            let nowhere: *mut u64 = from_address(16)
+            unsafe { nowhere.write(1) }
+        },
+    }
+}
+";
+    library_beside("self/stack");
+    let mut programs = vec![("alone", "", "")];
+    if HOST.ends_with("-linux") {
+        programs.push((
+            "linked",
+            "unsafe extern \"libc.so.6\" fn getpid() -> i32\n",
+            "unsafe { getpid() }.drop()",
+        ));
+    }
+    for (name, library, call) in programs {
+        let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
+        let text = format!(
+            "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"../library/std\"))\n//- main\n{main}"
+        );
+        let program = Program::of_case("self/stack", name, &text);
+        let built = hype(&program.above, &["build", "--verify", &program.name]);
+        assert_eq!(built, printed(""));
+        for how in ["down", "wide", "thread"] {
+            assert_eq!(
+                ended(program.native().arg(how), &program.above),
+                gave(101, "started\n", "panic: out of stack\n"),
+                "{name} {how}"
+            );
+        }
+        let faulted = ended(program.native().arg("nowhere"), &program.above);
+        // `STATUS_ACCESS_VIOLATION`, and elsewhere a signal, which is no status.
+        let status = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
+        assert_eq!((faulted.status, &*faulted.stderr), (status, ""), "{name}");
+    }
+}
+
 /// The first line of what is told, as the usage below it names each compiler's own commands.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
