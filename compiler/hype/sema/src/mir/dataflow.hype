@@ -186,7 +186,7 @@ impl Dataflow {
     /// one may hold no value: the place itself, a part of it, or what it is a part of.
     fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option[MovePathId] {
         let path = match effect_def {
-            .Read(place) | .Move(place) => {
+            .Read(place) | .Move(place) | .Drop(place) => {
                 let found = self.paths.find(mir, place)
                 if found.is_exact {
                     // The whole of it is read, so every part has to be there.
@@ -204,9 +204,8 @@ impl Dataflow {
                 let found = self.paths.find(mir, place)
                 if found.is_exact { self.paths.parent(found.path)? } else { found.path }
             },
-            // What holds no value where it would end is not ended, and what is taken apart
-            // was read as its parts.
-            .Drop(..) | .Deinit(..) => return None,
+            // The pattern has already moved the parts it binds. The enclosing place must exist.
+            .Deinit(place) => self.paths.find(mir, place).path,
         }
         may_lack(state, path).then(|| path)
     }
@@ -218,9 +217,12 @@ impl Dataflow {
         let mir = &lowered.mir
         self.walk(heap, mir, |at, nth, effect_def, state| {
             if self.missing(mir, effect_def, state) is Some(path) {
+                let used = match Dataflow.written(lowered, at, effect_def) {
+                    Some(node) => node,
+                    None => return,
+                }
                 let moved = self.mover(heap, lowered, at, nth, path)
                 if found.iter().all(|earlier| earlier.moved != moved) {
-                    let used = Dataflow.written(lowered, at, effect_def)
                     found.push(MovedUse(used:, moved:))
                 }
             }
@@ -290,19 +292,20 @@ impl Dataflow {
     }
 
     /// Where what a statement or a block's end does with a place is written.
-    fn written(lowered: &Lowered, at: Point, effect_def: Effect) -> NodeId {
+    fn written(lowered: &Lowered, at: Point, effect_def: Effect) -> Option[NodeId] {
         let mir = &lowered.mir
         match effect_def {
             // Only a place the body names is read where it may hold no value.
-            .Read(place) | .Move(place) => lowered.read(at, place),
+            .Read(place) | .Move(place) => Some(lowered.read(at, place)),
             // A part is written by a statement that is the assignment, and a call gives its
             // result to a whole local.
             .Write(..) => {
                 let run = &mir.blocks[at.block].statements
                 assert(at.statement < run.end() - run.start())
-                mir.nodes[run.start() + at.statement]
+                Some(mir.nodes[run.start() + at.statement])
             },
-            .Drop(..) | .Deinit(..) => { panic("the end of a value is no use of it") },
+            // An implicit cleanup is conditional. A pattern taking a value names the read.
+            .Drop(place) | .Deinit(place) => lowered.find_read(at, place),
         }
     }
 

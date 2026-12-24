@@ -4,7 +4,11 @@
 
 Operand project(Arena *arena, Operand base, const Member *field) {
     Projection *path = NEW(arena, Projection, 1);
-    *path = (Projection){field, field->offset + (base.field ? base.field->offset : 0), base.field};
+    *path = (Projection){.kind = FIELD_PATH,
+                         .member = field,
+                         .container = base.type,
+                         .offset = field->offset + (base.field ? base.field->offset : 0),
+                         .parent = base.field};
     base.type = field->type;
     base.field = path;
     base.moving = !copyable(field->type);
@@ -40,10 +44,32 @@ void append_instruction(BasicBlock *block, Instruction *i) {
     }
     block->last = i;
 }
+size_t stride_of(const Projection *field) {
+    const Type sequence = field->container;
+    return sequence.kind == STR_TYPE ? 1 : layout_of(*sequence.element).size;
+}
+size_t field_start(const Expr *e) {
+    return e->kind == VARIANT ? e->value.variant->start : 0;
+}
+size_t field_count(const Expr *e) {
+    if (e->kind == VARIANT) {
+        return e->value.variant->count;
+    }
+    const Type type = e->type;
+    if (type.kind == ARRAY_TYPE) {
+        return type.count;
+    }
+    assert(type.record);
+    return type.record->count;
+}
+size_t field_offset(Type type, size_t index) {
+    return type.kind == ARRAY_TYPE ? index * layout_of(*type.element).size
+                                   : type.record->members[index].offset;
+}
 size_t input_count(const Instruction *i) {
     switch (i->kind) {
     case ASSEMBLE:
-        return i->at->type.record->count;
+        return field_count(i->at);
     case INVOKE:
         return i->callee->arity;
     case INTRINSIC:
@@ -51,10 +77,17 @@ size_t input_count(const Instruction *i) {
     case CALCULATE:
         return i->op == V_NEG || i->op == V_NOT ? 1 : 2;
     case COPY:
+    case DISCRIMINANT:
+    case ADDRESS:
+    case CAST:
+    case LENGTH:
+    case TO_SLICE:
+    case ASSERT_VALUE:
     case SWITCH:
         return 1;
     case LIVE:
     case DEAD:
+    case DEINIT:
     case DESTROY:
     case GOTO:
     case RET:
@@ -70,15 +103,62 @@ Operand input_at(const Instruction *i, size_t index) {
     return index == 0 ? i->left : index == 1 ? i->right : i->third;
 }
 
-size_t word_at(const Mir *mir, size_t slot_index, const Projection *field) {
+Type written_type(const Instruction *i) {
+    if (i->kind == DISCRIMINANT) {
+        return tag_type(i->left.type.record);
+    }
+    if (i->kind == LENGTH) {
+        return primitive("usize");
+    }
+    if (i->kind == COPY) {
+        return i->left.type;
+    }
+    if (i->kind == CALCULATE) {
+        if (i->op >= V_EQ && i->op <= V_GE) {
+            return primitive("bool");
+        }
+        return i->left.type;
+    }
+    return i->at->type;
+}
+size_t offset_of(const Mir *mir, size_t slot_index, const Projection *field) {
     return slot_index == SIZE_MAX ? SIZE_MAX
                                   : mir->offsets[slot_index] + (field ? field->offset : 0);
 }
 static void slot(Buffer *out, size_t index, const Projection *field) {
     if (field) {
+        const bool parens = field->parent && field->parent->kind == DEREF_PATH;
+        const Variant *variant = field->kind == FIELD_PATH ? field->member->variant : NULL;
+        if (variant) {
+            repeat(out, '(', 1);
+        }
+        if (field->kind == DEREF_PATH) {
+            repeat(out, '*', 1);
+        }
+        if (parens) {
+            repeat(out, '(', 1);
+        }
         slot(out, index, field->parent);
-        repeat(out, '.', 1);
-        write_string(out, field->member->name);
+        if (parens) {
+            repeat(out, ')', 1);
+        }
+        if (variant) {
+            write_string(out, " as ");
+            write_string(out, variant->name);
+            repeat(out, ')', 1);
+        }
+        if (field->kind == FIELD_PATH) {
+            repeat(out, '.', 1);
+            write_string(out, field->member->name);
+        } else if (field->kind == INDEX_PATH || field->kind == RANGE_PATH) {
+            write_string(out, "[");
+            slot(out, field->start, NULL);
+            if (field->kind == RANGE_PATH) {
+                write_string(out, "..");
+                slot(out, field->end, NULL);
+            }
+            write_string(out, "]");
+        }
         return;
     }
     write_string(out, "_");
@@ -96,13 +176,31 @@ static void value(Buffer *out, Operand op) {
         slot(out, op.slot, op.field);
         return;
     }
+    if (op.parameter) {
+        write_string(out, op.parameter->name);
+        return;
+    }
+    if (op.literal) {
+        show_text(out, op.literal->value.text);
+        return;
+    }
     show_literal(out, op.type, op.value);
     if (op.type.kind == FLOAT || op.type.kind == SIGNED || op.type.kind == UNSIGNED) {
         write_string(out, "_");
         write_string(out, op.type.name);
     }
 }
-static void instruction(Buffer *out, const Instruction *i) {
+static const char *trap_message(Trap trap) {
+    static const char *const messages[] = {[INDEX_BOUNDS] = "index out of bounds",
+                                           [SLICE_BOUNDS] = "slice bounds out of range",
+                                           [CHAR_EDGE] = "not at a character's edge",
+                                           [OVERFLOW] = "integer overflow",
+                                           [ZERO_DIVISION] = "division by zero",
+                                           [NOT_CHAR] = "number is not a character",
+                                           [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
+    return messages[trap];
+}
+static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
     if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
         slot(out, i->dest, i->field);
         write_string(out, " = ");
@@ -110,28 +208,70 @@ static void instruction(Buffer *out, const Instruction *i) {
     switch (i->kind) {
     case LIVE:
     case DEAD:
-        write_string(out, i->kind == LIVE ? "StorageLive(" : "StorageDead(");
+    case DEINIT:
+        write_string(out, i->kind == LIVE   ? "StorageLive("
+                          : i->kind == DEAD ? "StorageDead("
+                                            : "Deinit(");
         slot(out, i->dest, i->field);
         write_string(out, ")");
         break;
     case COPY:
         value(out, i->left);
         break;
+    case ADDRESS:
+        write_string(out, i->at->type.kind == MUT_REF ? "&mut " : "&");
+        if (i->left.slot == SIZE_MAX) {
+            const Type type = i->left.type;
+            write_string(out, "const ");
+            write_string(out, type.name);
+            write_string(out, " \"");
+            const char *digits = "0123456789abcdef";
+            const size_t bytes = layout_of(type).size;
+            for (size_t j = 0; j < bytes; ++j) {
+                const unsigned byte = (unsigned char)pool->data[i->constant + j];
+                repeat(out, digits[byte >> 4U], 1);
+                repeat(out, digits[byte & 15U], 1);
+            }
+            repeat(out, '"', 1);
+        } else {
+            slot(out, i->left.slot, i->left.field);
+        }
+        break;
+    case TO_SLICE:
+    case CAST:
+    case LENGTH:
+    case DISCRIMINANT:
+        write_string(out, i->kind == DISCRIMINANT ? "discriminant("
+                          : i->kind == LENGTH     ? "Len("
+                          : i->kind == CAST       ? "Cast("
+                                                  : "Unsize(");
+        value(out, i->left);
+        repeat(out, ')', 1);
+        break;
     case ASSEMBLE: {
         const Record *tuple = i->at->type.record;
-        if (i->at->type.kind == STRUCT_TYPE) {
+        if (i->at->type.kind == STRUCT_TYPE || i->at->kind == VARIANT) {
             write_string(out, i->at->type.name);
         }
-        repeat(out, '(', 1);
-        for (size_t j = 0; j < tuple->count; j++) {
+        if (i->at->kind == VARIANT) {
+            repeat(out, '.', 1);
+            write_string(out, i->at->value.variant->name);
+            if (!input_count(i)) {
+                break;
+            }
+        }
+        repeat(out, tuple ? '(' : '[', 1);
+        for (size_t j = 0; j < input_count(i); j++) {
             if (j) {
                 write_string(out, ", ");
             }
-            write_string(out, tuple->members[j].name);
-            write_string(out, ": ");
+            if (tuple) {
+                write_string(out, tuple->members[field_start(i->at) + j].name);
+                write_string(out, ": ");
+            }
             value(out, i->args[j]);
         }
-        repeat(out, ')', 1);
+        repeat(out, tuple ? ')' : ']', 1);
         break;
     }
     case CALCULATE:
@@ -186,10 +326,24 @@ static void instruction(Buffer *out, const Instruction *i) {
         write_string(out, "goto ");
         label(out, i->target);
         break;
+    case ASSERT_VALUE:
+        write_string(out, "assert(");
+        value(out, i->left);
+        write_string(out, ", \"");
+        write_string(out, trap_message(i->trap));
+        write_string(out, "\") -> ");
+        label(out, i->target);
+        break;
     case SWITCH:
         write_string(out, "switch ");
         value(out, i->left);
-        write_string(out, " [0: ");
+        write_string(out, " [");
+        if (i->left.type.kind == SIGNED) {
+            show_literal(out, i->left.type, i->case_value);
+        } else {
+            decimal(out, i->case_value);
+        }
+        write_string(out, ": ");
         label(out, i->target);
         write_string(out, ", else: ");
         label(out, i->other);
@@ -224,7 +378,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
             write_string(out, ":\n");
             for (const Instruction *i = block->first; i; i = i->next) {
                 write_string(out, "    ");
-                instruction(out, i);
+                instruction(out, i, &checked->constants);
             }
         }
     }
@@ -251,12 +405,7 @@ void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
     decimal(out, line + 1);
     write_string(out, ":");
     decimal(out, col);
-    if (trap == NOT_CHAR) {
-        write_string(out, ": panic: number is not a character\n");
-    } else if (trap == STACK_FULL) {
-        write_string(out, ": error: the interpreter's stack is full: 8 MiB\n");
-    } else {
-        write_string(out, trap == OVERFLOW ? ": panic: integer overflow\n"
-                                           : ": panic: division by zero\n");
-    }
+    write_string(out, trap == STACK_FULL ? ": error: " : ": panic: ");
+    write_string(out, trap_message(trap));
+    write_string(out, "\n");
 }

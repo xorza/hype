@@ -1,0 +1,350 @@
+#include "lower.h"
+#include <assert.h>
+
+typedef struct Name Name;
+struct Name {
+    Binding *binding;
+    const Local *storage;
+    Name *next;
+};
+typedef struct {
+    Operand value, loan;
+    const Expr *source;
+} Subject;
+typedef struct {
+    Subject *items;
+    size_t count;
+} Subjects;
+typedef enum { TENTATIVE, FINAL } Phase;
+
+static Operand subject(Builder *b, const Expr *expr) {
+    assert(expr);
+    switch (expr->kind) {
+    case TAKE:
+    case DEREF:
+    case BINDING:
+    case PROJECT:
+    case INDEX:
+    case SLICE: {
+        Operand place_value = operand(b, expr);
+        place_value.moving = expr->kind == TAKE;
+        return place_value;
+    }
+    default: {
+        Operand temp = in_temp(b, expr);
+        temp.moving = true;
+        return temp;
+    }
+    }
+}
+
+static Operand through(Builder *b, Operand value) {
+    Projection *path = NEW(b->arena, Projection, 1);
+    *path = (Projection){.kind = DEREF_PATH, .parent = value.field};
+    value.type = *value.type.element;
+    value.field = path;
+    value.moving = false;
+    return value;
+}
+static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
+    const Member *member = &value.type.record->members[field_start(p) + index];
+    Operand field = project(b->arena, value, member);
+    field.moving = value.moving;
+    return field;
+}
+static void test(Builder *b, Operand value, const Shape *shape, BasicBlock *fail) {
+    const Expr *p = shape->pattern;
+    value.moving = false;
+    if (p->kind == DEREF) {
+        test(b, through(b, value), shape->fields, fail);
+        return;
+    }
+    if (p->kind == VARIANT || (p->kind == LITERAL && p->type.kind != UNIT)) {
+        Operand key = value;
+        uint64_t bits = 0;
+        if (p->kind == VARIANT) {
+            const Type tag = tag_type(value.type.record);
+            key = (Operand){.slot = add_local(b->arena, b->mir, tag, NULL), .type = tag};
+            emit(b, (Instruction){.kind = DISCRIMINANT, .left = value, .dest = key.slot, .at = p});
+            bits = p->value.variant->index;
+        } else if (p->type.kind == FLOAT || reference(p->type)) {
+            const Type boolean = primitive("bool");
+            key = (Operand){.slot = add_local(b->arena, b->mir, boolean, NULL), .type = boolean};
+            emit(b, (Instruction){.kind = CALCULATE,
+                                  .op = V_EQ,
+                                  .left = value,
+                                  .right = operand(b, p),
+                                  .dest = key.slot,
+                                  .at = p});
+            bits = 1;
+        } else {
+            bits = p->value.bits;
+        }
+        BasicBlock *next = fresh(b);
+        emit(b,
+             (Instruction){
+                 .kind = SWITCH, .left = key, .case_value = bits, .target = next, .other = fail});
+        place(b, next);
+    }
+    if (shape->fields) {
+        for (size_t i = 0; i < field_count(p); i++) {
+            test(b, part(b, value, p, i), &shape->fields[i], fail);
+        }
+    }
+}
+static void lend(Builder *b, Operand source, size_t dest, const Expr *site, Type type) {
+    Expr *loan = NEW(b->arena, Expr, 1);
+    Expr *place_expr = NEW(b->arena, Expr, 1);
+    *place_expr = *site;
+    *loan = (Expr){.kind = BORROW, .first = place_expr, .node = site->node, .type = type};
+    source.moving = false;
+    emit(b, (Instruction){.kind = ADDRESS, .at = loan, .dest = dest, .left = source});
+}
+static void protect(Builder *b, Subject *s) {
+    const Type ty = reference_to(b->arena, SHARED_REF, s->value.type);
+    s->loan = (Operand){.slot = add_local(b->arena, b->mir, ty, NULL), .type = ty};
+    lend(b, s->value, s->loan.slot, s->source, ty);
+}
+static void release(Builder *b, Subjects subjects) {
+    for (size_t j = 0; j < subjects.count; ++j) {
+        Operand loan = subjects.items[j].loan;
+        if (loan.type.kind != UNKNOWN) {
+            const size_t slot = add_local(b->arena, b->mir, loan.type, NULL);
+            emit(b, (Instruction){.kind = COPY, .left = loan, .dest = slot});
+        }
+    }
+}
+static Name **allocate_names(Builder *b, Name **tail, const Shape *shapes, size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        const Expr *p = shapes[i].pattern;
+        if (p->kind == BOUND) {
+            Binding *binding = p->value.binding;
+            binding->slot = add_local(b->arena, b->mir, binding->type, binding->name);
+            *tail = NEW(b->arena, Name, 1);
+            **tail = (Name){.binding = binding, .storage = b->mir->last};
+            tail = &(*tail)->next;
+        } else if (shapes[i].fields) {
+            tail = allocate_names(b, tail, shapes[i].fields, p->kind == DEREF ? 1 : field_count(p));
+        }
+    }
+    return tail;
+}
+static void bind_fields(Builder *b, Operand value, const Shape *shape, Phase phase) {
+    const Expr *p = shape->pattern;
+    if (p->kind == BOUND) {
+        const Binding *name = p->value.binding;
+        const bool by_ref = !same_type(p->type, name->type);
+        if (by_ref) {
+            lend(b, value, name->slot, p, name->type);
+            value = (Operand){.type = name->type, .slot = name->slot};
+        }
+        if (phase == TENTATIVE) {
+            lend(b, value, name->guard_slot, p, reference_to(b->arena, SHARED_REF, name->type));
+        } else if (!by_ref) {
+            emit(b, (Instruction){.kind = COPY, .left = value, .dest = name->slot, .at = p});
+        }
+    } else if (p->kind == DEREF) {
+        if (value.moving && phase == FINAL) {
+            const size_t held = add_local(b->arena, b->mir, value.type, NULL);
+            emit(b, (Instruction){.kind = COPY, .left = value, .dest = held, .at = p});
+            value = (Operand){.slot = held, .type = value.type};
+        }
+        bind_fields(b, through(b, value), shape->fields, phase);
+    } else if (shape->fields) {
+        for (size_t i = 0; i < field_count(p); i++) {
+            bind_fields(b, part(b, value, p, i), &shape->fields[i], phase);
+        }
+    }
+}
+static void abandoned(Builder *b, Operand value, const Shape *shape) {
+    const Expr *p = shape->pattern;
+    if (p->kind == WILD && needs_drop(value.type)) {
+        destroy(b, value);
+    } else if (shape->fields && p->kind != DEREF) {
+        const size_t count = field_count(p);
+        for (size_t i = count; i; i--) {
+            abandoned(b, part(b, value, p, i - 1), &shape->fields[i - 1]);
+        }
+    }
+}
+static void consume(Builder *b, Operand value, const Shape *shape) {
+    const Expr *p = shape->pattern;
+    if (!value.moving || p->kind == BOUND || p->kind == DEREF) {
+        return;
+    }
+    abandoned(b, value, shape);
+    if (p->kind == WILD && needs_drop(value.type)) {
+        BasicBlock *next = fresh(b);
+        jump(b, next);
+        place(b, next);
+    } else {
+        b->mir->has_moves = true;
+        emit(b, (Instruction){
+                    .kind = DEINIT, .dest = value.slot, .field = value.field, .at = value.use});
+    }
+}
+static void choose(Builder *b, const Expr *arm, Subjects values, const Name *names, Phase phase,
+                   BasicBlock *fail, BasicBlock *body) {
+    for (size_t i = 0; i < arm->value.arm.count; ++i) {
+        const bool last = i + 1 == arm->value.arm.count;
+        const Shape *row = arm->value.arm.rows[i];
+        BasicBlock *next = last ? fail : fresh(b);
+        if (next) {
+            for (size_t j = 0; j < values.count; j++) {
+                test(b, values.items[j].value, &row[j], next);
+            }
+        }
+        if (phase == FINAL) {
+            for (const Name *name = names; name; name = name->next) {
+                emit(b, (Instruction){.kind = LIVE, .dest = name->storage->slot});
+            }
+        }
+        for (size_t j = 0; j < values.count; j++) {
+            bind_fields(b, values.items[j].value, &row[j], phase);
+        }
+        if (phase == FINAL) {
+            for (size_t j = 0; j < values.count; j++) {
+                consume(b, values.items[j].value, &row[j]);
+            }
+        }
+        jump(b, body);
+        if (!last) {
+            place(b, next);
+        }
+    }
+}
+static void activate(Builder *b, const Name *names, BasicBlock *body) {
+    place(b, body);
+    for (const Name *p = names; p; p = p->next) {
+        cleanup(b, p->storage, NULL);
+    }
+}
+
+void unpack(Builder *b, const Expr *stmt) {
+    const Expr *source = stmt->first->next;
+    Subject s = {.value = subject(b, source), .source = source};
+    if (b->block) {
+        BasicBlock *body = fresh(b);
+        choose(b, stmt, (Subjects){&s, 1}, NULL, FINAL, NULL, body);
+        place(b, body);
+    }
+}
+void lower_is(Builder *b, const Expr *expr, BasicBlock *no, Cleanup *outer) {
+    const Expr *source = expr->first->next;
+    Subject s = {.value = subject(b, source), .source = source};
+    if (!b->block) {
+        return;
+    }
+    Name *names = NULL;
+    allocate_names(b, &names, expr->value.arm.rows[0], 1);
+    BasicBlock *fail = fresh(b), *body = fresh(b);
+    choose(b, expr, (Subjects){&s, 1}, names, FINAL, fail, body);
+    place(b, fail);
+    Cleanup *temps = b->cleanup;
+    const Operand value = s.value;
+    if (value.moving) {
+        if (needs_drop(value.type)) {
+            destroy(b, value);
+            BasicBlock *after = fresh(b);
+            jump(b, after);
+            place(b, after);
+        } else {
+            emit(b, (Instruction){
+                        .kind = DEINIT, .dest = value.slot, .field = value.field, .at = value.use});
+        }
+    }
+    unwind(b, outer);
+    jump(b, no);
+    b->cleanup = temps;
+    activate(b, names, body);
+}
+static void guarded(Builder *b, const Expr *arm, Subjects values, const Name *names,
+                    BasicBlock *next, BasicBlock *body) {
+    const Expr *guard = arm->value.arm.guard;
+    BasicBlock *look = fresh(b), *fail = fresh(b);
+    for (const Name *n = names; n; n = n->next) {
+        const Type type = reference_to(b->arena, SHARED_REF, n->binding->type);
+        n->binding->guard_slot = add_local(b->arena, b->mir, type, NULL);
+    }
+    choose(b, arm, values, names, TENTATIVE, next, look);
+    place(b, look);
+    for (size_t j = 0; j < values.count; ++j) {
+        protect(b, &values.items[j]);
+    }
+    conditional(b, guard, fail, b->cleanup);
+    for (const Name *n = names; n; n = n->next) {
+        n->binding->guard_slot = 0;
+    }
+    release(b, values);
+    choose(b, arm, values, names, FINAL, NULL, body);
+    place(b, fail);
+    release(b, values);
+    jump(b, next);
+}
+
+void lower_match(Builder *b, const Expr *expr, size_t dest) {
+    const size_t count = expr->value.arity;
+    const Expr *values = expr->first;
+    bool has_guard = false;
+    while (values && values->kind == ARM) {
+        has_guard = has_guard || values->value.arm.guard;
+        values = values->next;
+    }
+    Subjects sources = {NEW(b->arena, Subject, count), count};
+    const Expr *source = values;
+    for (size_t i = 0; i < count; i++, source = source->next) {
+        Subject *item = &sources.items[i];
+        assert(source);
+        *item = (Subject){.source = source};
+        if (source->kind == TAKE && (has_guard || count > 1)) {
+            item->value = in_temp(b, source);
+            item->value.moving = true;
+        } else {
+            item->value = subject(b, source);
+        }
+        if (!b->block) {
+            return;
+        }
+        if (!item->value.moving) {
+            for (const Expr *later = source->next; later; later = later->next) {
+                if (!inert(later)) {
+                    protect(b, item);
+                    break;
+                }
+            }
+        }
+    }
+    release(b, sources);
+    BasicBlock *join = fresh(b);
+    Cleanup *mark = b->cleanup;
+    bool through = false;
+    for (const Expr *arm = expr->first; arm != values; arm = arm->next) {
+        const Expr *value = arm->first;
+        for (size_t i = 0; i < count; ++i) {
+            value = value->next;
+        }
+        BasicBlock *next = arm->next == values ? NULL : fresh(b), *body = fresh(b);
+        Name *names = NULL;
+        allocate_names(b, &names, arm->value.arm.rows[0], count);
+        if (arm->value.arm.guard) {
+            assert(next);
+            guarded(b, arm, sources, names, next, body);
+            value = value->next;
+        } else {
+            choose(b, arm, sources, names, FINAL, next, body);
+        }
+        activate(b, names, body);
+        into(b, value, dest);
+        unwind(b, mark);
+        if (b->block) {
+            through = true;
+            jump(b, join);
+        }
+        if (next) {
+            place(b, next);
+        }
+    }
+    if (through) {
+        place(b, join);
+    }
+}

@@ -99,7 +99,7 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
-        return interpret(checked.entry, &program->diagnostics);
+        return interpret(&checked, &program->diagnostics);
     }
     Buffer image = {.arena = program->arena};
     if (!executable(&checked, &image)) {
@@ -112,6 +112,9 @@ static int compile(Program *program, const Command *command, const Request *requ
         const char *name = package->manifest.executable;
         if (!name) {
             name = strchr(package->manifest.name, '.') + 1;
+        }
+        if (program->target.os == OS_WINDOWS) {
+            name = combine(program->arena, name, ".exe", "");
         }
         Buffer target = {.arena = program->arena};
         write_string(&target, target_arch_name(program->target.arch));
@@ -159,7 +162,7 @@ static int run(Arena *arena, const Command *command) {
     }
     return status;
 }
-int main(int argc, char **argv) {
+static int dispatch(Arena *arena, int argc, char **argv) {
     Command command = {0};
     const Usage issue = command_parse(argc, argv, &command);
     if (issue.error != USAGE_OK) {
@@ -168,13 +171,25 @@ int main(int argc, char **argv) {
     if (command.kind == COMMAND_HELP) {
         return fputs(usage, stdout) != EOF && !fflush(stdout) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
+    command.package = host_path(arena, command.package);
+    if (command.kind == COMMAND_BUILD && command.options.output) {
+        command.options.output = host_path(arena, command.options.output);
+    }
+    return run(arena, &command);
+}
+int main(int argc, char **argv) {
     jmp_buf exhausted;
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         (void)fputs("error: out of memory\n", stderr);
         return EXIT_FAILURE;
     }
-    const int status = run(&arena, &command);
+    const HostArguments args = host_arguments(&arena, argc, argv);
+    if (!args.values) {
+        arena_clear(&arena);
+        return EXIT_FAILURE;
+    }
+    const int status = dispatch(&arena, args.count, args.values);
     arena_clear(&arena);
     return status;
 }

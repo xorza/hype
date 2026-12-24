@@ -144,7 +144,7 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
     const char *base = folder;
     for (;;) {
         const char *path = join(arena, above, "workspace.hype");
-        const PathKind kind = path_kind(path);
+        const PathKind kind = path_kind(program->arena, path);
         if (kind == PATH_ERROR) {
             return fail(program, path, NULL);
         }
@@ -201,7 +201,7 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     Arena *arena = program->arena;
     const char *folder = shown(command->package);
     const char *path = join(arena, folder, "workspace.hype");
-    const PathKind kind = path_kind(path);
+    const PathKind kind = path_kind(program->arena, path);
     if (kind == PATH_ERROR) {
         return fail(program, path, NULL);
     }
@@ -234,7 +234,7 @@ bool packages_for(Program *program, const Command *command, Request **out) {
         if (command->kind != COMMAND_CHECK &&
             (e->next || e != ws->manifest.members || strcmp(member, folder) != 0)) {
             const char *main_path = join(arena, member, "src/main.hype");
-            const PathKind main_kind = path_kind(main_path);
+            const PathKind main_kind = path_kind(arena, main_path);
             if (main_kind == PATH_ERROR) {
                 return fail(program, main_path, NULL);
             }
@@ -312,7 +312,7 @@ static bool modules(Program *program, Package *package) {
         for (size_t i = 0; i < dir.count; i++) {
             const char *name = dir.names[i].text;
             const char *path = join(arena, folder->path, name);
-            const PathKind kind = path_kind(path);
+            const PathKind kind = path_kind(program->arena, path);
             if (kind == PATH_ERROR || kind == PATH_MISSING) {
                 return fail(program, path, NULL);
             }
@@ -549,7 +549,7 @@ bool load_packages(Program *program, const Request *requests) {
         for (const Entry *m = ws->manifest.members; m; m = m->next) {
             const char *folder = join(program->arena, ws->folder, m->name);
             const char *path = join(program->arena, folder, "package.hype");
-            if (path_kind(path) == PATH_MISSING) {
+            if (path_kind(program->arena, path) == PATH_MISSING) {
                 continue;
             }
             Manifest candidate = {0};

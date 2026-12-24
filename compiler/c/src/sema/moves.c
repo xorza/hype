@@ -61,7 +61,8 @@ static void report_move(Syntax *syntax, const Expr *use, const Expr *moved) {
                                .text = message.data,
                                .note_file = &syntax->file,
                                .note_span = source,
-                               .note = source.start < at.start
+                               .note = source.start < at.start ||
+                                               (source.start > at.start && source.end <= at.end)
                                            ? "moved here"
                                            : "moved here, in an earlier turn of the loop"});
 }
@@ -133,11 +134,14 @@ static void write_place(Scan *scan, const Instruction *i) {
     }
     for (size_t j = p->index; j < p->end; j++) {
         Effect *state = effect(scan, flow->paths[j]);
+        if (i->at && (states || (i->kind == DEINIT && j == p->index))) {
+            observe(scan, state, (Read){.use = i->at});
+        }
         if (states) {
             observe(scan, state, (Read){.drop = &states[j - p->index]});
         }
-        state->final = states || i->kind == LIVE || i->kind == DEAD ? EMPTY : FULL;
-        state->moved = NULL;
+        state->final = states || i->kind < COPY ? EMPTY : FULL;
+        state->moved = i->kind == DEINIT || i->kind == DESTROY ? i->at : NULL;
     }
 }
 static void scan_block(Scan *scan) {
@@ -227,40 +231,65 @@ static void propagate(Scan *scan) {
         }
     }
 }
-static void layout(Mir *mir, Arena *arena) {
+static void layout(Function *f, Arena *arena) {
+    Mir *mir = f->mir;
     mir->offsets = NEW(arena, size_t, mir->count + 1);
     for (const Local *l = mir->locals; l; l = l->next) {
-        mir->offsets[l->slot] = mir->word_count;
-        if (words(l->type) > SIZE_MAX - mir->word_count) {
-            longjmp(*arena->exhausted, 1);
+        const Layout layout = layout_of(l->type);
+        if (layout.size > INT64_MAX) {
+            bool reported = l->type.record != NULL;
+            for (const Local *p = mir->locals; p != l; p = p->next) {
+                if (same_type(p->type, l->type)) {
+                    reported = true;
+                    break;
+                }
+            }
+            if (!reported) {
+                diagnose(&f->module->syntax,
+                         (Problem){.span = token_of(f->node, R_NAME)->span,
+                                   .text = combine(
+                                       arena, "this function holds a value of `", l->type.name,
+                                       "`, which is too large: a value has less than 2^63 bytes")});
+            }
+            f->invalid = true;
         }
-        mir->word_count += words(l->type);
+        if (mir->frame_size <= INT64_MAX) {
+            mir->frame_size = align_up(mir->frame_size, layout.alignment);
+        }
+        mir->offsets[l->slot] = mir->frame_size;
+        if (mir->frame_size > INT64_MAX || layout.size > INT64_MAX - mir->frame_size) {
+            mir->frame_size = SIZE_MAX;
+        } else {
+            mir->frame_size += layout.size;
+        }
     }
-    mir->offsets[mir->count] = mir->word_count;
+    if (mir->frame_size <= INT64_MAX) {
+        mir->frame_size = align_up(mir->frame_size, 16);
+    }
+    mir->offsets[mir->count] = mir->frame_size;
 }
-bool check_moves(const Checked *checked) {
-    bool valid = true;
+void check_moves(const Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         Mir *mir = f->mir;
-        if (!mir) {
+        if (!mir || f->invalid) {
             continue;
         }
         Arena *arena = checked->program->arena;
         if (mir->has_moves) {
             Flow flow = {.arena = arena, .function = f};
+            const size_t before = f->module->syntax.problem_count;
             collect_paths(&flow);
             Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
             for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
                 scan_block(&scan);
             }
             propagate(&scan);
-            if (scan.syntax->problem_count) {
-                valid = false;
+            if (scan.syntax->problem_count != before) {
+                f->invalid = true;
                 continue;
             }
             elaborate_drops(&flow);
         }
-        layout(mir, arena);
+        layout(f, arena);
     }
-    return valid;
 }

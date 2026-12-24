@@ -55,10 +55,11 @@ bool parse_float(unsigned width, const char *digits, uint64_t *bits) {
     case V_GT:                                                                                     \
         return (a) > (b);                                                                          \
     case V_GE:                                                                                     \
-        return (a) >= (b);                                                                         \
+        break;                                                                                     \
     default:                                                                                       \
         abort();                                                                                   \
-    }
+    }                                                                                              \
+    return (a) >= (b)
 
 uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right) {
     if (op == V_NEG) {
@@ -66,10 +67,10 @@ uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right) {
     }
     if (width == 32) {
         const float x = unpack32(left), y = unpack32(right);
-        FLOAT_OPERATIONS(x, y, pack32)
+        FLOAT_OPERATIONS(x, y, pack32);
     }
     const double x = unpack64(left), y = unpack64(right);
-    FLOAT_OPERATIONS(x, y, pack64)
+    FLOAT_OPERATIONS(x, y, pack64);
 }
 
 // At a power of two, the interval that rounds to the value is wider above it.
@@ -181,10 +182,11 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
     case TRUNC:
         return pack64(trunc(x));
     case MUL_ADD:
-        return pack64(fma(x, unpack64(b), unpack64(c)));
+        break;
     default:
         abort();
     }
+    return pack64(fma(x, unpack64(b), unpack64(c)));
 }
 
 bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {

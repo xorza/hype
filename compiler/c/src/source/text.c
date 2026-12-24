@@ -98,10 +98,24 @@ void append(Buffer *out, Text text) {
         memcpy(extend(out, text.length), text.data, text.length);
     }
 }
+void write_scalar(Buffer *out, uint32_t code) {
+    if (code < 128) {
+        repeat(out, (char)code, 1);
+        return;
+    }
+    const unsigned extra = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
+    char bytes[4];
+    for (unsigned i = extra; i; i--) {
+        bytes[i] = (char)(0x80U | (code & 63U));
+        code >>= 6U;
+    }
+    bytes[0] = (char)((0xffU << (7 - extra)) | code);
+    append(out, (Text){bytes, extra + 1});
+}
 void write_string(Buffer *out, const char *string) {
     append(out, (Text){string, strlen(string)});
 }
-void repeat(Buffer *out, char byte, size_t count) {
+void repeat(Buffer *out, int byte, size_t count) {
     if (count) {
         memset(extend(out, count), byte, count);
     }

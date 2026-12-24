@@ -1,0 +1,10 @@
+fn main() -> u8 {
+    mut n = 4_u8
+    let old = n.move()
+    n = old + 1
+    if n > 0 {
+        n.drop()
+        n = 6
+    }
+    n
+}

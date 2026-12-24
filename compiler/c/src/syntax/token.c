@@ -303,6 +303,10 @@ static int by_place(const void *a, const void *b) {
         return x.start < y.start ? -1 : 1;
     }
     if (x.end == y.end) {
+        const bool late = ((const Problem *)a)->after_inference;
+        if (late != ((const Problem *)b)->after_inference) {
+            return late ? 1 : -1;
+        }
         const size_t i = ((const Problem *)a)->order, j = ((const Problem *)b)->order;
         return (i > j) - (i < j);
     }
@@ -332,8 +336,11 @@ void report(Syntax *s, Buffer *out) {
             render(&s->file, issue->span, "error", (Text){text.data, text.length}, out);
         }
         if (issue->note) {
-            render(issue->note_file, issue->note_span, "note",
-                   (Text){issue->note, strlen(issue->note)}, out);
+            const Text note = {issue->note, strlen(issue->note)};
+            render(issue->note_file, issue->note_span, "note", note, out);
+            for (size_t j = 0; j < issue->note_count; j++) {
+                render(issue->note_file, issue->more_notes[j], "note", note, out);
+            }
         }
     }
 }

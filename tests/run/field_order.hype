@@ -1,0 +1,45 @@
+struct Pair { a: u8, z: u8 }
+enum Slot { Pair(a: u8, z: u8), Empty }
+
+fn read_first(a: u8, b: u8, c: u8) -> u8 {
+    let t = (z: a, a: a.move())
+    let s = Pair(z: b, a: b.move())
+    let m = Slot.Pair(z: c, a: c.move())
+    match m {
+        .Pair(a:, z:) => t.z + t.a + s.z + s.a + z + a,
+        .Empty => 0,
+    }
+}
+
+fn swap(p: (left: u8, right: u8)) -> (right: u8, left: u8) {
+    (right: p.left, left: p.right)
+}
+fn pair(n: u8) -> (nested: (left: u8, right: u8), tag: bool) {
+    (tag: true, nested: swap((left: n, right: n + 1)))
+}
+fn main() -> u8 {
+    if read_first(2, 3, 5) != 20 {
+        return 3
+    }
+    mut t = pair(3)
+    let a = t.nested.left.move()
+    t.nested.left = a + t.nested.right
+    t.nested.right += 2
+    let (tag:, nested: (right: y, left: x)) = t
+    if !tag {
+        return 1
+    }
+    if pair(10).nested.left.move() != 11 {
+        return 2
+    }
+    let (nested: (right: _, left: z), ..) = t.move()
+    if z != x {
+        return 3
+    }
+    mut i = 3_u8
+    let p = (z: i, a: {
+        i = 8
+        i
+    })
+    x + y + p.z + p.a
+}

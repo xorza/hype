@@ -40,34 +40,78 @@ add_custom_command(OUTPUT core.inc
     DEPENDS embed "${core}/package.hype" ${sources}
     VERBATIM)
 
+add_library(host_io OBJECT src/driver/input.c src/driver/directory.c)
+target_link_libraries(host_io PRIVATE frontend checks)
+if(WIN32)
+    target_sources(host_io PRIVATE src/driver/windows.c)
+    if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
+        # Windows gives the main thread 1 MiB. Match the other hosts at the parser's depth limit.
+        target_link_options(checks INTERFACE -Wl,-stack=8388608)
+        target_link_libraries(host_io PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/cmake/shell32.def"
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/kernel32.def"
+            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ucrtbase.def")
+    else()
+        target_link_libraries(host_io PUBLIC shell32)
+    endif()
+    if(MSVC)
+        target_compile_options(checks INTERFACE /utf-8)
+        target_link_options(checks INTERFACE /STACK:8388608)
+    endif()
+else()
+    target_sources(host_io PRIVATE src/driver/unix.c)
+    target_compile_definitions(host_io PRIVATE _XOPEN_SOURCE=700)
+endif()
+
 add_library(compiler OBJECT
     core.inc
+    src/base/bytes.c
+    src/base/sha256.c
+    src/codegen/macho.c
     src/codegen/image.c
+    src/codegen/pe.c
+    src/codegen/arm.c
+    src/codegen/arm_ops.c
     src/codegen/x86.c
     src/sema/scope.c
+    src/sema/sources.c
     src/sema/packages.c
+    src/sema/access.c
+    src/sema/array.c
+    src/sema/bounds.c
+    src/sema/constants.c
+    src/sema/generics.c
+    src/sema/instance.c
+    src/sema/record.c
+    src/sema/variant.c
+    src/sema/specialize.c
     src/sema/check.c
     src/sema/type.c
     src/sema/hir.c
     src/sema/float.c
+    src/sema/methods.c
     src/sema/mir.c
     src/sema/moves.c
     src/sema/paths.c
+    src/sema/place.c
+    src/sema/pattern.c
+    src/sema/match.c
+    src/sema/coverage.c
+    src/sema/arms.c
     src/sema/drops.c
+    src/sema/layout.c
+    src/sema/liveness.c
+    src/sema/loans.c
     src/sema/lower.c
     src/sema/interpret.c
     src/driver/command.c
-    src/driver/input.c
     src/driver/prepare.c
     src/driver/program.c
-    src/driver/unix.c
     src/target/host.c
     src/target/platform.c)
-set_source_files_properties(src/driver/unix.c PROPERTIES COMPILE_DEFINITIONS "_XOPEN_SOURCE=700")
 target_include_directories(compiler PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(compiler PRIVATE frontend checks)
 add_executable(bootstrap-c src/driver/main.c)
-target_link_libraries(bootstrap-c PRIVATE compiler frontend checks)
+target_link_libraries(bootstrap-c PRIVATE compiler host_io frontend checks)
 if(UNIX)
     # The host C library provides the C99 math functions in libm.
     target_link_libraries(compiler PUBLIC m)
@@ -76,9 +120,9 @@ endif()
 include(CTest)
 if(BUILD_TESTING)
     add_executable(fixture tests/fixture.c)
-    target_link_libraries(fixture PRIVATE compiler frontend checks)
-    add_executable(corpus tests/corpus.c tests/dump.c src/driver/input.c)
-    target_link_libraries(corpus PRIVATE frontend checks)
+    target_link_libraries(fixture PRIVATE compiler host_io frontend checks)
+    add_executable(corpus tests/corpus.c tests/dump.c)
+    target_link_libraries(corpus PRIVATE host_io frontend checks)
     foreach(suite IN ITEMS syntax manifest)
         file(GLOB cases CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
         foreach(source IN LISTS cases)
@@ -104,7 +148,7 @@ if(BUILD_TESTING)
     endif()
     set(host "${machine}-${system}")
     set(native OFF)
-    if(host STREQUAL "x86_64-linux")
+    if(host MATCHES "^(x86_64-(linux|windows)|aarch64-(linux|macos))$")
         set(native ON)
     endif()
     option(HYPE_FULL_CORPUS "Include shared cases the C compiler is still working towards" OFF)
@@ -132,17 +176,21 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check empty control statements defer operators tuples err_tuples err_loops err_defer
+    program_tests(check empty patterns err_patterns err_wrong_forms chars enums err_enums generics
+        err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements
+        defer operators tuples err_tuples err_loops err_defer
         err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
         err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
         err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
-        err_unsafe err_unsafe_calls err_types err_unused)
-    program_tests(mir branches loops defer straight structs)
-    program_tests(run empty)
-    program_tests(build errors no_main main_is_a_struct)
+        err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
+    program_tests(mir branches patterns matches arrays calls loops defer straight structs moves drops)
+    program_tests(run empty guarded_patterns integer_edges float_edges conversion_edges
+        borrowed_slices field_order reassigned_fields borrowed_fields promoted_value reassigned_local)
+    program_tests(build errors frame_too_large no_main main_is_a_struct)
     program_tests(interpret)
     program_tests(target)
-    program_tests(programs packages arithmetic numbers tuples structs moves conversion_errors integer_errors lowering)
+    program_tests(programs packages images arrays tuples structs references moves conversion_errors
+        integer_errors lowering)
 
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"

@@ -1,9 +1,10 @@
 #include "input.h"
+#include "host.h"
 #include <errno.h>
 #include <stdio.h>
 
 InputError read_text(const char *path, Buffer *out) {
-    FILE *file = fopen(path, "rb");
+    FILE *file = open_input(out->arena, path);
     if (!file) {
         return INPUT_IO;
     }

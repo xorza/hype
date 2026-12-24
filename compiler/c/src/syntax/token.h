@@ -191,7 +191,9 @@ typedef struct {
     const Source *note_file;
     Span note_span;
     const char *note;
-    size_t order;
+    const Span *more_notes;
+    size_t note_count, order;
+    bool after_inference;
     enum { AT_SPAN, AT_FILE } place;
 } Problem;
 typedef struct {
@@ -208,4 +210,5 @@ Text spelling(const Syntax *s, const Token *token);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);
 void report(Syntax *s, Buffer *out);
+void decode_piece(Syntax *s, const Token *token, Buffer *out);
 void lex(Syntax *s);

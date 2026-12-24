@@ -128,6 +128,20 @@ static uint32_t escape(Lexer *l) {
     return value;
 }
 
+void decode_piece(Syntax *s, const Token *token, Buffer *out) {
+    Lexer l = {.text = spelling(s, token), .syntax = s};
+    while (l.pos < l.text.length) {
+        const size_t start = l.pos;
+        while (l.pos < l.text.length && current(&l) != '\\') {
+            ++l.pos;
+        }
+        append(out, (Text){l.text.data + start, l.pos - start});
+        if (l.pos < l.text.length) {
+            write_scalar(out, escape(&l));
+        }
+    }
+}
+
 static Kind character(Lexer *l) {
     const size_t start = l->pos++;
     size_t count = 0;

@@ -3,15 +3,20 @@
 
 typedef struct Projection Projection;
 struct Projection {
+    enum { FIELD_PATH, DEREF_PATH, INDEX_PATH, RANGE_PATH } kind;
     const Member *member;
     size_t offset;
     const Projection *parent;
+    size_t start, end;
+    Type container;
 };
 
 typedef struct {
     Type type;
     size_t slot;
     uint64_t value;
+    const Expr *literal;
+    const Parameter *parameter;
     const Expr *use;
     bool moving;
     const Projection *field;
@@ -28,16 +33,32 @@ struct Local {
 typedef enum {
     LIVE,
     DEAD,
+    DEINIT,
     COPY,
+    ADDRESS,
+    TO_SLICE,
+    CAST,
+    LENGTH,
     ASSEMBLE,
     CALCULATE,
+    DISCRIMINANT,
     INTRINSIC,
     INVOKE,
     DESTROY,
     GOTO,
     SWITCH,
+    ASSERT_VALUE,
     RET
 } InstructionKind;
+typedef enum {
+    OVERFLOW,
+    ZERO_DIVISION,
+    NOT_CHAR,
+    STACK_FULL,
+    INDEX_BOUNDS,
+    SLICE_BOUNDS,
+    CHAR_EDGE
+} Trap;
 typedef struct Instruction Instruction;
 typedef struct BasicBlock BasicBlock;
 struct Instruction {
@@ -49,6 +70,9 @@ struct Instruction {
     Tag op;
     Function *callee;
     Operand *args;
+    size_t constant;
+    Trap trap;
+    uint64_t case_value;
     BasicBlock *target, *other;
     Instruction *next;
 };
@@ -60,7 +84,7 @@ struct BasicBlock {
 struct Mir {
     size_t count, block_count;
     bool has_moves;
-    size_t *offsets, word_count;
+    size_t *offsets, frame_size;
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
@@ -68,12 +92,18 @@ Operand project(Arena *arena, Operand base, const Member *field);
 size_t add_local(Arena *arena, Mir *m, Type type, const char *name);
 void append_block(Mir *mir, BasicBlock *block);
 void append_instruction(BasicBlock *block, Instruction *i);
+size_t stride_of(const Projection *field);
+size_t field_count(const Expr *e);
+size_t field_start(const Expr *e);
+size_t field_offset(Type type, size_t index);
 size_t input_count(const Instruction *i);
 Operand input_at(const Instruction *i, size_t index);
-size_t word_at(const Mir *mir, size_t slot, const Projection *field);
+Type written_type(const Instruction *i);
+size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
 void lower(Checked *checked);
-bool check_moves(const Checked *checked);
+void specialize(Checked *checked);
+void check_moves(const Checked *checked);
+void check_loans(const Checked *checked);
 void dump_mir(const Checked *checked, Buffer *out);
-typedef enum { OVERFLOW, ZERO_DIVISION, NOT_CHAR, STACK_FULL } Trap;
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);
-int interpret(const Function *entry, Buffer *diagnostics);
+int interpret(const Checked *checked, Buffer *diagnostics);

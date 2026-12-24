@@ -10,31 +10,22 @@ bool negative(Type type, uint64_t value) {
     return type.kind == SIGNED && value > (mask_of(type) >> 1U);
 }
 
+bool is_place(const Expr *value) {
+    return value->kind == BINDING || value->kind == PROJECT || value->kind == DEREF ||
+           value->kind == INDEX || value->kind == SLICE;
+}
 Tag assignment_op(Tag op) {
-    switch (op) {
-    case V_ADD_ASSIGN:
-        return V_ADD;
-    case V_SUB_ASSIGN:
-        return V_SUB;
-    case V_MUL_ASSIGN:
-        return V_MUL;
-    case V_DIV_ASSIGN:
-        return V_DIV;
-    case V_REM_ASSIGN:
-        return V_REM;
-    case V_SHL_ASSIGN:
-        return V_SHL;
-    case V_SHR_ASSIGN:
-        return V_SHR;
-    case V_BIT_AND_ASSIGN:
-        return V_BIT_AND;
-    case V_BIT_OR_ASSIGN:
-        return V_BIT_OR;
-    case V_BIT_XOR_ASSIGN:
-        return V_BIT_XOR;
-    default:
+    static const Tag assignment[] = {
+        [V_ADD_ASSIGN] = V_ADD,       [V_SUB_ASSIGN] = V_SUB,
+        [V_MUL_ASSIGN] = V_MUL,       [V_DIV_ASSIGN] = V_DIV,
+        [V_REM_ASSIGN] = V_REM,       [V_SHL_ASSIGN] = V_SHL,
+        [V_SHR_ASSIGN] = V_SHR,       [V_BIT_AND_ASSIGN] = V_BIT_AND,
+        [V_BIT_OR_ASSIGN] = V_BIT_OR, [V_BIT_XOR_ASSIGN] = V_BIT_XOR,
+    };
+    if (op <= V_ASSIGN || op > V_SHR_ASSIGN) {
         abort();
     }
+    return assignment[op];
 }
 const char *op_name(Tag op) {
     static const char *const names[] = {
@@ -47,8 +38,12 @@ const char *op_name(Tag op) {
     return names[op];
 }
 
-static void show_character(Buffer *out, uint32_t code) {
-    repeat(out, '\'', 1);
+static void escaped(Buffer *out, uint32_t code, char quote) {
+    if (code == (uint32_t)quote) {
+        repeat(out, '\\', 1);
+        repeat(out, quote, 1);
+        return;
+    }
     switch (code) {
     case '\0':
         write_string(out, "\\0");
@@ -62,9 +57,6 @@ static void show_character(Buffer *out, uint32_t code) {
     case '\n':
         write_string(out, "\\n");
         break;
-    case '\'':
-        write_string(out, "\\'");
-        break;
     case '\\':
         write_string(out, "\\\\");
         break;
@@ -76,20 +68,21 @@ static void show_character(Buffer *out, uint32_t code) {
                 abort();
             }
             write_string(out, s);
-        } else if (code < 128) {
-            repeat(out, (char)code, 1);
         } else {
-            const unsigned extra = code < 0x800 ? 1 : code < 0x10000 ? 2 : 3;
-            char bytes[4];
-            for (unsigned i = extra; i; i--) {
-                bytes[i] = (char)(0x80U | (code & 63U));
-                code >>= 6U;
-            }
-            bytes[0] = (char)((0xffU << (7 - extra)) | code);
-            append(out, (Text){bytes, extra + 1});
+            write_scalar(out, code);
         }
     }
-    repeat(out, '\'', 1);
+}
+void show_text(Buffer *out, Text text) {
+    repeat(out, '"', 1);
+    for (size_t i = 0; i < text.length;) {
+        const uint32_t code = scalar(text.data, &i);
+        if (code == '$' && i < text.length && text.data[i] == '{') {
+            repeat(out, '\\', 1);
+        }
+        escaped(out, code, '"');
+    }
+    repeat(out, '"', 1);
 }
 void show_literal(Buffer *out, Type type, uint64_t bits) {
     switch (type.kind) {
@@ -100,7 +93,9 @@ void show_literal(Buffer *out, Type type, uint64_t bits) {
         write_string(out, bits ? "true" : "false");
         break;
     case CHARACTER:
-        show_character(out, (uint32_t)bits);
+        repeat(out, '\'', 1);
+        escaped(out, (uint32_t)bits, '\'');
+        repeat(out, '\'', 1);
         break;
     case FLOAT:
         show_float(out, type.bits, bits);
@@ -157,13 +152,27 @@ static void binding_name(Buffer *out, const Binding *b) {
 }
 static void show(Buffer *out, const Expr *expr, size_t indent, const char *label) {
     static const char *const names[] = {[LITERAL] = "Literal ",
+                                        [PARAM_VALUE] = "Literal ",
                                         [BINDING] = "Binding ",
                                         [LET] = "Let ",
                                         [UNPACK] = "Let",
+                                        [AS_BYTES] = "Call Str.as_bytes",
+                                        [SEQUENCE_LENGTH] = "Call ",
+                                        [ARRAY] = "Array",
+                                        [INDEX] = "Index",
+                                        [SLICE] = "Slice",
+                                        [UNSIZE] = "Unsize",
+                                        [BOUND] = "Binding ",
+                                        [ALTERNATIVE] = "Or",
+                                        [MATCH] = "Match",
+                                        [ARM] = "Arm",
+                                        [IS] = "Is",
                                         [WILD] = "Wild",
                                         [TUPLE] = "Tuple",
                                         [STRUCT] = "Struct",
+                                        [VARIANT] = "Variant ",
                                         [PROJECT] = "Field ",
+                                        [DEREF] = "Deref",
                                         [BLOCK] = "Block",
                                         [CALL] = "Call ",
                                         [TAKE] = "Move",
@@ -181,7 +190,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, expr->label->name);
         write_string(out, ": ");
     }
-    if (expr->kind == BUILTIN) {
+    if (expr->kind == BORROW) {
+        write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
+    } else if (expr->kind == BUILTIN) {
         const Builtin op = expr->value.builtin;
         if (op == EXACT || op == WRAPPING) {
             write_string(out, "Convert ");
@@ -202,12 +213,44 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
         write_string(out, names[expr->kind]);
     }
     switch (expr->kind) {
-    case LITERAL:
-        show_literal(out, expr->type, expr->value.bits);
+    case VARIANT:
+        write_string(out, expr->value.variant->name);
         break;
+    case PARAM_VALUE:
+        write_string(out, expr->value.parameter->name);
+        break;
+    case LITERAL:
+        if (reference(expr->type)) {
+            show_text(out, expr->value.text);
+        } else {
+            show_literal(out, expr->type, expr->value.bits);
+        }
+        break;
+    case SEQUENCE_LENGTH: {
+        const Type type = *expr->first->type.element;
+        if (type.kind == STR_TYPE) {
+            write_string(out, "Str.len");
+        } else {
+            write_string(out, "[T].len[");
+            write_string(out, type.element->name);
+            write_string(out, "]");
+        }
+        break;
+    }
     case PROJECT:
         write_string(out, expr->value.member->name);
         break;
+    case BOUND: {
+        const Binding *b = expr->value.binding;
+        if (b->mutable) {
+            write_string(out, "mut ");
+        }
+        if (!same_type(b->type, expr->type)) {
+            write_string(out, b->type.kind == MUT_REF ? "&mut " : "&");
+        }
+        show_binding(out, b);
+        break;
+    }
     case BINDING:
         show_binding(out, expr->value.binding);
         break;
@@ -231,6 +274,9 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
             item->kind != DEFER) {
             prefix = "value: ";
         }
+        if (expr->kind == ARM && expr->value.arm.guard == item) {
+            prefix = "guard: ";
+        }
         if (expr->kind == WHILE) {
             prefix = item == expr->first ? "cond: " : "body: ";
         }
@@ -239,12 +285,21 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                      : item == expr->first->next ? "then: "
                                                  : "else: ";
         }
+        if (item != expr->first && expr->kind == INDEX) {
+            prefix = "index: ";
+        }
+        if (item != expr->first && expr->kind == SLICE) {
+            const Node *range = required(expr->node, R_ARGS);
+            prefix = item == expr->first->next && child(range, R_START) ? "start: "
+                     : expr->value.op == V_CLOSED                       ? "last: "
+                                                                        : "end: ";
+        }
         show(out, item, indent + 2, prefix);
     }
 }
 void dump_hir(const Checked *checked, Buffer *out) {
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (!f->body || (!f->package->built && f->package == checked->program->core)) {
+        if (!f->body || f->origin || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
         write_string(out, f->qualified);

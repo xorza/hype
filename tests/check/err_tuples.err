@@ -25,3 +25,21 @@ fn types(a: (x: i32, x: bool), b: (i32, bool)) { }
 src/main.hype:14:41: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
 fn types(a: (x: i32, x: bool), b: (i32, bool)) { }
                                         ^^^^
+src/main.hype:20:30: error: `a` was moved, and holds no value here
+    let t = (z: a.move(), a: a)
+                             ^
+src/main.hype:20:17: note: moved here
+    let t = (z: a.move(), a: a)
+                ^
+src/main.hype:21:34: error: `b` was moved, and holds no value here
+    let s = Pair(z: b.move(), a: b)
+                                 ^
+src/main.hype:21:21: note: moved here
+    let s = Pair(z: b.move(), a: b)
+                    ^
+src/main.hype:22:39: error: `c` was moved, and holds no value here
+    let m = Slot.Pair(z: c.move(), a: c)
+                                      ^
+src/main.hype:22:26: note: moved here
+    let m = Slot.Pair(z: c.move(), a: c)
+                         ^

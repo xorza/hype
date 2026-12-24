@@ -15,9 +15,15 @@ endfunction()
 
 function(run_both status err)
     expect("${status}" "" "${err}" "${compiler}" interpret --target aarch64-linux)
-    expect(0 "" "" "${compiler}" build --target x86_64-linux)
     if(native)
-        expect("${status}" "" "${err}" "${work}/build/x86_64-linux/answer")
+        expect(0 "" "" "${compiler}" build --target "${host}")
+        set(path "${work}/build/${host}/answer")
+        if(host STREQUAL "x86_64-windows")
+            string(APPEND path ".exe")
+        endif()
+        expect("${status}" "" "${err}" "${path}")
+    else()
+        expect(0 "" "" "${compiler}" build --target x86_64-linux)
     endif()
 endfunction()
 
@@ -35,12 +41,52 @@ if(name STREQUAL "lowering")
 endif()
 
 file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\n")
+if(name STREQUAL "images")
+    file(COPY_FILE "${cases}/run/borrowed_slices.hype" "${work}/src/main.hype")
+    function(header at expected)
+        string(LENGTH "${expected}" digits)
+        math(EXPR size "${digits} / 2")
+        file(READ "${image}" actual OFFSET ${at} LIMIT ${size} HEX)
+        if(NOT actual STREQUAL expected)
+            message(FATAL_ERROR "${target} at offset ${at} expected ${expected}, found ${actual}")
+        endif()
+    endfunction()
+    foreach(target IN ITEMS aarch64-linux aarch64-macos x86_64-linux x86_64-windows)
+        set(image "${work}/bin/${target}")
+        expect(0 "" "" "${compiler}" build --target "${target}" --output "${image}")
+        if(target STREQUAL "x86_64-windows")
+            header(0 4d5a)
+            header(60 40000000504500006486)
+            header(88 0b02)
+        elseif(target STREQUAL "aarch64-macos")
+            header(0 cffaedfe0c0000010000000002000000)
+            if(APPLE)
+                expect(0 "" "" codesign --verify --strict "${image}")
+            endif()
+        else()
+            header(0 7f454c46020101)
+            if(target STREQUAL "aarch64-linux")
+                header(16 0200b700)
+            else()
+                header(16 02003e00)
+            endif()
+        endif()
+    endforeach()
+    return()
+endif()
+
 if(name STREQUAL "packages")
     expect(0 "" "" "${compiler}" check "${cases}/packages/clean")
     expect(21 "" "" "${compiler}" interpret "${cases}/packages/own_core" -- --target unused)
-    expect(0 "" "" "${compiler}" build "${cases}/packages/own_core/app" --target x86_64-linux --output bin/app)
     if(native)
-        expect(21 "" "" "${work}/bin/app")
+        set(binary "bin/δ path/app")
+        if(host STREQUAL "x86_64-windows")
+            string(APPEND binary ".exe")
+        endif()
+        expect(0 "" "" "${compiler}" build "${cases}/packages/own_core/app" --target "${host}" --output "${binary}")
+        expect(21 "" "" "${work}/${binary}")
+    else()
+        expect(0 "" "" "${compiler}" build "${cases}/packages/own_core/app" --target x86_64-linux --output bin/app)
     endif()
 
     file(WRITE "${work}/src/main.hype" "fn f(n: i64) -> i64 { f(n + 1) }\nfn main() { f(0).drop() }\n")
@@ -64,94 +110,34 @@ executable = "answer"
     expect(1 "" "error: the interpreter has no external function `tell` of these types\n" "${compiler}" interpret)
     file(WRITE "${work}/src/main.hype" "unsafe extern fn main()\n")
     expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" interpret)
-elseif(name STREQUAL "arithmetic")
+elseif(name STREQUAL "arrays")
     file(WRITE "${work}/src/main.hype" [=[
-fn fib(n: u8) -> u8 {
-    if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
-}
-fn main() -> u8 {
-    if false && 1_u8 / 0 == 0 { return 1 }
-    if -128_i8 % -1 != 0 { return 2 }
-    if -4_i7 >> 1 != -2 { return 3 }
-    if 64_u7 << 1 != 0 { return 4 }
-    if 18446744073709551615_u64 < 2 { return 5 }
-    if (3_u8 | 8) ^ 1 != 10 { return 6 }
-    if (!0_u7) != 127 { return 7 }
-    fib(10)
+fn main() {
+    mut long = [1_i64, 2, 3]
+    mut short = [4_i64]
+    mut xs: &mut [i64] = &mut long
+    xs[2] = {
+        xs = &mut short
+        5
+    }
 }
 ]=])
-    run_both(55 "")
-elseif(name STREQUAL "numbers")
+    run_both(101 "src/main.hype:5:5: panic: index out of bounds\n")
     file(WRITE "${work}/src/main.hype" [=[
-fn neg(x: f64) -> f64 { -x }
-fn main() -> u8 {
-    let zero = -0.0_f64
-    if 1.0_f64 / zero >= 0.0 { return 1 }
-    let nan = 0.0_f32 / 0.0
-    if nan == nan || nan < 0.0 || nan >= 0.0 || 1.0_f32 <= nan || 1.0_f32 > nan { return 2 }
-    if !(nan != nan) { return 3 }
-    if 16777216_f32 + 1.0 - 16777216.0 != 0.0 { return 4 }
-    if 16777216_f64 + 1.0 - 16777216.0 != 1.0 { return 5 }
-    if 0.5_f32 * 4.0 != 2.0 || neg(1.25) != -1.25 { return 6 }
-    if '\u{1f63a}' != '😺' || 'a' != '\x61' || '\'' >= 'a' || '\0' > '\n' { return 7 }
-    let a = 3_u8
-    let b = if true { (1 + 2) * a } else { a }
-    let c: u8 = -0
-    b + c
+fn main() {
+    let s = "aé"
+    let r = &s[1..2]
 }
 ]=])
-    run_both(9 "")
-
+    run_both(101 "src/main.hype:3:14: panic: not at a character's edge\n")
     file(WRITE "${work}/src/main.hype" [=[
-fn main() -> u8 {
-    if char.from(0x10ffff_u32) != '\u{10ffff}' { return 1 }
-    if u32.from('😺') != 0x1f63a { return 2 }
-    if i8.wrapping_from(255_u16) != -1 || u64.wrapping_from(-1_i7) != 18446744073709551615 { return 3 }
-    if 0_u3.wrapping_sub(1).wrapping_mul(2).wrapping_add(2) != 0 { return 4 }
-    if (-1_i7).count_ones() != 7 || 0_u17.trailing_zeros() != 17 || 2_u7.leading_zeros() != 5 { return 5 }
-    if 1.5_f32.ceil() != 2.0 || (-1.5_f64).floor() != -2.0 || (-1.5_f32).trunc() != -1.0 { return 6 }
-    if 4.0_f64.sqrt() != 2.0 || 0.5_f32.mul_add(4.0, 1.0) != 3.0 { return 7 }
-    if 134217729.0_f64.mul_add(134217727.0, -18014398509481984.0) != -1.0 { return 8 }
-    if u64.from(18446744073709549568.0_f64) != 18446744073709549568 { return 9 }
-    if f64.from(18446744073709551615_u64) != 18446744073709551616.0 { return 10 }
-    if f32.from(-3_i7) != -3.0 || i7.from(-64.75_f32) != -64 { return 11 }
-    if f32.from(0.25_f64) != 0.25 || f64.from(0.75_f32) != 0.75 { return 12 }
-    if u8.from(-0.99_f64) != 0 || i64.from(-9223372036854775808_f64) != -9223372036854775808 { return 13 }
-    let last = 340282356779733623858607532500980858880.0_f64
-    if f32.from(last) != 340282346638528859811704183484516925440.0_f32 { return 14 }
-    if f32.from(-last) != -340282346638528859811704183484516925440.0_f32 { return 15 }
-    if f32.from(1.0_f64 / 0.0) != 1.0_f32 / 0.0 { return 16 }
-    let nan = f32.from(0.0_f64 / 0.0)
-    if nan == nan { return 17 }
-    u8.from(u32.from(char.from(65_i8)))
+fn main() {
+    let a = [0_i8]
+    let b = &a[..=0xffff_ffff_ffff_ffff]
 }
 ]=])
-    run_both(65 "")
+    run_both(101 "src/main.hype:3:14: panic: slice bounds out of range\n")
 elseif(name STREQUAL "tuples")
-    file(WRITE "${work}/src/main.hype" [=[
-fn swap(p: (left: u8, right: u8)) -> (right: u8, left: u8) {
-    (right: p.left, left: p.right)
-}
-fn pair(n: u8) -> (nested: (left: u8, right: u8), tag: bool) {
-    (tag: true, nested: swap((left: n, right: n + 1)))
-}
-fn main() -> u8 {
-    mut t = pair(3)
-    let a = t.nested.left.move()
-    t.nested.left = a + t.nested.right
-    t.nested.right += 2
-    let (tag:, nested: (right: y, left: x)) = t
-    if !tag { return 1 }
-    if pair(10).nested.left.move() != 11 { return 2 }
-    let (nested: (right: _, left: z), ..) = t.move()
-    if z != x { return 3 }
-    mut i = 3_u8
-    let p = (z: i, a: { i = 8
-                        i })
-    x + y + p.z + p.a
-}
-]=])
-    run_both(23 "")
     file(WRITE "${work}/src/main.hype" [=[
 fn main() {
     let t = (x: 1_u8, y: 2_u8)
@@ -168,19 +154,6 @@ src/main.hype:3:5: note: moved here
 ]=] "${compiler}" check)
     file(WRITE "${work}/src/main.hype" [=[
 fn main() {
-    let a = 1_u8
-    let t = (z: a.move(), a: a)
-}
-]=])
-    expect(1 "" [=[src/main.hype:3:30: error: `a` was moved, and holds no value here
-    let t = (z: a.move(), a: a)
-                             ^
-src/main.hype:3:17: note: moved here
-    let t = (z: a.move(), a: a)
-                ^
-]=] "${compiler}" check)
-    file(WRITE "${work}/src/main.hype" [=[
-fn main() {
     let t = (x: 1_u8, y: 2_u8)
     let (x: a, y: a) = t
 }
@@ -192,37 +165,15 @@ src/main.hype:3:13: note: declared here
     let (x: a, y: a) = t
             ^
 ]=] "${compiler}" check)
-    # Each step adds 10 bytes to two copies of the previous type. At step 17,
-    # 12 * 2^17 - 10 bytes crosses 1 MiB for the first time.
+    # A pair of two copies and the pair itself gives 2^(n+1) - 1 types at step n.
+    # Step 16 crosses the limit. Step 17 must not repeat the error.
     string(REPEAT "    let t = (a: t, b: t)\n" 17 grow)
     file(WRITE "${work}/src/main.hype" "fn main() {\n    let t = 0_u8\n${grow}}\n")
-    expect(1 "" [=[src/main.hype:19:13: error: the expanded tuple type exceeds the C bootstrap's 1 MiB limit
+    expect(1 "" [=[src/main.hype:18:13: error: the type of this is written with more than 65536 types
     let t = (a: t, b: t)
             ^^^^^^^^^^^^
 ]=] "${compiler}" check)
 elseif(name STREQUAL "structs")
-    file(WRITE "${work}/src/main.hype" [=[
-struct Point { x: u8, y: u8 }
-struct Line { start: Point, end: Point }
-fn swap(mut p: Point) -> Point {
-    p = Point(x: p.y, y: p.x)
-    p
-}
-fn score(flag: bool, mut line: Line) -> u8 {
-    if flag { line.start.drop() }
-    line.start = swap(line.end.move())
-    line.start.x + 2 * line.start.y
-}
-fn main() -> u8 {
-    mut p = Point(y: 5, x: 7)
-    let q = p.move()
-    p = Point(x: 1, y: 2)
-    let a = score(true, Line(end: q.move(), start: p.move()))
-    score(false, Line(start: Point(x: 0, y: 1), end: Point(x: 2, y: a)))
-}
-]=])
-    # (5 + 2 * 7) + 2 * 2
-    run_both(23 "")
     file(WRITE "${work}/src/main.hype" [=[
 struct Point { x: u8 }
 fn main() {
@@ -249,18 +200,45 @@ src/main.hype:4:5: note: moved here
     p.drop()
     ^
 ]=] "${compiler}" check)
-elseif(name STREQUAL "moves")
+elseif(name STREQUAL "references")
     file(WRITE "${work}/src/main.hype" [=[
-fn main() -> u8 {
-    mut n = 4_u8
-    let old = n.move()
-    n = old + 1
-    if n > 0 { n.drop()
-               n = 6 }
-    n
+fn show(n: &i64) {}
+fn bad(mut n: i64) {
+    let r = &n
+    n = 5
+    show(r)
 }
+fn gone(x: i64) -> &i64 { &x }
+fn main() { }
 ]=])
-    run_both(6 "")
+    expect(1 "" [=[src/main.hype:4:9: error: `n` is lent, and the loan is still used: this assigns to it
+    n = 5
+        ^
+src/main.hype:3:13: note: lent here
+    let r = &n
+            ^^
+src/main.hype:7:27: error: the result refers to `x`, which ends with the call
+fn gone(x: i64) -> &i64 { &x }
+                          ^^
+src/main.hype:7:30: note: it ends here
+fn gone(x: i64) -> &i64 { &x }
+                             ^
+]=] "${compiler}" check)
+    file(WRITE "${work}/src/main.hype" [=[
+fn pick(a: &u8, b: &u8) -> &u8 { a }
+fn main() { }
+]=])
+    expect(1 "" [=[src/main.hype:1:28: error: the result may borrow from `a` or `b`: `from` after its type says which
+fn pick(a: &u8, b: &u8) -> &u8 { a }
+                           ^^^
+src/main.hype:1:9: note: one that it may borrow from
+fn pick(a: &u8, b: &u8) -> &u8 { a }
+        ^
+src/main.hype:1:17: note: one that it may borrow from
+fn pick(a: &u8, b: &u8) -> &u8 { a }
+                ^
+]=] "${compiler}" check)
+elseif(name STREQUAL "moves")
     file(WRITE "${work}/src/main.hype" [=[
 fn main() {
     let n = 4_u8

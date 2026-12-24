@@ -1,0 +1,119 @@
+#include "check.h"
+
+static const Type unknown = {.name = "?"};
+bool can_unsize(Type want, Type found) {
+    return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
+           same_type(*want.element, *found.element);
+}
+static bool allowed(Checker *c, const Node *at, Type item) {
+    if (item.record && item.record->must_close) {
+        check_error(c, at,
+                    combine(c->arena, "`", item.name,
+                            "` is must-close, and an array holds no must-close values: no pattern "
+                            "takes one apart"));
+        return false;
+    }
+    return true;
+}
+Type read_array(Checker *c, const Node *n) {
+    if (n->kind == N_ARRAY) {
+        const Node *element = child(n, R_ITEMS);
+        if (!element || element->next) {
+            check_error(c, n, "expected a type");
+            return unknown;
+        }
+        return slice_of(c->arena, read_type(c, element));
+    }
+    const Node *element = child(n, R_ARGS);
+    if (!element || !element->next || element->next->next) {
+        size_t count = 0;
+        for (const Node *p = element; p; p = p->next) {
+            ++count;
+        }
+        Buffer msg = {.arena = c->arena};
+        write_string(
+            &msg,
+            "`Array` takes the type of its values and their number, as `Array[u8, 64]`, and ");
+        decimal(&msg, count);
+        write_string(&msg, count == 1 ? " is written" : " are written");
+        repeat(&msg, 0, 1);
+        check_error(c, n, msg.data);
+        return unknown;
+    }
+    const Type item = read_type(c, element);
+    Argument length = {0};
+    if (!read_generic_value(c, element->next, primitive("usize"), &length)) {
+        return unknown;
+    }
+    return allowed(c, n, item) ? array_of(c->arena, item, length) : unknown;
+}
+Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
+    const Node *values = child(n, R_ITEMS);
+    Type item = want.kind == ARRAY_TYPE || want.kind == SLICE_TYPE ? *want.element : unknown;
+    if (!values && item.kind == UNKNOWN && expect != INVALID_HINT) {
+        check_error(c, n,
+                    "nothing states the type of this array's values: state it, as `let a: "
+                    "Array[u8, 0] = []`");
+    }
+    for (const Node *p = values; p && item.kind == UNKNOWN; p = p->next) {
+        if (p->kind == N_INT || p->kind == N_FLOAT || p->kind == N_CHAR || p->kind == N_NAME ||
+            p->kind == N_CALL) {
+            item = hint(c, p);
+        }
+    }
+    Expr *result = make_expr(c, n, ARRAY, unknown, NULL);
+    Expr **tail = &result->first;
+    size_t length = 0;
+    const Expect usage = expect == INVALID_HINT ? INVALID_HINT : GIVEN;
+    for (const Node *p = values; p; p = p->next) {
+        Expr *value = check_as(c, p, item, usage);
+        if (item.kind == UNKNOWN) {
+            item = value->type;
+        }
+        *tail = value;
+        tail = &value->next;
+        ++length;
+    }
+    if (allowed(c, n, item)) {
+        result->type =
+            array_of(c->arena, item, (Argument){.type = primitive("usize"), .bits = length});
+    }
+    return result;
+}
+Expr *index_expr(Checker *c, const Node *n) {
+    Expr *base = auto_deref(c, check_as(c, required(n, R_BASE), unknown, PLACE));
+    const Node *arg = child(n, R_ARGS);
+    const Type type = base->type;
+    if (!arg || arg->next) {
+        check_error(c, n,
+                    "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`");
+        return make_expr(c, n, INDEX, unknown, base);
+    }
+    const bool range = arg->kind == N_RANGE;
+    if (type.kind != SLICE_TYPE && type.kind != ARRAY_TYPE && !(range && type.kind == STR_TYPE)) {
+        if (type.kind != UNKNOWN) {
+            check_error(c, n,
+                        combine(c->arena, "`", type.name,
+                                "` is no array or slice, and has no values to index"));
+        }
+        return make_expr(c, n, INDEX, unknown, base);
+    }
+    const Type position = primitive("usize");
+    if (!range) {
+        base->next = check_as(c, arg, position, GIVEN);
+        return make_expr(c, n, INDEX, *type.element, base);
+    }
+    const Node *start = child(arg, R_START), *end = child(arg, R_END);
+    Expr **tail = &base->next;
+    if (start) {
+        *tail = check_as(c, start, position, GIVEN);
+        tail = &(*tail)->next;
+    }
+    if (end) {
+        *tail = check_as(c, end, position, GIVEN);
+    }
+    Type slice = type.kind == ARRAY_TYPE ? slice_of(c->arena, *type.element) : type;
+    Expr *result = make_expr(c, n, SLICE, slice, base);
+    result->value.op = tag_of(arg, R_LIMITS);
+    return result;
+}

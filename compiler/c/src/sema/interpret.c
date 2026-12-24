@@ -1,18 +1,100 @@
+#include "base/bytes.h"
 #include "float.h"
 #include "mir.h"
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
-static uint64_t read_value(const Mir *mir, const uint64_t *slots, Operand op) {
-    return op.slot == SIZE_MAX ? op.value : slots[word_at(mir, op.slot, op.field)];
-}
+enum { STACK_BYTES = 8 * 1024 * 1024 };
+typedef struct {
+    unsigned char *data;
+    size_t base, limit;
+    jmp_buf *invalid;
+} Stack;
 
-static void copy_value(uint64_t *dest, const Mir *mir, const uint64_t *slots, Operand value) {
-    if (value.slot == SIZE_MAX) {
-        *dest = value.value;
+// Zero is the null address. All offsets from the start of the stack are biased by a word.
+enum { FIRST_ADDRESS = 8 };
+static size_t read_index(const Stack *stack, const Mir *mir, size_t slot) {
+    return (size_t)read_bits(stack->data + stack->base + mir->offsets[slot], 8);
+}
+static size_t locate(const Stack *stack, const Mir *mir, size_t base, const Projection *field) {
+    if (!field) {
+        return base;
+    }
+    const size_t parent = locate(stack, mir, base, field->parent);
+    if (field->kind == FIELD_PATH) {
+        if (field->member->offset > stack->limit - parent) {
+            longjmp(*stack->invalid, 1);
+        }
+        return parent + field->member->offset;
+    }
+    if (field->kind == INDEX_PATH || field->kind == RANGE_PATH) {
+        const size_t stride = stride_of(field);
+        const size_t index = read_index(stack, mir, field->start);
+        if (stride && index > (stack->limit - parent) / stride) {
+            longjmp(*stack->invalid, 1);
+        }
+        return parent + index * stride;
+    }
+    if (parent > stack->limit - 8) {
+        longjmp(*stack->invalid, 1);
+    }
+    const uint64_t pointer = read_bits(stack->data + parent, 8);
+    if (pointer < FIRST_ADDRESS || pointer - FIRST_ADDRESS > stack->limit) {
+        longjmp(*stack->invalid, 1);
+    }
+    return (size_t)pointer - FIRST_ADDRESS;
+}
+static size_t position(const Stack *stack, const Mir *mir, size_t slot, const Projection *field,
+                       size_t width) {
+    const size_t pos = locate(stack, mir, stack->base + mir->offsets[slot], field);
+    if (pos > stack->limit || width > stack->limit - pos) {
+        longjmp(*stack->invalid, 1);
+    }
+    return pos;
+}
+static size_t sequence_length(const Stack *stack, const Mir *mir, Operand of) {
+    if (of.type.kind == ARRAY_TYPE) {
+        return of.type.count;
+    }
+    const Projection *field = of.field;
+    assert(field);
+    if (field->kind == RANGE_PATH) {
+        return read_index(stack, mir, field->end) - read_index(stack, mir, field->start);
+    }
+    assert(field->kind == DEREF_PATH);
+    const size_t descriptor = position(stack, mir, of.slot, field->parent, 16);
+    return (size_t)read_bits(stack->data + descriptor + 8, 8);
+}
+static uint64_t read_value(const Mir *mir, const Stack *stack, Operand op) {
+    if (op.slot == SIZE_MAX) {
+        return op.value;
+    }
+    const size_t size = layout_of(op.type).size;
+    const size_t start = position(stack, mir, op.slot, op.field, size);
+    return read_bits(stack->data + start, size) & mask_of(op.type);
+}
+static Text text_value(const Mir *mir, const Stack *stack, Operand op) {
+    if (op.literal) {
+        return op.literal->value.text;
+    }
+    const size_t descriptor = position(stack, mir, op.slot, op.field, 16);
+    const uint64_t ptr = read_bits(stack->data + descriptor, 8);
+    const size_t count = (size_t)read_bits(stack->data + descriptor + 8, 8);
+    if (ptr < FIRST_ADDRESS || ptr - FIRST_ADDRESS > stack->limit ||
+        count > stack->limit - (ptr - FIRST_ADDRESS)) {
+        longjmp(*stack->invalid, 1);
+    }
+    return (Text){(const char *)stack->data + (ptr - FIRST_ADDRESS), count};
+}
+static void copy_value(unsigned char *dest, const Mir *mir, const Stack *stack, Operand value) {
+    const size_t size = layout_of(value.type).size;
+    if (value.literal) {
+        memcpy(dest, stack->data + STACK_BYTES + value.value, size);
+    } else if (value.slot == SIZE_MAX) {
+        write_bits(dest, size, value.value);
     } else {
-        memmove(dest, slots + word_at(mir, value.slot, value.field),
-                words(value.type) * sizeof(*dest));
+        memmove(dest, stack->data + position(stack, mir, value.slot, value.field, size), size);
     }
 }
 static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *result) {
@@ -120,12 +202,11 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
     return true;
 }
 
-static bool intrinsic(const Mir *mir, const Instruction *i, const uint64_t *slots,
-                      uint64_t *result) {
+static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, uint64_t *result) {
     const Builtin op = i->at->value.builtin;
     const Type to = i->at->type, from = i->left.type;
-    const uint64_t a = read_value(mir, slots, i->left);
-    const uint64_t b = method_arity(op) ? read_value(mir, slots, i->right) : 0;
+    const uint64_t a = read_value(mir, stack, i->left);
+    const uint64_t b = method_arity(op) ? read_value(mir, stack, i->right) : 0;
     const uint64_t mask = mask_of(to);
     switch (op) {
     case EXACT:
@@ -173,7 +254,7 @@ static bool intrinsic(const Mir *mir, const Instruction *i, const uint64_t *slot
     }
     default:
         *result =
-            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(mir, slots, i->third) : 0);
+            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(mir, stack, i->third) : 0);
         break;
     }
     return true;
@@ -184,45 +265,113 @@ typedef struct {
     const Instruction *call;
     size_t base;
 } Frame;
-int interpret(const Function *entry, Buffer *diagnostics) {
-    enum { STACK_BYTES = 8 * 1024 * 1024 };
+int interpret(const Checked *checked, Buffer *diagnostics) {
+    const Function *entry = checked->entry;
+    jmp_buf invalid;
+    if (setjmp(invalid)) {
+        write_string(diagnostics, "error: the interpreter read an invalid reference\n");
+        return 1;
+    }
     Arena *arena = diagnostics->arena;
-    uint64_t *memory = NEW(arena, uint64_t, STACK_BYTES / sizeof(uint64_t));
+    const size_t capacity = STACK_BYTES;
+    const size_t limit = capacity + checked->constants.length;
+    unsigned char *memory = NEW(arena, unsigned char, limit);
+    if (checked->constants.length) {
+        memcpy(memory + capacity, checked->constants.data, checked->constants.length);
+        for (const Relocation *r = checked->relocations; r; r = r->next) {
+            write_bits(memory + capacity + r->offset, 8, capacity + FIRST_ADDRESS + r->target);
+        }
+    }
     Frame *frames = NEW(arena, Frame, STACK_BYTES / sizeof(Frame));
     size_t depth = 0, base = 0;
     const Function *function = entry;
     const Instruction *i = entry->mir->blocks->first;
-    if (entry->mir->word_count > STACK_BYTES / sizeof(uint64_t)) {
+    if (entry->mir->frame_size > STACK_BYTES) {
         trap_text(diagnostics, entry, entry->body, STACK_FULL);
         return 1;
     }
     memory[0] = 0;
     for (;;) {
-        uint64_t *slots = memory + base;
+        const Stack frame = {.data = memory, .base = base, .limit = limit, .invalid = &invalid};
+        const Stack *stack = &frame;
         const Mir *mir = function->mir;
-        const size_t dest = word_at(mir, i->dest, i->field);
+        const size_t width =
+            i->kind >= COPY && i->kind <= INVOKE ? layout_of(written_type(i)).size : 0;
+        const size_t dest = i->dest == SIZE_MAX || i->kind >= DESTROY
+                                ? SIZE_MAX
+                                : position(stack, mir, i->dest, i->field, width);
+        if (dest != SIZE_MAX && (dest > capacity || width > capacity - dest)) {
+            longjmp(invalid, 1);
+        }
         switch (i->kind) {
         case LIVE:
-            memset(slots + dest, 0, (mir->offsets[i->dest + 1] - dest) * sizeof(*slots));
+            memset(memory + dest, 0,
+                   (mir->offsets[i->dest + 1] - mir->offsets[i->dest]) * sizeof(*memory));
             break;
         case DEAD:
+        case DEINIT:
             break;
+        case DISCRIMINANT: {
+            Operand tag = i->left;
+            tag.type = written_type(i);
+            write_bits(memory + dest, width, read_value(mir, stack, tag));
+            break;
+        }
+        case CAST:
         case COPY:
             if (i->dest != SIZE_MAX) {
-                copy_value(slots + dest, mir, slots, i->left);
+                copy_value(memory + dest, mir, stack, i->left);
             }
             break;
+        case LENGTH:
+            if (dest != SIZE_MAX) {
+                write_bits(memory + dest, 8, sequence_length(stack, mir, i->left));
+            }
+            break;
+        case TO_SLICE:
+            if (dest != SIZE_MAX) {
+                write_bits(memory + dest, 8, read_value(mir, stack, i->left));
+                write_bits(memory + dest + 8, 8, i->left.type.element->count);
+            }
+            break;
+        case ADDRESS: {
+            if (dest != SIZE_MAX) {
+                const Operand of = i->left;
+                const size_t index = of.slot == SIZE_MAX ? capacity + i->constant
+                                                         : position(stack, mir, of.slot, of.field,
+                                                                    layout_of(of.type).size);
+                if (unsized(of.type)) {
+                    write_bits(memory + dest + 8, 8, sequence_length(stack, mir, of));
+                }
+                write_bits(memory + dest, 8, index + FIRST_ADDRESS);
+            }
+            break;
+        }
         case ASSEMBLE: {
-            const Record *type = i->at->type.record;
-            for (size_t j = 0; j < type->count; j++) {
-                copy_value(slots + dest + type->members[j].offset, mir, slots, i->args[j]);
+            if (i->at->kind == VARIANT) {
+                write_bits(memory + dest, layout_of(tag_type(i->at->type.record)).size,
+                           i->at->value.variant->index);
+            }
+            for (size_t j = 0; j < input_count(i); j++) {
+                copy_value(memory + dest + field_offset(i->at->type, field_start(i->at) + j), mir,
+                           stack, i->args[j]);
             }
             break;
         }
         case CALCULATE: {
-            const uint64_t a = read_value(mir, slots, i->left);
+            if (reference(i->left.type) && i->left.type.element->kind == STR_TYPE) {
+                const Text x = text_value(mir, stack, i->left),
+                           y = text_value(mir, stack, i->right);
+                const bool same =
+                    x.length == y.length && (!x.length || !memcmp(x.data, y.data, x.length));
+                if (dest != SIZE_MAX) {
+                    write_bits(memory + dest, width, same == (i->op == V_EQ));
+                }
+                break;
+            }
+            const uint64_t a = read_value(mir, stack, i->left);
             const uint64_t b =
-                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, slots, i->right);
+                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, stack, i->right);
             uint64_t result = 0;
             if (!calculate(i, a, b, &result)) {
                 const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
@@ -230,19 +379,19 @@ int interpret(const Function *entry, Buffer *diagnostics) {
                 return 101;
             }
             if (i->dest != SIZE_MAX) {
-                slots[dest] = result;
+                write_bits(memory + dest, width, result);
             }
             break;
         }
         case INTRINSIC: {
             uint64_t result = 0;
-            if (!intrinsic(mir, i, slots, &result)) {
+            if (!intrinsic(mir, i, stack, &result)) {
                 trap_text(diagnostics, function, i->at,
                           i->at->type.kind == CHARACTER ? NOT_CHAR : OVERFLOW);
                 return 101;
             }
             if (i->dest != SIZE_MAX) {
-                slots[dest] = result;
+                write_bits(memory + dest, width, result);
             }
             break;
         }
@@ -253,18 +402,17 @@ int interpret(const Function *entry, Buffer *diagnostics) {
                 write_string(diagnostics, "` of these types\n");
                 return 1;
             }
-            const size_t next = base + mir->word_count;
-            const size_t used = next * sizeof(*slots) + (depth + 1) * sizeof(Frame);
-            if (used > STACK_BYTES ||
-                i->callee->mir->word_count > (STACK_BYTES - used) / sizeof(*slots)) {
+            const size_t next = base + mir->frame_size;
+            const size_t used = next + (depth + 1) * sizeof(Frame);
+            if (used > STACK_BYTES || i->callee->mir->frame_size > STACK_BYTES - used) {
                 trap_text(diagnostics, function, i->at, STACK_FULL);
                 return 1;
             }
             frames[depth++] = (Frame){function, i, base};
             function = i->callee;
-            memset(memory + next, 0, words(function->result) * sizeof(*memory));
+            memset(memory + next, 0, layout_of(function->result).size);
             for (size_t a = 0; a < function->arity; a++) {
-                copy_value(memory + next + function->mir->offsets[a + 1], mir, slots, i->args[a]);
+                copy_value(memory + next + function->mir->offsets[a + 1], mir, stack, i->args[a]);
             }
             base = next;
             i = function->mir->blocks->first;
@@ -274,19 +422,26 @@ int interpret(const Function *entry, Buffer *diagnostics) {
         case GOTO:
             i = i->target->first;
             continue;
+        case ASSERT_VALUE:
+            if (!read_value(mir, stack, i->left)) {
+                trap_text(diagnostics, function, i->at, i->trap);
+                return 101;
+            }
+            i = i->target->first;
+            continue;
         case SWITCH:
-            i = (read_value(mir, slots, i->left) ? i->other : i->target)->first;
+            i = (read_value(mir, stack, i->left) == i->case_value ? i->target : i->other)->first;
             continue;
         case RET: {
-            const uint64_t result = function->result.kind == UNIT ? 0 : slots[0];
+            const size_t size = layout_of(function->result).size;
             if (!depth) {
-                return (int)result;
+                return size ? (int)memory[base] : 0;
             }
             const Frame caller = frames[--depth];
             base = caller.base;
             function = caller.function;
-            memcpy(memory + base + function->mir->offsets[caller.call->dest], slots,
-                   mir->offsets[1] * sizeof(*memory));
+            memcpy(memory + base + function->mir->offsets[caller.call->dest], memory + frame.base,
+                   size);
             i = caller.call->target->first;
             continue;
         }

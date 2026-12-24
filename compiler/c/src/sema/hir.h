@@ -25,22 +25,43 @@ struct Binding {
     const char *name;
     Type type;
     const Token *at;
-    bool mutable;
-    size_t slot;
+    bool mutable, guarded;
+    enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
+    const Node *from;
+    size_t slot, guard_slot;
     size_t occurrence;
     Binding *outer, *previous;
 };
-typedef struct Function Function;
 typedef struct Expr Expr;
+typedef struct Shape Shape;
+struct Shape {
+    const Expr *pattern, *side;
+    Shape *fields;
+};
 typedef enum {
     LITERAL,
+    PARAM_VALUE,
     BINDING,
     LET,
     TUPLE,
+    ARRAY,
+    INDEX,
+    SLICE,
+    UNSIZE,
+    SEQUENCE_LENGTH,
+    AS_BYTES,
     STRUCT,
+    VARIANT,
     PROJECT,
+    BORROW,
+    DEREF,
     UNPACK,
     WILD,
+    BOUND,
+    ALTERNATIVE,
+    MATCH,
+    ARM,
+    IS,
     BLOCK,
     BINARY,
     UNARY,
@@ -64,11 +85,21 @@ struct Expr {
     const Member *label;
     union {
         uint64_t bits;
+        Text text;
+        const Parameter *parameter;
         Binding *binding;
         const Member *member;
+        const Variant *variant;
         Tag op;
         Builtin builtin;
         Function *callee;
+        bool reserved;
+        struct {
+            Expr *guard;
+            Shape **rows;
+            size_t count;
+        } arm;
+        size_t arity;
     } value;
 };
 typedef struct Mir Mir;
@@ -77,21 +108,37 @@ struct Function {
     Package *package;
     Module *module;
     const Node *node;
-    Type result;
-    size_t arity, index;
+    Type result, owner;
+    Generics generics;
+    Function *origin, *instances;
+    size_t depth;
+    const Node *called_at;
+    Function *caller;
+    size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
+    bool invalid;
     Mir *mir;
-    Function *next;
+    Function *next, *next_method;
 };
+typedef struct Relocation Relocation;
+struct Relocation {
+    size_t offset, target;
+    Relocation *next;
+};
+
 typedef struct {
     Program *program;
     Function *functions, *entry;
+    Buffer constants;
+    Relocation *relocations;
     size_t count;
 } Checked;
+void show_text(Buffer *out, Text text);
 void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
+bool is_place(const Expr *value);
 Tag assignment_op(Tag op);
 void check_packages(Program *program);
 void check(Checked *checked);

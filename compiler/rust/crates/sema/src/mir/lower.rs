@@ -1916,7 +1916,23 @@ impl<'a> Lowerer<'a> {
             other => unreachable!("{other:?} is no `Init`"),
         };
         let mark = self.operand_stack.len();
-        self.push_operands(inits.len(), |nth| init(nth).1);
+        // Sorting the operands into layout order must not move a field before an earlier
+        // read or a read before an earlier move.
+        let mut highest = 0;
+        let mut highest_move = 0;
+        let mut early = 0;
+        for nth in 0..inits.len() {
+            let (field, value) = init(nth);
+            let moving = matches!(hir.exprs[value], Expr::Move(_));
+            if field < highest_move || moving && field < highest || !self.is_inert(value) {
+                early = nth;
+            }
+            highest = highest.max(field);
+            if moving {
+                highest_move = highest_move.max(field);
+            }
+        }
+        self.push_values(inits.len(), early, |nth| init(nth).1);
         // A struct nothing takes is made too: what is moved into it has left its place.
         let place = self.place_of(dest, expr);
         // Each field is set once, so every place of the second run is written.
@@ -2722,7 +2738,14 @@ impl<'a> Lowerer<'a> {
     /// expression after it may assign to the place, or where it reads through a loan that would
     /// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
     fn push_operands(&mut self, count: usize, expr: impl Fn(usize) -> ExprId) {
-        let last_active = (0..count).rev().find(|&nth| !self.is_inert(expr(nth)));
+        let early = (0..count)
+            .rev()
+            .find(|&nth| !self.is_inert(expr(nth)))
+            .unwrap_or(0);
+        self.push_values(count, early, expr);
+    }
+
+    fn push_values(&mut self, count: usize, early: usize, expr: impl Fn(usize) -> ExprId) {
         let is_reserved = (0..count).any(|nth| {
             matches!(
                 self.hir.exprs[expr(nth)],
@@ -2734,8 +2757,7 @@ impl<'a> Lowerer<'a> {
         });
         for nth in 0..count {
             let expr = expr(nth);
-            let is_early = last_active.is_some_and(|active| nth < active)
-                || is_reserved && self.is_behind_loan(expr);
+            let is_early = nth < early || is_reserved && self.is_behind_loan(expr);
             let operand = if is_early && self.is_read(expr) {
                 self.operand_in_temp(expr)
             } else {

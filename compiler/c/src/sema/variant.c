@@ -1,0 +1,97 @@
+#include "check.h"
+#include <string.h>
+
+static const Type unknown = {.name = "?"};
+
+static Type owner_of(Checker *c, const Node *base) {
+    const Node *id = base->kind == N_BRACKET ? required(base, R_BASE) : base;
+    const char *name = copy_text(c->arena, spelling(c->syntax, id->first));
+    if (id->kind == N_NAME && !strcmp(name, "Self") && c->function) {
+        return c->function->owner;
+    }
+    if (id->kind != N_NAME && id->kind != N_FIELD) {
+        return unknown;
+    }
+    const Item *item = item_named(c->module, name);
+    if (item && item->node && item->node->kind == N_FILE && id->kind == N_FIELD &&
+        required(id, R_BASE)->kind == N_NAME) {
+        const char *member = copy_text(c->arena, spelling(c->syntax, id->last));
+        const Item *other = item_named(item->module, member);
+        if (other && other->node && other->node->kind == N_ENUM) {
+            item = lookup_item(c->module, id);
+        } else {
+            return unknown;
+        }
+    } else if (id->kind != N_NAME) {
+        return unknown;
+    }
+    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item, base)
+                                                            : unknown;
+}
+Constructor constructor(Checker *c, const Node *n, Type want) {
+    const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
+    if (id->kind != N_FIELD && id->kind != N_VARIANT_NAME) {
+        return (Constructor){0};
+    }
+    const Token *token = token_of(id, R_NAME);
+    const char *name = copy_text(c->arena, spelling(c->syntax, token));
+    const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
+    Type type = id->kind == N_FIELD ? owner_of(c, base) : want;
+    if (type.kind != ENUM_TYPE) {
+        return (Constructor){0};
+    }
+    const Record *record = type.record;
+    const Variant *variant = variant_named(record, name);
+    if (!variant) {
+        if (method_named(type, name)) {
+            return (Constructor){0};
+        }
+        const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");
+        diagnose(c->syntax,
+                 (Problem){.span = token->span, .text = combine(c->arena, start, name, "`")});
+        return (Constructor){.type = unknown, .base = base};
+    }
+    if ((variant->count != 0) != (n->kind == N_CALL)) {
+        const char *full = combine(c->arena, record->item->name, ".", variant->name);
+        check_error(c, n,
+                    combine(c->arena, "`", full,
+                            variant->count ? "` has fields, which a value of it sets, as a struct's"
+                                           : "` has no fields, and is written with no `()`"));
+        return (Constructor){.type = unknown, .base = base};
+    }
+    if (variant->count == 1 && !arguments(c, n, 1)) {
+        return (Constructor){.type = unknown, .base = base};
+    }
+    return (Constructor){.type = type, .variant = variant, .base = base};
+}
+const Member *named_field(Checker *c, Type type, const Variant *variant, const Node *arg) {
+    if (arg->kind == N_REST) {
+        check_error(c, arg, "`..` stands for the fields a pattern leaves out, and this is none");
+        return NULL;
+    }
+    if (variant && variant->count == 1) {
+        if (arg->kind == N_LABELED) {
+            diagnose(
+                c->syntax,
+                (Problem){.span = arg->first->span,
+                          .text =
+                              "a variant of one field is written without its name, as `Some(x)`"});
+            return NULL;
+        }
+        return &type.record->members[variant->start];
+    }
+    const char *name = field_name(c, arg);
+    if (!name) {
+        return NULL;
+    }
+    if (!variant) {
+        return find_member(c, type, arg->first);
+    }
+    const Member *member = variant_field(type.record, variant, name);
+    if (!member) {
+        const char *prefix = combine(c->arena, "`", variant->name, "` has no field `");
+        diagnose(c->syntax,
+                 (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});
+    }
+    return member;
+}

@@ -84,12 +84,14 @@ Span span_of(const Node *node) {
     return (Span){node->first->span.start, node->last->span.end};
 }
 static const Field *lookup(const Node *node, Role role, FieldKind kind) {
-    for (size_t i = 0; i < node->count; i++) {
-        if (node->fields[i].role == role && node->fields[i].kind == kind) {
-            return &node->fields[i];
-        }
+    size_t i = 0;
+    while (i < node->count && (node->fields[i].role != role || node->fields[i].kind != kind)) {
+        ++i;
     }
-    abort();
+    if (i == node->count) {
+        abort();
+    }
+    return &node->fields[i];
 }
 const Token *token_of(const Node *node, Role role) {
     return lookup(node, role, TOKEN)->value.token;

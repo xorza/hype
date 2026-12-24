@@ -8,7 +8,20 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-PathKind path_kind(const char *path) {
+HostArguments host_arguments(Arena *arena, int argc, char **argv) {
+    (void)arena;
+    return (HostArguments){argc, argv};
+}
+const char *host_path(Arena *arena, const char *path) {
+    (void)arena;
+    return path;
+}
+FILE *open_input(Arena *arena, const char *path) {
+    (void)arena;
+    return fopen(path, "rb");
+}
+PathKind path_kind(Arena *arena, const char *path) {
+    (void)arena;
     struct stat info;
     if (stat(path, &info) == 0) {
         return S_ISDIR(info.st_mode) ? PATH_DIRECTORY : PATH_FILE;
@@ -24,15 +37,11 @@ const char *canonical(Arena *arena, const char *path) {
     free(real);
     return copy;
 }
-static int by_name(const void *a, const void *b) {
-    return strcmp(((const FileName *)a)->text, ((const FileName *)b)->text);
-}
-bool directory_read(Arena *arena, const char *path, Directory *dir) {
+bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     DIR *stream = opendir(path);
     if (!stream) {
         return false;
     }
-    size_t capacity = 0;
     for (;;) {
         errno = 0;
         // The stream is private to this call.
@@ -43,16 +52,7 @@ bool directory_read(Arena *arena, const char *path, Directory *dir) {
         if (entry->d_name[0] == '.') {
             continue;
         }
-        if (dir->count == capacity) {
-            capacity = capacity ? capacity * 2 : 16;
-            FileName *names = NEW(arena, FileName, capacity);
-            if (dir->count) {
-                memcpy(names, dir->names, dir->count * sizeof(*names));
-            }
-            dir->names = names;
-        }
-        dir->names[dir->count++].text =
-            copy_text(arena, (Text){entry->d_name, strlen(entry->d_name)});
+        directory_add(arena, dir, copy_text(arena, (Text){entry->d_name, strlen(entry->d_name)}));
     }
     const int saved = errno;
     const int status = closedir(stream);
@@ -60,13 +60,7 @@ bool directory_read(Arena *arena, const char *path, Directory *dir) {
         errno = saved;
         return false;
     }
-    if (status) {
-        return false;
-    }
-    if (dir->count) {
-        qsort(dir->names, dir->count, sizeof(*dir->names), by_name);
-    }
-    return true;
+    return status == 0;
 }
 
 void system_error(Buffer *out, int number) {

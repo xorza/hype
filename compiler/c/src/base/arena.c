@@ -40,10 +40,19 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
     return &c->data[c->remaining];
 }
 
+ArenaMark arena_mark(const Arena *arena) {
+    return (ArenaMark){arena->head, arena->head ? arena->head->remaining : 0};
+}
 void arena_clear(Arena *arena) {
-    while (arena->head) {
+    arena_rewind(arena, (ArenaMark){0});
+}
+void arena_rewind(Arena *arena, ArenaMark mark) {
+    while (arena->head != mark.head) {
         Chunk *previous = arena->head->previous;
         free(arena->head);
         arena->head = previous;
+    }
+    if (mark.head) {
+        mark.head->remaining = mark.remaining;
     }
 }

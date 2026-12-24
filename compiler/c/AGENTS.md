@@ -3,10 +3,11 @@
 `bootstrap-c` explores building the compiler in Hype from a small C toolchain.
 The [language design](../../docs/DESIGN.md#implementation) still names Rust as the reference.
 
-- **Use the C99 subset shared by TinyCC, GCC and Clang.** [TinyCC](https://bellard.org/tcc/tcc-doc.html)
+- **Use the C99 subset shared by TinyCC, GCC, Clang and MSVC.** [TinyCC](https://bellard.org/tcc/tcc-doc.html)
   has its own assembler and linker and a [bootstrap from source](https://github.com/fosslinux/live-bootstrap/blob/master/parts.rst).
-  Its support for C99 is partial, so keep it in the gate alongside the stricter diagnostics of the other two.
-- **Only the host C library.** Keep the compiler buildable directly from the checked-in C sources.
+  Keep it in both Linux lanes. TinyCC 0.9.27 on Arm64 can skip copying a structure argument
+  when a later argument is a conditional expression. Compute the conditional before the call.
+- **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **Add a stage with its first implementation.** As in the [reference](../rust/AGENTS.md#crates),
   the driver owns I/O and a stage operates on data in memory.
@@ -18,6 +19,13 @@ The [language design](../../docs/DESIGN.md#implementation) still names Rust as t
 - **Embed only the source bytes of `core` at build time.** As in the [Rust driver](../rust/crates/driver/build.rs),
   use the library in the checkout so changes reach the executable without keeping another copy.
   The small host tool builds with the same C compiler as the driver.
+- **Use UTF-8 inside the driver.** The [Windows argument list](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw)
+  and file names cross the host boundary as UTF-16 so a source path need not fit a code page.
+- **Write the executable in memory.** As in the [reference](../rust/crates/codegen/AGENTS.md),
+  the compiler owns its assembler and linker. The [PE loader](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
+  takes base relocations and the [Mach-O loader](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
+  takes chained fixups. Sign the latter with an [ad hoc CodeDirectory](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h)
+  so a cross build requires no host signing tool.
 - **Lower checked expressions once for execution and code generation.** As in the
   [reference](../rust/ARCHITECTURE.md), using the same basic blocks keeps evaluation order
   and cleanup independent of the target.
@@ -26,7 +34,9 @@ The [language design](../../docs/DESIGN.md#implementation) still names Rust as t
 
 Run from this folder. Each workflow configures, builds and tests in `build/<preset>`.
 Use clang-format 23. Both clang-tidy and clangd read the Clang debug compilation database.
-CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) alongside the runner's GCC and Clang.
+CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures.
+Use `cmake --workflow native` with the platform's default compiler. On Windows, select Ninja for TinyCC
+with `cmake --preset tcc -G Ninja` before the first `cmake --workflow tcc`.
 
 ```sh
 find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format --dry-run -Werror {} + &&

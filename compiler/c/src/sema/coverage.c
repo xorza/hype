@@ -1,0 +1,442 @@
+#include "check.h"
+#include "mir.h"
+#include <assert.h>
+#include <string.h>
+
+// Maranget's usefulness test. Like the reference, bound each query independently
+// so the exponential case cannot consume the rest of the checker's budget.
+enum { MAX_STEPS = 65536, MAX_DEPTH = 1024 };
+typedef struct {
+    const Type *type;
+    const Shape *pattern;
+} Column;
+typedef struct {
+    const Expr *arm;
+    const Shape *patterns;
+    const Expr *side;
+    size_t index;
+    bool useful;
+    size_t covered;
+} Case;
+typedef struct {
+    const Case *source;
+    const Shape **cells;
+} Row;
+typedef struct {
+    Row *rows;
+    size_t height, width;
+    Column *columns;
+} Matrix;
+typedef struct Witness Witness;
+struct Witness {
+    const Type *type;
+    uint64_t bits;
+    Witness *fields;
+    const Item *growing;
+};
+typedef struct {
+    Checker *c;
+    size_t steps, depth, covered;
+} Query;
+typedef enum { REACHED, COVERED, TOO_COMPLEX } Outcome;
+typedef struct {
+    const Expr *literal;
+    uint64_t bits;
+} Head;
+
+static bool wild(const Shape *s) {
+    return !s || s->pattern->kind == WILD || s->pattern->kind == BOUND;
+}
+static Head constructor_of(const Shape *s) {
+    const Expr *p = s->pattern;
+    if (p->kind == VARIANT) {
+        return (Head){.bits = p->value.variant->index};
+    }
+    if (p->kind == LITERAL) {
+        if (reference(p->type)) {
+            return (Head){.literal = p};
+        }
+        uint64_t bits = p->value.bits;
+        if (p->type.kind == FLOAT && bits == (UINT64_C(1) << (p->type.bits - 1))) {
+            bits = 0;
+        }
+        return (Head){.bits = bits};
+    }
+    return (Head){0};
+}
+static bool same_head(Head a, Head b) {
+    if (a.literal && b.literal) {
+        const Text x = a.literal->value.text, y = b.literal->value.text;
+        return x.length == y.length && !memcmp(x.data, y.data, x.length);
+    }
+    return a.literal == b.literal && a.bits == b.bits;
+}
+static size_t field_total(const Type *type, Head head) {
+    if (type->kind == ENUM_TYPE) {
+        return type->record->variants[head.bits].count;
+    }
+    if (type->kind == TUPLE_TYPE || type->kind == STRUCT_TYPE) {
+        return type->record->count;
+    }
+    return !head.literal && reference(*type) ? 1 : 0;
+}
+static const Member *members(const Type *type, uint64_t index) {
+    const Record *r = type->record;
+    return type->kind == ENUM_TYPE ? r->members + r->variants[index].start : r->members;
+}
+static bool seen(Matrix m, Head h) {
+    for (size_t i = 0; i < m.height; ++i) {
+        const Shape *p = m.rows[i].cells[0];
+        if (!wild(p) && same_head(constructor_of(p), h)) {
+            return true;
+        }
+    }
+    return false;
+}
+static uint64_t candidate(const Type *type, size_t i) {
+    if (type->kind == SIGNED) {
+        const uint64_t half = UINT64_C(1) << (type->bits - 1);
+        if (i >= half) {
+            return (half - 1 - i) & mask_of(*type);
+        }
+    }
+    return i;
+}
+static size_t choices(const Type *type, size_t rows) {
+    switch (type->kind) {
+    case UNIT:
+    case TUPLE_TYPE:
+    case STRUCT_TYPE:
+        return 1;
+    case SHARED_REF:
+    case MUT_REF:
+        return type->element->kind == STR_TYPE ? 0 : 1;
+    case ENUM_TYPE:
+        return type->record->variant_count;
+    case BOOLEAN:
+        return 2;
+    case SIGNED:
+    case UNSIGNED:
+        return mask_of(*type) < rows ? (size_t)mask_of(*type) + 1 : rows + 1;
+    default:
+        return 0;
+    }
+}
+
+static Outcome useful(Query *q, Matrix m, Witness *out);
+static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
+    Arena *a = q->c->arena;
+    const ArenaMark mark = arena_mark(a);
+    const Column first = m.columns[0];
+    const Type *ty = first.type;
+    const size_t count = head ? field_total(ty, *head) : 0;
+    const size_t rest = m.width - 1;
+    Matrix inner = {.rows = NEW(a, Row, m.height), .width = count + rest};
+    inner.columns = NEW(a, Column, inner.width);
+    for (size_t i = 0; i < count; ++i) {
+        const Type *field = reference(*ty) ? ty->element : &members(ty, head->bits)[i].type;
+        inner.columns[i] = (Column){field, wild(first.pattern) ? NULL : &first.pattern->fields[i]};
+    }
+    memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
+    for (size_t i = 0; i < m.height; ++i) {
+        const Row row = m.rows[i];
+        const Shape *p = row.cells[0];
+        if (!wild(p) && (!head || !same_head(constructor_of(p), *head))) {
+            continue;
+        }
+        const Shape **cells = row.cells + 1;
+        if (count) {
+            cells = (const Shape **)NEW(a, const Shape *, inner.width);
+            for (size_t j = 0; j < count; j++) {
+                cells[j] = wild(p) ? NULL : &p->fields[j];
+            }
+            for (size_t j = 0; j < rest; ++j) {
+                cells[count + j] = row.cells[j + 1];
+            }
+        }
+        inner.rows[inner.height++] = (Row){row.source, cells};
+    }
+    Witness *parts = out ? NEW(a, Witness, inner.width) : NULL;
+    ++q->depth;
+    const Outcome answer = useful(q, inner, parts);
+    --q->depth;
+    if (out && answer == REACHED) {
+        memcpy(out + 1, parts + count, rest * sizeof(Witness));
+        if (head) {
+            *out = (Witness){.type = ty, .bits = head->bits, .fields = parts};
+        }
+    } else {
+        arena_rewind(a, mark);
+    }
+    return answer;
+}
+
+static Outcome useful(Query *q, Matrix m, Witness *out) {
+    if (++q->steps > MAX_STEPS || q->depth > MAX_DEPTH) {
+        return TOO_COMPLEX;
+    }
+    if (!m.width) {
+        if (!m.height) {
+            return REACHED;
+        }
+        const size_t hit = m.rows[0].source->index;
+        if (hit > q->covered) {
+            q->covered = hit;
+        }
+        return COVERED;
+    }
+    const Column first = m.columns[0];
+    if (!wild(first.pattern)) {
+        Head head = constructor_of(first.pattern);
+        return select_head(q, m, &head, out);
+    }
+    const Type *ty = first.type;
+    const size_t total = choices(ty, m.height);
+    bool any = false;
+    for (size_t i = 0; i < m.height; ++i) {
+        if (!wild(m.rows[i].cells[0])) {
+            any = true;
+            break;
+        }
+    }
+    const bool grows = ty->kind == ENUM_TYPE && ty->record->non_exhaustive &&
+                       ty->record->item->module->scope->package != q->c->function->package;
+    size_t seen_count = 0;
+    while (seen_count < total && seen(m, (Head){.bits = candidate(ty, seen_count)})) {
+        ++seen_count;
+    }
+    if (!total || seen_count < total || grows) {
+        if (out) {
+            *out = (Witness){0};
+            if (any && seen_count < total) {
+                *out = (Witness){.type = ty, .bits = candidate(ty, seen_count)};
+            } else if (grows && seen_count == total) {
+                out->growing = ty->record->item;
+            }
+        }
+        return select_head(q, m, NULL, out);
+    }
+    for (size_t i = 0; i < total; i++) {
+        Head head = {.bits = candidate(ty, i)};
+        const Outcome answer = select_head(q, m, &head, out);
+        if (answer != COVERED) {
+            return answer;
+        }
+    }
+    return COVERED;
+}
+
+static void describe(Buffer *out, const Witness *w, const Item **growth) {
+    if (!w || !w->type) {
+        if (w && w->growing && !*growth) {
+            *growth = w->growing;
+        }
+        repeat(out, '_', 1);
+        return;
+    }
+    const Type *type = w->type;
+    if (reference(*type)) {
+        describe(out, w->fields, growth);
+        return;
+    }
+    if (!type->record) {
+        show_literal(out, *type, w->bits);
+        return;
+    }
+    const Record *r = type->record;
+    const size_t count = field_total(type, (Head){.bits = w->bits});
+    if (r->item) {
+        write_string(out, r->item->name);
+    }
+    if (type->kind == ENUM_TYPE) {
+        repeat(out, '.', 1);
+        write_string(out, r->variants[w->bits].name);
+        if (!count) {
+            return;
+        }
+    }
+    repeat(out, '(', 1);
+    if (type->kind == ENUM_TYPE && count == 1) {
+        describe(out, w->fields, growth);
+    } else {
+        const Member *fields = members(type, w->bits);
+        const char *separator = "";
+        bool rest = false;
+        for (size_t i = 0; i < count; i++) {
+            if (!w->fields || (!w->fields[i].type && !w->fields[i].growing)) {
+                rest = true;
+                continue;
+            }
+            write_string(out, separator);
+            write_string(out, fields[i].name);
+            write_string(out, ": ");
+            describe(out, &w->fields[i], growth);
+            separator = ", ";
+        }
+        if (rest) {
+            write_string(out, separator);
+            write_string(out, "..");
+        }
+    }
+    repeat(out, ')', 1);
+}
+
+static Span arm_span(const Expr *arm) {
+    return arm->kind == ARM ? list_span(required(arm->node, R_PATTERNS))
+                            : span_of(arm->first->node);
+}
+static void unreachable(Checker *c, const Expr *arm, const Expr *side, const Case *covered) {
+    const bool same_arm = covered->arm == arm && covered->side;
+    diagnose(c->syntax, (Problem){.span = side ? span_of(side->node) : arm_span(arm),
+                                  .text = "no value reaches this pattern",
+                                  .note_file = &c->syntax->file,
+                                  .note_span = same_arm ? span_of(covered->side->node)
+                                                        : arm_span(covered->arm),
+                                  .note = "every value it matches is matched here"});
+}
+static const Expr *last_side(const Shape *row, size_t width) {
+    const Expr *side = NULL;
+    for (size_t i = 0; i < width; ++i) {
+        if (row[i].side) {
+            side = row[i].side;
+        }
+        if (row[i].fields) {
+            const Expr *pat = row[i].pattern;
+            const Expr *inner = last_side(row[i].fields, pat->kind == DEREF ? 1 : field_count(pat));
+            if (inner) {
+                side = inner;
+            }
+        }
+    }
+    return side;
+}
+static void check_reached(Checker *c, const Case *cases, size_t start, size_t end) {
+    const Expr *arm = cases[start].arm;
+    size_t covered = 0;
+    bool any = false;
+    for (size_t i = start; i < end; ++i) {
+        any |= cases[i].useful;
+        if (cases[i].covered > covered) {
+            covered = cases[i].covered;
+        }
+    }
+    if (!any) {
+        unreachable(c, arm, NULL, &cases[covered]);
+        return;
+    }
+    for (size_t i = start; i < end; ++i) {
+        if (cases[i].useful || !cases[i].side) {
+            continue;
+        }
+        bool needed = false;
+        covered = cases[i].covered;
+        for (size_t j = start; j < end; ++j) {
+            if (cases[j].side == cases[i].side) {
+                needed = needed || j < i || cases[j].useful;
+                if (cases[j].covered > covered) {
+                    covered = cases[j].covered;
+                }
+            }
+        }
+        if (!needed) {
+            unreachable(c, arm, cases[i].side, &cases[covered]);
+        }
+    }
+}
+
+void check_cases(Checker *c, Expr *expr) {
+    const bool many = expr->kind == MATCH;
+    const size_t arity = many ? expr->value.arity : 1;
+    const Span span = many ? list_span(required(expr->node, R_SCRUTINEES)) : arm_span(expr);
+    Expr *first = many ? expr->first : expr;
+    Expr *values = many ? first : expr->first->next;
+    if (many) {
+        while (values && values->kind == ARM) {
+            values = values->next;
+        }
+    }
+    const Problem complex = {.span = span, .text = "these patterns have too many cases to check"};
+    size_t count = 0;
+    for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
+        if (!expand_patterns(c, arm, arity)) {
+            diagnose(c->syntax, complex);
+            return;
+        }
+        count += arm->value.arm.count;
+    }
+    Matrix m = {
+        .rows = NEW(c->arena, Row, count), .width = arity, .columns = NEW(c->arena, Column, arity)};
+    Case *cases = NEW(c->arena, Case, count);
+    const Expr *v = values;
+    for (size_t j = 0; j < arity; ++j, v = v->next) {
+        assert(v);
+        m.columns[j] = (Column){.type = &v->type};
+    }
+    size_t index = 0;
+    for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
+        const size_t start = index, before = m.height;
+        for (size_t i = 0; i < arm->value.arm.count; ++i) {
+            const Shape *patterns = arm->value.arm.rows[i];
+            const Shape **cells = (const Shape **)NEW(c->arena, const Shape *, arity);
+            for (size_t j = 0; j < arity; ++j) {
+                m.columns[j].pattern = cells[j] = &patterns[j];
+            }
+            Query q = {.c = c};
+            const Outcome answer = useful(&q, m, NULL);
+            if (answer == TOO_COMPLEX) {
+                diagnose(c->syntax, complex);
+                return;
+            }
+            Case *row = &cases[index];
+            *row = (Case){.index = index,
+                          .arm = arm,
+                          .patterns = patterns,
+                          .side = last_side(patterns, arity),
+                          .covered = q.covered,
+                          .useful = answer == REACHED};
+            m.rows[m.height++] = (Row){row, cells};
+            index++;
+        }
+        check_reached(c, cases, start, index);
+        if (arm->value.arm.guard) {
+            m.height = before;
+        }
+    }
+    for (size_t j = 0; j < arity; ++j) {
+        m.columns[j].pattern = NULL;
+    }
+    Query q = {.c = c};
+    Witness *out = NEW(c->arena, Witness, arity);
+    const Outcome missing = useful(&q, m, out);
+    if (missing == TOO_COMPLEX) {
+        diagnose(c->syntax, complex);
+    } else if (expr->kind == IS) {
+        if (missing == COVERED) {
+            diagnose(c->syntax,
+                     (Problem){.span = span,
+                               .text = "every value matches this pattern, so `is` tests nothing"});
+        }
+    } else if (missing == REACHED) {
+        Buffer text = {.arena = c->arena};
+        write_string(&text, many ? "this `match` does not cover `"
+                                 : "a pattern of a `let`, a `for` or a parameter matches every "
+                                   "value, and this one does not match `");
+        const Item *growth = NULL;
+        for (size_t i = 0; i < arity; ++i) {
+            if (i) {
+                write_string(&text, ", ");
+            }
+            describe(&text, &out[i], &growth);
+        }
+        write_string(&text, "`");
+        repeat(&text, 0, 1);
+        Problem problem = {.span = span, .text = text.data};
+        if (growth) {
+            problem.note_file = &growth->module->syntax.file;
+            problem.note_span = growth->at->span;
+            problem.note = "this enum is `@non_exhaustive`: another package covers the variants it "
+                           "may gain by `_`";
+        }
+        diagnose(c->syntax, problem);
+    }
+}

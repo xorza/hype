@@ -15,6 +15,9 @@ Found find_path(Path *local, const Projection *field) {
         return (Found){local, true};
     }
     Found parent = find_path(local, field->parent);
+    if (field->kind != FIELD_PATH) {
+        return (Found){parent.path, false};
+    }
     if (!parent.exact) {
         return parent;
     }
@@ -25,6 +28,7 @@ static Path *record_path(Flow *flow, Path *local, const Projection *field) {
     if (!field) {
         return local;
     }
+    assert(field->kind == FIELD_PATH);
     Path *outer = record_path(flow, local, field->parent);
     const Member *member = field->member;
     Path **slot = &outer->inner;
@@ -58,6 +62,9 @@ void collect_paths(Flow *flow) {
     }
     for (const BasicBlock *block = mir->blocks; block; block = block->next) {
         for (const Instruction *i = block->first; i; i = i->next) {
+            if ((i->kind == DEINIT || (i->kind == DESTROY && i->at)) && i->field) {
+                (void)record_path(flow, &flow->locals[i->dest], i->field);
+            }
             for (size_t n = 0; n < input_count(i); n++) {
                 const Operand arg = input_at(i, n);
                 if (arg.moving && arg.field) {

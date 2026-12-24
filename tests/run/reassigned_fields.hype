@@ -1,0 +1,20 @@
+struct Point { x: u8, y: u8 }
+struct Line { start: Point, end: Point }
+fn swap(mut p: Point) -> Point {
+    p = Point(x: p.y, y: p.x)
+    p
+}
+fn score(flag: bool, mut line: Line) -> u8 {
+    if flag {
+        line.start.drop()
+    }
+    line.start = swap(line.end.move())
+    line.start.x + 2 * line.start.y
+}
+fn main() -> u8 {
+    mut p = Point(y: 5, x: 7)
+    let q = p.move()
+    p = Point(x: 1, y: 2)
+    let a = score(true, Line(end: q.move(), start: p.move()))
+    score(false, Line(start: Point(x: 0, y: 1), end: Point(x: 2, y: a)))
+}

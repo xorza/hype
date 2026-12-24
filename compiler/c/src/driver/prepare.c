@@ -16,15 +16,11 @@ bool prepare(Checked *checked) {
         }
     }
     check(checked);
-    if (report_errors(program)) {
-        return false;
-    }
     lower(checked);
-    if (!check_moves(checked)) {
-        report_errors(program);
-        return false;
-    }
-    return true;
+    specialize(checked);
+    check_moves(checked);
+    check_loans(checked);
+    return !report_errors(program);
 }
 void dump_checked(const Checked *checked, Dump form, Buffer *out) {
     switch (form) {

@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <string.h>
 
-static const Type boolean = {BOOLEAN, 1, "bool", NULL};
+static const Type boolean = {.kind = BOOLEAN, .bits = 1, .name = "bool"};
 
 typedef struct Step Step;
 struct Step {
@@ -175,10 +175,10 @@ void elaborate_drops(const Flow *flow) {
             append_instruction(out, i);
             if (flags) {
                 moved_flags(flow, out, i);
-                if (i->kind >= COPY && i->dest != SIZE_MAX) {
+                if (i->kind >= DEINIT && i->dest != SIZE_MAX) {
                     const Found write = find_path(&flow->locals[i->dest], i->field);
                     if (write.exact) {
-                        set_flags(flow, out, write.path, true);
+                        set_flags(flow, out, write.path, i->kind != DEINIT);
                     }
                 }
             }

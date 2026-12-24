@@ -1,0 +1,14 @@
+#pragma once
+#include "hir.h"
+
+Generics fresh_arguments(Arena *arena, Generics parameters);
+const Argument *argument_for(Generics g, const Parameter *param);
+const char *instance_name(Arena *arena, const char *name, Generics g);
+Type substitute(Arena *arena, Generics g, Type pattern);
+void infer(Generics g, Type pattern, Type actual);
+bool inferred(Generics g);
+size_t argument_types(Generics g);
+Type record_instance(Arena *arena, Record *master, Generics args);
+void fill_instances(Arena *arena, Record *master);
+Function *function_instance(Arena *arena, Function *master, Generics args);
+Generics substitute_arguments(Arena *arena, Generics g, Generics original);

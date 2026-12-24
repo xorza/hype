@@ -10,20 +10,59 @@ typedef enum {
     SIGNED,
     UNSIGNED,
     FLOAT,
+    TYPE_PARAM,
     STRUCT_TYPE,
+    ENUM_TYPE,
     TUPLE_TYPE,
+    STR_TYPE,
+    ARRAY_TYPE,
+    SLICE_TYPE,
+    SHARED_REF,
+    MUT_REF,
     UNBOUND_INT,
     UNBOUND_FLOAT
 } TypeKind;
+enum { TYPE_LIMIT = 65536 };
 typedef struct Record Record;
 typedef struct Member Member;
+typedef struct Variant Variant;
 typedef struct Item Item;
+typedef struct Function Function;
+typedef struct Type Type;
+typedef struct Parameter Parameter;
 typedef struct {
+    size_t size, alignment;
+} Layout;
+struct Type {
     TypeKind kind;
     unsigned bits;
     const char *name;
     const Record *record;
-} Type;
+    const Type *element;
+    size_t count, nested;
+    const Parameter *parameter;
+};
+
+struct Parameter {
+    const char *name;
+    const Node *node;
+    size_t index;
+    Type value_type, fallback;
+    bool reading_default;
+    bool copyable, unsized, must_close;
+};
+
+typedef struct {
+    Type type;
+    const Parameter *symbol;
+    uint64_t bits;
+} Argument;
+
+typedef struct {
+    Parameter **params;
+    size_t count;
+    Argument *args;
+} Generics;
 
 struct Member {
     const char *name;
@@ -31,20 +70,44 @@ struct Member {
     const Token *at;
     const Node *declaration;
     size_t offset, index;
+    const Variant *variant;
 };
 
+struct Variant {
+    const char *name;
+    const Token *at;
+    size_t index, start, count;
+};
 struct Record {
-    size_t count, words, depth;
-    bool copyable, needs_drop;
+    size_t count, depth, expanding;
+    Layout layout;
+    bool copyable, needs_drop, holds_ref, must_close, non_exhaustive;
     Member *members;
+    Variant *variants;
+    size_t variant_count;
     const Item *item;
+    Function *methods;
+    const char *name;
+    Generics generics;
+    Record *instances;
     enum { UNREAD, READING, COMPLETE } state;
 };
 
 Type primitive(const char *name);
+bool reference(Type type);
+bool holds_reference(Type type);
+Type slice_of(Arena *arena, Type element);
+Type array_of(Arena *arena, Type element, Argument length);
+Type reference_to(Arena *arena, TypeKind kind, Type target);
 bool copyable(Type type);
 bool needs_drop(Type type);
 bool same_type(Type a, Type b);
-size_t words(Type type);
+Layout layout_of(Type type);
+bool unsized(Type type);
+size_t align_up(size_t size, size_t alignment);
+bool layout_fields(Record *record);
+Type tag_type(const Record *record);
+const Variant *variant_named(const Record *record, const char *name);
+const Member *variant_field(const Record *record, const Variant *variant, const char *name);
 const Member *member_of(Type type, const char *name);
 Type tuple_type(Arena *arena, Member *members, size_t count);

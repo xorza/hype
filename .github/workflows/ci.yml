@@ -78,8 +78,13 @@ jobs:
         if: failure()
 
   bootstrap-c:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
+    name: bootstrap-c (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     defaults:
       run:
         shell: bash
@@ -89,19 +94,22 @@ jobs:
         with:
           persist-credentials: false
       - name: TinyCC
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tcc
           cmake --workflow tcc
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.os != 'ubuntu-26.04' }}
+        run: cmake --workflow native
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow gcc
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow debug
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow tsan
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
 
   workflows:

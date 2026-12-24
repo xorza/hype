@@ -186,7 +186,7 @@ impl Dataflow {
     fn missing(&self, mir: &Mir, effect: Effect, state: &State) -> Option<MovePathId> {
         let is_missing = |&path: &MovePathId| state.get(path).is_some_and(Holding::may_lack);
         match effect {
-            Effect::Read(place) | Effect::Move(place) => {
+            Effect::Read(place) | Effect::Move(place) | Effect::Drop(place) => {
                 let found = self.paths.find(mir, place);
                 if found.is_exact {
                     // The whole of it is read, so every part has to be there.
@@ -204,9 +204,9 @@ impl Dataflow {
                     Some(found.path).filter(is_missing)
                 }
             }
-            // What holds no value where it would end is not ended, and what is taken apart
-            // was read as its parts.
-            Effect::Drop(_) | Effect::Deinit(_) => None,
+            // A pattern has already moved the parts it binds. The enclosing place itself
+            // must still exist, even for a wildcard that binds nothing.
+            Effect::Deinit(place) => Some(self.paths.find(mir, place).path).filter(is_missing),
         }
     }
 
@@ -217,9 +217,11 @@ impl Dataflow {
         let mir = &lowered.mir;
         self.walk(mir, |at, nth, effect, state| {
             if let Some(path) = self.missing(mir, effect, state) {
+                let Some(used) = Self::written(lowered, at, effect) else {
+                    return;
+                };
                 let moved = self.mover(lowered, at, nth, path);
                 if found.iter().all(|earlier| earlier.moved != moved) {
-                    let used = Self::written(lowered, at, effect);
                     found.push(MovedUse { used, moved });
                 }
             }
@@ -297,21 +299,20 @@ impl Dataflow {
     }
 
     /// Where what a statement or a block's end does with a place is written.
-    fn written(lowered: &Lowered, at: Point, effect: Effect) -> NodeId {
+    fn written(lowered: &Lowered, at: Point, effect: Effect) -> Option<NodeId> {
         let mir = &lowered.mir;
         match effect {
             // Only a place the body names is read where it may hold no value.
-            Effect::Read(place) | Effect::Move(place) => lowered.read(at, place),
+            Effect::Read(place) | Effect::Move(place) => Some(lowered.read(at, place)),
             // A part is written by a statement that is the assignment, and a call gives its
             // result to a whole local.
             Effect::Write(_) => {
                 let run = &mir.blocks[at.block].statements;
                 debug_assert!(at.statement < run.end - run.start);
-                mir.nodes[index::to_usize(run.start + at.statement)]
+                Some(mir.nodes[index::to_usize(run.start + at.statement)])
             }
-            Effect::Drop(_) | Effect::Deinit(_) => {
-                unreachable!("the end of a value is no use of it")
-            }
+            // An implicit cleanup is conditional. A pattern taking a value names the read.
+            Effect::Drop(place) | Effect::Deinit(place) => lowered.find_read(at, place),
         }
     }
 

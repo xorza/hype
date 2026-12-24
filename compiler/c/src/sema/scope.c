@@ -17,8 +17,8 @@ void redeclared(Syntax *s, const Token *at, const char *name, const Token *previ
                           .note = "declared here"});
 }
 void check_name(Syntax *s, const Token *at, const char *name) {
-    static const char *const builtin[] = {"Str",  "Array", "Self", "Option", "Result",
-                                          "Some", "None",  "Ok",   "Err",    "Fmt"};
+    static const char *const builtin[] = {"Array", "Self", "Option", "Result", "Some",
+                                          "None",  "Ok",   "Err",    "Fmt"};
     bool reserved = primitive(name).kind != UNKNOWN;
     for (size_t i = 0; i < sizeof builtin / sizeof *builtin; i++) {
         if (!strcmp(builtin[i], name)) {
@@ -36,14 +36,14 @@ static Item *slot(const Scope *scope, const char *name) {
         hash = hash * 31U + (unsigned char)*s;
     }
     size_t i = hash % scope->capacity;
-    for (size_t probes = 0; probes < scope->capacity; probes++) {
-        Item *item = &scope->slots[i];
-        if (!item->name || !strcmp(item->name, name)) {
-            return item;
-        }
+    const size_t start = i;
+    while (scope->slots[i].name && strcmp(scope->slots[i].name, name) != 0) {
         i = i + 1 == scope->capacity ? 0 : i + 1;
+        if (i == start) {
+            abort();
+        }
     }
-    abort();
+    return &scope->slots[i];
 }
 const Item *item_named(const Module *module, const char *name) {
     if (!module->scope) {
@@ -76,6 +76,70 @@ static Module *module_at(Package *p, const char *name) {
     }
     return NULL;
 }
+static Text parent(const Module *m) {
+    const char *slash = strrchr(m->name, '/');
+    return (Text){m->name, slash ? (size_t)(slash - m->name) : 0};
+}
+static bool within(Text root, const char *name) {
+    return !root.length || (!strncmp(root.data, name, root.length) &&
+                            (!name[root.length] || name[root.length] == '/'));
+}
+static const char *privacy(Arena *arena, const Module *owner, Tag visible) {
+    if (visible == V_PACKAGE) {
+        return "` is private to its package";
+    }
+    if (visible == V_PARENT) {
+        char *name = copy_text(arena, parent(owner));
+        for (char *p = name; *p; p++) {
+            if (*p == '/') {
+                *p = '.';
+            }
+        }
+        return combine(arena, "` is private to `", name, "` and the modules under it");
+    }
+    return "` is private to its module";
+}
+Tag exposed_by(Module *module, const Node *item, Tag outer) {
+    Tag visible = tag_of(item, R_VISIBILITY);
+    if (visible == V_PARENT && !parent(module).length) {
+        const Token *keyword = item->first;
+        while (keyword < item->last && keyword->kind != T_PUB) {
+            keyword++;
+        }
+        diagnose(&module->syntax,
+                 (Problem){
+                     .span = keyword->span,
+                     .text = "no module is above this one, so `pub(parent)` is `pub`: write that"});
+        visible = V_PACKAGE;
+    }
+    return visible < outer ? visible : outer;
+}
+void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item) {
+    const Tag own = tag_of(item->node, R_VISIBILITY);
+    if (exposed <= V_PRIVATE || own == V_EXPORTED) {
+        return;
+    }
+    if (own == V_PACKAGE && exposed <= V_PACKAGE) {
+        return;
+    }
+    if (own == V_PARENT && exposed == V_PARENT && within(parent(item->module), parent(from).data)) {
+        const Text below = parent(from);
+        if (below.length >= parent(item->module).length) {
+            return;
+        }
+    }
+    Syntax *s = &from->syntax;
+    const char *name = exposed == V_EXPORTED  ? "export"
+                       : exposed == V_PACKAGE ? "pub"
+                                              : "pub(parent)";
+    const char *start = combine(s->arena, "`", item->name, privacy(s->arena, item->module, own));
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, start, ", and what is `",
+                                          combine(s->arena, name, "` names it", "")),
+                          .note_file = &item->module->syntax.file,
+                          .note_span = item->at->span,
+                          .note = "declared here"});
+}
 void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared) {
     const Tag visible = tag_of(item, R_VISIBILITY);
@@ -83,29 +147,17 @@ void check_visibility(Module *from, const Token *at, const Module *owner, const 
         return;
     }
     const bool own = owner->scope && owner->scope->package == from->scope->package;
-    const char *reason = "` is private to its module";
-    if (visible == V_PACKAGE) {
-        if (own) {
-            return;
-        }
-        reason = "` is private to its package";
-    } else if (visible == V_PARENT) {
-        const char *name = owner->name;
-        const char *last = strrchr(name, '/');
-        if (own && last) {
-            const size_t len = (size_t)(last - name);
-            if (!strncmp(name, from->name, len) && (!from->name[len] || from->name[len] == '/')) {
-                return;
-            }
-        }
-        reason = "` is private to its parent";
+    if (own &&
+        (visible == V_PACKAGE || (visible == V_PARENT && within(parent(owner), from->name)))) {
+        return;
     }
     Syntax *s = &from->syntax;
-    diagnose(s, (Problem){.span = at->span,
-                          .text = combine(s->arena, "`", text(s, at), reason),
-                          .note_file = &owner->syntax.file,
-                          .note_span = declared->span,
-                          .note = "declared here"});
+    diagnose(
+        s, (Problem){.span = at->span,
+                     .text = combine(s->arena, "`", text(s, at), privacy(s->arena, owner, visible)),
+                     .note_file = &owner->syntax.file,
+                     .note_span = declared->span,
+                     .note = "declared here"});
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {
     Syntax *s = &from->syntax;
@@ -226,7 +278,7 @@ static void imports(Program *program, Module *m) {
         }
     }
 }
-static Function **collect(Package *package, Module *m, Checked *checked, Function **tail) {
+static void collect(Package *package, Module *m) {
     Syntax *s = &m->syntax;
     Arena *arena = s->arena;
     size_t names = 0;
@@ -250,10 +302,10 @@ static Function **collect(Package *package, Module *m, Checked *checked, Functio
                               .text = "the C bootstrap does not check this yet"});
     }
     for (const Node *n = nodes; n; n = n->next) {
-        if (n->kind == N_USE) {
+        if (n->kind == N_USE || n->kind == N_IMPL) {
             continue;
         }
-        if (n->kind != N_FN && n->kind != N_STRUCT) {
+        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM) {
             diagnose(s, (Problem){.span = span_of(n),
                                   .text = "the C bootstrap does not check this yet"});
             continue;
@@ -267,28 +319,20 @@ static Function **collect(Package *package, Module *m, Checked *checked, Functio
         next = &item->next;
         if (n->kind == N_FN) {
             Function *fn = NEW(arena, Function, 1);
-            *fn = (Function){.name = item->name,
-                             .package = package,
-                             .module = m,
-                             .node = n,
-                             .index = checked->count++};
+            *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
             item->value.function = fn;
-            *tail = fn;
-            tail = &fn->next;
         } else {
             Record *record = NEW(arena, Record, 1);
             *record = (Record){.item = item};
             item->value.record = record;
         }
     }
-    return tail;
 }
 void resolve(Checked *checked) {
     Program *program = checked->program;
-    Function **tail = &checked->functions;
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            tail = collect(p, m, checked, tail);
+            collect(p, m);
         }
     }
     for (Package *p = program->first; p; p = p->following) {

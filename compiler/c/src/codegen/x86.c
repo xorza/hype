@@ -23,11 +23,28 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     BYTES(out, "\x0f");
     little(out, condition ^ 1U, 1);
     const size_t skip = displacement(out);
-    BYTES(out, "\xb8\x01\0\0\0\xbf\x02\0\0\0\x48\x8d\x35");
+    if (e->windows) {
+        BYTES(out, "\x48\x83\xec\x30\xb9\xf4\xff\xff\xff\xff\x15");
+        relative(e, &e->windows->std_handle);
+        BYTES(out, "\x48\x89\xc1\x48\x8d\x15");
+    } else {
+        BYTES(out, "\xb8\x01\0\0\0\xbf\x02\0\0\0\x48\x8d\x35");
+    }
     const size_t address = displacement(out);
-    BYTES(out, "\xba");
+    if (e->windows) {
+        BYTES(out, "\x41\xb8");
+    } else {
+        BYTES(out, "\xba");
+    }
     const size_t length = displacement(out);
-    BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\x3c\0\0\0\x0f\x05");
+    if (e->windows) {
+        BYTES(out, "\x4c\x8d\x4c\x24\x28\x48\xc7\x44\x24\x20\0\0\0\0\xff\x15");
+        relative(e, &e->windows->write_file);
+        BYTES(out, "\xb9\x65\0\0\0\xff\x15");
+        relative(e, &e->windows->exit_process);
+    } else {
+        BYTES(out, "\x0f\x05\xbf\x65\0\0\0\xb8\x3c\0\0\0\x0f\x05");
+    }
     const size_t start = out->length;
     trap_text(out, e->function, i->at, trap);
     resolve(out, address, start);
@@ -35,30 +52,40 @@ static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap t
     resolve(out, skip, out->length);
 }
 
-static void load_word(const Emitter *e, Operand value, size_t index) {
+static void frame_offset(const Emitter *e, size_t offset) {
+    little(e->code, offset - e->function->mir->frame_size, 4);
+}
+static const Projection *indirection(const Projection *field) {
+    while (field && field->kind == FIELD_PATH) {
+        field = field->parent;
+    }
+    return field;
+}
+// R11 is scratch across both a load and a store. The value travels in RAX.
+static void address(const Emitter *e, size_t slot, const Projection *field) {
     Buffer *out = e->code;
-    if (value.slot == SIZE_MAX) {
-        uint64_t bits = value.value;
-        if (negative(value.type, bits)) {
-            bits |= ~mask_of(value.type);
-        }
-        BYTES(out, "\x48\xb8");
-        little(out, bits, 8);
+    const Projection *deref = indirection(field);
+    const size_t offset = field ? field->offset : 0;
+    if (!deref) {
+        BYTES(out, "\x4c\x8d\x9d");
+        frame_offset(e, e->function->mir->offsets[slot] + offset);
     } else {
-        BYTES(out, "\x48\x8b\x85");
-        little(out, 0U - 8U * (word_at(e->function->mir, value.slot, value.field) + index + 1), 4);
+        address(e, slot, deref->parent);
+        if (deref->kind == DEREF_PATH) {
+            BYTES(out, "\x4d\x8b\x1b");
+        } else {
+            BYTES(out, "\x4c\x69\x95");
+            frame_offset(e, e->function->mir->offsets[deref->start]);
+            little(out, stride_of(deref), 4);
+            BYTES(out, "\x4d\x01\xd3");
+        }
+        if (offset) {
+            BYTES(out, "\x49\x81\xc3");
+            little(out, offset, 4);
+        }
     }
 }
-static void load(const Emitter *e, Operand value) {
-    load_word(e, value, 0);
-}
-static void store(Buffer *out, size_t slot) {
-    if (slot == SIZE_MAX) {
-        return;
-    }
-    BYTES(out, "\x48\x89\x85");
-    little(out, 0U - 8U * (slot + 1), 4);
-}
+
 static void normalize(Buffer *out, Type type) {
     const unsigned shift = 64 - type.bits;
     if (!shift) {
@@ -69,6 +96,78 @@ static void normalize(Buffer *out, Type type) {
     BYTES(out, "\x48\xc1");
     little(out, type.kind == SIGNED ? 0xf8U : 0xe8U, 1);
     little(out, shift, 1);
+}
+
+static bool indirect(Type type) {
+    return type.record || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
+}
+static void load(const Emitter *e, Operand value) {
+    Buffer *out = e->code;
+    if (value.slot == SIZE_MAX) {
+        uint64_t bits = value.value;
+        if (negative(value.type, bits)) {
+            bits |= ~mask_of(value.type);
+        }
+        BYTES(out, "\x48\xb8");
+        little(out, bits, 8);
+        return;
+    }
+    address(e, value.slot, value.field);
+    switch (layout_of(value.type).size) {
+    case 0:
+        BYTES(out, "\x31\xc0");
+        return;
+    case 1:
+        BYTES(out, "\x41\x0f\xb6\x03");
+        break;
+    case 2:
+        BYTES(out, "\x41\x0f\xb7\x03");
+        break;
+    case 4:
+        BYTES(out, "\x41\x8b\x03");
+        break;
+    case 8:
+        BYTES(out, "\x49\x8b\x03");
+        break;
+    default:
+        abort();
+    }
+    if (value.type.kind == SIGNED || value.type.kind == UNSIGNED) {
+        normalize(out, value.type);
+    }
+}
+static void adjusted(const Emitter *e, size_t slot, const Projection *field, size_t offset) {
+    address(e, slot, field);
+    if (offset) {
+        BYTES(e->code, "\x49\x81\xc3");
+        little(e->code, offset, 4);
+    }
+}
+static void store(const Emitter *e, size_t slot, const Projection *field, size_t offset,
+                  size_t bytes) {
+    if (!bytes || slot == SIZE_MAX) {
+        return;
+    }
+    adjusted(e, slot, field, offset);
+    switch (bytes) {
+    case 1:
+        BYTES(e->code, "\x41\x88\x03");
+        break;
+    case 2:
+        BYTES(e->code, "\x66\x41\x89\x03");
+        break;
+    case 4:
+        BYTES(e->code, "\x41\x89\x03");
+        break;
+    case 8:
+        BYTES(e->code, "\x49\x89\x03");
+        break;
+    default:
+        abort();
+    }
+}
+static void store_result(const Emitter *e, const Instruction *i) {
+    store(e, i->dest, i->field, 0, layout_of(written_type(i)).size);
 }
 
 static void divide(Emitter *e, const Instruction *i) {
@@ -394,59 +493,147 @@ static void jump(Emitter *e, const BasicBlock *block) {
     BYTES(e->code, "\xe9");
     relative(e, &e->blocks[block->id]);
 }
-static void copy_value(const Emitter *e, size_t dest, Operand arg) {
-    for (size_t j = 0; j < words(arg.type); j++) {
-        load_word(e, arg, j);
-        store(e->code, dest + j);
+static void copy_bytes(Buffer *out, size_t bytes) {
+    BYTES(out, "\xb9");
+    little(out, bytes, 4);
+    BYTES(out, "\xf3\xa4");
+}
+static void data_address(const Emitter *e, size_t offset) {
+    BYTES(e->code, "\x4c\x8d\x1d");
+    resolve(e->code, displacement(e->code), e->data + offset);
+}
+static void operand_address(const Emitter *e, Operand arg) {
+    if (arg.literal) {
+        data_address(e, arg.value);
+    } else {
+        address(e, arg.slot, arg.field);
+    }
+}
+static void copy_value(const Emitter *e, const Instruction *i, size_t offset, Operand arg) {
+    const size_t size = layout_of(arg.type).size;
+    if (!size) {
+        return;
+    }
+    if (indirect(arg.type)) {
+        operand_address(e, arg);
+        BYTES(e->code, "\x4c\x89\xde");
+        adjusted(e, i->dest, i->field, offset);
+        BYTES(e->code, "\x4c\x89\xdf");
+        copy_bytes(e->code, size);
+    } else {
+        load(e, arg);
+        store(e, i->dest, i->field, offset, size);
     }
 }
 
+static void sequence_length(const Emitter *e, Operand of) {
+    Buffer *out = e->code;
+    if (of.type.kind == ARRAY_TYPE) {
+        BYTES(out, "\x48\xb8");
+        little(out, of.type.count, 8);
+    } else if (of.field->kind == RANGE_PATH) {
+        BYTES(out, "\x48\x8b\x85");
+        frame_offset(e, e->function->mir->offsets[of.field->end]);
+        BYTES(out, "\x48\x2b\x85");
+        frame_offset(e, e->function->mir->offsets[of.field->start]);
+    } else {
+        address(e, of.slot, of.field->parent);
+        BYTES(out, "\x49\x8b\x43\x08");
+    }
+}
 static void emit(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const size_t dest = word_at(e->function->mir, i->dest, i->field);
+    const size_t dest = offset_of(e->function->mir, i->dest, i->field);
     switch (i->kind) {
     case LIVE:
     case DEAD:
+    case DEINIT:
         break;
+    case DISCRIMINANT: {
+        Operand tag = i->left;
+        tag.type = written_type(i);
+        load(e, tag);
+        store_result(e, i);
+        break;
+    }
+    case CAST:
     case COPY:
         if (dest != SIZE_MAX) {
-            copy_value(e, dest, i->left);
+            copy_value(e, i, 0, i->left);
         }
         break;
-    case ASSEMBLE: {
-        const Record *type = i->at->type.record;
-        if (!type->count) {
-            BYTES(out, "\x31\xc0");
-            store(out, dest);
+    case LENGTH:
+        sequence_length(e, i->left);
+        store_result(e, i);
+        break;
+    case TO_SLICE:
+        load(e, i->left);
+        store(e, i->dest, i->field, 0, 8);
+        BYTES(out, "\x48\xb8");
+        little(out, i->left.type.element->count, 8);
+        store(e, i->dest, i->field, 8, 8);
+        break;
+    case ADDRESS:
+        if (unsized(i->left.type)) {
+            sequence_length(e, i->left);
+            store(e, i->dest, i->field, 8, 8);
         }
-        for (size_t j = 0; j < type->count; j++) {
-            copy_value(e, dest + type->members[j].offset, i->args[j]);
+        if (i->left.slot == SIZE_MAX) {
+            data_address(e, i->constant);
+        } else {
+            address(e, i->left.slot, i->left.field);
+        }
+        BYTES(out, "\x4c\x89\xd8");
+        store(e, i->dest, i->field, 0, 8);
+        break;
+    case ASSEMBLE: {
+        if (i->at->kind == VARIANT) {
+            const Type tag = tag_type(i->at->type.record);
+            load(e, (Operand){.type = tag, .slot = SIZE_MAX, .value = i->at->value.variant->index});
+            store(e, i->dest, i->field, 0, layout_of(tag).size);
+        }
+        for (size_t j = 0; j < input_count(i); j++) {
+            copy_value(e, i, field_offset(i->at->type, field_start(i->at) + j), i->args[j]);
         }
         break;
     }
     case CALCULATE:
-        calculate(e, i);
-        store(out, dest);
+        if (reference(i->left.type) && i->left.type.element->kind == STR_TYPE) {
+            operand_address(e, i->left);
+            BYTES(out, "\x49\x8b\x33\x49\x8b\x4b\x08");
+            operand_address(e, i->right);
+            BYTES(out, "\x49\x8b\x3b\x49\x3b\x4b\x08\x75\x02\xf3\xa6\x0f");
+            little(out, i->op == V_EQ ? 0x94U : 0x95U, 1);
+            BYTES(out, "\xc0\x0f\xb6\xc0");
+        } else {
+            calculate(e, i);
+        }
+        store_result(e, i);
         break;
     case INTRINSIC:
         intrinsic(e, i);
-        store(out, dest);
+        store_result(e, i);
         break;
     case INVOKE: {
-        size_t pushed = 0;
+        const bool by_address = indirect(i->callee->result);
+        size_t pushed = (i->callee->arity + (by_address ? 1U : 0U)) % 2;
+        if (pushed) {
+            BYTES(out, "\x50");
+        }
         for (size_t a = i->callee->arity; a; a--) {
             const Operand arg = i->args[a - 1];
-            for (size_t j = words(arg.type); j; j--) {
-                load_word(e, arg, j - 1);
+            if (indirect(arg.type)) {
+                operand_address(e, arg);
+                BYTES(out, "\x41\x53");
+            } else {
+                load(e, arg);
                 BYTES(out, "\x50");
-                ++pushed;
             }
+            ++pushed;
         }
-        // Multiword results are returned to a caller-owned stack slot.
-        const bool indirect = words(i->callee->result) > 1;
-        if (indirect) {
+        if (by_address) {
             BYTES(out, "\x48\x8d\x85");
-            little(out, 0U - 8U * (dest + 1), 4);
+            frame_offset(e, dest);
             BYTES(out, "\x50");
             ++pushed;
         }
@@ -456,8 +643,8 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x48\x81\xc4");
             little(out, pushed * 8, 4);
         }
-        if (!indirect) {
-            store(out, dest);
+        if (!by_address) {
+            store_result(e, i);
         }
         jump(e, i->target);
         break;
@@ -466,21 +653,33 @@ static void emit(Emitter *e, const Instruction *i) {
     case GOTO:
         jump(e, i->target);
         break;
+    case ASSERT_VALUE:
+        load(e, i->left);
+        BYTES(out, "\x48\x85\xc0");
+        trap_if(e, i, 0x84, i->trap);
+        jump(e, i->target);
+        break;
     case SWITCH:
         load(e, i->left);
-        BYTES(out, "\x48\x85\xc0\x0f\x84");
+        if (i->case_value) {
+            BYTES(out, "\x48\xb9");
+            little(out,
+                   negative(i->left.type, i->case_value) ? i->case_value | ~mask_of(i->left.type)
+                                                         : i->case_value,
+                   8);
+            BYTES(out, "\x48\x39\xc8");
+        } else {
+            BYTES(out, "\x48\x85\xc0");
+        }
+        BYTES(out, "\x0f\x84");
         relative(e, &e->blocks[i->target->id]);
         jump(e, i->other);
         break;
     case RET:
-        if (words(e->function->result) > 1) {
-            BYTES(out, "\x48\x8b\x4d\x10");
-            const Operand result = {.type = e->function->result, .slot = 0};
-            for (size_t j = 0; j < words(result.type); j++) {
-                load_word(e, result, j);
-                BYTES(out, "\x48\x89\x81");
-                little(out, 0U - 8U * j, 4);
-            }
+        if (indirect(e->function->result)) {
+            address(e, 0, NULL);
+            BYTES(out, "\x4c\x89\xde\x48\x8b\x7d\x10");
+            copy_bytes(out, layout_of(e->function->result).size);
         } else if (e->function->result.kind == UNIT) {
             BYTES(out, "\x31\xc0");
         } else {
@@ -491,41 +690,68 @@ static void emit(Emitter *e, const Instruction *i) {
     }
 }
 
-bool x86_linux(const Checked *checked, const bool *reachable, Buffer *image) {
-    Emitter e = {.code = image, .entries = NEW(image->arena, size_t, checked->count)};
+bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
+    Buffer *image = e->code;
+    e->entries = NEW(image->arena, size_t, checked->count);
+    if (e->windows) {
+        BYTES(image, "\x48\x83\xec\x28");
+    }
     BYTES(image, "\xe8");
-    relative(&e, &e.entries[checked->entry->index]);
-    BYTES(image, "\x89\xc7\xb8\x3c\0\0\0\x0f\x05");
+    relative(e, &e->entries[checked->entry->index]);
+    if (e->windows) {
+        BYTES(image, "\x89\xc1\xff\x15");
+        relative(e, &e->windows->exit_process);
+    } else {
+        BYTES(image, "\x89\xc7\xb8\x3c\0\0\0\x0f\x05");
+    }
     for (const Function *f = checked->functions; f; f = f->next) {
         if (!reachable[f->index]) {
             continue;
         }
-        if (f->mir->word_count > (INT32_MAX - 24) / 8) {
+        if (f->mir->frame_size > INT32_MAX || f->arity > (INT32_MAX - 24) / 8) {
             return false;
         }
-        e.function = f;
-        e.entries[f->index] = image->length;
-        e.blocks = NEW(image->arena, size_t, f->mir->block_count);
-        BYTES(image, "\x55\x48\x89\xe5\x48\x81\xec");
-        little(image, f->mir->word_count * 8, 4);
-        const size_t result_words = words(f->result);
-        const size_t start = result_words > 1 ? 24 : 16;
-        for (size_t word = result_words; word < f->mir->offsets[f->arity + 1]; word++) {
-            BYTES(image, "\x48\x8b\x85");
-            little(image, start + (word - result_words) * 8, 4);
-            store(image, word);
+        e->function = f;
+        e->entries[f->index] = image->length;
+        e->blocks = NEW(image->arena, size_t, f->mir->block_count);
+        BYTES(image, "\x55\x48\x89\xe5");
+        size_t reserve = f->mir->frame_size;
+        if (e->windows && reserve >= 4096) {
+            // Windows grows a stack only when the next guard page is touched.
+            BYTES(image, "\xb9");
+            little(image, reserve / 4096, 4);
+            BYTES(image, "\x48\x81\xec\0\x10\0\0\x85\x04\x24\xff\xc9\x75\xf2");
+            reserve %= 4096;
+        }
+        BYTES(image, "\x48\x81\xec");
+        little(image, reserve, 4);
+        const size_t start = indirect(f->result) ? 24 : 16;
+        for (size_t j = 0; j < f->arity; j++) {
+            const Type type = f->params[j].type;
+            const size_t size = layout_of(type).size;
+            if (indirect(type)) {
+                BYTES(image, "\x48\x8b\xb5");
+                little(image, start + j * 8, 4);
+                address(e, j + 1, NULL);
+                BYTES(image, "\x4c\x89\xdf");
+                copy_bytes(image, size);
+            } else {
+                BYTES(image, "\x48\x8b\x85");
+                little(image, start + j * 8, 4);
+                store(e, j + 1, NULL, 0, size);
+            }
         }
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
-            e.blocks[block->id] = image->length;
+            e->blocks[block->id] = image->length;
             for (const Instruction *i = block->first; i; i = i->next) {
-                emit(&e, i);
+                emit(e, i);
             }
             if (image->length > INT32_MAX) {
                 return false;
             }
         }
     }
-    for (const Fixup *fix = e.fixups; fix; fix = fix->next) {
+    for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
         resolve(image, fix->at, *fix->destination);
     }
     return true;

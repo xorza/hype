@@ -1,0 +1,164 @@
+#include "check.h"
+#include "instance.h"
+
+static const Type unknown = {.name = "?"};
+
+static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
+                        const Node *members, Tag visibility) {
+    for (const Node *d = members; d; d = d->next) {
+        if (variant && d->kind != N_FIELD_DECL) {
+            check_error(c, d,
+                        "a variant's fields are written out: a struct's are what a `comptime if` "
+                        "or a `comptime for` gives");
+            continue;
+        }
+        if (d->kind != N_FIELD_DECL || required(d, R_NAME)->kind != N_NAME || child(d, R_DEFAULT) ||
+            child(d, R_ATTRIBUTES)) {
+            check_error(c, d, "the C bootstrap does not check this yet");
+            continue;
+        }
+        const Token *token = required(d, R_NAME)->first;
+        const char *name = copy_text(c->arena, spelling(c->syntax, token));
+        check_name(c->syntax, token, name);
+        const Member *old = variant ? variant_field(record, variant, name) : member_of(type, name);
+        if (old) {
+            redeclared(c->syntax, token, name, old->at);
+            continue;
+        }
+        if (variant && tag_of(d, R_VISIBILITY) != V_PRIVATE) {
+            check_error(c, d,
+                        "a variant's fields are seen wherever its enum is, and take no `pub`");
+        }
+        c->exposure = variant ? visibility : exposed_by(c->module, d, visibility);
+        c->field = required(d, R_TY);
+        Type field_type = read_type(c, c->field);
+        if (field_type.record && field_type.record->depth >= record->depth) {
+            if (field_type.record->depth >= 256) {
+                check_error(c, d, "the C bootstrap cannot lay out more than 256 nested aggregates");
+                field_type = unknown;
+            } else {
+                record->depth = field_type.record->depth + 1;
+            }
+        }
+        const size_t i = record->count++;
+        record->members[i] = (Member){.name = name,
+                                      .at = token,
+                                      .declaration = d,
+                                      .index = i,
+                                      .type = field_type,
+                                      .variant = variant};
+        if (variant) {
+            ++variant->count;
+        }
+        record->holds_ref = record->holds_ref || holds_reference(field_type);
+    }
+}
+Type declared_type(Checker *c, const Item *item, const Node *at) {
+    Record *record = item->value.record;
+    const Type type = {.kind = item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
+                       .name = record->name,
+                       .record = record,
+                       .nested = argument_types(record->generics)};
+    if (c->indirect || record->state == COMPLETE) {
+        return type;
+    }
+    if (record->state == READING) {
+        check_error(c, c->field ? c->field : at,
+                    combine(c->arena, "this field makes `", item->name, "` hold itself"));
+        return unknown;
+    }
+    if (c->type_depth == 256) {
+        check_error(c, at, "the C bootstrap cannot lay out more than 256 nested structs");
+        return unknown;
+    }
+    record->state = READING;
+    record->depth = 1;
+    const Node *n = item->node;
+    Checker inner = {.arena = c->arena,
+                     .checked = c->checked,
+                     .generics = record->generics,
+                     .module = item->module,
+                     .syntax = &item->module->syntax,
+                     .type_depth = c->type_depth + 1};
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        const Node *mark = required(a, R_VALUE);
+        if (mark->kind == N_NAME && equals(spelling(inner.syntax, mark->first), "must_close")) {
+            record->must_close = true;
+        } else if (mark->kind == N_NAME &&
+                   equals(spelling(inner.syntax, mark->first), "non_exhaustive")) {
+            if (n->kind != N_ENUM || tag_of(n, R_VISIBILITY) != V_EXPORTED) {
+                check_error(&inner, a,
+                            "`@non_exhaustive` marks an `export enum`, whose variants other "
+                            "packages match");
+            } else {
+                record->non_exhaustive = true;
+            }
+        } else {
+            const Span span = span_of(a);
+            const char *name =
+                copy_text(inner.arena,
+                          (Text){inner.syntax->file.text.data + span.start, span.end - span.start});
+            check_error(
+                &inner, a,
+                combine(inner.arena, "the compiler has no marker `", name,
+                        "` here, and one of the program's own is a struct, named with a capital"));
+        }
+    }
+    if (child(n, R_WHEN)) {
+        check_error(&inner, n, "the C bootstrap does not check this yet");
+    }
+    const Tag visibility = exposed_by(inner.module, n, V_EXPORTED);
+    if (n->kind == N_ENUM) {
+        const Node *variants = child(n, R_VARIANTS);
+        size_t total = 0;
+        for (const Node *v = variants; v; v = v->next) {
+            total += node_count(child(v, R_FIELDS));
+        }
+        if (!variants) {
+            diagnose(inner.syntax,
+                     (Problem){.span = item->at->span,
+                               .text = "an enum has a variant: `Never` is the type with no value, "
+                                       "and `struct Tag { }` one that only tells two types apart"});
+        }
+        record->members = NEW(c->arena, Member, total);
+        record->variants = NEW(c->arena, Variant, node_count(variants));
+        for (const Node *v = variants; v; v = v->next) {
+            const Token *token = token_of(v, R_NAME);
+            const char *name = copy_text(c->arena, spelling(inner.syntax, token));
+            const Variant *old = variant_named(record, name);
+            if (old) {
+                redeclared(inner.syntax, token, name, old->at);
+                continue;
+            }
+            const size_t index = record->variant_count++;
+            Variant *variant = &record->variants[index];
+            *variant = (Variant){.name = name, .at = token, .index = index, .start = record->count};
+            read_fields(&inner, record, type, variant, child(v, R_FIELDS), visibility);
+        }
+    } else {
+        const Node *members = child(n, R_MEMBERS);
+        record->members = NEW(c->arena, Member, node_count(members));
+        read_fields(&inner, record, type, NULL, members, visibility);
+    }
+    if (!layout_fields(record)) {
+        bool nested = false;
+        for (size_t i = 0; i < record->count; i++) {
+            const Type part = record->members[i].type;
+            if (part.record && part.record->layout.size > INT64_MAX) {
+                nested = true;
+                break;
+            }
+        }
+        record->layout = (Layout){SIZE_MAX, 1};
+        if (!nested) {
+            diagnose(
+                inner.syntax,
+                (Problem){.span = item->at->span,
+                          .text = combine(c->arena, "`", item->name,
+                                          "` is too large: a value has less than 2^63 bytes")});
+        }
+    }
+    record->state = COMPLETE;
+    fill_instances(c->arena, record);
+    return type;
+}
