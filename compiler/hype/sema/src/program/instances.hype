@@ -484,7 +484,7 @@ pub(parent) fn check_defaults(
         }
         if !program.specializations.contains(&instance) {
             // What is wrong with it is reported.
-            let _made = instantiate(program, instance)
+            let _ = instantiate(program, instance)
         }
     }
     None

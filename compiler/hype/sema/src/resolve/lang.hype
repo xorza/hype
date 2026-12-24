@@ -86,7 +86,7 @@ pub fn drop_in_place(resolver: &mut Resolver) {
     let owner = Owner.Ptr(Mutability.Mutable)
     if resolver.program.methods.get(&OwnedName(owner:, name:)) is Some(def) {
         // An error in it is reported.
-        let _reported = signature(resolver, *def)
+        let _ = signature(resolver, *def)
     }
 }
 

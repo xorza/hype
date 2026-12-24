@@ -479,7 +479,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
-    let _value = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
+    let _ = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
     if checker.names.declarable(name) is Ok(_) {
         checker.names.declare_local(symbol, Local.Comptime(def))
     }

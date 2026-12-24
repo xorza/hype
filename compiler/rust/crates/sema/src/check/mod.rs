@@ -63,6 +63,7 @@ mod place;
 mod reflection;
 mod statement;
 mod traits;
+mod unread;
 mod usefulness;
 mod walk;
 
@@ -619,6 +620,10 @@ impl<'p> Checker<'p> {
             let mut text = mem::take(out);
             hir.dump(program, def, signature.ret, &mut text);
             program.hir_dump = Some(text);
+        }
+        // What an instance alone has may be a `Result` by its arguments.
+        if !program.reflects(def) {
+            self.warn_unread_results(&hir);
         }
         let root = Root::Function { ret: signature.ret };
         let mir = self.lower_checked(def, &hir, root, signature);

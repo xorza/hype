@@ -1143,7 +1143,7 @@ pub(parent) fn call_fn(
         let ty = checker.names.program.types.lists.get(fn_ty.params)[nth]
         let effect_def = effect_of_pair(checker.names.program, ty)
         // What is reported leaves the argument out of a body that is not lowered.
-        let _passed = pass_pair(
+        let _ = pass_pair(
             checker,
             effect_def else { panic("counted as one") },
             EffectCallee.Fn,

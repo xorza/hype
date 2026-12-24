@@ -241,7 +241,7 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
     )
     for instance in &waiting {
         // What is wrong with one is reported.
-        let _layout = framer.frame(*instance)
+        let _ = framer.frame(*instance)
     }
     // A closure is made where no run of one is.
     for nth in 0..framer.program.types.len() {
@@ -253,7 +253,7 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
             _ => false,
         }
         if is_laid_out {
-            let _settled = framer.settle(ty)
+            let _ = framer.settle(ty)
         }
     }
 }

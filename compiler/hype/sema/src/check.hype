@@ -22,6 +22,7 @@ use check.statement.{
     unsafe_block,
 }
 use check.traits.{settle_crossings, settle_hidings, settle_obligations}
+use check.unread.warn_unread_results
 use check.usefulness.{Arm, Finding, Side, Usefulness}
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
@@ -312,13 +313,13 @@ impl Checker {
             .Comptime if !self.names.program.generics[def].is_empty() => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
-                let _ty = constant_ty(self.names.program, def, at)
+                let _ = constant_ty(self.names.program, def, at)
                 self.function(def)
             },
             .Comptime => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
-                let _value = self.names.program.comptime_value(def, at, &[])
+                let _ = self.names.program.comptime_value(def, at, &[])
             },
             .AssocType => self.assoc_type(def),
             .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
@@ -638,6 +639,10 @@ impl Checker {
             mut text = replace(&mut program.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())
+        }
+        // What an instance alone has may be a `Result` by its arguments.
+        if !reflects(program, def) {
+            warn_unread_results(self, &hir)
         }
         let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature)

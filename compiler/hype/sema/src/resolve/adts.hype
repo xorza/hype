@@ -48,10 +48,10 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
     for def in resolver.program.defs.ids() {
         match resolver.program.defs[def].kind {
             .Struct => {
-                let _fields = struct_fields(resolver, def)
+                let _ = struct_fields(resolver, def)
             },
             .Enum => {
-                let _variants = enum_variants(resolver, def)
+                let _ = enum_variants(resolver, def)
             },
             _ => { },
         }

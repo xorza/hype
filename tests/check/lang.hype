@@ -40,7 +40,7 @@ fn methods(n: i32, r: &i32) -> bool {
 }
 
 fn options(flag: bool) -> Option[i32] {
-    let ok: Result[i32, bool] = Result.Ok(1)
+    let _: Result[i32, bool] = Result.Ok(1)
     if flag { Option.Some(2) } else { Option[i32].None }
 }
 //- other

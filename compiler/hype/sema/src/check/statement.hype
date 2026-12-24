@@ -336,7 +336,7 @@ fn arm_if(
         let mark = checker.walk.stack.len()
         let looped = run.looped
         // One that is not to be told is reported.
-        let _is_known = arm_node(checker, run, arms)
+        let _ = arm_node(checker, run, arms)
         checker.walk.stack.truncate(mark)
         run.looped = looped
     }

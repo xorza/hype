@@ -8,15 +8,6 @@ Paths under `mir/`, `check/`, `program/` and `borrowck/` are of `sema`, and each
 
 The user has chosen what is marked *decided*, and the options beside it are refused.
 
-### 8. A `Result` that is bound and never read
-
-`let ignored = save()` drops an error with no word. [Syntax](DESIGN.md#syntax) has a result dropped by `.drop()` alone.
-
-- **A warning at a binding of a `Result` that nothing reads (*decided*)**, one hidden by a later binding too. `let _ =`, `.drop()` and `catch _`
-  say it on purpose. A warning, as what is half written has many.
-- An error, as the statement `save()` is.
-- A warning at any binding that is not read, as Rust: it is told too of what is kept for its end alone.
-
 ### 11. Three modules whose last names are one
 
 `east.log`, `west.log` and `north.log` cannot all be used in one file. [Modules](DESIGN.md#modules) refuses a new name on import, so that a search finds every use.
@@ -67,8 +58,7 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. The warning of decision 8.
-2. The document, the errors and the examples.
+The document, the errors and the examples.
 
 ## Changed
 
