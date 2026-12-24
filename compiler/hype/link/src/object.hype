@@ -29,7 +29,7 @@ export struct Object {
     pub functions: Table[Function],
     pub data: Vec[u8],
     pub datums: Table[Datum],
-    /// What the system's library holds for the program, found by name as it is loaded.
+    /// What libraries hold for the program, found by name as it is loaded.
     pub imports: Table[Import],
     pub relocations: Vec[Relocation],
     pub data_relocations: Vec[DataRelocation],
@@ -69,7 +69,7 @@ export enum DatumKind {
 /// A function of a library, which the loader finds by its name and whose address it writes to eight
 /// bytes of the executable: a [`SymbolRef::Import`] is the address of those. `library` is the name of
 /// the library's file, and `None` the system's own, `libSystem` on macOS and `kernel32.dll` on
-/// Windows.
+/// Windows. Linux has none that is.
 @derive(Copy, Eq)
 export struct Import { pub name: Run, pub library: Option[Run] }
 
@@ -318,9 +318,8 @@ impl Object {
     }
 
     /// The executable for `target`, which starts at the first function. Its code
-    /// is of the target's architecture, which nothing here can see, and an object for Linux
-    /// has no import: its executable is static. `pdb_name` is the name its PDB will have
-    /// beside it, where there is one.
+    /// is of the target's architecture, which nothing here can see. `pdb_name` is the name its PDB
+    /// will have beside it, where there is one.
     export fn link(
         self: &Self,
         heap: Heap,
@@ -329,10 +328,7 @@ impl Object {
     ) -> Result[Linked, LinkError] {
         assert(self.functions.len() != 0)
         let executable = match target.os {
-            .Linux => {
-                assert(self.imports.len() == 0)
-                elf.link(heap, self, target.arch)?
-            },
+            .Linux => elf.link(heap, self, target.arch)?,
             .Macos => {
                 if target.arch != Arch.Aarch64 {
                     fail LinkError.Unsupported(target)

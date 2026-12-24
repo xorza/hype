@@ -38,9 +38,17 @@ unsafe extern "libsqlite3.so.0" fn sqlite3_libversion_number() -> i32
   `qsort`, cannot be called.
 - **A struct passed by value, and a library's data**, as `stdout`.
 
+## Decisions
+
+- **The loader's tables stand among the headers, in the code's segment**, as they are only read, and what the loader writes is a segment of
+  its own up to a page of 64 KiB, which it then makes read-only whole, as
+  [`-z relro`](https://sourceware.org/binutils/docs/ld/Options.html) has it. No function is bound at its first call: each address is
+  there before the program starts. Refused: a table of jumps, as the code calls through the address itself.
+- **The libraries are searched in the order reached, `libpthread.so.0` and `libc.so.6` last**, as a C compiler names them last, so a
+  library with its own `malloc` is asked before C's.
+
 ## Batches
 
-2. The ELF file: the loader's path, the libraries, the names and their hash, and the table of addresses the loader fills.
 3. The start, the end and the threads.
 4. macOS: a library by the path in the string, whose error of `build` goes.
 5. A library built in a test, with a constructor, a call from several threads and one that prints to a pipe. Then `DESIGN.md`.
