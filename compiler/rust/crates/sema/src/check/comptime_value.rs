@@ -4,8 +4,9 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 
+use crate::check::flow::LoopFrame;
 use crate::check::statement::ArmValues;
-use crate::check::{Checker, Expect, LoopFrame, Marks};
+use crate::check::{Checker, Expect, Marks};
 use crate::hir::{Expr, ExprId};
 use crate::machine::{BlockData, ExternCall, Machine, Outcome, Returned, Unkept};
 use crate::mir::Mir;
@@ -15,6 +16,8 @@ use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::condition::ConditionId;
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::instance::Instance;
 use crate::program::instances::RunBy;
 use crate::program::lang::LangItem;
@@ -24,6 +27,7 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
@@ -67,7 +71,7 @@ impl Checker<'_> {
         let error = match machine.call(program, instance) {
             Outcome::Returned => match machine.result(program, ty) {
                 Ok(Returned::Value(value)) => {
-                    let value = ComptimeValue::Value(program.values.intern(value));
+                    let value = ComptimeValue::Value(program.types.values.intern(value));
                     return Ok(Comptime { ty, value });
                 }
                 Ok(Returned::Constant { value, blocks }) => {
@@ -77,7 +81,7 @@ impl Checker<'_> {
                         program.moved_behind(ty)
                     };
                     if let Some(kept) = kept {
-                        SemaError::ComptimeMoved { def, ty: kept }
+                        SemaError::Comptime(ComptimeError::ComptimeMoved { def, ty: kept })
                     } else {
                         for BlockData { align, data } in &blocks {
                             program.push_block(*align, data);
@@ -87,15 +91,18 @@ impl Checker<'_> {
                         return Ok(Comptime { ty, value });
                     }
                 }
-                Err(Unkept::Reference) => SemaError::Unsupported {
+                Err(Unkept::Reference) => SemaError::Unbuilt {
+                    what: Unbuilt::HeldFn,
                     at: program.def_location(def),
                 },
-                Err(Unkept::Held) => SemaError::ComptimeHeld { def },
-                Err(Unkept::Undefined(what)) => SemaError::ComptimeUndefined {
-                    def,
-                    what,
-                    inside: program.def_location(def),
-                },
+                Err(Unkept::Held) => SemaError::Comptime(ComptimeError::ComptimeHeld { def }),
+                Err(Unkept::Undefined(what)) => {
+                    SemaError::Comptime(ComptimeError::ComptimeUndefined {
+                        def,
+                        what,
+                        inside: program.def_location(def),
+                    })
+                }
             },
             Outcome::Panicked { kind, at } => {
                 let written = String::from_utf8_lossy(machine.panic_text());
@@ -112,26 +119,32 @@ impl Checker<'_> {
                     }
                     _ => kind.to_string(),
                 };
-                SemaError::ComptimePanicked {
+                SemaError::Comptime(ComptimeError::ComptimePanicked {
                     def,
                     what: program.symbols.intern(&what),
                     panicked: at,
-                }
+                })
             }
-            Outcome::Undefined { what, at } => SemaError::ComptimeUndefined {
-                def,
-                what,
-                inside: at,
-            },
+            Outcome::Undefined { what, at } => {
+                SemaError::Comptime(ComptimeError::ComptimeUndefined {
+                    def,
+                    what,
+                    inside: at,
+                })
+            }
             Outcome::Extern(ExternCall::Function { callee }) => {
-                SemaError::ComptimeExtern { def, callee }
+                SemaError::Comptime(ComptimeError::ComptimeExtern { def, callee })
             }
-            Outcome::Extern(ExternCall::Syscall) => SemaError::ComptimeSyscall { def },
-            Outcome::OutOfFuel => SemaError::ComptimeOutOfFuel {
+            Outcome::Extern(ExternCall::Syscall) => {
+                SemaError::Comptime(ComptimeError::ComptimeSyscall { def })
+            }
+            Outcome::OutOfFuel => SemaError::Comptime(ComptimeError::ComptimeOutOfFuel {
                 def,
                 fuel: program.limits.fuel,
-            },
-            Outcome::TooDeep { at } => SemaError::ComptimeTooDeepCalls { def, at },
+            }),
+            Outcome::TooDeep { at } => {
+                SemaError::Comptime(ComptimeError::ComptimeTooDeepCalls { def, at })
+            }
         };
         program.errors.push(error);
         Err(Reported(()))
@@ -144,9 +157,10 @@ impl Checker<'_> {
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, TyId), Reported> {
         let Def { node, .. } = self.names.program.defs[def];
         let audience = self.names.program.audience_of(def);
-        self.function = Some(def);
+        self.body.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
+        let dyn_count = self.names.program.dyns_written.len();
         let mut params = Vec::new();
         let (value, stated) = match self.names.node(node) {
             Node::ComptimeLet { ty, value, .. }
@@ -171,9 +185,9 @@ impl Checker<'_> {
             node => unreachable!("{node:?} computes no comptime value"),
         };
         if let Node::Comptime { .. } | Node::If { .. } | Node::When { .. } = self.names.node(node) {
-            self.condition = Some(value);
+            self.walk.condition = Some(value);
         }
-        self.ret = stated.unwrap_or(self.unit);
+        self.flow.ret = stated.unwrap_or(self.unit);
         let root = match self.names.node(node) {
             Node::Attribute { .. } => self.marker_value(value),
             Node::Comptime { inner }
@@ -196,10 +210,10 @@ impl Checker<'_> {
             None => root,
         };
         self.settle_body();
-        let ty = stated.unwrap_or(self.tys[root]);
+        let ty = stated.unwrap_or(self.body.tys[root]);
         let program = &mut *self.names.program;
         let signature = Signature {
-            params: program.ty_lists.intern(&params),
+            params: program.types.lists.intern(&params),
             ret: ty,
             has_receiver: false,
             safety: Safety::Safe,
@@ -209,7 +223,7 @@ impl Checker<'_> {
             given: Program::NO_POSITIONS,
         };
         let param_count = index::from_usize(params.len());
-        let mir = self.lower_body(def, root, signature, param_count, error_count);
+        let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count);
         Ok((mir.ok_or(Reported(()))?, ty))
     }
 
@@ -244,7 +258,9 @@ impl Checker<'_> {
         ];
         if let Some(more) = more.into_iter().flatten().next() {
             let at = self.names.at(more);
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         }
         let param = self.names.nth(params, 0);
         let at = self.names.at(param);
@@ -254,7 +270,9 @@ impl Checker<'_> {
             ty,
         } = self.names.node(param)
         else {
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         };
         let heap = self.names.ty(ty, audience);
         let is_heap = match self.kind(heap) {
@@ -266,7 +284,9 @@ impl Checker<'_> {
             _ => false,
         };
         if !is_heap {
-            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+            return Err(self
+                .names
+                .error(SemaError::Comptime(ComptimeError::ComptimeFnShape { at })));
         }
         self.declare(name, heap, mutability);
         let ret = ret.map_or(self.unit, |ret| self.names.ty(ret, audience));
@@ -290,9 +310,9 @@ impl Checker<'_> {
         let root = self.expr(value, Expect::Type(ty));
         self.settle(ALL);
         self.names.file = own;
-        match self.exprs[root] {
+        match self.body.exprs[root] {
             Expr::Literal(value) => {
-                let value = self.names.program.values[value];
+                let value = self.names.program.types.values[value];
                 self.constant(value, ty, node)
             }
             // What is wrong with it is reported.
@@ -305,7 +325,7 @@ impl Checker<'_> {
     pub(super) fn is_test_word(&self, node: NodeId) -> bool {
         let is_told = |at| self.is_told_through(at, node);
         self.names.token_text(self.names.first_token(node)) == "test"
-            && self.condition.is_some_and(is_told)
+            && self.walk.condition.is_some_and(is_told)
     }
 
     fn is_told_through(&self, at: NodeId, node: NodeId) -> bool {
@@ -367,7 +387,8 @@ impl Checker<'_> {
             }
             if self.names.head(value) == Head::Type {
                 let at = self.names.at(value);
-                self.names.error(SemaError::TypeNameInBody { at });
+                self.names
+                    .error(SemaError::Resolve(ResolveError::TypeNameInBody { at }));
                 if self.names.declarable(name).is_ok() {
                     let error = Local::Reflected(Reflected::Type(self.error));
                     self.names.declare_local(symbol, error);
@@ -375,7 +396,7 @@ impl Checker<'_> {
                 return self.constant(Value::Unit, self.unit, node);
             }
         }
-        let owner = self.function.expect("a body is being checked");
+        let owner = self.body.function.expect("a body is being checked");
         let def = self
             .names
             .program
@@ -440,7 +461,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         };
         let nth = match picked.value {
-            ComptimeValue::Value(value) => match self.names.program.values[value] {
+            ComptimeValue::Value(value) => match self.names.program.types.values[value] {
                 Value::Int { bits, .. } => {
                     usize::try_from(bits).expect("an arm's place in a list of nodes")
                 }
@@ -476,7 +497,7 @@ impl Checker<'_> {
         let chosen = chosen.or_else(|| has_else.then(|| branches.len() - 1));
         let is_alone = self.is_chosen_alone();
         let (mut expect, mut ty) = (if has_else { expect } else { Expect::Discard }, None);
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let around = self.names.known;
         for (nth, &(branch, known)) in branches.iter().enumerate() {
             if is_alone && chosen != Some(nth) {
@@ -497,14 +518,14 @@ impl Checker<'_> {
             let value = if has_else {
                 value
             } else {
-                let stmts = self.lists.push(&[value]);
+                let stmts = self.body.lists.push(&[value]);
                 self.push(Expr::Block { stmts, tail: None }, self.unit, branch)
             };
-            self.stack.push(value);
+            self.walk.stack.push(value);
         }
         if !has_else && (chosen.is_none() || !is_alone) {
             let nothing = self.constant(Value::Unit, self.unit, node);
-            self.stack.push(nothing);
+            self.walk.stack.push(nothing);
         }
         let nth = if is_alone {
             0
@@ -524,8 +545,8 @@ impl Checker<'_> {
     /// Whether the body asks what a type is: it is checked for each instance of a function that
     /// reflects, and for each turn of a `comptime for`.
     fn is_chosen_alone(&self) -> bool {
-        let owner = self.function.expect("a body is being checked");
-        self.loops.contains(&LoopFrame::Unrolled)
+        let owner = self.body.function.expect("a body is being checked");
+        self.flow.loops.contains(&LoopFrame::Unrolled)
             || self.names.program.specialized.contains_key(&owner)
     }
 
@@ -565,7 +586,7 @@ impl Checker<'_> {
     /// `node`, to be computed where the names of the scope are declared.
     fn picking(&mut self, node: NodeId) -> DefId {
         let keyword = self.names.symbol(self.names.first_token(node));
-        let owner = self.function.expect("a body is being checked");
+        let owner = self.body.function.expect("a body is being checked");
         let def = self
             .names
             .program

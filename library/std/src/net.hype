@@ -248,6 +248,7 @@ impl TcpStream {
     }
 
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
+    /// Where the other end is gone there is none to be told, which is no error.
     export fn finish(self: &Self) -> Result[(), NetError]
             uses Net {
         self.net.finish(self.number)

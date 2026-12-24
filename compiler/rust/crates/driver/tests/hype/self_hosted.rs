@@ -2,7 +2,6 @@
 //! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
 //! own. Checking the library is most of what a run costs, so no case has it checked that need not.
 
-use std::env::consts::{ARCH, OS};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,10 +16,13 @@ use corpus::{
 use source::SourceFile;
 use syntax::{Ast, Tokens};
 
+use crate::host::{HOST, TARGETS, WINDOWS, executable_name};
+use crate::program::Program;
+use crate::random_program::RandomProgram;
+use crate::run::{Run, ended, gave, printed, transcript};
 use crate::{
-    OF_BOTH, OF_HYPE, Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended,
-    executable_name, fixture, leave_out, library_beside, native, package, printed,
-    repository_beside, starts_others, transcript, workspace,
+    OF_BOTH, OF_HYPE, SCRATCH, bootstrap, children_beside, copy_tree, leave_out, library_beside,
+    repository_beside, starts_others, with_dot_names, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -35,11 +37,8 @@ pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     assert_eq!(transcript(built), "--- status 0\n");
     let built = ended(Command::new(first).args(["build", PACKAGE]), &above);
     assert_eq!(transcript(built), "--- status 0\n");
-    let host = format!("{ARCH}-{OS}");
-    above
-        .join("build")
-        .join(&host)
-        .join(executable_name("hype", &host))
+    let folder = above.join("build").join(*HOST);
+    folder.join(executable_name("hype", *HOST))
 });
 
 /// What the compiler in Hype gives for `args`, run from `folder`.
@@ -62,6 +61,10 @@ struct Check {
 enum Expects {
     /// Nothing is wrong. An error leaves the dump out, and two runs without one are the same.
     Dump,
+    /// Each file is read, and what is wrong is told of the code: a file that is not there leaves both
+    /// compilers with nothing to differ in.
+    Read,
+    /// A path of it may lead nowhere, and a manifest may be none.
     Anything,
 }
 
@@ -79,7 +82,12 @@ impl Check {
         let mut expected = bootstrap(folder, &args);
         let mut run = hype(folder, &args);
         let place = folder.join(package);
-        if *expects == Expects::Dump && expected.status != Some(0) {
+        let is_expected = match expects {
+            Expects::Dump => expected.status == Some(0),
+            Expects::Read => !is_unread(&expected),
+            Expects::Anything => true,
+        };
+        if !is_expected {
             return format!("{}: {}", place.display(), expected.stderr);
         }
         drop_system_words(&mut run, &mut expected);
@@ -94,10 +102,16 @@ impl Check {
     }
 }
 
+/// Whether a run ended by a file it was not given, in the words of either compiler.
+fn is_unread(run: &Run) -> bool {
+    let words = [" (os error ", ": error: no such file or folder\n"];
+    words.iter().any(|words| run.stderr.contains(words))
+}
+
 /// Leaves the path alone of what the system refused: each language's library tells it in its own
 /// words.
 fn drop_system_words(run: &mut Run, expected: &mut Run) {
-    if expected.stderr.contains(" (os error ") {
+    if is_unread(expected) {
         for told in [&mut run.stderr, &mut expected.stderr] {
             let path = told
                 .split_once(": error: ")
@@ -203,8 +217,7 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
     let written = cases.iter().map(|path| {
         let text = fs::read_to_string(path).unwrap();
         let file = path.file_name().unwrap().to_str().unwrap();
-        let (name, above) = package(&group, file, &text);
-        let folder = above.join(name);
+        let folder = Program::of_case(&group, file, &text).folder();
         let manifest = fs::read_to_string(folder.join("package.hype")).unwrap();
         Case {
             has_library: manifest.contains("library/std"),
@@ -229,7 +242,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
         package: String::from("."),
         dump,
         target: TARGETS[0].0,
-        expects: Expects::Anything,
+        expects: Expects::Read,
     });
     checks.collect()
 }
@@ -278,7 +291,7 @@ fn checks_together(suite: Suite) -> Vec<Check> {
 fn ir() {
     library_beside("ir");
     Suite::Ir.corpus().check(Mode::from_env(), |case, text| {
-        let (name, above) = package("ir", case, text);
+        let Program { above, name } = Program::of_case("ir", case, text);
         let args = ["check", "--dump", "ir", "--target", TARGETS[0].0, &name];
         let run = hype(&above, &args);
         assert_eq!(run.status, Some(0), "{}", run.stderr);
@@ -293,6 +306,7 @@ fn ir() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_case_of_this_compiler_alone_is_checked() {
+    library_beside("alone");
     for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
         let corpus = suite.corpus().of(OF_HYPE);
         corpus.check(Mode::from_env(), |name, text| {
@@ -303,7 +317,7 @@ fn a_case_of_this_compiler_alone_is_checked() {
     library_beside("alone-run");
     let corpus = Suite::Run.corpus().of(OF_HYPE);
     corpus.check(Mode::from_env(), |name, text| {
-        let (name, above) = package("alone-run", name, text);
+        let Program { above, name } = Program::of_case("alone-run", name, text);
         let output = format!("{name}.exe");
         let built = hype(&above, &["build", "--output", &output, &name]);
         assert_eq!(transcript(built), "--- status 0\n", "{name}");
@@ -317,9 +331,10 @@ fn a_case_of_this_compiler_alone_is_checked() {
 
 /// What a check gives of a case, its bodies in `form`.
 fn checked_alone(name: &str, text: &str, form: &'static str) -> Vec<Outcome> {
-    let (name, above) = package("alone", name, text);
+    let package = Program::of_case("alone", name, text);
     let args = ["check", "--dump", form, "--target", TARGETS[0].0, "."];
-    let run = hype(&above.join(name), &args);
+    let run = hype(&package.folder(), &args);
+    assert!(!is_unread(&run), "{}", run.stderr);
     let mut outcomes = Vec::new();
     if run.status == Some(0) {
         outcomes.push(Outcome {
@@ -343,6 +358,20 @@ fn the_packages_of_the_repository_pass_their_tests() {
     let above = repository_beside("self-tests");
     let run = hype(&above, &["test"]);
     assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+    // A test that no longer runs is no failure of its own.
+    for of in [
+        "hype.core/",
+        "hype.std/",
+        "hype.compiler/",
+        "hype.sema/",
+        "hype.ir/",
+    ] {
+        assert!(
+            run.stdout.contains(&format!("test {of}")),
+            "{of}: {}",
+            run.stdout
+        );
+    }
 }
 
 /// The parser in Rust is held to `tests/syntax` and `tests/manifest` by its own tests, and the one
@@ -481,7 +510,8 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             });
         }
     }
-    let packages = SCRATCH.folder("self/packages", &[]);
+    // Where the repository has them, as one names the library by its path.
+    let packages = root.join("tests/packages");
     copy_tree(&crate::packages(), &packages, 0);
     for entry in fs::read_dir(&packages).unwrap() {
         checks.push(Check {
@@ -489,7 +519,7 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             package: entry.unwrap().file_name().into_string().unwrap(),
             dump: "hir",
             target: TARGETS[0].0,
-            expects: Expects::Anything,
+            expects: Expects::Read,
         });
     }
     // A member alone, whose `core` the workspace has.
@@ -522,9 +552,8 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_gives_what_its_case_says() {
     const WELL: &str = "--- status 0\n";
-    let host = format!("{ARCH}-{OS}");
     let targets = TARGETS.map(|(target, _)| target);
-    let is_host = |target: &str| target == host;
+    let is_host = |target: &str| target == *HOST;
     let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
     // The longest first, so that none is left to run alone at the end.
     let root = COMPILER.ancestors().nth(3).unwrap();
@@ -592,8 +621,48 @@ fn a_program_gives_what_its_case_says() {
     assert!(wrong.is_empty(), "{wrong}");
 
     // The one built by itself builds itself again, and they are the same.
-    let [second, third] = [COMPILER.clone(), third(&host)].map(|path| fs::read(path).unwrap());
+    let [second, third] = [COMPILER.clone(), third(*HOST)].map(|path| fs::read(path).unwrap());
     assert!(second == third, "the second and the third compiler differ");
+}
+
+/// Programs made at random do the same whichever of the two builds them, and whether their functions
+/// wait or not, which the one in Hype alone builds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn programs_made_at_random_do_the_same() {
+    const SEEDS: u64 = 64;
+    library_beside("self/random");
+    let seeds: Vec<u64> = (0..SEEDS).collect();
+    let wrong = side_by_side(&seeds, |_, seed| {
+        let program = RandomProgram::of(*seed);
+        let run = |kind: &str, text: String, args: &[&str], build: fn(&Path, &[&str]) -> Run| {
+            let program = Program::new("self/random", &format!("{kind}{seed}"), &text);
+            let Program { above, name } = &program;
+            let output = program.folder().join("built.exe");
+            let output = output.to_str().unwrap();
+            let args = [&["build", "--output", output], args, &[name]].concat();
+            let built = build(above, &args);
+            if built.status != Some(0) {
+                return transcript(built);
+            }
+            transcript(ended(&mut Command::new(output), above))
+        };
+        let expected = run("reference", program.plain(), &[], bootstrap);
+        let lines = expected.lines().count();
+        assert!(expected.ends_with("--- status 0\n"), "{seed}: {expected}");
+        assert_eq!(lines, 25, "{seed}: {expected}");
+        let given = [
+            run("plain", program.plain(), &["--verify"], hype),
+            run("waiting", program.waiting(), &["--verify"], hype),
+        ];
+        let wrong = given.iter().filter(|given| **given != expected);
+        let told: Vec<_> = wrong
+            .map(|given| format!("seed {seed}:\n{given}expected:\n{expected}"))
+            .collect();
+        told.concat()
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 #[test]
@@ -650,15 +719,13 @@ fn main() -> u8 {
 fn never_called() { unsafe { unused() } }
 ";
     library_beside("self/libraries");
-    let (name, above) = package("self/libraries", "sockets.hype", PROGRAM);
+    let program = Program::of_case("self/libraries", "sockets", PROGRAM);
     let built = |target: &str| {
-        let args = ["build", "--verify", "--target", target, &name];
-        transcript(hype(&above, &args))
+        let args = ["build", "--verify", "--target", target, &program.name];
+        transcript(hype(&program.above, &args))
     };
-    let target = "x86_64-windows";
-    assert_eq!(built(target), "--- status 0\n");
-    let folder = above.join(&name).join("build").join(target);
-    let file = fs::read(folder.join(executable_name(&name, target))).unwrap();
+    assert_eq!(built(WINDOWS), "--- status 0\n");
+    let file = fs::read(program.executable(WINDOWS)).unwrap();
     let mut slots = Vec::new();
     let libraries: Vec<(String, Vec<String>)> = Executable::pe_imports(&file)
         .into_iter()
@@ -685,9 +752,11 @@ fn never_called() { unsafe { unused() } }
     let count = slots.len();
     slots.dedup();
     assert_eq!(slots.len(), count, "a slot each");
-    if format!("{ARCH}-{OS}") == target {
-        let run = ended(&mut native(&above, &name), &above);
-        assert_eq!(run.status, Some(7));
+    if *HOST == WINDOWS {
+        assert_eq!(
+            ended(&mut program.native(), &program.above),
+            gave(7, "", "")
+        );
     }
 
     let of_macos = "--- stderr\nerror: an executable for macOS links the system's library alone, \
@@ -699,6 +768,45 @@ fn never_called() { unsafe { unused() } }
 }
 
 /// The first line of what is told, as the usage below it names each compiler's own commands.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_name_that_starts_with_a_dot_is_no_module() {
+    let folder = with_dot_names("self/dot_names");
+    for command in ["check", "fmt"] {
+        assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
+    }
+}
+
+/// Whoever starts a program finds a whole one, also while it is built again.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_there_while_it_is_built_again() {
+    let folder = SCRATCH.folder(
+        "self/built_again",
+        &[
+            ("package.hype", b"name = \"mona.game\"\nunsafe = true\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+        ],
+    );
+    let build = || {
+        let mut command = Command::new(&*COMPILER);
+        command.args(["build", "--output", "game", "--target", "x86_64-linux"]);
+        command.current_dir(&folder);
+        command
+    };
+    assert!(build().status().unwrap().success());
+    let whole = fs::read(folder.join("game")).unwrap();
+    for _ in 0..5 {
+        let mut again = build().spawn().unwrap();
+        while again.try_wait().unwrap().is_none() {
+            assert_eq!(fs::read(folder.join("game")).unwrap(), whole);
+        }
+        assert!(again.wait().unwrap().success());
+    }
+    assert!(!folder.join(".hype-0").exists());
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
@@ -923,11 +1031,10 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
 fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     let root = workspace("self/commands");
     leave_out(&root.with_file_name("library"));
-    let host = format!("{ARCH}-{OS}");
     let programs = || {
         ["app", "tool"].map(|name| {
-            let folder = root.join("build").join(&host);
-            let program = folder.join(executable_name(name, &host));
+            let folder = root.join("build").join(*HOST);
+            let program = folder.join(executable_name(name, *HOST));
             fs::remove_file(program).is_ok()
         })
     };
@@ -1034,9 +1141,9 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");
-                let above = fixture("self/mutants", &mutant, &case.with_text(changed, &text));
+                let case = case.with_text(changed, &text);
                 checks.push(Check {
-                    folder: above.join(mutant),
+                    folder: Program::of_fixture("self/mutants", &mutant, &case).folder(),
                     package: String::from("."),
                     dump,
                     target: TARGETS[0].0,

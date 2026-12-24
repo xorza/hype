@@ -9,6 +9,7 @@ use manifest.package.UnsafeCode
 use manifest.unsafe_list.UnsafeList
 use program.Program
 use program.error.SemaError
+use program.error.package_error.PackageError
 use program.package.{Chooser, PackageId, Role, Symbol}
 use program.reported.Reported
 use source.source_file.FileId
@@ -111,11 +112,15 @@ fn hold_to_unsafe_list(
             errors.push(match list {
                 Some(span) => if is_listed {
                     let list = Location(file:, span:)
-                    SemaError.UnsafeOfOthers(package: *package, list:, taken:)
+                    SemaError.Package(PackageError.UnsafeOfOthers(package: *package, list:, taken:))
                 } else {
-                    SemaError.UnsafeNotAllowed(package: *package, file:, list:, taken:)
+                    SemaError.Package(
+                        PackageError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
+                    )
                 },
-                None => SemaError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
+                None => SemaError.Package(
+                    PackageError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
+                ),
             })
         }
     }

@@ -1,5 +1,6 @@
 //! Statements, expressions, types and patterns: one grammar, of operators over what stands alone.
 
+use ast.Unreadable
 use core.cmp.{Eq, Ord, Ordering}
 use core.marker.Copy
 use core.panic.panic
@@ -556,7 +557,7 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
     let fields = parser.comma_list(TokenKind.RParen, argument)
     let node = if only_plain(parser, fields) is Some(inner) {
         Node.Paren(inner)
-    } else if fields.is_empty() {
+    } else if fields.is_empty() && parser.unreadable == Unreadable.LeftOut {
         // None of them can be read.
         Node.Error
     } else {

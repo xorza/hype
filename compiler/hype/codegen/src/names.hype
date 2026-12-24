@@ -83,7 +83,7 @@ impl Names {
 
     /// The text of a name that is a part of it.
     pub fn text_of(self: &Self, part: Span) -> &Str {
-        &self.text.as_str()[part.start..part.end]
+        &self.text.as_str()[part.start()..part.end()]
     }
 
     fn name(self: &mut Self, name: Named) -> Id[Named] {
@@ -109,11 +109,11 @@ impl Names {
     pub fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> Id[Named] {
         let start = self.text.len()
         self.text.append(name)
-        let name = Span(start:, end: self.text.len())
+        let name = Span.new(start, self.text.len())
         let library = match library {
             Some(library) => {
                 self.text.append(library)
-                Some(Span(start: name.end, end: self.text.len()))
+                Some(Span.new(name.end(), self.text.len()))
             },
             None => None,
         }
@@ -124,7 +124,7 @@ impl Names {
     pub fn text(self: &mut Self, line: &Str) -> NamedLine {
         let start = self.text.len()
         self.text.append(line)
-        let name = self.name(Named.Text(Span(start:, end: self.text.len())))
+        let name = self.name(Named.Text(Span.new(start, self.text.len())))
         NamedLine(name:, len: u64.from(line.len()))
     }
 
@@ -133,9 +133,9 @@ impl Names {
         let start = self.text.len()
         self.text.append(panic_line(program, kind, at))
         self.text.append("\n")
-        let line = Span(start:, end: self.text.len())
-        let key = LineKey(kind:, file: at.file, at: at.span.start)
+        let line = Span.new(start, self.text.len())
+        let key = LineKey(kind:, file: at.file, at: at.span.start())
         let name = self.name(Named.Line(key:, line:))
-        NamedLine(name:, len: u64.from(line.end - line.start))
+        NamedLine(name:, len: u64.from(line.end() - line.start()))
     }
 }

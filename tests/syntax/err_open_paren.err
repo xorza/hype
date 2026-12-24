@@ -1,0 +1,8 @@
+err_open_paren.hype:1:15: error: expected `)`, found the end of the file
+comptime A = (
+              ^
+
+File
+  items:
+    ComptimeLet visibility=Private name=A
+      value: Tuple

@@ -7,11 +7,16 @@ use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
+use crate::program::error::lang_error::LangError;
+use crate::program::error::marker_error::MarkerError;
+use crate::program::error::resolve_error::ResolveError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
 use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::reported::Reported;
+use crate::program::unbuilt::Unbuilt;
 
 /// The first pass: every module's items become definitions, each under its name, and the
 /// functions of its `impl` blocks with them. A package comes after those it depends on, so of two
@@ -35,6 +40,19 @@ impl Collector<'_> {
                 self.item(module, item);
             }
         }
+        self.trait_functions();
+    }
+
+    /// Lists the functions of the traits by their names, once every item is read.
+    fn trait_functions(&mut self) {
+        let program = &mut *self.program;
+        let functions = program
+            .trait_items
+            .iter()
+            .filter(|&(_, &def)| program.defs[def].kind == DefKind::Fn);
+        let mut found: Vec<_> = functions.map(|(&(of, name), _)| (name, of)).collect();
+        found.sort_unstable();
+        program.trait_functions = found;
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and
@@ -95,7 +113,9 @@ impl Collector<'_> {
             .collect();
         for token in found {
             let at = self.program.token_location(file, token);
-            self.program.errors.push(SemaError::ParentAtTop { at });
+            self.program
+                .errors
+                .push(SemaError::Resolve(ResolveError::ParentAtTop { at }));
         }
     }
 
@@ -104,10 +124,10 @@ impl Collector<'_> {
         self.program.asts[file].list(list)[index::to_usize(nth)]
     }
 
-    fn unsupported(&mut self, module: ModuleId, node: NodeId) {
+    fn unbuilt(&mut self, what: Unbuilt, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file;
         let at = self.program.node_location(file, node);
-        self.program.errors.push(SemaError::Unsupported { at });
+        self.program.errors.push(SemaError::Unbuilt { what, at });
     }
 
     /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
@@ -116,7 +136,7 @@ impl Collector<'_> {
         let file = self.program.modules[module].file;
         match self.program.misplaced_marker(file, attribute) {
             Some(error) => self.program.errors.push(error),
-            None => self.unsupported(module, attribute),
+            None => self.unbuilt(Unbuilt::Marker, module, attribute),
         }
     }
 
@@ -141,7 +161,9 @@ impl Collector<'_> {
                     )
                 }) {
                     let at = self.program.node_location(file, named);
-                    self.program.errors.push(SemaError::LangForm { at });
+                    self.program
+                        .errors
+                        .push(SemaError::Lang(LangError::LangForm { at }));
                     return;
                 }
                 let (mark, other) = match *markers {
@@ -163,7 +185,9 @@ impl Collector<'_> {
                 let of = match (implemented, mark) {
                     (None, _) if safety == Safety::Unsafe => {
                         let at = self.program.node_location(file, item);
-                        self.program.errors.push(SemaError::ImplUnsafe { at });
+                        self.program
+                            .errors
+                            .push(SemaError::Trait(TraitError::ImplUnsafe { at }));
                         return;
                     }
                     (None, _) => ImplOf::Type {
@@ -177,7 +201,9 @@ impl Collector<'_> {
                     },
                     (Some(_), ImplMark::Lang) => {
                         let at = self.program.node_location(file, markers[0]);
-                        self.program.errors.push(SemaError::LangForm { at });
+                        self.program
+                            .errors
+                            .push(SemaError::Lang(LangError::LangForm { at }));
                         return;
                     }
                 };
@@ -194,15 +220,19 @@ impl Collector<'_> {
                         }
                         (Node::Test { name, .. }, _) => {
                             let at = self.program.token_location(file, name);
-                            self.program.errors.push(SemaError::TestPlace { at });
+                            self.program
+                                .errors
+                                .push(SemaError::Marker(MarkerError::TestPlace { at }));
                         }
-                        _ => self.unsupported(module, member),
+                        _ => self.unbuilt(Unbuilt::Member, module, member),
                     }
                 }
             }
             Node::Let { .. } => {
                 let at = self.program.node_location(file, item);
-                self.program.errors.push(SemaError::GlobalBinding { at });
+                self.program
+                    .errors
+                    .push(SemaError::Resolve(ResolveError::GlobalBinding { at }));
             }
             // Resolved once every module's items are known.
             Node::Use { .. } => {}
@@ -212,12 +242,14 @@ impl Collector<'_> {
                 for nth in 0..attributes.len() {
                     let attribute = self.nth(module, attributes, nth);
                     let at = self.program.node_location(file, attribute);
-                    self.program.errors.push(SemaError::TestMarker { at });
+                    self.program
+                        .errors
+                        .push(SemaError::Marker(MarkerError::TestMarker { at }));
                 }
                 self.test(module, item, name);
             }
             // An associated type stands in a trait or in an impl of one.
-            Node::AssocType { .. } => self.unsupported(module, item),
+            Node::AssocType { .. } => self.unbuilt(Unbuilt::Member, module, item),
             _ => self.declare(module, item, Parent::Module),
         }
     }
@@ -231,7 +263,7 @@ impl Collector<'_> {
         if let Some(&first) = self.program.modules[module].tests.get(&symbol) {
             let at = self.program.token_location(file, name);
             let first = self.program.def_location(first);
-            let error = SemaError::Redeclared { at, first };
+            let error = SemaError::Resolve(ResolveError::Redeclared { at, first });
             self.program.errors.push(error);
             return;
         }
@@ -267,7 +299,9 @@ impl Collector<'_> {
                 };
                 let at = self.program.token_location(file, name);
                 if parent != Parent::Module && linkage == Linkage::Extern {
-                    self.program.errors.push(SemaError::ExternInImpl { at });
+                    self.program
+                        .errors
+                        .push(SemaError::Trait(TraitError::ExternInImpl { at }));
                     return;
                 }
                 (kind, name, visibility, Some(attributes))
@@ -293,7 +327,9 @@ impl Collector<'_> {
             } => {
                 if safety == Safety::Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name);
-                    self.program.errors.push(SemaError::UnsafeRefused { at });
+                    self.program
+                        .errors
+                        .push(SemaError::Resolve(ResolveError::UnsafeRefused { at }));
                 }
                 (DefKind::Trait, name, visibility, Some(attributes))
             }
@@ -332,7 +368,9 @@ impl Collector<'_> {
             && (Builtin::from_name(name_text).is_some()
                 || (parent != Parent::Module && name_text == "drop"))
         {
-            self.program.errors.push(SemaError::ReservedName { at });
+            self.program
+                .errors
+                .push(SemaError::Resolve(ResolveError::ReservedName { at }));
             return;
         }
         // The second of a lang item is not declared, as the first holds its name.
@@ -340,7 +378,7 @@ impl Collector<'_> {
             && let Some(first) = self.program.lang.get(item)
         {
             let first = self.program.def_location(first);
-            let error = SemaError::LangTwice { item, at, first };
+            let error = SemaError::Lang(LangError::LangTwice { item, at, first });
             self.program.errors.push(error);
             return;
         }
@@ -355,7 +393,7 @@ impl Collector<'_> {
             let first = self.program.def_location(first);
             self.program
                 .errors
-                .push(SemaError::Redeclared { at, first });
+                .push(SemaError::Resolve(ResolveError::Redeclared { at, first }));
             return;
         }
         if let Some(attributes) = attributes {
@@ -397,9 +435,11 @@ impl Collector<'_> {
                         }
                         (Node::Test { name, .. }, _) => {
                             let at = self.program.token_location(file, name);
-                            self.program.errors.push(SemaError::TestPlace { at });
+                            self.program
+                                .errors
+                                .push(SemaError::Marker(MarkerError::TestPlace { at }));
                         }
-                        _ => self.unsupported(module, member),
+                        _ => self.unbuilt(Unbuilt::Member, module, member),
                     }
                 }
             }
@@ -481,26 +521,28 @@ impl Collector<'_> {
             let text = self.program.files[file].text();
             let error = match LangMarker::read(ast, text, attribute) {
                 LangMarker::Other => continue,
-                LangMarker::Bare | LangMarker::Malformed => SemaError::LangForm {
+                LangMarker::Bare | LangMarker::Malformed => SemaError::Lang(LangError::LangForm {
                     at: self.program.node_location(file, attribute),
-                },
+                }),
                 LangMarker::Named(named) => {
                     let at = self.program.node_location(file, named);
                     let marker = ast.tokens().text(text, ast.token_range(named).0);
                     match LangItem::from_marker(marker) {
-                        None => SemaError::LangUnknown { at },
-                        Some(item) if item.kind() != kind => SemaError::LangKind { item, at },
+                        None => SemaError::Lang(LangError::LangUnknown { at }),
+                        Some(item) if item.kind() != kind => {
+                            SemaError::Lang(LangError::LangKind { item, at })
+                        }
                         Some(item) if ast.tokens().text(text, name) != item.name() => {
                             let at = self.program.token_location(file, name);
-                            SemaError::LangName { item, at }
+                            SemaError::Lang(LangError::LangName { item, at })
                         }
                         Some(item) if found == Ok(None) => {
                             found = Ok(Some(item));
                             continue;
                         }
-                        Some(_) => SemaError::LangForm {
+                        Some(_) => SemaError::Lang(LangError::LangForm {
                             at: self.program.node_location(file, attribute),
-                        },
+                        }),
                     }
                 }
             };

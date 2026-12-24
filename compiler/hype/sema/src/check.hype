@@ -1,18 +1,18 @@
 use borrowck.{Body, Borrowck}
 use borrowck.same_regions.SameRegions
+use check.body_tables.BodyTables
 use check.call.{call, check_variadic, is_passed_in_a_register}
-use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
+use check.closure.{capture, closure, function_value, settle_closures}
 use check.comptime_value.{comptime_if, comptime_match, comptime_value, is_test_word}
 use check.construct.{array_value, tuple_value, unit_variant}
-use check.effects.{InForce, enter_effect, reference_to_effect, with_}
+use check.effects.{enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.{given, held_to, settle_asked, settled_given}
-use check.infer.InferTable
+use check.flow.Flow
 use check.iteration.{for_, range_value}
 use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
 use check.operator.{binary, unary}
-use check.pattern.{OrFrame, OrName, PatName}
 use check.place.{field, index}
 use check.reflection.{comptime_for, holds_fields, reflected_value}
 use check.statement.{
@@ -22,11 +22,11 @@ use check.statement.{
 use check.traits.{settle_crossings, settle_obligations}
 use check.usefulness.{Arm, Finding, Side, Usefulness}
 use check.wait.{await_, held_to_await}
+use check.walk.Walk
 use check.written_names.note_bindings
 use collections.bit_set.BitSet
 use collections.id.Run
-use collections.list_pool.{IdList, ListPool}
-use collections.table.{SideTable, Table}
+use collections.list_pool.IdList
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
@@ -36,7 +36,7 @@ use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
-use hir.{Binding, BindingId, Borrow, Captured, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role}
+use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Pat, PatId, Role}
 use mir.Mir
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
@@ -45,7 +45,12 @@ use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
 use program.closure.given_params_through
 use program.def.{Def, DefId, DefKind}
-use program.error.{CaptureWhy, Expected, SemaError, Through}
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.lang_error.LangError
+use program.error.pattern_error.PatternError
+use program.error.place_error.{CaptureWhy, PlaceError, Through}
+use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
 use program.instance.Instance
 use program.layouts.prepare
@@ -58,9 +63,12 @@ use program.signature.Signature
 use program.solve.normalize_in
 use program.specialize.reflects
 use program.subst.fill
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.types.NODES_MAX
+use program.unbuilt.Unbuilt
 use program.used_effect.{Passing, written_count}
-use resolve.{Local, MarkedArg, Named, Resolver}
+use resolve.{Local, Named, Resolver}
+use resolve.dyn_types.refuse_dyns
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
@@ -79,135 +87,22 @@ pub struct Checker {
     /// Where everything a body's check builds is kept.
     pub heap: Heap,
     pub names: Resolver,
-    pub exprs: Table[Expr],
-    pub tys: SideTable[Expr, TyId],
-    /// Where each expression is written, in the tree of the function's file.
-    nodes: SideTable[Expr, NodeId],
-    pub lists: ListPool[Expr],
-    pub bindings: Table[Binding],
-    /// Where each binding's name is written, by the binding's index.
-    pub binding_tokens: Vec[TokenId],
-    pub pats: Table[Pat],
-    pub pat_tys: SideTable[Pat, TyId],
-    pub pat_nodes: SideTable[Pat, NodeId],
-    pub pat_lists: ListPool[Pat],
-    /// The patterns of the lists being built, the innermost last.
-    pub pat_stack: Vec[PatId],
-    /// The pattern of each field of the struct, variant and tuple patterns being built, the
-    /// innermost last: a run of the fields of each.
-    pub pat_slots: Vec[Option[PatId]],
-    /// The names the pattern being checked binds.
-    pub pat_names: Vec[PatName],
-    /// How many patterns of a loop's variant, `v(a)`, the body has so far.
-    pub loop_variants: usize,
-    /// The `A | B` patterns being checked, the innermost last.
-    pub or_frames: Vec[OrFrame],
-    /// The names the first sides of `or_frames` bind.
-    pub or_names: Vec[OrName],
-    /// The sides of the `A | B` patterns being checked, each one's a run.
-    pub side_nodes: Vec[NodeId],
-    /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
-    /// held to what they match once every literal has its value.
-    pub matched: Vec[Matched],
-    /// The fields of a tuple being built.
-    pub tuple_fields: Vec[TupleField],
-    /// How many loops were around the deferred call being checked, where one is: a jump
-    /// leaves no deferred call.
-    pub defer_loops: Option[usize],
-    pub infer: InferTable,
-    /// The number literals of the statement being checked.
-    pub literals: Vec[Literal],
-    /// The generic arguments of the body that were left to infer.
-    pub inferred: Vec[Inferred],
-    /// The type arguments of the body that a parameter's marks are asked of once each is
-    /// known: each inferred one, and one a method takes from its receiver.
-    pub held: Vec[MarkedArg],
-    /// What was asked of a type of the body that a later statement may state.
-    pub asked: Vec[Asked],
-    /// The bounds of the body's calls.
-    pub obligations: Vec[Obligation],
-    /// The values taken as ones that go to another thread.
-    pub crossings: Vec[Crossing],
-    /// The arguments of the types being resolved, the innermost last.
-    pub arg_stack: Vec[Arg],
-    /// The operands of `-` in the statement being checked whose type is not stated yet.
-    pub negations: Vec[ExprId],
-    /// The bindings of the arm whose guard is being checked, by position, for each guard around
-    /// the place being checked: a guard reads them alone.
-    pub guards: Vec[Run],
-    /// The loops around the place being checked, the innermost last.
-    pub loops: Vec[LoopFrame],
-    /// How many turns the `comptime for` loops of the body are unrolled to so far.
-    pub turn_count: usize,
-    /// How many `unsafe` blocks are around the place being checked.
-    pub unsafe_depth: usize,
-    /// The effects that may be used at the place being checked, the innermost last.
-    pub in_force: Vec[InForce],
-    /// The function, or the comptime value, whose body is being checked.
-    pub function: Option[DefId],
+    pub body: BodyTables,
+    pub flow: Flow,
+    pub walk: Walk,
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
     /// them.
     pub scope: Vec[(name: Symbol, local: Local)],
-    /// The condition of a `comptime if` or an `@when` that is being computed.
-    pub condition: Option[NodeId],
-    /// What the function, or the closure of it being checked, returns.
-    pub ret: TyId,
-    /// The call whose arguments are being checked, the innermost.
-    pub called: Option[Called],
-    /// The expressions of the lists being built, the innermost last.
-    pub stack: Vec[ExprId],
-    /// Which fields the struct values being built have set, the innermost last.
-    pub set_fields: Vec[bool],
     /// What a literal holds as it is read: a float's digits, or a string's text.
     pub text: String,
-    /// The uses of a body's places after their moves.
-    moved_uses: Vec[MovedUse],
-    /// Where one body moves a part out of a value with a destructor, and its type.
-    destroyed_moves: Vec[(node: NodeId, ty: TyId)],
-    /// The must-close values of a body that end unclosed.
-    unclosed: Vec[Unclosed],
-    /// What the borrows of a body break.
-    borrow_errors: Vec[SemaError],
     /// What the calls of the bodies checked so far go by.
     same: SameRegions,
-    /// The closure whose body is being checked.
-    pub closure_frames: Vec[ClosureFrame],
-    /// The closures of the body, in the order written.
-    pub closures: Vec[ClosureBody],
-    /// What each closure of the body captures, each one's a run.
-    pub captures: Vec[Captured],
-    /// The closures of the body, which end as it does.
-    pub closure_defs: Vec[DefId],
     pub unit: TyId,
     pub bool_ty: TyId,
     pub never: TyId,
     /// `&Str`, a string literal's.
     pub text_ref: TyId,
     pub error: TyId,
-}
-
-/// A loop around the place being checked.
-@derive(Copy, Eq)
-pub enum LoopFrame {
-    /// One that runs, and whether a `break` leaves it.
-    Runs(has_break: bool),
-    /// A `comptime for`, which is no loop as the program runs.
-    Unrolled,
-}
-
-/// What patterns are held to what they match.
-@derive(Copy, Eq)
-pub enum Matched {
-    /// A `let`, whose pattern matches every value.
-    Let(value: ExprId),
-    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
-    /// variant, may each be left with none, by the type.
-    Match(expr: ExprId, looped: Option[usize]),
-    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
-    /// be the only one of its type.
-    Is(expr: ExprId, is_of_loop: bool),
-    /// A pattern that matches every value of its type: a loop's, under `Some`.
-    Pat(value: PatId),
 }
 
 /// Whether anything reads the names that an `is` binds.
@@ -217,11 +112,6 @@ pub enum Names {
     Read,
     Unread,
 }
-
-/// A call whose arguments are being checked: the type `ty` of its result, as the function declares
-/// it with its parameters inferred, and what the place it is written in takes, `expected`.
-@derive(Copy)
-pub struct Called { pub ty: TyId, pub expected: TyId }
 
 /// What the place an expression is written in takes.
 @derive(Copy, Eq)
@@ -295,41 +185,18 @@ pub enum Change {
     Run,
 }
 
-/// A number literal whose value is read at the end of its statement, when its type is known.
-@derive(Copy)
-pub struct Literal {
-    pub expr: ExprId,
-    /// The literal's own node, where `expr` is written as `-` before it.
-    pub node: NodeId,
-    pub is_negative: bool,
-}
-
-/// Generic arguments of `def` left to infer where they are written at `node`: each is
-/// stated by the end of the body, or reported.
-@derive(Copy)
-pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
-
-/// What was done with a value whose type, `ty`, had an argument no statement before it states,
-/// taken to be allowed: asked again once the body's types are known.
-@derive(Copy)
-pub struct Asked { pub ty: TyId, pub at: Location, pub what: Question }
-
-/// What a type is asked where a value of it is used.
+/// What a value is used for that not every type allows.
 @derive(Copy, Eq)
-pub enum Question {
-    /// Whether it is copied out of the place reached so, which gives nothing away.
-    Copied(value: Reach),
-    /// Whether the place this expression moves is copied: the move is the place then.
-    Moved(value: ExprId),
-    /// Whether it is copied where a pattern binds a part of the place reached so.
+pub enum Use {
+    /// Given to another with no `.move()`, out of the place reached so: it is copied.
+    Given(value: Reach),
+    /// Bound by a pattern as a part of the place reached so: it is copied.
     Bound(value: Reach),
-    /// Whether `.drop()` may end it, which no must-close value is.
+    /// Ended by `.drop()`, as no must-close value is.
     Dropped,
-    /// Whether it is no value, as a statement's is.
-    Discarded,
-    /// Whether an error that `catch _` drops may be.
+    /// An error that `catch _` drops: as `Dropped`.
     ErrorDropped,
-    /// Whether a closure may hold it.
+    /// Held by a closure, which no must-close value is.
     Captured,
 }
 
@@ -374,16 +241,6 @@ impl Inference {
     }
 }
 
-/// A bound of a function called, the `bound` of the program's `predicates`, which its
-/// arguments `args` at `node` are held to once the body's types are known.
-@derive(Copy)
-pub struct Obligation { pub bound: usize, pub callee: DefId, pub args: ArgsId, pub node: NodeId }
-
-/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
-/// which it is held to once the body's types are known.
-@derive(Copy)
-pub struct Crossing { pub ty: TyId, pub threads: ThreadMarks, pub node: NodeId }
-
 /// What stands before the dot of a call, where a type or a trait does.
 @derive(Copy)
 pub enum BeforeDot {
@@ -412,57 +269,12 @@ impl Checker {
         Checker(
             heap:,
             names: names.move(),
-            exprs: Table.new(heap),
-            tys: SideTable.new(heap),
-            nodes: SideTable.new(heap),
-            lists: ListPool.new(heap),
-            bindings: Table.new(heap),
-            binding_tokens: Vec.new(heap),
-            pats: Table.new(heap),
-            pat_tys: SideTable.new(heap),
-            pat_nodes: SideTable.new(heap),
-            pat_lists: ListPool.new(heap),
-            pat_stack: Vec.new(heap),
-            pat_slots: Vec.new(heap),
-            pat_names: Vec.new(heap),
-            loop_variants: 0,
-            or_frames: Vec.new(heap),
-            or_names: Vec.new(heap),
-            side_nodes: Vec.new(heap),
-            matched: Vec.new(heap),
-            tuple_fields: Vec.new(heap),
-            defer_loops: None,
-            infer: InferTable.new(heap),
-            literals: Vec.new(heap),
-            inferred: Vec.new(heap),
-            held: Vec.new(heap),
-            asked: Vec.new(heap),
-            obligations: Vec.new(heap),
-            crossings: Vec.new(heap),
-            arg_stack: Vec.new(heap),
-            negations: Vec.new(heap),
-            guards: Vec.new(heap),
-            loops: Vec.new(heap),
-            turn_count: 0,
-            unsafe_depth: 0,
-            in_force: Vec.new(heap),
-            function: None,
+            body: BodyTables.new(heap),
+            flow: Flow.new(heap, unit),
+            walk: Walk.new(heap),
             scope: Vec.new(heap),
-            condition: None,
-            ret: unit,
-            called: None,
-            stack: Vec.new(heap),
-            set_fields: Vec.new(heap),
             text: String.new(heap),
-            moved_uses: Vec.new(heap),
-            destroyed_moves: Vec.new(heap),
-            unclosed: Vec.new(heap),
-            borrow_errors: Vec.new(heap),
             same: SameRegions.new(heap),
-            closure_frames: Vec.new(heap),
-            closures: Vec.new(heap),
-            captures: Vec.new(heap),
-            closure_defs: Vec.new(heap),
             unit:,
             bool_ty:,
             never:,
@@ -518,72 +330,83 @@ impl Checker {
             return
         }
         self.names.program.bodies[def] = Lazy.Running
-        self.function = Some(def)
+        self.body.function = Some(def)
+        let dyn_count = self.names.program.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
         self.names.enter_function(def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len()
-        self.body(def, kind, node, error_count)
-        self.end_body()
+        self.body(def, kind, node, error_count, dyn_count)
+        let closures = self.end_body().closure_defs.move()
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
         } else {
             Err(Reported())
         }
         self.names.program.bodies[def] = Lazy.Done(body)
-        for closure in replace(&mut self.closure_defs, Vec.new(self.heap)) {
+        for closure in closures.move() {
             self.names.program.bodies[closure] = Lazy.Done(body)
         }
     }
 
-    fn body(self: &mut Self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
+    /// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
+    /// `dyn` written that are not asked for their trait yet.
+    fn body(
+        self: &mut Self,
+        def: DefId,
+        kind: DefKind,
+        node: NodeId,
+        error_count: usize,
+        dyn_count: usize,
+    ) {
         let Function(safety:, name:, params:, variadic:, ret:, body:, ..) = self.names.function(
             node,
         )
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)
-            self.names.error(SemaError.SafeExtern(at)).drop()
+            self.names.error(SemaError.Resolve(ResolveError.SafeExtern(at))).drop()
         }
         match kind, variadic {
             .Fn, Some(variadic) => {
                 let at = self.names.at_token(variadic)
-                self.names.error(SemaError.VariadicOwn(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.VariadicOwn(at))).drop()
             },
             _, _ => { },
         }
         let is_required = self.names.program.defs[def].parent is .Trait(..)
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
+        refuse_dyns(&mut self.names, dyn_count)
         let is_intrinsic = self.names.program.intrinsics.contains(&def)
         match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
             .Fn, None => if is_required || is_intrinsic { } else {
                 let at = self.names.at_token(name)
-                self.names.error(SemaError.MissingBody(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.MissingBody(at))).drop()
             },
             .Fn, Some(body) => if is_intrinsic {
                 let at = self.names.at(body)
-                self.names.error(SemaError.IntrinsicBody(at)).drop()
+                self.names.error(SemaError.Lang(LangError.IntrinsicBody(at))).drop()
             } else { },
             .ExternFn, Some(body) => {
                 let at = self.names.at(body)
-                self.names.error(SemaError.ExternBody(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.ExternBody(at))).drop()
             },
             _, _ => { },
         }
         if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
                 self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(name)
-            self.names.error(SemaError.UnsafeRefused(at)).drop()
+            self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
         let signature = signature catch _ {
             self.names.program.assert_reported()
             return
         }
-        self.ret = signature.ret
+        self.flow.ret = signature.ret
         for nth in 0..params.len() {
             let (mutability:, name:, written:) = match self.names.node(
                 self.names.nth(params, nth),
@@ -591,20 +414,20 @@ impl Checker {
                 .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
                 _ => { panic("a tree with no error holds whole parameters") },
             }
-            let ty = self.names.program.ty_lists.get(signature.params)[nth]
+            let ty = self.names.program.types.lists.get(signature.params)[nth]
             // Parameters are declared together, so none hides another: only they are
             // visible here.
             let symbol = self.names.symbol(name)
             if self.binding_named(symbol) is Some(first) {
-                let first = self.binding_tokens[first.index()]
+                let first = self.body.binding_tokens[first.index()]
                 let at = self.names.at_token(name)
                 let first = self.names.at_token(first)
-                self.names.error(SemaError.Redeclared(at:, first:)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
             self.declare(name, ty, mutability).drop()
             if kind == DefKind.ExternFn && !is_passed_in_a_register(self, ty) {
                 let at = self.names.at(written)
-                self.names.error(SemaError.ExternType(at)).drop()
+                self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
             }
         }
         // A result may also be none at all.
@@ -613,7 +436,7 @@ impl Checker {
                 if !is_passed_in_a_register(self, signature.ret) &&
                         !(self.kind(signature.ret) is .Unit | .NeverTy) {
                     let at = self.names.at(written)
-                    self.names.error(SemaError.ExternType(at)).drop()
+                    self.names.error(SemaError.Resolve(ResolveError.ExternType(at))).drop()
                 }
             },
             _, _ => { },
@@ -642,14 +465,15 @@ impl Checker {
                     }
                     let nth = nth_next
                     nth_next += 1
-                    let ty = self.names.program.ty_lists.get(signature.params)[nth]
+                    let ty = self.names.program.types.lists.get(signature.params)[nth]
                     enter_effect(self, used.def, ty, token).drop()
                 }
                 let root = self.expr(body, expect)
-                self.in_force.clear()
+                self.walk.in_force.clear()
                 self.settle_body()
-                let param_count = self.names.program.ty_lists.get(signature.params).len()
-                if self.lower_body(def, root, signature, param_count, error_count) is Some(mir) {
+                let param_count = self.names.program.types.lists.get(signature.params).len()
+                if self.lower_body(def, root, signature, param_count, error_count, dyn_count) is
+                        Some(mir) {
                     self.keep_mir(def, mir.move())
                 }
             },
@@ -682,42 +506,43 @@ impl Checker {
         settle_asked(self)
         // Every literal and every argument has its type by now, so no type is a variable
         // past this.
-        for expr in self.exprs.ids() {
-            let ty = self.resolved(self.tys[expr])
-            self.tys[expr] = ty
-            assert(!(self.kind(self.tys[expr]) is .Infer(..)))
-            match self.exprs[expr] {
+        for expr in self.body.exprs.ids() {
+            let ty = self.resolved(self.body.tys[expr])
+            let ty = self.bounded(ty, self.body.nodes[expr])
+            self.body.tys[expr] = ty
+            assert(!(self.kind(self.body.tys[expr]) is .Infer(..)))
+            match self.body.exprs[expr] {
                 .Call(generics:, ..) => {
                     match self.resolved_args(generics) {
                         Ok(resolved) => {
-                            let generics = match &mut self.exprs[expr] {
+                            let generics = match &mut self.body.exprs[expr] {
                                 .Call(generics:, ..) => generics,
                                 _ => unreachable(),
                             }
                             *generics = resolved
                         },
-                        Err(_) => self.tys[expr] = self.error,
+                        Err(_) => self.body.tys[expr] = self.error,
                     }
                 },
                 _ => { },
             }
         }
         check_variadic(self)
-        for binding in self.bindings.ids() {
-            let ty = self.resolved(self.bindings[binding].ty)
-            self.bindings[binding].ty = ty
+        for binding in self.body.bindings.ids() {
+            let ty = self.resolved(self.body.bindings[binding].ty)
+            self.body.bindings[binding].ty = ty
         }
-        for pat in self.pats.ids() {
-            let ty = self.resolved(self.pat_tys[pat])
-            self.pat_tys[pat] = ty
+        for pat in self.body.pats.ids() {
+            let ty = self.resolved(self.body.pat_tys[pat])
+            self.body.pat_tys[pat] = ty
         }
         settle_closures(self)
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program
-        for ty in &self.tys {
+        for ty in &self.body.tys {
             fill(program, *ty)
         }
-        for ty in &self.pat_tys {
+        for ty in &self.body.pat_tys {
             fill(program, *ty)
         }
         self.check_matched()
@@ -736,22 +561,10 @@ impl Checker {
         signature: Signature,
         param_count: usize,
         error_count: usize,
+        dyn_count: usize,
     ) -> Option[Mir] {
-        let hir = Hir(
-            exprs: replace(&mut self.exprs, Table.new(self.heap)),
-            tys: replace(&mut self.tys, SideTable.new(self.heap)),
-            nodes: replace(&mut self.nodes, SideTable.new(self.heap)),
-            lists: replace(&mut self.lists, ListPool.new(self.heap)),
-            bindings: replace(&mut self.bindings, Table.new(self.heap)),
-            pats: replace(&mut self.pats, Table.new(self.heap)),
-            pat_tys: replace(&mut self.pat_tys, SideTable.new(self.heap)),
-            pat_nodes: replace(&mut self.pat_nodes, SideTable.new(self.heap)),
-            pat_lists: replace(&mut self.pat_lists, ListPool.new(self.heap)),
-            param_count:,
-            root:,
-            closures: replace(&mut self.closures, Vec.new(self.heap)),
-            captures: replace(&mut self.captures, Vec.new(self.heap)),
-        )
+        refuse_dyns(&mut self.names, dyn_count)
+        let hir = self.body.take_hir(self.heap, param_count, root)
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
         let program = &mut *self.names.program
@@ -792,6 +605,11 @@ impl Checker {
         signature: Signature,
     ) -> Option[Mir] {
         mut lowered_mir = None
+        mut moved_uses: Vec[MovedUse] = Vec.new(self.heap)
+        // Where the body moves a part out of a value with a destructor, and its type.
+        mut destroyed_moves: Vec[(node: NodeId, ty: TyId)] = Vec.new(self.heap)
+        mut unclosed: Vec[Unclosed] = Vec.new(self.heap)
+        mut borrow_errors: Vec[SemaError] = Vec.new(self.heap)
         let env = self.names.env()
         let program = &mut *self.names.program
         let file = program.def_file(def)
@@ -802,22 +620,22 @@ impl Checker {
         // A body with no end has no drop.
         mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
         if &flow is Some(flow) {
-            flow.uses_after_moves(self.heap, &lowered, &mut self.moved_uses)
-            flow.unclosed(program, &lowered.mir, &mut self.unclosed)
+            flow.uses_after_moves(self.heap, &lowered, &mut moved_uses)
+            flow.unclosed(program, &lowered.mir, &mut unclosed)
             flow.destroying_drops(program, &lowered.mir, &mut destroying)
-            lowered.moves_out_of_destroyed(program, &mut self.destroyed_moves)
+            lowered.moves_out_of_destroyed(program, &mut destroyed_moves)
         }
         // Borrows are checked on the body as lowered, as rustc checks them before it
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
-        let errors = &mut self.borrow_errors
+        let errors = &mut borrow_errors
         let body = Body(def:, root:, signature:)
         Borrowck.run(program, &mut self.same, body, &lowered, &destroying, errors)
         // A body with something wrong is not run.
-        if self.moved_uses.is_empty() &&
-                self.unclosed.is_empty() &&
-                self.destroyed_moves.is_empty() &&
-                self.borrow_errors.is_empty() {
+        if moved_uses.is_empty() &&
+                unclosed.is_empty() &&
+                destroyed_moves.is_empty() &&
+                borrow_errors.is_empty() {
             let (mir:, flow:) = if lowered.has_unchosen {
                 // What no `comptime` chooses has nothing wrong with it, and is left out.
                 let chosen = Lowerer.run(program, file, hir, root, env, Branches.Chosen)
@@ -832,17 +650,16 @@ impl Checker {
                 None => mir.move(),
             })
         }
-        for (node:, ty:) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {
+        for (node:, ty:) in destroyed_moves.move() {
             let at = self.names.at(node)
-            self.names.error(SemaError.MoveOutOfDestroyed(ty:, at:)).drop()
+            self.names.error(SemaError.Place(PlaceError.MoveOutOfDestroyed(ty:, at:))).drop()
         }
-        for MovedUse(used:, moved:) in replace(&mut self.moved_uses, Vec.new(self.heap)) {
+        for MovedUse(used:, moved:) in moved_uses.move() {
             let at = self.names.at(used)
             let moved = self.names.at(moved)
-            self.names.error(SemaError.UseAfterMove(at:, moved:)).drop()
+            self.names.error(SemaError.Place(PlaceError.UseAfterMove(at:, moved:))).drop()
         }
-        for nth in 0..self.unclosed.len() {
-            let Unclosed(name:, ended:) = self.unclosed[nth]
+        for Unclosed(name:, ended:) in unclosed.move() {
             // A scope ends at its last token, `}`.
             let at = match self.names.node(ended) {
                 .Block(..) => {
@@ -851,50 +668,18 @@ impl Checker {
                 },
                 _ => self.names.at(ended),
             }
-            self.names.error(SemaError.NotClosed(name:, at:)).drop()
+            self.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
         }
-        self.unclosed.clear()
-        self.names.program.errors.push_all(self.borrow_errors.as_slice())
-        self.borrow_errors.clear()
+        self.names.program.errors.push_all(borrow_errors.as_slice())
         lowered_mir
     }
 
-    /// Clears what one body's check holds, for the next.
-    pub fn end_body(self: &mut Self) {
-        self.function = None
+    /// Ends the body checked, and gives what was known of it.
+    pub fn end_body(self: &mut Self) -> BodyTables {
         self.names.leave(0)
-        self.bindings = Table.new(self.heap)
-        self.binding_tokens.clear()
-        self.pats = Table.new(self.heap)
-        self.pat_tys = SideTable.new(self.heap)
-        self.pat_nodes = SideTable.new(self.heap)
-        self.pat_lists = ListPool.new(self.heap)
-        self.matched.clear()
-        self.obligations.clear()
-        self.crossings.clear()
-        self.infer.clear()
-        assert(self.literals.is_empty())
-        assert(self.inferred.is_empty())
-        assert(self.held.is_empty())
-        assert(self.asked.is_empty())
-        assert(self.arg_stack.is_empty())
-        assert(self.negations.is_empty())
-        assert(self.loops.is_empty())
-        assert(self.stack.is_empty())
-        assert(self.set_fields.is_empty())
-        assert(self.pat_stack.is_empty())
-        assert(self.pat_slots.is_empty())
-        assert(self.pat_names.is_empty())
-        assert(self.guards.is_empty())
-        assert(self.side_nodes.is_empty())
-        assert(self.tuple_fields.is_empty())
-        assert(self.defer_loops == None)
-        assert(self.unsafe_depth == 0)
-        assert(self.in_force.is_empty())
-        assert(self.closure_frames.is_empty())
-        self.closures.clear()
-        self.captures.clear()
-        self.turn_count = 0
+        assert(self.walk.is_empty())
+        assert(self.flow.loops.is_empty())
+        replace(&mut self.body, BodyTables.new(self.heap))
     }
 
     /// Holds the patterns of each `let` and `match` of the body to the values they match:
@@ -902,24 +687,24 @@ impl Checker {
     /// what matches it.
     fn check_matched(self: &mut Self) {
         // What is reported states nothing of what is missing.
-        let is_reported = self.exprs.iter().any(|expr| *expr == Expr.Error) ||
-            self.pat_tys.iter().any(|ty| self.kind(*ty) == TyKind.Error)
+        let is_reported = self.body.exprs.iter().any(|expr| *expr == Expr.Error) ||
+            self.body.pat_tys.iter().any(|ty| self.kind(*ty) == TyKind.Error)
         if is_reported {
             return
         }
         mut findings: Vec[Finding] = Vec.new(self.heap)
         // The one pattern of what is no `match`.
         mut alone: Vec[PatId] = Vec.new(self.heap)
-        for nth in 0..self.matched.len() {
-            let held = self.matched[nth]
+        for nth in 0..self.body.matched.len() {
+            let held = self.body.matched[nth]
             alone.clear()
             match held {
                 .Pat(pat) => alone.push(pat),
-                .Let(expr) => match self.exprs[expr] {
+                .Let(expr) => match self.body.exprs[expr] {
                     .Let(pat:, ..) => alone.push(pat),
                     _ => panic("pushed as a `let`"),
                 },
-                .Is(expr:, ..) => match self.exprs[expr] {
+                .Is(expr:, ..) => match self.body.exprs[expr] {
                     .Is(pat:, ..) => alone.push(pat),
                     _ => panic("pushed as an `is`"),
                 },
@@ -929,29 +714,29 @@ impl Checker {
             mut arms: Vec[Arm] = Vec.new(self.heap)
             let (at:, looped:) = match held {
                 .Match(expr:, looped:) => {
-                    let (scrutinees:, list:) = match self.exprs[expr] {
+                    let (scrutinees:, list:) = match self.body.exprs[expr] {
                         .Match(scrutinees:, arms: list) => (scrutinees:, list:),
                         _ => panic("pushed as a `match`"),
                     }
-                    let scrutinees = self.lists.get(scrutinees)
+                    let scrutinees = self.body.lists.get(scrutinees)
                     for scrutinee in scrutinees {
-                        tys.push(self.tys[*scrutinee])
+                        tys.push(self.body.tys[*scrutinee])
                     }
-                    for arm in self.lists.get(list) {
-                        let (pats:, is_guarded:) = match self.exprs[*arm] {
+                    for arm in self.body.lists.get(list) {
+                        let (pats:, is_guarded:) = match self.body.exprs[*arm] {
                             .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard is Some(_)),
                             _ => panic("a match's arms are arms"),
                         }
-                        arms.push(Arm(pats: self.pat_lists.get(pats), is_guarded:))
+                        arms.push(Arm(pats: self.body.pat_lists.get(pats), is_guarded:))
                     }
-                    let first = self.nodes[scrutinees[0]]
-                    let last = self.nodes[scrutinees[scrutinees.len() - 1]]
+                    let first = self.body.nodes[scrutinees[0]]
+                    let last = self.body.nodes[scrutinees[scrutinees.len() - 1]]
                     (at: self.names.at_run(first, last), looped:)
                 },
                 _ => {
-                    tys.push(self.pat_tys[alone[0]])
+                    tys.push(self.body.pat_tys[alone[0]])
                     arms.push(Arm(pats: alone.as_slice(), is_guarded: false))
-                    (at: self.names.at(self.pat_nodes[alone[0]]), looped: None)
+                    (at: self.names.at(self.body.pat_nodes[alone[0]]), looped: None)
                 },
             }
             // No value of `Never` is made.
@@ -961,16 +746,16 @@ impl Checker {
             let usefulness = Usefulness(
                 program: self.names.program,
                 package: self.names.program.modules[self.names.module()].package,
-                pats: &self.pats,
-                tys: &self.pat_tys,
-                lists: &self.pat_lists,
-                exprs: &self.exprs,
+                pats: &self.body.pats,
+                tys: &self.body.pat_tys,
+                lists: &self.body.pat_lists,
+                exprs: &self.body.exprs,
             )
             usefulness.check(self.heap, arms.as_slice(), looped, tys.as_slice(), &mut findings)
             if held is .Is(is_of_loop:, ..) {
                 let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
                 if is_total && !is_of_loop {
-                    self.names.error(SemaError.AlwaysMatches(at)).drop()
+                    self.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
                 }
             }
             for finding in replace(&mut findings, Vec.new(self.heap)) {
@@ -985,16 +770,18 @@ impl Checker {
                             None => None,
                         }
                         if alone.is_empty() {
-                            SemaError.NonExhaustive(missing:, grows:, at:)
+                            SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
                         } else {
-                            SemaError.Refutable(missing:, grows:, at:)
+                            SemaError.Pattern(PatternError.Refutable(missing:, grows:, at:))
                         }
                     },
-                    .Unreachable(side:, covered:) => SemaError.Unreachable(
-                        at: self.at_side(arms.as_slice(), side),
-                        covered: self.at_side(arms.as_slice(), covered),
+                    .Unreachable(side:, covered:) => SemaError.Pattern(
+                        PatternError.Unreachable(
+                            at: self.at_side(arms.as_slice(), side),
+                            covered: self.at_side(arms.as_slice(), covered),
+                        ),
                     ),
-                    .TooComplex => SemaError.PatternTooComplex(at),
+                    .TooComplex => SemaError.Pattern(PatternError.PatternTooComplex(at)),
                 }
                 self.names.error(error).drop()
             }
@@ -1004,27 +791,39 @@ impl Checker {
     /// Where a side of the patterns of `arms` is written.
     fn at_side(self: &Self, arms: &[Arm], side: Side) -> Location {
         match side {
-            .Pat(pat) => self.names.at(self.pat_nodes[pat]),
+            .Pat(pat) => self.names.at(self.body.pat_nodes[pat]),
             .Arm(nth) => {
                 let pats = arms[nth].pats
                 let last = pats[pats.len() - 1]
-                self.names.at_run(self.pat_nodes[pats[0]], self.pat_nodes[last])
+                self.names.at_run(self.body.pat_nodes[pats[0]], self.body.pat_nodes[last])
             },
         }
     }
 
+    /// The type `ty` of what is written at `node`: one past [`NODES_MAX`] is reported, and is the
+    /// error, so no walk of a type meets one.
+    fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> TyId {
+        if self.names.program.types.facts(ty).node_count <= NODES_MAX {
+            return ty
+        }
+        let at = self.names.at(node)
+        self.names.error(SemaError.Resolve(ResolveError.TypeTooLarge(at))).drop()
+        self.error
+    }
+
     pub fn push(self: &mut Self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
-        let id = self.exprs.push(expr)
-        let ty_row = self.tys.push(ty)
+        let ty = self.bounded(ty, node)
+        let id = self.body.exprs.push(expr)
+        let ty_row = self.body.tys.push(ty)
         assert(ty_row == id)
-        let node_row = self.nodes.push(node)
+        let node_row = self.body.nodes.push(node)
         assert(node_row == id)
         id
     }
 
     /// Where an expression is written.
     pub fn node(self: &Self, expr: ExprId) -> NodeId {
-        self.nodes[expr]
+        self.body.nodes[expr]
     }
 
     /// An expression that stands where an error is already reported.
@@ -1032,21 +831,25 @@ impl Checker {
         self.push(Expr.Error, self.error, node)
     }
 
-    pub fn unsupported(self: &mut Self, node: NodeId) -> ExprId {
-        self.names.unsupported(node).drop()
+    pub fn unbuilt(self: &mut Self, what: Unbuilt, node: NodeId) -> ExprId {
+        self.names.unbuilt(what, node).drop()
         self.error_expr(node)
     }
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
     pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
-        let list = self.lists.push(&self.stack[mark..])
-        self.stack.truncate(mark)
+        let list = self.body.lists.push(&self.walk.stack[mark..])
+        self.walk.stack.truncate(mark)
         list
     }
 
     /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
     pub fn resolved(self: &mut Self, ty: TyId) -> TyId {
-        let ty = self.infer.resolve(&self.names.program.types, ty)
+        let ty = self.body.infer.resolve(&self.names.program.types, ty)
+        let facts = self.names.program.types.facts(ty)
+        if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
+            return ty
+        }
         match self.kind(ty) {
             .Ref(mutability:, pointee:) => {
                 let inner = self.resolved(pointee)
@@ -1064,24 +867,24 @@ impl Checker {
                 }
             },
             .Tuple(fields) => {
-                let mark = self.tuple_fields.len()
+                let mark = self.walk.tuple_fields.len()
                 mut is_changed = false
-                for nth in 0..self.names.program.tuples.get(fields).len() {
-                    let field = self.names.program.tuples.get(fields)[nth]
+                for nth in 0..self.names.program.types.tuples.get(fields).len() {
+                    let field = self.names.program.types.tuples.get(fields)[nth]
                     let inner = self.resolved(field.ty)
                     if inner != field.ty {
                         is_changed = true
                     }
-                    self.tuple_fields.push(TupleField(name: field.name, ty: inner))
+                    self.walk.tuple_fields.push(TupleField(name: field.name, ty: inner))
                 }
                 let ty = if is_changed {
-                    let count = self.tuple_fields.len()
-                    let fields = &mut self.tuple_fields[mark..count]
+                    let count = self.walk.tuple_fields.len()
+                    let fields = &mut self.walk.tuple_fields[mark..count]
                     self.names.program.tuple(fields)
                 } else {
                     ty
                 }
-                self.tuple_fields.truncate(mark)
+                self.walk.tuple_fields.truncate(mark)
                 ty
             },
             .Adt(def:, args:) => match self.resolved_args(args) {
@@ -1102,11 +905,11 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, given_params:, threads:)) => {
-                let count = self.names.program.ty_lists.get(params).len()
+            .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
+                let count = self.names.program.types.lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
-                    let param = self.names.program.ty_lists.get(params)[nth]
+                    let param = self.names.program.types.lists.get(params)[nth]
                     resolved.push(self.resolved(param))
                 }
                 let given = settled_given(self, ret, given)
@@ -1115,27 +918,15 @@ impl Checker {
                     return self.error
                 }
                 let declared = params
-                let params = self.names.program.ty_lists.intern(resolved.as_slice())
+                let params = self.names.program.types.lists.intern(resolved.as_slice())
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
-                self.names.intern(
-                    TyKind.Fn(
-                        FnTy(
-                            asyncness:,
-                            params:,
-                            ret:,
-                            result_from:,
-                            given:,
-                            given_params:,
-                            threads:,
-                        ),
-                    ),
-                )
+                self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
             },
             .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)
-                let values = &self.names.program.values
-                match self.infer.resolve_value(values, len) {
+                let values = &self.names.program.types.values
+                match self.body.infer.resolve_value(values, len) {
                     Ok(resolved_len) => if resolved == self.error {
                         self.error
                     } else if resolved == elem && resolved_len == len {
@@ -1172,10 +963,10 @@ impl Checker {
 
     /// Generic arguments as far as they are known now, each resolved: an error where one is.
     pub fn resolved_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
-        let mark = self.arg_stack.len()
+        let mark = self.walk.arg_stack.len()
         mut result = Ok(())
-        for nth in 0..self.names.program.args.get(args).len() {
-            let arg = match self.names.program.args.get(args)[nth] {
+        for nth in 0..self.names.program.types.args.get(args).len() {
+            let arg = match self.names.program.types.args.get(args)[nth] {
                 .Ty(ty) => {
                     let ty = self.resolved(ty)
                     if ty == self.error {
@@ -1184,7 +975,7 @@ impl Checker {
                     Arg.Ty(ty)
                 },
                 .Value(value) => {
-                    match self.infer.resolve_value(&self.names.program.values, value) {
+                    match self.body.infer.resolve_value(&self.names.program.types.values, value) {
                         Ok(value) => Arg.Value(value),
                         Err(reported) => {
                             result = Err(reported)
@@ -1193,19 +984,19 @@ impl Checker {
                     }
                 },
             }
-            self.arg_stack.push(arg)
+            self.walk.arg_stack.push(arg)
         }
         let resolved = match result {
-            Ok(()) => Ok(self.names.program.args.intern(&self.arg_stack[mark..])),
+            Ok(()) => Ok(self.names.program.types.args.intern(&self.walk.arg_stack[mark..])),
             Err(reported) => Err(reported),
         }
-        self.arg_stack.truncate(mark)
+        self.walk.arg_stack.truncate(mark)
         resolved
     }
 
     /// The type of an expression, as far as it is known now.
     pub fn ty(self: &mut Self, expr: ExprId) -> TyId {
-        self.resolved(self.tys[expr])
+        self.resolved(self.body.tys[expr])
     }
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
@@ -1226,7 +1017,7 @@ impl Checker {
         let binding = self.push_binding(token, ty, mutability)
         // The language's name stays the language's.
         if self.names.declarable(token) is Ok(_) {
-            let name = self.bindings[binding].name
+            let name = self.body.bindings[binding].name
             self.names.declare_local(name, Local.Binding(binding))
         }
         binding
@@ -1240,8 +1031,8 @@ impl Checker {
         mutability: Mutability,
     ) -> BindingId {
         let name = self.names.symbol(token)
-        self.binding_tokens.push(token)
-        self.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
+        self.body.binding_tokens.push(token)
+        self.body.bindings.push(Binding(name:, ty:, mutability:, role: Role.Named))
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
@@ -1308,7 +1099,7 @@ impl Checker {
             ),
             .Comptime(inner) => if holds_fields(self, inner) {
                 let at = self.names.at(node)
-                self.names.error(SemaError.ComptimeFields(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.ComptimeFields(at))).drop()
                 self.error_expr(node)
             } else {
                 match self.names.node(inner) {
@@ -1328,7 +1119,7 @@ impl Checker {
             .Is(..) => condition_alone(self, node),
             .VariantName(_) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.VariantOutOfPattern(at)).drop()
+                self.names.error(SemaError.Pattern(PatternError.VariantOutOfPattern(at))).drop()
                 self.error_expr(node)
             },
             .While(condition:, body:) => {
@@ -1371,10 +1162,10 @@ impl Checker {
             .Catch(value:, name:, handler:) => catch_(self, value, name, handler, node),
             .Rest => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.RestOutsidePattern(at)).drop()
+                self.names.error(SemaError.Pattern(PatternError.RestOutsidePattern(at))).drop()
                 self.error_expr(node)
             },
-            _ => self.unsupported(node),
+            _ => self.unbuilt(Unbuilt.Expr, node),
         }
     }
 
@@ -1388,11 +1179,11 @@ impl Checker {
         match self.names.local(name) {
             Some(.Binding(binding)) => {
                 capture(self, binding, node)
-                return self.push(Expr.Binding(binding), self.bindings[binding].ty, node)
+                return self.push(Expr.Binding(binding), self.body.bindings[binding].ty, node)
             },
             Some(.Payload(..)) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.PayloadAlone(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.PayloadAlone(at))).drop()
                 return self.error_expr(node)
             },
             Some(.Comptime(def)) => {
@@ -1401,7 +1192,7 @@ impl Checker {
             },
             Some(.Outer) => {
                 let at = self.names.at(node)
-                self.names.error(SemaError.NotComptime(at)).drop()
+                self.names.error(SemaError.Comptime(ComptimeError.NotComptime(at))).drop()
                 return self.error_expr(node)
             },
             Some(.Reflected(reflected)) => return reflected_value(self, reflected, node),
@@ -1447,7 +1238,7 @@ impl Checker {
             .Variant(def:, variant:) => {
                 return unit_variant(self, def, StatedArgs.Unstated, variant, node)
             },
-            .Builtin(.Unchecked) => return self.unsupported(node),
+            .Builtin(.Unchecked) => return self.unbuilt(Unbuilt.TypeName, node),
             .Module(..) | .Builtin(..) => { },
         }
         self.expected(Expected.Value, node)
@@ -1456,7 +1247,7 @@ impl Checker {
 
     pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
         let at = self.names.at(node)
-        self.names.error(SemaError.Expected(what:, at:)).drop()
+        self.names.error(SemaError.Resolve(ResolveError.Expected(what:, at:))).drop()
     }
 
     /// The field's name written at `token`.
@@ -1511,10 +1302,9 @@ impl Checker {
                 let (named:, stated: written) = self.named_before_dot(base)?
                 let named = match written {
                     .Unstated => named,
-                    .First(..) => Err(self.names.unsupported(base)),
-                    .Own(..) => {
+                    .First(..) | .Own(..) => {
                         let at = self.names.at(node)
-                        Err(self.names.error(SemaError.NotGeneric(at)))
+                        Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
                     },
                 }
                 Some((named:, stated: StatedArgs.First(args)))

@@ -1,5 +1,6 @@
 //! What a call of a system gives where it did not do what it was asked.
 
+use core.convert.From
 use core.marker.Copy
 use core.panic.panic
 use net.net_error.NetError
@@ -15,10 +16,10 @@ pub enum Failure {
     Error(error: NetError),
 }
 
-impl Failure {
-    /// The error, where nothing else is to be done.
-    pub fn error(self: Self) -> NetError {
-        match self {
+/// The error, where nothing else is to be done.
+impl From[Failure] for NetError {
+    fn from(failure: Failure) -> NetError {
+        match failure {
             .Error(error) => error,
             .NoFamily => NetError.Unreachable,
             .NotYet | .Again => panic("a call that does not wait was to be asked again"),

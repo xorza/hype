@@ -133,6 +133,7 @@ impl Worker {
         unsafe {
             let scheduler = (*worker).scheduler
             (*worker).turns += 1
+            mut has_looked = false
             if (*worker).turns == TURNS_PER_LOOK {
                 (*worker).turns = 0
                 (*scheduler).call_due(worker)
@@ -141,15 +142,20 @@ impl Worker {
                     Poller.tell((*worker).events, count, worker)
                     (*scheduler).give_poller(worker)
                 }
-                (*scheduler).share(worker)
+                has_looked = true
             }
             loop {
-                if Worker.own(worker) is Some(task) {
+                if Worker.own(worker) is Some((task:, is_left:)) {
+                    if has_looked && is_left {
+                        (*scheduler).share()
+                    }
                     return task
                 }
                 (*scheduler).call_due(worker)
-                (*scheduler).share(worker)
-                if Worker.own(worker) is Some(task) {
+                if Worker.own(worker) is Some((task:, is_left:)) {
+                    if is_left {
+                        (*scheduler).share()
+                    }
                     return task
                 }
                 let (taken: mut taken, is_more:) = (*scheduler).steal(worker)
@@ -164,16 +170,17 @@ impl Worker {
         }
     }
 
-    unsafe fn own(worker: *mut Worker) -> Option[*mut Task] {
+    /// The first of its own tasks, and whether it leaves more that nobody was called for.
+    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_left: bool)] {
         unsafe {
             let (task:, is_more:) = (*worker).queue.lock(|queue| unsafe {
                 let task = queue.pop()
                 (task:, is_more: queue.free_count > 0)
             })
-            if task is Some(_) {
-                (*(*worker).scheduler).found(worker, is_more)
-            }
-            task
+            let task = task?
+            let is_searching = (*worker).is_searching
+            (*(*worker).scheduler).found(worker, is_more)
+            Some((task:, is_left: is_more && !is_searching))
         }
     }
 

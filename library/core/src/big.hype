@@ -10,9 +10,8 @@ pub struct Big[comptime N: usize] { words: Array[u32, N], len: usize }
 impl[comptime N: usize] Copy for Big[N] { }
 
 impl[comptime N: usize] Big[N] {
-    /// `value`, in the words `zeros`, each zero.
-    pub fn new(zeros: Array[u32, N], value: u64) -> Big[N] {
-        mut big = Big(words: zeros, len: 2)
+    pub fn new(value: u64) -> Big[N] {
+        mut big = Big(words: Array.filled(0), len: 2)
         big.words[0] = u32.wrapping_from(value)
         big.words[1] = u32.from(value >> 32)
         big.trim()
@@ -217,5 +216,5 @@ test "a big number's bits are counted" {
 
 @when(test)
 fn wide(value: u64) -> Big[4] {
-    Big.new([0_u32, 0, 0, 0], value)
+    Big.new(value)
 }

@@ -8,11 +8,13 @@ use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use dependency.{Dependency, Source, StatedBy}
+use dependency.Source
 use error.{Form, ManifestError}
 use package.{Manifest, Standing}
 use package_name.PackageName
 use release.{At, CommitId, Origin, Release}
+use source.diagnostic.Place
+use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use version.Version
@@ -95,6 +97,14 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         ),
         (git: "git: \"-u\"", name:, at: tag, hash:, form: Form.Repository, value: "\"-u\""),
         (
+            git: "git: \"ssh://-oProxyCommand=x/json\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"ssh://-oProxyCommand=x/json\"",
+        ),
+        (
             git: "git: \"ext::sh\"",
             name:,
             at: tag,
@@ -147,7 +157,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         let lines = String.from(heap, "dependencies = (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
         let start = lines.as_str().find(case.value) else { panic("the value") }
-        let at = Span(start:, end: start + case.value.len())
+        let at = Span.new(start, start + case.value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: case.form, at:)])
     }
     // One missing, one twice, one of no meaning, a tag and a commit.
@@ -163,7 +173,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         let lines = String.from(heap, "dependencies = (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
         // The entry is from byte 19 on.
-        let at = Span(start: 19, end: 19 + entry.len())
+        let at = Span.new(19, 19 + entry.len())
         assert(errors.as_slice() == &[ManifestError.ReleaseFields(at)])
     }
 }
@@ -172,26 +182,169 @@ test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
         let lines = String.from(heap, "version = ${*value}")
         let (errors:, ..) = read(heap, lines.as_str())
-        let at = Span(start: 10, end: 10 + value.len())
+        let at = Span.new(10, 10 + value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Version, at:)])
     }
 }
 
 test "a workspace has the pins of its members" fn(heap: Heap) {
-    let text = "members = [\"a\"]\npins = (std: (path: \"../std\"))"
+    let text = "members = [\"a\", \".\"]\npins = (std: (path: \"../std\"))"
     let ast = Ast.parse_manifest(heap, text)
     mut symbols = StrInterner.new(heap)
     mut errors = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
     let path = Source.Folder(String.from(heap, "../std"))
+    assert(workspace.members().len() == 2)
+    assert(workspace.members()[1].path.as_str() == ".")
     assert(workspace.pins().len() == 1)
     assert(workspace.pins()[0].source == path)
     // A pin is of a package, never the word for one of the workspace's own.
     let (errors:, ..) = read(heap, "pins = (std: workspace)")
-    let at = Span(start: 13, end: 22)
+    let at = Span.new(13, 22)
+    assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
+    // With a field that has no name nothing more of an entry is read.
+    let (errors:, ..) = read(heap, "dependencies = (a: (1, options: (x: \"t\")))")
+    let at = Span.new(19, 41)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
     // Nor does it set the options of one, which the entry of the package does.
     let (errors:, ..) = read(heap, "pins = (std: (path: \"../std\", options: (a: true)))")
-    assert(errors.as_slice() == &[ManifestError.PinOptions(Span(start: 8, end: 11))])
+    assert(errors.as_slice() == &[ManifestError.PinOptions(Span.new(8, 11))])
+}
+
+test "a member is a folder on every system" fn(heap: Heap) {
+    let cases = [
+        (text: "members = [\"aux\"]", error: ManifestError.MemberForm(Span.new(11, 16))),
+        (text: "members = [\"a./b\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
+        (text: "members = [\"../a\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
+        (
+            text: "members = [\"b\", \"B/c\"]",
+            error: ManifestError.DuplicateMember(Span.new(16, 21)),
+        ),
+        (
+            text: "members = [\"b/c\", \"b/c\"]",
+            error: ManifestError.DuplicateMember(Span.new(18, 23)),
+        ),
+    ]
+    for (text:, error:) in &cases {
+        let ast = Ast.parse_manifest(heap, *text)
+        mut symbols = StrInterner.new(heap)
+        mut errors: Vec[ManifestError] = Vec.new(heap)
+        assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
+        assert(errors.as_slice() == &[*error])
+    }
+}
+
+/// Each error of the file `text` as it is told, after what it is at.
+fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> String {
+    mut told = String.new(heap)
+    for error in errors {
+        let diagnostic = error.diagnostic(heap, FileId.new(0))
+        if diagnostic.place is .Span(location) {
+            told.append("${text[location.span.start()..location.span.end()]}: ")
+        }
+        told.append("${diagnostic.message}\n")
+    }
+    told
+}
+
+test "each error says what is written there" fn(heap: Heap) {
+    let of_workspaces = [
+        "title = 1",
+        "members = [\"/a\", \"b\", \"b\"]\nmembers = []",
+        "members = 1\nallow_unsafe = 1",
+        "members = [\"a\"]\nallow_unsafe = [\"a.b\", \"a.b\"]",
+        "members = [\"a\"]\npins = (a: (path: \"a\", options: (b: 1)))",
+    ]
+    let of_members = [
+        "name = \"a.b\"\npins = ()",
+        "name = \"a.b\"\ndependencies = (a: (path: \"../b\"))",
+        "name = \"a.b\"\ndependencies = (b: workspace)",
+    ]
+    let of_packages = [
+        "title = 1",
+        "name = \"game\"\nexecutable = \"Game\"\nunsafe = 1",
+        "name = \"a.b\"\nversion = \"1\"",
+        "name = \"a.b\"\nversion = 1",
+        "name = \"a.b\"\ndependencies = 1",
+        "name = \"a.b\"\ndependencies = (a: 1)",
+        "name = \"a.b\"\ndependencies = (a: workspace)",
+        "name = \"a.b\"\ndependencies = (a: (path: \"a\"), a: (path: \"b\"))",
+        "name = \"a.b\"\ndependencies = (core: (path: \"a\"))",
+        "name = \"a.b\"\ndependencies = (a: (path: \"a\", options: 1))",
+        "name = \"a.b\"\noptions = (a: \"b\")",
+        "name = \"a.b\"\noptions = (a: true, a: false)",
+        "name = \"a.b\"\ndependencies = (a: (git: \"g\"))",
+        "name = \"a.b\"\ndependencies = (a: (git: \"g\", name: \"m\", path: \"/a\", tag: \"1\", hash: \"h\"))",
+        "name = \"a.b\"\ndependencies = (a: (git: \"g\", name: \"m\", commit: \"1\", hash: \"h\"))",
+    ]
+    mut symbols = StrInterner.new(heap)
+    mut said = String.new(heap)
+    for text in &of_workspaces {
+        let ast = Ast.parse_manifest(heap, *text)
+        mut errors = Vec.new(heap)
+        assert(Workspace.read(heap, &ast, *text, &mut symbols, &mut errors) is None)
+        said.append(told(heap, *text, errors.as_slice()).as_str())
+    }
+    let shared = "members = [\"a\"]\ndependencies = (a: (path: \"../a\"))"
+    let ast = Ast.parse_manifest(heap, shared)
+    mut errors = Vec.new(heap)
+    let shared = Workspace.read(heap, &ast, shared, &mut symbols, &mut errors)
+    let shared = shared.move() else { panic("a workspace") }
+    for text in &of_members {
+        let ast = Ast.parse_manifest(heap, *text)
+        mut errors = Vec.new(heap)
+        let standing = Standing.Member(Some(&shared))
+        assert(Manifest.read(heap, &ast, *text, standing, &mut symbols, &mut errors) is None)
+        said.append(told(heap, *text, errors.as_slice()).as_str())
+    }
+    for text in &of_packages {
+        let ast = Ast.parse_manifest(heap, *text)
+        mut errors = Vec.new(heap)
+        let standing = Standing.Alone
+        assert(Manifest.read(heap, &ast, *text, standing, &mut symbols, &mut errors) is None)
+        said.append(told(heap, *text, errors.as_slice()).as_str())
+    }
+    let expected = """
+        title: a workspace has no key of this name
+        a workspace lists its packages, as `members = ["game", "library/std"]`
+        members: this key is set twice
+        "/a": a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+        "b": this member is listed already, or differs from one by its capitals alone
+        1: expected an array of folders, as `["game", "library/std"]`
+        1: expected an array of packages' names, as `["hype.std"]`
+        "a.b": this package is listed twice
+        a: a pin says where a package is, and its entry among the `dependencies` sets its options
+        pins: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
+        (path: "../b"): the workspace has a dependency of this name, which is taken by `workspace`
+        b: the workspace has no dependency of this name
+        title: a manifest has no key of this name
+        a manifest states its package's name, as `name = "mona.game"`
+        "game": a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+        "Game": an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+        1: expected `true` or `false`
+        "1": expected a version of three numbers, as `"1.4.0"`
+        1: expected a string with no substitution
+        1: expected a named tuple of dependencies, as `(std: (path: "../std"))`
+        1: expected where the package is, as `(path: "../std")`
+        workspace: no workspace lists this package, so it has no dependency to take from one
+        a: this dependency is named twice
+        core: every package has `core` with no entry, and no other dependency is named so
+        1: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
+        "b": expected `true`, `false` or a number, as `8_usize`
+        a: this option is named twice
+        "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
+        (git: "g"): a package of a repository is written as `(git: "https://example.org/mona/json", name: "mona.json", tag: "v1.4.0", hash: "h1:…")`, with a `path` where it is not at the root, or a `commit` in place of the `tag`: `hype add` writes one
+        "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
+        "m": expected the name the package declares, as `"mona.json"`
+        "/a": expected the package's folder in its repository, as `"library/std"`
+        "1": expected the tag of a version, as `"v1.4.0"`
+        "h": expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case
+        "g": expected a repository's address, by `https` or `ssh`, as `"https://example.org/mona/json"`
+        "m": expected the name the package declares, as `"mona.json"`
+        "1": expected a commit by its whole name, 40 digits of base 16 in lower case
+        "h": expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case
+
+        """
+    assert(said.as_str() == expected)
 }

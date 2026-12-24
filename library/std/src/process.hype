@@ -90,8 +90,8 @@ export effect Processes {
     /// Reads no more of the child, and waits for its end.
     fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError]
 
-    /// Kills the child, and waits for its end.
-    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError]
+    /// Kills the child, which `wait` then waits for.
+    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError]
 }
 
 /// The numbers of a child.
@@ -156,16 +156,31 @@ impl Child {
         processes.wait(files.move())
     }
 
-    /// Kills it at once, and waits for its end. What is left to read is lost.
-    export fn stop(self: Self) -> Result[Ended, IoError]
+    /// Kills it at once, and waits for its end. What is left to read is lost. One that may not be
+    /// killed, as it runs for another user by then, is given back.
+    export fn stop(self: Self) -> Result[Ended, StopError]
             uses Processes {
+        if self.processes.kill(&self.files) is Err(why) {
+            fail StopError.NotKilled(child: self.move(), why:)
+        }
         let Child(files:, processes:) = self.move()
-        processes.stop(files.move())
+        match processes.wait(files.move()) {
+            Ok(ended) => Ok(ended),
+            Err(why) => fail StopError.Lost(why),
+        }
     }
 }
 
+/// Why `Child.stop` does not say how a child ended.
+export enum StopError {
+    /// It may not be killed, and runs on.
+    NotKilled(child: Child, why: IoError),
+    /// It was killed, and the system does not say how it ended.
+    Lost(why: IoError),
+}
+
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
-/// that has it, with an `.exe` after it on Windows. A folder that is not named from the root is passed
+/// that has one this program may run, with an `.exe` after it on Windows. A folder that is not named from the root is passed
 /// over, or a file of the current one would be taken for a program.
 export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
         uses Env, Fs {
@@ -175,7 +190,7 @@ export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarErro
     for folder in folders.split(if is_windows { ';' } else { ':' }) {
         if path.is_absolute(folder) {
             let whole = path.join(heap, folder, file.as_str())
-            if Fs.is_folder(whole.as_str()) == Ok(false) {
+            if Fs.is_program(whole.as_str()) == Ok(true) {
                 return Ok(Some(whole.move()))
             }
         }
@@ -285,11 +300,8 @@ impl Processes for SystemProcesses {
         unsafe { system.wait_child(child.process) }
     }
 
-    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        let killed = unsafe { system.kill_child(child.process) }
-        close_all(&child)
-        killed?
-        unsafe { system.wait_child(child.process) }
+    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
+        unsafe { system.kill_child(child.process) }
     }
 }
 

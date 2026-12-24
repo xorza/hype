@@ -5,7 +5,8 @@
 //! operators are; any other value is iterated by the library's `Iterator`, or first made one
 //! by its `IntoIterator`.
 
-use check.{Checker, Expect, Matched, statement}
+use check.{Checker, Expect, statement}
+use check.body_tables.Matched
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.known
 use check.literal.constant
@@ -16,7 +17,9 @@ use core.marker.Copy
 use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
 use program.def.DefId
-use program.error.{LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
 use program.solve.solve
@@ -132,14 +135,14 @@ fn range_struct(
     node: NodeId,
 ) -> ExprId {
     let range = range catch _ { return checker.error_expr(node) }
-    let args = checker.names.program.args.intern(&[Arg.Ty(bound)])
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for field in 0..bounds.len() {
         let value = bounds[field]
         let value_ty = checker.ty(value)
         let init = checker.push(Expr.Init(field:, value:), value_ty, node)
-        checker.stack.push(init)
+        checker.walk.stack.push(init)
     }
     let inits = checker.take_list(mark)
     checker.push(Expr.Struct(inits), ty, node)
@@ -155,7 +158,7 @@ pub(parent) fn for_(
 ) -> ExprId {
     let scope = checker.names.locals_mark()
     let value = checker.expr(iterable, Expect.Anything)
-    let ty = known(checker, checker.tys[value], iterable)
+    let ty = known(checker, checker.body.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
         Some(.Range(ty: int, limits:)) => {
@@ -201,11 +204,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
                 .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    let borrow = match mutability {
-                        .Shared => Borrow.Shared,
-                        .Mutable => Borrow.Mutable,
-                    }
-                    return Some(Through.Items(elem:, borrow:))
+                    return Some(Through.Items(elem:, borrow: Borrow.of(mutability)))
                 },
                 _ => { },
             }
@@ -219,7 +218,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         return Some(Through.IntoIterator)
     }
     let at = checker.names.at(iterable)
-    checker.names.error(SemaError.NotIterable(ty:, at:)).drop()
+    checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:))).drop()
     None
 }
 
@@ -249,14 +248,14 @@ fn loop_let(checker: &mut Checker, pattern: NodeId, value: ExprId, node: NodeId)
     let pat = pattern_top(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
     let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.matched.push(Matched.Let(expr))
+    checker.body.matched.push(Matched.Let(expr))
     expr
 }
 
 /// The block of `stmts` with no value.
 fn statements(checker: &mut Checker, stmts: &[ExprId], node: NodeId) -> ExprId {
-    let mark = checker.stack.len()
-    checker.stack.push_all(stmts)
+    let mark = checker.walk.stack.len()
+    checker.walk.stack.push_all(stmts)
     let stmts = checker.take_list(mark)
     checker.push(Expr.Block(stmts:, tail: None), checker.unit, node)
 }
@@ -389,11 +388,7 @@ fn positions(
     let base = checker.push(Expr.Deref(base), pointee, node)
     let index = checker.push(Expr.Binding(position), usize_ty, node)
     let place = checker.push(Expr.Index(base:, index:), elem, node)
-    let mutability = match borrow {
-        .Shared => Mutability.Shared,
-        .Mutable | .TwoPhase => Mutability.Mutable,
-    }
-    let item_ty = checker.names.intern(TyKind.Ref(mutability:, pointee: elem))
+    let item_ty = checker.names.intern(TyKind.Ref(mutability: borrow.mutability(), pointee: elem))
     let item = checker.push(Expr.Ref(borrow:, place:), item_ty, node)
     let item = loop_let(checker, pattern, item, node)
     let place = checker.push(Expr.Binding(position), usize_ty, node)
@@ -449,7 +444,7 @@ fn iterate(
     }
     let scope = checker.names.locals_mark()
     let held = pattern_top(checker, pattern, Part.given(option.value))
-    checker.matched.push(Matched.Pat(held))
+    checker.body.matched.push(Matched.Pat(held))
     let present = variant_pat(checker, option, PRESENT, Some(held), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.leave(scope)
@@ -465,7 +460,7 @@ fn iterate(
 
 /// The type of the bounds of a `Range` of the arguments `args`.
 fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
-    let args = checker.names.program.args.get(args)
+    let args = checker.names.program.types.args.get(args)
     if args.len() != 1 {
         return None
     }
@@ -478,7 +473,7 @@ fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
 /// Whether `ty` implements the trait the library marks as `item`.
 fn implements(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let def = checker.names.program.lang.get(item) else { return false }
-    let args = checker.names.program.args.intern(&[Arg.Ty(ty)])
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
     let env = checker.names.env()
     solve(checker.names.program, TraitRef(def:, args:), env) is Ok(_)
 }

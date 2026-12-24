@@ -6,13 +6,14 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Block, BlockId, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
 use simplify.constant
+use syntax.node.NodeId
 
 pub struct Searcher {
     preds: Preds,
@@ -23,6 +24,11 @@ pub struct Searcher {
     kinds: Vec[Kind],
     /// Where all words lead, each part of them from the least one it has to the next part.
     parts: Vec[Case],
+    /// The blocks of the chain after its first.
+    later: Vec[BlockId],
+    /// Whether each block is one after the first of a chain that was taken, by its index: nothing
+    /// leads to it any more.
+    are_parts: Vec[bool],
 }
 
 @derive(Copy)
@@ -55,6 +61,8 @@ impl Searcher {
             cases: Vec.new(heap),
             kinds: Vec.new(heap),
             parts: Vec.new(heap),
+            later: Vec.new(heap),
+            are_parts: Vec.new(heap),
         )
     }
 
@@ -73,8 +81,13 @@ impl Searcher {
     /// Changes the chains of so many cases at least, and those of which some are joined.
     fn run(self: &mut Self, function: &mut Function, tests_min: Option[usize]) -> bool {
         self.preds.find(function)
+        self.are_parts.clear()
+        self.are_parts.resize(function.blocks.len(), false)
         mut is_any = false
         for id in function.blocks.ids() {
+            if self.are_parts[id.index()] {
+                continue
+            }
             let head = link(function, id) else { continue }
             // It is a part of the one before.
             if self.is_inside(function, id) &&
@@ -97,6 +110,9 @@ impl Searcher {
             let origin = function.blocks[id].origin
             let end = self.test(function, head.value, origin, 0, self.parts.len())
             function.blocks[id].end = end
+            for part in &self.later {
+                self.are_parts[part.index()] = true
+            }
             is_any = true
         }
         if is_any {
@@ -113,6 +129,7 @@ impl Searcher {
     /// Lists the cases of a chain by their words, and gives where the others lead.
     fn chain(self: &mut Self, function: &Function, head: Link) -> BlockId {
         self.cases.clear()
+        self.later.clear()
         self.cases.push(head.case)
         mut other = head.other
         // Each block of the chain is met once, as one before it alone leads to it.
@@ -122,6 +139,7 @@ impl Searcher {
                 break
             }
             self.cases.push(next.case)
+            self.later.push(other)
             other = next.other
         }
         self.cases.as_mut_slice().sort_by(|a, b| a.word.cmp(&b.word))
@@ -360,4 +378,34 @@ fn link(function: &Function, id: BlockId) -> Option[Link] {
         .Ne => Some(Link(value: test.lhs, case: Case(word:, to: no), other: yes)),
         _ => None,
     }
+}
+
+test "a chain is searched once" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    let origin = function.origins.push(
+        Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),
+    )
+    // `10` to `80`, a block each, which tests the value and goes on to the next: those they lead to
+    // are after them, and that of no case is the last.
+    let value = ValueId.new(0)
+    for nth in 0..8_usize {
+        function.start_block(if nth == 0 { &[Class.Word] } else { &[] }, origin).drop()
+        let word = Op.Const(u64.from(10 * (nth + 1)))
+        let rhs = function.insts.push(Inst(op: word, class: Class.Word, origin:))
+        let no = BlockId.new(if nth == 7 { 16 } else { nth + 1 })
+        let test = Test(cond: Cond.Eq, lhs: value, rhs:)
+        function.end_block(End.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
+    }
+    for _ in 0..9_usize {
+        function.start_block(&[], origin).drop()
+        let values = function.push_list(&[value])
+        function.end_block(End.Return(values), origin)
+    }
+    assert(Searcher.new(heap).search(&mut function))
+    // The parameter and the 8 words there were, and one for each test. Of the 17 parts, a case's and
+    // the one between it and the next in turn, 8 are left of the first test and 9 right of it, and
+    // each half takes 7: 4 parts take 3, 5 take 3, as the last 3 are told by one.
+    assert(function.insts.len() == 1 + 8 + 15)
+    // One for each test, and the 9 they lead to.
+    assert(function.blocks.len() == 15 + 9)
 }

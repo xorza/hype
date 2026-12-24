@@ -399,13 +399,9 @@ impl Scheduler {
         unsafe { Worker.with_timers((*timer).worker, |_| unsafe { (*timer).is_set }) }
     }
 
-    /// Has another worker look for work, where one that is not searching found more than it runs next.
-    pub unsafe fn share(self: &Self, worker: *mut Worker) {
-        unsafe {
-            if !(*worker).is_searching && (*worker).queue.lock(|queue| queue.free_count) > 0 {
-                self.wake(self.idle.lock(|idle| unsafe { idle.call_any(self) }))
-            }
-        }
+    /// Has another worker look for work, where one leaves more than it runs next.
+    pub unsafe fn share(self: &Self) {
+        unsafe { self.wake(self.idle.lock(|idle| unsafe { idle.call_any(self) })) }
     }
 
     /// Calls what waits for each timer whose time is up, for `worker` to run.
@@ -444,9 +440,9 @@ unsafe fn call_all(timers: &mut Timers, now: i64, worker: *mut Worker) {
             timers.remove(timer)
             match (*timer).calls {
                 .Task(task) => Task.call_by(task, worker),
-                .Scope(scope) => if !(*scope).is_stopped.load() {
-                    (*scope).is_late = true
-                    Scope.stop(scope)
+                .Deadline(deadline) => if !(*deadline).scope.is_stopped.load() {
+                    (*deadline).is_late = true
+                    Scope.stop(&mut (*deadline).scope)
                 },
             }
         }

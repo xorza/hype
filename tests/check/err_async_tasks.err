@@ -1,1 +1,75 @@
-../library/std: error: no such file or folder
+src/main.hype:22:16: error: `*mut Cursor` does not implement `Sync`
+    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:16: note: this closure captures `arena`
+    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
+               ^^^^^
+hype.core/src/arena.hype:19:5: note: held by this field
+    cursor: *mut Cursor,
+    ^^^^^^
+src/main.hype:27:16: error: `dyn Named` does not implement `Sync`, as it does not end with `+ Sync`
+    Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:27:16: note: this closure captures `named`
+    Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
+               ^^^^^
+src/main.hype:34:16: error: `T` does not implement `Sync`
+    Tasks.race(async || read(&value), async || 1_u8).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:16: note: this closure captures `value`
+    Tasks.race(async || read(&value), async || 1_u8).await().drop()
+               ^^^^^
+src/main.hype:40:5: error: `*u8` does not implement `Send`
+    Tasks.join(
+    ^^^^^^^^^^^
+../library/std/src/tasks.hype:93:41: note: required by this bound
+    export async fn join[@must_close A: Send, @must_close B: Send](
+                                        ^^^^
+src/main.hype:51:20: error: `*mut Cursor` does not implement `Sync`
+    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:51:20: note: this closure captures `arena`
+    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
+                   ^^
+hype.core/src/arena.hype:19:5: note: held by this field
+    cursor: *mut Cursor,
+    ^^^^^^
+src/main.hype:57:16: error: a closure that uses `Count` does not implement `Send`: an operation of the effect changes what implements it
+    Tasks.join(async || Count.next(), async || Count.next()).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:39: error: a closure that uses `Count` does not implement `Send`: an operation of the effect changes what implements it
+    Tasks.join(async || Count.next(), async || Count.next()).await().drop()
+                                      ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:71:5: error: `*u8` does not implement `Send`
+    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../library/std/src/tasks.hype:114:41: note: required by this bound
+    export async fn each[@must_close T: Send](
+                                        ^^^^
+src/main.hype:72:46: error: `*mut Cursor` does not implement `Sync`
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:72:46: note: this closure captures `arena`
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+                                             ^^^^^
+hype.core/src/arena.hype:19:5: note: held by this field
+    cursor: *mut Cursor,
+    ^^^^^^
+src/main.hype:78:16: error: `*u8` does not implement `Send`
+    Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:78:16: note: this closure captures `channel`
+    Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
+               ^^^^^
+../library/std/src/channel.hype:48:31: note: required by this impl
+unsafe impl[T: Send, A: Send] Sync for Channel[T, A] { }
+                              ^^^^
+src/main.hype:78:42: error: `*u8` does not implement `Send`
+    Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:78:42: note: this closure captures `locked`
+    Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
+                                         ^^^^^
+hype.core/src/sync.hype:42:22: note: required by this impl
+unsafe impl[T: Send] Sync for Mutex[T] { }
+                     ^^^^

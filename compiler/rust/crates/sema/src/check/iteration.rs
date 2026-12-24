@@ -7,12 +7,15 @@
 
 use syntax::{IntType, Mutability, NodeId, RangeLimits};
 
+use crate::check::body_tables::Matched;
 use crate::check::fallible::{ABSENT, PRESENT};
 use crate::check::pattern::Part;
-use crate::check::{Checker, Expect, Matched};
+use crate::check::{Checker, Expect};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat};
 use crate::program::def::DefId;
-use crate::program::error::{LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
@@ -114,10 +117,12 @@ impl Checker<'_> {
             return Expect::None;
         };
         match self.kind(ty) {
-            TyKind::Adt { def, args } if range == Ok(def) => match self.names.program.args[args] {
-                [Arg::Ty(bound)] => Expect::Type(bound),
-                _ => Expect::None,
-            },
+            TyKind::Adt { def, args } if range == Ok(def) => {
+                match self.names.program.types.args[args] {
+                    [Arg::Ty(bound)] => Expect::Type(bound),
+                    _ => Expect::None,
+                }
+            }
             _ => Expect::None,
         }
     }
@@ -133,13 +138,13 @@ impl Checker<'_> {
         let Ok(range) = range else {
             return self.error_expr(node);
         };
-        let args = self.names.program.args.intern(&[Arg::Ty(bound)]);
+        let args = self.names.program.types.args.intern(&[Arg::Ty(bound)]);
         let ty = self.names.intern(TyKind::Adt { def: range, args });
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for (field, &value) in (0..).zip(bounds) {
             let value_ty = self.ty(value);
             let init = self.push(Expr::Init { field, value }, value_ty, node);
-            self.stack.push(init);
+            self.walk.stack.push(init);
         }
         let inits = self.take_list(mark);
         self.push(Expr::Struct { inits }, ty, node)
@@ -155,7 +160,7 @@ impl Checker<'_> {
     ) -> ExprId {
         let scope = self.names.locals_mark();
         let value = self.expr(iterable, Expect::None);
-        let ty = self.known(self.tys[value], iterable);
+        let ty = self.known(self.body.tys[value], iterable);
         let through = self.through(ty, iterable);
         let expr = match through {
             Some(Through::Range(int, limits)) => {
@@ -189,7 +194,7 @@ impl Checker<'_> {
             TyKind::Error | TyKind::Never => return None,
             TyKind::Adt { def, args }
                 if let Some(limits) = self.limits_of(def)
-                    && let [Arg::Ty(bound)] = self.names.program.args[args] =>
+                    && let [Arg::Ty(bound)] = self.names.program.types.args[args] =>
             {
                 let bound = self.resolved(bound);
                 match self.kind(bound) {
@@ -217,7 +222,7 @@ impl Checker<'_> {
             let Some(def) = checker.names.program.lang.get(item) else {
                 return false;
             };
-            let args = checker.names.program.args.intern(&[Arg::Ty(ty)]);
+            let args = checker.names.program.types.args.intern(&[Arg::Ty(ty)]);
             let env = checker.names.env();
             checker
                 .names
@@ -232,7 +237,8 @@ impl Checker<'_> {
             return Some(Through::IntoIterator);
         }
         let at = self.names.at(iterable);
-        self.names.error(SemaError::NotIterable { ty, at });
+        self.names
+            .error(SemaError::Check(CheckError::NotIterable { ty, at }));
         None
     }
 
@@ -257,14 +263,14 @@ impl Checker<'_> {
         let pat = self.pattern_top(pattern, Part::given(ty));
         let value = self.scrutinee(value, &[pat]);
         let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.matched.push(Matched::Let(expr));
+        self.body.matched.push(Matched::Let(expr));
         expr
     }
 
     /// The block of `stmts` with no value.
     fn statements(&mut self, stmts: &[ExprId], node: NodeId) -> ExprId {
-        let mark = self.stack.len();
-        self.stack.extend_from_slice(stmts);
+        let mark = self.walk.stack.len();
+        self.walk.stack.extend_from_slice(stmts);
         let stmts = self.take_list(mark);
         self.push(Expr::Block { stmts, tail: None }, self.unit, node)
     }
@@ -467,7 +473,7 @@ impl Checker<'_> {
         };
         let scope = self.names.locals_mark();
         let held = self.pattern_top(pattern, Part::given(option.value));
-        self.matched.push(Matched::Pat(held));
+        self.body.matched.push(Matched::Pat(held));
         let present = self.variant_pat(option, PRESENT, Some(held), node);
         let (body, _) = self.loop_body(body);
         self.names.leave(scope);

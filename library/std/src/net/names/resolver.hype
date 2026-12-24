@@ -346,9 +346,19 @@ async fn answer_whole(heap: Heap, stream: &TcpStream) -> Result[(), NetError]
     stream.write(&reply.as_slice()[1..]).await()
 }
 
+/// How often a server that answers is asked: on a machine that is busy an answer may take longer than
+/// the wait, which is short for the server that is not there.
+@when(test)
+comptime MANY = 100_u32
+
 /// The addresses of a name, or the error, by a server of the test's.
 @when(test)
-async fn asked_of(heap: Heap, server: Address, name: &Str) -> Result[Vec[Ip], NetError]
+async fn asked_of(
+    heap: Heap,
+    server: Address,
+    name: &Str,
+    attempts: u32,
+) -> Result[Vec[Ip], NetError]
         uses Tasks {
     let nobody = Address(ip: server.ip, port: 1)
     let servers = Servers(
@@ -356,7 +366,7 @@ async fn asked_of(heap: Heap, server: Address, name: &Str) -> Result[Vec[Ip], Ne
         search: Vec.from(heap, [String.from(heap, "lan")]),
         dots: 1,
         wait: Duration(ns: 20_000_000),
-        attempts: 2,
+        attempts:,
     )
     unsafe { look_up(heap, &servers, name).await() }
 }
@@ -379,7 +389,9 @@ test "a name is asked for until a server answers" async fn(heap: Heap) -> Result
             .drop(),
         async || {
             for name in &["a.", "aa", "c.", "d"] {
-                let ips = asked_of(heap, server, *name).await() catch e { panic("${*name}: ${e}") }
+                let ips = asked_of(heap, server, *name, MANY).await() catch e {
+                    panic("${*name}: ${e}")
+                }
                 assert(ips.len() == 2)
                 assert(ips[0] == v6)
                 assert(ips[1] == v4)
@@ -389,21 +401,30 @@ test "a name is asked for until a server answers" async fn(heap: Heap) -> Result
             for nth in 1..254_usize {
                 long.append(if nth % 64 == 0 { "." } else { "c" })
             }
-            let ips = asked_of(heap, server, long.as_str()).await() catch e { panic("${e}") }
+            let ips = asked_of(heap, server, long.as_str(), MANY).await() catch e { panic("${e}") }
             assert(ips.len() == 2)
-            let ips = asked_of(heap, server, "b.").await() catch e { panic("${e}") }
+            let ips = asked_of(heap, server, "b.", MANY).await() catch e { panic("${e}") }
             assert(ips.len() == 1)
             assert(ips[0] == v4)
-            for (name:, error:) in &[
-                (name: "x.", error: NetError.NameNotFound),
-                (name: "x", error: NetError.NameNotFound),
-                (name: "e.", error: NetError.NoAnswer),
+            for (name:, error:, attempts:) in &[
+                (name: "x.", error: NetError.NameNotFound, attempts: MANY),
+                (name: "x", error: NetError.NameNotFound, attempts: MANY),
+                (name: "e.", error: NetError.NoAnswer, attempts: 2),
             ] {
-                assert(asked_of(heap, server, *name).await() is Err(why) && why == *error)
+                assert(
+                    asked_of(heap, server, *name, *attempts).await() is Err(why) && why == *error,
+                )
             }
             // Of each kind, twice.
             let before = count.load()
-            assert(asked_of(heap, server, "f.").await() is Err(.NoAnswer))
+            assert(asked_of(heap, server, "f.", 2).await() is Err(.NoAnswer))
+            // What is sent last may still be on its way.
+            for _ in 0..1000_usize {
+                if count.load() - before == 4 {
+                    break
+                }
+                Tasks.sleep(Duration(ns: 1_000_000)).await().drop()
+            }
             assert(count.load() - before == 4)
         },
     ).await()

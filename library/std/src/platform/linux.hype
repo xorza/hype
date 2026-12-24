@@ -13,11 +13,14 @@ use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use platform.system.Moved
 
+comptime FCNTL = number(25, 72)
+comptime F_GETFD = 1_usize
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)
 comptime RENAMEAT2 = number(276, 316)
 comptime RENAME_NOREPLACE = 1_usize
 comptime OPENAT = number(56, 257)
+comptime FACCESSAT = number(48, 269)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
 comptime READ = number(63, 0)
@@ -45,7 +48,9 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32
 comptime AT_REMOVEDIR = 0x200_usize
+comptime X_OK = 1_usize
 comptime O_WRONLY = 0x1_usize
+comptime O_RDWR = 0x2_usize
 comptime O_CREAT = 0x40_usize
 comptime O_TRUNC = 0x200_usize
 comptime O_APPEND = 0x400_usize
@@ -61,10 +66,11 @@ comptime MODE = 0o666_usize
 comptime MODE_RUN = 0o777_usize
 comptime CLOCK_MONOTONIC = 1_usize
 
-comptime SIGPIPE = 13_usize
-/// The signal ends the program.
+pub(parent) comptime SIGPIPE = 13_usize
+comptime SIGCHLD = 17_usize
+/// What the system does by itself: `SIGPIPE` ends the program, and `SIGCHLD` does nothing.
 pub(parent) comptime SIG_DFL = 0_usize
-pub(parent) comptime SIG_IGN = 1_usize
+comptime SIG_IGN = 1_usize
 
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
@@ -103,11 +109,23 @@ pub(parent) unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
-        .Read => open_by(path, 0, MODE),
+        .Read => open_to_read(path),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
+}
+
+/// Opens a file, and no folder, which the system opens too.
+fn open_to_read(path: &Str) -> Result[i32, IoError] {
+    let file = open_by(path, 0, MODE)?
+    // Asked for no entry, so what is no folder is told from one and nothing is read.
+    let listed = result(unsafe { syscall(GETDENTS64, usize.from(file), 0, 0, 0, 0, 0) })
+    if listed == Err(IoError.NotAFolder) {
+        return Ok(file)
+    }
+    unsafe { close(file) }
+    fail IoError.IsAFolder
 }
 
 fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
@@ -136,6 +154,11 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
             fail error
         },
     }
+}
+
+/// Whether this program may run the file at a path.
+pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
+    posix.is_allowed(at_path(FACCESSAT, path, X_OK, 0, 0))
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -230,13 +253,28 @@ pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
 }
 
-/// What the system does where the program writes to a pipe nobody reads: `SIG_DFL` or `SIG_IGN`.
-pub(parent) unsafe fn on_broken_pipe(action: usize) {
+pub(parent) unsafe fn start() {
+    unsafe {
+        let path = posix.NOTHING.as_bytes().as_ptr().address()
+        for stream in 0..3_usize {
+            // A new file has the lowest number that is free.
+            if syscall(FCNTL, stream, F_GETFD, 0, 0, 0, 0) < 0 &&
+                    syscall(OPENAT, 0, path, O_RDWR, 0, 0, 0) < 0 {
+                posix.no_stream()
+            }
+        }
+        on_signal(SIGPIPE, SIG_IGN)
+        on_signal(SIGCHLD, SIG_DFL)
+    }
+}
+
+/// What the system does on `signal`: `SIG_DFL` or `SIG_IGN`.
+pub(parent) unsafe fn on_signal(signal: usize, action: usize) {
     // A `sigaction` of the kernel: what is done, and its flags, its return and its mask, 8 bytes, which
     // these two have no use for.
     let action = [action, 0, 0, 0]
     let at = action.as_slice().as_ptr().address()
-    unsafe { syscall(RT_SIGACTION, SIGPIPE, at, 0, 8, 0, 0) }.drop()
+    unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
 }
 
 pub(parent) unsafe fn close(file: i32) {
@@ -298,7 +336,7 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
     // A bit each, of 1024 at most, as the C library has them.
-    mut bits = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut bits: Array[u64, 16] = Array.filled(0)
     let at: *mut Array[u64, 16] = &mut bits
     unsafe { syscall(SCHED_GETAFFINITY, 0, 128, at.address(), 0, 0, 0) }.drop()
     mut count = 0_usize

@@ -58,9 +58,9 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
             .U32 => 0xffff_ffff,
             _ => ONES,
         },
-        .Extend(ty:, ..) | .FloatToInt(ty:, ..) => largest(ty),
+        .Extend(ty:, ..) | .FloatToInt(ty:, ..) => largest_word(ty),
         .Int(op:, ty:, rhs:, ..) => {
-            let most = largest(ty)
+            let most = largest_word(ty)
             let rhs = constant(function, rhs) else { return most }
             match op, ty.signedness() {
                 .BitAnd, _ => min(rhs, most),
@@ -75,7 +75,7 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
 }
 
 /// The largest word a number of the type is held as.
-pub fn largest(ty: IntType) -> u64 {
+pub fn largest_word(ty: IntType) -> u64 {
     match ty.signedness() {
         // Those below zero are.
         .Signed => ONES,

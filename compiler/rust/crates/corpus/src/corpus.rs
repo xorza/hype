@@ -155,20 +155,22 @@ impl Corpus {
         mismatches
     }
 
-    /// The path of every case, in the order of the file names. A corpus with no case is a
-    /// wrong path, and panics.
+    /// The path of every case, in the order of the file names. A corpus with no case is a wrong path, or
+    /// a half that holds nothing to anything, and panics.
     pub fn cases(&self) -> Vec<PathBuf> {
         let cases = self.files(|extension| extension == self.case_extension);
-        assert!(
-            !cases.is_empty(),
-            "{}: no .{} case",
-            self.folder.display(),
-            self.case_extension
-        );
-        cases
+        let cases: Vec<PathBuf> = cases
             .into_iter()
             .filter(|case| self.half.has(&read(case)))
-            .collect()
+            .collect();
+        assert!(
+            !cases.is_empty(),
+            "{}: no .{} case of {:?}",
+            self.folder.display(),
+            self.case_extension,
+            self.half
+        );
+        cases
     }
 
     /// The folder's files whose extension `is_wanted` takes, sorted: the order of a folder's

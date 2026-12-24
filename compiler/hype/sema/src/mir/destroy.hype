@@ -110,7 +110,7 @@ impl Destroyer {
                 }
             },
             .ArrayTy(elem:, len:) => {
-                let len = match self.program.values[len] {
+                let len = match self.program.types.values[len] {
                     .Int(bits: len, ..) => len,
                     _ => { panic("an array of a body that runs has a number of values") },
                 }
@@ -137,7 +137,7 @@ impl Destroyer {
             return next
         }
         // The impl may be for some arguments alone.
-        let generics = self.program.args.intern(&[Arg.Ty(ty)])
+        let generics = self.program.types.args.intern(&[Arg.Ty(ty)])
         let goal = TraitRef(def: self.trait_def, args: generics)
         if solve(self.program, goal, Run.new(0, 0)) is Err(_) {
             return next
@@ -165,7 +165,7 @@ impl Destroyer {
         let pointer = self.mir.holder(heap, place)
         let args = self.mir.operands.intern(&[Operand.Copy(pointer)])
         let unit = self.program.types.intern(TyKind.Unit)
-        let no_params = self.program.ty_lists.intern(&[])
+        let no_params = self.program.types.lists.intern(&[])
         let call = Terminator.Call(
             callee: virtual_callee(self.program, Asyncness.Plain, no_params, unit, DROP_SLOT),
             args:,
@@ -178,7 +178,7 @@ impl Destroyer {
     /// The `usize` `bits`.
     fn usize_ty(self: &mut Self, bits: u64) -> Operand {
         let value = Value.Int(ty: IntType.Usize, bits:)
-        Operand.Const(self.program.values.intern(value))
+        Operand.Const(self.program.types.values.intern(value))
     }
 
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on

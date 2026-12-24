@@ -3,6 +3,7 @@
 @when(target.os != Os.Windows) module
 
 use core.io_error.IoError
+use core.panic.panic
 use core.target
 use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
@@ -10,13 +11,17 @@ use process.{ChildFiles, Command, Ended, Ready}
 
 /// `ENOTEMPTY`.
 comptime NOT_EMPTY: i32 = if target.os == Os.Linux { 39 } else { 66 }
+/// `ENAMETOOLONG`.
+comptime NAME_TOO_LONG: i32 = if target.os == Os.Linux { 36 } else { 63 }
+/// `EDQUOT`: a person's part of a disk is full.
+comptime QUOTA: i32 = if target.os == Os.Linux { 122 } else { 69 }
 
 /// The error an `errno` stands for.
 pub(parent) fn error(code: i32) -> IoError {
-    if code == NOT_EMPTY {
-        return IoError.NotEmpty
-    }
     match code {
+        _ if code == NOT_EMPTY => IoError.NotEmpty,
+        _ if code == NAME_TOO_LONG => IoError.InvalidPath,
+        _ if code == QUOTA => IoError.NoSpace,
         1 => IoError.NoPermission,
         2 => IoError.NotFound,
         13 => IoError.NoPermission,
@@ -24,9 +29,28 @@ pub(parent) fn error(code: i32) -> IoError {
         20 => IoError.NotAFolder,
         21 => IoError.IsAFolder,
         28 => IoError.NoSpace,
+        // A disk that is not written to.
+        30 => IoError.NoPermission,
         32 => IoError.BrokenPipe,
         _ => IoError.Other(code),
     }
+}
+
+/// What a call says that asks whether something may be done.
+pub(parent) fn is_allowed[T](asked: Result[T, IoError]) -> Result[bool, IoError] {
+    match asked {
+        Ok(_) => Ok(true),
+        Err(.NoPermission) => Ok(false),
+        Err(why) => fail why,
+    }
+}
+
+/// The file that has nothing and keeps nothing, with a zero after it.
+pub(parent) comptime NOTHING = "/dev/null\0"
+
+/// Ends the program, as the next file opened would take the number of a standard stream.
+pub(parent) fn no_stream() -> Never {
+    panic("a standard stream is closed, and `/dev/null` does not open")
 }
 
 /// What the status says that a wait for a child gives.
@@ -81,10 +105,7 @@ pub(parent) fn program_path(
         fail IoError.InvalidPath
     }
     text[len] = 0x2f
-    let bytes = program.as_bytes()
-    for at in 0..bytes.len() {
-        text[len + 1 + at] = bytes[at]
-    }
+    text[len + 1..len + 1 + program.len()].copy_from(program.as_bytes())
     Ok(path.move())
 }
 
@@ -101,10 +122,6 @@ pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
 /// `path`, which has less bytes than a buffer, with a zero after it.
 pub(parent) fn zero_ended(path: &Str) -> Buffer {
     mut buffer = new_buffer()
-    let text = buffer.as_mut_slice()
-    let bytes = path.as_bytes()
-    for at in 0..bytes.len() {
-        text[at] = bytes[at]
-    }
+    buffer.as_mut_slice()[..path.len()].copy_from(path.as_bytes())
     buffer.move()
 }

@@ -18,10 +18,7 @@ pub fn all_bytes[A: Alloc](
         if count == 0 {
             return Ok(bytes.move())
         }
-        bytes.reserve(count)
-        for at in 0..count {
-            bytes.push(piece.as_slice()[at])
-        }
+        bytes.push_all(&piece.as_slice()[..count])
     }
 }
 
@@ -30,7 +27,7 @@ pub fn all_text[A: Alloc](
     alloc: A,
     read: &mut fn(&mut [u8]) -> Result[usize, IoError],
 ) -> Result[String[A], IoError] {
-    match String.from_utf8(all_bytes(alloc.move(), read)?) {
+    match String.from_bytes(all_bytes(alloc.move(), read)?) {
         Some(text) => Ok(text.move()),
         None => fail IoError.NotUtf8,
     }

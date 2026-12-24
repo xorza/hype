@@ -9,12 +9,12 @@ use core.alloc.Heap
 use core.panic.assert
 use error.CodegenError
 use ir.program.Functions
+use ir.verify.Verify
 use link.object.Object
 use sema.program.Program
 use sema.program.instance.InstanceId
 use std.threads.Threads
 use system.System
-use writer.Verify
 use x86_64.assembler.X64Assembler
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
@@ -34,7 +34,7 @@ export fn compile(
         .X86_64, .Windows => System.Windows,
         _, _ => fail CodegenError.Unsupported(target),
     }
-    let functions = match Functions.build(heap, program, entry) {
+    let functions = match Functions.build(heap, program, entry, verify) {
         Ok(functions) => functions.move(),
         Err(cause) => fail CodegenError.Unbuilt(cause),
     }

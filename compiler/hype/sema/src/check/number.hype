@@ -11,7 +11,9 @@ use check.pattern.push_pat
 use core.marker.Copy
 use core.panic.panic
 use hir.{Expr, ExprId, Pat}
-use program.error.{LangUse, NumberFunction, SemaError}
+use program.error.SemaError
+use program.error.check_error.{CheckError, NumberFunction}
+use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind, VarKind}
 use resolve.lang.lang_def
@@ -108,9 +110,9 @@ pub(parent) fn conversion(
         let at = checker.names.at(checker.node(value))
         let error = match target, checker.kind(from) {
             _, .Error | .NeverTy => return checker.error_expr(node),
-            .Char, _ => SemaError.CharNotOfInteger(ty:, at:),
-            _, .Char => SemaError.ConvertedChar(at),
-            _, _ => SemaError.ConvertedNotNumber(function:, ty:, at:),
+            .Char, _ => SemaError.Check(CheckError.CharNotOfInteger(ty:, at:)),
+            _, .Char => SemaError.Check(CheckError.ConvertedChar(at)),
+            _, _ => SemaError.Check(CheckError.ConvertedNotNumber(function:, ty:, at:)),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
@@ -125,7 +127,7 @@ pub(parent) fn conversion(
                     (ty: from, node_of: checker.node(value))
                 }
                 let at = checker.names.at(node_of)
-                checker.names.error(SemaError.WrappingFloat(ty:, at:)).drop()
+                checker.names.error(SemaError.Check(CheckError.WrappingFloat(ty:, at:))).drop()
                 return checker.error_expr(node)
             }
             Conversion.Wrapping
@@ -154,7 +156,7 @@ fn checked(
         Err(_) => None,
     } {
         Some(def) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(to)])
+            let args = checker.names.program.types.args.intern(&[Arg.Ty(to)])
             let ty = checker.names.intern(TyKind.Adt(def:, args:))
             fallible(checker, ty)
         },
@@ -180,8 +182,8 @@ fn checked(
     let none = variant_of(checker, option, ABSENT, None, node)
     let expr = Expr.If(cond: fits, then: some, otherwise: Some(none))
     let tail = checker.push(expr, option.ty, node)
-    let mark = checker.stack.len()
-    checker.stack.push(bound)
+    let mark = checker.walk.stack.len()
+    checker.walk.stack.push(bound)
     let stmts = checker.take_list(mark)
     let block = Expr.Block(stmts:, tail: Some(tail))
     checker.push(block, option.ty, node)
@@ -227,8 +229,8 @@ fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: Nod
         // A number whose type nothing states yet is reported here, and is the error from here on.
         .Infer(var) => {
             let at = checker.names.at(checker.node(value))
-            checker.names.error(SemaError.LiteralWithoutType(at)).drop()
-            checker.infer.bind(var, checker.error)
+            checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
+            checker.body.infer.bind(var, checker.error)
             return checker.error_expr(node)
         },
         _ => panic("an integer has the function"),
@@ -267,7 +269,9 @@ fn has_args(checker: &mut Checker, args: NodeList, expected: usize, node: NodeId
     let is_right = args.len() == expected
     if !is_right {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected:, found: args.len(), at:)).drop()
+        checker.names
+            .error(SemaError.Check(CheckError.ArgumentCount(expected:, found: args.len(), at:)))
+            .drop()
         arguments_alone(checker, args)
     }
     is_right
@@ -279,7 +283,7 @@ fn arg(checker: &mut Checker, args: NodeList, nth: usize, expect: Expect) -> Exp
     let arg = match checker.names.node(arg) {
         .Labeled(value:, ..) => {
             let at = checker.names.at(arg)
-            checker.names.error(SemaError.LabeledArgument(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.LabeledArgument(at))).drop()
             value
         },
         _ => arg,

@@ -1,3 +1,4 @@
+use collections.all_below.all_below
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.Eq
@@ -5,11 +6,10 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.path.name
 use core.vec.Vec
 use program.{NO_ARGS, Program}
-use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in, given_params_in}
 use program.def.DefId
 use program.impl_block.ImplId
@@ -17,14 +17,16 @@ use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
-use program.ownership.{copy_rule, is_unsized}
+use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
-use program.subst.{subst, subst_args}
+use program.shape.{held_fields, is_derived}
+use program.subst.{is_concrete, subst, subst_args}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
+use program.types.NODES_MAX
 use program.used_effect.is_shared_effect
-use program.vtable.{dyn_slot, dyn_traits}
+use program.vtable.{dyn_refusal, dyn_slot, dyn_traits}
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -68,11 +70,18 @@ pub enum UnmetWhy {
     Absent,
     /// The search went past its depth bound.
     TooDeep,
+    /// The search came to types of more than [`NODES_MAX`] nodes.
+    TooLarge,
     /// The type is a closure that uses the effect, which is not made for sharing.
     Uses(def: DefId),
     /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
     /// type has.
     Narrow,
+    /// The type is a derived struct whose fields are not known, as an argument is a parameter still.
+    Open,
+    /// The impl's header is the type, but a parameter of the impl is given a must-close type and is
+    /// not marked to take one.
+    MustClose,
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
@@ -83,20 +92,20 @@ pub struct Goal { pub(parent) trait_ref: TraitRef, pub(parent) env: Run }
 struct Search {
     pub(parent) env: Run,
     chain: Vec[Step],
-    /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
-    /// holds itself is so unless something else in it is not, as rustc's
-    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
-    /// goal that does not hold ends the search.
-    pub(parent) asked: Map[TraitRef, ()],
+    /// Each goal that holds, found once however many ways lead to it: one that does not ends the
+    /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
+    /// so unless something else in it is not, like rustc's
+    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html).
+    held: Map[TraitRef, ()],
 }
 
-/// How many steps of a search past its depth bound are told: they go round.
+/// How many steps of a search past one of its bounds are told: they go round.
 comptime TOLD_MAX: usize = 8
 
 impl Search {
     fn unmet(self: &Self, heap: Heap, goal: TraitRef, why: UnmetWhy) -> Unmet {
         mut chain = Vec.from_slice(heap, self.chain.as_slice())
-        if why == UnmetWhy.TooDeep {
+        if why == UnmetWhy.TooDeep || why == UnmetWhy.TooLarge {
             chain.truncate(TOLD_MAX)
         }
         Unmet(goal:, chain: chain.move(), why:)
@@ -135,9 +144,12 @@ impl Holes {
 /// traits a bound's own trait is bounded by.
 pub comptime SOLVE_DEPTH_MAX: usize = 128
 
+/// How many traits the bounds of one type lead to.
+pub comptime SUPERTRAITS_MAX: usize = 128
+
 /// The type `Self` of a trait's arguments.
 pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
-    match program.args.get(trait_ref.args)[0] {
+    match program.types.args.get(trait_ref.args)[0] {
         .Ty(ty) => ty,
         .Value(..) => panic("a trait's first parameter is its type, `Self`"),
     }
@@ -150,10 +162,10 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
     if program.solutions.get(&key) is Some(found) {
         return kept(program.heap, found)
     }
-    mut search = Search(env:, chain: Vec.new(program.heap), asked: Map.new(program.heap))
+    mut search = Search(env:, chain: Vec.new(program.heap), held: Map.new(program.heap))
     let found = solve_at(program, goal, 0, &mut search)
     // What a variable stands for changes as its body is checked.
-    if !args_hold_infer(program, goal.args) {
+    if !program.types.args_facts(goal.args).holds_infer {
         let kept = kept(program.heap, &found)
         program.solutions.insert(key, kept.move()).drop()
     }
@@ -171,38 +183,18 @@ fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
     }
 }
 
-/// Whether arguments hold a type or a value being inferred, anywhere in them.
-fn args_hold_infer(program: &Program, args: ArgsId) -> bool {
-    program.args.get(args).iter().any(|arg| match *arg {
-        .Ty(ty) => holds_infer(program, ty),
-        .Value(value) => program.values[value] is .Infer(..),
-    })
-}
-
-fn holds_infer(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Infer(..) => true,
-        .Adt(args:, ..) |
-        .Assoc(AssocTy(args:, ..)) |
-        .Dyn(DynTy(args:, ..)) |
-        .Closure(ClosureTy(args:, ..)) => args_hold_infer(program, args),
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
-            holds_infer(program, pointee)
-        },
-        .Fn(FnTy(params:, ret:, ..)) => {
-            program.ty_lists.get(params).iter().any(|param| holds_infer(program, *param)) ||
-                holds_infer(program, ret)
-        },
-        .ArrayTy(elem:, len:) => {
-            holds_infer(program, elem) || program.values[len] is .Infer(..)
-        },
-        .Tuple(fields) => program.tuples
-            .get(fields)
-            .iter()
-            .any(|field| holds_infer(program, field.ty)),
-        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Param(..) | .Error =>
-            false,
+/// That `goal`, which another of the search asks, holds.
+fn holds(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &mut Search,
+) -> Result[(), Unmet] {
+    if !search.held.contains(&goal) {
+        solve_at(program, goal, depth, search)?.drop()
+        search.held.insert(goal, ()).drop()
     }
+    Ok(())
 }
 
 fn solve_at(
@@ -213,6 +205,10 @@ fn solve_at(
 ) -> Result[Source, Unmet] {
     if depth > SOLVE_DEPTH_MAX {
         fail search.unmet(program.heap, goal, UnmetWhy.TooDeep)
+    }
+    // What a body asks itself is held to the bound where it is written.
+    if depth > 0 && program.types.args_facts(goal.args).node_count > NODES_MAX {
+        fail search.unmet(program.heap, goal, UnmetWhy.TooLarge)
     }
     let item = program.lang.item_of(goal.def)
     if match item {
@@ -237,7 +233,7 @@ fn solve_at(
         for nth in program.bounds[goal.def] {
             let bound = program.predicates[nth].trait_ref
             let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, goal.args))
-            solve_at(program, sub, depth + 1, search)?.drop()
+            holds(program, sub, depth + 1, search)?
         }
         return Source.Builtin
     }
@@ -261,21 +257,28 @@ fn solve_iterator(
     program: &mut Program,
     goal: TraitRef,
     depth: usize,
-    search: &Search,
+    search: &mut Search,
 ) -> Option[Result[Source, Unmet]] {
     let def = program.lang.get(LangItem.Iterator)?
     let ty = self_arg(program, goal)
     let is_open = program.types[ty] is .Param(..) | .Assoc(..)
-    if !is_open && !is_iterator(program, ty) {
-        return None
+    let goal = TraitRef(def:, args: goal.args)
+    if !is_open {
+        if !is_iterator(program, ty) {
+            return None
+        }
+        return Some(match holds(program, goal, depth + 1, search) {
+            Ok(_) => Ok(Source.Builtin),
+            Err(unmet) => Err(unmet.move()),
+        })
     }
     // One of its own, as `search` goes on where this one fails.
     let heap = program.heap
     let chain = Vec.from_slice(heap, search.chain.as_slice())
-    mut own = Search(env: search.env, chain: chain.move(), asked: Map.new(heap))
-    match solve_at(program, TraitRef(def:, args: goal.args), depth + 1, &mut own) {
+    mut own = Search(env: search.env, chain: chain.move(), held: Map.new(heap))
+    match solve_at(program, goal, depth + 1, &mut own) {
         Ok(_) => Some(Ok(Source.Builtin)),
-        Err(unmet) => if is_open { None } else { Some(Err(unmet.move())) },
+        Err(_) => None,
     }
 }
 
@@ -297,10 +300,21 @@ fn solve_impl(
     }
     let bounds = program.impl_bounds[block]
     search.chain.push(Step.Impl(block))
+    let params = program.impl_generics[block]
+    for nth in 0..params.len() {
+        match program.generic_params[params.start() + nth].kind, program.types.args.get(args)[nth] {
+            .Ty(marks:, ..), .Ty(ty) => {
+                if marks.closing == Closing.Dropped && is_must_close(program, ty) {
+                    fail search.unmet(program.heap, goal, UnmetWhy.MustClose)
+                }
+            },
+            _, _ => { },
+        }
+    }
     for nth in bounds {
         let bound = program.predicates[nth].trait_ref
         let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, args))
-        solve_at(program, sub, depth + 1, search)?.drop()
+        holds(program, sub, depth + 1, search)?
     }
     search.chain.pop().drop()
     Ok(Source.Impl(block:, args:))
@@ -316,9 +330,7 @@ fn solve_thread(
     depth: usize,
     search: &mut Search,
 ) -> Result[Source, Unmet] {
-    if search.asked.insert(goal, ()) is Some(_) {
-        return Source.Builtin
-    }
+    search.held.insert(goal, ()).drop()
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
     let parts = match kind {
@@ -332,7 +344,7 @@ fn solve_thread(
             Vec.from(program.heap, [Part(step: None, which:, ty: held)]),
         .Tuple(fields) => {
             mut found = Vec.new(program.heap)
-            for field in program.tuples.get(fields) {
+            for field in program.types.tuples.get(fields) {
                 found.push(Part(step: None, which:, ty: field.ty))
             }
             found.move()
@@ -341,9 +353,16 @@ fn solve_thread(
             if has_impl_for(program, goal.def, def) {
                 return solve_impl(program, goal, depth, search)
             }
+            // A type may say that it is so where its fields are not, and a struct derived from it
+            // has the fields alone.
+            if is_derived(program, def) &&
+                    !is_concrete(program, ty) &&
+                    !program.types.facts(ty).holds_infer {
+                fail search.unmet(program.heap, goal, UnmetWhy.Open)
+            }
             // The fields of one with an error are reported.
             mut parts = Vec.new(program.heap)
-            for field in (adt_fields(program, def) else Run.new(0, 0)) {
+            for field in (held_fields(program, ty) else Run.new(0, 0)) {
                 let ty = program.fields[field].ty
                 let ty = subst(program, ty, args)
                 let step = Some(Step.Field(owner: def, field:))
@@ -355,25 +374,15 @@ fn solve_thread(
             fill_closure(program, ty)
             let effects = program.closure_effects.get(&closure)
             let effects = effects else { panic("a closure's captures are settled") }
-            if {
-                mut found = None
-                for item in effects {
-                    let (effect_def:, ..) = item
-                    if !is_shared_effect(program, *effect_def) {
-                        found = Some(item)
-                        break
-                    }
-                }
-                found
-            } is
-                    Some((effect_def:, ..)) {
-                fail search.unmet(program.heap, goal, UnmetWhy.Uses(*effect_def))
+            if effects.iter().find(|used| !is_shared_effect(program, used.effect_def)) is
+                    Some(used) {
+                fail search.unmet(program.heap, goal, UnmetWhy.Uses(used.effect_def))
             }
             // What is passed for an effect made for sharing is so, whatever its type.
             match program.types[captures(program, ty)] {
                 .Tuple(fields) => {
                     mut found = Vec.new(program.heap)
-                    for field in program.tuples.get(fields) {
+                    for field in program.types.tuples.get(fields) {
                         if effects.iter().all(|used| used.field != field.name) {
                             found.push(
                                 Part(
@@ -389,7 +398,7 @@ fn solve_thread(
                 _ => Vec.new(program.heap),
             }
         },
-        .Fn(fn_ty) => if fn_ty.threads.has(which) {
+        .Fn(fn_ty) => if fn_ty.head.threads.has(which) {
             Vec.new(program.heap)
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
@@ -413,7 +422,7 @@ fn solve_thread(
         if step is Some(step) {
             search.chain.push(step)
         }
-        solve_at(program, sub, depth + 1, search)?.drop()
+        holds(program, sub, depth + 1, search)?
         if step is Some(_) {
             search.chain.pop().drop()
         }
@@ -427,7 +436,7 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Optio
         .Send => LangItem.Send,
         .Sync => LangItem.Sync,
     })?
-    let args = program.args.intern(&[Arg.Ty(ty)])
+    let args = program.types.args.intern(&[Arg.Ty(ty)])
     Some(TraitRef(def:, args:))
 }
 
@@ -440,6 +449,16 @@ fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
             _ => false,
         }
     })
+}
+
+/// Whether an impl gives the type `ty` the trait `trait_def`, or the compiler does: a number has
+/// those of its operators, and an iterator `IntoIterator`.
+pub fn is_given(program: &Program, trait_def: DefId, ty: TyId) -> bool {
+    if impls_of(program, trait_def).any(|found| fits_impl_self(program, found.block, ty)) {
+        return true
+    }
+    let item = program.lang.item_of(trait_def) else { return false }
+    is_builtin(program, item, ty)
 }
 
 /// The impls of the trait `trait_def`, each with its header.
@@ -470,8 +489,8 @@ impl Iterator for ImplsOf {
 /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
 /// as no two impls overlap. Whether its bounds hold is not asked.
 fn impl_of(program: &mut Program, goal: TraitRef) -> Option[(block: ImplId, args: ArgsId)] {
-    let (block:, args:) = match_impl(program, goal.def, program.args.get(goal.args))?
-    Some((block:, args: program.args.intern(args.as_slice())))
+    let (block:, args:) = match_impl(program, goal.def, program.types.args.get(goal.args))?
+    Some((block:, args: program.types.args.intern(args.as_slice())))
 }
 
 /// The impl of the trait `trait_def` whose header is `target`, as
@@ -484,7 +503,12 @@ pub fn match_impl(
     for (block:, header:) in impls_of(program, trait_def) {
         let row = program.impl_generics[block]
         mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
-        if match_args(program, program.args.get(header.args), target, bindings.as_mut_slice()) {
+        if match_args(
+            program,
+            program.types.args.get(header.args),
+            target,
+            bindings.as_mut_slice(),
+        ) {
             mut args = Vec.new(program.heap)
             for arg in bindings.move() {
                 args.push(arg else { panic("an impl's every parameter is in its header") })
@@ -499,7 +523,7 @@ pub fn match_impl(
 /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
 pub(parent) fn has_builtin(program: &Program, goal: TraitRef) -> bool {
     let item = program.lang.item_of(goal.def) else { return false }
-    let args = program.args.get(goal.args)
+    let args = program.types.args.get(goal.args)
     args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
 }
 
@@ -537,7 +561,7 @@ pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOpera
 pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -> bool {
     // Every operand is of one type: the first the header states, or any number.
     mut stated: Option[TyId] = None
-    for arg in program.args.get(header.args) {
+    for arg in program.types.args.get(header.args) {
         let ty = match *arg {
             .Ty(ty) => ty,
             .Value(..) => continue,
@@ -552,8 +576,8 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     }
     // `isize` has every operator an integer has.
     let ty = stated else program.types.intern(TyKind.Int(IntType.Isize))
-    let args = Vec.filled(program.heap, program.args.get(header.args).len(), Arg.Ty(ty))
-    let args = program.args.intern(args.as_slice())
+    let args = Vec.filled(program.heap, program.types.args.get(header.args).len(), Arg.Ty(ty))
+    let args = program.types.args.intern(args.as_slice())
     let goal = TraitRef(def: header.def, args:)
     has_builtin(program, goal) && overlaps(program, header.args, count, args, 0)
 }
@@ -573,9 +597,9 @@ fn builtin_copy(
         .Impl => return None,
     }
     for part in parts.move() {
-        let args = program.args.intern(&[Arg.Ty(part)])
+        let args = program.types.args.intern(&[Arg.Ty(part)])
         let sub = TraitRef(def: goal.def, args:)
-        match solve_at(program, sub, depth + 1, search) {
+        match holds(program, sub, depth + 1, search) {
             Err(unmet) => { return Some(Err(unmet.move())) },
             _ => { },
         }
@@ -597,21 +621,28 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
 fn bounds_hold(program: &mut Program, held: Vec[TraitRef], goal: TraitRef) -> bool {
+    held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
+}
+
+/// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
+/// it. As many as `SUPERTRAITS_MAX`: one bounded by itself with an argument that grows has no end.
+pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[TraitRef] {
+    mut found: Vec[TraitRef] = Vec.new(program.heap)
     mut open = held.move()
-    mut seen = 0_usize
+    mut next = 0_usize
     loop {
-        let held = open.pop() else { break }
-        if held == goal {
-            return true
+        for bound in &open {
+            if !found.contains(bound) {
+                found.push(*bound)
+            }
         }
-        // Traits that bound each other are reported, and this stops where they are.
-        seen += 1
-        if seen > SOLVE_DEPTH_MAX {
-            return false
+        if next == found.len() || found.len() >= SUPERTRAITS_MAX {
+            return found
         }
-        supertraits(program, held, &mut open)
+        open.clear()
+        supertraits(program, found[next], &mut open)
+        next += 1
     }
-    false
 }
 
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
@@ -639,7 +670,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
-pub fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
+fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
     let own = program.bounds[held.def]
     for nth in own {
         let bound = program.predicates[nth].trait_ref
@@ -682,12 +713,17 @@ pub(parent) fn instance_of(
         _ => { return Called.Instance(Instance(def:, args:)) },
     }
     let count = program.generics[trait_def].len()
-    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.args.get(args)[..count])
-    let trait_args = program.args.intern(trait_args.as_slice())
+    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.types.args.get(args)[..count])
+    let trait_args = program.types.args.intern(trait_args.as_slice())
     let goal = TraitRef(def: trait_def, args: trait_args)
     let found = solve(program, goal, Run.new(0, 0))
     match found {
         Ok(.Dyn(dyn_ty)) => {
+            // One that no table is of is reported where it is written.
+            if dyn_refusal(program, dyn_ty) is Some(_) {
+                program.assert_reported()
+                fail Reported()
+            }
             let slot = dyn_slot(program, dyn_ty, def, trait_args)
             return Called.Virtual(slot)
         },
@@ -710,9 +746,9 @@ pub(parent) fn instance_of(
         Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
             Some(written) if program.misfits.contains(written) => fail Reported(),
             Some(written) => {
-                mut all = Vec.from_slice(program.heap, program.args.get(impl_args))
-                all.push_all(&program.args.get(args)[count..])
-                Instance(def: *written, args: program.args.intern(all.as_slice()))
+                mut all = Vec.from_slice(program.heap, program.types.args.get(impl_args))
+                all.push_all(&program.types.args.get(args)[count..])
+                Instance(def: *written, args: program.types.args.intern(all.as_slice()))
             },
             None => Instance(def:, args:),
         }),
@@ -727,18 +763,12 @@ fn match_args(
     target: &[Arg],
     bindings: &mut [Option[Arg]],
 ) -> bool {
-    pattern.len() == target.len() && {
-        mut is_every = true
-        for nth in 0..pattern.len() {
+    pattern.len() == target.len() &&
+        all_below(pattern.len(), |nth| {
             let pattern = pattern[nth]
             let target = target[nth]
-            if !(match_arg(program, pattern, target, bindings)) {
-                is_every = false
-                break
-            }
-        }
-        is_every
-    }
+            match_arg(program, pattern, target, bindings)
+        })
 }
 
 fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option[Arg]]) -> bool {
@@ -755,7 +785,7 @@ fn match_value(
     target: ValueId,
     bindings: &mut [Option[Arg]],
 ) -> bool {
-    match program.values[pattern] {
+    match program.types.values[pattern] {
         .Param(index:, ..) => {
             let slot = &mut bindings[index]
             if *slot is Some(bound) {
@@ -785,39 +815,39 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
             }
         },
         .Adt(def:, args:), .Adt(def: to, args: to_args) => def == to &&
-            match_args(program, program.args.get(args), program.args.get(to_args), bindings),
+            match_args(
+                program,
+                program.types.args.get(args),
+                program.types.args.get(to_args),
+                bindings,
+            ),
         .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: to, args: to_args)) => def ==
             to &&
-            match_args(program, program.args.get(args), program.args.get(to_args), bindings),
+            match_args(
+                program,
+                program.types.args.get(args),
+                program.types.args.get(to_args),
+                bindings,
+            ),
         .Dyn(dyn_ty), .Dyn(to) => {
             dyn_ty.def == to.def &&
                 dyn_ty.threads == to.threads &&
                 match_args(
                     program,
-                    program.args.get(dyn_ty.args),
-                    program.args.get(to.args),
+                    program.types.args.get(dyn_ty.args),
+                    program.types.args.get(to.args),
                     bindings,
                 )
         },
         .Fn(declared), .Fn(fn_ty) => {
-            let count = program.ty_lists.get(declared.params).len()
-            declared.threads == fn_ty.threads &&
-                declared.result_from == fn_ty.result_from &&
-                count == program.ty_lists.get(fn_ty.params).len() &&
-                {
-                    mut is_every = true
-                    for nth in 0..count {
-                        if !({
-                            let param = program.ty_lists.get(declared.params)[nth]
-                            let to = program.ty_lists.get(fn_ty.params)[nth]
-                            match_ty(program, param, to, bindings)
-                        }) {
-                            is_every = false
-                            break
-                        }
-                    }
-                    is_every
-                } &&
+            let count = program.types.lists.get(declared.params).len()
+            declared.head == fn_ty.head &&
+                count == program.types.lists.get(fn_ty.params).len() &&
+                all_below(count, |nth| {
+                    let param = program.types.lists.get(declared.params)[nth]
+                    let to = program.types.lists.get(fn_ty.params)[nth]
+                    match_ty(program, param, to, bindings)
+                }) &&
                 match_ty(program, declared.ret, fn_ty.ret, bindings) &&
                 given_in(program, declared.ret, declared.given, fn_ty.ret).as_slice() ==
                     program.positions.get(fn_ty.given) &&
@@ -836,20 +866,14 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
             to &&
             match_ty(program, pointee, to_pointee, bindings),
         .Tuple(fields), .Tuple(to) => {
-            let fields = program.tuples.get(fields)
-            let to = program.tuples.get(to)
-            fields.len() == to.len() && {
-                mut is_every = true
-                for nth in 0..fields.len() {
+            let fields = program.types.tuples.get(fields)
+            let to = program.types.tuples.get(to)
+            fields.len() == to.len() &&
+                all_below(fields.len(), |nth| {
                     let field = &fields[nth]
                     let to = &to[nth]
-                    if !(field.name == to.name && match_ty(program, field.ty, to.ty, bindings)) {
-                        is_every = false
-                        break
-                    }
-                }
-                is_every
-            }
+                    field.name == to.name && match_ty(program, field.ty, to.ty, bindings)
+                })
         },
         .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) => match_ty(
             program,
@@ -868,20 +892,14 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
 pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count: usize) -> bool {
     mut holes = Holes.new(program.heap, a_count, b_count)
     let of = Sides(program:, a: Side.A, b: Side.B)
-    let a = program.args.get(a)
-    let b = program.args.get(b)
-    a.len() == b.len() && {
-        mut is_every = true
-        for nth in 0..a.len() {
+    let a = program.types.args.get(a)
+    let b = program.types.args.get(b)
+    a.len() == b.len() &&
+        all_below(a.len(), |nth| {
             let a = a[nth]
             let b = b[nth]
-            if !(of.unify(a, b, &mut holes, 0)) {
-                is_every = false
-                break
-            }
-        }
-        is_every
-    }
+            of.unify(a, b, &mut holes, 0)
+        })
 }
 
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
@@ -926,13 +944,13 @@ impl Sides {
         if hole(program, b.arg) is Some(index) {
             return bind(program, index, b.side, a, holes)
         }
-        // Neither is a parameter: what is one interned value on both sides is equal.
-        if a.arg == b.arg {
-            return true
-        }
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
-            _, _ => return false,
+            _, _ => return a.arg == b.arg,
+        }
+        // A type that names a parameter is another type on the other side, whose own it names.
+        if x == y && !program.types.facts(x).holds_param {
+            return true
         }
         let of = Sides(program:, a: a.side, b: b.side)
         let inner = depth + 1
@@ -949,8 +967,8 @@ impl Sides {
             .Ptr(mutability:, pointee:), .Ptr(mutability: other, pointee: other_pointee) =>
                 mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
             .Tuple(fields), .Tuple(other) => {
-                let fields = program.tuples.get(fields)
-                let other = program.tuples.get(other)
+                let fields = program.types.tuples.get(fields)
+                let other = program.types.tuples.get(other)
                 if fields.len() != other.len() {
                     return false
                 }
@@ -971,11 +989,9 @@ impl Sides {
                 of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
             .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
             .Fn(fn_ty), .Fn(other) => {
-                let params = program.ty_lists.get(fn_ty.params)
-                let other_params = program.ty_lists.get(other.params)
-                if (fn_ty.threads != other.threads ||
-                    fn_ty.result_from != other.result_from ||
-                    params.len() != other_params.len()) {
+                let params = program.types.lists.get(fn_ty.params)
+                let other_params = program.types.lists.get(other.params)
+                if fn_ty.head != other.head || params.len() != other_params.len() {
                     return false
                 }
                 for nth in 0..params.len() {
@@ -985,7 +1001,7 @@ impl Sides {
                 }
                 of.unify_tys(fn_ty.ret, other.ret, holes, inner)
             },
-            _, _ => false,
+            _, _ => x == y,
         }
     }
 
@@ -995,8 +1011,8 @@ impl Sides {
 
     /// Unifies the arguments of one definition.
     fn unify_args(self: Self, a: ArgsId, b: ArgsId, holes: &mut Holes, depth: usize) -> bool {
-        let a = self.program.args.get(a)
-        let b = self.program.args.get(b)
+        let a = self.program.types.args.get(a)
+        let b = self.program.types.args.get(b)
         for nth in 0..a.len() {
             if !self.unify(a[nth], b[nth], holes, depth) {
                 return false
@@ -1013,7 +1029,7 @@ fn hole(program: &Program, arg: Arg) -> Option[usize] {
             .Param(param) => Some(param.index),
             _ => None,
         },
-        .Value(value) => match program.values[value] {
+        .Value(value) => match program.types.values[value] {
             .Param(index:, ..) => Some(index),
             _ => None,
         },
@@ -1059,45 +1075,17 @@ fn holds_hole(
         .Ty(ty) => ty,
         _ => { return false },
     }
-    let parts: Vec[Arg] = match program.types[ty] {
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Closure(ClosureTy(args:, ..)) => Vec.from_slice(
-            program.heap,
-            program.args.get(args),
-        ),
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
-            Vec.from(program.heap, [Arg.Ty(pointee)])
-        },
-        .Fn(FnTy(params:, ret:, ..)) => {
-            mut found = Vec.new(program.heap)
-            for ty in program.ty_lists.get(params) {
-                found.push(Arg.Ty(*ty))
-            }
-            found.push(Arg.Ty(ret))
-            found.move()
-        },
-        .Tuple(fields) => {
-            mut found = Vec.new(program.heap)
-            for field in program.tuples.get(fields) {
-                found.push(Arg.Ty(field.ty))
-            }
-            found.move()
-        },
-        .ArrayTy(elem:, len:) => Vec.from(program.heap, [Arg.Ty(elem), Arg.Value(len)]),
-        _ => Vec.new(program.heap),
-    }
-    for part in parts.move() {
-        if holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1) {
-            return true
-        }
-    }
-    false
+    program.types.any_part(
+        ty,
+        |part| holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1),
+    )
 }
 
 /// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
 pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> Option[TraitRef] {
     let def = program.lang.get(LangItem.Iterator)?
     let into = program.lang.get(LangItem.IntoIterator)?
-    let args = program.args.intern(&[Arg.Ty(ty)])
+    let args = program.types.args.intern(&[Arg.Ty(ty)])
     let held = Vec.from_slice(program.heap, bounds)
     bounds_hold(program, held.move(), TraitRef(def:, args:)).then(|| TraitRef(def: into, args:))
 }

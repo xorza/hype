@@ -17,7 +17,10 @@ use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
 use program.def.{Def, DefId}
 use program.deprecated.note_use
-use program.error.{ArgOf, FieldsOwner, SemaError}
+use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
+use program.error.pattern_error.PatternError
+use program.error.resolve_error.{ArgOf, ResolveError}
 use program.member_key.MemberKey
 use program.package.Symbol
 use program.record.Meaning
@@ -57,7 +60,7 @@ pub(parent) fn unit_variant(
     if has_fields(checker, def, variant) {
         let at = checker.names.at(node)
         let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.VariantForm(of:, at:)).drop()
+        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
         return checker.error_expr(node)
     }
     let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
@@ -98,25 +101,25 @@ pub(parent) fn array_value(
         Some(elem), _ => elem,
         None, 0 => {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.EmptyArray(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.EmptyArray(at))).drop()
             return checker.error_expr(node)
         },
         None, _ => {
             let types = &mut checker.names.program.types
-            checker.infer.fresh(VarKind.Any, types)
+            checker.body.infer.fresh(VarKind.Any, types)
         },
     }
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for nth in 0..items.len() {
         let item = checker.names.nth(items, nth)
         let item = checker.expr(item, Expect.Ty(elem))
-        checker.stack.push(item)
+        checker.walk.stack.push(item)
     }
     let items_list = checker.take_list(mark)
     let at = checker.names.at(node)
-    checker.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+    checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(items.len()))
-    let len = checker.names.program.values.intern(len)
+    let len = checker.names.program.types.values.intern(len)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
     checker.push(Expr.ArrayOf(items_list), ty, node)
 }
@@ -136,8 +139,8 @@ pub(parent) fn tuple_value(
         Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
         _ => None,
     }
-    let mark = checker.stack.len()
-    let tuple_mark = checker.tuple_fields.len()
+    let mark = checker.walk.stack.len()
+    let tuple_mark = checker.walk.tuple_fields.len()
     mut is_whole = true
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
@@ -157,17 +160,8 @@ pub(parent) fn tuple_value(
                     .Tuple(fields) => fields,
                     _ => unreachable(),
                 }
-                let fields = checker.names.program.tuples.get(fields)
-                match {
-                    mut found = None
-                    for field in fields {
-                        if field.name == symbol {
-                            found = Some(field)
-                            break
-                        }
-                    }
-                    found
-                } {
+                let fields = checker.names.program.types.tuples.get(fields)
+                match fields.iter().find(|field| field.name == symbol) {
                     Some(field) => Some(field.ty),
                     None => None,
                 }
@@ -178,37 +172,37 @@ pub(parent) fn tuple_value(
             Some(each) => Expect.Ty(each),
             None => Expect.Anything,
         })
-        if checker.tuple_fields[tuple_mark..checker.tuple_fields.as_slice().len()]
+        if checker.walk.tuple_fields[tuple_mark..checker.walk.tuple_fields.as_slice().len()]
             .iter()
             .any(|field| field.name == symbol) {
             let at = checker.names.at_token(name)
-            checker.names.error(SemaError.SetTwice(name: symbol, at:)).drop()
+            checker.names.error(SemaError.Check(CheckError.SetTwice(name: symbol, at:))).drop()
             is_whole = false
             continue
         }
         let ty = checker.ty(value)
-        checker.tuple_fields.push(TupleField(name: symbol, ty:))
-        checker.stack.push(value)
+        checker.walk.tuple_fields.push(TupleField(name: symbol, ty:))
+        checker.walk.stack.push(value)
     }
     if !is_whole {
-        checker.tuple_fields.truncate(tuple_mark)
-        checker.stack.truncate(mark)
+        checker.walk.tuple_fields.truncate(tuple_mark)
+        checker.walk.stack.truncate(mark)
         return checker.error_expr(node)
     }
     // Each value's position in the type, which orders its fields by their names.
-    let written = Vec.from_slice(checker.heap, &checker.tuple_fields[tuple_mark..])
+    let written = Vec.from_slice(checker.heap, &checker.walk.tuple_fields[tuple_mark..])
     mut sorted = Vec.from_slice(checker.heap, written.as_slice())
-    checker.tuple_fields.truncate(tuple_mark)
+    checker.walk.tuple_fields.truncate(tuple_mark)
     let ty = checker.names.program.tuple(sorted.as_mut_slice())
     for nth in 0..written.len() {
         let field = &written[nth]
         let position = sorted.iter().position(|sorted| sorted.name == field.name) else {
             panic("the sorted fields are the written ones")
         }
-        let value = checker.stack[mark + nth]
+        let value = checker.walk.stack[mark + nth]
         let init = Expr.Init(field: position, value:)
         let init = checker.push(init, field.ty, checker.node(value))
-        checker.stack[mark + nth] = init
+        checker.walk.stack[mark + nth] = init
     }
     let inits = checker.take_list(mark)
     checker.push(Expr.Struct(inits), ty, node)
@@ -219,7 +213,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
     // `..` says itself what is wrong with it.
     if checker.names.node(field) != Node.Rest {
         let at = checker.names.at(field)
-        checker.names.error(SemaError.UnlabeledField(at)).drop()
+        checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
     }
     checker.expr(field, Expect.Ty(checker.error)).drop()
     Reported()
@@ -242,7 +236,7 @@ pub(parent) fn struct_fields(
     let ty = checker.resolved(ty)
     if !is_concrete(checker.names.program, ty) {
         let at = checker.names.at(node)
-        fail checker.names.error(SemaError.FieldsUnknown(ty:, at:))
+        fail checker.names.error(SemaError.Check(CheckError.FieldsUnknown(ty:, at:)))
     }
     let def = shape(checker.names.program, ty)?
     let args = NO_ARGS
@@ -290,14 +284,16 @@ pub(parent) fn positional_arg(
 ) -> Option[NodeId] {
     if args.len() != 1 {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected: 1, found: args.len(), at:)).drop()
+        checker.names
+            .error(SemaError.Check(CheckError.ArgumentCount(expected: 1, found: args.len(), at:)))
+            .drop()
         return None
     }
     let arg = checker.names.nth(args, 0)
     match checker.names.node(arg) {
         .Labeled(name:, ..) => {
             let at = checker.names.at_token(name)
-            checker.names.error(SemaError.LabeledVariant(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.LabeledVariant(at))).drop()
             return None
         },
         _ => { },
@@ -345,7 +341,7 @@ pub(parent) fn field_position(
         },
         .Tuple(..) => {
             if name.is_written {
-                program.note(name.at.file, name.at.span.start, Meaning.Undeclared)
+                program.note(name.at.file, name.at.span.start(), Meaning.Undeclared)
             }
             return position
         },
@@ -375,7 +371,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
                 .Tuple(fields) => fields,
                 _ => { panic("a tuple's fields are a tuple's") },
             }
-            let fields = checker.names.program.tuples.get(fields)
+            let fields = checker.names.program.types.tuples.get(fields)
             let found = fields.iter().position(|field| field.name == symbol)
             (found:, owner: FieldsOwner.Ty(ty))
         },
@@ -383,7 +379,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
     if found is Some(found) {
         return found
     }
-    fail checker.names.error(SemaError.NoField(of: owner, name: symbol, at:))
+    fail checker.names.error(SemaError.Check(CheckError.NoField(of: owner, name: symbol, at:)))
 }
 
 /// The type of the field at a position of a struct, a variant or a tuple, which the
@@ -418,7 +414,7 @@ fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result[u
         return *field
     }
     let of = FieldsOwner.Def(owner)
-    fail checker.names.error(SemaError.NoField(of:, name: symbol, at:))
+    fail checker.names.error(SemaError.Check(CheckError.NoField(of:, name: symbol, at:)))
 }
 
 /// The type of a field of the struct `owner` with the arguments `args`, which the module
@@ -443,9 +439,9 @@ pub(parent) fn field_ty(
         let FieldName(symbol: name, at:, is_written:) = name
         fail checker.names.error(
             if is_written {
-                SemaError.Unseen(at:, declared:, seen:)
+                SemaError.Resolve(ResolveError.Unseen(at:, declared:, seen:))
             } else {
-                SemaError.UnseenField(name:, at:, declared:, seen:)
+                SemaError.Resolve(ResolveError.UnseenField(name:, at:, declared:, seen:))
             },
         )
     }
@@ -493,7 +489,7 @@ pub(parent) fn variant_value(
     if !has_fields(checker, def, variant) {
         let at = checker.names.at(node)
         let of = FieldsOwner.Variant(def:, variant:)
-        checker.names.error(SemaError.VariantForm(of:, at:)).drop()
+        checker.names.error(SemaError.Pattern(PatternError.VariantForm(of:, at:))).drop()
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -550,8 +546,8 @@ fn inits(
         }
         let value = checker.expr(arg, Expect.Ty(ty))
         let init = checker.push(Expr.Init(field: 0, value:), ty, arg)
-        let mark = checker.stack.len()
-        checker.stack.push(init)
+        let mark = checker.walk.stack.len()
+        checker.walk.stack.push(init)
         return (inits: checker.take_list(mark), is_known: true)
     }
     named_inits(checker, of, args, node)
@@ -565,21 +561,21 @@ fn named_inits(
     node: NodeId,
 ) -> (inits: IdList[Expr], is_known: bool) {
     let field_count = fields_len(checker, of)
-    let set_mark = checker.set_fields.len()
-    checker.set_fields.resize(set_mark + (field_count else 0), false)
-    let mark = checker.stack.len()
+    let set_mark = checker.walk.set_fields.len()
+    checker.walk.set_fields.resize(set_mark + (field_count else 0), false)
+    let mark = checker.walk.stack.len()
     let is_named = init_list(checker, of, set_mark, args) is Ok(_)
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
         for field in 0..field_count {
-            if !checker.set_fields[set_mark + field] {
+            if !checker.walk.set_fields[set_mark + field] {
                 let name = field_symbol(checker, of, field)
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.MissingField(name:, at:)).drop()
+                checker.names.error(SemaError.Check(CheckError.MissingField(name:, at:))).drop()
             }
         }
     }
-    checker.set_fields.truncate(set_mark)
+    checker.walk.set_fields.truncate(set_mark)
     (inits: checker.take_list(mark), is_known: field_count is Some(_))
 }
 
@@ -655,14 +651,14 @@ fn init_node(
     }
     let ty = field_visible_ty(checker, of, field, name) catch _ { checker.error }
     let value = checker.expr(value, Expect.Ty(ty))
-    let is_set = &mut checker.set_fields[set_mark + field]
+    let is_set = &mut checker.walk.set_fields[set_mark + field]
     if replace(is_set, true) {
         let FieldName(symbol: name, at:, ..) = name
-        checker.names.error(SemaError.SetTwice(name:, at:)).drop()
+        checker.names.error(SemaError.Check(CheckError.SetTwice(name:, at:))).drop()
         return Ok(())
     }
     let init = checker.push(Expr.Init(field:, value:), ty, node)
-    checker.stack.push(init)
+    checker.walk.stack.push(init)
     Ok(())
 }
 
@@ -681,13 +677,13 @@ fn init_if(
         checker.names.known = known
         // What it sets is not set by it, and a field the value has set is set twice there too.
         mut set = Vec.new(checker.heap)
-        set.push_all(&checker.set_fields[set_mark..])
-        let inits = checker.stack.len()
+        set.push_all(&checker.walk.set_fields[set_mark..])
+        let inits = checker.walk.stack.len()
         // One that does not say which field it is is reported.
         let _is_named = init_node(checker, of, set_mark, fields)
-        checker.stack.truncate(inits)
-        checker.set_fields.truncate(set_mark)
-        checker.set_fields.push_all(set.as_slice())
+        checker.walk.stack.truncate(inits)
+        checker.walk.set_fields.truncate(set_mark)
+        checker.walk.set_fields.push_all(set.as_slice())
     }
     let set = match taken {
         Some((node: fields, known:)) => {

@@ -30,15 +30,15 @@ impl UsedLines {
             let at = ast.span(text, *item)
             if ast.node(*item) is .Use(..) {
                 let start = match used {
-                    Some(used) => used.start,
-                    None => at.start,
+                    Some(used) => used.start(),
+                    None => at.start(),
                 }
                 // A comment after the last is on its line.
-                let after = match text[at.end..].find('\n') {
-                    Some(len) => at.end + len + 1,
+                let after = match text[at.end()..].find('\n') {
+                    Some(len) => at.end() + len + 1,
                     None => text.len(),
                 }
-                used = Some(Span(start:, end: after))
+                used = Some(Span.new(start, after))
             } else if used is Some(_) {
                 break
             }
@@ -48,14 +48,14 @@ impl UsedLines {
             None => {
                 let first = *items.first()?
                 let start = match ast.list(docs_of(ast.node(first))).first() {
-                    Some(doc) => ast.span(text, *doc).start,
-                    None => ast.span(text, first).start,
+                    Some(doc) => ast.span(text, *doc).start(),
+                    None => ast.span(text, first).start(),
                 }
-                Span(start:, end: start)
+                Span.new(start, start)
             },
         }
-        let lines = &text[at.start..at.end]
-        let is_right = at.end <= end && Ast.parse(heap, lines).errors().is_empty()
+        let lines = &text[at.start()..at.end()]
+        let is_right = at.end() <= end && Ast.parse(heap, lines).errors().is_empty()
         is_right.then(|| UsedLines(at:, text: String.from(heap, lines)))
     }
 
@@ -70,7 +70,7 @@ impl UsedLines {
         let edit = difference(heap, self.text.as_str(), lines.as_str()) else {
             panic("a name that is brought in is not offered")
         }
-        let at = Span(start: self.at.start + edit.at.start, end: self.at.start + edit.at.end)
+        let at = Span.new(self.at.start() + edit.at.start(), self.at.start() + edit.at.end())
         TextEdit(at:, text: edit.text.move())
     }
 }
@@ -129,7 +129,7 @@ test "a name is brought in where it stands" fn(heap: Heap) {
         }
         let edit = lines.adding(heap, case.path)
         assert(edit.text.as_str() == case.added)
-        assert(edit.at == Span(start: case.start, end: case.end))
+        assert(edit.at == Span.new(case.start, case.end))
     }
     // The cursor is before the end of the lines, so their places are others than the tree's.
     let text = "use a\nuse c.D\n"

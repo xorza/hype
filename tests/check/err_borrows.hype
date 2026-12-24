@@ -1,3 +1,5 @@
+use core.ops.Destroy
+
 // `Buf` stands in for a `Vec`: it owns what it holds.
 struct Buf { first: i64, len: i64 }
 
@@ -246,4 +248,47 @@ fn send_named[X](sink: &Sink[X], x: X) {
 fn sent_named(sink: &Sink[&i64], far: &i64) {
     let near = 1_i64
     send_named(sink, &near)
+}
+
+// A part of a value of an array is lent, and which value a position is of is not known.
+fn element_replaced(mut xs: Array[Player, 2], at: usize) {
+    let r = &xs[0].hp
+    xs[at] = Player(hp: 5)
+    show(r)
+}
+
+// Writing one value ends no loan of what another refers to.
+fn element_kept(mut a: i64, mut b: i64, mut c: i64, mut d: i64) {
+    mut kept = &mut d
+    mut xs = [&mut a, &mut b]
+    xs[1] = {
+        kept = &mut *xs[0]
+        &mut c
+    }
+    let q = &mut *xs[0]
+    *q = 20
+    *kept = 10
+}
+
+// A destructor may change what a `&mut` of its value refers to.
+struct Emptying { of: &mut Buf }
+
+impl Destroy for Emptying { fn destroy(self: &mut Self) { self.of.first = 0 } }
+
+fn destroyed_param(w: Emptying) -> &i64 { &w.of.first }
+
+fn destroyed_local(b: &mut Buf) {
+    mut kept = &0_i64
+    {
+        let held = (name: 1_i64, w: Emptying(of: b))
+        kept = &held.w.of.first
+    }
+    show(kept)
+}
+
+fn destroyed_replaced(mut a: Buf, mut b: Buf) {
+    mut w = Emptying(of: &mut a)
+    let r = &w.of.first
+    w = Emptying(of: &mut b)
+    show(r)
 }

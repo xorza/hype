@@ -11,6 +11,9 @@ use syntax::{Node, NodeId, NodeList, Visibility};
 use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
+use crate::program::error::resolve_error::ResolveError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
@@ -20,6 +23,7 @@ use crate::program::lazy::Lazy;
 use crate::program::must_close::MustClose;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::program::variant::Variant;
 use crate::resolve::{Resolver, Visit};
 
@@ -110,12 +114,12 @@ impl Resolver<'_> {
             let (ast, text) = (&self.program.asts[file], self.program.files[file].text());
             let error = match LayoutMarker::read(ast, text, attribute) {
                 LayoutMarker::C if self.program.defs[def].kind == DefKind::Struct => continue,
-                LayoutMarker::C => Some(SemaError::LayoutOfEnum {
+                LayoutMarker::C => Some(SemaError::Marker(MarkerError::LayoutOfEnum {
                     at: self.at(attribute),
-                }),
-                LayoutMarker::Malformed => Some(SemaError::LayoutMarker {
+                })),
+                LayoutMarker::Malformed => Some(SemaError::Marker(MarkerError::LayoutMarker {
                     at: self.at(attribute),
-                }),
+                })),
                 LayoutMarker::Other => None,
             };
             if let Some(error) = error {
@@ -130,7 +134,8 @@ impl Resolver<'_> {
                     self.program.non_exhaustive.insert(def);
                 } else {
                     let at = self.at(attribute);
-                    result = Err(self.error(SemaError::NonExhaustiveMarker { at }));
+                    result =
+                        Err(self.error(SemaError::Marker(MarkerError::NonExhaustiveMarker { at })));
                 }
             } else {
                 let of = self.program.defs[def].node;
@@ -159,7 +164,7 @@ impl Resolver<'_> {
         let result = if let Some(member) = is_derived {
             if self.program.generics[def].is_empty() {
                 let at = self.at(member);
-                return Err(self.error(SemaError::DerivedOfNothing { at }));
+                return Err(self.error(SemaError::Trait(TraitError::DerivedOfNothing { at })));
             }
             self.program.derived.insert(def);
             self.declared_members(def, members)
@@ -180,7 +185,7 @@ impl Resolver<'_> {
                         unreachable!("a field's node is its declaration");
                     };
                     let at = self.at(ty);
-                    self.error(SemaError::LayoutField { at });
+                    self.error(SemaError::Resolve(ResolveError::LayoutField { at }));
                 }
             }
         }
@@ -207,11 +212,8 @@ impl Resolver<'_> {
     /// pointer, an array of them or a struct marked `@layout(c)`.
     fn is_c_field(&self, ty: TyId) -> bool {
         match self.program.types[ty] {
-            TyKind::Bool
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Ptr { .. }
-            | TyKind::Error => true,
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
+            TyKind::Ptr { pointee, .. } => !self.program.is_unsized(pointee),
             TyKind::Array { elem, .. } => self.is_c_field(elem),
             TyKind::Adt { def, .. } => self.program.has_c_layout(def),
             _ => false,
@@ -232,7 +234,10 @@ impl Resolver<'_> {
         // An enum with no variant has no value, which nothing written here takes yet.
         if variants.is_empty() {
             let at = self.program.def_location(def);
-            return Err(self.error(SemaError::Unsupported { at }));
+            return Err(self.error(SemaError::Unbuilt {
+                what: Unbuilt::EmptyEnum,
+                at,
+            }));
         }
         markers?;
         let mut result = Ok(());
@@ -294,12 +299,12 @@ impl Resolver<'_> {
                 unreachable!("a variant's node is its declaration");
             };
             let (at, first) = (self.at_token(name), self.at_token(first));
-            return Err(self.error(SemaError::Redeclared { at, first }));
+            return Err(self.error(SemaError::Resolve(ResolveError::Redeclared { at, first })));
         }
         // A function of the enum's is named as a variant is: `Shape.Circle`.
         if let Some(&method) = self.program.methods.get(&(Owner::Adt(owner), symbol)) {
             let (at, first) = (self.program.def_location(method), self.at_token(name));
-            self.error(SemaError::Redeclared { at, first });
+            self.error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
         }
         let start = index::from_usize(self.fields.len());
         let mut result = Ok(());
@@ -313,7 +318,7 @@ impl Resolver<'_> {
                 ..
             } = self.node(member)
             else {
-                result = Err(self.unsupported(member));
+                result = Err(self.unbuilt(Unbuilt::Member, member));
                 continue;
             };
             if let Err(reported) = self.member_markers(owner, member, attributes) {
@@ -322,11 +327,11 @@ impl Resolver<'_> {
             }
             if written != Visibility::Private {
                 let at = self.at(member);
-                result = Err(self.error(SemaError::PubInVariant { at }));
+                result = Err(self.error(SemaError::Resolve(ResolveError::PubInVariant { at })));
                 continue;
             }
             let Node::Name = self.node(field_name) else {
-                result = Err(self.unsupported(field_name));
+                result = Err(self.unbuilt(Unbuilt::FieldName, field_name));
                 continue;
             };
             let token = self.first_token(field_name);
@@ -344,7 +349,8 @@ impl Resolver<'_> {
                     unreachable!("a field's node is its declaration");
                 };
                 let (at, first) = (self.at_token(token), self.at(first));
-                result = Err(self.error(SemaError::Redeclared { at, first }));
+                result =
+                    Err(self.error(SemaError::Resolve(ResolveError::Redeclared { at, first })));
                 continue;
             }
             let ty = match self.stored_ty(ty, audience) {
@@ -382,11 +388,11 @@ impl Resolver<'_> {
             ..
         } = self.node(member)
         else {
-            return Err(self.unsupported(member));
+            return Err(self.unbuilt(Unbuilt::Member, member));
         };
         self.member_markers(owner, member, attributes)?;
         let Node::Name = self.node(name) else {
-            return Err(self.unsupported(name));
+            return Err(self.unbuilt(Unbuilt::FieldName, name));
         };
         let token = self.first_token(name);
         self.declarable(token)?;
@@ -401,7 +407,7 @@ impl Resolver<'_> {
                 unreachable!("a field's node is its declaration");
             };
             let (at, first) = (self.at_token(token), self.at(first));
-            return Err(self.error(SemaError::Redeclared { at, first }));
+            return Err(self.error(SemaError::Resolve(ResolveError::Redeclared { at, first })));
         }
         let seen = self.member_audience(owner, visibility);
         let ty = self.stored_ty(ty, seen)?;
@@ -436,7 +442,7 @@ impl Resolver<'_> {
         let ty = self.ty(node, audience);
         if self.names_fmt(ty) {
             let at = self.at(node);
-            return Err(self.error(SemaError::FmtField { at }));
+            return Err(self.error(SemaError::Resolve(ResolveError::FmtField { at })));
         }
         Ok(ty)
     }
@@ -448,13 +454,13 @@ impl Resolver<'_> {
         match program.types[ty] {
             TyKind::Adt { def, args } => {
                 program.lang.get(LangItem::Fmt) == Some(def)
-                    || program.args[args]
+                    || program.types.args[args]
                         .iter()
                         .any(|&arg| matches!(arg, Arg::Ty(ty) if self.names_fmt(ty)))
             }
             TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => self.names_fmt(pointee),
             TyKind::Slice(elem) | TyKind::Array { elem, .. } => self.names_fmt(elem),
-            TyKind::Tuple(fields) => program.tuples[fields]
+            TyKind::Tuple(fields) => program.types.tuples[fields]
                 .iter()
                 .any(|field| self.names_fmt(field.ty)),
             _ => false,
@@ -506,7 +512,7 @@ impl Resolver<'_> {
                             unreachable!("a field's node is its declaration");
                         };
                         let at = self.at(ty);
-                        self.error(SemaError::Cycle { def: inner, at });
+                        self.error(SemaError::Resolve(ResolveError::Cycle { def: inner, at }));
                         self.program.fields[field].ty = self.intern(TyKind::Error);
                     }
                     Visit::Open | Visit::Done => {}
@@ -545,7 +551,7 @@ impl Resolver<'_> {
             TyKind::Adt { def, args } => {
                 edges.push((field, def));
                 let start = index::to_usize(self.program.generics[def].start);
-                for (nth, &arg) in self.program.args[args].iter().enumerate() {
+                for (nth, &arg) in self.program.types.args[args].iter().enumerate() {
                     if let Arg::Ty(arg) = arg
                         && self.program.generic_params[start + nth].held.by_value
                     {
@@ -554,7 +560,7 @@ impl Resolver<'_> {
                 }
             }
             TyKind::Tuple(fields) => {
-                for inner in &self.program.tuples[fields] {
+                for inner in &self.program.types.tuples[fields] {
                     self.held(field, inner.ty, edges);
                 }
             }

@@ -212,6 +212,9 @@ export enum Rvalue {
     /// operand reads the place it is assigned to: a field is written while the next is still
     /// to be read.
     Aggregate(ty: TyId, fields: OperandsId),
+    /// An array of the type `ty`, each of its values a copy of `value`, which may be one of those
+    /// the place holds.
+    Repeat(ty: TyId, value: Operand),
     /// A value of the variant at the position `variant` of the enum `ty`, as `Aggregate`
     /// makes one of a struct.
     Variant(ty: TyId, variant: usize, fields: OperandsId),
@@ -417,6 +420,7 @@ impl Mir {
                         .Address(value) |
                         .FromAddress(value) |
                         .MeasureOf(pointer: value, ..) |
+                        .Repeat(value:, ..) |
                         .Erase(operand: value, ..) => { self.visit_operand(value, each) },
                         .MulAdd(floats) => {
                             for float in &floats {
@@ -567,6 +571,10 @@ impl Mir {
                 .Aggregate(ty:, fields:) => Rvalue.Aggregate(
                     ty: subst(program, ty, args),
                     fields: lists[fields.index()],
+                ),
+                .Repeat(ty:, value:) => Rvalue.Repeat(
+                    ty: subst(program, ty, args),
+                    value: constant(program, value, args),
                 ),
                 .Variant(ty:, variant:, fields:) => Rvalue.Variant(
                     ty: subst(program, ty, args),
@@ -901,6 +909,11 @@ impl Mir {
             .Erase(operand:, ty:) => {
                 out.append("Erase(")
                 self.dump_operand(program, operand, out)
+                out.append(" as ${ty_name(program, ty)})")
+            },
+            .Repeat(ty:, value:) => {
+                out.append("Repeat(")
+                self.dump_operand(program, value, out)
                 out.append(" as ${ty_name(program, ty)})")
             },
             .Own(place:, ty:) => {

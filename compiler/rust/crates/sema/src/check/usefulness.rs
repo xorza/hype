@@ -348,7 +348,7 @@ impl Run<'_, '_> {
                 let Expr::Literal(value) = of.exprs[literal] else {
                     unreachable!("a literal pattern's expression is a literal");
                 };
-                let ctor = match of.program.values[value] {
+                let ctor = match of.program.types.values[value] {
                     Value::Int { bits, .. } => Ctor::Int(bits),
                     Value::Float { ty, bits } => Ctor::Float(Self::canonical(ty, bits)),
                     Value::Bool(value) => Ctor::Bool(value),

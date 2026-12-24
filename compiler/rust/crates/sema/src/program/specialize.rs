@@ -147,7 +147,7 @@ impl Program {
         let Parent::Trait(trait_def) = self.defs[def].parent else {
             return None;
         };
-        let header = &self.args[args][..self.generics[trait_def].len()];
+        let header = &self.types.args[args][..self.generics[trait_def].len()];
         let Arg::Ty(ty) = header[0] else {
             unreachable!("a trait's first parameter is its type, `Self`");
         };

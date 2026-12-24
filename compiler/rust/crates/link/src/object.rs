@@ -301,7 +301,6 @@ impl Object {
                 .and_then(|bytes| bytes.try_into().ok())
                 .expect("a relocation is of an instruction of the object");
             let place = text + u64::from(relocation.offset);
-            let target = target.wrapping_add_signed(relocation.addend);
             let patched = relocation
                 .kind
                 .patch(u32::from_le_bytes(*instruction), place, target)?;

@@ -36,7 +36,7 @@ pub enum ResultOf {
 }
 
 /// The sources of a result that refers to nothing lent: the first list, as
-/// [`check_into`](Program::check_into) interns it first.
+/// [`read_program`](program.read_program) interns it first.
 pub comptime NO_SOURCES: Id[[ResultSource]] = Id.new(0)
 
 impl ResultSource {

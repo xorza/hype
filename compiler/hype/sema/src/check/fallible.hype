@@ -4,20 +4,22 @@
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
 
-use check.{Checker, Expect, FieldsOf, Question, pattern}
+use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.construct.{has_fields, positional_field}
-use check.fit.{ask, fits, given, is_same, known}
+use check.fit.{allowed, fits, given, is_same, known}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
+use collections.all_below.all_below
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
-use program.error.{FallibleForm, LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.{CheckError, FallibleForm}
+use program.error.lang_error.LangUse
 use program.lang.LangItem
-use program.ownership.is_must_close
 use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
 use resolve.adts.enum_variants
 use source.span.Location
@@ -93,7 +95,7 @@ pub(parent) fn wrapped(
     found: TyId,
     expected: TyId,
 ) -> Option[ExprId] {
-    let ret = checker.resolved(checker.ret)
+    let ret = checker.resolved(checker.flow.ret)
     if expected != ret {
         return None
     }
@@ -111,9 +113,9 @@ pub(parent) fn wrapped(
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
 /// result, which `fail` returns.
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
-    checker.exprs[expr] is .Variant(variant:, ..) &&
+    checker.body.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
-        expected == checker.resolved(checker.ret) &&
+        expected == checker.resolved(checker.flow.ret) &&
         fallible(checker, expected) is Some(ret) &&
         ret.item == LangItem.ResultTy
 }
@@ -124,7 +126,7 @@ pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: Ty
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     let ty = expect.ty() else { return Expect.Anything }
     if (expect is .Returned(..) &&
-        checker.resolved(ty) == checker.resolved(checker.ret) &&
+        checker.resolved(ty) == checker.resolved(checker.flow.ret) &&
         fallible(checker, ty) is Some(fallible)) {
         return Expect.Ty(fallible.value)
     }
@@ -144,9 +146,9 @@ fn stands_for(var: VarKind, ty: TyKind) -> bool {
 
 /// Whether the arguments `args` could be `others`, as [`could_be`] asks it of types.
 fn args_could_be(checker: &mut Checker, args: ArgsId, others: ArgsId) -> bool {
-    for nth in 0..checker.names.program.args.get(args).len() {
+    for nth in 0..checker.names.program.types.args.get(args).len() {
         let program = &*checker.names.program
-        let is_one = match program.args.get(args)[nth], program.args.get(others)[nth] {
+        let is_one = match program.types.args.get(args)[nth], program.types.args.get(others)[nth] {
             .Ty(a), .Ty(b) => could_be(checker, a, b),
             .Value(a), .Value(b) => a == b || is_inferred(checker, a) || is_inferred(checker, b),
             _, _ => false,
@@ -186,22 +188,14 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
                 could_be(checker, elem, other)
         },
         .Tuple(fields), .Tuple(other) => {
-            let len = checker.names.program.tuples.get(fields).len()
-            len == checker.names.program.tuples.get(other).len() && {
-                mut is_every = true
-                for nth in 0..len {
-                    if !({
-                        let program = &*checker.names.program
-                        let a = program.tuples.get(fields)[nth]
-                        let b = program.tuples.get(other)[nth]
-                        a.name == b.name && could_be(checker, a.ty, b.ty)
-                    }) {
-                        is_every = false
-                        break
-                    }
-                }
-                is_every
-            }
+            let len = checker.names.program.types.tuples.get(fields).len()
+            len == checker.names.program.types.tuples.get(other).len() &&
+                all_below(len, |nth| {
+                    let program = &*checker.names.program
+                    let a = program.types.tuples.get(fields)[nth]
+                    let b = program.types.tuples.get(other)[nth]
+                    a.name == b.name && could_be(checker, a.ty, b.ty)
+                })
         },
         _, _ => false,
     }
@@ -209,7 +203,7 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
 
 /// Whether a value a type holds is not known yet.
 fn is_inferred(checker: &Checker, value: ValueId) -> bool {
-    checker.names.program.values[value] is .Infer(..)
+    checker.names.program.types.values[value] is .Infer(..)
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
@@ -225,8 +219,8 @@ pub(parent) fn variant_of(
         Some(value) => {
             let ty = checker.ty(value)
             let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-            let mark = checker.stack.len()
-            checker.stack.push(init)
+            let mark = checker.walk.stack.len()
+            checker.walk.stack.push(init)
             checker.take_list(mark)
         },
         None => no_ids(),
@@ -236,9 +230,15 @@ pub(parent) fn variant_of(
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
 pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
-    jump_from_defer(checker, EVERY_LOOP, node)
-    let at = checker.names.at_token(checker.names.first_token(node))
-    let ret = exit_result(checker, LangItem.ResultTy, SemaError.FailOutsideResult(at), at) else {
+    let token = checker.names.first_token(node)
+    jump_from_defer(checker, EVERY_LOOP, token)
+    let at = checker.names.at_token(token)
+    let ret = exit_result(
+        checker,
+        LangItem.ResultTy,
+        SemaError.Check(CheckError.FailOutsideResult(at)),
+        at,
+    ) else {
         checker.expr(value, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)
     }
@@ -256,9 +256,9 @@ pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprI
         return checker.error_expr(node)
     }
     let at = checker.names.at_token(token)
-    let other = SemaError.TryReturn(item: held.item, at:)
+    let other = SemaError.Check(CheckError.TryReturn(item: held.item, at:))
     let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
-    jump_from_defer(checker, EVERY_LOOP, node)
+    jump_from_defer(checker, EVERY_LOOP, token)
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
 }
 
@@ -270,12 +270,12 @@ fn exit_result(
     other: SemaError,
     at: Location,
 ) -> Option[Fallible] {
-    if fallible(checker, checker.ret) is Some(ret) && ret.item == item {
+    if fallible(checker, checker.flow.ret) is Some(ret) && ret.item == item {
         return ret
     }
-    let ty = checker.resolved(checker.ret)
+    let ty = checker.resolved(checker.flow.ret)
     let error = if checker.kind(ty) is .Infer(..) {
-        SemaError.ClosureResult(at)
+        SemaError.Check(CheckError.ClosureResult(at))
     } else {
         other.move()
     }
@@ -315,11 +315,7 @@ pub(parent) fn catch_(
     if name is None {
         let ty = fallible.error else { panic("`catch` takes a `Result`") }
         let at = checker.names.at(node)
-        if is_must_close(checker.names.program, ty) {
-            checker.names.error(SemaError.ErrorDropped(ty:, at:)).drop()
-        } else {
-            ask(checker, ty, at, Question.ErrorDropped)
-        }
+        allowed(checker, ty, at, Use.ErrorDropped).drop()
     }
     split(checker, scrutinee, fallible, token, Absent.Caught(name:, handler:), node)
 }
@@ -332,7 +328,7 @@ fn taken_apart(
     form: FallibleForm,
 ) -> Option[(expr: ExprId, fallible: Fallible)] {
     let scrutinee = place(checker, value, Expect.Anything)
-    let ty = known(checker, checker.tys[scrutinee], value)
+    let ty = known(checker, checker.body.tys[scrutinee], value)
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
@@ -345,7 +341,9 @@ fn taken_apart(
     if checker.kind(ty) != TyKind.Error {
         let is_other = fallible is Some(_)
         let at = checker.names.at(value)
-        checker.names.error(SemaError.NotFallible(form:, is_other:, ty:, at:)).drop()
+        checker.names
+            .error(SemaError.Check(CheckError.NotFallible(form:, is_other:, ty:, at:)))
+            .drop()
     }
     None
 }
@@ -442,7 +440,7 @@ pub(parent) fn variant_pat(
     node: NodeId,
 ) -> PatId {
     let fields = match held {
-        Some(held) => checker.pat_lists.push(&[held]),
+        Some(held) => checker.body.pat_lists.push(&[held]),
         None => no_ids(),
     }
     push_pat(checker, Pat.Variant(variant:, fields:), fallible.ty, node)

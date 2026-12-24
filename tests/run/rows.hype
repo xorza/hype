@@ -1,0 +1,103 @@
+//- package
+name = "corpus.rows"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What holds values in a row compares, hashes and shows as a slice of them does, and one is copied over
+// another.
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.{Ord, Ordering}
+use core.fmt.Show
+use core.hash.{Hash, Hasher}
+use core.io_error.IoError
+use core.map.Map
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+fn hash_of[T: Hash](value: T) -> u64 {
+    mut hasher = Hasher.new()
+    value.hash(&mut hasher)
+    hasher.finish()
+}
+
+fn text[T: Show](heap: Heap, value: T) -> String {
+    String.from(heap, "${value}")
+}
+
+fn shown(heap: Heap)
+        uses Out {
+    let numbers = [1_i32, 2, 3]
+    Out.print("${numbers} ${numbers.as_slice()} ${Vec.from(heap, numbers)} ${&numbers[1..2]}")
+    let none: Vec[i32] = Vec.new(heap)
+    Out.print("${none} ${()} ${[(), ()]} ${["a", "b, c"]} ${[[1.5_f64], [2.0]]}")
+    Out.print("${Box.new(heap, [Some('x'), None])} ${[Ordering.Less, Ordering.Greater]}")
+    let done: Result[(), IoError] = Ok(())
+    let read: Result[Vec[u8], IoError] = Ok(Vec.from(heap, [104, 105]))
+    Out.print("${done} ${read}")
+    assert(text(heap, [7_u8]) == text(heap, &[7_u8]))
+}
+
+fn ordered(heap: Heap) {
+    // The first that differs decides, then the length.
+    assert([1_i32, 9] < [2, 0])
+    assert([1_i32, 2].cmp(&[1, 2]) == Ordering.Equal)
+    assert(Vec.from(heap, [1_i32, 9]) < Vec.from(heap, [2]))
+    assert(Vec.from(heap, [1_i32]) < Vec.from(heap, [1, 0]))
+    assert(Vec.from(heap, [1_i32]).cmp(&Vec.from(heap, [1])) == Ordering.Equal)
+    assert(Box.new(heap, 3_i32) > Box.new(heap, 2))
+    assert(().cmp(&()) == Ordering.Equal)
+    // An order is copied.
+    let order = 1_i32.cmp(&2)
+    let same = order
+    assert(order == same)
+    mut names = Vec.from(
+        heap,
+        [Vec.from(heap, [2_u8]), Vec.from(heap, [1, 5]), Vec.from(heap, [1])],
+    )
+    names.as_mut_slice().sort()
+    assert(
+        names ==
+            Vec.from(heap, [Vec.from(heap, [1_u8]), Vec.from(heap, [1, 5]), Vec.from(heap, [2])]),
+    )
+}
+
+fn hashed(heap: Heap) {
+    let of_slice = hash_of([1_u32, 2].as_slice())
+    assert(hash_of([1_u32, 2]) == of_slice)
+    assert(hash_of(Vec.from(heap, [1_u32, 2])) == of_slice)
+    assert(hash_of(Box.new(heap, [1_u32, 2])) == of_slice)
+    assert(hash_of([2_u32, 1]) != of_slice)
+    // Which of the two it is tells apart what holds the same.
+    let good: Result[u32, u32] = Ok(1)
+    let bad: Result[u32, u32] = Err(1)
+    assert(hash_of(good) != hash_of(bad))
+    assert(hash_of(good) == hash_of(Result[u32, u32].Ok(1)))
+    mut seen: Map[Vec[u32], i32] = Map.new(heap)
+    seen.insert(Vec.from(heap, [1, 2]), 12).drop()
+    seen.insert(Vec.from(heap, [2, 1]), 21).drop()
+    seen.insert(Vec.from(heap, [1, 2]), 13).drop()
+    assert(seen.len() == 2)
+    assert(seen.get(&Vec.from(heap, [1_u32, 2])) == Some(&13))
+}
+
+fn copied(heap: Heap)
+        uses Out {
+    mut row = [1_i32, 2, 3, 4, 5]
+    row[1..4].copy_from(&[7, 8, 9])
+    row[5..].copy_from(&[])
+    Out.print(row)
+    mut texts = Vec.from(heap, ["a", "b"])
+    texts.as_mut_slice().copy_from(&["c", "d"])
+    Out.print(texts.move())
+}
+
+fn main(heap: Heap)
+        uses Out {
+    shown(heap)
+    ordered(heap)
+    hashed(heap)
+    copied(heap)
+}

@@ -11,6 +11,9 @@ use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind}
 use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
+use program.error.marker_error.MarkerError
+use program.error.resolve_error.ResolveError
+use program.error.trait_error.TraitError
 use program.field.Field
 use program.impl_block.Owner
 use program.lang.LangItem
@@ -19,10 +22,11 @@ use program.layouts.has_c_layout
 use program.lazy.Lazy
 use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
-use program.ownership.find_must_close
+use program.ownership.{find_must_close, is_unsized}
 use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
+use program.unbuilt.Unbuilt
 use program.variant.Variant
 use resolve.{Resolver, Visit}
 use resolve.derived.declared_members
@@ -123,9 +127,9 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
             .C => if resolver.program.defs[def].kind == DefKind.Struct {
                 continue
             } else {
-                Some(SemaError.LayoutOfEnum(resolver.at(attribute)))
+                Some(SemaError.Marker(MarkerError.LayoutOfEnum(resolver.at(attribute))))
             },
-            .Malformed => Some(SemaError.LayoutMarker(resolver.at(attribute))),
+            .Malformed => Some(SemaError.Marker(MarkerError.LayoutMarker(resolver.at(attribute)))),
             .Other => None,
         }
         if error is Some(error) {
@@ -138,7 +142,7 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
                 resolver.program.non_exhaustive.insert(def)
             } else {
                 let at = resolver.at(attribute)
-                result = Err(resolver.error(SemaError.NonExhaustiveMarker(at)))
+                result = Err(resolver.error(SemaError.Marker(MarkerError.NonExhaustiveMarker(at))))
             }
         } else {
             let of = resolver.program.defs[def].node
@@ -172,7 +176,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     let result = if is_derived is Some(member) {
         if resolver.program.generics[def].is_empty() {
             let at = resolver.at(member)
-            fail resolver.error(SemaError.DerivedOfNothing(at))
+            fail resolver.error(SemaError.Trait(TraitError.DerivedOfNothing(at)))
         }
         resolver.program.derived.insert(def)
         declared_members(resolver, def, members)
@@ -190,7 +194,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
                     _ => { panic("a field's node is its declaration") },
                 }
                 let at = resolver.at(ty)
-                resolver.error(SemaError.LayoutField(at)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.LayoutField(at))).drop()
             }
         }
     }
@@ -217,10 +221,11 @@ pub(parent) fn each_member(
 }
 
 /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
-/// pointer, an array of them or a struct marked `@layout(c)`.
+/// pointer of one word, an array of them or a struct marked `@layout(c)`.
 fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
     match resolver.program.types[ty] {
-        .Bool | .Int(..) | .Float(..) | .Ptr(..) | .Error => true,
+        .Bool | .Int(..) | .Float(..) | .Error => true,
+        .Ptr(pointee:, ..) => !is_unsized(resolver.program, pointee),
         .ArrayTy(elem:, ..) => is_c_field(resolver, elem),
         .Adt(def:, ..) => has_c_layout(resolver.program, def),
         _ => false,
@@ -237,7 +242,7 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     // An enum with no variant has no value, which nothing written here takes yet.
     if variants.is_empty() {
         let at = resolver.program.def_location(def)
-        fail resolver.error(SemaError.Unsupported(at))
+        fail resolver.error(SemaError.Unbuilt(what: Unbuilt.EmptyEnum, at:))
     }
     markers?
     mut result = Ok(())
@@ -301,14 +306,14 @@ pub fn variant(
         }
         let at = resolver.at_token(name)
         let first = resolver.at_token(first)
-        fail resolver.error(SemaError.Redeclared(at:, first:))
+        fail resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
     }
     // A function of the enum's is named as a variant is: `Shape.Circle`.
     if resolver.program.methods.get(&OwnedName(owner: Owner.Adt(owner), name: symbol)) is
             Some(method) {
         let at = resolver.program.def_location(*method)
         let first = resolver.at_token(name)
-        resolver.error(SemaError.Redeclared(at:, first:)).drop()
+        resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
     }
     let start = resolver.fields.len()
     mut result = Ok(())
@@ -322,7 +327,7 @@ pub fn variant(
                 ty:,
             ),
             _ => {
-                result = Err(resolver.unsupported(member))
+                result = Err(resolver.unbuilt(Unbuilt.Member, member))
                 continue
             },
         }
@@ -335,13 +340,13 @@ pub fn variant(
         }
         if written != Visibility.Private {
             let at = resolver.at(member)
-            result = Err(resolver.error(SemaError.PubInVariant(at)))
+            result = Err(resolver.error(SemaError.Resolve(ResolveError.PubInVariant(at))))
             continue
         }
         match resolver.node(field_name) {
             .Name => { },
             _ => {
-                result = Err(resolver.unsupported(field_name))
+                result = Err(resolver.unbuilt(Unbuilt.FieldName, field_name))
                 continue
             },
         }
@@ -354,16 +359,7 @@ pub fn variant(
             _ => { },
         }
         let field_symbol = resolver.symbol(token)
-        let first = match {
-            mut found = None
-            for field in &resolver.fields[start..] {
-                if field.name == field_symbol {
-                    found = Some(field)
-                    break
-                }
-            }
-            found
-        } {
+        let first = match resolver.fields[start..].iter().find(|field| field.name == field_symbol) {
             Some(field) => Some(field.node),
             None => None,
         }
@@ -374,7 +370,7 @@ pub fn variant(
             }
             let at = resolver.at_token(token)
             let first = resolver.at(first)
-            result = Err(resolver.error(SemaError.Redeclared(at:, first:)))
+            result = Err(resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))))
             continue
         }
         let ty = match stored_ty(resolver, ty, audience) {
@@ -407,12 +403,12 @@ pub(parent) fn field(
             name:,
             ty:,
         ),
-        _ => { fail resolver.unsupported(member) },
+        _ => { fail resolver.unbuilt(Unbuilt.Member, member) },
     }
     member_markers(resolver, owner, member, attributes)?
     match resolver.node(name) {
         .Name => { },
-        _ => { fail resolver.unsupported(name) },
+        _ => { fail resolver.unbuilt(Unbuilt.FieldName, name) },
     }
     let token = resolver.first_token(name)
     resolver.declarable(token)?
@@ -427,7 +423,7 @@ pub(parent) fn field(
         }
         let at = resolver.at_token(token)
         let first = resolver.at(first)
-        fail resolver.error(SemaError.Redeclared(at:, first:))
+        fail resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
     }
     // A field is seen outside its module where it and its struct both are `pub`.
     let seen = resolver.member_audience(owner, visibility)
@@ -471,7 +467,7 @@ pub(parent) fn stored_ty(
     let ty = ty(resolver, node, audience)
     if names_fmt(resolver, ty) {
         let at = resolver.at(node)
-        fail resolver.error(SemaError.FmtField(at))
+        fail resolver.error(SemaError.Resolve(ResolveError.FmtField(at)))
     }
     Ok(ty)
 }
@@ -483,14 +479,14 @@ fn names_fmt(resolver: &Resolver, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             program.lang.get(LangItem.FmtTy) == Some(def) ||
-                program.args.get(args).iter().any(|arg| match *arg {
+                program.types.args.get(args).iter().any(|arg| match *arg {
                     .Ty(ty) => names_fmt(resolver, ty),
                     _ => false,
                 })
         },
         .Ref(pointee:, ..) | .Ptr(pointee:, ..) => names_fmt(resolver, pointee),
         .Slice(elem) | .ArrayTy(elem:, ..) => names_fmt(resolver, elem),
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| names_fmt(resolver, field.ty)),
@@ -543,7 +539,7 @@ fn nest(resolver: &mut Resolver) -> Vec[DefId] {
                         _ => { panic("a field's node is its declaration") },
                     }
                     let at = resolver.at(ty)
-                    resolver.error(SemaError.Cycle(def: inner, at:)).drop()
+                    resolver.error(SemaError.Resolve(ResolveError.Cycle(def: inner, at:))).drop()
                     let error = resolver.intern(TyKind.Error)
                     resolver.program.fields[field].ty = error
                 } else { },
@@ -588,8 +584,8 @@ pub(parent) fn held(
         .Adt(def:, args:) => {
             edges.push((field:, def:))
             let start = resolver.program.generics[def].start()
-            for nth in 0..resolver.program.args.get(args).len() {
-                let arg = resolver.program.args.get(args)[nth]
+            for nth in 0..resolver.program.types.args.get(args).len() {
+                let arg = resolver.program.types.args.get(args)[nth]
                 match arg {
                     .Ty(arg) => {
                         if resolver.program.generic_params[start + nth].held.by_value {
@@ -601,7 +597,7 @@ pub(parent) fn held(
             }
         },
         .Tuple(fields) => {
-            for inner in resolver.program.tuples.get(fields) {
+            for inner in resolver.program.types.tuples.get(fields) {
                 held(resolver, field, inner.ty, edges)
             }
         },

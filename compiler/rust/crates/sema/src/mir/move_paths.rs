@@ -227,6 +227,7 @@ impl MovePaths {
                 | Rvalue::MeasureOf {
                     pointer: operand, ..
                 }
+                | Rvalue::Repeat { value: operand, .. }
                 | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }

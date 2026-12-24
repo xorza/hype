@@ -8,6 +8,7 @@ use link::LinkError;
 use sema::{DefId, PanicKind, Undefined};
 use source::{Location, SourceError};
 
+use crate::command::OptionName;
 use crate::package_files;
 
 /// A command line that is no command.
@@ -20,10 +21,10 @@ pub(crate) enum UsageError {
     UnknownOption(OsString),
     /// An option at the end of the line, with nothing after it.
     NoValue {
-        option: &'static str,
+        option: OptionName,
     },
     RepeatedOption {
-        option: &'static str,
+        option: OptionName,
     },
     /// What follows `--target` and is no `<arch>-<os>` the compiler names.
     UnknownTarget(OsString),

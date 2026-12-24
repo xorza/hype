@@ -7,7 +7,7 @@ use inst.{Class, Op, ValueId}
 
 /// The values of instructions, by what they do, which hold where a walk down the tree of dominators
 /// is: an equal one needs none of its own.
-pub struct Known {
+pub struct KnownValues {
     /// The last entry of each bucket. Their number is a power of two.
     buckets: Vec[Option[usize]],
     entries: Vec[Entry],
@@ -26,9 +26,9 @@ struct Entry {
 /// The fewest buckets.
 comptime BUCKETS_MIN: usize = 64
 
-impl Known {
+impl KnownValues {
     pub fn new(heap: Heap) -> Self {
-        Known(buckets: Vec.new(heap), entries: Vec.new(heap))
+        KnownValues(buckets: Vec.new(heap), entries: Vec.new(heap))
     }
 
     /// Forgets all, for a function of so many instructions.

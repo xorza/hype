@@ -11,6 +11,7 @@ use crate::hir::ExprId;
 use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
 use crate::program::impl_block::Owner;
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
@@ -41,7 +42,8 @@ impl Checker<'_> {
             }
             Ok(Constructor::Variant { .. }) => {
                 let at = self.names.at(value);
-                self.names.error(SemaError::MarkerForm { at });
+                self.names
+                    .error(SemaError::Marker(MarkerError::MarkerForm { at }));
                 self.error_expr(value)
             }
             Err(Reported(())) => self.error_expr(value),
@@ -66,7 +68,11 @@ impl Checker<'_> {
                     let first = program.def_location(first);
                     program
                         .errors
-                        .push(SemaError::MarkerTwice { ty, at, first });
+                        .push(SemaError::Marker(MarkerError::MarkerTwice {
+                            ty,
+                            at,
+                            first,
+                        }));
                 }
                 found.push((ty, marker));
             }
@@ -153,7 +159,8 @@ impl Checker<'_> {
             (Asked::Value, Some(marker)) => self.comptime_value(marker, node),
             (Asked::Value, None) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::NoMarker { ty, at });
+                self.names
+                    .error(SemaError::Marker(MarkerError::NoMarker { ty, at }));
                 self.error_expr(node)
             }
         })

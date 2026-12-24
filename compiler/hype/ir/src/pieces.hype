@@ -14,8 +14,8 @@ pub struct Pieces {
     pub list: Table[Piece],
     /// The one each load and store takes, by the instruction's index.
     taken: Vec[Option[Id[Piece]]],
-    /// The address in a slot that each instruction gives, by its index.
-    addresses: Vec[Option[Within]],
+    /// Where in a slot each sum of the walk points, by its index.
+    sums: Vec[Option[Within]],
     /// What is known of each slot, by its index.
     slots: Vec[Lent],
     /// The blocks that write or read a piece, in lists by their next one.
@@ -58,7 +58,7 @@ impl Pieces {
         Pieces(
             list: Table.new(heap),
             taken: Vec.new(heap),
-            addresses: Vec.new(heap),
+            sums: Vec.new(heap),
             slots: Vec.new(heap),
             blocks: Vec.new(heap),
         )
@@ -70,8 +70,8 @@ impl Pieces {
         self.blocks.clear()
         self.taken.clear()
         self.taken.resize(function.insts.len(), None)
-        self.addresses.clear()
-        self.addresses.resize(function.insts.len(), None)
+        self.sums.clear()
+        self.sums.resize(function.insts.len(), None)
         self.slots.clear()
         let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
         self.slots.resize(function.slots.len(), unused)
@@ -86,46 +86,52 @@ impl Pieces {
                 }
             }
             let operands = function.blocks[id].end.operands()
-            self.lend(operands.own())
-            self.lend(function.list(operands.listed))
+            self.lend(function, operands.own())
+            self.lend(function, function.list(operands.listed))
+        }
+    }
+
+    /// Where in a slot a value points. A `Slot` says it itself, as it is made again wherever it is read
+    /// and may stand in no block that is walked; a sum stands before what reads it.
+    fn at(self: &Self, function: &Function, value: ValueId) -> Option[Within] {
+        match function.insts[value].op {
+            .Slot(slot) => Some(Within(slot:, offset: 0)),
+            _ => self.sums[value.index()],
         }
     }
 
     fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
         let op = function.insts[id].op
         match op {
-            .Slot(slot) => {
-                self.addresses[id.index()] = Some(Within(slot:, offset: 0))
-                return
-            },
+            .Slot(..) => return,
             .Int(op: .AddWrapping, lhs:, rhs:, ..) => {
-                if self.addresses[lhs.index()] is Some(at) {
+                if self.at(function, lhs) is Some(at) {
                     if function.insts[rhs].op is .Const(bits) {
                         let offset = at.offset.wrapping_add(bits)
-                        self.addresses[id.index()] = Some(Within(slot: at.slot, offset:))
+                        self.sums[id.index()] = Some(Within(slot: at.slot, offset:))
                         return
                     }
                 }
             },
-            .Load(access:, from:) => if self.within(from) is Some(at) {
+            .Load(access:, from:) => if self.within(function, from) is Some(at) {
                 self.take(function, block, id, at, access, false)
                 return
             },
-            .Store(access:, to:, value:) => if self.within(to) is Some(at) {
-                self.lend(&[value])
+            .Store(access:, to:, value:) => if self.within(function, to) is Some(at) {
+                self.lend(function, &[value])
                 self.take(function, block, id, at, access, true)
                 return
             },
             _ => { },
         }
         let operands = op.operands()
-        self.lend(operands.own())
-        self.lend(function.list(operands.listed))
+        self.lend(function, operands.own())
+        self.lend(function, function.list(operands.listed))
     }
 
     /// The part of a slot an address is of, where that is known here.
-    fn within(self: &Self, address: Address) -> Option[Within] {
-        let at = self.addresses[address.base.index()] else { return None }
+    fn within(self: &Self, function: &Function, address: Address) -> Option[Within] {
+        let at = self.at(function, address.base) else { return None }
         if address.index is Some(_) {
             return None
         }
@@ -134,9 +140,9 @@ impl Pieces {
     }
 
     /// What reads these may keep them.
-    fn lend(self: &mut Self, values: &[ValueId]) {
+    fn lend(self: &mut Self, function: &Function, values: &[ValueId]) {
         for value in values {
-            if self.addresses[value.index()] is Some(at) {
+            if self.at(function, *value) is Some(at) {
                 self.slots[at.slot.index()].is_lent = true
             }
         }
@@ -237,9 +243,9 @@ impl Pieces {
         self.is_value(piece).then(|| piece)
     }
 
-    /// Whether an instruction gives an address in a slot of which no memory is left.
-    pub fn is_gone(self: &Self, inst: ValueId) -> bool {
-        let at = self.addresses[inst.index()] else { return false }
+    /// Whether a sum is an address in a slot of which no memory is left.
+    pub fn is_gone(self: &Self, sum: ValueId) -> bool {
+        let at = self.sums[sum.index()] else { return false }
         let slot = self.slots[at.slot.index()]
         !slot.is_lent && !slot.is_shared
     }

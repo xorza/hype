@@ -19,7 +19,7 @@ export struct Address { export ip: Ip, export port: u16 }
 
 comptime DIGITS = "0123456789abcdef"
 
-comptime ANY: Ip = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+comptime ANY: Ip = Ip.V6(Array.filled(0))
 
 /// This machine, which no other reaches.
 pub(parent) comptime LOCAL_V4: Ip = Ip.V4([127, 0, 0, 1])
@@ -108,7 +108,7 @@ fn parse_byte(text: &Str) -> Option[u8] {
 }
 
 fn parse_v6(text: &Str) -> Option[Ip] {
-    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut bytes: Array[u8, 16] = Array.filled(0)
     let (before: start, after: end) = text.split_once("::") else {
         return if parse_groups(text, &mut bytes)? == 16 { Some(Ip.V6(bytes)) } else { None }
     }
@@ -117,15 +117,13 @@ fn parse_v6(text: &Str) -> Option[Ip] {
         return None
     }
     let started = if start.is_empty() { 0 } else { parse_groups(start, &mut bytes)? }
-    mut last = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut last: Array[u8, 16] = Array.filled(0)
     let ended = if end.is_empty() { 0 } else { parse_groups(end, &mut last)? }
     // `::` stands for one group at least.
     if started + ended > 14 {
         return None
     }
-    for nth in 0..ended {
-        bytes[16 - ended + nth] = last[nth]
-    }
+    bytes[16 - ended..].copy_from(&last[..ended])
     Some(Ip.V6(bytes))
 }
 
@@ -146,9 +144,7 @@ fn parse_groups(text: &Str, bytes: &mut Array[u8, 16]) -> Option[usize] {
             if count > 12 {
                 return None
             }
-            for nth in 0..4_usize {
-                bytes[count + nth] = four[nth]
-            }
+            bytes[count..count + 4].copy_from(&four)
             count += 4
             is_ended = true
             continue
@@ -242,7 +238,7 @@ test "an address is written as RFC 5952 has it" fn(heap: Heap) {
         (groups: [0x2001, 0xdb8, 0, 1, 1, 1, 1, 0xa00], text: "2001:db8:0:1:1:1:1:a00"),
     ]
     for (groups:, text:) in &cases {
-        mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        mut bytes: Array[u8, 16] = Array.filled(0)
         for nth in 0..8_usize {
             bytes[nth * 2] = u8.from(groups[nth] >> 8)
             bytes[nth * 2 + 1] = u8.from(groups[nth] & 0xff)

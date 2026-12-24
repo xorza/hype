@@ -7,7 +7,10 @@ use syntax::{Function, IntType, Linkage, Mutability, Node, NodeId, Safety};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
-use crate::program::error::{OperationWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::effect_error::{EffectError, OperationWhy};
+use crate::program::error::lang_error::LangError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
 use crate::program::hint::Hint;
 use crate::program::impl_block::Owner;
@@ -84,7 +87,7 @@ impl Resolver<'_> {
                     self.refuse_marker(marker);
                 } else if let Some(&(_, first)) = hints.iter().find(|&&(of, _)| of == hint) {
                     let (at, first) = (self.at(marker), self.at(first));
-                    self.error(SemaError::WrittenTwice { at, first });
+                    self.error(SemaError::Resolve(ResolveError::WrittenTwice { at, first }));
                 }
                 hints.push((hint, marker));
                 continue;
@@ -101,7 +104,7 @@ impl Resolver<'_> {
         if operation_of.is_some() && !uses.is_empty() {
             let at = self.at(self.nth(uses, 0));
             let why = OperationWhy::Uses;
-            self.error(SemaError::OperationForm { why, at });
+            self.error(SemaError::Effect(EffectError::OperationForm { why, at }));
         }
         let mut receiver = Ok(false);
         self.tys.clear();
@@ -125,7 +128,7 @@ impl Resolver<'_> {
                 (!self.is_receiver(ty, self_ty)).then(|| self.at(written))
             };
             receiver = match at {
-                Some(at) => Err(self.error(SemaError::Receiver { at })),
+                Some(at) => Err(self.error(SemaError::Resolve(ResolveError::Receiver { at }))),
                 None => receiver.map(|_| true),
             };
         }
@@ -157,7 +160,7 @@ impl Resolver<'_> {
         if linkage == Linkage::Own && !matches!(self_of, Some(SelfOf::Impl(_))) {
             self.reports_several(params, returned, result_from);
         }
-        let params = self.program.ty_lists.intern(&tys);
+        let params = self.program.types.lists.intern(&tys);
         let signature = Signature {
             params,
             ret,
@@ -198,7 +201,7 @@ impl Resolver<'_> {
             Some(SelfOf::Impl(_) | SelfOf::Trait) => None,
         };
         let Some(intrinsic) = found else {
-            let reported = self.error(SemaError::UnknownIntrinsic { at });
+            let reported = self.error(SemaError::Lang(LangError::UnknownIntrinsic { at }));
             self.program.intrinsics.insert(def, Err(reported));
             return Err(reported);
         };
@@ -219,6 +222,7 @@ impl Resolver<'_> {
             [Mutability::Shared, Mutability::Mutable]
                 .map(|mutability| self.reference(mutability, ty))
         });
+        let is_copied = self_ty.is_some_and(|ty| self.program.is_copy(ty, self.env()));
         let program = &*self.program;
         let generics = program.generics[def].clone();
         let generics =
@@ -229,7 +233,7 @@ impl Resolver<'_> {
                 Some(GenericKind::Ty { default: None, .. })
             )
         };
-        let params = &program.ty_lists[signature.params];
+        let params = &program.types.lists[signature.params];
         let Signature {
             ret,
             has_receiver,
@@ -479,6 +483,17 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
+            (Intrinsic::Filled, Some(self_ty)) => {
+                let TyKind::Array { elem, .. } = program.types[self_ty] else {
+                    unreachable!("it is found in the block of an array");
+                };
+                generics.len() == 2
+                    && !has_receiver
+                    && *params == [elem]
+                    && ret == self_ty
+                    && safety == Safety::Safe
+                    && is_copied
+            }
             (Intrinsic::Forget, None) => {
                 generics.len() == 1
                     && is_ty(0)
@@ -541,7 +556,7 @@ impl Resolver<'_> {
             _ => unreachable!("an intrinsic is found where it is declared"),
         };
         if !is_shape {
-            return Err(self.error(SemaError::IntrinsicShape { intrinsic, at }));
+            return Err(self.error(SemaError::Lang(LangError::IntrinsicShape { intrinsic, at })));
         }
         Ok(())
     }

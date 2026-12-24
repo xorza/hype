@@ -1,0 +1,36 @@
+src/main.hype:10:17: error: the compiler does not check this yet: an associated type stated through another
+    type Item = Self.Other
+                ^^^^^^^^^^
+src/main.hype:15:14: error: the compiler does not check this yet: a field's name of this form
+struct Odd { Held.value: i32 }
+             ^^^^^^^^^^
+src/main.hype:17:19: error: the compiler does not check this yet: a bound of a type's parameter
+struct Bounded[T: Has] { value: T }
+                  ^^^
+src/main.hype:19:17: error: the compiler does not check this yet: the type `Type`
+fn of_types(ty: Type) { }
+                ^^^^
+src/main.hype:23:37: error: the compiler does not check this yet: an associated type of a type that is known
+impl Held { fn item(self: &Self) -> Self.Item { 1 } }
+                                    ^^^^^^^^^
+src/main.hype:29:31: error: the compiler does not check this yet: a closure in a comptime value
+comptime BY_NAME: i32 = takes(double)
+                              ^^^^^^
+src/main.hype:31:35: error: the compiler does not check this yet: a closure or a function's name where nothing states a `fn` type
+comptime BY_CLOSURE: i32 = takes(&|x| x)
+                                  ^^^^^
+src/main.hype:37:11: error: the compiler does not check this yet: `move` that is not called
+    known(held.move)
+          ^^^^^^^^^
+src/main.hype:38:19: error: the compiler does not check this yet: an item with its arguments as a value
+    let _picked = pick[i32]
+                  ^^^^^^^^^
+src/main.hype:39:17: error: the compiler does not check this yet: the type `Type`
+    let _type = Type
+                ^^^^
+src/main.hype:40:5: error: the compiler does not check this yet: the type `Type`
+    Type()
+    ^^^^
+src/main.hype:41:5: error: expected a function
+    (held.value)()
+    ^^^^^^^^^^^^

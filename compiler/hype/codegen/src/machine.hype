@@ -6,10 +6,11 @@ use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.panic.panic
 use ir.function.Function
 use ir.inst.{Access, Class, Op, Test}
 use names.{Named, Names}
-use reg.Reg
+use reg.{FpReg, Reg}
 use registers.{AnyReg, Needs, Registers}
 use system.System
 
@@ -53,7 +54,8 @@ pub trait Machine {
     fn leave(self: &mut Self, saved: &[AnyReg])
 
     /// Writes an instruction whose result goes to `result`, and which reads each value of its own
-    /// where `places` says.
+    /// where `places` says. An address may be any distance from its base: one that the instruction
+    /// does not reach is made in a register the machine keeps.
     fn write(self: &mut Self, step: Step, site: Site)
 
     /// Goes on at `yes` where a test holds and at `no` where not, one of which is what is written
@@ -139,9 +141,9 @@ pub enum Place {
     Frame(offset: u64),
 }
 
-/// An address: a register and a number of bytes above it.
+/// An address: a register and a number of bytes past it.
 @derive(Copy)
-pub struct Mem { pub base: Reg, pub offset: u64 }
+pub struct Mem { pub base: Reg, pub offset: i64 }
 
 /// What the system starts: it keeps where the arguments and the environment are in `words`,
 /// `start_data`'s, calls `runtime`, the library's, where there is one, runs `main` and ends the
@@ -161,4 +163,24 @@ pub enum Status {
     Zero,
     /// What it returns.
     Returned,
+}
+
+/// The register that an instruction gives its word in.
+pub fn given(result: Option[AnyReg]) -> Reg {
+    let reg = result else { panic("the instruction gives a value") }
+    reg.reg()
+}
+
+/// The register that an instruction gives its float in.
+pub fn given_fp(result: Option[AnyReg]) -> FpReg {
+    let reg = result else { panic("the instruction gives a value") }
+    reg.fp()
+}
+
+/// The register a float is read from.
+pub fn fp(place: Place) -> FpReg {
+    match place {
+        .Reg(reg) => reg.fp(),
+        _ => panic("the float is in a register"),
+    }
 }

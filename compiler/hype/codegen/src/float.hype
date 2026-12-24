@@ -1,0 +1,35 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use ir.inst.Class
+use syntax.number_type.FloatType
+
+/// Which float a floating-point register is read as.
+@derive(Copy, Eq)
+pub enum FloatSize {
+    /// An `f32`, with a general register read as its low 32 bits.
+    S,
+    /// An `f64`.
+    D,
+}
+
+/// An operation on two floats.
+@derive(Copy, Eq)
+pub enum FloatOp { Add, Sub, Mul, Div }
+
+impl FloatSize {
+    pub fn of(ty: FloatType) -> Self {
+        match ty {
+            .F32 => FloatSize.S,
+            .F64 => FloatSize.D,
+        }
+    }
+
+    pub fn of_class(class: Class) -> Self {
+        match class {
+            .F32 => FloatSize.S,
+            .F64 => FloatSize.D,
+            .Nothing | .Word => panic("it is a float"),
+        }
+    }
+}

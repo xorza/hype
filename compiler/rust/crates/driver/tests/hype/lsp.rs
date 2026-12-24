@@ -7,11 +7,15 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::LazyLock;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use corpus::{Mutator, Suite, side_by_side};
 
+use crate::run::fed;
 use crate::self_hosted::{COMPILER, cases};
-use crate::{SCRATCH, fed, repository};
+use crate::{SCRATCH, repository};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -131,11 +135,16 @@ fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> St
 /// A cache with nothing in it, which no server writes to.
 static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &[]));
 
-/// A server that has started, with its input open.
+/// How long a server has for one message: many times what the slowest takes on a machine that runs
+/// every other test beside it.
+const WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// A server that has started, with its input open. It is stopped with the test that has it.
 struct Server {
     child: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    input: Option<ChildStdin>,
+    said: Receiver<String>,
+    reader: Option<JoinHandle<()>>,
 }
 
 impl Server {
@@ -147,10 +156,20 @@ impl Server {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let (sender, said) = channel();
+        let reader = thread::spawn(move || {
+            while let Some(message) = read(&mut output) {
+                if sender.send(message).is_err() {
+                    return;
+                }
+            }
+        });
         let mut server = Self {
-            input: child.stdin.take().unwrap(),
-            output: BufReader::new(child.stdout.take().unwrap()),
+            input: child.stdin.take(),
             child,
+            said,
+            reader: Some(reader),
         };
         server
             .send(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{}}}"#);
@@ -159,7 +178,8 @@ impl Server {
     }
 
     fn send(&mut self, message: &str) {
-        self.input.write_all(frame(message).as_bytes()).unwrap();
+        let input = self.input.as_mut().unwrap();
+        input.write_all(frame(message).as_bytes()).unwrap();
     }
 
     /// The next message, once it comes.
@@ -169,29 +189,49 @@ impl Server {
 
     /// The next message, or `None` where the server ends before it.
     fn next_or_end(&mut self) -> Option<String> {
-        let mut header = String::new();
-        if self.output.read_line(&mut header).unwrap() == 0 {
-            return None;
+        match self.said.recv_timeout(WAIT_MAX) {
+            Ok(message) => Some(message),
+            Err(RecvTimeoutError::Disconnected) => {
+                if let Some(reader) = self.reader.take() {
+                    reader.join().unwrap();
+                }
+                None
+            }
+            Err(RecvTimeoutError::Timeout) => panic!("nothing is said in {WAIT_MAX:?}"),
         }
-        let len = header.trim().strip_prefix("Content-Length: ").unwrap();
-        let mut message = vec![0; len.parse().unwrap()];
-        self.output.read_line(&mut header).unwrap();
-        self.output.read_exact(&mut message).unwrap();
-        Some(String::from_utf8(message).unwrap())
     }
 
     /// Ends its input, with nothing more said.
     fn end(mut self) {
-        drop(self.input);
-        let mut rest = String::new();
-        self.output.read_to_string(&mut rest).unwrap();
-        assert_eq!(rest, "");
+        drop(self.input.take());
+        assert_eq!(self.next_or_end(), None);
         assert_eq!(self.child.wait().unwrap().code(), Some(1));
     }
 }
 
+impl Drop for Server {
+    fn drop(&mut self) {
+        // One that ended is no error.
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+}
+
+/// The next message of a server's output, or `None` at its end.
+fn read(output: &mut BufReader<ChildStdout>) -> Option<String> {
+    let mut header = String::new();
+    if output.read_line(&mut header).unwrap() == 0 {
+        return None;
+    }
+    let len = header.trim().strip_prefix("Content-Length: ").unwrap();
+    let mut message = vec![0; len.parse().unwrap()];
+    output.read_line(&mut header).unwrap();
+    output.read_exact(&mut message).unwrap();
+    Some(String::from_utf8(message).unwrap())
+}
+
 /// The path of a folder as the system names it, which is how the server does.
-fn real(folder: &Path) -> PathBuf {
+pub(crate) fn real(folder: &Path) -> PathBuf {
     let real = fs::canonicalize(folder).unwrap();
     PathBuf::from(real.to_str().unwrap().trim_start_matches(r"\\?\"))
 }
@@ -235,6 +275,81 @@ fn a_workspace_is_checked_while_its_files_are_open() {
     assert_eq!(
         server.next(),
         told(&app, None, &[(1, 24, 29, "expected `u8`, found `bool`")])
+    );
+    server.end();
+}
+
+/// This editor tells nothing of the disk, where a file is another since the program was read: a rename is of
+/// the files as they are.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_name_is_changed_in_the_files_as_they_are() {
+    let files: [(&str, &[u8]); 5] = [
+        ("workspace.hype", b"members = [\"app\", \"lib\"]\n"),
+        ("lib/package.hype", b"name = \"t.lib\"\n"),
+        ("lib/src/lib.hype", b"export fn one() { }\n"),
+        (
+            "app/package.hype",
+            b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
+        ),
+        (
+            "app/src/main.hype",
+            b"use lib.lib.one\nfn main() { one() }\n",
+        ),
+    ];
+    let root = real(&SCRATCH.folder("lsp/rename", &files));
+    let mut server = Server::start();
+    server.send(&opened(&root, "lib/src/lib.hype", "export fn one() { }\n"));
+    let library = uri(&root.join("lib/src/lib.hype"));
+    assert_eq!(server.next(), told(&library, Some(1), &[]));
+    fs::write(
+        root.join("app/src/main.hype"),
+        "// One.\n\nuse lib.lib.one\nfn main() { one() }\n",
+    )
+    .unwrap();
+    server.send(&asked("rename", &library, 0, 11));
+    let edit = |line: u32, start: u32| {
+        let end = start + 3;
+        format!(
+            r#"{{"range":{{"start":{{"line":{line},"character":{start}}},"end":{{"line":{line},"character":{end}}}}},"newText":"other"}}"#
+        )
+    };
+    let answer = server.next();
+    let app = uri(&root.join("app/src/main.hype"));
+    for (uri, edits) in [
+        (&app, format!("{},{}", edit(2, 12), edit(3, 12))),
+        (&library, edit(0, 10)),
+    ] {
+        assert!(answer.contains(uri.as_str()), "{answer}");
+        assert!(answer.contains(&format!("[{edits}]")), "{answer}");
+    }
+    server.end();
+}
+
+/// A file may be open before its folder is there.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_is_found_once_its_folder_is_made() {
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"name = \"t.app\"\n"),
+        ("src/main.hype", b"fn main() { }\n"),
+    ];
+    let root = real(&SCRATCH.folder("lsp/missing", &files));
+    let text = "export fn one() -> u8 { true }\n";
+    let path = "src/new/one.hype";
+    let one = uri(&root.join(path));
+    let mut server = Server::start();
+    server.send(&opened(&root, path, text));
+    // By itself it is checked for its syntax alone.
+    assert_eq!(server.next(), told(&one, Some(1), &[]));
+    fs::create_dir(root.join("src/new")).unwrap();
+    fs::write(root.join(path), text).unwrap();
+    server.send(&format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didSave","params":{{"textDocument":{{"uri":"{one}"}}}}}}"#
+    ));
+    assert_eq!(
+        server.next(),
+        told(&one, Some(1), &[(0, 24, 28, "expected `u8`, found `bool`")])
     );
     server.end();
 }
@@ -397,8 +512,5 @@ fn no_text_of_a_file_ends_the_server() {
                 }
             }
         }
-        // An error of another file may be told after it.
-        server.child.kill().unwrap();
-        server.child.wait().unwrap();
     });
 }

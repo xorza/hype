@@ -1,6 +1,5 @@
 //! What an error, a dump and a panic call a definition, an instance, a type and a place.
 
-use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
@@ -18,7 +17,7 @@ use program.result_source.{ResultOf, is_by_rule}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
@@ -39,7 +38,7 @@ export fn run_file(program: &Program, file: FileId) -> RunFile {
 /// A place in a function that ran, as all that is said of a run names it:
 /// `path:line:col`.
 pub fn run_place(program: &Program, at: Location) -> RunPlace {
-    RunPlace(file: run_file(program, at.file), at: program.files[at.file].line_col(at.span.start))
+    RunPlace(file: run_file(program, at.file), at: program.files[at.file].line_col(at.span.start()))
 }
 
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
@@ -65,7 +64,7 @@ export fn test_name(program: &Program, def: DefId) -> TestName {
 /// path where two names meet alone, as a function's name would tell what else is there; a
 /// number, which no one reads.
 export fn instance_path(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program:, instance:, naming: Naming.Path)
+    InstancePath(program:, instance:, naming: Naming.Symbol)
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
@@ -124,7 +123,7 @@ pub(parent) fn step_note(program: &Program, step: Step) -> Note {
 
 /// The type of the argument `nth` of `args`, which is a type's.
 pub(parent) fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
-    match program.args.get(args)[nth] {
+    match program.types.args.get(args)[nth] {
         .Ty(ty) => ty,
         .Value(..) => panic("the argument is a type parameter's"),
     }
@@ -143,17 +142,17 @@ pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
-    ArgsText(program:, args: program.args.get(args), naming: Naming.Name)
+    ArgsText(program:, args: program.types.args.get(args), naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
 pub fn typed_value_text(program: &Program, value: ValueId) -> ValueText {
-    ValueText(value: program.values[value], texts: &program.symbols, is_typed: true)
+    ValueText(value: program.types.values[value], texts: &program.symbols, is_typed: true)
 }
 
 /// A value, shown as a program writes it, without its type.
 pub fn value_text(program: &Program, value: ValueId) -> ValueText {
-    ValueText(value: program.values[value], texts: &program.symbols, is_typed: false)
+    ValueText(value: program.types.values[value], texts: &program.symbols, is_typed: false)
 }
 
 /// The type as a sentence names it: in backticks, or a literal's that nothing states by
@@ -309,7 +308,7 @@ impl Show for ItemName {
         // The body of one instance alone, and the fields of one type.
         if program.defs[self.def].kind is .Fn | .Struct {
             if specialized(program, self.def) is Some(Instance(args:, ..)) {
-                ArgsText(program:, args: program.args.get(args), naming:).show(out)
+                ArgsText(program:, args: program.types.args.get(args), naming:).show(out)
             }
         }
     }
@@ -323,16 +322,18 @@ impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
         let InstancePath(program:, instance: Instance(def:, args:), naming:) = *self
         DefPath(program:, def:, naming:).show(out)
-        ArgsText(program:, args: program.args.get(args), naming:).show(out)
+        ArgsText(program:, args: program.types.args.get(args), naming:).show(out)
     }
 }
 
 /// What a type's text calls the structs, the enums and the traits in it.
-@derive(Copy)
+@derive(Copy, Eq)
 enum Naming {
     Name,
     /// The module's path before the name.
     Path,
+    /// The path, and of a `fn` what no program writes, so two types have two texts.
+    Symbol,
 }
 
 impl Naming {
@@ -340,7 +341,7 @@ impl Naming {
     fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
             .Name => out.put(program.symbols.text(program.defs[def].name)),
-            .Path => DefPath(program:, def:, naming: self).show(out),
+            .Path | .Symbol => DefPath(program:, def:, naming: self).show(out),
         }
     }
 }
@@ -356,7 +357,10 @@ impl Show for ArgsText {
             let arg = args[nth]
             out.put(if nth == 0 { "[" } else { ", " })
             match arg {
-                .Ty(ty) => { TyName(program: self.program, ty:, naming: self.naming).show(out) },
+                .Ty(ty) => {
+                    let name = TyName(program: self.program, ty:, naming: self.naming)
+                    TyPart(name:).show(out)
+                },
                 .Value(value) => out.write("${value_text(self.program, value)}"),
             }
         }
@@ -368,20 +372,43 @@ impl Show for ArgsText {
 }
 
 /// A type, shown as a program writes it.
+@derive(Copy)
 export struct TyName { pub(parent) program: &Program, pub(parent) ty: TyId, naming: Naming }
 
 impl TyName {
     /// A type in this one, named as this one is.
-    fn part(self: &Self, ty: TyId) -> TyName {
-        TyName(program: self.program, ty:, naming: self.naming)
+    fn part(self: &Self, ty: TyId) -> TyPart {
+        TyPart(name: TyName(program: self.program, ty:, naming: self.naming))
     }
 
     fn args(self: &Self, args: ArgsId) -> ArgsText {
-        ArgsText(program: self.program, args: self.program.args.get(args), naming: self.naming)
+        ArgsText(
+            program: self.program,
+            args: self.program.types.args.get(args),
+            naming: self.naming,
+        )
     }
 
     fn def(self: &Self, def: DefId, out: &mut Writer) {
         self.naming.def(self.program, def, out)
+    }
+}
+
+/// The most types a part of one is written with where a message says it: a reader needs no more,
+/// and one that doubles each time a function calls itself is megabytes of text.
+comptime SAID_MAX: usize = 256
+
+/// A type in another, and `…` where it is one of more than [`SAID_MAX`] types.
+@derive(Copy)
+struct TyPart { name: TyName }
+
+impl Show for TyPart {
+    fn show(self: &Self, out: &mut Writer) {
+        let TyName(program:, ty:, naming:) = &self.name
+        if *naming == Naming.Name && program.types.facts(*ty).node_count > SAID_MAX {
+            return out.put("…")
+        }
+        self.name.show(out)
     }
 }
 
@@ -416,10 +443,18 @@ impl Show for TyName {
                     threads.show(out)
                 }
             },
-            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, threads:, ..)) => {
+            .Fn(
+                FnTy(
+                    head: FnHead(asyncness:, result_from:, threads:),
+                    params:,
+                    ret:,
+                    given:,
+                    given_params:,
+                ),
+            ) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
-                let all = program.ty_lists.get(params)
+                let all = program.types.lists.get(params)
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
@@ -481,6 +516,20 @@ impl Show for TyName {
                     self.part(program.pointee(pair)).show(out)
                 }
                 threads.show(out)
+                if self.naming == Naming.Symbol {
+                    for (start:, regions:) in &[
+                        (start: " given result(", regions: given),
+                        (start: " given params(", regions: given_params),
+                    ] {
+                        let regions = program.positions.get(*regions)
+                        for nth in 0..regions.len() {
+                            out.write("${if nth == 0 { *start } else { ", " }}${regions[nth]}")
+                        }
+                        if !regions.is_empty() {
+                            out.put(")")
+                        }
+                    }
+                }
             },
             .Closure(ClosureTy(def:, args:)) => {
                 let path = DefPath(program: self.program, def:, naming: self.naming)
@@ -498,8 +547,8 @@ impl Show for TyName {
             },
             .Tuple(fields) => {
                 out.put("(")
-                for nth in 0..self.program.tuples.get(fields).len() {
-                    let field = &self.program.tuples.get(fields)[nth]
+                for nth in 0..self.program.types.tuples.get(fields).len() {
+                    let field = &self.program.types.tuples.get(fields)[nth]
                     if nth > 0 {
                         out.put(", ")
                     }
@@ -535,7 +584,7 @@ impl Show for TraitName {
     fn show(self: &Self, out: &mut Writer) {
         let TraitName(program:, of:, naming:) = *self
         naming.def(program, of.def, out)
-        let args = program.args.get(of.args)
+        let args = program.types.args.get(of.args)
         ArgsText(program:, args: &args[1..], naming:).show(out)
     }
 }

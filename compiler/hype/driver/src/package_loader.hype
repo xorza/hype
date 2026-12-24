@@ -5,21 +5,21 @@ use cache.Cache
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.path.join
 use core.string.String
 use core.vec.Vec
 use folder.Folder
 use intrinsics.core_files
 use load_error.LoadError
-use manifest.dependency.{Dependency, Source}
+use manifest.dependency.Dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use package_files
 use package_graph.PackageGraph
 use reader.Reader
 use sema.program.Program
 use sema.program.module.{EXTENSION, FOLDER}
-use sema.program.package.{Chooser, Package, PackageId, PackagePlace, Role, Symbol}
+use sema.program.package.{Chooser, PackageId, PackagePlace, Role, Symbol}
 use source.source_file.{FileId, SourceFile}
 use std.clock.Clock
 use std.env.Env
@@ -235,16 +235,32 @@ impl PackageLoader {
             PackagePlace(workspace:, role:, chooser:, release:),
         )
         self.ids[place] = Some(id)
-        let folder = &self.graph.nodes[place].folder
-        for module in package_files.modules(heap, folder.at.as_str())? {
-            let inner = &module.path.as_str()[folder.at.len()..]
-            let shown = String.from(heap, "${folder.shown}${inner}")
-            let file = package_files.read_as(
-                heap,
-                module.path.as_str(),
-                shown.move(),
-                self.graph.reader,
-            )?
+        let node = &self.graph.nodes[place]
+        let fetched = match &node.origin {
+            Some(origin) => Some(
+                (
+                    kept: self.graph.kept.get(&origin.hash) else { panic("each release is kept") },
+                    folder: origin.folder.as_str(),
+                ),
+            ),
+            None => None,
+        }
+        let (modules:, above:) = match fetched {
+            Some((kept:, folder:)) => (modules: kept.modules(heap, folder)?, above: folder),
+            None => {
+                let folder = node.folder.at.as_str()
+                (modules: package_files.modules(heap, folder)?, above: folder)
+            },
+        }
+        for module in modules.move() {
+            let path = module.path.as_str()
+            let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
+            let shown = join(heap, node.folder.shown.as_str(), inner)
+            let reader = self.graph.reader
+            let file = match fetched {
+                Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
+                None => package_files.read_as(heap, path, shown.move(), reader)?,
+            }
             mut names: Vec[&Str] = Vec.new(heap)
             for name in &module.names {
                 names.push(name.as_str())

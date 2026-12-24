@@ -6,6 +6,7 @@ use core.sync.Atomic
 use core.vec.Vec
 use error.CodegenError
 use ir.program.Functions
+use ir.verify.Verify
 use link.object.{FUNCTION_ALIGN, Object}
 use link.relocation.{Relocation, SymbolRef}
 use machine.Machine
@@ -16,7 +17,7 @@ use sema.program.instance.InstanceId
 use std.threads.Threads
 use symbols.Symbols
 use system.System
-use writer.{Ends, Job, Verify, Writer}
+use writer.{Ends, Job, Writer}
 
 /// How many threads write functions at most, where the machine runs as many.
 comptime WRITERS_MAX: usize = 64

@@ -45,7 +45,7 @@ impl Gap {
                     let line = &line[..(line.find('\n') else line.len())]
                     let comment_end = at + line.trim_ascii().len()
                     self.comments.push(
-                        Comment(at: Span(start: at, end: comment_end), line_ends: self.line_ends),
+                        Comment(at: Span.new(at, comment_end), line_ends: self.line_ends),
                     )
                     self.line_ends = 0
                     at = comment_end
@@ -104,7 +104,7 @@ test "a gap is its comments and its line ends" fn(heap: Heap) {
     ] {
         assert(gap.is_blank_next() == *is_blank)
         let found = gap.take() else { panic("a comment is left") }
-        assert(&text[found.at.start..found.at.end] == *comment)
+        assert(&text[found.at.start()..found.at.end()] == *comment)
         assert(found.line_ends == *line_ends)
     }
     assert(gap.is_blank_next())
@@ -113,7 +113,7 @@ test "a gap is its comments and its line ends" fn(heap: Heap) {
     // At the start of a text no comment is on the line of a token.
     gap.read("// a\nb", 0, 5)
     assert(gap.take_trailing() is None)
-    assert(gap.take() == Some(Comment(at: Span(start: 0, end: 4), line_ends: 1)))
+    assert(gap.take() == Some(Comment(at: Span.new(0, 4), line_ends: 1)))
     gap.read(" // a\nb", 1, 6)
-    assert(gap.take_trailing() == Some(Comment(at: Span(start: 1, end: 5), line_ends: 0)))
+    assert(gap.take_trailing() == Some(Comment(at: Span.new(1, 5), line_ends: 0)))
 }

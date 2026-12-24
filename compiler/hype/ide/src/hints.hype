@@ -48,8 +48,8 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
         let token = tokens.at(name.start)
         // What the compiler holds for a `for` or an `else` stands at the word.
         if tokens.get(token).kind != TokenKind.Ident ||
-                name.start < within.start ||
-                name.start >= within.end ||
+                name.start < within.start() ||
+                name.start >= within.end() ||
                 binding != TokenKey(file:, token:) ||
                 typed.contains(&token) ||
                 colon_of_short(tokens, token) is Some(_) {
@@ -60,7 +60,7 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
             continue
         }
         let ty = String.from(heap, ty_name(program, holds.ty))
-        hints.push(hint(heap, tokens.span(text, token).end, ty.move()))
+        hints.push(hint(heap, tokens.span(text, token).end(), ty.move()))
     }
     hints.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
     hints

@@ -466,6 +466,7 @@ impl Regions {
                         | Rvalue::MeasureOf {
                             pointer: operand, ..
                         }
+                        | Rvalue::Repeat { value: operand, .. }
                         | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }

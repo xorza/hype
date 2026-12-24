@@ -23,10 +23,23 @@ impl Named for Cat {
 
 @cold fn unreached() { }
 
+// Two instances for two `fn` types that read alike: the reference one takes is of each call, and that
+// of the other the same at every call.
+struct Taker[T] { f: &fn(T) }
+
+@cold fn size[F](f: F) -> usize { 8 }
+
+@cold fn any(f: &fn(&i64)) -> usize { size(f) }
+
+@cold fn one(t: Taker[&i64]) -> usize { size(t.f) }
+
+@cold fn both(f: &fn(&i64)) -> usize { any(f) + one(Taker(f:)) }
+
 fn main() {
     let by = 5_i64
     told(&Cat(age: 3)).drop()
     twice(|n| n + by).drop()
     once(|n| n - by).drop()
     if by == 6 { halt() }
+    both(|n| { }).drop()
 }

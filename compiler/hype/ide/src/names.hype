@@ -25,12 +25,12 @@ pub struct Named { pub at: Span, pub meanings: Vec[Meaning] }
 pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
     let token = name_token(program.ast(file), offset)?
     let at = program.token_location(file, token).span
-    if offset > at.end {
+    if offset > at.end() {
         return None
     }
     mut meanings: Vec[Meaning] = Vec.new(program.heap)
     for (key: name, ..) in names_of(program, file)? {
-        if name.start == at.start && name.meaning != Meaning.Undeclared {
+        if name.start == at.start() && name.meaning != Meaning.Undeclared {
             meanings.push(name.meaning)
         }
     }
@@ -73,9 +73,7 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
             program.token_location(node.file, declared_name(program.ast(node.file), node.node))
         },
         .Binding(place) => program.token_location(place.file, place.token),
-        .Module(module) => {
-            Location(file: program.module(module).file(), span: Span(start: 0, end: 0))
-        },
+        .Module(module) => { Location(file: program.module(module).file(), span: Span.new(0, 0)) },
         .Undeclared => return None,
     })
 }

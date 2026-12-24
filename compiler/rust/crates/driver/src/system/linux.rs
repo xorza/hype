@@ -69,6 +69,8 @@ impl<W: Write> System<'_, W> {
             LinuxCall::Mkdirat => {
                 Self::path_at(machine, a, b).and_then(|path| Ok(Self::make_folder(&path)?))
             }
+            // With a flag it takes a folder away, which this does not.
+            LinuxCall::Unlinkat if Self::number(c)? != 0 => return Err(Unanswered::Unknown),
             LinuxCall::Unlinkat => {
                 Self::path_at(machine, a, b).and_then(|path| Ok(Self::remove(&path)?))
             }
@@ -120,7 +122,7 @@ impl<W: Write> System<'_, W> {
                 return Err(Errno::NotAFolder.into());
             }
             self.open_path(path)?
-        } else if flags == folder {
+        } else if flags == folder || flags == 0 && path.is_dir() {
             self.open_folder(&path)?
         } else {
             self.open(&path, &OpenFlags::LINUX.read(flags, mode)?)?

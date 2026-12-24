@@ -1,0 +1,112 @@
+use check.closure.ClosureFrame
+use check.effects.InForce
+use check.pattern.{OrFrame, OrName, PatName}
+use collections.id.Run
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use hir.{ExprId, PatId}
+use program.ty.{Arg, TupleField, TyId}
+use syntax.node.NodeId
+
+/// What the check of a body is in the middle of, the innermost last: what stands around the place
+/// being checked, and the lists being built. Nothing between two bodies.
+pub struct Walk {
+    /// The expressions of the lists being built, the innermost last.
+    pub stack: Vec[ExprId],
+    /// Which fields the struct values being built have set, the innermost last.
+    pub set_fields: Vec[bool],
+    /// The call whose arguments are being checked, the innermost.
+    pub called: Option[Called],
+    /// The patterns of the lists being built, the innermost last.
+    pub pat_stack: Vec[PatId],
+    /// The pattern of each field of the struct, variant and tuple patterns being built, the
+    /// innermost last: a run of the fields of each.
+    pub pat_slots: Vec[Option[PatId]],
+    /// The names the pattern being checked binds.
+    pub pat_names: Vec[PatName],
+    /// The `A | B` patterns being checked, the innermost last.
+    pub or_frames: Vec[OrFrame],
+    /// The names the first sides of `or_frames` bind.
+    pub or_names: Vec[OrName],
+    /// The sides of the `A | B` patterns being checked, each one's a run.
+    pub side_nodes: Vec[NodeId],
+    /// The fields of a tuple being built.
+    pub tuple_fields: Vec[TupleField],
+    /// The number literals of the statement being checked.
+    pub literals: Vec[Literal],
+    /// The operands of `-` in the statement being checked whose type is not stated yet.
+    pub negations: Vec[ExprId],
+    /// The arguments of the types being resolved, the innermost last.
+    pub arg_stack: Vec[Arg],
+    /// The bindings of the arm whose guard is being checked, by position, for each guard around
+    /// the place being checked: a guard reads them alone.
+    pub guards: Vec[Run],
+    /// How many `unsafe` blocks are around the place being checked.
+    pub unsafe_depth: usize,
+    /// The effects that may be used at the place being checked, the innermost last.
+    pub in_force: Vec[InForce],
+    /// The closure whose body is being checked.
+    pub closure_frames: Vec[ClosureFrame],
+    /// The condition of a `comptime if` or an `@when` that is being computed.
+    pub condition: Option[NodeId],
+}
+
+impl Walk {
+    pub fn new(heap: Heap) -> Self {
+        Walk(
+            stack: Vec.new(heap),
+            set_fields: Vec.new(heap),
+            called: None,
+            pat_stack: Vec.new(heap),
+            pat_slots: Vec.new(heap),
+            pat_names: Vec.new(heap),
+            or_frames: Vec.new(heap),
+            or_names: Vec.new(heap),
+            side_nodes: Vec.new(heap),
+            tuple_fields: Vec.new(heap),
+            literals: Vec.new(heap),
+            negations: Vec.new(heap),
+            arg_stack: Vec.new(heap),
+            guards: Vec.new(heap),
+            unsafe_depth: 0,
+            in_force: Vec.new(heap),
+            closure_frames: Vec.new(heap),
+            condition: None,
+        )
+    }
+
+    /// Whether it is in the middle of nothing.
+    pub fn is_empty(self: &Self) -> bool {
+        self.unsafe_depth == 0 &&
+            self.stack.is_empty() &&
+            self.set_fields.is_empty() &&
+            self.pat_stack.is_empty() &&
+            self.pat_slots.is_empty() &&
+            self.pat_names.is_empty() &&
+            self.or_frames.is_empty() &&
+            self.or_names.is_empty() &&
+            self.side_nodes.is_empty() &&
+            self.tuple_fields.is_empty() &&
+            self.literals.is_empty() &&
+            self.negations.is_empty() &&
+            self.arg_stack.is_empty() &&
+            self.guards.is_empty() &&
+            self.in_force.is_empty() &&
+            self.closure_frames.is_empty()
+    }
+}
+
+/// A call whose arguments are being checked: the type `ty` of its result, as the function declares
+/// it with its parameters inferred, and what the place it is written in takes, `expected`.
+@derive(Copy)
+pub struct Called { pub ty: TyId, pub expected: TyId }
+
+/// A number literal whose value is read at the end of its statement, when its type is known.
+@derive(Copy)
+pub struct Literal {
+    pub expr: ExprId,
+    /// The literal's own node, where `expr` is written as `-` before it.
+    pub node: NodeId,
+    pub is_negative: bool,
+}

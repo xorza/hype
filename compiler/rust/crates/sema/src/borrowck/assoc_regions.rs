@@ -121,13 +121,13 @@ impl AssocTy {
             unreachable!("an associated type is a trait's");
         };
         let mut given: Vec<&ArgRegions> = Vec::new();
-        for &arg in &program.args[self.args] {
+        for &arg in &program.types.args[self.args] {
             let param = match arg {
                 Arg::Ty(ty) => match program.types[ty] {
                     TyKind::Param(param) => param.index,
                     _ => return None,
                 },
-                Arg::Value(value) => match program.values[value] {
+                Arg::Value(value) => match program.types.values[value] {
                     Value::Param { index, .. } => index,
                     _ => return None,
                 },
@@ -145,7 +145,7 @@ impl AssocTy {
             .collect();
         let mut written = Vec::new();
         let header = program.impls[block].header()?;
-        for (&declared, given) in program.args[header.args].iter().zip(given) {
+        for (&declared, given) in program.types.args[header.args].iter().zip(given) {
             let (Arg::Ty(declared), Arg::Ty(ty)) = (declared, given.arg) else {
                 continue;
             };

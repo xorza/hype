@@ -16,6 +16,7 @@ use executable.{ORDINARY, Options}
 use format_run.{format_input, format_packages}
 use host.host
 use ir.program.Functions
+use ir.verify.Verify
 use load_error.LoadError
 use lsp_run.serve
 use package_files
@@ -77,10 +78,7 @@ fn main(heap: Heap) -> u8
         Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
         Ok(.Update(labels)) => ended(heap, update(heap, labels)),
         Ok(.Serve) => serve(heap),
-        Ok(.Help) => {
-            print_all(USAGE)
-            0
-        },
+        Ok(.Help) => { ended(heap, print_all(heap, USAGE)) },
         Ok(.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
         Err(error) => {
             tell(String.from(heap, "error: ${error}\n\n").as_str())
@@ -114,8 +112,8 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
-            match Functions.build(heap, &session.program, entry) {
-                Ok(functions) => functions.dump(heap, &session.program, &mut form),
+            match Functions.build(heap, &session.program, entry, Verify.Every) {
+                Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
                     let error = executable.unbuilt(heap, &session.program, error)
                     tell(String.from(heap, "${error}\n").as_str())
@@ -124,11 +122,10 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
             }
         }
     }
-    print_all(form.as_str())
-    0
+    ended(heap, print_all(heap, form.as_str()))
 }
 
-/// Prints why a manifest was not changed, where it was not, and gives the status.
+/// Prints why a command did not do its work, where it did not, and gives the status.
 fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
         uses Out {
     match &done {
@@ -137,7 +134,7 @@ fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
     }
 }
 
-/// Prints why a package was not read, and gives the status of that.
+/// Prints what was not read or written, and gives the status of that.
 fn not_read(heap: Heap, error: &LoadError) -> u8
         uses Out {
     tell(String.from(heap, "${*error}\n").as_str())
@@ -242,7 +239,7 @@ fn write_executable(
     output: String,
     options: Options,
 ) -> Option[String]
-        uses Fs, Out, Threads {
+        uses Clock, Fs, Out, Threads {
     match executable.write(heap, &session.program, entry, output.as_str(), options) {
         Ok(_) => Some(output.move()),
         Err(error) => {
@@ -326,8 +323,10 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         tell(String.from(heap, "error: no test's name holds `${only}`\n").as_str())
         return FAILURE
     }
-    let is_passed = test_run.run(heap, packages.as_slice(), left_out, jobs)
-    if is_passed { 0 } else { FAILURE }
+    match test_run.run(heap, packages.as_slice(), left_out, jobs) {
+        Ok(is_passed) => if is_passed { 0 } else { FAILURE },
+        Err(error) => not_read(heap, &error),
+    }
 }
 
 /// Prints the tree of each file, after what is wrong with it.
@@ -343,7 +342,9 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
         }
         mut out = String.new(heap)
         describe(heap, source.move(), is_manifest, &mut out)
-        print_all(out.as_str())
+        if print_all(heap, out.as_str()) is Err(error) {
+            return not_read(heap, &error)
+        }
     }
     0
 }

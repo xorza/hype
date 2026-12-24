@@ -1082,7 +1082,6 @@ mod tests {
                     offset,
                     kind,
                     target,
-                    addend: 0,
                 });
             }
         }

@@ -73,3 +73,9 @@ src/main.hype:104:27: error: this leaves the closure with an error or a `None`, 
 src/main.hype:111:17: error: `held` is must-close, and is neither closed nor passed on here
         let n = parse(id)?
                 ^^^^^^^^^^
+src/main.hype:122:20: error: `?` cannot leave a deferred call
+    defer wait(held?)
+                   ^
+src/main.hype:123:16: error: `fail` cannot leave a deferred call
+    defer wait(fail 2_i32)
+               ^^^^

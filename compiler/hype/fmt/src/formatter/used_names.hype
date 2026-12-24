@@ -3,6 +3,7 @@ use core.cmp.Ord
 use core.string.String
 use core.vec.Vec
 use formatter.Formatter
+use formatter.run_line.RunLine
 use layout.{GroupKind, Op}
 use syntax.ast.Ast
 use syntax.node.NodeId
@@ -13,31 +14,7 @@ use syntax.tokens.token_text
 pub struct UsedNames { module: Vec[TokenId], names: Vec[TokenId] }
 
 /// A `use` of a run of them.
-pub(parent) struct UseLine {
-    pub names: UsedNames,
-    /// As it is written in the text.
-    pub ops: Vec[Op],
-    /// The comment after it.
-    pub trailing: Vec[Op],
-}
-
-impl UseLine {
-    /// Whether it stays a line of its own: a comment is of what it stands beside.
-    fn is_alone(self: &Self) -> bool {
-        !self.trailing.is_empty() || self.is_commented()
-    }
-
-    /// Whether a comment is in it, which keeps the order of its names and its braces.
-    fn is_commented(self: &Self) -> bool {
-        for op in &self.ops {
-            match *op {
-                .Comment(..) | .Trailing(..) => { return true },
-                _ => { },
-            }
-        }
-        false
-    }
-}
+pub(parent) struct UseLine { pub names: UsedNames, pub line: RunLine }
 
 /// What `item` names, where it is a `use`.
 pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option[UsedNames] {
@@ -99,7 +76,7 @@ pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
     mut lines: Vec[UseLine] = Vec.new(heap)
     mut plain: Vec[Keyed] = Vec.new(heap)
     for line in run.move() {
-        if line.is_alone() {
+        if line.line.is_alone() {
             lines.push(line.move())
         } else {
             let module = line.names.module_text(heap, ast, text)
@@ -126,7 +103,7 @@ pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
     mut sorted: Vec[Keyed] = Vec.new(heap)
     for each in lines.move() {
         mut line = each.move()
-        if !line.is_commented() {
+        if !line.line.is_commented() {
             line.names.names
                 .as_mut_slice()
                 .sort_by(
@@ -143,17 +120,8 @@ pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
         if nth > 0 {
             f.layout.push(Op.Hard(false))
         }
-        let line = &sorted[nth].line
-        if line.is_commented() {
-            for op in &line.ops {
-                f.layout.push(*op)
-            }
-        } else {
-            write_names(f, &line.names)
-        }
-        for op in &line.trailing {
-            f.layout.push(*op)
-        }
+        let UseLine(names:, line:) = &sorted[nth].line
+        line.write(f, |f| write_names(f, names))
     }
 }
 

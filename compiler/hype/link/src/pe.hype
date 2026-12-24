@@ -22,7 +22,7 @@
 use collections.sha256.digest
 use core.alloc.Heap
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use dwarf
@@ -32,6 +32,7 @@ use linked.Linked
 use object.{ALIGN_MAX, Addresses, FunctionId, Import, ImportId, Object, SLOT_LEN}
 use pdb
 use pdb.{AGE, ID_LEN, Pdb}
+use row.{Row, SourcePlace}
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
 /// Microsoft's linker places an executable.
@@ -343,6 +344,15 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     mut symbols = File.new(heap)
     // The names, after how many bytes they take, these four among them.
     mut names = File.new(heap)
+    // The sections' first: a header has seven digits for where one is, a symbol 32 bits.
+    mut named = Vec.new(heap)
+    for section in debug.move() {
+        let name = String.from(heap, "/${4 + names.len()}")
+        assert(name.len() <= SECTION_NAME_LEN)
+        names.put_bytes(".".as_bytes())
+        names.put_text(section.name)
+        named.push((name: name.move(), bytes: section.bytes.move()))
+    }
     for function in &object.functions {
         assert((&code[function.code.start()..]).starts_with(&PROLOGUE))
         pdata.put_u32(text_addr + function.code.start())
@@ -406,21 +416,14 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         }
     }
     mut image_end = next_multiple(relocations_addr + relocations_size, SECTION_ALIGN)
-    for section in debug.move() {
-        // A slash and where the name is among the names, in decimal.
-        let name = String.from(heap, "/${4 + names.len()}")
-        if name.len() > SECTION_NAME_LEN {
-            fail LinkError.TooLarge
-        }
-        names.put_bytes(".".as_bytes())
-        names.put_text(section.name)
-        let end = next_multiple(image_end + section.bytes.len(), SECTION_ALIGN)
+    for (name:, bytes:) in named.move() {
+        let end = next_multiple(image_end + bytes.len(), SECTION_ALIGN)
         sections.push(
             Section(
                 name: name.move(),
                 flags: INITIALIZED_DATA | DISCARDABLE | READ,
                 addr: image_end,
-                bytes: section.bytes.move(),
+                bytes: bytes.move(),
             ),
         )
         image_end = end
@@ -567,9 +570,35 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     digest(heap, file.bytes.as_slice(), &mut hash)
     file.bytes.truncate(file_len)
     let id = &hash[..ID_LEN]
-    for nth in 0..ID_LEN {
-        file.bytes[record_at + PDB_MARK.len() + nth] = id[nth]
-    }
+    let id_at = record_at + PDB_MARK.len()
+    file.bytes[id_at..id_at + ID_LEN].copy_from(id)
     let pdb = pdb.write(heap, id)?
     Ok(Linked(executable: file.bytes.move(), pdb: Some(pdb.move())))
+}
+
+test "a section with debug info finds its name whatever the functions take" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    let source = object.add_source("src/main.hype")
+    let place = Some(SourcePlace(source:, line: 1, col: 1))
+    object.add_row(Row(offset: 0, place:, call: None, is_prologue_end: true))
+    // Past what the seven digits of a section's name count.
+    mut name = String.new(heap)
+    for _ in 0..1_000_000_usize {
+        name.append("0123456789")
+    }
+    object.add_function(name.as_str(), &PROLOGUE).drop()
+    let linked = link(heap, &object, "a.pdb") catch _ {
+        panic("it is no larger than a file may be")
+    }
+    let headers = &linked.executable.as_slice()[..FILE_ALIGN * 2]
+    // The first after the four bytes of the names' length, the next after `.debug_abbrev` and a zero.
+    for name in &["/4\0\0\0\0\0\0", "/18\0\0\0\0\0"] {
+        mut count = 0_usize
+        for at in 0..headers.len() {
+            if (&headers[at..]).starts_with(name.as_bytes()) {
+                count += 1
+            }
+        }
+        assert(count == 1)
+    }
 }

@@ -1,5 +1,5 @@
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.{Eq, Ord, min}
 use core.convert.From
 use core.fmt.Show
 use core.iter.Iterator
@@ -25,7 +25,7 @@ use program.layouts.{
 use program.ownership.is_unsized
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
-use program.vtable.{VTableId, vtable, vtable_slot, vtable_ty}
+use program.vtable.{VTableId, vtable}
 use source.span.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -313,16 +313,7 @@ impl Machine {
                         Ok((bits:, ..)) => bits,
                         Err(what) => return undefined(program, frame, block, what),
                     }
-                    let case = {
-                        mut found = None
-                        for case in mir.cases.get(cases) {
-                            if case.value == value {
-                                found = Some(case)
-                                break
-                            }
-                        }
-                        found
-                    }
+                    let case = mir.cases.get(cases).iter().find(|case| case.value == value)
                     block_id = match case {
                         Some(case) => case.target,
                         None => otherwise,
@@ -356,7 +347,7 @@ impl Machine {
                         .Virtual(slot:, ..) => {
                             match self.table_of(program, mir, locals, args[0]) {
                                 Ok(table) => (
-                                    callee: vtable_slot(program, table, slot),
+                                    callee: program.tables.slots(table)[slot],
                                     through: true,
                                 ),
                                 Err(what) => return undefined(program, frame, block, what),
@@ -557,7 +548,7 @@ impl Machine {
                 size: product(elem.size, second) else 0xffff_ffff_ffff_ffff,
                 align: elem.align,
             ),
-            .Table => known_layout(program, vtable_ty(program, Machine.table(second))),
+            .Table => known_layout(program, program.tables[Machine.table(second)].ty),
         }
     }
 
@@ -594,7 +585,7 @@ impl Machine {
         let place = match operand {
             .Copy(place) | .Move(place) => place,
             .Const(value) => {
-                let value = program.values[value]
+                let value = program.types.values[value]
                 return Ok((scalar: scalar_of(value), bits: bits_of(value)))
             },
         }
@@ -711,7 +702,7 @@ impl Machine {
     ) -> Result[(), Undefined] {
         let (pointer: bytes, len:) = match operand {
             .Const(value) => {
-                let text = match program.values[value] {
+                let text = match program.types.values[value] {
                     .Text(text) => text,
                     _ => { panic("a `&Str` constant is a text") },
                 }
@@ -766,7 +757,7 @@ impl Machine {
                     self.memory.copy(from, to, Machine.size(program, ty))
                 },
             },
-            .Const(value) => match program.values[value] {
+            .Const(value) => match program.types.values[value] {
                 // A `&Str`: where the text is, then its length.
                 .Text(text) => {
                     let (pointer: bytes, len:) = self.literal(program, text)
@@ -959,6 +950,22 @@ impl Machine {
                     mut to = to
                     to.offset += field.offset
                     self.store(program, mir, locals, operand, to, field.ty)?
+                }
+            },
+            // The first, then what is written copied after itself, twice as much each time.
+            .Repeat(ty:, value:) => {
+                let elem = field_slot(program, ty, 0).ty
+                let size = Machine.size(program, ty)
+                if size > 0 {
+                    self.store(program, mir, locals, value, to, elem)?
+                }
+                mut written = stride(program, elem)
+                while written < size {
+                    let next = min(written, size - written)
+                    mut end = to
+                    end.offset += written
+                    self.memory.copy(to, end, next)?
+                    written += next
                 }
             },
             // The tag, then the variant's fields: the bytes of the others stay as they were.

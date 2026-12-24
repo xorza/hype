@@ -10,7 +10,12 @@ use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{ArgOf, EffectDynWhy, Expected, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::effect_error::{EffectDynWhy, EffectError};
+use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
+use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
 use crate::program::lang::LangItem;
@@ -18,9 +23,11 @@ use crate::program::lazy::Lazy;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{
-    Arg, DynTy, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
+    Arg, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
 };
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::borrowed_from::Returned;
+use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::effect_uses::UsesOf;
 use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
@@ -141,13 +148,20 @@ impl Resolver<'_> {
                     return self.not_generic(node);
                 }
                 let of = self.ty_behind(inner, audience, Behind::Mark);
+                // By the name: the type an impl is for is another's to state, as `I` in
+                // `impl[I] X for I`.
+                if let Some(Ok(SelfOf::Impl(self_ty))) = self.self_of
+                    && self.is_self_written(inner)
+                {
+                    return self.own_assoc_ty(self_ty, name, node);
+                }
                 return self.assoc_ty(of, name, node);
             }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
                 let def = self.member(module, name)?;
                 Ok(Named::Def(def))
             }),
-            _ => Err(self.unsupported(base)),
+            _ => Err(self.unbuilt(Unbuilt::TypeForm, base)),
         };
         if let Ok(Named::Def(def)) = named
             && matches!(self.program.defs[def].kind, DefKind::Struct | DefKind::Enum)
@@ -182,7 +196,7 @@ impl Resolver<'_> {
                 return self.stands(ty, behind, node);
             }
             Ok(Named::Builtin(Builtin::Unchecked)) => {
-                self.unsupported(node);
+                self.unbuilt(Unbuilt::TypeName, node);
                 TyKind::Error
             }
             Ok(Named::Builtin(Builtin::SelfType)) => {
@@ -214,16 +228,16 @@ impl Resolver<'_> {
     fn stands(&mut self, ty: TyId, behind: Behind, node: NodeId) -> TyId {
         if behind == Behind::Nothing && self.program.is_unsized(ty) {
             let at = self.at(node);
-            self.error(SemaError::UnsizedValue { ty, at });
+            self.error(SemaError::Resolve(ResolveError::UnsizedValue { ty, at }));
             return self.intern(TyKind::Error);
         }
         ty
     }
 
     /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
-    /// `marks` after it, whose value stands as `behind` says. Whether the trait
-    /// and its arguments are ones a `dyn` takes is asked where a body makes one. One of an effect
-    /// is the reference its name gives.
+    /// `marks` after it, whose value stands as `behind` says. Whether the trait has a
+    /// `dyn` is asked once its functions are read, and whether its arguments are ones a `dyn` takes
+    /// where a body makes one. One of an effect is the reference its name gives.
     fn dyn_ty(
         &mut self,
         trait_node: NodeId,
@@ -243,8 +257,13 @@ impl Resolver<'_> {
         if self.program.is_effect(def) {
             return self.effect_dyn(def, marks, behind, node);
         }
-        let args = self.program.args.intern(&args);
-        let ty = self.intern(TyKind::Dyn(DynTy { def, args, threads }));
+        let args = self.program.types.args.intern(&args);
+        let dyn_ty = DynTy { def, args, threads };
+        let at = self.at(node);
+        self.program
+            .dyns_written
+            .push(DynWritten { ty: dyn_ty, at });
+        let ty = self.intern(TyKind::Dyn(dyn_ty));
         self.stands(ty, behind, node)
     }
 
@@ -261,7 +280,11 @@ impl Resolver<'_> {
             return self.program.pointee(reference);
         };
         let at = self.at(node);
-        self.error(SemaError::EffectDyn { effect, why, at });
+        self.error(SemaError::Effect(EffectError::EffectDyn {
+            effect,
+            why,
+            at,
+        }));
         self.intern(TyKind::Error)
     }
 
@@ -285,7 +308,7 @@ impl Resolver<'_> {
                 Ok(Some(ThreadTrait::Sync)) => threads.is_sync = true,
                 Ok(None) => {
                     let at = self.at(mark);
-                    result = Err(self.error(SemaError::NoThreadMark { at }));
+                    result = Err(self.error(SemaError::Trait(TraitError::NoThreadMark { at })));
                 }
                 Err(reported) => result = Err(reported),
             }
@@ -295,11 +318,16 @@ impl Resolver<'_> {
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
     /// which may not be must-close, and their number, a `usize`.
-    fn array_ty(&mut self, written: Option<NodeList>, audience: Audience, node: NodeId) -> TyId {
+    pub(crate) fn array_ty(
+        &mut self,
+        written: Option<NodeList>,
+        audience: Audience,
+        node: NodeId,
+    ) -> TyId {
         let found = written.map_or(0, NodeList::len);
         let (Some(written), 2) = (written, found) else {
             let at = self.at(node);
-            self.error(SemaError::ArrayArgs { found, at });
+            self.error(SemaError::Resolve(ResolveError::ArrayArgs { found, at }));
             return self.intern(TyKind::Error);
         };
         let (elem_node, len_node) = (self.nth(written, 0), self.nth(written, 1));
@@ -406,7 +434,7 @@ impl Resolver<'_> {
         }
         let ty = match result {
             Ok(()) => {
-                let args = self.program.args.intern(&self.args[mark..]);
+                let args = self.program.types.args.intern(&self.args[mark..]);
                 TyKind::Adt { def: owner, args }
             }
             Err(Reported(())) => TyKind::Error,
@@ -458,10 +486,16 @@ impl Resolver<'_> {
         (is_self && self.self_of == Some(Ok(SelfOf::Trait))).then(|| self.self_of_ty(SelfOf::Trait))
     }
 
+    /// Whether the type written at `node` is `Self`.
+    fn is_self_written(&self, node: NodeId) -> bool {
+        let text = self.token_text(self.first_token(node));
+        matches!(self.node(node), Node::Name) && Builtin::from_name(text) == Some(Builtin::SelfType)
+    }
+
     /// Reports arguments written for what takes none, at `node`.
     fn not_generic(&mut self, node: NodeId) -> TyId {
         let at = self.at(node);
-        self.error(SemaError::NotGeneric { at });
+        self.error(SemaError::Resolve(ResolveError::NotGeneric { at }));
         self.intern(TyKind::Error)
     }
 
@@ -481,7 +515,13 @@ impl Resolver<'_> {
         let found = written.map_or(0, NodeList::len);
         let at = self.at(node);
         let mut result = if found > count {
-            Err(self.error(SemaError::GenericArgCount { def, found, at }))
+            Err(
+                self.error(SemaError::Resolve(ResolveError::GenericArgCount {
+                    def,
+                    found,
+                    at,
+                })),
+            )
         } else {
             Ok(())
         };
@@ -506,10 +546,10 @@ impl Resolver<'_> {
                     // Which regions of what a `fn` gives and takes its argument brings is not known
                     // while the fields that hold them are read.
                     if !self.program.are_structs_read && self.program.gives_param(default) {
-                        result = Err(self.unsupported(node));
+                        result = Err(self.unbuilt(Unbuilt::DefaultHoldsFn, node));
                         break;
                     }
-                    let before = self.program.args.intern(&self.args[mark..]);
+                    let before = self.program.types.args.intern(&self.args[mark..]);
                     let ty = self.program.subst(default, before);
                     self.marked_arg(MarkedArg {
                         ty,
@@ -522,7 +562,13 @@ impl Resolver<'_> {
                     });
                     Ok(Arg::Ty(ty))
                 }
-                _ => Err(self.error(SemaError::GenericArgCount { def, found, at })),
+                _ => Err(
+                    self.error(SemaError::Resolve(ResolveError::GenericArgCount {
+                        def,
+                        found,
+                        at,
+                    })),
+                ),
             };
             match arg {
                 Ok(Arg::Ty(ty)) if self.program.types[ty] == TyKind::Error => {
@@ -534,7 +580,7 @@ impl Resolver<'_> {
         }
         let ty = match result {
             Ok(()) => {
-                let args = self.program.args.intern(&self.args[mark..]);
+                let args = self.program.types.args.intern(&self.args[mark..]);
                 TyKind::Adt { def, args }
             }
             Err(Reported(())) => TyKind::Error,
@@ -616,7 +662,9 @@ impl Resolver<'_> {
                     Some(Local::Comptime(def)) => return self.comptime_arg(def, node, ty),
                     Some(Local::Binding(_) | Local::Payload { .. } | Local::Outer) => {
                         let at = self.at(node);
-                        return Err(self.error(SemaError::NotComptime { at }));
+                        return Err(
+                            self.error(SemaError::Comptime(ComptimeError::NotComptime { at }))
+                        );
                     }
                     Some(Local::Reflected(_)) => return Err(self.value_arg_error(node, ty)),
                     None => {}
@@ -660,9 +708,9 @@ impl Resolver<'_> {
         let Some(value) = value else {
             let at = self.at(node);
             let ty = NumberType::Int(ty);
-            return Err(self.error(SemaError::LiteralOutOfRange { ty, at }));
+            return Err(self.error(SemaError::Check(CheckError::LiteralOutOfRange { ty, at })));
         };
-        Ok(self.program.values.intern(value))
+        Ok(self.program.types.values.intern(value))
     }
 
     /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
@@ -677,7 +725,7 @@ impl Resolver<'_> {
         // What a body computes may name any type, so a type that every struct's analysis
         // reads is read before any is computed.
         if !self.program.are_structs_read {
-            return Err(self.unsupported(node));
+            return Err(self.unbuilt(Unbuilt::ComputedArg, node));
         }
         let at = self.at(node);
         // One of a body was computed where it is declared, so it sees no name of its own.
@@ -695,7 +743,7 @@ impl Resolver<'_> {
     fn value_arg_error(&mut self, node: NodeId, ty: IntType) -> Reported {
         let ty = self.intern(TyKind::Int(ty));
         let at = self.at(node);
-        self.error(SemaError::ValueArg { ty, at })
+        self.error(SemaError::Resolve(ResolveError::ValueArg { ty, at }))
     }
 
     /// The type the type parameter at the position `nth` of `def` takes where its argument
@@ -714,7 +762,7 @@ impl Resolver<'_> {
         }
         if self.defaults_open.contains(&(def, nth)) {
             let at = self.program.node_location(self.program.def_file(def), node);
-            self.error(SemaError::DefaultCycle { at });
+            self.error(SemaError::Resolve(ResolveError::DefaultCycle { at }));
             return self.intern(TyKind::Error);
         }
         self.defaults_open.push((def, nth));
@@ -792,14 +840,16 @@ impl Resolver<'_> {
             return self.intern(TyKind::Error);
         };
         self.reports_several(params, returned, result_from);
-        let params = self.program.ty_lists.intern(&tys);
+        let params = self.program.types.lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy {
+            head: FnHead {
+                result_from,
+                threads,
+            },
             params,
             ret,
-            result_from,
             given: Program::NO_POSITIONS,
             given_params: Program::NO_POSITIONS,
-            threads,
         }))
     }
 
@@ -811,7 +861,7 @@ impl Resolver<'_> {
             let field = self.nth(fields, nth);
             let Node::Labeled { name, value } = self.node(field) else {
                 let at = self.at(field);
-                result = Err(self.error(SemaError::UnlabeledField { at }));
+                result = Err(self.error(SemaError::Check(CheckError::UnlabeledField { at })));
                 continue;
             };
             let ty = self.ty(value, audience);
@@ -821,10 +871,10 @@ impl Resolver<'_> {
                 .any(|field| field.name == name_symbol);
             if is_twice {
                 let at = self.at_token(name);
-                result = Err(self.error(SemaError::SetTwice {
+                result = Err(self.error(SemaError::Check(CheckError::SetTwice {
                     name: name_symbol,
                     at,
-                }));
+                })));
                 continue;
             }
             self.tuple_fields.push(TupleField {
@@ -862,21 +912,21 @@ impl Resolver<'_> {
         let seen = self.program.audience_of(def);
         if !self.program.is_seen_by(seen, audience) {
             let (at, declared) = (self.at(node), self.program.def_location(def));
-            self.error(SemaError::SeenByFewer {
+            self.error(SemaError::Resolve(ResolveError::SeenByFewer {
                 at,
                 declared,
                 seen,
                 audience,
-            });
+            }));
         }
     }
 
     pub(super) fn not_a_type(&mut self, node: NodeId) -> TyKind {
         let at = self.at(node);
-        self.error(SemaError::Expected {
+        self.error(SemaError::Resolve(ResolveError::Expected {
             what: Expected::Type,
             at,
-        });
+        }));
         TyKind::Error
     }
 }

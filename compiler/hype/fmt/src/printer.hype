@@ -5,6 +5,7 @@ use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
+use source.hidden_char.is_control
 use source.span.Span
 use source.width.cells
 
@@ -311,7 +312,7 @@ impl Printer {
 }
 
 fn source(text: &Str, at: Span) -> &Str {
-    &text[at.start..at.end]
+    &text[at.start()..at.end()]
 }
 
 /// The cells `text`, a part of one line, takes in a terminal.
@@ -321,8 +322,4 @@ fn cells_of(text: &Str) -> usize {
         sum += if is_control(c) { 1 } else { cells(c) }
     }
     sum
-}
-
-fn is_control(c: char) -> bool {
-    c < ' ' || c >= '\u{7f}' && c < '\u{a0}'
 }

@@ -74,15 +74,10 @@ fn parts(bits: u64, fraction_bits: u64, exponent_bits: u64) -> Parts {
     )
 }
 
-comptime ZERO_WORDS = [
-    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-
 /// A whole number of the 1280 bits every product here is below: the largest float is below
 /// `2^1024`, and the smallest is `2^-1074`, each times a digit and a mantissa at most.
 fn wide(value: u64) -> Big[40] {
-    Big.new(ZERO_WORDS, value)
+    Big.new(value)
 }
 
 /// The digits of a number, `0.d1d2d3 * 10^point`.
@@ -124,11 +119,7 @@ impl Digits {
             above.multiply(10)
         }
 
-        mut digits = Digits(
-            bytes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            len: 0,
-            point:,
-        )
+        mut digits = Digits(bytes: Array.filled(0), len: 0, point:)
         loop {
             let digit = value.take_digit(&unit)
             let order = value.compare(&below)
@@ -261,7 +252,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     }
 
     // Nine digits each, the lowest first.
-    mut groups = ZERO_WORDS
+    mut groups: Array[u32, 40] = Array.filled(0)
     mut group_count = 0_usize
     loop {
         groups[group_count] = split.whole.divide(1_000_000_000)
@@ -403,7 +394,7 @@ fn count_digits(value: u32) -> usize {
 
 /// Writes the last `len` digits of `value`, 9 at most, with the zeros before them.
 fn put_group(value: u32, len: usize, out: &mut Writer) {
-    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut bytes: Array[u8, 9] = Array.filled(0)
     mut rest = value
     mut at = len
     while at > 0 {

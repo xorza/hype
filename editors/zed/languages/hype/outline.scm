@@ -11,7 +11,6 @@
   name: (name) @name) @item
 
 (test
-  "async"? @context
   "test" @context
   name: (str_text) @name) @item
 

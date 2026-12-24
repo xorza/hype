@@ -116,3 +116,13 @@ fn left_open(id: u32) {
         n
     })
 }
+
+fn wait(n: i32) { }
+
+// Each is named by its own word, and no `?` by what it follows.
+fn deferred() -> Result[i32, i32] {
+    let held: Result[i32, i32] = Result.Ok(1)
+    defer wait(held?)
+    defer wait(fail 2_i32)
+    Result.Ok(0)
+}

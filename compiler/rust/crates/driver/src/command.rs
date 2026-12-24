@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::fmt;
 use std::path::PathBuf;
 
 use target::Target;
@@ -47,6 +48,64 @@ pub(crate) enum Dump {
     Mir,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CommandName {
+    Check,
+    Interpret,
+    Build,
+    Help,
+}
+
+impl CommandName {
+    fn find(name: &str) -> Option<Self> {
+        Some(match name {
+            "check" => Self::Check,
+            "interpret" => Self::Interpret,
+            "build" => Self::Build,
+            "help" | "--help" | "-h" => Self::Help,
+            _ => return None,
+        })
+    }
+}
+
+/// An option of a command, each of which takes a value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OptionName {
+    Target,
+    Dump,
+    Output,
+}
+
+impl OptionName {
+    fn find(name: &str) -> Option<Self> {
+        let all = [Self::Target, Self::Dump, Self::Output];
+        all.into_iter().find(|option| option.name() == name)
+    }
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Target => "--target",
+            Self::Dump => "--dump",
+            Self::Output => "--output",
+        }
+    }
+
+    /// Whether `command` takes it.
+    fn is_of(self, command: CommandName) -> bool {
+        match self {
+            Self::Target => command != CommandName::Help,
+            Self::Dump => command == CommandName::Check,
+            Self::Output => command == CommandName::Build,
+        }
+    }
+}
+
+impl fmt::Display for OptionName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// What the arguments after a command's name hold.
 #[derive(Debug, Default)]
 struct Arguments {
@@ -87,46 +146,35 @@ that has a program.
     pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Self, UsageError> {
         let mut args = args.into_iter();
         let name = args.next().ok_or(UsageError::NoCommand)?;
-        let takes_target = ["check", "interpret", "build"]
-            .iter()
-            .any(|command| name == *command);
-        let is_build = name == "build";
-        let takes_args = name == "interpret";
-        let is_command = ["check", "interpret", "build", "help", "--help", "-h"]
-            .iter()
-            .any(|command| name == *command);
-        if !is_command {
+        let Some(name) = name.to_str().and_then(CommandName::find) else {
             return Err(UsageError::UnknownCommand(name));
-        }
-
+        };
         let mut arguments = Arguments::default();
         while let Some(argument) = args.next() {
-            if takes_args && argument == "--" {
+            if name == CommandName::Interpret && argument == "--" {
                 arguments.args = args.collect();
                 break;
             }
             let is_option = argument.as_encoded_bytes().starts_with(b"-");
             if !is_option {
-                if name == "help" || arguments.package.is_some() {
+                if name == CommandName::Help || arguments.package.is_some() {
                     return Err(UsageError::UnexpectedArgument(argument));
                 }
                 arguments.package = Some(PathBuf::from(argument));
                 continue;
             }
-            let option = match argument.to_str() {
-                Some("--target") if takes_target => "--target",
-                Some("--dump") if name == "check" => "--dump",
-                Some("--output") if is_build => "--output",
-                _ => return Err(UsageError::UnknownOption(argument)),
+            let option = argument.to_str().and_then(OptionName::find);
+            let Some(option) = option.filter(|option| option.is_of(name)) else {
+                return Err(UsageError::UnknownOption(argument));
             };
             let value = args.next().ok_or(UsageError::NoValue { option })?;
             let is_repeated = match option {
-                "--target" => {
+                OptionName::Target => {
                     let target = value.to_str().and_then(Target::from_name);
                     let target = target.ok_or(UsageError::UnknownTarget(value))?;
                     arguments.target.replace(target).is_some()
                 }
-                "--dump" => {
+                OptionName::Dump => {
                     let dump = match value.to_str() {
                         Some("hir") => Dump::Hir,
                         Some("mir") => Dump::Mir,
@@ -134,7 +182,7 @@ that has a program.
                     };
                     arguments.dump.replace(dump).is_some()
                 }
-                _ => arguments.output.replace(PathBuf::from(value)).is_some(),
+                OptionName::Output => arguments.output.replace(PathBuf::from(value)).is_some(),
             };
             if is_repeated {
                 return Err(UsageError::RepeatedOption { option });
@@ -149,23 +197,23 @@ that has a program.
             args,
         } = arguments;
         let package = package.unwrap_or_else(|| PathBuf::from("."));
-        Ok(match name.to_str() {
-            Some("check") => Self::Check {
+        Ok(match name {
+            CommandName::Check => Self::Check {
                 package,
                 target,
                 dump,
             },
-            Some("interpret") => Self::Interpret {
+            CommandName::Interpret => Self::Interpret {
                 package,
                 target,
                 args,
             },
-            Some("build") => Self::Build {
+            CommandName::Build => Self::Build {
                 package,
                 target,
                 output,
             },
-            _ => Self::Help,
+            CommandName::Help => Self::Help,
         })
     }
 }
@@ -346,10 +394,10 @@ mod tests {
         for command in ["check", "interpret"] {
             assert_eq!(parse(&[command, "a", "--output", "b"]), option("--output"));
         }
-        for name in ["--target", "--output"] {
+        for option in [OptionName::Target, OptionName::Output] {
             assert_eq!(
-                parse(&["build", "pong", name]),
-                Err(UsageError::NoValue { option: name })
+                parse(&["build", "pong", option.name()]),
+                Err(UsageError::NoValue { option })
             );
         }
         for target in ["linux", "aarch64-linux-gnu", "arm64-linux", ""] {
@@ -366,11 +414,15 @@ mod tests {
                 "--target",
                 "aarch64-linux"
             ]),
-            Err(UsageError::RepeatedOption { option: "--target" })
+            Err(UsageError::RepeatedOption {
+                option: OptionName::Target
+            })
         );
         assert_eq!(
             parse(&["build", "--output", "a", "pong", "--output", "b"]),
-            Err(UsageError::RepeatedOption { option: "--output" })
+            Err(UsageError::RepeatedOption {
+                option: OptionName::Output
+            })
         );
         assert_eq!(
             parse(&["build", "a", "b"]),

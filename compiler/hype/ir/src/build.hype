@@ -4,7 +4,7 @@
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, max}
+use core.cmp.{Eq, max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -705,6 +705,35 @@ impl Building {
         }
     }
 
+    /// Writes the array `ty` of copies of a value: each apart where the array is values, and else
+    /// the first, then what is written copied after itself, twice as much each time.
+    fn repeat(self: &mut Self, place: Place, ty: TyId, value: Operand) {
+        let size = layout_of(self.program, ty).size
+        if size == 0 {
+            return
+        }
+        let elem = field_slot(self.program, ty, 0).ty
+        let stride = stride(self.program, elem)
+        if self.by.leaves.of(self.program, ty) is Some(_) {
+            for nth in 0..size / stride {
+                self.write(place, nth * stride, elem, value)
+            }
+            return
+        }
+        self.write(place, 0, elem, value)
+        let whole = self.place(place)
+        let from = self.pointer(whole)
+        mut written = stride
+        while written < size {
+            let next = min(written, size - written)
+            mut end = whole
+            end.offset += written
+            let to = self.pointer(end)
+            self.push(Op.Copy(to:, from:, size: next), Class.Nothing).drop()
+            written += next
+        }
+    }
+
     fn assign(self: &mut Self, place: Place, value: Rvalue) {
         let program = self.program
         let mir = self.mir
@@ -718,6 +747,7 @@ impl Building {
                     self.write(place, field.offset, field.ty, operands[nth])
                 }
             },
+            .Repeat(ty:, value:) => self.repeat(place, ty, value),
             // The tag, then the variant's fields: the bytes of the others stay as they were.
             .Variant(ty:, variant:, fields:) => {
                 let number = self.word(u64.from(variant))

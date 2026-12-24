@@ -86,6 +86,10 @@ impl Fs for Memory {
         fail IoError.NotFound
     }
 
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        fail IoError.NotFound
+    }
+
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
         fail IoError.NotFound
     }
@@ -140,6 +144,14 @@ fn main(heap: Heap)
     show(heap, "files")
     match save("files", OpenMode.Append, "") {
         Ok(_) => Out.print("saved"),
+        Err(e) => Out.print(name(e)),
+    }
+    // Not even one opened for reading.
+    match File.open("files", OpenMode.Read) {
+        Ok(folder) => {
+            folder.close()
+            Out.print("opened")
+        },
         Err(e) => Out.print(name(e)),
     }
     show(heap, "files/\0")

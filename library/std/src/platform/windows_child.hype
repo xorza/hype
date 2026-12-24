@@ -15,7 +15,7 @@ use platform.buffer.new_buffer
 use platform.{kernel32, windows}
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
-    SHARE_ALL, WidePath, error, handle, is_folder, last_error, new_wide_path,
+    SHARE_ALL, WidePath, error, handle, is_folder, last_error, new_wide_path, variable_order,
 }
 use platform.windows_command.{WideText, is_batch}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
@@ -80,7 +80,7 @@ fn start_with(
 ) -> Result[Started, IoError] {
     mut program = new_wide_path(command.program)
     mut folder = new_wide_path(command.folder else "")
-    let vars = WideText.vars(command)
+    let vars = WideText.vars(command, variable_order)
     let folder_at = if command.folder is Some(_) { folder.start() } else { from_address(0) }
     for stream in 0..3_usize {
         inherited[stream] = match &streams {
@@ -115,7 +115,7 @@ fn start_with(
         }
         // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
         // three handles in the eleventh and after, and the list last.
-        mut startup = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        mut startup: Array[u64, 14] = Array.filled(0)
         startup[0] = 112
         startup[7] = STARTF_USESTDHANDLES << 32
         for stream in 0..3_usize {
@@ -368,7 +368,7 @@ pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoE
     mut overlapped = [0_u64, 0, 0, 0]
     let at = overlapped.as_mut_slice().as_mut_ptr()
     let pipe = handle(pipe)
-    let len = windows.piece(into.len())
+    let len = u32.from(into.len())
     mut count = 0_u32
     unsafe {
         let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, from_address(0), at.address())

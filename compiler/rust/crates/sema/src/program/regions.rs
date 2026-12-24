@@ -10,6 +10,7 @@ use syntax::Mutability;
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
 use crate::program::generic_param::{ExactParam, Held};
 use crate::program::ty::{
     Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
@@ -78,7 +79,8 @@ impl Program {
         for &ExactParam { param, at } in marked {
             let param = index::to_usize(param);
             if is_known[param] && self.generic_params[param].held.invariant {
-                self.errors.push(SemaError::ExactAlready { at });
+                self.errors
+                    .push(SemaError::Marker(MarkerError::ExactAlready { at }));
             }
         }
         for &ExactParam { param, .. } in marked {
@@ -142,16 +144,16 @@ impl Program {
             }
             TyKind::Tuple(fields) => {
                 let mut is_changed = false;
-                for nth in 0..self.tuples[fields].len() {
-                    is_changed |= self.hold_params(start, self.tuples[fields][nth].ty, held);
+                for nth in 0..self.types.tuples[fields].len() {
+                    is_changed |= self.hold_params(start, self.types.tuples[fields][nth].ty, held);
                 }
                 is_changed
             }
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.hold_params(start, elem, held),
             TyKind::Adt { def, args } => {
                 let mut is_changed = false;
-                for nth in 0..self.args[args].len() {
-                    let Arg::Ty(arg) = self.args[args][nth] else {
+                for nth in 0..self.types.args[args].len() {
+                    let Arg::Ty(arg) = self.types.args[args][nth] else {
                         continue;
                     };
                     let inner =
@@ -178,8 +180,8 @@ impl Program {
                     ..given
                 };
                 let mut is_changed = self.hold_params(start, ret, given);
-                for nth in 0..self.ty_lists[params].len() {
-                    is_changed |= self.hold_params(start, self.ty_lists[params][nth], kept);
+                for nth in 0..self.types.lists[params].len() {
+                    is_changed |= self.hold_params(start, self.types.lists[params][nth], kept);
                 }
                 is_changed
             }
@@ -191,8 +193,8 @@ impl Program {
                     ..held
                 };
                 let mut is_changed = false;
-                for nth in 0..self.args[args].len() {
-                    if let Arg::Ty(arg) = self.args[args][nth] {
+                for nth in 0..self.types.args[args].len() {
+                    if let Arg::Ty(arg) = self.types.args[args][nth] {
                         is_changed |= self.hold_params(start, arg, held);
                     }
                 }
@@ -221,7 +223,7 @@ impl Program {
     /// `Box[dyn Trait]`, its caller holds the two together; it is refused in the body where it
     /// was lent one alone.
     pub(crate) fn handed_params(&self, params: TysId, handed: &mut Vec<u32>) {
-        for &param in &self.ty_lists[params] {
+        for &param in &self.types.lists[params] {
             self.params_at(param, false, &mut |param, is_lent| {
                 if !is_lent {
                     handed.push(param);
@@ -241,21 +243,23 @@ impl Program {
         match self.types[ty] {
             TyKind::Fn(FnTy { params, ret, .. }) => {
                 let mut is_found = false;
-                for &ty in self.ty_lists[params].iter().chain([&ret]) {
+                for &ty in self.types.lists[params].iter().chain([&ret]) {
                     self.params_in(ty, &mut |_| is_found = true);
                 }
                 is_found
                     || self.gives_param(ret)
-                    || self.ty_lists[params].iter().any(|&ty| self.gives_param(ty))
+                    || self.types.lists[params]
+                        .iter()
+                        .any(|&ty| self.gives_param(ty))
             }
             TyKind::Ref { pointee: inner, .. }
             | TyKind::Ptr { pointee: inner, .. }
             | TyKind::Array { elem: inner, .. }
             | TyKind::Slice(inner) => self.gives_param(inner),
-            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.args[args]
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.types.args[args]
                 .iter()
                 .any(|&arg| matches!(arg, Arg::Ty(ty) if self.gives_param(ty))),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.gives_param(field.ty)),
             _ => false,
@@ -279,14 +283,14 @@ impl Program {
             | TyKind::Assoc(AssocTy { args, .. })
             | TyKind::Dyn(DynTy { args, .. })
             | TyKind::Closure(ClosureTy { args, .. }) => {
-                for &arg in &self.args[args] {
+                for &arg in &self.types.args[args] {
                     if let Arg::Ty(arg) = arg {
                         self.params_at(arg, is_lent, each);
                     }
                 }
             }
             TyKind::Tuple(fields) => {
-                for field in &self.tuples[fields] {
+                for field in &self.types.tuples[fields] {
                     self.params_at(field.ty, is_lent, each);
                 }
             }
@@ -305,11 +309,13 @@ impl Program {
                 self.adt_regions
                     .get(&def)
                     .is_some_and(|region| region.hides)
-                    || self.args[args]
+                    || self.types.args[args]
                         .iter()
                         .any(|&arg| matches!(arg, Arg::Ty(arg) if self.hides(arg)))
             }
-            TyKind::Tuple(fields) => self.tuples[fields].iter().any(|field| self.hides(field.ty)),
+            TyKind::Tuple(fields) => self.types.tuples[fields]
+                .iter()
+                .any(|field| self.hides(field.ty)),
             TyKind::Array { elem: inner, .. }
             | TyKind::Slice(inner)
             | TyKind::Ptr { pointee: inner, .. }
@@ -376,7 +382,7 @@ impl Program {
                     each(outer.max(region.variance));
                 }
                 let start = index::to_usize(self.generics[def].start);
-                for (nth, &arg) in self.args[args].iter().enumerate() {
+                for (nth, &arg) in self.types.args[args].iter().enumerate() {
                     if let Arg::Ty(arg) = arg {
                         let variance = if self.generic_params[start + nth].held.invariant {
                             Variance::Invariant
@@ -388,7 +394,7 @@ impl Program {
                 }
             }
             TyKind::Tuple(fields) => {
-                for field in &self.tuples[fields] {
+                for field in &self.types.tuples[fields] {
                     self.region_variances(field.ty, outer, each);
                 }
             }
@@ -465,14 +471,17 @@ impl Program {
                         1,
                     );
                 }
-                for (&outer, &arg) in self.args[outer].iter().zip(&self.args[args]) {
+                for (&outer, &arg) in self.types.args[outer].iter().zip(&self.types.args[args]) {
                     if let (Arg::Ty(outer), Arg::Ty(arg)) = (outer, arg) {
                         self.declared_regions(outer, arg, each);
                     }
                 }
             }
             (TyKind::Tuple(outer), TyKind::Tuple(fields)) => {
-                for (outer, field) in self.tuples[outer].iter().zip(&self.tuples[fields]) {
+                for (outer, field) in self.types.tuples[outer]
+                    .iter()
+                    .zip(&self.types.tuples[fields])
+                {
                     self.declared_regions(outer.ty, field.ty, each);
                 }
             }
@@ -490,7 +499,7 @@ impl Program {
             TyKind::Fn(_) => (0, ty),
             TyKind::Ref { pointee, .. } => (1, pointee),
             TyKind::Ptr { pointee, .. } => (0, pointee),
-            TyKind::Adt { args, .. } => match self.args[args].first() {
+            TyKind::Adt { args, .. } => match self.types.args[args].first() {
                 Some(&Arg::Ty(of)) => (self.arg_regions(ty, 0), of),
                 _ => return None,
             },
@@ -521,8 +530,8 @@ impl Program {
         self.push_given((declared.ret, fn_ty.ret), of_result, 0, &mut found);
         let of_params = &self.positions[declared.given_params];
         let mut next = 0;
-        let params = &self.ty_lists[fn_ty.params];
-        for (&declared, &param) in self.ty_lists[declared.params].iter().zip(params) {
+        let params = &self.types.lists[fn_ty.params];
+        for (&declared, &param) in self.types.lists[declared.params].iter().zip(params) {
             next = self.push_given((declared, param), of_params, next, &mut found);
         }
         found
@@ -559,7 +568,7 @@ impl Program {
         each: &mut impl FnMut(u32),
     ) {
         if let TyKind::Tuple(fields) = self.types[ty] {
-            let before = &self.tuples[fields][..index::to_usize(field)];
+            let before = &self.types.tuples[fields][..index::to_usize(field)];
             let start: u32 = before.iter().map(|field| self.region_count(field.ty)).sum();
             return (start..start + self.region_count(part)).for_each(each);
         }
@@ -585,7 +594,7 @@ impl Program {
         let TyKind::Adt { def, args } = self.types[ty] else {
             unreachable!("only a struct or an enum has arguments");
         };
-        let before = &self.args[args][..index::to_usize(param)];
+        let before = &self.types.args[args][..index::to_usize(param)];
         let before: u32 = before
             .iter()
             .map(|&arg| match arg {
@@ -617,7 +626,7 @@ impl Program {
                 let has_own = self.adt_regions.contains_key(&def);
                 let start = index::to_usize(self.generics[def].start);
                 let mut next = first + u32::from(has_own);
-                for (nth, &arg) in self.args[args].iter().enumerate() {
+                for (nth, &arg) in self.types.args[args].iter().enumerate() {
                     let Arg::Ty(arg) = arg else {
                         continue;
                     };
@@ -631,7 +640,7 @@ impl Program {
             }
             TyKind::Tuple(fields) => {
                 let mut next = first;
-                for field in &self.tuples[fields] {
+                for field in &self.types.tuples[fields] {
                     next = self.nested_regions(field.ty, next, each);
                 }
                 next

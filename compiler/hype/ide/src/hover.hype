@@ -4,7 +4,6 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
-use core.vec.Vec
 use names.named
 use sema.program.Program
 use sema.program.names.ty_name
@@ -12,7 +11,7 @@ use sema.program.record.{Holds, Meaning, TokenKey}
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Mutability, Node, NodeId, NodeList}
+use syntax.node.{Mutability, NO_NODES, Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -45,7 +44,7 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
             }
             let name = token_text(program.ast(file).tokens(), program.files()[file].text(), token)
             said.append("${name}: ${ty_name(program, ty)}")
-            (file:, docs: NodeList.new(0, 0))
+            (file:, docs: NO_NODES)
         },
         .Declared(node) => {
             let ast = program.ast(node.file)
@@ -100,7 +99,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .AssocType(docs:, ..) |
         .ComptimeLet(docs:, ..) |
         .FieldDecl(docs:, ..) => docs,
-        _ => NodeList.new(0, 0),
+        _ => NO_NODES,
     }
 }
 
@@ -129,7 +128,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         .ComptimeLet(attributes:, ..) |
         .FieldDecl(attributes:, ..) |
         .TypeParam(attributes:, ..) => (attributes:, body: None),
-        _ => (attributes: NodeList.new(0, 0), body: None),
+        _ => (attributes: NO_NODES, body: None),
     }
     let whole = ast.span(text, node)
     let start = match ast.list(attributes).last() {
@@ -140,11 +139,11 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
             }
             tokens.get(TokenId.new(after)).start
         },
-        None => whole.start,
+        None => whole.start(),
     }
     let end = match body {
         Some(body) => tokens.get(body).start,
-        None => whole.end,
+        None => whole.end(),
     }
     // Lines below stand as deep as the first is.
     let line = match text[..start].rfind('\n') {

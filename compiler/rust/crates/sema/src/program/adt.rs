@@ -51,9 +51,9 @@ impl Program {
     /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
     pub(crate) fn field_count(&self, ty: TyId) -> u32 {
         match self.types[ty] {
-            TyKind::Tuple(fields) => index::from_usize(self.tuples[fields].len()),
+            TyKind::Tuple(fields) => index::from_usize(self.types.tuples[fields].len()),
             TyKind::Closure(_) => match self.types[self.captures(ty)] {
-                TyKind::Tuple(fields) => index::from_usize(self.tuples[fields].len()),
+                TyKind::Tuple(fields) => index::from_usize(self.types.tuples[fields].len()),
                 _ => 0,
             },
             _ => {
@@ -67,7 +67,7 @@ impl Program {
     /// a struct's with its arguments put in, for a type a body holds.
     pub(crate) fn field_ty(&self, ty: TyId, field: u32) -> TyId {
         match self.types[ty] {
-            TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].ty,
+            TyKind::Tuple(fields) => self.types.tuples[fields][index::to_usize(field)].ty,
             TyKind::Closure(_) => self.field_ty(self.captures(ty), field),
             _ => self.adt_field_ty(ty, field),
         }
@@ -165,7 +165,8 @@ impl Program {
     pub(crate) fn is_option_of(&self, ty: TyId, inner: TyId) -> bool {
         match self.types[ty] {
             TyKind::Adt { def, args } => {
-                self.lang.get(LangItem::Option) == Some(def) && self.args[args] == [Arg::Ty(inner)]
+                self.lang.get(LangItem::Option) == Some(def)
+                    && self.types.args[args] == [Arg::Ty(inner)]
             }
             _ => false,
         }
@@ -189,7 +190,7 @@ impl Program {
     /// closure: the name of what it captures there.
     pub(crate) fn field_symbol(&self, ty: TyId, field: u32) -> Symbol {
         match self.types[ty] {
-            TyKind::Tuple(fields) => self.tuples[fields][index::to_usize(field)].name,
+            TyKind::Tuple(fields) => self.types.tuples[fields][index::to_usize(field)].name,
             TyKind::Closure(_) => self.field_symbol(self.captures(ty), field),
             _ => self.field(ty, field).name,
         }

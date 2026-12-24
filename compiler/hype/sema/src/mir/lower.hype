@@ -352,18 +352,16 @@ struct Held { lent: Place, subject: Subject }
 enum Dest {
     /// Nowhere: the expression runs for what it does.
     Discard,
-    /// To a place nothing in the expression reads, as it holds no value yet.
+    /// To a place nothing in the expression reads, as it holds no value yet, or that an
+    /// expression that `is_written_once` writes when all of it is read.
     Init(value: Place),
-    /// To a place that holds a value, which the expression may read until it is done: one
-    /// of a type whose values end with no drop.
-    Assign(value: Place),
 }
 
 impl Dest {
     pub(parent) fn place(self: Self) -> Option[Place] {
         match self {
             .Discard => None,
-            .Init(place) | .Assign(place) => Some(place),
+            .Init(place) => Some(place),
         }
     }
 }
@@ -449,7 +447,7 @@ impl Lowerer {
     fn closure_params(self: &mut Self, closure: &ClosureBody) -> ExprId {
         self.locals.push(Local(ty: closure.ret, name: None)).drop()
         let signature = self.program.signature(closure.def)
-        let env_ty = self.program.ty_lists.get(signature.params)[0]
+        let env_ty = self.program.types.lists.get(signature.params)[0]
         let captures_symbol = self.program.symbols.intern("captures")
         let env = self.locals.push(Local(ty: env_ty, name: Some(captures_symbol)))
         for binding in closure.params {
@@ -476,17 +474,7 @@ impl Lowerer {
 
     /// Where a binding is: its local, or where a closure being lowered holds it.
     fn binding_place(self: &Self, binding: BindingId) -> Place {
-        match {
-            mut found = None
-            for item in &self.elsewhere {
-                let (binding: held, ..) = item
-                if held == &binding {
-                    found = Some(item)
-                    break
-                }
-            }
-            found
-        } {
+        match self.elsewhere.iter().find(|held| held.binding == binding) {
             Some((place:, ..)) => *place,
             None => Place.whole(self.local(binding)),
         }
@@ -715,6 +703,14 @@ impl Lowerer {
         self.enter(unreached)
     }
 
+    /// Leaves the block after a call, `expr`, that does not come back: what is written after it
+    /// is reached no other way.
+    fn stop_after_never(self: &mut Self, expr: ExprId) {
+        if self.program.types[self.ty(expr)] == TyKind.NeverTy {
+            self.leave(Terminator.Goto(self.current), self.hir.nodes[expr])
+        }
+    }
+
     pub(parent) fn ty(self: &Self, expr: ExprId) -> TyId {
         self.hir.tys[expr]
     }
@@ -766,6 +762,55 @@ impl Lowerer {
             .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => true,
             .Global(..) => is_copy(self.program, self.ty(expr), self.env),
             _ => false,
+        }
+    }
+
+    /// Whether one statement or call writes the expression's value, once all of the expression
+    /// is read and each scope in it has ended.
+    fn is_written_once(self: &Self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            .Literal(..) |
+            .Binding(..) |
+            .Call(..) |
+            .CallFn(..) |
+            .Own(..) |
+            .Field(..) |
+            .Global(..) |
+            .Index(..) |
+            .Len(..) |
+            .Unsize(..) |
+            .Unmark(..) |
+            .Implementation(..) |
+            .Pointer(..) |
+            .Unary(..) |
+            .MulAdd(..) |
+            .Convert(..) |
+            .Binary(..) |
+            .Ref(..) |
+            .Deref(..) |
+            .Move(..) => true,
+            .Let(..) |
+            .Struct(..) |
+            .Variant(..) |
+            .Init(..) |
+            .ArrayOf(..) |
+            .Slice(..) |
+            .Is(..) |
+            .Logic(..) |
+            .Assign(..) |
+            .Drop(..) |
+            .Block(..) |
+            .If(..) |
+            .Chosen(..) |
+            .While(..) |
+            .Loop(..) |
+            .Match(..) |
+            .Arm(..) |
+            .Defer(..) |
+            .Break |
+            .Continue |
+            .Return(..) |
+            .Error => false,
         }
     }
 
@@ -849,7 +894,7 @@ impl Lowerer {
                 if ends is Some(kind) {
                     self.operand_stack.truncate(mark)
                     let next = self.block()
-                    let cond = Operand.Const(self.program.values.intern(Value.Bool(false)))
+                    let cond = Operand.Const(self.program.types.values.intern(Value.Bool(false)))
                     self.end(Terminator.Assert(cond:, kind:, next:), node)
                     self.enter(next)
                     // Nothing goes on after a panic, so nothing reads the value it is not.
@@ -862,6 +907,7 @@ impl Lowerer {
                         let next = self.block()
                         self.panic(heap, message, expr, dest, next)
                         self.enter(next)
+                        self.stop_after_never(expr)
                     } else if intrinsic == Some(Intrinsic.Write) {
                         let items = &self.operand_stack[mark..]
                         if items.len() != 2 {
@@ -875,7 +921,7 @@ impl Lowerer {
                     } else if intrinsic == Some(Intrinsic.Forget) {
                         let value = self.operand_stack[mark]
                         self.operand_stack.truncate(mark)
-                        let ty = match self.program.args.get(generics)[0] {
+                        let ty = match self.program.types.args.get(generics)[0] {
                             .Ty(ty) => ty,
                             _ => { panic("what is forgotten is of a type") },
                         }
@@ -897,6 +943,7 @@ impl Lowerer {
                     } else {
                         let dest = self.place_of(dest, expr)
                         self.call_item(callee, generics, mark, dest, node)
+                        self.stop_after_never(expr)
                     }
                 }
             },
@@ -922,6 +969,7 @@ impl Lowerer {
                 let call = Terminator.Call(callee: Callee.Fn(fn_ty), args:, dest:, next:)
                 self.end(call, node)
                 self.enter(next)
+                self.stop_after_never(expr)
             },
             .Struct(inits) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
             .Init(..) => panic("an `Init` stands in a struct value alone"),
@@ -934,9 +982,6 @@ impl Lowerer {
                 let place = self.place_of(dest, expr)
                 let fields = self.operands.intern(&self.operand_stack[mark..])
                 self.operand_stack.truncate(mark)
-                // An assignment makes it in a local of its own, so no value reads the place
-                // the values before it are in by then.
-                assert(!(dest is .Assign(..)))
                 let ty = self.ty(expr)
                 self.push(place, Rvalue.Aggregate(ty:, fields:), node)
             },
@@ -1013,20 +1058,8 @@ impl Lowerer {
             .Logic(op:, lhs:, rhs:) => if self.tests_pattern(expr) {
                 self.lower_condition(heap, expr, dest)
             } else {
-                match dest {
-                    .Init(place) => self.lower_logic(heap, op, lhs, rhs, place, node),
-                    // The right side may read the place, which the left side's value is in by
-                    // then.
-                    .Assign(place) => {
-                        let value = self.temp(self.ty(expr), node)
-                        self.lower_logic(heap, op, lhs, rhs, value, node)
-                        self.push(place, Rvalue.Use(Operand.Copy(value)), node)
-                    },
-                    .Discard => {
-                        let value = self.temp(self.ty(expr), node)
-                        self.lower_logic(heap, op, lhs, rhs, value, node)
-                    },
-                }
+                let value = self.place_of(dest, expr)
+                self.lower_logic(heap, op, lhs, rhs, value, node)
             },
             .Assign(op: None, place:, value:) => {
                 let ty = self.ty(place)
@@ -1045,13 +1078,12 @@ impl Lowerer {
                     self.drop_place(place, node)
                     let value = made else self.operand(heap, value)
                     self.push(place, Rvalue.Use(value), node)
-                } else if place.projection == WHOLE &&
-                        !(self.hir.exprs[value] is .ArrayOf(..) | .Struct(..) | .Variant(..)) {
-                    self.lower(heap, value, Dest.Assign(place))
+                } else if place.projection == WHOLE && self.is_written_once(value) {
+                    self.lower(heap, value, Dest.Init(place))
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
-                    // with writing it is reported there. So is a value made of values, made
-                    // in a local of its own first, as they may read the place.
+                    // with writing it is reported there. So is a value written in more than one,
+                    // or before what it is made in ends: it is made in a local of its own first.
                     let is_inert = self.is_inert(value)
                     let value = self.operand(heap, value)
                     if !is_inert {
@@ -1219,7 +1251,7 @@ impl Lowerer {
         expr: ExprId,
     ) {
         let node = self.hir.nodes[expr]
-        let items = self.program.args.get(args)
+        let items = self.program.types.args.get(args)
         if items.len() != 2 {
             panic("a `Box` is of a value and an allocator")
         }
@@ -1314,7 +1346,7 @@ impl Lowerer {
         self.condition(heap, cond, mark, fail_)
         self.exit(mark, node)
         for holds in &[true, false] {
-            let value = self.program.values.intern(Value.Bool(*holds))
+            let value = self.program.types.values.intern(Value.Bool(*holds))
             self.push(place, Rvalue.Use(Operand.Const(value)), node)
             self.end(Terminator.Goto(join), node)
             self.enter(if *holds { fail_ } else { join })
@@ -1409,7 +1441,7 @@ impl Lowerer {
         let place = self.panic_place(heap, call)
         let text = op.comparison() else { panic("the operator compares") }
         let comparison = Value.Text(self.program.symbols.intern(text))
-        let comparison = Operand.Const(self.program.values.intern(comparison))
+        let comparison = Operand.Const(self.program.types.values.intern(comparison))
         let left = self.shown_side(heap, lhs, self.ty(sides[0]), by, node)
         let right = self.shown_side(heap, rhs, self.ty(sides[1]), by, node)
         let mark = self.operand_stack.len()
@@ -1464,14 +1496,14 @@ impl Lowerer {
         let show = self.program.lang.get(LangItem.Show) else {
             panic("the library's `assert_failed_at` takes it")
         }
-        let goal = TraitRef(def: show, args: self.program.args.intern(&[Arg.Ty(of)]))
+        let goal = TraitRef(def: show, args: self.program.types.args.intern(&[Arg.Ty(of)]))
         let reference = if solve(self.program, goal, self.env) is Ok(_) {
             reference
         } else {
             mut text = ty_phrase(self.program, compared)
             text.append(", which has no `Show`")
             let text = Value.Text(self.program.symbols.intern(text.as_str()))
-            let text = Operand.Const(self.program.values.intern(text))
+            let text = Operand.Const(self.program.types.values.intern(text))
             let text_ty = self.program.types.intern(TyKind.StrTy)
             let text_ty = self.lent_ty(text_ty)
             self.lent_copy(text, text_ty, node)
@@ -1507,7 +1539,7 @@ impl Lowerer {
         let place = program.node_location(self.file, node)
         let place = run_place(program, place).panicked(heap)
         let place = Value.Text(program.symbols.intern(place.as_str()))
-        Operand.Const(program.values.intern(place))
+        Operand.Const(program.types.values.intern(place))
     }
 
     /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
@@ -1567,7 +1599,7 @@ impl Lowerer {
         let args = &self.operand_stack[mark..]
         match intrinsic {
             .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
-                let ty = ty_arg(self.program.args.get(generics)[0])
+                let ty = ty_arg(self.program.types.args.get(generics)[0])
                 let measure = match intrinsic {
                     .SizeOf | .SizeOfValue => Measure.Size,
                     _ => Measure.Align,
@@ -1599,6 +1631,7 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
+            .Filled => Rvalue.Repeat(ty: self.ty(call), value: args[0]),
             .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
             .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")
@@ -1631,7 +1664,7 @@ impl Lowerer {
         match operand {
             .Copy(place) | .Move(place) => place,
             .Const(value) => {
-                match self.program.values[value] {
+                match self.program.types.values[value] {
                     .Text(..) => { },
                     _ => { panic("the one constant that is a reference is a text's") },
                 }
@@ -1681,12 +1714,6 @@ impl Lowerer {
         let fields = self.operands.intern(&self.operand_stack[mark + inits.len()..])
         self.operand_stack.truncate(mark)
         let ty = self.ty(expr)
-        // An assignment makes it in a local of its own, so no field reads the place the
-        // fields before it are in by then.
-        match dest {
-            .Assign(..) => panic("a struct is made in no place assigned to"),
-            _ => { },
-        }
         let value = match hir.exprs[expr] {
             .Variant(variant:, ..) => Rvalue.Variant(ty:, variant:, fields:),
             _ => Rvalue.Aggregate(ty:, fields:),
@@ -1775,7 +1802,7 @@ impl Lowerer {
     fn hold(self: &mut Self, subjects: &[Subject], held: &mut Vec[Held]) {
         for subject in subjects {
             if subject.taking == Taking.Read {
-                let lent = self.shared_ref(subject.ty)
+                let lent = self.lent_ty(subject.ty)
                 let lent = self.flag_local(lent)
                 self.lend_to(lent, subject.place, subject.read_node, subject.read_node)
                 held.push(Held(lent:, subject: *subject))
@@ -1785,14 +1812,10 @@ impl Lowerer {
 
     fn release(self: &mut Self, held: &[Held]) {
         for Held(lent:, subject:) in held {
-            let read = self.shared_ref(subject.ty)
+            let read = self.lent_ty(subject.ty)
             let read = self.flag_local(read)
             self.push(read, Rvalue.Use(Operand.Copy(*lent)), subject.read_node)
         }
-    }
-
-    fn shared_ref(self: &mut Self, pointee: TyId) -> TyId {
-        self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
@@ -1896,7 +1919,7 @@ impl Lowerer {
             }
         }
         let bits = u64.from(nth)
-        let value = self.program.values.intern(Value.Int(ty: IntType.Usize, bits:))
+        let value = self.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:))
         let cases = self.cases.intern(cases.as_slice())
         let value = Operand.Const(value)
         self.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
@@ -1946,7 +1969,7 @@ impl Lowerer {
             let place = if pats.iter().any(|pat| self.is_lent(*pat, binding)) {
                 self.flag_local(ty)
             } else {
-                let lent = self.shared_ref(ty)
+                let lent = self.lent_ty(ty)
                 let lent = self.flag_local(lent)
                 self.part(lent, Projection.Deref)
             }
@@ -2174,7 +2197,7 @@ impl Lowerer {
                     .Literal(value) => value,
                     _ => { panic("a literal pattern's expression is a literal") },
                 }
-                let bits = match self.program.values[value] {
+                let bits = match self.program.types.values[value] {
                     .Unit => return,
                     .Bool(value) => if value { 1 } else { 0 },
                     .Char(value) => u64.from(u32.from(value)),
@@ -2234,7 +2257,7 @@ impl Lowerer {
         node: NodeId,
     ) -> Place {
         let text_ty = self.program.types.intern(TyKind.StrTy)
-        let reference = self.shared_ref(text_ty)
+        let reference = self.lent_ty(text_ty)
         let bool_ty = self.program.types.intern(TyKind.Bool)
         let lent = self.flag_local(reference)
         self.lend_to(lent, place, read_node, node)
@@ -2638,7 +2661,7 @@ impl Lowerer {
     }
 
     fn usize_const(self: &mut Self, bits: u64) -> Operand {
-        Operand.Const(self.program.values.intern(Value.Int(ty: IntType.Usize, bits:)))
+        Operand.Const(self.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:)))
     }
 
     /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
@@ -2683,11 +2706,11 @@ impl Lowerer {
         self.enter(inside)
         let mask = {
             let ty = U8
-            Operand.Const(self.program.values.intern(Value.Int(ty:, bits: 0xc0)))
+            Operand.Const(self.program.types.values.intern(Value.Int(ty:, bits: 0xc0)))
         }
         let more = {
             let ty = U8
-            Operand.Const(self.program.values.intern(Value.Int(ty:, bits: 0x80)))
+            Operand.Const(self.program.types.values.intern(Value.Int(ty:, bits: 0x80)))
         }
         let value = Rvalue.Binary(
             op: BinOp.BitAnd,

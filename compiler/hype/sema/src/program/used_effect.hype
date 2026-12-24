@@ -12,7 +12,7 @@ use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
-use syntax.node.{Mutability, Node, Visibility}
+use syntax.node.{Mutability, Visibility}
 
 pub comptime EffectsId = Id[[UsedEffect]]
 
@@ -121,7 +121,7 @@ pub fn effect_of_pair(program: &Program, ty: TyId) -> Option[DefId] {
 
 /// How many of the parameters of a `fn` type a call writes: those for its effects follow.
 pub fn fn_written_count(program: &Program, params: TysId) -> usize {
-    let params = program.ty_lists.get(params)
+    let params = program.types.lists.get(params)
     mut count = params.len()
     while count > 0 && effect_of_pair(program, params[count - 1]) is Some(_) {
         count -= 1
@@ -133,7 +133,7 @@ pub fn fn_written_count(program: &Program, params: TysId) -> usize {
 /// follow, in the order of its list of them.
 pub fn written_count(program: &Program, signature: Signature) -> usize {
     let hidden = passed_effects(program, signature.effects).len()
-    program.ty_lists.get(signature.params).len() - hidden
+    program.types.lists.get(signature.params).len() - hidden
 }
 
 /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:

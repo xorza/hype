@@ -22,16 +22,16 @@ src/main.hype:20:1: error: an item takes one `@lang(name)`, and an `impl` block 
 src/main.hype:26:6: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
 impl Shape { fn area() { } }
      ^^^^^
-src/main.hype:30:9: error: the compiler does not check this yet
+src/main.hype:30:9: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
 impl[T] i64 { fn wide() { } }
         ^^^
-src/main.hype:32:6: error: `(a: i32, b: i32)` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
+src/main.hype:32:6: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl (a: i32, b: i32) { fn pair() { } }
      ^^^^^^^^^^^^^^^^
-src/main.hype:34:9: error: the compiler does not check this yet
+src/main.hype:34:9: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
 impl[T] Array[T, 3] { fn three() { } }
         ^^^^^^^^^^^
-src/main.hype:36:28: error: the compiler does not check this yet
+src/main.hype:36:28: error: the compiler does not check this yet: an `impl` block of this type, or of some arguments of it alone
 impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
                            ^^^^^^^^^^^
 src/other.hype:3:10: error: `Option` is already declared

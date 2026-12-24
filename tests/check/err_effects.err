@@ -136,9 +136,9 @@ src/main.hype:122:8: error: `report` is not of the shape its trait declares, wit
 src/main.hype:119:19: note: declared here
 trait Report { fn report(self: &Self) uses Out }
                   ^^^^^^
-src/main.hype:131:34: error: `dyn Report` calls its trait's functions through a table, and `main.Report.report` uses an effect with no `dyn`, compiled for each
-fn as_dyn(loud: &Loud) { through(loud) }
-                                 ^^^^
+src/main.hype:133:16: error: `dyn Report` calls its trait's functions through a table, and `main.Report.report` uses an effect with no `dyn`, compiled for each
+fn through(r: &dyn Report) {}
+               ^^^^^^^^^^
 src/main.hype:119:19: note: declared here
 trait Report { fn report(self: &Self) uses Out }
                   ^^^^^^

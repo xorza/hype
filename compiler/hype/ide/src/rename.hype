@@ -9,6 +9,7 @@ use core.cmp.{Eq, Ord, Ordering}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.path.is_inside
 use core.string.String
 use core.vec.Vec
 use names.{colon_of_short, declared_at, def_of, named, names_of}
@@ -21,7 +22,7 @@ use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.name.is_name
-use syntax.node.{Linkage, Node, Visibility}
+use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -88,10 +89,6 @@ export fn renamable(
     Ok(Renamable(at: named.at, name: String.from(heap, name), meaning:))
 }
 
-fn is_inside(folder: &Str, path: &Str) -> bool {
-    path.strip_prefix(folder) is Some(rest) && rest.starts_with('/')
-}
-
 fn is_field(program: &Program, meaning: Meaning) -> bool {
     match meaning {
         .Declared(node) => program.ast(node.file).node(node.node) is .FieldDecl(..),
@@ -152,7 +149,7 @@ export fn rename(
                 }
                 Change(
                     file: in_file,
-                    at: Span(start: at.start, end: tokens.span(source.text(), colon).end),
+                    at: Span.new(at.start(), tokens.span(source.text(), colon).end()),
                     text: String.from(heap, "${field}: ${value}"),
                 )
             } else {
@@ -203,7 +200,7 @@ fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] 
                 depends_on(program, package, program.module(owner).package)
         }
         if is_reached {
-            return Some(Span(start: 0, end: text.len()))
+            return Some(Span.new(0, text.len()))
         }
     }
     None
@@ -270,7 +267,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
         while next < known.len() && known[next] < start {
             next += 1
         }
-        if start < reach.start || start >= reach.end {
+        if start < reach.start() || start >= reach.end() {
             continue
         }
         let is_known = next < known.len() && known[next] == start
@@ -335,12 +332,12 @@ impl Moves {
         mut moves = Moves(all: Vec.new(heap), value_at:)
         for change in changes {
             let file = change.file.index()
-            let new_start = moves.moved(file, change.at.start, false)
+            let new_start = moves.moved(file, change.at.start(), false)
             moves.all.push(
                 Move(
                     file:,
-                    start: change.at.start,
-                    end: change.at.end,
+                    start: change.at.start(),
+                    end: change.at.end(),
                     new_start:,
                     new_end: new_start + change.text.len(),
                     is_short: change.text.as_str().contains(':'),
@@ -381,7 +378,7 @@ fn links(program: &Program, moves: &Moves) -> Vec[Link] {
                     to_file: place.file.index(),
                     to_start: moves.moved(
                         place.file.index(),
-                        place.span.start,
+                        place.span.start(),
                         *meaning is .Binding(_),
                     ),
                 ),
@@ -414,9 +411,9 @@ impl Rename {
         for change in &self.changes {
             if change.file == file {
                 mut out = changed.move() else String.new(heap)
-                out.append(&text[done..change.at.start])
+                out.append(&text[done..change.at.start()])
                 out.append(change.text.as_str())
-                done = change.at.end
+                done = change.at.end()
                 changed = Some(out.move())
             }
         }

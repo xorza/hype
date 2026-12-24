@@ -1,0 +1,63 @@
+//- package
+name = "corpus.joined_addresses"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The address of a local that is written on several ways, given to a block that others lead to with
+// another address: what is written is there when it is read through it.
+use core.marker.Copy
+use std.out.Out
+
+@derive(Copy)
+struct Pair { x: i64, y: i64 }
+
+@derive(Copy)
+struct Held { at: &Pair, is_on: bool }
+
+@cold
+fn read(p: &Pair, is_on: bool) -> i64 {
+    if is_on { p.x * 10 + p.y } else { 0 }
+}
+
+@cold
+fn one_of_two(a: bool, b: bool, c: bool) -> i64 {
+    let first = if a { Pair(x: 1, y: 2) } else { Pair(x: 3, y: 4) }
+    let second = Pair(x: 5, y: 6)
+    let held = if c { Held(is_on: a && b, at: &first) } else { Held(at: &second, is_on: !b) }
+    read(held.at, held.is_on)
+}
+
+@cold
+fn read_found(p: Option[&Pair], n: i64) -> i64 {
+    let p = p else { return n }
+    p.x * 10 + p.y + n
+}
+
+@derive(Copy)
+struct Found { count: i64, at: Option[&Pair] }
+
+@cold
+fn one_or_none(kind: u8, is_many: bool) -> i64 {
+    let pair = match kind {
+        0 => Pair(x: 1, y: 2),
+        1 => Pair(x: 3, y: 4),
+        _ => Pair(x: 5, y: 6),
+    }
+    let found = if kind < 9 {
+        Found(count: if is_many { 100 } else { 200 }, at: Some(&pair))
+    } else {
+        Found(count: 0, at: None)
+    }
+    read_found(found.at, found.count)
+}
+
+fn main()
+        uses Out {
+    Out.print(one_of_two(true, true, true))
+    Out.print(one_of_two(true, false, true))
+    Out.print(one_of_two(false, false, false))
+    Out.print(one_or_none(0, true))
+    Out.print(one_or_none(1, false))
+    Out.print(one_or_none(2, true))
+    Out.print(one_or_none(9, true))
+}

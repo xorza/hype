@@ -9,14 +9,13 @@ use tasks.task.Task
 pub struct Queue {
     first: Option[*mut Task],
     last: Option[*mut Task],
-    count: usize,
     /// How many of them another worker may take: all but that of `main`.
     pub free_count: usize,
 }
 
 impl Queue {
     pub fn new() -> Queue {
-        Queue(first: None, last: None, count: 0, free_count: 0)
+        Queue(first: None, last: None, free_count: 0)
     }
 
     pub fn is_empty(self: &Self) -> bool {
@@ -31,7 +30,6 @@ impl Queue {
                 None => self.first = Some(task),
             }
             self.last = Some(task)
-            self.count += 1
             if !(*task).is_of_main {
                 self.free_count += 1
             }
@@ -45,7 +43,6 @@ impl Queue {
             if self.first is None {
                 self.last = None
             }
-            self.count -= 1
             if !(*task).is_of_main {
                 self.free_count -= 1
             }
@@ -58,7 +55,7 @@ impl Queue {
         mut taken = Queue.new()
         let count = (self.free_count + 1) / 2
         unsafe {
-            while taken.count < count {
+            while taken.free_count < count {
                 let task = self.pop() else { break }
                 if (*task).is_of_main { self.push(task) } else { taken.push(task) }
             }

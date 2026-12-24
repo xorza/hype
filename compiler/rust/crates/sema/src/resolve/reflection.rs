@@ -9,12 +9,14 @@ use syntax::{Node, NodeId, TokenId};
 use crate::program::builtin::Builtin;
 use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{Reflecting, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::comptime_error::{ComptimeError, Reflecting};
 use crate::program::generic_param::GenericKind;
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 
@@ -105,7 +107,9 @@ impl Resolver<'_> {
                         Some(Reflected::Text(self.program.symbols.intern(&text)))
                     }
                     "fields" if self.program.is_enum(ty) => {
-                        return Err(self.error(SemaError::FieldsOfEnum { ty, at }));
+                        return Err(
+                            self.error(SemaError::Comptime(ComptimeError::FieldsOfEnum { ty, at }))
+                        );
                     }
                     "fields" => Some(Reflected::Fields(FieldsIn::Type(ty))),
                     "variants" => Some(Reflected::Variants(ty)),
@@ -138,10 +142,18 @@ impl Resolver<'_> {
             }
             Reflected::Fields(_) | Reflected::Variants(_) => (Reflecting::List, None),
             Reflected::Text(_) | Reflected::Bool(_) | Reflected::Index(_) => {
-                return Err(self.error(SemaError::Unsupported { at }));
+                return Err(self.error(SemaError::Unbuilt {
+                    what: Unbuilt::BeforeDot,
+                    at,
+                }));
             }
         };
-        found.ok_or_else(|| self.error(SemaError::NoReflection { what, at }))
+        found.ok_or_else(|| {
+            self.error(SemaError::Comptime(ComptimeError::NoReflection {
+                what,
+                at,
+            }))
+        })
     }
 
     /// The type of the field at the position `nth` of `of`. A parameter's, in the members of a
@@ -182,11 +194,11 @@ impl Resolver<'_> {
             Some(Err(reported)) => return Err(reported),
             Some(Ok(_)) | None => {
                 let at = self.at(iterable);
-                return Err(self.error(SemaError::ComptimeFor { at }));
+                return Err(self.error(SemaError::Comptime(ComptimeError::ComptimeFor { at })));
             }
         };
         if self.node(pattern) != Node::Name {
-            return Err(self.unsupported(pattern));
+            return Err(self.unbuilt(Unbuilt::PatternForm, pattern));
         }
         let name = self.first_token(pattern);
         self.declarable(name)?;
@@ -194,7 +206,7 @@ impl Resolver<'_> {
         *turn_count = turn_count.saturating_add(count);
         if *turn_count > max {
             let at = self.at(iterable);
-            return Err(self.error(SemaError::TooManyTurns { max, at }));
+            return Err(self.error(SemaError::Comptime(ComptimeError::TooManyTurns { max, at })));
         }
         let name = self.symbol(name);
         Ok(Turns { name, first, count })
@@ -221,7 +233,7 @@ impl Resolver<'_> {
         let ComptimeValue::Value(value) = self.program.comptime(def, at, scope)?.value else {
             unreachable!("a `bool` is a value");
         };
-        match self.program.values[value] {
+        match self.program.types.values[value] {
             Value::Bool(holds) => Ok(holds),
             value => unreachable!("a condition is a `bool`, not {value:?}"),
         }

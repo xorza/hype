@@ -15,9 +15,12 @@ compilers share, the runtime, the data and the systems' conventions, is
   it splits and evicts, better where registers are short and far more to write; graph coloring, to which
   [QBE](https://c9x.me/compile/) calls its own way "simpler and faster".
 - **A constant and an address are made again and never spilled.**
+- **The assembler makes what an instruction does not reach**, a far offset or a large number, as the reference's does. Refused: `ir`
+  that keeps them short, which would know each processor.
 - **A call keeps `rbx` and `r12` to `r15` on x86-64, and `x19` to `x28` on aarch64**, as each system's own rule. Refused:
   none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
-  cost". What a system calls, a thread's start, saves all that its system asks.
+  cost". A thread's start, which a system calls, saves for macOS all that it asks, and nothing for Windows, as it ends the
+  thread there and never returns.
 - **A call that does not return loses no register**, as nothing is read after it: the last one of a block that ends so, and
   no other in that block.
 - **Every function keeps its frame record**, and saves registers below it, so Windows goes on unwinding all by one record.

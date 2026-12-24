@@ -27,7 +27,11 @@ use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.entry.Tests
-use program.error.{DynWhy, RingStep, SemaError}
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.instance_error.RingStep
+use program.error.package_error.PackageError
+use program.error.trait_error.DynWhy
 use program.field.Field
 use program.frame.Frame
 use program.generic_param.GenericParam
@@ -54,16 +58,18 @@ use program.specialize.InstanceErrors
 use program.subst.fill
 use program.trait_ref.Bound
 use program.trees.Trees
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
+use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
+use program.types.Types
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
-use program.vtable.VTable
+use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
 use resolve.{Local, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
 use resolve.conditions.conditions
+use resolve.dyn_types.{DynWritten, refuse_dyns}
 use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
@@ -109,6 +115,8 @@ export struct Program {
     pub methods: Map[OwnedName, DefId],
     /// The method or associated type of each name that a trait declares.
     pub trait_items: Map[MemberKey, DefId],
+    /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
+    pub trait_functions: Vec[(name: Symbol, of: DefId)],
     /// The function or associated type of each name an impl of a trait declares.
     pub impl_items: Map[ImplItemKey, DefId],
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
@@ -146,11 +154,7 @@ export struct Program {
     /// starts with.
     pub effect_defaults: Map[DefId, ImplId],
     pub options: Options,
-    export types: Interner[TyKind],
-    pub ty_lists: SliceInterner[TyId],
-    pub tuples: SliceInterner[TupleField],
-    pub args: SliceInterner[Arg],
-    pub values: Interner[Value],
+    export types: Types,
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub generic_params: Vec[GenericParam],
     /// Each definition's run of `generic_params`: a function of an `impl` block has the
@@ -225,13 +229,12 @@ export struct Program {
     pub specializations: Map[InstanceId, DefId],
     /// The instance each of those definitions, and each comptime value in one, is of.
     pub specialized: Map[DefId, InstanceId],
-    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
-    /// of `vtable_slots`, in the order of `vtable_runs`.
-    export vtables: Interner[VTable],
-    pub vtable_runs: Vec[Run],
-    pub vtable_slots: Vec[InstanceId],
-    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
-    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    /// The table of each type a body that runs makes a `dyn` or a `fn` of.
+    export tables: Tables,
+    /// Each `dyn` written whose trait is not asked yet whether it has one.
+    pub dyns_written: Vec[DynWritten],
+    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why.
     pub dyn_refusals: Map[DefId, Option[(def: DefId, why: DynWhy)]],
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
@@ -330,15 +333,15 @@ pub comptime INSTANCE_DEPTH_MAX: usize = 128
 pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
 
 /// The arguments of a definition with no generic parameters: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_ARGS: ArgsId = Id.new(0)
 
 /// The effects of a function that uses none: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_EFFECTS: EffectsId = Id.new(0)
 
 /// The given regions of a `fn` type as it is written: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_POSITIONS: PositionsId = Id.new(0)
 
 /// How many comptime values wait on each other at most: as deep as instances are made,
@@ -368,6 +371,7 @@ impl Program {
             impls: Table.new(heap),
             methods: Map.new(heap),
             trait_items: Map.new(heap),
+            trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
             misfits: Map.new(heap),
             unsized_assocs: Map.new(heap),
@@ -385,11 +389,7 @@ impl Program {
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
             options: Options.new(heap),
-            types: Interner.new(heap),
-            ty_lists: SliceInterner.new(heap),
-            tuples: SliceInterner.new(heap),
-            args: SliceInterner.new(heap),
-            values: Interner.new(heap),
+            types: Types.new(heap),
             generic_params: Vec.new(heap),
             generics: SideTable.new(heap),
             impl_generics: SideTable.new(heap),
@@ -422,9 +422,8 @@ impl Program {
             instance_signatures: Map.new(heap),
             specializations: Map.new(heap),
             specialized: Map.new(heap),
-            vtables: Interner.new(heap),
-            vtable_runs: Vec.new(heap),
-            vtable_slots: Vec.new(heap),
+            tables: Tables.new(heap),
+            dyns_written: Vec.new(heap),
             dyn_refusals: Map.new(heap),
             trait_fns: Map.new(heap),
             closure_captures: Map.new(heap),
@@ -509,7 +508,7 @@ impl Program {
 
     fn add_manifest_errors(self: &mut Self, file: FileId, errors: &[ManifestError]) {
         for error in errors {
-            self.errors.push(SemaError.Manifest(file:, error: *error))
+            self.errors.push(SemaError.Package(PackageError.Manifest(file:, error: *error)))
         }
     }
 
@@ -561,7 +560,7 @@ impl Program {
             ),
         )
         if first is Some(first) {
-            self.errors.push(SemaError.PackageTwice(package:, first:))
+            self.errors.push(SemaError.Package(PackageError.PackageTwice(package:, first:)))
         } else if is_core {
             self.core = Some(package)
         }
@@ -626,17 +625,17 @@ impl Program {
             let part = symbols[nth]
             let name = &names[nth]
             if !is_name(self.heap, *name) {
-                self.errors.push(SemaError.ModuleName(module:, part:))
+                self.errors.push(SemaError.Package(PackageError.ModuleName(module:, part:)))
             }
         }
         if names[0] == CORE {
-            self.errors.push(SemaError.CoreModule(module))
+            self.errors.push(SemaError.Package(PackageError.CoreModule(module)))
         }
         let path = self.modules[module].path
         if self.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
             assert(self.modules[*first].file == self.packages[package].manifest_file)
-            self.errors.push(SemaError.OptionsModule(module))
+            self.errors.push(SemaError.Package(PackageError.OptionsModule(module)))
         } else {
             self.packages[package].modules.insert(path, module).drop()
         }
@@ -730,7 +729,7 @@ impl Program {
         // Those of files that are gone.
         self.trees = Trees.new(self.heap, self.trees.unreadable)
         self.limits = limits
-        let no_args = self.args.intern(&[])
+        let no_args = self.types.args.intern(&[])
         assert(no_args == NO_ARGS)
         let no_effects = self.effects.intern(&[])
         assert(no_effects == NO_EFFECTS)
@@ -767,6 +766,7 @@ impl Program {
             let ty = self.types.intern(TyKind.Adt(def:, args:))
             fill(self, ty)
         }
+        refuse_dyns(&mut Resolver.new(self, first), 0)
         type_names(&mut Resolver.new(self, first))
         compute_conditions(self)
         self.progress = Progress.Bodies(next: 0, end: self.defs.len())
@@ -878,13 +878,15 @@ impl Program {
         match self.comptimes[def] {
             .Done(done) => return done,
             .Running => {
-                self.errors.push(SemaError.ComptimeCycle(def:, at:))
+                self.errors.push(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
                 fail Reported()
             },
             .Pending => { },
         }
         if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
-            self.errors.push(SemaError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:))
+            self.errors.push(
+                SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
+            )
             fail Reported()
         }
         self.comptimes[def] = Lazy.Running
@@ -1167,7 +1169,7 @@ impl Program {
         // Then each instance of a generic function, in the order they are made.
         for (key: instance, value: mir) in &self.mirs {
             let Instance(def:, args:) = self.instances[*instance]
-            if !self.args.get(args).is_empty() && !self.is_brought(def) {
+            if !self.types.args.get(args).is_empty() && !self.is_brought(def) {
                 out.append("${instance_path(self, self.instances[*instance])}\n")
                 mir.dump(self, out)
             }
@@ -1245,7 +1247,7 @@ impl Program {
 
     /// The types of a list a call through a table names.
     export fn ty_list(self: &Self, tys: TysId) -> &[TyId] {
-        self.ty_lists.get(tys)
+        self.types.lists.get(tys)
     }
 
     /// Whether a call of the function `def` gives it arguments past its parameters.
@@ -1257,12 +1259,12 @@ impl Program {
     /// returns.
     export fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
         let signature = self.instance_signature(instance)
-        (params: self.ty_lists.get(signature.params), ret: signature.ret)
+        (params: self.types.lists.get(signature.params), ret: signature.ret)
     }
 
     pub fn instance_signature(self: &Self, instance: InstanceId) -> Signature {
         let Instance(def:, args:) = self.instances[instance]
-        if self.args.get(args).is_empty() {
+        if self.types.args.get(args).is_empty() {
             return self.signature(def)
         }
         *(self.instance_signatures.get(&instance) else {
@@ -1274,7 +1276,7 @@ impl Program {
     export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
         match callee {
             .Instance(callee) => self.signature_types(callee),
-            .Virtual(params:, ret:, ..) => (params: self.ty_lists.get(params), ret:),
+            .Virtual(params:, ret:, ..) => (params: self.types.lists.get(params), ret:),
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
         }
     }
@@ -1286,7 +1288,7 @@ impl Program {
 
     /// A value a body names.
     export fn value(self: &Self, value: ValueId) -> Value {
-        self.values[value]
+        self.types.values[value]
     }
 
     pub fn push_global(
@@ -1314,7 +1316,7 @@ impl Program {
 
     /// `len` values of the type `elem` as data, one after another.
     fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
-        let len = self.values.intern(Value.Int(ty: IntType.Usize, bits: len))
+        let len = self.types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
         let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
         fill(self, array)
         self.push_global(None, array, values)
@@ -1401,7 +1403,7 @@ impl Program {
         for nth in 1..fields.len() {
             assert(fields[nth - 1].name != fields[nth].name)
         }
-        let fields = self.tuples.intern(fields)
+        let fields = self.types.tuples.intern(fields)
         self.types.intern(TyKind.Tuple(fields))
     }
 
@@ -1444,7 +1446,7 @@ impl Program {
             },
             .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
                 self.symbols.text(self.defs[item].name) == self.lang_shapes.text(name) &&
-                    (match self.args.get(args)[0] {
+                    (match self.types.args.get(args)[0] {
                         .Ty(of) => self.is_lang_ty(LangItem.Copy, of, LangTy.SelfTy),
                         .Value(..) => false,
                     })
@@ -1459,7 +1461,7 @@ impl Program {
             ),
             .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
-                let params = self.ty_lists.get(params)
+                let params = self.types.lists.get(params)
                 self.types[ret] == TyKind.Unit &&
                     params.len() == 1 &&
                     self.is_lang_id(item, params[0], inner)
@@ -1502,7 +1504,7 @@ impl Program {
         nth: usize,
         shape: Id[LangTy],
     ) -> bool {
-        match self.args.get(args)[nth] {
+        match self.types.args.get(args)[nth] {
             .Ty(ty) => self.is_lang_id(item, ty, shape),
             .Value(..) => false,
         }

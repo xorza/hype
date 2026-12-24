@@ -92,6 +92,14 @@ impl Fake { fn made() -> Fake { Fake(rows: Rows()) } }
 struct Map { row_count: i32 }
 @when(test)
 impl Map { fn sample() -> Map { Map(row_count: of_tests()) } }
+@when(target.os == Os.Linux)
+comptime LINUX_ROWS = 4_i32
+// The condition of a function in a block may name what the block's condition brings.
+@when(target.os == Os.Linux)
+impl Map {
+    @when(LINUX_ROWS > 3)
+    fn linux() -> i32 { LINUX_ROWS }
+}
 
 test "tests see what is there for them" {
     let _map = Map.sample()

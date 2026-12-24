@@ -4,7 +4,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use entries.{Reader, string}
+use entries.Reader
 use error.{Form, ManifestError}
 use package.Standing
 use package_option.PackageOption
@@ -130,7 +130,7 @@ impl Dependency {
             _ => None,
         }
         let is_shared = reader.ast.node(value) == Node.Name &&
-            &reader.text[value_at.start..value_at.end] == SHARED
+            &reader.text[value_at.start()..value_at.end()] == SHARED
         match if is_shared { standing } else { None } {
             Some(.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
             Some(.Member(Some(_))) => if shared is None {
@@ -181,15 +181,20 @@ impl Dependency {
         mut options = None
         mut sources: Vec[NodeId] = Vec.new(reader.heap)
         for field in fields {
-            if options is None &&
-                    ast.node(*field) is .Labeled(name:, value:) &&
-                    token_text(ast.tokens(), text, name) == "options" {
+            let (name:, inner:) = match ast.node(*field) {
+                .Labeled(name:, value:) => (name:, inner: value),
+                _ => {
+                    reader.expected(Form.Source, value)
+                    return None
+                },
+            }
+            if options is None && token_text(ast.tokens(), text, name) == "options" {
                 if standing is Some(.Member(..)) {
                     let at = ast.tokens().span(text, name)
                     reader.error(ManifestError.OfWorkspace(at))
                     return None
                 }
-                options = Some(PackageOption.read_all(reader, value))
+                options = Some(PackageOption.read_all(reader, inner))
             } else {
                 sources.push(*field)
             }
@@ -215,9 +220,8 @@ impl Source {
         if fields.len() == 1 &&
                 ast.node(fields[0]) is .Labeled(name:, value: path) &&
                 token_text(ast.tokens(), text, name) == "path" {
-            match string(ast, text, path) {
-                Some(written) => return Some(Source.Folder(String.from(reader.heap, written))),
-                None => reader.expected(Form.Text, path),
+            if reader.string(path) is Some(written) {
+                return Some(Source.Folder(String.from(reader.heap, written)))
             }
         } else {
             reader.expected(Form.Source, value)

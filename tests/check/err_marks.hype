@@ -1,0 +1,83 @@
+//- package
+name = "hype.core"
+//- main
+// An argument is held to the marks of each parameter that takes it, those of an impl and of its
+// functions too.
+@must_close
+struct File { fd: i32 }
+
+impl File { fn close(self: Self) { let File(fd:) = self } }
+
+trait Keep {
+    fn keep[@must_close T](self: &Self, value: T, f: fn(T))
+    fn read[@unsized T](self: &Self, value: &T)
+    fn plain[T](self: &Self, value: T)
+    fn sized[comptime N: usize](self: &Self)
+}
+
+struct Same { }
+
+impl Keep for Same {
+    fn keep[@must_close T](self: &Self, value: T, f: fn(T)) { f(value.move()) }
+    fn read[@unsized T](self: &Self, value: &T) { }
+    // One that takes more is one of the trait's too.
+    fn plain[@must_close T](self: &Self, value: T) { loop { } }
+    fn sized[comptime N: usize](self: &Self) { }
+}
+
+struct Fewer { }
+
+// Each takes less than a call of the trait's may give it, or something else.
+impl Keep for Fewer {
+    fn keep[T](self: &Self, value: T, f: fn(T)) { }
+    fn read[T](self: &Self, value: &T) { }
+    fn plain[comptime N: usize](self: &Self, value: usize) { }
+    fn sized[comptime N: u8](self: &Self) { }
+}
+
+struct Kinds { }
+
+impl Keep for Kinds {
+    fn keep[@must_close T](self: &Self, value: T, f: fn(T)) { f(value.move()) }
+    fn read[@unsized T](self: &Self, value: &T) { }
+    fn plain[T](self: &Self, value: T) { }
+    fn sized[T](self: &Self) { }
+}
+
+@must_close
+trait Lose { fn lose(self: Self) }
+
+impl[T] Lose for T { fn lose(self: Self) { } }
+
+trait Look { fn look(self: Self) }
+
+impl[T] Look for &T { fn look(self: Self) { } }
+
+struct Marked[@must_close T] { value: T }
+
+@must_close
+trait End { fn end(self: Self) }
+
+impl End for File { fn end(self: Self) { self.close() } }
+
+impl[@must_close T: End] End for Marked[T] {
+    fn end(self: Self) {
+        let Marked(value:) = self
+        value.end()
+    }
+}
+
+fn looks[T: Look](value: T) { value.look() }
+
+fn calls(text: &Str, n: &i32) {
+    looks(n)
+    looks(text)
+    5_i32.lose()
+    File(fd: 1).lose()
+    Marked(value: File(fd: 2)).end()
+    Marked(value: File(fd: 3)).lose()
+}
+
+fn asks[@must_close T: Lose](value: T) { value.lose() }
+
+fn asked() { asks(File(fd: 4)) }

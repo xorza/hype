@@ -154,6 +154,36 @@ pub(parent) fn above() -> Tile { near() }
 src/world/map/tile.hype:1:20: note: declared here
 pub(parent) struct Tile { }
                    ^^^^
+src/world/map.hype:23:35: error: `Own` is private to its module, and what is `pub` names it
+impl Holds for Grid { type Held = Own }
+                                  ^^^
+src/world/map.hype:2:8: note: declared here
+struct Own { }
+       ^^^
+src/world/map.hype:25:35: error: `Own` is private to its module, and what is `pub(parent)` names it
+impl Holds for Kept { type Held = Own }
+                                  ^^^
+src/world/map.hype:2:8: note: declared here
+struct Own { }
+       ^^^
+src/world/map.hype:26:34: error: `Kept` is private to `world` and the modules under it, and what is `pub` names it
+impl Holds for i32 { type Held = Kept }
+                                 ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/world/map.hype:29:43: error: `Kept` is private to `world` and the modules under it, and what is `pub` names it
+impl Gives[&Grid] for Grid { type Given = Kept }
+                                          ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/world/map.hype:30:38: error: `Grid` is private to its package, and what is `export` names it
+impl Gives[u8] for u8 { type Given = Grid }
+                                     ^^^^
+src/world/map.hype:4:12: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+           ^^^^
 src/world/sound.hype:1:20: error: `near` is private to `world.map` and the modules under it
 use world.map.tile.near
                    ^^^^

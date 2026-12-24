@@ -8,7 +8,8 @@ use core.string.String
 use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
-use program.error.{Reflecting, SemaError}
+use program.error.SemaError
+use program.error.comptime_error.{ComptimeError, Reflecting}
 use program.names.ty_name
 use program.ownership.is_copy
 use program.package.Symbol
@@ -17,6 +18,7 @@ use program.reported.Reported
 use program.shape.{is_derived, shape}
 use program.subst.fill
 use program.ty.{TyId, TyKind}
+use program.unbuilt.Unbuilt
 use resolve.{Local, Resolver}
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.types.not_a_type
@@ -119,7 +121,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
                     Some(Reflected.Text(resolver.program.symbols.intern(text.as_str())))
                 },
                 "fields" => if is_enum(resolver.program, ty) {
-                    fail resolver.error(SemaError.FieldsOfEnum(ty:, at:))
+                    fail resolver.error(SemaError.Comptime(ComptimeError.FieldsOfEnum(ty:, at:)))
                 } else {
                     Some(Reflected.Fields(FieldsIn.Ty(ty)))
                 },
@@ -149,14 +151,16 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             (what: Reflecting.Variant, found:)
         },
         .Fields(..) | .Variants(..) => (what: Reflecting.List, found: None),
-        .Text(..) | .Bool(..) | .Index(..) => { fail resolver.error(SemaError.Unsupported(at)) },
+        .Text(..) | .Bool(..) | .Index(..) => {
+            fail resolver.error(SemaError.Unbuilt(what: Unbuilt.BeforeDot, at:))
+        },
     }
     match found {
         Some(found) => {
             resolver.note_undeclared(name)
             Ok(found)
         },
-        None => fail resolver.error(SemaError.NoReflection(what:, at:)),
+        None => fail resolver.error(SemaError.Comptime(ComptimeError.NoReflection(what:, at:))),
     }
 }
 
@@ -197,11 +201,11 @@ pub fn turns(
         Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
             let at = resolver.at(iterable)
-            fail resolver.error(SemaError.ComptimeFor(at))
+            fail resolver.error(SemaError.Comptime(ComptimeError.ComptimeFor(at)))
         },
     }
     if resolver.node(pattern) != Node.Name {
-        fail resolver.unsupported(pattern)
+        fail resolver.unbuilt(Unbuilt.PatternForm, pattern)
     }
     let name = resolver.first_token(pattern)
     resolver.declarable(name)?
@@ -209,7 +213,7 @@ pub fn turns(
     *turn_count += count
     if *turn_count > max {
         let at = resolver.at(iterable)
-        fail resolver.error(SemaError.TooManyTurns(max:, at:))
+        fail resolver.error(SemaError.Comptime(ComptimeError.TooManyTurns(max:, at:)))
     }
     let name = resolver.symbol(name)
     Ok(Turns(name:, first:, count:))
@@ -237,7 +241,7 @@ pub fn holds(
         .Value(value) => value,
         _ => { panic("a `bool` is a value") },
     }
-    match resolver.program.values[value] {
+    match resolver.program.types.values[value] {
         .Bool(holds) => Ok(holds),
         _ => panic("a condition is a `bool`"),
     }

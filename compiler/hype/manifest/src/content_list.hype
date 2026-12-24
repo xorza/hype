@@ -1,0 +1,137 @@
+use content_hash.ContentHash
+use core.alloc.Heap
+use core.cmp.Ord
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+
+/// A file of a repository.
+export struct ContentFile {
+    /// From the repository's root, a `/` between names.
+    export path: String,
+    export bytes: Vec[u8],
+}
+
+/// The `.hype` files of a repository at one commit, each with the hash of its bytes, as
+/// [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash) has them: a line for each,
+/// `<digits>  <path>`, in the order of the paths.
+export struct ContentList {
+    export text: String,
+    /// That of the text.
+    export hash: ContentHash,
+    files: Vec[Listed],
+}
+
+struct Listed { path: String, hash: ContentHash }
+
+/// What stands between the digits and the path.
+comptime GAP: &Str = "  "
+
+impl ContentList {
+    /// The list of `files`, whatever their order.
+    export fn of(heap: Heap, files: &[ContentFile]) -> Self {
+        mut order: Vec[&ContentFile] = Vec.new(heap)
+        for file in files {
+            order.push(file)
+        }
+        order.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
+        mut text = String.new(heap)
+        mut listed: Vec[Listed] = Vec.new(heap)
+        for file in &order {
+            let hash = ContentHash.of_bytes(heap, file.bytes.as_slice())
+            // No path holds the end of a line, so no two sets of files have one list.
+            text.append("${hash.digits(heap)}${GAP}${file.path}\n")
+            listed.push(Listed(path: String.from(heap, file.path.as_str()), hash:))
+        }
+        let hash = ContentHash.of_bytes(heap, text.as_str().as_bytes())
+        ContentList(text: text.move(), hash:, files: listed.move())
+    }
+
+    /// The list whose text is `text`, or `None` where that is not the one whose hash is `stated`.
+    export fn read(heap: Heap, text: String, stated: ContentHash) -> Option[Self] {
+        if ContentHash.of_bytes(heap, text.as_str().as_bytes()) != stated {
+            return None
+        }
+        mut files: Vec[Listed] = Vec.new(heap)
+        for line in text.as_str().lines() {
+            let (before: digits, after: path) = line.split_once(GAP)?
+            let hash = ContentHash.of_digits(digits)?
+            files.push(Listed(path: String.from(heap, path), hash:))
+        }
+        Some(ContentList(text: text.move(), hash: stated, files: files.move()))
+    }
+
+    /// Whether it has a file at `path`.
+    export fn has(self: &Self, path: &Str) -> bool {
+        self.at(path) is Some(_)
+    }
+
+    /// Whether it has a file at `path` that holds `bytes`.
+    export fn holds(self: &Self, heap: Heap, path: &Str, bytes: &[u8]) -> bool {
+        self.at(path) is Some(file) && file.hash == ContentHash.of_bytes(heap, bytes)
+    }
+
+    /// The path of each file, in order.
+    export fn paths(self: &Self, heap: Heap) -> Vec[&Str] {
+        mut paths: Vec[&Str] = Vec.new(heap)
+        for file in &self.files {
+            paths.push(file.path.as_str())
+        }
+        paths
+    }
+
+    fn at(self: &Self, path: &Str) -> Option[&Listed] {
+        let files = self.files.as_slice()
+        let file = files.get(files.count_before(|file| file.path.as_str() < path))?
+        if file.path.as_str() == path { Some(file) } else { None }
+    }
+}
+
+@when(test)
+fn file(heap: Heap, path: &Str, text: &Str) -> ContentFile {
+    ContentFile(path: String.from(heap, path), bytes: Vec.from_slice(heap, text.as_bytes()))
+}
+
+test "the hash of a list is of each path and what the file holds" fn(heap: Heap) {
+    // `printf '%s  %s\n' $(printf A | sha256sum | cut -c-64) a.hype … | sha256sum`
+    let both = ContentList.of(heap, &[file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A")])
+    let stated = "h1:3e845cd7aa0f75647106a3e62ba12c3bdd08ac8e8c988f3a536884062cced45f"
+    assert(String.from(heap, both.hash).as_str() == stated)
+    let others = [
+        // Whatever order they come in.
+        (files: [file(heap, "a.hype", "A"), file(heap, "src/b.hype", "B")], is_same: true),
+        // A name or a byte that differs is another.
+        (files: [file(heap, "a.hype", "A"), file(heap, "src/c.hype", "B")], is_same: false),
+        (files: [file(heap, "a.hype", "A"), file(heap, "src/b.hype", "C")], is_same: false),
+    ]
+    for (files:, is_same:) in &others {
+        assert((ContentList.of(heap, files.as_slice()).hash == both.hash) == *is_same)
+    }
+}
+
+test "a list tells what a file is to hold" fn(heap: Heap) {
+    let made = ContentList.of(
+        heap,
+        &[file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A"), file(heap, "src/a b.hype", "")],
+    )
+    let text = String.from(heap, made.text.as_str())
+    let other = ContentList.of(heap, &[]).hash
+    assert(ContentList.read(heap, String.from(heap, text.as_str()), other) is None)
+    let list = ContentList.read(heap, text.move(), made.hash) else { panic("it is the list") }
+    assert(list.paths(heap).as_slice() == &["a.hype", "src/a b.hype", "src/b.hype"])
+    let asked = [
+        (path: "a.hype", text: "A", is_there: true, is_held: true),
+        (path: "a.hype", text: "B", is_there: true, is_held: false),
+        (path: "a.hype", text: "", is_there: true, is_held: false),
+        (path: "src/a b.hype", text: "", is_there: true, is_held: true),
+        (path: "src/b.hype", text: "B", is_there: true, is_held: true),
+        (path: "src/a.hype", text: "A", is_there: false, is_held: false),
+        (path: "", text: "", is_there: false, is_held: false),
+        (path: "z", text: "", is_there: false, is_held: false),
+    ]
+    for one in &asked {
+        assert(list.has(one.path) == one.is_there)
+        assert(list.holds(heap, one.path, one.text.as_bytes()) == one.is_held)
+    }
+}

@@ -101,22 +101,8 @@ impl Value {
         }
     }
 
-    /// The number, where it is one with no sign, no fraction and no exponent.
-    pub fn count(self: Self) -> Option[usize] {
-        match self.slot().kind {
-            .Number(start:, end:) => {
-                Some(usize.parse(&self.json.words.as_str()[start..end]) catch _ { return None })
-            },
-            _ => None,
-        }
-    }
-
     pub fn is_true(self: Self) -> bool {
         self.slot().kind is .Bool(true)
-    }
-
-    pub fn is_null(self: Self) -> bool {
-        self.slot().kind is .Null
     }
 
     /// A number as it is written.
@@ -360,7 +346,7 @@ test "a message is read" fn(heap: Heap) {
     let a = root.get("a") else { panic("it has `a`") }
     mut items = a.items()
     let one = items.next() else { panic("a first") }
-    assert(one.count() == Some(1_usize))
+    assert(one.number() == Some("1"))
     let two = items.next() else { panic("a second") }
     let b = two.get("b") else { panic("it has `b`") }
     assert(b.text() == Some("x"))
@@ -370,11 +356,10 @@ test "a message is read" fn(heap: Heap) {
     // The last of two, as it is written.
     let id = root.get("id") else { panic("it has `id`") }
     assert(id.number() == Some("-1.5e3"))
-    assert(id.count() is None)
     let t = root.get("t") else { panic("it has `t`") }
     assert(t.is_true())
     let n = root.get("n") else { panic("it has `n`") }
-    assert(n.is_null())
+    assert(n.slot().kind is .Null)
     assert(root.get("x") is None)
     assert(a.get("x") is None)
 }

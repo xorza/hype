@@ -1,12 +1,13 @@
 @when(test) module
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FloatUnaryOp, FpWidth, ImmOp,
-    Inst, LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, ImmOp, Inst, LogicalOp, Mask,
+    MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
-use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
+use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
 use core.panic.{assert, panic}
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use reg.{FpReg, Reg}
 use width.Width
 
@@ -127,6 +128,8 @@ test "two registers give a third" {
     // `rm` at bit 16, `rn` at bit 5, `rd` at bit 0.
     encodes(binary(BinaryOp.Add, X0, X0, X0), 0x8b00_0000)
     encodes(binary(BinaryOp.Add, LR, LR, LR), 0x8b00_0000 | (30 << 16) | (30 << 5) | 30)
+    // The same number is the stack pointer's here: `add x9, sp, x16`.
+    encodes(Inst.AddToBase(rd: X9, rn: SP, rm: X16), 0x8b30_63e9)
     encodes(binary(BinaryOp.Adds, X0, LR, ZR), 0xab00_0000 | (31 << 16) | (30 << 5))
     encodes(binary(BinaryOp.Sub, LR, X0, LR), 0xcb00_0000 | (30 << 16) | 30)
     encodes(cmp(X0, LR), 0xeb00_0000 | (30 << 16) | 31)

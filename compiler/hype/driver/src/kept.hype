@@ -1,0 +1,69 @@
+use core.alloc.Heap
+use core.iter.Iterator
+use core.path.{extension, join, parent, stem}
+use core.string.String
+use core.vec.Vec
+use load_error.LoadError
+use manifest.content_list.ContentList
+use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_as}
+use reader.Reader
+use sema.program.module.{EXTENSION, FOLDER}
+use source.source_file.SourceFile
+use std.fs.Fs
+
+/// What a repository holds at one commit, as it lies in the cache: whatever was changed there since is an
+/// error, as a build is of what its manifests state.
+pub struct Kept { pub folder: String, pub list: ContentList }
+
+impl Kept {
+    /// Reads the file at `path`, from the repository's root, which is named `shown`.
+    pub fn read(
+        self: &Self,
+        heap: Heap,
+        path: &Str,
+        shown: String,
+        reader: Reader,
+    ) -> Result[SourceFile, LoadError]
+            uses Fs {
+        let at = join(heap, self.folder.as_str(), path)
+        let file = match read_as(heap, at.as_str(), shown.move(), reader) {
+            Ok(file) => file.move(),
+            Err(.Io(cause: .NotFound, ..)) => fail self.changed(heap, at.move()),
+            Err(cause) => fail cause.move(),
+        }
+        // What an editor has open and not written yet is a person's own text.
+        let is_open = reader.text(heap, at.as_str()) is Some(_)
+        if !is_open && !self.list.holds(heap, path, file.text().as_bytes()) {
+            fail self.changed(heap, at.move())
+        }
+        Ok(file.move())
+    }
+
+    /// Every source file under the `src` of the package in the folder `package`, both from the repository's
+    /// root.
+    pub fn modules(self: &Self, heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError] {
+        mut modules: Vec[ModuleFile] = Vec.new(heap)
+        let above = String.from(heap, "${join(heap, package, FOLDER)}/")
+        for path in &self.list.paths(heap) {
+            let inner = path.strip_prefix(above.as_str()) else { continue }
+            if extension(inner) != Some(EXTENSION) {
+                continue
+            }
+            mut names: Vec[String] = Vec.new(heap)
+            for name in inner.split('/') {
+                names.push(String.from(heap, name))
+            }
+            if names.len() > FOLDER_DEPTH_MAX {
+                fail LoadError.TooDeep(join(heap, self.folder.as_str(), parent(*path) else ""))
+            }
+            names.pop().drop()
+            names.push(String.from(heap, stem(inner) else inner))
+            modules.push(ModuleFile(path: String.from(heap, *path), names: names.move()))
+        }
+        Ok(modules.move())
+    }
+
+    fn changed(self: &Self, heap: Heap, path: String) -> LoadError {
+        LoadError.Changed(path: path.move(), folder: String.from(heap, self.folder.as_str()))
+    }
+}

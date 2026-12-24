@@ -235,6 +235,7 @@ impl MovePaths {
             .Address(operand) |
             .FromAddress(operand) |
             .MeasureOf(pointer: operand, ..) |
+            .Repeat(value: operand, ..) |
             .Erase(operand:, ..) => read(mir, operand, each),
             .MulAdd(floats) => {
                 for float in &floats {

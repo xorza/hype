@@ -50,12 +50,19 @@ impl Documents {
         self.files.iter().any(|one| one.value.is_in(folder))
     }
 
-    /// Has the home of each asked again, as what a folder belongs to may be another.
+    /// Has the home of each asked again, as what a folder belongs to may be another, and the place of one
+    /// that led to nothing.
     pub fn ask_homes(self: &mut Self) {
         for (value: document, ..) in self.files.iter_mut() {
-            if !(document.place is .Nowhere) {
-                document.home = Home.Unasked
+            let missing = match &document.place {
+                .NoPath => { continue },
+                .Missing(path) => Some(String.from(self.heap, path.as_str())),
+                .Asked(_) | .Known(..) => None,
             }
+            if missing.move() is Some(path) {
+                document.place = Place.Asked(path.move())
+            }
+            document.home = Home.Unasked
         }
     }
 

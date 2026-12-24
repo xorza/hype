@@ -1,0 +1,21 @@
+//- package
+name = "hype.core"
+unsafe = true
+//- main
+// Each place the language calls an item that this `core` has none of.
+struct Point { x: i32 }
+
+@lang(result)
+enum Result[T, E] { Ok(value: T), Err(error: E) }
+
+@lang(box)
+struct Box[@unsized T, A] { pointer: *mut T, alloc: A }
+
+@lang(box_get)
+fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }
+
+fn added(a: Point, b: Point) -> Point { a + b }
+
+fn set(held: &mut Box[i32, i32]) { **held = 3 }
+
+fn main() -> Result[(), i32] { Ok(()) }

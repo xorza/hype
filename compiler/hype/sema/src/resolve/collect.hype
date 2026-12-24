@@ -1,5 +1,5 @@
 use collections.bit_set.BitSet
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
@@ -9,6 +9,10 @@ use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
+use program.error.lang_error.LangError
+use program.error.marker_error.MarkerError
+use program.error.resolve_error.ResolveError
+use program.error.trait_error.TraitError
 use program.hint.misplaced_marker
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
@@ -17,6 +21,7 @@ use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
 use program.package.PackageId
 use program.reported.Reported
+use program.unbuilt.Unbuilt
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
 use syntax.token.{TokenId, TokenKind}
@@ -49,6 +54,23 @@ impl Collector {
                 self.item(module, item)
             }
         }
+        self.trait_functions()
+    }
+
+    /// Lists the functions of the traits by their names, once every item is read.
+    fn trait_functions(self: &mut Self) {
+        let program = &mut *self.program
+        mut found = Vec.new(program.heap)
+        for (key:, value: def) in &program.trait_items {
+            if program.defs[*def].kind == DefKind.Fn {
+                found.push((name: key.name, of: key.def))
+            }
+        }
+        found.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
+            .Equal => a.of.cmp(&b.of),
+            order => order,
+        })
+        program.trait_functions = found.move()
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and
@@ -116,7 +138,7 @@ impl Collector {
             // Nothing else in the language has a `(` after a `pub`.
             if is_after_pub && kind == TokenKind.LParen {
                 let at = program.token_location(file, TokenId.new(id.index() - 1))
-                program.errors.push(SemaError.ParentAtTop(at))
+                program.errors.push(SemaError.Resolve(ResolveError.ParentAtTop(at)))
             }
             is_after_pub = kind == TokenKind.KwPub
         }
@@ -127,10 +149,10 @@ impl Collector {
         self.program.asts[file].list(list)[nth]
     }
 
-    pub(parent) fn unsupported(self: &mut Self, module: ModuleId, node: NodeId) {
+    pub(parent) fn unbuilt(self: &mut Self, what: Unbuilt, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file
         let at = self.program.node_location(file, node)
-        self.program.errors.push(SemaError.Unsupported(at))
+        self.program.errors.push(SemaError.Unbuilt(what:, at:))
     }
 
     /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
@@ -139,7 +161,7 @@ impl Collector {
         let file = self.program.modules[module].file
         match misplaced_marker(self.program, file, attribute) {
             Some(error) => self.program.errors.push(error),
-            None => self.unsupported(module, attribute),
+            None => self.unbuilt(Unbuilt.Marker, module, attribute),
         }
     }
 
@@ -155,7 +177,7 @@ impl Collector {
                     match LangMarker.read(ast, text, *marker) {
                         .Named(..) | .Malformed => {
                             let at = self.program.node_location(file, *marker)
-                            self.program.errors.push(SemaError.LangForm(at))
+                            self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
                             return
                         },
                         .Bare | .Other => { },
@@ -182,7 +204,7 @@ impl Collector {
                 let of = match implemented, mark {
                     None, _ => if safety == Safety.Unsafe {
                         let at = self.program.node_location(file, item)
-                        self.program.errors.push(SemaError.ImplUnsafe(at))
+                        self.program.errors.push(SemaError.Trait(TraitError.ImplUnsafe(at)))
                         return
                     } else {
                         ImplOf.Ty(mark:, target: Lazy.Pending)
@@ -190,7 +212,7 @@ impl Collector {
                     Some(_), .Own => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
                     Some(_), .Lang => {
                         let at = self.program.node_location(file, markers[0])
-                        self.program.errors.push(SemaError.LangForm(at))
+                        self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
                         return
                     },
                 }
@@ -204,27 +226,27 @@ impl Collector {
                         },
                         .Test(name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.TestPlace(at))
+                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
                         },
-                        _, _ => self.unsupported(module, member),
+                        _, _ => self.unbuilt(Unbuilt.Member, module, member),
                     }
                 }
             },
             .Let(..) => {
                 let at = self.program.node_location(file, item)
-                self.program.errors.push(SemaError.GlobalBinding(at))
+                self.program.errors.push(SemaError.Resolve(ResolveError.GlobalBinding(at)))
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
             .Test(attributes:, name:, ..) => {
                 for attribute in self.program.asts[file].list(attributes) {
                     let at = self.program.node_location(file, *attribute)
-                    self.program.errors.push(SemaError.TestMarker(at))
+                    self.program.errors.push(SemaError.Marker(MarkerError.TestMarker(at)))
                 }
                 self.test(module, item, name)
             },
             // An associated type stands in a trait or in an impl of one.
-            .AssocType(..) => self.unsupported(module, item),
+            .AssocType(..) => self.unbuilt(Unbuilt.Member, module, item),
             _ => self.declare(module, item, Parent.Module),
         }
     }
@@ -240,7 +262,7 @@ impl Collector {
         if is_named && self.program.modules[module].tests.get(&symbol) is Some(first) {
             let at = self.program.token_location(file, name)
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Redeclared(at:, first:))
+            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
             return
         }
         let def = self.program.push_def(
@@ -273,11 +295,11 @@ impl Collector {
                 }
                 let at = self.program.token_location(file, name)
                 if parent != Parent.Module && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.ExternInImpl(at))
+                    self.program.errors.push(SemaError.Trait(TraitError.ExternInImpl(at)))
                     return
                 }
                 if asyncness == Asyncness.Async && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.ExternAsync(at))
+                    self.program.errors.push(SemaError.Resolve(ResolveError.ExternAsync(at)))
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
@@ -296,7 +318,7 @@ impl Collector {
             .Trait(attributes:, visibility:, safety:, name:, ..) => {
                 if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name)
-                    self.program.errors.push(SemaError.UnsafeRefused(at))
+                    self.program.errors.push(SemaError.Resolve(ResolveError.UnsafeRefused(at)))
                 }
                 (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
             },
@@ -345,7 +367,7 @@ impl Collector {
         if lang == Ok(None) &&
                 ((Builtin.from_name(name_text) is Some(_) ||
                     (parent != Parent.Module && name_text == "drop"))) {
-            self.program.errors.push(SemaError.ReservedName(at))
+            self.program.errors.push(SemaError.Resolve(ResolveError.ReservedName(at)))
             return
         }
         // The second of a lang item is not declared, as the first holds its name.
@@ -353,7 +375,7 @@ impl Collector {
             Ok(Some(item)) => {
                 if self.program.lang.get(item) is Some(first) {
                     let first = self.program.def_location(first)
-                    let error = SemaError.LangTwice(item:, at:, first:)
+                    let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
                     self.program.errors.push(error)
                     return
                 }
@@ -369,7 +391,7 @@ impl Collector {
         }
         if first is Some(first) {
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Redeclared(at:, first:))
+            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
             return
         }
         if attributes is Some(attributes) {
@@ -404,9 +426,9 @@ impl Collector {
                         .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
                         .Test(name:, ..), _ => {
                             let at = self.program.token_location(file, name)
-                            self.program.errors.push(SemaError.TestPlace(at))
+                            self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
                         },
-                        _, _ => self.unsupported(module, member),
+                        _, _ => self.unbuilt(Unbuilt.Member, module, member),
                     }
                 }
             },
@@ -496,25 +518,27 @@ impl Collector {
             let text = self.program.files[file].text()
             let error = match LangMarker.read(ast, text, attribute) {
                 .Other => continue,
-                .Bare | .Malformed => SemaError.LangForm(
-                    self.program.node_location(file, attribute),
+                .Bare | .Malformed => SemaError.Lang(
+                    LangError.LangForm(self.program.node_location(file, attribute)),
                 ),
                 .Named(named) => {
                     let at = self.program.node_location(file, named)
                     let marker = token_text(ast.tokens(), text, ast.first_token(named))
                     match self.program.lang_shapes.from_marker(marker) {
-                        None => SemaError.LangUnknown(at),
+                        None => SemaError.Lang(LangError.LangUnknown(at)),
                         Some(item) => if self.program.lang_shapes.kind(item) != kind {
-                            SemaError.LangKind(item:, at:)
+                            SemaError.Lang(LangError.LangKind(item:, at:))
                         } else if token_text(ast.tokens(), text, name) !=
                                 self.program.lang_shapes.name(item) {
                             let at = self.program.token_location(file, name)
-                            SemaError.LangName(item:, at:)
+                            SemaError.Lang(LangError.LangName(item:, at:))
                         } else if found == Ok(None) {
                             found = Ok(Some(item))
                             continue
                         } else {
-                            SemaError.LangForm(self.program.node_location(file, attribute))
+                            SemaError.Lang(
+                                LangError.LangForm(self.program.node_location(file, attribute)),
+                            )
                         },
                     }
                 },

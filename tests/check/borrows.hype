@@ -1,3 +1,6 @@
+use core.ops.Destroy
+use core.panic.panic
+
 // `Buf` stands in for a `Vec`: it owns what it holds.
 struct Buf { first: i64, len: i64 }
 
@@ -100,3 +103,34 @@ struct Sink { put: &mut fn(&Str) }
 
 // What a `&mut fn` hides may be taken to live as long as the reference.
 fn sink(put: &mut fn(&Str)) -> Sink { Sink(put:) }
+
+// What a destructor may change is behind a `&mut` of its value: behind a `&` it changes nothing,
+// and a value with no destructor leaves what its `&mut` refers to.
+struct Watching { of: &Buf }
+
+impl Destroy for Watching { fn destroy(self: &mut Self) { } }
+
+struct Holding { of: &mut Buf }
+
+fn watched(w: Watching) -> &i64 { &w.of.first }
+
+fn held(w: Holding) -> &i64 { &w.of.first }
+
+// What stands after a call that does not come back is reached by no way through it.
+fn fatal() -> Never { panic("no") }
+
+fn moved_on_the_way_out(b: Buf, is_bad: bool, stop: &fn() -> Never) {
+    if is_bad {
+        b.drop()
+        fatal()
+    }
+    if b.len == 3 {
+        b.drop()
+        panic("three")
+    }
+    if b.len == 4 {
+        b.drop()
+        stop()
+    }
+    b.drop()
+}

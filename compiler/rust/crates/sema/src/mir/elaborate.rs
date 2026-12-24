@@ -79,8 +79,8 @@ struct Added {
 impl<'a> Elaborator<'a> {
     /// The body with every drop decided.
     pub(crate) fn run(program: &'a mut Program, mir: Mir, flow: &'a Dataflow) -> Mir {
-        let on = program.values.intern(Value::Bool(true));
-        let off = program.values.intern(Value::Bool(false));
+        let on = program.types.values.intern(Value::Bool(true));
+        let off = program.types.values.intern(Value::Bool(false));
         let bool = program.types.intern(TyKind::Bool);
         let block_count = index::to_usize(mir.blocks.len());
         let mut elaborator = Self {

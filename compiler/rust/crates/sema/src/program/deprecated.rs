@@ -8,6 +8,8 @@ use syntax::{Node, NodeId, NodeList};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::lazy::Lazy;
 use crate::program::package::Symbol;
@@ -41,7 +43,8 @@ impl Program {
             }
             let at = self.node_location(file, attribute);
             if let Some(first) = first {
-                self.errors.push(SemaError::WrittenTwice { at, first });
+                self.errors
+                    .push(SemaError::Resolve(ResolveError::WrittenTwice { at, first }));
                 continue;
             }
             first = Some(at);
@@ -50,7 +53,9 @@ impl Program {
                     let text = self.symbols.intern(&text);
                     self.deprecated.insert((file, of), text);
                 }
-                None => self.errors.push(SemaError::DeprecatedForm { at }),
+                None => self
+                    .errors
+                    .push(SemaError::Marker(MarkerError::DeprecatedForm { at })),
             }
         }
     }

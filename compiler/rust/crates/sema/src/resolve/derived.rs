@@ -12,6 +12,7 @@ use crate::program::adt_region::DeclaredRegion;
 use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::field::Field;
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
@@ -62,7 +63,7 @@ impl Resolver<'_> {
                     Node::Field { .. } => {}
                     _ => {
                         let at = self.at(name);
-                        return Err(self.error(SemaError::DerivedName { at }));
+                        return Err(self.error(SemaError::Trait(TraitError::DerivedName { at })));
                     }
                 }
                 let seen = self.member_audience(def, visibility);
@@ -242,11 +243,11 @@ impl Resolver<'_> {
         if let Some(&first) = self.program.field_indices.get(&(shape, symbol)) {
             let first = self.fields[index::to_usize(first)];
             let first = self.program.field_location(shape, &first);
-            return Err(self.error(SemaError::DerivedTwice {
+            return Err(self.error(SemaError::Trait(TraitError::DerivedTwice {
                 name: symbol,
                 at,
                 first,
-            }));
+            })));
         }
         // Who sees the type is told where the member is declared.
         let ty = self.stored_ty(written, Audience::Module)?;
@@ -277,7 +278,7 @@ impl Resolver<'_> {
             Some(Err(reported)) => Err(reported),
             Some(Ok(_)) | None => {
                 let at = self.at(node);
-                Err(self.error(SemaError::DerivedName { at }))
+                Err(self.error(SemaError::Trait(TraitError::DerivedName { at })))
             }
         }
     }
@@ -336,7 +337,7 @@ impl Resolver<'_> {
         let TyKind::Adt { args, .. } = self.program.types[reading.ty] else {
             unreachable!("a derived struct is a struct");
         };
-        let count = match self.program.args[args][index::to_usize(nth)] {
+        let count = match self.program.types.args[args][index::to_usize(nth)] {
             Arg::Ty(arg) => self.program.region_count(arg),
             Arg::Value(_) => 0,
         };

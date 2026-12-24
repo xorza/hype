@@ -8,9 +8,11 @@ use collections::IdList;
 use source::Location;
 use syntax::{Mutability, NodeId, TokenId, TokenKind};
 
-use crate::check::{Checker, Expect, FieldsOf, Question};
+use crate::check::{Checker, Expect, FieldsOf, Use};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
-use crate::program::error::{FallibleForm, LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::check_error::{CheckError, FallibleForm};
+use crate::program::error::lang_error::LangUse;
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
@@ -90,7 +92,7 @@ impl Checker<'_> {
     /// such type but the value's: a value that fits the result is returned as it is, and
     /// any other wrapped once. `None` where it is not wrapped.
     pub(super) fn wrapped(&mut self, expr: ExprId, found: TyId, expected: TyId) -> Option<ExprId> {
-        let ret = self.resolved(self.ret);
+        let ret = self.resolved(self.flow.ret);
         if expected != ret {
             return None;
         }
@@ -109,12 +111,12 @@ impl Checker<'_> {
     /// result, which `fail` returns.
     pub(super) fn is_err_returned(&mut self, expr: ExprId, expected: TyId) -> bool {
         matches!(
-            self.exprs[expr],
+            self.body.exprs[expr],
             Expr::Variant {
                 variant: ABSENT,
                 ..
             }
-        ) && expected == self.resolved(self.ret)
+        ) && expected == self.resolved(self.flow.ret)
             && self
                 .fallible(expected)
                 .is_some_and(|ret| ret.item == LangItem::Result)
@@ -128,7 +130,7 @@ impl Checker<'_> {
             return Expect::None;
         };
         if let Expect::Returned(_) = expect
-            && self.resolved(ty) == self.resolved(self.ret)
+            && self.resolved(ty) == self.resolved(self.flow.ret)
             && let Some(fallible) = self.fallible(ty)
         {
             return Expect::Type(fallible.value);
@@ -171,9 +173,12 @@ impl Checker<'_> {
                 }),
             ) => {
                 def == other
-                    && (0..self.names.program.args[args].len()).all(|nth| {
+                    && (0..self.names.program.types.args[args].len()).all(|nth| {
                         let program = &*self.names.program;
-                        match (program.args[args][nth], program.args[other_args][nth]) {
+                        match (
+                            program.types.args[args][nth],
+                            program.types.args[other_args][nth],
+                        ) {
                             (Arg::Ty(a), Arg::Ty(b)) => self.could_be(a, b),
                             (Arg::Value(a), Arg::Value(b)) => {
                                 a == b || self.is_inferred(a) || self.is_inferred(b)
@@ -204,11 +209,14 @@ impl Checker<'_> {
                     && self.could_be(elem, other)
             }
             (TyKind::Tuple(fields), TyKind::Tuple(other)) => {
-                let len = self.names.program.tuples[fields].len();
-                len == self.names.program.tuples[other].len()
+                let len = self.names.program.types.tuples[fields].len();
+                len == self.names.program.types.tuples[other].len()
                     && (0..len).all(|nth| {
                         let program = &*self.names.program;
-                        let (a, b) = (program.tuples[fields][nth], program.tuples[other][nth]);
+                        let (a, b) = (
+                            program.types.tuples[fields][nth],
+                            program.types.tuples[other][nth],
+                        );
                         a.name == b.name && self.could_be(a.ty, b.ty)
                     })
             }
@@ -218,7 +226,7 @@ impl Checker<'_> {
 
     /// Whether a value a type holds is not known yet.
     fn is_inferred(&self, value: ValueId) -> bool {
-        matches!(self.names.program.values[value], Value::Infer { .. })
+        matches!(self.names.program.types.values[value], Value::Infer { .. })
     }
 
     /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
@@ -234,8 +242,8 @@ impl Checker<'_> {
             Some(value) => {
                 let ty = self.ty(value);
                 let init = self.push(Expr::Init { field: 0, value }, ty, node);
-                let mark = self.stack.len();
-                self.stack.push(init);
+                let mark = self.walk.stack.len();
+                self.walk.stack.push(init);
                 self.take_list(mark)
             }
             None => IdList::default(),
@@ -245,10 +253,10 @@ impl Checker<'_> {
 
     /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
     pub(super) fn fail(&mut self, value: NodeId, node: NodeId) -> ExprId {
-        self.jump_from_defer(usize::MAX, node);
+        self.jump_from_defer(usize::MAX, self.names.first_token(node));
         let token = self.names.first_token(node);
         let Some(ret) = self.exit_result(LangItem::Result, token, |at| {
-            SemaError::FailOutsideResult { at }
+            SemaError::Check(CheckError::FailOutsideResult { at })
         }) else {
             self.expr(value, Expect::Type(self.error));
             return self.error_expr(node);
@@ -267,11 +275,12 @@ impl Checker<'_> {
             return self.error_expr(node);
         };
         let item = fallible.item;
-        let Some(ret) = self.exit_result(item, token, |at| SemaError::TryReturn { item, at })
-        else {
+        let Some(ret) = self.exit_result(item, token, |at| {
+            SemaError::Check(CheckError::TryReturn { item, at })
+        }) else {
             return self.error_expr(node);
         };
-        self.jump_from_defer(usize::MAX, node);
+        self.jump_from_defer(usize::MAX, token);
         self.split(scrutinee, fallible, token, Absent::Returned(ret), node)
     }
 
@@ -284,12 +293,12 @@ impl Checker<'_> {
         token: TokenId,
         other: impl FnOnce(Location) -> SemaError,
     ) -> Option<Fallible> {
-        let ret = self.fallible(self.ret).filter(|ret| ret.item == item);
+        let ret = self.fallible(self.flow.ret).filter(|ret| ret.item == item);
         if ret.is_none() {
             let at = self.names.at_token(token);
-            let ty = self.resolved(self.ret);
+            let ty = self.resolved(self.flow.ret);
             self.names.error(match self.kind(ty) {
-                TyKind::Infer(_) => SemaError::ClosureResult { at },
+                TyKind::Infer(_) => SemaError::Check(CheckError::ClosureResult { at }),
                 _ => other(at),
             });
         }
@@ -331,11 +340,7 @@ impl Checker<'_> {
         if name.is_none() {
             let ty = fallible.error.expect("`catch` takes a `Result`");
             let at = self.names.at(node);
-            if self.names.program.is_must_close(ty) {
-                self.names.error(SemaError::ErrorDropped { ty, at });
-            } else {
-                self.ask(ty, at, Question::ErrorDropped);
-            }
+            let _is_allowed = self.allowed(ty, at, Use::ErrorDropped);
         }
         self.split(
             scrutinee,
@@ -350,7 +355,7 @@ impl Checker<'_> {
     /// either, as `form` takes. `None` where it is no such value, which is reported.
     fn taken_apart(&mut self, value: NodeId, form: FallibleForm) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
-        let ty = self.known(self.tys[scrutinee], value);
+        let ty = self.known(self.body.tys[scrutinee], value);
         // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
         let fallible = self.fallible(ty);
         let takes = form.takes();
@@ -362,12 +367,12 @@ impl Checker<'_> {
         if self.kind(ty) != TyKind::Error {
             let is_other = fallible.is_some();
             let at = self.names.at(value);
-            self.names.error(SemaError::NotFallible {
+            self.names.error(SemaError::Check(CheckError::NotFallible {
                 form,
                 is_other,
                 ty,
                 at,
-            });
+            }));
         }
         None
     }
@@ -453,7 +458,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> PatId {
         let fields = match held {
-            Some(held) => self.pat_lists.push(&[held]),
+            Some(held) => self.body.pat_lists.push(&[held]),
             None => IdList::default(),
         };
         self.push_pat(Pat::Variant { variant, fields }, fallible.ty, node)

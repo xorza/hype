@@ -84,8 +84,8 @@ struct Added {
 impl Elaborator {
     /// The body with every drop decided.
     pub fn run(program: &mut Program, mir: Mir, flow: &Dataflow) -> Mir {
-        let on = program.values.intern(Value.Bool(true))
-        let off = program.values.intern(Value.Bool(false))
+        let on = program.types.values.intern(Value.Bool(true))
+        let off = program.types.values.intern(Value.Bool(false))
         let bool_ty = program.types.intern(TyKind.Bool)
         let block_count = mir.blocks.len()
         mut elaborator = Elaborator(

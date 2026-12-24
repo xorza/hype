@@ -36,10 +36,10 @@ pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
 /// Each of a list of types with the arguments `args` put in.
 pub(parent) fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> TysId {
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.ty_lists.get(tys).len() {
-        substituted.push(subst(program, program.ty_lists.get(tys)[nth], args))
+    for nth in 0..program.types.lists.get(tys).len() {
+        substituted.push(subst(program, program.types.lists.get(tys)[nth], args))
     }
-    program.ty_lists.intern(substituted.as_slice())
+    program.types.lists.intern(substituted.as_slice())
 }
 
 /// A `fn` type with the arguments `args` put in.
@@ -47,13 +47,11 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
     let ret = subst(program, fn_ty.ret, args)
     let params = subst_tys(program, fn_ty.params, args)
     FnTy(
-        asyncness: fn_ty.asyncness,
+        head: fn_ty.head,
         params:,
         ret:,
-        result_from: fn_ty.result_from,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
         given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params),
-        threads: fn_ty.threads,
     )
 }
 
@@ -106,8 +104,8 @@ pub(parent) fn given_params_in(
     given: PositionsId,
     params: TysId,
 ) -> Vec[usize] {
-    let declared = program.ty_lists.get(declared)
-    let params = program.ty_lists.get(params)
+    let declared = program.types.lists.get(declared)
+    let params = program.types.lists.get(params)
     mut found = GivenRegions.new(program, given)
     for nth in 0..params.len() {
         found.read(program, declared[nth], params[nth])

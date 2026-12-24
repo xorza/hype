@@ -1,14 +1,14 @@
 //! `run` and `test`, which the compiler in Hype alone has.
 
-use std::env::consts::{ARCH, OS};
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use crate::host::{HOST, executable_name};
+use crate::program::Program;
+use crate::run::{ended, fed, gave, printed};
 use crate::self_hosted::{COMPILER, hype};
-use crate::{
-    Run, SCRATCH, ended, executable_name, fed, gave, library_beside, package, printed, workspace,
-};
+use crate::{SCRATCH, library_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -68,7 +68,7 @@ test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
 
 /// Writes the package of [`TESTED`] as `case` under `group`, beside the library.
 fn tested(group: &str, case: &str) -> PathBuf {
-    let (name, above) = package(group, &format!("{case}.hype"), TESTED);
+    let program = Program::of_case(group, case, TESTED);
     library_beside(group);
     SCRATCH.folder(
         &format!("{group}/lib"),
@@ -80,7 +80,7 @@ fn tested(group: &str, case: &str) -> PathBuf {
             ),
         ],
     );
-    let folder = above.join(name);
+    let folder = program.folder();
     fs::write(folder.join("mark"), "").unwrap();
     folder
 }
@@ -111,31 +111,26 @@ test world.wait: waits and fails ... failed
 
 5 of 9 tests failed
 ";
-    let failed = |stdout: &str| Run {
-        status: Some(1),
-        stdout: String::from(stdout),
-        stderr: String::new(),
-    };
+    let failed = |stdout: &str| gave(1, stdout, "");
     // From above the package: a test runs in the package's folder all the same.
     let above = folder.parent().unwrap();
     assert_eq!(hype(above, &["test", "tested"]), failed(expected));
     assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
 
     let program = format!(
-        "build/{ARCH}-{OS}/mona.tested.test{}",
-        std::env::consts::EXE_SUFFIX
+        "build/{}/{}",
+        *HOST,
+        executable_name("mona.tested.test", *HOST)
     );
     let program = folder.join(program);
     let one = ended(Command::new(&program).arg("main: is not equal"), &folder);
     assert_eq!(
         one,
-        Run {
-            status: Some(101),
-            stdout: String::new(),
-            stderr: String::from(
-                "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
-            ),
-        }
+        gave(
+            101,
+            "",
+            "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
+        )
     );
     let several = "error: an executable of tests takes one argument, the name of a test\n";
     for (args, error) in [
@@ -145,11 +140,7 @@ test world.wait: waits and fails ... failed
     ] {
         assert_eq!(
             ended(Command::new(&program).args(args), &folder),
-            Run {
-                status: Some(1),
-                stdout: String::new(),
-                stderr: String::from(error),
-            },
+            gave(1, "", error),
             "{args:?}"
         );
     }
@@ -159,14 +150,9 @@ test world.wait: waits and fails ... failed
 #[ignore = "`cargo gate-self` runs it"]
 fn the_tests_whose_name_holds_a_text_are_run() {
     let folder = tested("tests-only", "tested");
-    let run = |status, stdout: &str, stderr: &str| Run {
-        status: Some(status),
-        stdout: String::from(stdout),
-        stderr: String::from(stderr),
-    };
     assert_eq!(
         hype(&folder, &["test", "--only", "map: prints"]),
-        run(
+        gave(
             1,
             "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
              a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 7 not run\n",
@@ -175,7 +161,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
     assert_eq!(
         hype(&folder, &["test", "--only", "counts"]),
-        run(
+        gave(
             0,
             "test main: counts ... ok\n\n1 test passed, 8 not run\n",
             ""
@@ -184,18 +170,14 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     // A dependency's is none of them.
     assert_eq!(
         hype(&folder, &["test", "--only", "is not run"]),
-        run(1, "", "error: no test's name holds `is not run`\n")
+        gave(1, "", "error: no test's name holds `is not run`\n")
     );
 }
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_with_no_tests_passes() {
-    let passed = Run {
-        status: Some(0),
-        stdout: String::from("0 tests passed\n"),
-        stderr: String::new(),
-    };
+    let passed = gave(0, "0 tests passed\n", "");
     // It has no `main` either.
     let folder = SCRATCH.folder(
         "no-tests/lib",
@@ -273,12 +255,11 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
         )
     );
     // Each package's program of them is in the workspace's folder, under its whole name.
-    let target = format!("{ARCH}-{OS}");
     for name in ["mona.app.test", "mona.lib.test"] {
         let program = root
             .join("build")
-            .join(&target)
-            .join(executable_name(name, &target));
+            .join(*HOST)
+            .join(executable_name(name, *HOST));
         fs::metadata(program).unwrap();
     }
     assert!(!root.join("app/build").exists());
@@ -334,7 +315,7 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
 
 test "passes" { }
 "#;
-    let (name, above) = package("run/program", "program.hype", PROGRAM);
+    let Program { above, name } = Program::of_case("run/program", "program", PROGRAM);
     library_beside("run/program");
     let build = above.join(&name).join("build");
     let run = |args: &[&str]| {
@@ -348,16 +329,18 @@ test "passes" { }
         gave(3, "[a b]\n[]\n[--]\n[\"é\\]\n", stderr)
     );
     // The one of the tests is named after the package.
-    assert_eq!(hype(&above, &["test", &name]).status, Some(0));
-    let target = format!("{ARCH}-{OS}");
-    let mut built: Vec<String> = fs::read_dir(build.join(&target))
+    assert_eq!(
+        hype(&above, &["test", &name]),
+        printed("test main: passes ... ok\n\n1 test passed\n")
+    );
+    let mut built: Vec<String> = fs::read_dir(build.join(*HOST))
         .unwrap()
         .map(|file| file.unwrap().path())
         .filter(|file| file.extension() != Some("pdb".as_ref()))
         .map(|file| file.file_name().unwrap().to_str().unwrap().to_owned())
         .collect();
     built.sort_unstable();
-    let expected = ["corpus.program.test", "greet"].map(|name| executable_name(name, &target));
+    let expected = ["corpus.program.test", "greet"].map(|name| executable_name(name, *HOST));
     assert_eq!(built, expected);
 
     #[cfg(unix)]

@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
+use core.panic.{assert, panic}
 use core.path.{extension, join, name, parent, stem}
 use core.string.String
 use core.vec.Vec
@@ -12,13 +13,15 @@ use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
+use std.clock.Clock
 use std.fs.{File, Fs, OpenMode}
+use whole_file
 
 /// How deep folders nest under `src`: more than a package has, and what ends the walk where a
 /// link leads to a folder above itself.
-comptime FOLDER_DEPTH_MAX: usize = 32
+pub comptime FOLDER_DEPTH_MAX: usize = 32
 
-/// A source file, and the names of its module path.
+/// A source file of a package, and the names of its module path.
 pub struct ModuleFile { pub path: String, pub names: Vec[String] }
 
 /// A folder still to read, and the module path it stands for.
@@ -43,25 +46,21 @@ pub fn workspace(heap: Heap, workspace: &Str) -> String {
 /// with a `/` between them, or a workspace's `ROOT` where they are the same.
 pub struct Nearest { pub folder: &Str, pub inner: String }
 
-/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above, `top`
-/// the last of them where there is one.
+/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above. `is_there`
+/// says whether there is a file at a path.
 pub fn nearest_workspace(
     heap: Heap,
     folder: &Str,
-    top: Option[&Str],
-) -> Result[Option[Nearest], LoadError] from folder
-        uses Fs {
+    is_there: &mut fn(&Str) -> Result[bool, LoadError],
+) -> Result[Option[Nearest], LoadError] from folder {
     mut above = folder
     mut inner = String.new(heap)
     loop {
-        if exists(heap, workspace(heap, above).as_str())? {
+        if is_there(workspace(heap, above).as_str())? {
             if inner.is_empty() {
                 inner.append(ROOT)
             }
             return Ok(Some(Nearest(folder: above, inner: inner.move())))
-        }
-        if Some(above) == top {
-            return Ok(None)
         }
         let last = name(above) else { return Ok(None) }
         inner = if inner.is_empty() {
@@ -91,6 +90,12 @@ pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
     }
 }
 
+/// Whether a file or a folder of this name, under `src`, is none of its package: a program keeps such ones
+/// beside a file that is being changed, and some lead to nothing.
+pub fn is_passed_over(name: &Str) -> bool {
+    name.starts_with('.')
+}
+
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
@@ -104,6 +109,9 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
         let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
         mut inner: Vec[Folder] = Vec.new(heap)
         for entry in &entries {
+            if is_passed_over(entry.as_str()) {
+                continue
+            }
             let path = join(heap, folder.path.as_str(), entry.as_str())
             // A link is what it leads to.
             let is_folder = of_path(heap, path.as_str(), Fs.is_folder(path.as_str()))?
@@ -111,7 +119,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
                 continue
             }
             let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
-            let last = last else { fail LoadError.NoName(path.move()) }
+            let last = last else { panic("a folder lists names") }
             mut names = Vec.new(heap)
             for name in &folder.names {
                 names.push(String.from(heap, name.as_str()))
@@ -153,10 +161,15 @@ pub fn read_as(
         Some(text) => String.from(heap, text),
         None => of_path(heap, path, read_text(heap, path))?,
     }
-    if reader is .Formatter && text.as_str().strip_prefix(BYTE_ORDER_MARK) is Some(bare) {
-        return source(heap, shown.move(), String.from(heap, bare))
+    if reader is .Formatter {
+        return source(heap, shown.move(), String.from(heap, unmarked(text.as_str())))
     }
     source(heap, shown.move(), text.move())
+}
+
+/// `text` without the byte order mark it starts with, where it does: the one style has none.
+pub fn unmarked(text: &Str) -> &Str {
+    text.strip_prefix(BYTE_ORDER_MARK) else text
 }
 
 /// The source file `text`, named `path`.
@@ -167,11 +180,21 @@ pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, Load
     }
 }
 
-fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
+pub fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_text(heap)
+}
+
+/// Writes `text` over the file `path`, whose text was `before` as it was read.
+pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), LoadError]
+        uses Clock, Fs {
+    let is_written = of_path(heap, path, whole_file.replace(heap, path, before, text))?
+    if !is_written {
+        fail LoadError.WrittenSince(String.from(heap, path))
+    }
+    Ok(())
 }
 
 /// What was asked of the file or the folder `path`, with the path where it was not done.
@@ -180,4 +203,25 @@ pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[
         Ok(value) => Ok(value.move()),
         Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
     }
+}
+
+test "a file that another program wrote is left as it is" fn(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs {
+    let path = "build/written-since"
+    Fs.make_folders("build")?
+    let file = File.open(path, OpenMode.Write)?
+    let is_written = file.write("theirs".as_bytes())
+    file.close()
+    is_written?
+    let told = match replace(heap, path, "ours", "new") {
+        Ok(()) => panic("it is theirs"),
+        Err(error) => String.from(heap, "${error}"),
+    }
+    let left = read_text(heap, path)?
+    Fs.remove(path)?
+    assert(left.as_str() == "theirs")
+    assert(
+        told.as_str() ==
+            "build/written-since: error: another program wrote the file, which is left as it is",
+    )
 }

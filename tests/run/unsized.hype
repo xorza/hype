@@ -6,6 +6,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked
 // `@unsized`, whose argument may be a `Str` or a slice.
+use core.fmt.Show
 use core.iter.Iterator
 use core.slice
 use std.out.Out
@@ -77,6 +78,12 @@ fn total(xs: &[i64]) -> i64 {
     sum
 }
 
+// One with no size of its own is shown through the reference to it.
+fn shown[@unsized T: Show](x: &T)
+        uses Out {
+    Out.print("<${*x}>")
+}
+
 fn main()
         uses Out {
     lengths("hello", &[1_u8, 2])
@@ -116,4 +123,8 @@ fn main()
     let kept = Kept(at: "kept", tag: 9)
     tell(kept.at)
     say(kept.tag)
+    shown("text")
+    shown(&7_i64)
+    let hidden: &dyn Show = &8_i64
+    shown(hidden)
 }

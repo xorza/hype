@@ -6,7 +6,6 @@ use content_hash.ContentHash
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
-use core.vec.Vec
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId
@@ -27,13 +26,13 @@ export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
         let line = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" }
         return String.from(heap, "${text}${line}${DEPENDENCIES} = (${entry})\n")
     }
-    let end = ast.span(text, value).end - 1
+    let end = ast.span(text, value).end() - 1
     mut edited = String.new(heap)
     let from = match ast.node(value) {
         .Tuple(fields) => {
             let fields = ast.list(fields)
             let last = fields[fields.len() - 1]
-            let after = ast.span(text, last).end
+            let after = ast.span(text, last).end()
             edited.append(&text[..after])
             // What follows it is a comma, a comment, or the end.
             if !is_before_comma(&ast, last) {
@@ -114,8 +113,8 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
                 _ => { continue },
             }
             let span = ast.span(text, value)
-            edited.append("${&text[done..span.start]}${written}")
-            done = span.end
+            edited.append("${&text[done..span.start()]}${written}")
+            done = span.end()
         }
     }
     assert(next == moved.len())
@@ -145,7 +144,7 @@ test "a dependency is added after the others" fn(heap: Heap) {
 @when(test)
 fn name_at(text: &Str, start: &Str) -> Span {
     let start = text.find(start) else { panic("it is there") }
-    Span(start:, end: start + 1)
+    Span.new(start, start + 1)
 }
 
 test "a release is written over the one before" fn(heap: Heap) {
@@ -158,7 +157,7 @@ test "a release is written over the one before" fn(heap: Heap) {
         )
 
         """
-    let hash = ContentHash.of(heap, &[])
+    let hash = ContentHash.of_bytes(heap, &[])
     let version = Version.new("1.10.0") else { panic("a version") }
     let moved = [
         Moved(at: name_at(text, "a: ("), version:, hash:),

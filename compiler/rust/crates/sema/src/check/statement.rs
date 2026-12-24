@@ -3,14 +3,20 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList};
+use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
+use crate::check::body_tables::Matched;
 use crate::check::comptime_value::Picked;
+use crate::check::flow::LoopFrame;
 use crate::check::pattern::{Bound, Part};
-use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
+use crate::check::{Checker, Expect, Names};
 use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
 use crate::program::audience::Audience;
 use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::pattern_error::PatternError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
@@ -44,7 +50,7 @@ struct Arms {
 impl Checker<'_> {
     pub(super) fn block(&mut self, statements: NodeList, node: NodeId, expect: Expect) -> ExprId {
         let scope = self.names.locals_mark();
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let mut value = None;
         for nth in 0..statements.len() {
             let statement = self.names.nth(statements, nth);
@@ -57,7 +63,7 @@ impl Checker<'_> {
                 value = Some(self.expr(statement, expect));
             } else {
                 let statement = self.statement(statement);
-                self.stack.push(statement);
+                self.walk.stack.push(statement);
             }
         }
         self.names.leave(scope);
@@ -91,16 +97,16 @@ impl Checker<'_> {
             Node::MutBind { name } => (name, Mutability::Mutable),
             _ => {
                 let value = self.place(value, expect);
-                let ty = stated.unwrap_or(self.tys[value]);
+                let ty = stated.unwrap_or(self.body.tys[value]);
                 let pat = self.pattern_top(pattern, Part::given(ty));
                 let value = self.scrutinee(value, &[pat]);
                 let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-                self.matched.push(Matched::Let(expr));
+                self.body.matched.push(Matched::Let(expr));
                 return expr;
             }
         };
         let value = self.expr(value, expect);
-        let ty = stated.unwrap_or(self.tys[value]);
+        let ty = stated.unwrap_or(self.body.tys[value]);
         let binding = self.declare(name, ty, mutability);
         let pat = self.push_pat(Pat::Binding(binding), ty, pattern);
         self.push(Expr::Let { pat, value }, self.unit, node)
@@ -112,24 +118,27 @@ impl Checker<'_> {
             Expect::Discard
         } else {
             let at = self.names.at(value);
-            self.names.error(SemaError::DeferForm { at });
+            self.names
+                .error(SemaError::Check(CheckError::DeferForm { at }));
             // What else is deferred is reported, and its value is not held to anything.
             Expect::Type(self.error)
         };
-        let outer = self.defer_loops.replace(self.loops.len());
+        let outer = self.flow.defer_loops.replace(self.flow.loops.len());
         let call = self.expr(value, expect);
-        self.defer_loops = outer;
+        self.flow.defer_loops = outer;
         self.push(Expr::Defer(call), self.unit, node)
     }
 
-    /// Reports a jump that would leave the deferred call it is in.
-    pub(super) fn jump_from_defer(&mut self, loops_left: usize, node: NodeId) {
+    /// Reports a jump, written as `token`, that would leave the deferred call it is in.
+    pub(super) fn jump_from_defer(&mut self, loops_left: usize, token: TokenId) {
         if self
+            .flow
             .defer_loops
-            .is_some_and(|loops| self.loops.len() - loops < loops_left)
+            .is_some_and(|loops| self.flow.loops.len() - loops < loops_left)
         {
-            let at = self.names.at_token(self.names.first_token(node));
-            self.names.error(SemaError::JumpFromDefer { at });
+            let at = self.names.at_token(token);
+            self.names
+                .error(SemaError::Check(CheckError::JumpFromDefer { at }));
         }
     }
 
@@ -148,7 +157,7 @@ impl Checker<'_> {
             let scrutinee = self.names.nth(scrutinees, nth);
             values.push(self.place(scrutinee, Expect::None));
         }
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let mut run = Arms {
             values: arm_values,
             mark,
@@ -162,15 +171,19 @@ impl Checker<'_> {
         let mut pats = Vec::new();
         for (nth, value) in values.iter_mut().enumerate() {
             pats.clear();
-            pats.extend(self.stack[mark..].iter().map(|&arm| match self.exprs[arm] {
-                Expr::Arm { pats, .. } => self.pat_lists[pats][nth],
-                _ => unreachable!("pushed as arms"),
-            }));
+            pats.extend(
+                self.walk.stack[mark..]
+                    .iter()
+                    .map(|&arm| match self.body.exprs[arm] {
+                        Expr::Arm { pats, .. } => self.body.pat_lists[pats][nth],
+                        _ => unreachable!("pushed as arms"),
+                    }),
+            );
             *value = self.scrutinee(*value, &pats);
         }
         let looped = looped.map(|looped| looped - mark);
         let arms = self.take_list(mark);
-        let scrutinees = self.lists.push(&values);
+        let scrutinees = self.body.lists.push(&values);
         if !is_known {
             return self.push(Expr::Match { scrutinees, arms }, self.error, node);
         }
@@ -180,13 +193,13 @@ impl Checker<'_> {
             None => self.never,
         };
         let expr = self.push(Expr::Match { scrutinees, arms }, ty, node);
-        self.matched.push(Matched::Match { expr, looped });
+        self.body.matched.push(Matched::Match { expr, looped });
         expr
     }
 
     /// An arm of a `match` that the compiler writes: `pat => value`.
     pub(super) fn arm_of(&mut self, pat: PatId, value: ExprId, node: NodeId) -> ExprId {
-        let pats = self.pat_lists.push(&[pat]);
+        let pats = self.body.pat_lists.push(&[pat]);
         let ty = self.ty(value);
         let arm = Expr::Arm {
             pats,
@@ -204,8 +217,8 @@ impl Checker<'_> {
         ty: TyId,
         node: NodeId,
     ) -> ExprId {
-        let scrutinees = self.lists.push(&[scrutinee]);
-        let arms = self.lists.push(arms);
+        let scrutinees = self.body.lists.push(&[scrutinee]);
+        let arms = self.body.lists.push(arms);
         self.push(Expr::Match { scrutinees, arms }, ty, node)
     }
 
@@ -242,7 +255,7 @@ impl Checker<'_> {
                 self.each_turn(pattern, iterable, |checker| {
                     result = checker.arm_node(run, body).and(result);
                 })?;
-                run.looped.get_or_insert(self.stack.len());
+                run.looped.get_or_insert(self.walk.stack.len());
                 result
             }
             node => unreachable!("{node:?} is no arm of a `match`"),
@@ -256,10 +269,10 @@ impl Checker<'_> {
         let around = self.names.known;
         if let Some((arms, known)) = left {
             self.names.known = known;
-            let (mark, looped) = (self.stack.len(), run.looped);
+            let (mark, looped) = (self.walk.stack.len(), run.looped);
             // One that is not to be told is reported.
             let _is_known = self.arm_node(run, arms);
-            self.stack.truncate(mark);
+            self.walk.stack.truncate(mark);
             run.looped = looped;
         }
         let added = match taken {
@@ -301,7 +314,7 @@ impl Checker<'_> {
             unreachable!("read as an arm");
         };
         let scope = self.names.locals_mark();
-        let variants = self.loop_variants;
+        let variants = self.body.loop_variants;
         let expected = index::from_usize(run.scrutinees.len());
         if patterns.len() != expected {
             let found = patterns.len();
@@ -310,14 +323,15 @@ impl Checker<'_> {
                 self.names.nth(patterns, first),
                 self.names.nth(patterns, last),
             );
-            self.names.error(SemaError::ArmPatterns {
-                expected,
-                found,
-                at,
-            });
+            self.names
+                .error(SemaError::Pattern(PatternError::ArmPatterns {
+                    expected,
+                    found,
+                    at,
+                }));
         }
-        let (names, bindings) = (self.pat_names.len(), self.bindings.len());
-        let mark = self.pat_stack.len();
+        let (names, bindings) = (self.walk.pat_names.len(), self.body.bindings.len());
+        let mark = self.walk.pat_stack.len();
         for nth in 0..patterns.len().max(expected) {
             let ty = match run.scrutinees.get(index::to_usize(nth)) {
                 Some(&ty) if patterns.len() == expected => ty,
@@ -328,26 +342,27 @@ impl Checker<'_> {
             } else {
                 self.push_pat(Pat::Wild, ty, node)
             };
-            self.pat_stack.push(pat);
+            self.walk.pat_stack.push(pat);
         }
-        self.pat_names.truncate(names);
-        let pats = self.pat_lists.push(&self.pat_stack[mark..]);
-        self.pat_stack.truncate(mark);
-        let is_of_loop = self.loop_variants > variants;
+        self.walk.pat_names.truncate(names);
+        let pats = self.body.pat_lists.push(&self.walk.pat_stack[mark..]);
+        self.walk.pat_stack.truncate(mark);
+        let is_of_loop = self.body.loop_variants > variants;
         let names_read = match run.values {
             ArmValues::Written => Names::Read,
             ArmValues::Places => Names::Unread,
         };
-        if names_read == Names::Unread && self.bindings.len() > bindings {
+        if names_read == Names::Unread && self.body.bindings.len() > bindings {
             let at = self
                 .names
-                .at_token(self.binding_tokens[index::to_usize(bindings)]);
-            self.names.error(SemaError::ComptimeArmBinds { at });
+                .at_token(self.body.binding_tokens[index::to_usize(bindings)]);
+            self.names
+                .error(SemaError::Comptime(ComptimeError::ComptimeArmBinds { at }));
         }
         let guard = guard.map(|guard| {
-            self.guards.push(bindings..self.bindings.len());
+            self.walk.guards.push(bindings..self.body.bindings.len());
             let guard = self.condition(guard, names_read);
-            self.guards.pop();
+            self.walk.guards.pop();
             guard
         });
         let value = match run.values {
@@ -355,7 +370,7 @@ impl Checker<'_> {
             ArmValues::Places => {
                 let place = Value::Int {
                     ty: IntType::Usize,
-                    bits: u64::from(index::from_usize(self.stack.len() - run.mark)),
+                    bits: u64::from(index::from_usize(self.walk.stack.len() - run.mark)),
                 };
                 let ty = self.names.intern(TyKind::Int(IntType::Usize));
                 self.constant(place, ty, value)
@@ -372,20 +387,21 @@ impl Checker<'_> {
             }
         }
         let arm = self.push(Expr::Arm { pats, guard, value }, value_ty, node);
-        self.stack.push(arm);
+        self.walk.stack.push(arm);
         if is_of_loop {
-            run.looped.get_or_insert(self.stack.len());
+            run.looped.get_or_insert(self.walk.stack.len());
         }
     }
 
     pub(super) fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {
         if self.names.program.is_unsafe_refused(self.names.module()) {
             let at = self.names.at_token(self.names.first_token(node));
-            self.names.error(SemaError::UnsafeRefused { at });
+            self.names
+                .error(SemaError::Resolve(ResolveError::UnsafeRefused { at }));
         }
-        self.unsafe_depth += 1;
+        self.walk.unsafe_depth += 1;
         let body = self.expr(body, expect);
-        self.unsafe_depth -= 1;
+        self.walk.unsafe_depth -= 1;
         body
     }
 
@@ -455,17 +471,18 @@ impl Checker<'_> {
     fn is(&mut self, value: NodeId, pattern: NodeId, names: Names, node: NodeId) -> ExprId {
         let scrutinee = self.place(value, Expect::None);
         let scrutinee_ty = self.ty(scrutinee);
-        let variants = self.loop_variants;
+        let variants = self.body.loop_variants;
         let pat = self.pattern_top(pattern, Part::given(scrutinee_ty));
-        let is_of_loop = self.loop_variants > variants;
+        let is_of_loop = self.body.loop_variants > variants;
         let mut bound = Vec::new();
         if names == Names::Unread {
             self.bound_by(pat, &mut bound);
         }
         if let Some(&Bound { binding, .. }) = bound.first() {
-            let token = self.binding_tokens[index::to_usize(binding.index())];
+            let token = self.body.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
-            self.names.error(SemaError::BoundUnread { at });
+            self.names
+                .error(SemaError::Pattern(PatternError::BoundUnread { at }));
         }
         let scrutinee = self.scrutinee(scrutinee, &[pat]);
         let rest = self.rest_of(pat, node);
@@ -475,7 +492,7 @@ impl Checker<'_> {
             rest,
         };
         let expr = self.push(is, self.bool, node);
-        self.matched.push(Matched::Is { expr, is_of_loop });
+        self.body.matched.push(Matched::Is { expr, is_of_loop });
         expr
     }
 
@@ -504,9 +521,9 @@ impl Checker<'_> {
 
     /// The body of a loop, and whether a `break` leaves the loop.
     pub(super) fn loop_body(&mut self, body: NodeId) -> (ExprId, bool) {
-        self.loops.push(LoopFrame::Runs { has_break: false });
+        self.flow.loops.push(LoopFrame::Runs { has_break: false });
         let body = self.expr(body, Expect::Discard);
-        let Some(LoopFrame::Runs { has_break }) = self.loops.pop() else {
+        let Some(LoopFrame::Runs { has_break }) = self.flow.loops.pop() else {
             unreachable!("pushed above");
         };
         (body, has_break)
@@ -514,31 +531,33 @@ impl Checker<'_> {
 
     /// A `break` or a `continue`.
     pub(super) fn jump(&mut self, jump: Expr, node: NodeId) -> ExprId {
-        self.jump_from_defer(1, node);
-        match self.loops.last_mut() {
+        self.jump_from_defer(1, self.names.first_token(node));
+        match self.flow.loops.last_mut() {
             Some(LoopFrame::Runs { has_break }) => *has_break |= jump == Expr::Break,
             Some(LoopFrame::Unrolled) => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::LeaveUnrolled { at });
+                self.names
+                    .error(SemaError::Comptime(ComptimeError::LeaveUnrolled { at }));
             }
             None => {
                 let at = self.names.at(node);
-                self.names.error(SemaError::OutsideLoop { at });
+                self.names
+                    .error(SemaError::Check(CheckError::OutsideLoop { at }));
             }
         }
         self.push(jump, self.never, node)
     }
 
     pub(super) fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
-        self.jump_from_defer(usize::MAX, node);
-        let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
-        if value.is_none() && !self.fits(self.unit, self.ret) {
+        self.jump_from_defer(usize::MAX, self.names.first_token(node));
+        let value = value.map(|value| self.expr(value, Expect::Returned(self.flow.ret)));
+        if value.is_none() && !self.fits(self.unit, self.flow.ret) {
             let at = self.names.at(node);
-            self.names.error(SemaError::Mismatch {
-                expected: self.ret,
+            self.names.error(SemaError::Check(CheckError::Mismatch {
+                expected: self.flow.ret,
                 found: self.unit,
                 at,
-            });
+            }));
         }
         self.push(Expr::Return(value), self.never, node)
     }

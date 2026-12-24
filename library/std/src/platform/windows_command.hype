@@ -1,6 +1,7 @@
 //! What a program on Windows starts another with: its command line and its environment, as texts of
 //! UTF-16. It asks nothing of the system, so its tests run on any.
 
+use core.cmp.{Ord, Ordering}
 use core.iter.Iterator
 use core.ops.Destroy
 use core.panic.assert
@@ -9,7 +10,7 @@ use platform.system.bytes_at
 use platform.text_list.each_kept
 use platform.utf16.Units
 use platform.windows_start.args_of
-use process.{Command, Streams}
+use process.{Command, Streams, Variable}
 
 comptime SPACE = 0x20_u16
 comptime QUOTE = 0x22_u16
@@ -53,7 +54,9 @@ impl WideText {
     }
 
     /// The environment of a command's child, each variable with a zero after it and another at the end.
-    pub fn vars(command: &Command) -> WideText {
+    /// They are in the order of their names, [as the system asks](https://learn.microsoft.com/en-us/windows/win32/procthread/changing-environment-variables):
+    /// this program's are, as it was started so.
+    pub fn vars(command: &Command, order: &fn(&[u8], &[u8]) -> Ordering) -> WideText {
         // A byte is a unit at most.
         mut room = 2_usize
         each_kept(command, |text| room += unsafe { bytes_at(text) }.len() + 1)
@@ -61,22 +64,40 @@ impl WideText {
             room += one.name.len() + one.value.len() + 2
         }
         mut vars = WideText.new(room)
+        mut last: Option[usize] = None
         each_kept(command, |text| {
-            vars.push_text(unsafe { bytes_at(text) })
+            let text = unsafe { bytes_at(text) }
+            last = vars.push_vars(command.vars, last, Some(name_of(text)), order)
+            vars.push_text(text)
             vars.push(0)
         })
-        for one in command.vars {
-            for piece in &[one.name, "=", one.value] {
-                vars.push_text(piece.as_bytes())
-            }
-            vars.push(0)
-        }
+        vars.push_vars(command.vars, last, None, order).drop()
         // Of none there are two zeros too.
         if vars.len == 0 {
             vars.push(0)
         }
         vars.push(0)
         vars.move()
+    }
+
+    /// Those of `from` whose names are after that of the one at `last`, where there is one, and before
+    /// `end`, in the order of their names. Gives where the last one is.
+    fn push_vars(
+        self: &mut Self,
+        from: &[Variable],
+        last: Option[usize],
+        end: Option[&[u8]],
+        order: &fn(&[u8], &[u8]) -> Ordering,
+    ) -> Option[usize] {
+        mut last = last
+        while next_var(from, last, end, order) is Some(at) {
+            for piece in &[from[at].name, "=", from[at].value] {
+                self.push_text(piece.as_bytes())
+            }
+            self.push(0)
+            last = Some(at)
+        }
+        last
     }
 
     fn push_text(self: &mut Self, bytes: &[u8]) {
@@ -114,6 +135,37 @@ impl Destroy for WideText {
     fn destroy(self: &mut Self) {
         unsafe { heap_free(self.start.cast(), self.room * 2, 2) }
     }
+}
+
+/// Where the first is by its name, of those after the one at `last` and before `end`.
+fn next_var(
+    from: &[Variable],
+    last: Option[usize],
+    end: Option[&[u8]],
+    order: &fn(&[u8], &[u8]) -> Ordering,
+) -> Option[usize] {
+    mut first: Option[usize] = None
+    for at in 0..from.len() {
+        let name = from[at].name.as_bytes()
+        let is_after = !(last is Some(last) &&
+            order(name, from[last].name.as_bytes()) != Ordering.Greater)
+        let is_before = !(end is Some(end) && order(name, end) != Ordering.Less)
+        let is_first = !(first is Some(first) &&
+            order(name, from[first].name.as_bytes()) != Ordering.Less)
+        if is_after && is_before && is_first {
+            first = Some(at)
+        }
+    }
+    first
+}
+
+/// The name of a `NAME=value`. Windows has some that start with a `=`, one for each drive's folder.
+fn name_of(text: &[u8]) -> &[u8] {
+    mut end = 1_usize
+    while end < text.len() && text[end] != 0x3d {
+        end += 1
+    }
+    if end < text.len() { &text[..end] } else { text }
 }
 
 /// Whether the system runs `cmd.exe` for a program: by the end of its name, less the spaces and full
@@ -197,4 +249,36 @@ test "a batch file is told by the end of its name" {
     for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". ."] {
         assert(!is_batch(*name))
     }
+}
+
+/// The order of two names that differ in their first byte, whatever case it is in.
+@when(test)
+fn by_first(a: &[u8], b: &[u8]) -> Ordering {
+    (a[0] | 0x20).cmp(&(b[0] | 0x20))
+}
+
+test "the variables of a child are in the order of their names" {
+    let vars = [
+        Variable(name: "e", value: ""),
+        Variable(name: "Z", value: "26"),
+        Variable(name: "C", value: "3=3"),
+        Variable(name: "a", value: "1"),
+    ]
+    mut found = WideText.new(64)
+    mut last: Option[usize] = None
+    for text in &["=D:=D:\\x", "B=2", "d=4"] {
+        last = found.push_vars(&vars, last, Some(name_of(text.as_bytes())), by_first)
+        found.push_text(text.as_bytes())
+        found.push(0)
+    }
+    assert(found.push_vars(&vars, last, None, by_first) == Some(1))
+    let expected = "=D:=D:\\x\0a=1\0B=2\0C=3=3\0d=4\0e=\0Z=26\0"
+    assert(found.len == expected.len())
+    mut at = 0_usize
+    for unit in Units.new(expected.as_bytes()) {
+        assert(unsafe { found.start.add(at).read() } == unit)
+        at += 1
+    }
+    assert(name_of("=D:=D:\\x".as_bytes()) == "=D:".as_bytes())
+    assert(name_of("PATH=a=b".as_bytes()) == "PATH".as_bytes())
 }

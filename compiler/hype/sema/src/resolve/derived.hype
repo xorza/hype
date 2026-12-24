@@ -9,6 +9,7 @@ use program.adt.variant_field_index
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
+use program.error.trait_error.TraitError
 use program.field.Field
 use program.member_key.MemberKey
 use program.package.Symbol
@@ -54,7 +55,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
                 .Field(..) => { },
                 _ => {
                     let at = resolver.at(name)
-                    fail resolver.error(SemaError.DerivedName(at))
+                    fail resolver.error(SemaError.Trait(TraitError.DerivedName(at)))
                 },
             }
             let seen = resolver.member_audience(def, visibility)
@@ -238,7 +239,7 @@ fn derived_field(
     if resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) is Some(first) {
         let first = resolver.fields[*first]
         let first = resolver.program.field_location(shape, &first)
-        fail resolver.error(SemaError.DerivedTwice(name: symbol, at:, first:))
+        fail resolver.error(SemaError.Trait(TraitError.DerivedTwice(name: symbol, at:, first:)))
     }
     // Who sees the type is told where the member is declared.
     let ty = stored_ty(resolver, written, Audience.Module)?
@@ -264,7 +265,7 @@ pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Symbol, Rep
         Some(Err(reported)) => fail reported,
         Some(Ok(_)) | None => {
             let at = resolver.at(node)
-            fail resolver.error(SemaError.DerivedName(at))
+            fail resolver.error(SemaError.Trait(TraitError.DerivedName(at)))
         },
     }
 }
@@ -336,7 +337,7 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[u
         .Adt(args:, ..) => args,
         _ => { panic("a derived struct is a struct") },
     }
-    let count = match resolver.program.args.get(args)[nth] {
+    let count = match resolver.program.types.args.get(args)[nth] {
         .Ty(arg) => region_count(resolver.program, arg),
         .Value(..) => 0,
     }

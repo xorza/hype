@@ -7,6 +7,7 @@ use program.builtin.Builtin
 use program.def.{Def, DefId}
 use program.deprecated.is_deprecated
 use program.error.SemaError
+use program.error.resolve_error.ResolveError
 use program.generic_param.{ExactParam, GenericKind, GenericParam, NOT_HELD, ParamOrigin, TyDefault}
 use program.impl_block.ImplBlock
 use program.lazy.Lazy
@@ -141,7 +142,9 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
                         .Adt => Some(TyDefault(node: default, ty: Lazy.Pending)),
                         .Other => {
                             let at = resolver.at(default)
-                            resolver.error(SemaError.DefaultRefused(at)).drop()
+                            resolver
+                                .error(SemaError.Resolve(ResolveError.DefaultRefused(at)))
+                                .drop()
                             None
                         },
                     },
@@ -160,7 +163,7 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
             _, Some(first) => {
                 let at = resolver.at(node)
                 let default = resolver.at(first)
-                resolver.error(SemaError.DefaultNotLast(at:, default:)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.DefaultNotLast(at:, default:))).drop()
             },
             _, None => { },
         }
@@ -180,7 +183,7 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: Param
                 }
                 let at = resolver.at_token(name)
                 let first = resolver.at_token(first)
-                resolver.error(SemaError.Redeclared(at:, first:)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             }
         }
         resolver.note_node(name, node)
@@ -286,5 +289,5 @@ fn value_param_ty(resolver: &mut Resolver, node: NodeId) -> Result[IntType, Repo
         }
     }
     let at = resolver.at(node)
-    fail resolver.error(SemaError.ValueParamType(at))
+    fail resolver.error(SemaError.Resolve(ResolveError.ValueParamType(at)))
 }

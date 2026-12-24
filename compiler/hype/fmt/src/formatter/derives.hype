@@ -6,6 +6,7 @@ use core.vec.Vec
 use formatter.Formatter
 use formatter.expression.value
 use formatter.item.attribute
+use formatter.run_line.RunLine
 use layout.{GroupKind, Op}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
@@ -13,31 +14,7 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// A `@derive(…)` of a run of them.
-struct Derive {
-    traits: Vec[NodeId],
-    /// As it is written in the text.
-    ops: Vec[Op],
-    /// The comment after it.
-    trailing: Vec[Op],
-}
-
-impl Derive {
-    /// Whether it stays a line of its own: a comment is of what it stands beside.
-    fn is_alone(self: &Self) -> bool {
-        !self.trailing.is_empty() || self.is_commented()
-    }
-
-    /// Whether a comment is in it, which keeps the order of its traits.
-    fn is_commented(self: &Self) -> bool {
-        for op in &self.ops {
-            match *op {
-                .Comment(..) | .Trailing(..) => { return true },
-                _ => { },
-            }
-        }
-        false
-    }
-}
+struct Derive { traits: Vec[NodeId], line: RunLine }
 
 /// The attributes of an item and its condition, as they are written among one another, a line each
 /// but for neighbouring derives, which are one.
@@ -63,12 +40,7 @@ pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList, when: O
         f.comments()
         let start = f.layout.at()
         attribute(f, attributes[nth])
-        mut ops = Vec.new(heap)
-        f.layout.take_from(start, &mut ops)
-        f.trailing()
-        mut trailing = Vec.new(heap)
-        f.layout.take_from(start, &mut trailing)
-        run.push(Derive(traits: traits.move(), ops: ops.move(), trailing: trailing.move()))
+        run.push(Derive(traits: traits.move(), line: RunLine.take(f, start)))
         let is_derive_next = nth + 1 < attributes.len() &&
             derived(f, attributes[nth + 1]) is Some(_) &&
             !(when is Some(marker) && is_before(f, marker, attributes[nth + 1]))
@@ -127,7 +99,7 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
     mut lines: Vec[Derive] = Vec.new(heap)
     mut joined: Option[usize] = None
     for derive in run.move() {
-        if !derive.is_alone() {
+        if !derive.line.is_alone() {
             if joined is Some(at) {
                 lines[at].traits.push_all(derive.traits.as_slice())
                 continue
@@ -137,20 +109,12 @@ fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
         lines.push(derive.move())
     }
     for each in lines.move() {
-        mut line = each.move()
-        if line.is_commented() {
-            for op in &line.ops {
-                f.layout.push(*op)
-            }
-        } else {
-            line.traits
-                .as_mut_slice()
-                .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
-            write_derive(f, line.traits.as_slice())
-        }
-        for op in &line.trailing {
-            f.layout.push(*op)
-        }
+        let Derive(traits:, line:) = each.move()
+        mut traits = traits.move()
+        traits
+            .as_mut_slice()
+            .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
+        line.write(f, |f| write_derive(f, traits.as_slice()))
         f.layout.push(Op.Hard(false))
     }
 }

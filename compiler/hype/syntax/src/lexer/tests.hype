@@ -64,7 +64,7 @@ fn lex_right(heap: Heap, text: &Str) -> Tokens {
 }
 
 fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
-    SyntaxError(kind:, at: Span(start:, end:))
+    SyntaxError(kind:, at: Span.new(start, end))
 }
 
 test "text with no token is `Eof` alone" fn(heap: Heap) {

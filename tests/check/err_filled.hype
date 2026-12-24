@@ -1,0 +1,20 @@
+//- package
+name = "hype.core"
+//- main
+@lang(copy)
+pub trait Copy { }
+
+// Its values are copies of one, so their type is `Copy`; and an array is given, no slice.
+@lang
+impl[T, comptime N: usize] Array[T, N] {
+    @intrinsic
+    pub fn filled(value: T) -> Self
+}
+
+@lang
+impl[T] [T] {
+    @intrinsic
+    pub fn filled(value: T) -> Self
+}
+
+fn main() { }

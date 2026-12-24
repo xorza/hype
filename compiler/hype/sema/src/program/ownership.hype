@@ -35,7 +35,7 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
         },
         .Impl => match program.lang.get(LangItem.Copy) {
             Some(copy) => {
-                let args = program.args.intern(&[Arg.Ty(ty)])
+                let args = program.types.args.intern(&[Arg.Ty(ty)])
                 solve(program, TraitRef(def: copy, args:), env) is Ok(_)
             },
             None => false,
@@ -74,7 +74,7 @@ pub fn moved_behind(program: &mut Program, ty: TyId) -> Option[TyId] {
                 }
             },
             .Tuple(fields) => {
-                for field in program.tuples.get(fields) {
+                for field in program.types.tuples.get(fields) {
                     open.push(field.ty)
                 }
             },
@@ -113,7 +113,7 @@ pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
         .Tuple(fields) => {
             CopyRule.Parts({
                 mut found = Vec.new(program.heap)
-                for field in program.tuples.get(fields) {
+                for field in program.types.tuples.get(fields) {
                     found.push(field.ty)
                 }
                 found.move()
@@ -126,17 +126,29 @@ pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
 
 /// Whether the end of a value of the type is written as a drop: a struct's and an
 /// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
-/// and a `fn` held by value, which owns what its closure captured.
+/// a `fn` held by value, which owns what its closure captured, and one that may be any type.
 pub fn needs_drop(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Adt(..) | .Param(..) | .Fn(..) => true,
+        .Adt(..) | .Param(..) | .Assoc(..) | .Fn(..) => true,
         .Closure(..) => needs_drop(program, captures(program, ty)),
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| needs_drop(program, field.ty)),
         .ArrayTy(elem:, ..) => needs_drop(program, elem),
-        _ => false,
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Slice(..) |
+        .Dyn(..) |
+        .Ref(..) |
+        .Ptr(..) |
+        .Infer(..) |
+        .Error => false,
     }
 }
 
@@ -161,8 +173,8 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
             let start = program.generics[def].start()
             program.destroys.contains(&def) || {
                 mut is_found = false
-                for nth in 0..program.args.get(args).len() {
-                    let arg = program.args.get(args)[nth]
+                for nth in 0..program.types.args.get(args).len() {
+                    let arg = program.types.args.get(args)[nth]
                     if match arg {
                         .Ty(arg) => program.generic_params[start + nth].held.by_value &&
                             destroys_with(program, arg, params),
@@ -175,7 +187,7 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
                 is_found
             }
         },
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| destroys_with(program, field.ty, params)),
@@ -214,8 +226,8 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
             let start = program.generics[def].start()
             program.must_close.contains(&def) || {
                 mut is_found = false
-                for nth in 0..program.args.get(args).len() {
-                    let arg = program.args.get(args)[nth]
+                for nth in 0..program.types.args.get(args).len() {
+                    let arg = program.types.args.get(args)[nth]
                     if match arg {
                         .Ty(arg) => program.generic_params[start + nth].held.by_value &&
                             closes(program, arg, params),
@@ -228,7 +240,7 @@ fn closes(program: &Program, ty: TyId, params: Params) -> bool {
                 is_found
             }
         },
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| closes(program, field.ty, params)),

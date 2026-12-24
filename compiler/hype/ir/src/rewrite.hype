@@ -14,7 +14,8 @@ use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}
 use joins.Joins
 use live.Live
-use memory.{Known, NOTHING}
+use memory.{Cells, NOTHING}
+use order.Order
 use pieces.{Piece, Pieces}
 use preds.Preds
 use writer.{Mark, Writer}
@@ -56,6 +57,9 @@ pub struct Rewriter {
     classes: Vec[Class],
     /// What each parameter of a block is in place of one.
     stands: Vec[Option[ValueId]],
+    /// A block was written before all that may lead to it.
+    is_early: bool,
+    order_of: Order,
 }
 
 /// A block that the walk is under, and what was known before it.
@@ -79,7 +83,7 @@ struct Way {
     /// The block it is from goes on as the one it leads to.
     is_open: bool,
     /// What is known to be in memory as it is taken.
-    memory: Known,
+    memory: Cells,
     next: Option[usize],
 }
 
@@ -108,12 +112,25 @@ impl Rewriter {
             values: Vec.new(heap),
             classes: Vec.new(heap),
             stands: Vec.new(heap),
+            is_early: false,
+            order_of: Order.new(heap),
         )
     }
 
     /// Writes a function again, and says whether memory of it became values: then what those are
     /// may be the address of other memory, for the next time.
     pub fn rewrite(self: &mut Self, function: &mut Function) -> bool {
+        mut has_more = self.walk(function)
+        // A block is early where a way before it was found to be none, so this ends with the ways.
+        while self.is_early {
+            self.order_of.arrange(function)
+            let has_now = self.walk(function)
+            has_more = has_more || has_now
+        }
+        has_more
+    }
+
+    fn walk(self: &mut Self, function: &mut Function) -> bool {
         self.start(function)
         for nth in 0..self.order.len() {
             self.block(function, self.order[nth])
@@ -128,6 +145,7 @@ impl Rewriter {
     /// Finds what the walk needs to know of the function.
     fn start(self: &mut Self, old: &Function) {
         let count = old.blocks.len()
+        self.is_early = false
         self.writer.clear(old.insts.len())
         self.origins.clear()
         self.origins.resize(old.origins.len(), None)
@@ -193,11 +211,19 @@ impl Rewriter {
     }
 
     fn block(self: &mut Self, old: &Function, id: BlockId) {
-        // Nothing that is left leads to it.
-        if id != ENTRY && self.ways_of[id.index()] is None {
-            return
-        }
         let (start:, end:) = self.dominators.places(id)
+        if id != ENTRY && self.ways_of[id.index()] is None {
+            // Nothing that is left leads to it, but a block after it that it does not dominate may, as
+            // the one that goes on with a function that waited in a loop.
+            let is_early = self.preds
+                .of(id)
+                .iter()
+                .any(|way| self.dominators.places(*way).start >= end)
+            if !is_early {
+                return
+            }
+            self.is_early = true
+        }
         self.leave(start)
         self.scopes.push(Scope(end:, known: self.writer.known(), before: self.before.len()))
         let origin = self.origin(old, old.blocks[id].origin)
@@ -268,7 +294,7 @@ impl Rewriter {
             nth += 1
         }
         if first.is_open {
-            self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+            self.blocks[id.index()] = Some(self.writer.block())
             self.assign(id, 0)
         } else {
             self.params(old, id)
@@ -362,7 +388,7 @@ impl Rewriter {
             nth += 1
         }
         let start = self.writer.start(self.classes.as_slice())
-        self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+        self.blocks[id.index()] = Some(self.writer.block())
         self.assign(id, start)
     }
 
@@ -564,7 +590,7 @@ impl Rewriter {
         let is_yes_split = self.is_taking(yes)
         let is_no_split = self.is_taking(no)
         // Those come next, by their place past every old one.
-        let next = old.blocks.len() + self.writer.block() + 1
+        let next = old.blocks.len() + self.writer.block().index() + 1
         let to_yes = if is_yes_split { BlockId.new(next) } else { yes }
         let next = if is_yes_split { next + 1 } else { next }
         let to_no = if is_no_split { BlockId.new(next) } else { no }

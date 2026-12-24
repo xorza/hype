@@ -10,6 +10,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
@@ -17,7 +18,7 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step}
+use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, Need, Needs, RegSet, Registers}
@@ -29,9 +30,7 @@ use system.System
 use width.Width
 use x86_64.encoding.is_imm32
 use x86_64.inst
-use x86_64.inst.{
-    BinaryOp, Block, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
-}
+use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
 use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
 use x86_64.runtime.{Runtime, linux}
 
@@ -337,7 +336,15 @@ impl Machine for X64Assembler {
                     _ => panic("no other operator takes a float"),
                 }
                 let (rn:, rm:) = (rn: fp(places[0]), rm: fp(places[1]))
-                self.push(Inst.Float(op:, size: size_of(class), rd: given_fp(result), rn:, rm:))
+                self.push(
+                    Inst.Float(
+                        op:,
+                        size: FloatSize.of_class(class),
+                        rd: given_fp(result),
+                        rn:,
+                        rm:,
+                    ),
+                )
             },
             .FloatUnary(op: .Neg, ..) => {
                 let sign: u64 = if class == Class.F32 { 1 << 31 } else { SIGN }
@@ -347,7 +354,7 @@ impl Machine for X64Assembler {
                 self.push(Inst.XorFp(rd:, rn: fp(places[0]), rm: FP_TEMP))
             },
             .FloatUnary(op:, ..) => {
-                let size = size_of(class)
+                let size = FloatSize.of_class(class)
                 let rd = given_fp(result)
                 let rn = fp(places[0])
                 self.push(match op {
@@ -360,7 +367,7 @@ impl Machine for X64Assembler {
             },
             .MulAdd(..) => {
                 self.mul_add(
-                    size_of(class),
+                    FloatSize.of_class(class),
                     given_fp(result),
                     fp(places[0]),
                     fp(places[1]),
@@ -399,27 +406,31 @@ impl Machine for X64Assembler {
             },
             .Extend(ty:, ..) => self.extend(given(result), word(places[0]), ty),
             .IntToFloat(ty:, ..) => {
-                self.int_to_float(ty, size_of(class), given_fp(result), word(places[0]))
+                self.int_to_float(ty, FloatSize.of_class(class), given_fp(result), word(places[0]))
             },
             .FloatToInt(ty:, value:) => {
-                let size = size_of(function.insts[value].class)
+                let size = FloatSize.of_class(function.insts[value].class)
                 self.float_to_int(size, ty, given(result), fp(places[0]))
             },
             .FloatToFloat(..) => self.push(
-                Inst.FloatToFloat(to: size_of(class), rd: given_fp(result), rn: fp(places[0])),
+                Inst.FloatToFloat(
+                    to: FloatSize.of_class(class),
+                    rd: given_fp(result),
+                    rn: fp(places[0]),
+                ),
             ),
             .Bits(value) => if class == Class.Word {
-                let size = size_of(function.insts[value].class)
+                let size = FloatSize.of_class(function.insts[value].class)
                 self.push(Inst.MovFromFp(size:, rd: given(result), rn: fp(places[0])))
             } else {
-                let size = size_of(class)
+                let size = FloatSize.of_class(class)
                 self.push(Inst.MovToFp(size:, rd: given_fp(result), rn: word(places[0])))
             },
             .Load(access:, from:) => {
                 let from = self.reached(from, places)
                 match access {
                     .F32 | .F64 => {
-                        let size = size_of(access.class())
+                        let size = FloatSize.of_class(access.class())
                         self.push(Inst.LoadFp(size:, rd: given_fp(result), from:))
                     },
                     _ => {
@@ -441,7 +452,13 @@ impl Machine for X64Assembler {
                         self.push(Inst.StoreImm(width:, imm: i64.wrapping_from(bits), to:))
                     },
                     .Reg(reg) => if reg.is_float() {
-                        self.push(Inst.StoreFp(size: size_of(access.class()), rn: reg.fp(), to:))
+                        self.push(
+                            Inst.StoreFp(
+                                size: FloatSize.of_class(access.class()),
+                                rn: reg.fp(),
+                                to:,
+                            ),
+                        )
                     } else {
                         self.push(Inst.Store(width:, rn: reg.reg(), to:))
                     },
@@ -551,7 +568,7 @@ impl Machine for X64Assembler {
     }
 
     fn frame_address(self: &mut Self, to: Reg, offset: u64) {
-        self.address(to, Mem(base: RSP, offset:))
+        self.address(to, Mem(base: RSP, offset: i64.from(offset)))
     }
 
     fn address_of(self: &mut Self, to: Reg, target: Id[Named]) {
@@ -570,7 +587,7 @@ impl Machine for X64Assembler {
     }
 
     fn call_slot(self: &mut Self, table: Reg, offset: u64) {
-        self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset:))
+        self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
         self.arith(BinaryOp.Add, TEMP, table)
         self.push(Inst.CallReg(TEMP))
     }
@@ -610,28 +627,11 @@ impl Machine for X64Assembler {
 }
 
 /// The register an instruction gives its word in.
-fn given(result: Option[AnyReg]) -> Reg {
-    let reg = result else { panic("the instruction gives a value") }
-    reg.reg()
-}
-
-fn given_fp(result: Option[AnyReg]) -> FpReg {
-    let reg = result else { panic("the instruction gives a value") }
-    reg.fp()
-}
-
 /// The register a word is read from.
 fn word(place: Place) -> Reg {
     match place {
         .Reg(reg) => reg.reg(),
         _ => panic("the word is in a register"),
-    }
-}
-
-fn fp(place: Place) -> FpReg {
-    match place {
-        .Reg(reg) => reg.fp(),
-        _ => panic("the float is in a register"),
     }
 }
 
@@ -641,14 +641,6 @@ fn base_of(place: Place) -> inst.Address {
         .Reg(reg) => inst.Address.past(reg.reg(), 0),
         .Frame(offset) => inst.Address.past(RSP, i64.from(offset)),
         .Const(..) => panic("an address is of the frame or in a register"),
-    }
-}
-
-fn size_of(class: Class) -> FloatSize {
-    match class {
-        .F32 => FloatSize.S,
-        .F64 => FloatSize.D,
-        .Nothing | .Word => panic("it is a float"),
     }
 }
 
@@ -705,17 +697,17 @@ impl X64Assembler {
     }
 
     pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
-        let from = inst.Address.past(mem.base, i64.from(mem.offset))
+        let from = inst.Address.past(mem.base, mem.offset)
         self.push(Inst.Load(width:, extension:, rd:, from:))
     }
 
     pub(parent) fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
-        let to = inst.Address.past(mem.base, i64.from(mem.offset))
+        let to = inst.Address.past(mem.base, mem.offset)
         self.push(Inst.Store(width:, rn: value, to:))
     }
 
     pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
-        self.push(Inst.Lea(rd:, of: inst.Address.past(mem.base, i64.from(mem.offset))))
+        self.push(Inst.Lea(rd:, of: inst.Address.past(mem.base, mem.offset)))
     }
 
     /// Writes every branch's distance, now that every label has its place: whether each fits.
@@ -1067,7 +1059,7 @@ impl X64Assembler {
             }
             return Holds.When(Cond.of(test.cond))
         }
-        let size = size_of(class)
+        let size = FloatSize.of_class(class)
         let (lhs:, rhs:) = (lhs: fp(places[0]), rhs: fp(places[1]))
         // Above, and above or equal, are false of a comparison with a NaN, where below is true: so a
         // float below another is asked as the other above it.
@@ -1182,24 +1174,26 @@ impl X64Assembler {
         let whole = size / step * step
         mut offset = 0_u64
         if size > COPY_UNROLLED_MAX {
+            // From the last to the first: where the next would be before the first, it ends.
             let next = self.code.label()
             let index = Some(Index(reg: TEMP, by: 1))
-            self.mov_imm(TEMP, 0)
+            let to = inst.Address(base: to.base, index:, offset: to.offset)
+            let from = inst.Address(base: from.base, index:, offset: from.offset)
+            self.mov_imm(TEMP, whole - step)
             self.code.bind(next)
-            self.copy_block(
-                Block.B32,
-                inst.Address(base: to.base, index:, offset: to.offset),
-                inst.Address(base: from.base, index:, offset: from.offset),
-            )
-            offset = whole
-            self.arith_imm(BinaryOp.Add, TEMP, i64.from(step))
-            self.arith_imm(BinaryOp.Cmp, TEMP, i64.from(whole))
-            self.branch_if(Cond.Ne, next)
-        } else {
-            while offset < whole {
-                self.copy_block(Block.B32, further(to, offset), further(from, offset))
-                offset += step
+            self.copy_block(Block.B32, to, from)
+            self.arith_imm(BinaryOp.Sub, TEMP, i64.from(step))
+            self.branch_if(Cond.Ae, next)
+            if size > whole {
+                let block = if size - whole > 16 { Block.B32 } else { Block.B16 }
+                self.mov_imm(TEMP, size - block.bytes())
+                self.copy_block(block, to, from)
             }
+            return
+        }
+        while offset < whole {
+            self.copy_block(Block.B32, further(to, offset), further(from, offset))
+            offset += step
         }
         let rest = size - whole
         if rest == 0 {

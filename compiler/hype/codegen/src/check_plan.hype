@@ -102,9 +102,7 @@ impl Running {
         self.at_end.push_all(self.regs.as_slice())
         mut nth = 0_usize
         for to in end.targets() {
-            for nth in 0..REGS_MAX {
-                self.regs[nth] = self.at_end[nth]
-            }
+            self.regs.as_mut_slice().copy_from(self.at_end.as_slice())
             self.memory.clear()
             for action in items_of(plan.actions.as_slice(), plan.way(id, nth)) {
                 self.step(*action)?

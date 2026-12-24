@@ -327,7 +327,7 @@ fn beside(
     for nth in 0..items.len() {
         if nth > 0 {
             f.layout.push(Op.Indent(indent.levels()))
-            f.take(TokenKind.Comma)
+            f.comma()
             f.line(true)
         }
         write(f, f.ast.list(items)[nth])

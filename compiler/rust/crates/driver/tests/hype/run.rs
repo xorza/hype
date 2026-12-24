@@ -1,0 +1,66 @@
+//! What a run of a program gives, and how a test writes what it is to give.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{MAIN_SEPARATOR_STR, Path};
+use std::process::{Command, Output, Stdio};
+
+/// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Run {
+    pub(crate) status: Option<i32>,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
+}
+
+/// What a command run from `folder` gave, with an empty input.
+pub(crate) fn ended(command: &mut Command, folder: &Path) -> Run {
+    run_of(command.current_dir(folder).output().unwrap())
+}
+
+/// What a command run from `folder` gave that has `input` to read.
+pub(crate) fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
+    let command = command.current_dir(folder).stdin(Stdio::piped());
+    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    // Less than a pipe holds, so it is taken whether or not anything is read.
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    run_of(child.wait_with_output().unwrap())
+}
+
+pub(crate) fn run_of(output: Output) -> Run {
+    Run {
+        status: output.status.code(),
+        stdout: String::from_utf8(output.stdout).unwrap(),
+        stderr: String::from_utf8(output.stderr)
+            .unwrap()
+            .replace(MAIN_SEPARATOR_STR, "/"),
+    }
+}
+
+/// What a run that ended by itself gives.
+pub(crate) fn gave(status: i32, stdout: &str, stderr: &str) -> Run {
+    Run {
+        status: Some(status),
+        stdout: String::from(stdout),
+        stderr: String::from(stderr),
+    }
+}
+
+/// What a run that prints `stdout` and ends well gives.
+pub(crate) fn printed(stdout: &str) -> Run {
+    gave(0, stdout, "")
+}
+
+/// What a run gave, as an expectation holds it: what it printed, what the compiler or the
+/// program said of how it ended, and the status.
+pub(crate) fn transcript(run: Run) -> String {
+    let mut text = run.stdout;
+    if !run.stderr.is_empty() {
+        text.push_str("--- stderr\n");
+        text.push_str(&run.stderr);
+    }
+    let status = run.status.expect("the program ends by itself");
+    writeln!(text, "--- status {status}").unwrap();
+    text
+}

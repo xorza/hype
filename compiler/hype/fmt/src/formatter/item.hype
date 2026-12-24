@@ -4,6 +4,7 @@ use formatter.{Formatter, Place}
 use formatter.derives.{when, write_attributes}
 use formatter.expression.{block, expression, statement, value}
 use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list}
+use formatter.run_line.RunLine
 use formatter.used_names.{UseLine, use_run, used_names}
 use layout.{GroupKind, Mark, Op}
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
@@ -48,12 +49,7 @@ fn write_items(f: &mut Formatter, items: NodeList) {
         f.comments()
         let start = f.layout.at()
         item(f, items[nth])
-        mut ops = Vec.new(heap)
-        f.layout.take_from(start, &mut ops)
-        f.trailing()
-        mut trailing = Vec.new(heap)
-        f.layout.take_from(start, &mut trailing)
-        run.push(UseLine(names: names.move(), ops: ops.move(), trailing: trailing.move()))
+        run.push(UseLine(names: names.move(), line: RunLine.take(f, start)))
         let is_use_next = nth + 1 < items.len() && f.node(items[nth + 1]) is .Use(..)
         // The line ends between them are written with the run.
         if is_use_next && !f.is_commented() && !f.gap.is_blank_next() {
@@ -328,7 +324,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
         start_list(f, Brackets.Tight)
         for one in f.ast.list(params) {
             param(f, *one).drop()
-            f.take(TokenKind.Comma)
+            f.comma()
             between(f, Brackets.Tight)
         }
         f.take(TokenKind.DotDotDot)
@@ -390,7 +386,7 @@ pub(parent) fn uses_of(f: &mut Formatter, used_effects: NodeList) {
     f.indent()
     for nth in 0..used_effects.len() {
         if nth > 0 {
-            f.take(TokenKind.Comma)
+            f.comma()
             f.line(true)
         }
         if f.kind() == TokenKind.KwImpl || f.kind() == TokenKind.KwDyn {

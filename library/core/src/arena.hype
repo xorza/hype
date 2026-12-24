@@ -1,12 +1,15 @@
 //! Memory given back at once.
 
 use alloc.{Alloc, Heap}
+use cmp.min
 use marker.Send
 use mem.{align_of, size_of}
 use ops.Destroy
 
-/// The bytes of the first run an arena cuts from, which each next one doubles.
+/// The bytes of the first run an arena cuts from. Each next one is twice as large, and `GROWTH_MAX`
+/// larger at most, so no more than that lies unused.
 comptime RUN_MIN = 4096_usize
+comptime GROWTH_MAX = 0x20_0000_usize
 
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
@@ -52,7 +55,7 @@ unsafe impl[A: Alloc] Alloc for Arena[A] {
                     cursor.left -= skipped + size
                     return block
                 }
-                size_next = run.size * 2
+                size_next = run.size + min(run.size, GROWTH_MAX)
             },
             None => { },
         }

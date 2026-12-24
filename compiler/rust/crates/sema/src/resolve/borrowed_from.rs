@@ -8,7 +8,9 @@ use syntax::{Node, NodeId, NodeList, TokenId};
 
 use crate::program::Program;
 use crate::program::def::DefId;
-use crate::program::error::{FromWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::borrow_error::{BorrowError, FromWhy};
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::reported::Reported;
 use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::ty::{TyId, TyKind};
@@ -60,7 +62,7 @@ impl Resolver<'_> {
         if self.program.types[ret] != TyKind::Error && self.program.region_count(ret) == 0 {
             let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
             let why = FromWhy::NoResult;
-            return Err(self.error(SemaError::From { why, at }));
+            return Err(self.error(SemaError::Borrow(BorrowError::From { why, at })));
         }
         let mut sources: Vec<(ResultSource, NodeId)> =
             Vec::with_capacity(index::to_usize(from.len()));
@@ -71,7 +73,7 @@ impl Resolver<'_> {
                 Node::Static if from.len() == 1 => return Ok(Some(Program::NO_SOURCES)),
                 Node::Static => {
                     let why = FromWhy::StaticBeside;
-                    return Err(self.error(SemaError::From { why, at }));
+                    return Err(self.error(SemaError::Borrow(BorrowError::From { why, at })));
                 }
                 Node::Inner { param } => (param, true),
                 _ => (written, false),
@@ -79,16 +81,18 @@ impl Resolver<'_> {
             let Some(position) = self.position_named(params, node) else {
                 let name = self.symbol(self.first_token(node));
                 let why = FromWhy::NoParam(name);
-                return Err(self.error(SemaError::From { why, at }));
+                return Err(self.error(SemaError::Borrow(BorrowError::From { why, at })));
             };
             let param = index::from_usize(position);
             let is_param = |(source, _): &&(ResultSource, NodeId)| source.param() == param;
             if let Some(&(_, first)) = sources.iter().find(is_param) {
                 let first = self.at(first);
-                return Err(self.error(SemaError::WrittenTwice { at, first }));
+                return Err(
+                    self.error(SemaError::Resolve(ResolveError::WrittenTwice { at, first }))
+                );
             }
             if let Some(why) = self.refused(params, node, names_inner, position) {
-                return Err(self.error(SemaError::From { why, at }));
+                return Err(self.error(SemaError::Borrow(BorrowError::From { why, at })));
             }
             let source = if names_inner {
                 ResultSource::Inner(param)
@@ -180,7 +184,7 @@ impl Resolver<'_> {
             Some(named) if is_known && named == meant => {
                 let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
                 let why = FromWhy::Known;
-                Err(self.error(SemaError::From { why, at }))
+                Err(self.error(SemaError::Borrow(BorrowError::From { why, at })))
             }
             Some(named) => Ok(named),
         }
@@ -199,12 +203,12 @@ impl Resolver<'_> {
         let Some(ret) = returned.ret.filter(|_| !is_said) else {
             return false;
         };
-        self.error(SemaError::SeveralSources {
+        self.error(SemaError::Borrow(BorrowError::SeveralSources {
             file: self.file,
             params,
             ret,
             sources,
-        });
+        }));
         true
     }
 
@@ -232,7 +236,7 @@ impl Resolver<'_> {
         if let Some(name) = unnamed.find_map(|(_, &name)| name) {
             let at = self.at_token(name);
             let why = FromWhy::Unnamed;
-            return Err(self.error(SemaError::From { why, at }));
+            return Err(self.error(SemaError::Borrow(BorrowError::From { why, at })));
         }
         let written = &tys[..names.len()];
         self.declared_sources(from, named, written, ret, ResultOf::Function)

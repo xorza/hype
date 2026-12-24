@@ -9,6 +9,7 @@ use crate::mir::{Mir, Projection, Slot};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::instance_error::InstanceError;
 use crate::program::layout_marker::LayoutMarker;
 use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
@@ -69,7 +70,7 @@ impl Program {
                 };
             }
         };
-        let fields = &self.tuples[fields];
+        let fields = &self.types.tuples[fields];
         let mut layout = Layout::EMPTY;
         let mut offset = 0;
         for field in &fields[..=index::to_usize(field)] {
@@ -143,12 +144,12 @@ impl Program {
             TyKind::Param(_) | TyKind::Assoc(_) => None,
             TyKind::Tuple(fields) => {
                 let mut layout = Layout::EMPTY;
-                for field in &self.tuples[fields] {
+                for field in &self.types.tuples[fields] {
                     (layout, _) = layout.extend(self.layout(field.ty)?)?;
                 }
                 layout.pad_to_align()
             }
-            TyKind::Array { elem, len } => match self.values[len] {
+            TyKind::Array { elem, len } => match self.types.values[len] {
                 Value::Int { bits, .. } => self.layout(elem)?.repeat(bits),
                 _ => None,
             },
@@ -180,7 +181,7 @@ impl Program {
     pub fn array_len(&self, ty: TyId) -> Option<u64> {
         match self.types[ty] {
             TyKind::Array { len, .. } => {
-                let Value::Int { bits, .. } = self.values[len] else {
+                let Value::Int { bits, .. } = self.types.values[len] else {
                     unreachable!("an array of a body that runs has a number of values");
                 };
                 Some(bits)
@@ -201,11 +202,12 @@ impl Program {
             self.fill(ty);
             if self.is_concrete(ty) && self.layout(ty).is_none() && !self.has_reported(ty) {
                 let is_new = self.errors[errors..].iter().all(
-                    |error| !matches!(*error, SemaError::ValueTooLarge { ty: found, .. } if found == ty),
+                    |error| !matches!(*error, SemaError::Instance(InstanceError::ValueTooLarge { ty: found, .. }) if found == ty),
                 );
                 if is_new {
                     let at = self.def_location(def);
-                    self.errors.push(SemaError::ValueTooLarge { ty, at });
+                    self.errors
+                        .push(SemaError::Instance(InstanceError::ValueTooLarge { ty, at }));
                 }
             }
         }
@@ -251,7 +253,7 @@ impl Program {
                     .iter()
                     .any(|&field| self.holds_table(field))
             }),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.holds_table(field.ty)),
             TyKind::Array { elem, .. } => self.holds_table(elem),
@@ -321,7 +323,8 @@ impl Program {
             Ok(None) | Err(Unlaid::TooLarge) => {
                 self.field_offsets.truncate(index::to_usize(start));
                 let at = self.def_location(def);
-                self.errors.push(SemaError::TooLarge { at });
+                self.errors
+                    .push(SemaError::Instance(InstanceError::TooLarge { at }));
             }
             Err(Unlaid::Reported) => {
                 self.assert_reported();
@@ -366,7 +369,7 @@ impl Program {
             | TyKind::Str
             | TyKind::Slice(_)
             | TyKind::Dyn(_) => true,
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.layout(field.ty).is_none() && self.has_reported(field.ty)),
             TyKind::Array { elem, .. } => self.layout(elem).is_none() && self.has_reported(elem),

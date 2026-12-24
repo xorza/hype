@@ -5,15 +5,19 @@ use alloc::vec::Vec;
 use collections::index;
 
 use crate::program::Program;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind};
 use crate::value::{Value, ValueId};
 
 impl Program {
     /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
     /// reference to an error, and a tuple that holds one, is the error.
     pub(crate) fn subst(&mut self, ty: TyId, args: ArgsId) -> TyId {
+        let facts = self.types.facts(ty);
+        if !(facts.holds_param || facts.holds_assoc) {
+            return ty;
+        }
         match self.types[ty] {
-            TyKind::Param(param) => match self.args[args][index::to_usize(param.index)] {
+            TyKind::Param(param) => match self.types.args[args][index::to_usize(param.index)] {
                 Arg::Ty(ty) => ty,
                 Arg::Value(_) => unreachable!("a type parameter's argument is a type"),
             },
@@ -60,9 +64,9 @@ impl Program {
                 })
             }
             TyKind::Tuple(fields) => {
-                let mut substituted = Vec::with_capacity(self.tuples[fields].len());
-                for nth in 0..self.tuples[fields].len() {
-                    let field = self.tuples[fields][nth];
+                let mut substituted = Vec::with_capacity(self.types.tuples[fields].len());
+                for nth in 0..self.types.tuples[fields].len() {
+                    let field = self.types.tuples[fields][nth];
                     substituted.push(TupleField {
                         name: field.name,
                         ty: self.subst(field.ty, args),
@@ -103,23 +107,23 @@ impl Program {
 
     /// Arguments with the argument of each generic parameter in them, from `args`, put in.
     pub(crate) fn subst_args(&mut self, inner: ArgsId, args: ArgsId) -> ArgsId {
-        if self.args[inner].is_empty() {
+        if self.types.args[inner].is_empty() {
             return inner;
         }
-        let mut substituted = Vec::with_capacity(self.args[inner].len());
-        for nth in 0..self.args[inner].len() {
-            substituted.push(match self.args[inner][nth] {
+        let mut substituted = Vec::with_capacity(self.types.args[inner].len());
+        for nth in 0..self.types.args[inner].len() {
+            substituted.push(match self.types.args[inner][nth] {
                 Arg::Ty(ty) => Arg::Ty(self.subst(ty, args)),
                 Arg::Value(value) => Arg::Value(self.subst_value(value, args)),
             });
         }
-        self.args.intern(&substituted)
+        self.types.args.intern(&substituted)
     }
 
     /// A value with the argument of a value parameter, from `args`, put in where it is one.
     pub(crate) fn subst_value(&self, value: ValueId, args: ArgsId) -> ValueId {
-        match self.values[value] {
-            Value::Param { index, .. } => match self.args[args][index::to_usize(index)] {
+        match self.types.values[value] {
+            Value::Param { index, .. } => match self.types.args[args][index::to_usize(index)] {
                 Arg::Value(value) => value,
                 Arg::Ty(_) => unreachable!("a value parameter's argument is a value"),
             },
@@ -129,43 +133,7 @@ impl Program {
 
     /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
     pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
-        match self.types[ty] {
-            TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error => false,
-            TyKind::Fn(FnTy { params, ret, .. }) => {
-                self.ty_lists[params]
-                    .iter()
-                    .all(|&param| self.is_concrete(param))
-                    && self.is_concrete(ret)
-            }
-            TyKind::Adt { args, .. }
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => {
-                self.args[args].iter().all(|&arg| match arg {
-                    Arg::Ty(ty) => self.is_concrete(ty),
-                    Arg::Value(value) => !matches!(
-                        self.values[value],
-                        Value::Param { .. } | Value::Infer { .. }
-                    ),
-                })
-            }
-            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
-                self.is_concrete(pointee)
-            }
-            TyKind::Array { elem, len } => {
-                self.is_concrete(elem)
-                    && !matches!(self.values[len], Value::Param { .. } | Value::Infer { .. })
-            }
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .all(|field| self.is_concrete(field.ty)),
-            TyKind::Bool
-            | TyKind::Char
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Unit
-            | TyKind::Never
-            | TyKind::Str => true,
-        }
+        self.types.facts(ty).is_concrete()
     }
 
     /// Finds the types of the fields of a type a body holds, where it is a struct or an
@@ -204,8 +172,8 @@ impl Program {
                 }
             }
             TyKind::Tuple(fields) => {
-                for nth in 0..self.tuples[fields].len() {
-                    self.fill(self.tuples[fields][nth].ty);
+                for nth in 0..self.types.tuples[fields].len() {
+                    self.fill(self.types.tuples[fields][nth].ty);
                 }
             }
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.fill(elem),
@@ -225,7 +193,7 @@ impl Program {
         }
         match self.types[ty] {
             TyKind::Adt { .. } => self.broken_tys.contains_key(&ty),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.is_broken(field.ty)),
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.is_broken(elem),

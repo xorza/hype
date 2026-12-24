@@ -4,6 +4,8 @@ use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.SemaError
+use program.error.marker_error.MarkerError
+use program.error.resolve_error.ResolveError
 use program.member_key.NodeKey
 use program.package.Symbol
 use program.record.Meaning
@@ -41,7 +43,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
         }
         let at = program.node_location(file, attribute)
         if first is Some(first) {
-            program.errors.push(SemaError.WrittenTwice(at:, first:))
+            program.errors.push(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)))
             continue
         }
         first = Some(at)
@@ -50,7 +52,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
                 let text = program.symbols.intern(text.as_str())
                 program.deprecated.insert(NodeKey(file:, node: of), text).drop()
             },
-            None => program.errors.push(SemaError.DeprecatedForm(at)),
+            None => program.errors.push(SemaError.Marker(MarkerError.DeprecatedForm(at))),
         }
     }
 }
@@ -91,7 +93,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
 /// editor, and where it is deprecated.
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let node = NodeKey(file: program.def_file(owner), node: of)
-    program.note(at.file, at.span.start, Meaning.Declared(node))
+    program.note(at.file, at.span.start(), Meaning.Declared(node))
     let text = program.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))

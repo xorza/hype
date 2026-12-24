@@ -62,6 +62,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   goes on from there. `add`, `sub` and `swap` give what was held before.
 - **The containers are written in Hype over raw pointers.** Refused: a list the compiler knows, more for
   each compiler to write.
+- **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array`
+  and `Vec` compare, hash and show alike, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
+  four. A row shows as `[1, 2, 3]`, each value as it shows itself, which is Swift's
+  [`description`](https://developer.apple.com/documentation/swift/array/description) but for its quotes around a text. Refused: a row
+  with no `Show`, as Rust's `Display` has it, where an `assert` names the type and not the values.
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
   or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
@@ -74,12 +79,24 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **`Fs.list` gives names in order**, which each system has its own way of, and a name that is no UTF-8 is an error.
 - **A path is a `&Str`, and its parts are functions of `core.path`.** Refused: a type, which each call that takes a path
   would convert to. A `/` parts names on every system, and on Windows a `\\` too.
+- **On Windows a path is absolute with a drive and a separator, `C:/a`, or as a share, `//server/share`**, and `/a` is not, as it
+  is read from the drive a program runs on: joined to a folder it is on that one's drive or share. A path with a drive stays itself,
+  and `C:` joined with `a` is `C:a`. As [Rust](https://doc.rust-lang.org/std/path/struct.Path.html#method.is_absolute),
+  [Go](https://pkg.go.dev/path/filepath#IsAbs) and Python
+  [since 3.13](https://docs.python.org/3/library/os.path.html#os.path.isabs). Refused: one answer to `/a` on every system, which says
+  that a path is fixed where it is not. Cost: it differs between the systems, as they do.
+- **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
+  alone say so: the mark is taken off first, and put back where the system refuses for another reason.
+- **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
+  shell does. On Windows every file may, as none is marked.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay
   here.
 - **`Fs.rename` puts a file in the place of a file, and nothing in that of a folder**, on every system. Refused:
   what each system does, as POSIX
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
+- **A folder opened to be read is `IsAFolder`**, on every system. Refused: what each does, as Linux and macOS open it and fail the first
+  read.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
@@ -116,6 +133,9 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   place, quadratic for a text someone chose to be.
 - **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
   as upper and lower case do.
+- **`any`, `all`, `find` and `position` of an `Iterator` take a `&mut fn`**, as Rust's take an
+  [`FnMut`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.all): one call runs at a time, so the closure may change what is
+  around it. Refused: a `&fn`, by which a check that notes what it found is a loop written by hand.
 - **`b.then(|| x)` is `Some(x)` or `None`**, as Rust's [`then`](https://doc.rust-lang.org/std/primitive.bool.html#method.then),
   and calls the closure only where `b` is `true`. Refused: `then_some(x)` beside it, a second spelling that computes `x` either
   way. Cost: a result that is a reference takes `move ||`, as a closure captures by reference.
@@ -129,7 +149,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   each program that prints a float, and
   [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
   it. Of a text's digits 768 are read, and whether one after them is not zero.
-- **Windows is asked through `kernel32.dll` alone**, so a program loads nothing else. The library splits the
+- **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
+  program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
   reads its arguments.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the
@@ -148,6 +169,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is
   written by the backend, as bytes.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **`runtime_start` opens `/dev/null` for each standard stream that is closed**, as [Go's
+  `checkfds`](https://go.dev/src/runtime/fds_unix.go) and Rust do: the next file opened would have its number, and be printed into.
+  It ends the program where that does not open.
+- **It takes back an ignored `SIGCHLD`**, by which [the system forgets how a child
+  ended](https://pubs.opengroup.org/onlinepubs/9799919799/functions/wait.html) and a wait has nothing to give. My own choice. Refused: to
+  pass it on to the children, which would lose the ends of theirs.
 - **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so
   in the program a child becomes, which would then write on where nobody reads. The backend calls the function
   before `main`, so no write asks for it. Refused: a handler that does nothing, as
@@ -238,7 +265,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
   every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
 - **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
-  neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
+  neither waits nor fails, and `stream.finish()` says that no more is written; one whose other end is gone has none to tell, and gives no error,
+  as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
@@ -305,10 +333,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 
 - A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig,
   so one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of
-  several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread
+  several children in one loop, beside the one of `Tasks`. Cost: several children at once are read by a thread
   each.
 - A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile,
-  where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
+  where Rust's runs on. One that may not be killed, as a program that runs for another user, comes back in the error of
+  `stop`, so it is still waited for. Refused: to wait for it unasked, which may last for ever. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
   running.
 - `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another.
   Refused: a file for each output, where reading one to its end leaves the other's pipe full. `wait` drops what is left,

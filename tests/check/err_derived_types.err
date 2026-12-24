@@ -52,7 +52,7 @@ src/main.hype:22:30: note: found in the instance `hangs[Vec2]`
 struct Hang[T] { comptime if hangs[T]() { a: i32 } }
                              ^^^^^^^^^^
 note: found in the instance `Hang[Vec2]`
-src/main.hype:28:32: error: the compiler does not check this yet
+src/main.hype:28:32: error: the compiler does not check this yet: a pattern of this form
 struct Tuple[T] { comptime for (a:, b:) in T.fields { a: i32 } comptime if 1_i32 is Some(a) { a: i32 } }
                                ^^^^^^^^
 src/main.hype:30:38: error: which fields `Soa[T]` has is known once each of its arguments is
@@ -160,7 +160,7 @@ src/main.hype:100:13: error: `nothing` is not declared
 src/main.hype:101:14: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
     let Vec2(comptime if true { x: a }) = v
              ^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:101:14: error: the compiler does not check this yet
+src/main.hype:101:14: error: the compiler does not check this yet: a pattern of this form
     let Vec2(comptime if true { x: a }) = v
              ^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:104:24: error: which fields `Net[T]` has is known once each of its arguments is

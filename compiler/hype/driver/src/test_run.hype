@@ -1,16 +1,18 @@
 //! A run of tests, each in a process of its own.
 
+use child.end
 use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.assert
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
+use load_error.LoadError
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.threads.Threads
-use streams.{print_all, tell}
+use streams.{Printed, print_all, tell}
 use test_report.{Tail, TestEnd, TestReport}
 
 /// The tests of a package that are to run.
@@ -28,7 +30,12 @@ comptime SLOW_S = 60_i64
 /// Runs the tests of `packages`, `jobs` at once at most where that is given, and reports each as those before it have
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
 /// Gives whether every one passed.
-pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[usize]) -> bool
+pub fn run(
+    heap: Heap,
+    packages: &[PackageTests],
+    left_out: usize,
+    jobs: Option[usize],
+) -> Result[bool, LoadError]
         uses Clock, Out, Processes, Threads {
     mut tests: Vec[(package: &PackageTests, name: &Str)] = Vec.new(heap)
     mut names: Vec[String] = Vec.new(heap)
@@ -40,6 +47,7 @@ pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out))
     let next = Atomic.new(0_usize)
+    let failed: Mutex[Option[LoadError]] = Mutex.new(None)
     let jobs = jobs else tests.len()
     let workers = if jobs < tests.len() { jobs } else { tests.len() }
     // Each call takes tests until there is none left, as they may come one after another.
@@ -55,12 +63,21 @@ pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[
                 Err(cause) => TestEnd.NotRun(cause),
             }
             // Printed inside the lock, so the lines keep their order.
-            report.lock(move |report| print_all(report.ended(at, end.move()).as_str()))
+            let printed = report.lock(
+                move |report| print_all(heap, report.ended(at, end.move()).as_str()),
+            )
+            if printed.move() is Err(error) {
+                failed.lock(move |failed| *failed = Some(error.move()))
+                break
+            }
         }
     })
     let report = report.into_value()
-    print_all(report.summary().as_str())
-    report.is_passed()
+    if failed.into_value() is Some(error) {
+        fail error.move()
+    }
+    print_all(heap, report.summary().as_str())?
+    Ok(report.is_passed())
 }
 
 /// Runs one test to its end.
@@ -95,7 +112,7 @@ fn run_test(
             },
             Ok(.Ended) => break,
             Err(cause) => {
-                child.stop().drop()
+                end(child.move())
                 fail cause
             },
         }
@@ -104,6 +121,7 @@ fn run_test(
 }
 
 /// Children that each run for long: a read is late once, and then says that the child has ended.
+@when(test)
 struct Scripted { }
 
 impl Processes for Scripted {
@@ -128,27 +146,8 @@ impl Processes for Scripted {
         Ok(Ended.Exited(0))
     }
 
-    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
-        Ok(Ended.Killed(9))
-    }
-}
-
-/// Keeps what is printed.
-struct Printed { text: Mutex[String] }
-
-impl Printed {
-    fn keep(self: &Self, text: &Str) {
-        self.text.lock(|all| all.append(text))
-    }
-}
-
-impl Out for &Printed {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        Ok(self.keep(text))
-    }
-
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        Ok(self.keep(text))
+    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
+        Ok(())
     }
 }
 
@@ -163,11 +162,11 @@ test "a test that takes long is named once" fn(heap: Heap)
         executable: String.from(heap, "x"),
         folder: String.from(heap, "."),
     )
-    let printed = Printed(text: Mutex.new(String.new(heap)))
+    let printed = Printed.new(heap)
     with Out = &printed {
         with Processes = Scripted() {
             // One at once, so the lines have one order.
-            assert(!run(heap, &[package.move()], 2, Some(1)))
+            assert(run(heap, &[package.move()], 2, Some(1)) is Ok(false))
         }
     }
     let expected = """

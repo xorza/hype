@@ -3,6 +3,8 @@ name = "corpus.arrays"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use core.convert.From
+use core.marker.Copy
 use std.out.Out
 
 fn say(x: i64)
@@ -39,6 +41,45 @@ fn last[comptime N: usize](xs: &Array[i64, N]) -> i64 {
     xs[N - 1]
 }
 
+fn number(x: usize) -> i64 {
+    i64.wrapping_from(x)
+}
+
+comptime Four = Array[i64, 4]
+
+@derive(Copy)
+struct Mixed { small: u8, large: i64 }
+
+// Of one value, of none, of more than fit registers, and where the bytes are no power of two.
+fn filled(by: i64)
+        uses Out {
+    let one: Array[i64, 1] = Array.filled(by)
+    let none: Array[i64, 0] = Array.filled(by)
+    let unit: Array[(), 3] = Array.filled(())
+    say(one[0] * 100 + number(none.len()) * 10 + number(unit.len()))
+    // 7 * 1001.
+    let many: Array[i64, 1001] = Array.filled(by)
+    say(sum(&many, 1001))
+    // 13 of 16 bytes, each with bytes nothing sets: 13 * (3 + 7).
+    let mixed: Array[Mixed, 13] = Array.filled(Mixed(small: 3, large: by))
+    mut total = 0_i64
+    for each in &mixed {
+        total += i64.from(each.small) + each.large
+    }
+    say(total)
+    // Rows of 3: 5 * 3 * 7, and one of them written alone.
+    mut rows: Array[Array[i64, 3], 5] = Array.filled(Array.filled(by))
+    rows[4][2] = 0
+    say(sum(&rows[0], 3) * 10 + sum(&rows[4], 3))
+    // By one of its own.
+    mut own: Array[i64, 40] = Array.filled(1)
+    own[39] = 2
+    own = Array.filled(own[39])
+    say(sum(&own, 40))
+    // By the type and the number written, and by a name for them: 4 * 7 + 3 * 7.
+    say(sum(&Four.filled(by), 4) + sum(&Array[i64, 3].filled(by), 3))
+}
+
 struct Point { x: i64, y: i64 }
 
 fn main()
@@ -69,6 +110,7 @@ fn main()
     say(both.a * 10 + both.b)
     let empty: &[i64] = &xs[3..3]
     say(sum(empty, 0))
+    filled(7)
     // The last value is read, and the one past it is not.
     mut at = 2_usize
     say(xs[at])

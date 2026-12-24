@@ -2,9 +2,10 @@ use collections.id.{Run, items_of}
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId}
@@ -16,9 +17,14 @@ use program.condition.{ALWAYS, ConditionId, condition_of, condition_of_impl}
 use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
-use program.error.{ArgOf, EffectBlockWhy, LangUse, SemaError}
+use program.error.SemaError
+use program.error.effect_error.{EffectBlockWhy, EffectError}
+use program.error.lang_error.{LangError, LangUse}
+use program.error.pattern_error.PatternError
+use program.error.resolve_error.{ArgOf, ResolveError}
+use program.error.trait_error.TraitError
 use program.field.Field
-use program.generic_param.{ExactParam, GenericKind, GenericParam, ParamOrigin}
+use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -33,6 +39,7 @@ use program.solve.self_arg
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_value}
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
+use program.unbuilt.Unbuilt
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
@@ -102,9 +109,9 @@ pub struct Resolver {
     /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
     /// takes them.
     pub exact_params: Vec[ExactParam],
-    /// What each name a body declares stands for where the body is being read, by the
-    /// name's index: so a type written in a body sees it, as its expressions do.
-    visible: Vec[Option[Local]],
+    /// What each name a body declares stands for where the body is being read, `None` past the
+    /// block it is declared in: so a type written in a body sees it, as its expressions do.
+    visible: Map[Symbol, Option[Local]],
     /// What each declaration of an open block hid, to put back at the block's end.
     hidden: Vec[(name: Symbol, local: Option[Local])],
 }
@@ -145,10 +152,10 @@ impl MarkedArg {
     pub fn error(self: Self, program: &Program) -> Option[SemaError] {
         let MarkedArg(ty:, of:, marks:, at:) = self
         if marks.sizing == Sizing.Sized && is_unsized(program, ty) {
-            return Some(SemaError.UnsizedArg(ty:, of:, at:))
+            return Some(SemaError.Resolve(ResolveError.UnsizedArg(ty:, of:, at:)))
         }
         (marks.closing == Closing.Dropped && is_must_close(program, ty)).then(
-            || SemaError.MustCloseArg(ty:, of:, at:),
+            || SemaError.Resolve(ResolveError.MustCloseArg(ty:, of:, at:)),
         )
     }
 }
@@ -255,24 +262,22 @@ impl Resolver {
             defaults_open: Vec.new(heap),
             marked_args: is_marking.then(|| Vec.new(heap)),
             exact_params: Vec.new(heap),
-            visible: Vec.new(heap),
+            visible: Map.new(heap),
             hidden: Vec.new(heap),
         )
     }
 
     /// What a name a body declares stands for where the body is being read, if one does.
     pub fn local(self: &Self, name: Symbol) -> Option[Local] {
-        *self.visible.as_slice().get(name.index())?
+        *self.visible.get(&name)?
     }
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
     /// ends.
     pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
-        let slot = name.index()
-        if slot >= self.visible.len() {
-            self.visible.resize(slot + 1, None)
-        }
-        self.hidden.push((name:, local: replace(&mut self.visible[slot], Some(local))))
+        let before = self.local(name)
+        self.visible.insert(name, Some(local)).drop()
+        self.hidden.push((name:, local: before))
     }
 
     /// The names declared where the body being read is, as a comptime value of it sees
@@ -301,7 +306,7 @@ impl Resolver {
     pub fn leave(self: &mut Self, mark: usize) {
         while self.hidden.len() > mark {
             let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
-            self.visible[name.index()] = before
+            self.visible.insert(name, before).drop()
         }
     }
 
@@ -447,7 +452,7 @@ impl Resolver {
         let env = self.env
         let scope = self.generic_scope
         let instance_args = self.instance_args
-        let visible = replace(&mut self.visible, Vec.new(self.program.heap))
+        let visible = replace(&mut self.visible, Map.new(self.program.heap))
         let hidden = replace(&mut self.hidden, Vec.new(self.program.heap))
         let result = read(self)
         self.visible = visible.move()
@@ -481,7 +486,7 @@ impl Resolver {
             ),
             .Value(ty) => {
                 let value = Value.Param(index: nth, name: param.name, ty: ty?)
-                Arg.Value(self.program.values.intern(value))
+                Arg.Value(self.program.types.values.intern(value))
             },
         })
     }
@@ -587,7 +592,7 @@ impl Resolver {
     pub fn at_run(self: &Self, first: NodeId, last: NodeId) -> Location {
         let first = self.at(first)
         let last = self.at(last)
-        Location(file: first.file, span: Span(start: first.span.start, end: last.span.end))
+        Location(file: first.file, span: Span.new(first.span.start(), last.span.end()))
     }
 
     pub fn at_token(self: &Self, token: TokenId) -> Location {
@@ -599,9 +604,9 @@ impl Resolver {
         Reported()
     }
 
-    pub fn unsupported(self: &mut Self, node: NodeId) -> Reported {
+    pub fn unbuilt(self: &mut Self, what: Unbuilt, node: NodeId) -> Reported {
         let at = self.at(node)
-        self.error(SemaError.Unsupported(at))
+        self.error(SemaError.Unbuilt(what:, at:))
     }
 
     pub fn intern(self: &mut Self, ty: TyKind) -> TyId {
@@ -614,7 +619,7 @@ impl Resolver {
             return Ok(())
         }
         let at = self.at_token(token)
-        fail self.error(SemaError.ReservedName(at))
+        fail self.error(SemaError.Resolve(ResolveError.ReservedName(at)))
     }
 
     /// Where the module declares `name`, as an item or by a `use`.
@@ -678,7 +683,7 @@ impl Resolver {
         let name = self.symbol(token)
         let declared = self.constant(name) else { return false }
         let at = self.at_token(token)
-        self.error(SemaError.ConstantInPattern(at:, declared:)).drop()
+        self.error(SemaError.Pattern(PatternError.ConstantInPattern(at:, declared:))).drop()
         true
     }
 
@@ -818,7 +823,9 @@ impl Resolver {
             self.gathered = Some(self.program.conditions.both(gathered, needed))
         } else if !self.program.conditions.implies(self.known, needed) {
             let declared = self.program.def_location(def)
-            self.error(SemaError.NotKnownThere(at:, declared:, needed:)).drop()
+            self
+                .error(SemaError.Resolve(ResolveError.NotKnownThere(at:, declared:, needed:)))
+                .drop()
         }
     }
 
@@ -830,6 +837,11 @@ impl Resolver {
         let gathered = replace(&mut self.gathered, None) else { panic("set above") }
         self.program.conditions.set_impl(block, gathered)
         result
+    }
+
+    /// Whether the header of an `impl` block is being read, before the bounds of its parameters are.
+    pub fn is_in_header(self: &Self) -> bool {
+        self.gathered is Some(_)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
@@ -862,15 +874,15 @@ impl Resolver {
                         .Adt(def:, ..) => Ok(Named.Def(def)),
                         // A built-in type's functions are named through the type, and a
                         // trait's through a value.
-                        _ => fail self.error(SemaError.Unsupported(at)),
+                        _ => fail self.error(SemaError.Unbuilt(what: Unbuilt.BeforeDot, at:)),
                     }
                 },
                 Some(Err(reported)) => fail reported,
                 None => fail self.error(
                     if self.current_parent() is Some(.Impl(..)) {
-                        SemaError.EffectBlock(why: EffectBlockWhy.SelfName, at:)
+                        SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.SelfName, at:))
                     } else {
-                        SemaError.SelfOutsideImpl(at)
+                        SemaError.Resolve(ResolveError.SelfOutsideImpl(at))
                     },
                 ),
             },
@@ -893,7 +905,7 @@ impl Resolver {
                 if self.is_cursor(token) {
                     self.offer_names(Sense.Any)
                 }
-                fail self.error(SemaError.Unresolved(at))
+                fail self.error(SemaError.Resolve(ResolveError.Unresolved(at)))
             },
         }
     }
@@ -914,7 +926,7 @@ impl Resolver {
             if self.is_cursor(token) {
                 self.program.offer(Slot.Module(module)).drop()
             }
-            fail self.error(SemaError.Unresolved(at))
+            fail self.error(SemaError.Resolve(ResolveError.Unresolved(at)))
         }
         if !sees(self.program, self.module, module, self.program.defs[*def].visibility) {
             fail self.unseen(*def, at)
@@ -926,11 +938,13 @@ impl Resolver {
     pub fn module_at(self: &mut Self, node: NodeId) -> Result[ModuleId, Reported] {
         match self.node(node) {
             .Name => { },
-            _ => { fail self.unsupported(node) },
+            _ => { fail self.unbuilt(Unbuilt.BeforeDot, node) },
         }
         match self.name_of_item(self.first_token(node))? {
             .Module(module) => Ok(module),
-            .Def(..) | .Variant(..) | .Builtin(..) => { fail self.unsupported(node) },
+            .Def(..) | .Variant(..) | .Builtin(..) => {
+                fail self.unbuilt(Unbuilt.BeforeDot, node)
+            },
         }
     }
 
@@ -938,7 +952,7 @@ impl Resolver {
     pub fn unseen(self: &mut Self, def: DefId, at: Location) -> Reported {
         let declared = self.program.def_location(def)
         let seen = audience_of(self.program, def)
-        self.error(SemaError.Unseen(at:, declared:, seen:))
+        self.error(SemaError.Resolve(ResolveError.Unseen(at:, declared:, seen:)))
     }
 
     /// Who sees a field of `owner` declared with `visibility`: who sees the struct too.
@@ -986,38 +1000,42 @@ impl Resolver {
                 .Own, _ => self.own_target(ty, &scope, module, at),
                 // A block's parameters would be the type's, and these have none.
                 .Lang, .Bool | .Char | .Int(..) | .Float(..) => if !scope.is_empty() {
-                    Err(self.error(SemaError.Unsupported(at)))
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
                 } else {
                     Ok(Owner.Builtin(ty))
                 },
-                .Lang, .Adt(..) => { Err(self.error(SemaError.LangImplOfType(at))) },
+                .Lang, .Adt(..) => {
+                    Err(self.error(SemaError.Lang(LangError.LangImplOfType(at))))
+                },
                 .Lang, .StrTy => if scope.is_empty() {
                     Ok(Owner.StrTy)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at)))
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
                 },
                 .Lang, .Slice(..) => if scope.len() == 1 && ty == owner_ty(self, Owner.Slice) {
                     Ok(Owner.Slice)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at)))
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
                 },
                 .Lang, .ArrayTy(..) => if scope.len() == 2 && ty == owner_ty(self, Owner.ArrayTy) {
                     Ok(Owner.ArrayTy)
                 } else {
-                    Err(self.error(SemaError.Unsupported(at)))
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
                 },
                 .Lang, .Ptr(mutability:, ..) => if scope.len() == 1 &&
                         ty == owner_ty(self, Owner.Ptr(mutability)) {
                     Ok(Owner.Ptr(mutability))
                 } else {
-                    Err(self.error(SemaError.Unsupported(at)))
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:)))
                 },
-                .Lang, .Tuple(..) => { Err(self.error(SemaError.ImplBuiltin(ty:, at:))) },
+                .Lang, .Tuple(..) => {
+                    Err(self.error(SemaError.Trait(TraitError.ImplOfTuple(at))))
+                },
                 // A block for some arguments of an array alone is not checked yet, as one of
                 // a struct's; a type reached through a reference takes its functions with
                 // `@intrinsic`, which reads its length.
                 .Lang, .Unit | .NeverTy | .Ref(..) | .Dyn(..) | .Fn(..) | .Param(..) | .Assoc(..) =>
-                    Err(self.error(SemaError.Unsupported(at))),
+                    Err(self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))),
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
                 .Lang, .Infer(..) => { panic("a type written is stated") },
             }
@@ -1041,7 +1059,7 @@ impl Resolver {
             if first is Some(first) {
                 let at = self.program.def_location(def)
                 let first = self.program.def_location(*first)
-                self.error(SemaError.Redeclared(at:, first:)).drop()
+                self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             } else {
                 self.program.methods.insert(OwnedName(owner:, name:), def).drop()
             }
@@ -1061,13 +1079,15 @@ impl Resolver {
         let at = self.at(node)
         if self.program.defs[effect_def].module != module {
             let declared = self.program.def_location(effect_def)
-            fail self.error(SemaError.ImplElsewhere(at:, declared:))
+            fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
         }
         if mark == ImplMark.Lang {
-            fail self.error(SemaError.LangImplOfType(at))
+            fail self.error(SemaError.Lang(LangError.LangImplOfType(at)))
         }
         if !scope.is_empty() {
-            fail self.error(SemaError.EffectBlock(why: EffectBlockWhy.Generic, at:))
+            fail self.error(
+                SemaError.Effect(EffectError.EffectBlock(why: EffectBlockWhy.Generic, at:)),
+            )
         }
         Ok(Owner.Effect(effect_def))
     }
@@ -1091,11 +1111,11 @@ impl Resolver {
         match self.program.types[ty] {
             .Adt(def:, ..) => if self.program.defs[def].module != module {
                 let declared = self.program.def_location(def)
-                fail self.error(SemaError.ImplElsewhere(at:, declared:))
+                fail self.error(SemaError.Trait(TraitError.ImplElsewhere(at:, declared:)))
             } else if !is_whole {
                 // A block for some arguments of a type alone is not checked yet: its parameters
                 // are the type's, in their order.
-                fail self.error(SemaError.Unsupported(at))
+                fail self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))
             } else {
                 Ok(Owner.Adt(def))
             },
@@ -1107,12 +1127,12 @@ impl Resolver {
             .NeverTy |
             .Ref(..) |
             .Ptr(..) |
-            .Tuple(..) |
             .ArrayTy(..) |
             .StrTy |
-            .Slice(..) => fail self.error(SemaError.ImplBuiltin(ty:, at:)),
+            .Slice(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
+            .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
             .Param(..) | .Assoc(..) | .Fn(..) | .Dyn(..) => {
-                fail self.error(SemaError.Unsupported(at))
+                fail self.error(SemaError.Unbuilt(what: Unbuilt.Block, at:))
             },
             .Error => fail Reported(),
             .Infer(..) => panic("a type written is stated"),

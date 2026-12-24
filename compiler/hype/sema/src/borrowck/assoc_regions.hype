@@ -118,13 +118,13 @@ fn through_impl(
         _ => { panic("an associated type is a trait's") },
     }
     mut given: Vec[&ArgRegions] = Vec.new(program.heap)
-    for arg in program.args.get(assocty.args) {
+    for arg in program.types.args.get(assocty.args) {
         let param = match *arg {
             .Ty(ty) => match program.types[ty] {
                 .Param(param) => param.index,
                 _ => return None,
             },
-            .Value(value) => match program.values[value] {
+            .Value(value) => match program.types.values[value] {
                 .Param(index:, ..) => index,
                 _ => return None,
             },
@@ -148,8 +148,8 @@ fn through_impl(
     }
     mut written = Vec.new(program.heap)
     let header = program.impls[block].header()?
-    for nth in 0..program.args.get(header.args).len() {
-        let declared = program.args.get(header.args)[nth]
+    for nth in 0..program.types.args.get(header.args).len() {
+        let declared = program.types.args.get(header.args)[nth]
         let given = &given[nth]
         let (declared:, ty:) = match declared, given.arg {
             .Ty(declared), .Ty(ty) => (declared:, ty:),

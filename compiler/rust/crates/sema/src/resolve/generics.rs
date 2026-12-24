@@ -8,6 +8,7 @@ use syntax::{EffectForm, IntType, Linkage, Node, NodeId, NodeList, NumberType};
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, Parent};
 use crate::program::error::SemaError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::{
     ExactParam, GenericKind, GenericParam, Held, ParamOrigin, TyDefault,
 };
@@ -166,7 +167,7 @@ impl Resolver<'_> {
                         }),
                         ParamsOf::Other => {
                             let at = self.at(default);
-                            self.error(SemaError::DefaultRefused { at });
+                            self.error(SemaError::Resolve(ResolveError::DefaultRefused { at }));
                             None
                         }
                     });
@@ -192,7 +193,10 @@ impl Resolver<'_> {
                 ) => {}
                 (_, Some(first)) => {
                     let (at, default) = (self.at(node), self.at(first));
-                    self.error(SemaError::DefaultNotLast { at, default });
+                    self.error(SemaError::Resolve(ResolveError::DefaultNotLast {
+                        at,
+                        default,
+                    }));
                 }
                 (_, None) => {}
             }
@@ -211,7 +215,7 @@ impl Resolver<'_> {
                     unreachable!("a generic parameter's node is its declaration");
                 };
                 let (at, first) = (self.at_token(name), self.at_token(first));
-                self.error(SemaError::Redeclared { at, first });
+                self.error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
             }
             self.program.generic_params.push(GenericParam {
                 name: symbol,
@@ -319,6 +323,6 @@ impl Resolver<'_> {
             return Ok(ty);
         }
         let at = self.at(node);
-        Err(self.error(SemaError::ValueParamType { at }))
+        Err(self.error(SemaError::Resolve(ResolveError::ValueParamType { at })))
     }
 }

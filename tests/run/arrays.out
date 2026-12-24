@@ -10,7 +10,13 @@
 21
 43
 0
+703
+7007
+130
+224
+80
+49
 6
 --- stderr
-src/main.hype:71:9: panic: index out of bounds
+src/main.hype:113:9: panic: index out of bounds
 --- status 101

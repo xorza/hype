@@ -52,8 +52,10 @@ impl Block {
                 close,
                 indent: 0,
             };
+            // With nothing between them it is the closing quotes that stand where they may not.
+            let end = if found > 0 { close } else { close + quotes };
             return Opened {
-                stray: stray.start..close,
+                stray: stray.start..end,
                 block: Some(block),
                 first: close,
             };

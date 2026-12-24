@@ -382,7 +382,7 @@ File
         Param mutability=Shared name=socket
           ty: Name usize
       ret: Name i32
-    Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Extern library=my lib.dll name=printf variadic=...
+    Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Extern library=my_lib.dll name=printf variadic=...
       params:
         Param mutability=Shared name=format
           ty: Unary op=Deref

@@ -6,9 +6,12 @@ use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
 use program.audience.{audience_of, both}
-use program.def.{DefId, DefKind, Parent}
+use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
-use program.error.{OperationWhy, SemaError}
+use program.error.SemaError
+use program.error.effect_error.{EffectError, OperationWhy}
+use program.error.lang_error.LangError
+use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
 use program.hint.{Hint, bare_marker, hint}
 use program.intrinsic.Intrinsic
@@ -17,12 +20,12 @@ use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
 use program.names.owner
-use program.regions.region_count
+use program.ownership.is_copy
 use program.reported.Reported
 use program.result_source.result_of
 use program.signature.{Arity, Signature}
-use program.ty.{FnTy, ParamTy, TyId, TyKind}
-use program.used_effect.{operation_of, passed_effects, written_generic_count}
+use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.used_effect.{operation_of, passed_effects}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
@@ -106,21 +109,10 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         if hint(resolver.program, file, marker) is Some(hint) {
             if body is None {
                 refuse_marker(resolver, marker)
-            } else if {
-                mut found = None
-                for item in &hints {
-                    let (hint: of, ..) = item
-                    if of == &hint {
-                        found = Some(item)
-                        break
-                    }
-                }
-                found
-            } is
-                    Some((node: first, ..)) {
+            } else if hints.iter().find(|held| held.hint == hint) is Some((node: first, ..)) {
                 let at = resolver.at(marker)
                 let first = resolver.at(*first)
-                resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:))).drop()
             }
             hints.push((hint:, node: marker))
             continue
@@ -140,7 +132,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     if operation_of is Some(_) && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
         let why = OperationWhy.Uses
-        resolver.error(SemaError.OperationForm(why:, at:)).drop()
+        resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
     }
     mut receiver = Ok(false)
     resolver.tys.clear()
@@ -164,7 +156,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
         }
         receiver = match at {
-            Some(at) => Err(resolver.error(SemaError.Receiver(at))),
+            Some(at) => Err(resolver.error(SemaError.Resolve(ResolveError.Receiver(at)))),
             None => match receiver {
                 Ok(_) => Ok(true),
                 Err(reported) => Err(reported),
@@ -200,7 +192,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {
         reports_several(resolver, params, returned, result_from).drop()
     }
-    let params = resolver.program.ty_lists.intern(tys.as_slice())
+    let params = resolver.program.types.lists.intern(tys.as_slice())
     let signature = Signature(
         params:,
         ret:,
@@ -242,7 +234,7 @@ pub(parent) fn intrinsic(
         Some(.Impl(..) | .Trait) => None,
     }
     let intrinsic = found else {
-        let reported = resolver.error(SemaError.UnknownIntrinsic(at))
+        let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
         resolver.program.intrinsics.insert(def, Err(reported)).drop()
         fail reported
     }
@@ -269,19 +261,23 @@ pub(parent) fn intrinsic(
         let is_shape = self_ty is None &&
             signature.asyncness == Asyncness.Plain &&
             resolver.program.generics[def].is_empty() &&
-            resolver.program.ty_lists.get(signature.params).is_empty() &&
+            resolver.program.types.lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
             is_read_enum(resolver, item, signature.ret)
         return if is_shape {
             Ok(())
         } else {
-            fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
+            fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
         }
+    }
+    let is_copied = match self_ty {
+        Some(ty) => is_copy(resolver.program, ty, resolver.env()),
+        None => false,
     }
     let program = &*resolver.program
     let generics = program.generics[def]
     let generics = &program.generic_params[generics.start()..generics.end()]
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
     let is_shape = signature.asyncness == intrinsic.asyncness() && match intrinsic, self_ty {
         .SizeOf | .AlignOf, None => {
@@ -508,6 +504,18 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
         },
+        .Filled, Some(self_ty) => {
+            let elem = match program.types[self_ty] {
+                .ArrayTy(elem:, ..) => elem,
+                _ => panic("it is found in the block of an array"),
+            }
+            generics.len() == 2 &&
+                !has_receiver &&
+                params == &[elem] &&
+                ret == self_ty &&
+                safety == Safety.Safe &&
+                is_copied
+        },
         .Forget, None => {
             generics.len() == 1 &&
                 is_plain_ty(generics, 0) &&
@@ -560,7 +568,7 @@ pub(parent) fn intrinsic(
         _, _ => panic("an intrinsic is found where it is declared"),
     }
     if !is_shape {
-        fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
+        fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
     }
     Ok(())
 }
@@ -569,8 +577,8 @@ pub(parent) fn intrinsic(
 pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(mutability: .Mutable, pointee:) => match program.types[pointee] {
-            .Fn(FnTy(asyncness: .Async, params:, ret:, ..)) => {
-                program.ty_lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
+            .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
+                program.types.lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
             },
             _ => false,
         },

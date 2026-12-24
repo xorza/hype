@@ -35,11 +35,11 @@ impl Program {
 
     /// Each of a list of types with the arguments `args` put in.
     pub(crate) fn subst_tys(&mut self, tys: TysId, args: ArgsId) -> TysId {
-        let mut substituted = Vec::with_capacity(self.ty_lists[tys].len());
-        for nth in 0..self.ty_lists[tys].len() {
-            substituted.push(self.subst(self.ty_lists[tys][nth], args));
+        let mut substituted = Vec::with_capacity(self.types.lists[tys].len());
+        for nth in 0..self.types.lists[tys].len() {
+            substituted.push(self.subst(self.types.lists[tys][nth], args));
         }
-        self.ty_lists.intern(&substituted)
+        self.types.lists.intern(&substituted)
     }
 
     /// A `fn` type with the arguments `args` put in.
@@ -47,12 +47,11 @@ impl Program {
         let ret = self.subst(fn_ty.ret, args);
         let params = self.subst_tys(fn_ty.params, args);
         FnTy {
+            head: fn_ty.head,
             params,
             ret,
-            result_from: fn_ty.result_from,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
             given_params: self.given_params_through(fn_ty.params, fn_ty.given_params, params),
-            threads: fn_ty.threads,
         }
     }
 
@@ -101,7 +100,10 @@ impl Program {
         params: TysId,
     ) -> Vec<u32> {
         let mut found = GivenRegions::new(&self.positions[given]);
-        for (&declared, &param) in self.ty_lists[declared].iter().zip(&self.ty_lists[params]) {
+        for (&declared, &param) in self.types.lists[declared]
+            .iter()
+            .zip(&self.types.lists[params])
+        {
             found.read(self, declared, param);
         }
         found.given

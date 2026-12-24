@@ -4,18 +4,20 @@ use asked
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
-use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
 use load_error.LoadError
-use package_files.{exists, folder_of, manifest, modules, of_path, read, source, workspace}
+use package_files.{
+    exists, folder_of, manifest, modules, of_path, read, replace, source, unmarked, workspace,
+}
 use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
-use std.fs.{File, Fs, OpenMode}
+use std.clock.Clock
+use std.fs.Fs
 use std.input.In
 use std.out.Out
 use streams.{print_all, tell}
@@ -26,8 +28,8 @@ use syntax.syntax_errors.render_errors
 @derive(Copy, Eq)
 pub enum FormatMode { Write, Check }
 
-/// A file that is not in the one style, and its text in it.
-struct Changed { path: String, text: String }
+/// A file that is not in the one style, its text, and that in it.
+struct Changed { path: String, before: String, text: String }
 
 /// What is known of a file beside its text.
 @derive(Copy)
@@ -45,11 +47,13 @@ fn push(
     files: &mut Table[SourceFile],
     rows: &mut Vec[Row],
 ) -> Result[(), LoadError] {
-    let bare = file.text().strip_prefix(BYTE_ORDER_MARK)
-    rows.push(Row(is_manifest:, is_marked: bare is Some(_)))
-    let file = match bare {
-        Some(text) => source(heap, String.from(heap, file.name()), String.from(heap, text))?,
-        None => file.move(),
+    let bare = unmarked(file.text())
+    let is_marked = bare.len() < file.text().len()
+    rows.push(Row(is_manifest:, is_marked:))
+    let file = if is_marked {
+        source(heap, String.from(heap, file.name()), String.from(heap, bare))?
+    } else {
+        file.move()
     }
     files.push(file.move()).drop()
 }
@@ -58,7 +62,7 @@ fn push(
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
 pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
-        uses Fs, Out {
+        uses Clock, Fs, Out {
     mut files = Table.new(heap)
     // A row a file.
     mut rows: Vec[Row] = Vec.new(heap)
@@ -95,7 +99,12 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
         let formatted = format(heap, &ast, text)
         if row.is_marked || formatted.as_str() != text {
             let path = String.from(heap, files[id].name())
-            changed.push(Changed(path: path.move(), text: formatted.move()))
+            mut before = String.new(heap)
+            if row.is_marked {
+                before.append(BYTE_ORDER_MARK)
+            }
+            before.append(text)
+            changed.push(Changed(path: path.move(), before: before.move(), text: formatted.move()))
         }
     }
     tell(report.as_str())
@@ -104,21 +113,19 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     mut failed: Option[LoadError] = None
     for one in &changed {
         if mode == FormatMode.Write {
-            match overwrite(one.path.as_str(), one.text.as_str()) {
-                Ok(_) => { },
-                Err(cause) => {
-                    let path = String.from(heap, one.path.as_str())
-                    failed = Some(LoadError.Io(path: path.move(), cause: cause.move()))
-                    break
-                },
+            let path = one.path.as_str()
+            if replace(heap, path, one.before.as_str(), one.text.as_str()) is Err(error) {
+                failed = Some(error.move())
+                break
             }
         }
         names.append("${one.path}\n")
     }
-    print_all(names.as_str())
+    let printed = print_all(heap, names.as_str())
     if failed.move() is Some(error) {
         fail error.move()
     }
+    printed.move()?
     if mode == FormatMode.Write || changed.is_empty() {
         return Ok(report.is_empty())
     }
@@ -138,8 +145,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         uses In, Out {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
-    let bare = text.as_str().strip_prefix(BYTE_ORDER_MARK) else text.as_str()
-    let bare = String.from(heap, bare)
+    let bare = String.from(heap, unmarked(text.as_str()))
     let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()
     let module = Ast.parse(heap, text)
@@ -154,7 +160,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         return Ok(false)
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
-    of_path(heap, "<stdout>", Out.write(format(heap, ast, text).as_str()))?
+    print_all(heap, format(heap, ast, text).as_str())?
     Ok(true)
 }
 
@@ -162,18 +168,9 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
 fn first_error(ast: &Ast, text: &Str) -> usize {
     mut first = text.len() + 1
     for error in ast.errors() {
-        if error.at.start < first {
-            first = error.at.start
+        if error.at.start() < first {
+            first = error.at.start()
         }
     }
     first
-}
-
-/// Writes a text over a file's.
-pub fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]
-        uses Fs {
-    let file = File.open(path, OpenMode.Write)?
-    let result = file.write(text.as_bytes())
-    file.close()
-    result.move()
 }

@@ -4,13 +4,21 @@ use collections::index;
 use source::Location;
 use syntax::{IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
+use crate::check::body_tables::Lending;
+use crate::check::overload::Lent;
 use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
-use crate::program::error::{Expected, FieldsOwner, SemaError, Through};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::pattern_error::PatternError;
+use crate::program::error::place_error::{PlaceError, Through};
+use crate::program::error::resolve_error::Expected;
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::Named;
 
 impl Checker<'_> {
@@ -26,7 +34,7 @@ impl Checker<'_> {
     pub(super) fn reach(&mut self, mut expr: ExprId) -> Option<Reach> {
         let mut is_field = false;
         loop {
-            match self.exprs[expr] {
+            match self.body.exprs[expr] {
                 Expr::Binding(binding) => {
                     let reach = self.captured_reach(binding);
                     let is_guarded = self.is_guarded(binding);
@@ -52,14 +60,14 @@ impl Checker<'_> {
 
     /// Whether the guard being checked, or one around it, is of the arm that binds `binding`.
     fn is_guarded(&self, binding: BindingId) -> bool {
-        let mut guards = self.guards.iter();
+        let mut guards = self.walk.guards.iter();
         guards.any(|guard| guard.contains(&binding.index()))
     }
 
     /// The error of a binding of an arm that its guard takes, at `at`.
     pub(super) fn taken_in_guard(&self, binding: BindingId, at: Location) -> SemaError {
-        let name = self.bindings[binding].name;
-        SemaError::GuardTakes { name, at }
+        let name = self.body.bindings[binding].name;
+        SemaError::Pattern(PatternError::GuardTakes { name, at })
     }
 
     /// `&operand` or `&mut operand`
@@ -110,7 +118,7 @@ impl Checker<'_> {
         // reads yet.
         if let (TyKind::Fn(_), Some(Reach::Owned) | None) = (self.kind(pointee), self.reach(place))
         {
-            return self.unsupported(node);
+            return self.unbuilt(Unbuilt::FnLent, node);
         }
         let ty = self.names.reference(mutability, pointee);
         let borrow = Borrow::from(mutability);
@@ -126,25 +134,27 @@ impl Checker<'_> {
         {
             reference = value;
         }
-        let ty = self.known(self.tys[reference], operand);
+        let ty = self.known(self.body.tys[reference], operand);
         match self.kind(ty) {
             // Where the length of a place of `Str` is, a value of no size its type states, is
             // not decided.
             TyKind::Ref { pointee, .. } if self.kind(pointee) == TyKind::Str => {
-                self.unsupported(node)
+                self.unbuilt(Unbuilt::UnsizedPlace, node)
             }
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
             TyKind::Ptr { pointee, .. } => {
-                if self.unsafe_depth == 0 {
+                if self.walk.unsafe_depth == 0 {
                     let at = self.names.at_token(self.names.first_token(node));
-                    self.names.error(SemaError::UnsafeDeref { at });
+                    self.names
+                        .error(SemaError::Check(CheckError::UnsafeDeref { at }));
                 }
                 self.push(Expr::Deref(reference), pointee, node)
             }
             TyKind::Error => self.error_expr(node),
             _ => {
                 let at = self.names.at(operand);
-                self.names.error(SemaError::Operand { ty, at });
+                self.names
+                    .error(SemaError::Check(CheckError::Operand { ty, at }));
                 self.error_expr(node)
             }
         }
@@ -166,7 +176,7 @@ impl Checker<'_> {
         let TyKind::Adt { def, args } = self.kind(ty) else {
             return None;
         };
-        match self.names.program.args[args] {
+        match self.names.program.types.args[args] {
             [Arg::Ty(value), _] if self.names.program.lang.get(LangItem::Box) == Some(def) => {
                 Some(value)
             }
@@ -187,10 +197,12 @@ impl Checker<'_> {
         let TyKind::Adt { args, .. } = self.kind(ty) else {
             unreachable!("a `Box` is a struct");
         };
-        let args = self.names.program.args[args].to_vec();
+        let args = self.names.program.types.args[args].to_vec();
         let place = self.through_references(expr);
         let lent = self.borrowed(place);
-        Some(self.lang_call(def, &args, &[lent], self.node(expr)))
+        let call = self.lang_call(def, &args, &[lent], self.node(expr));
+        self.body.lendings.insert(call, Lending::Box);
+        Some(call)
     }
 
     /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
@@ -261,14 +273,18 @@ impl Checker<'_> {
         at: Location,
     ) {
         let binding = loop {
-            match self.exprs[expr] {
+            match self.body.exprs[expr] {
                 Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
                     expr = base;
                 }
                 Expr::Deref(reference) => {
-                    if let Some(base) = self.lent_mut(reference) {
+                    if let Some(Lent { place, of }) = self.lent_mut(reference) {
                         // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
-                        (change, expr) = (Change::Borrow, base);
+                        (change, expr) = (Change::Borrow, place);
+                        // An `index_mut` may change what it is lent, where `box_get_mut` reads it.
+                        if of == Lending::Index {
+                            is_through_mut = false;
+                        }
                         continue;
                     }
                     let ty = self.ty(reference);
@@ -281,7 +297,8 @@ impl Checker<'_> {
                         other => unreachable!("a {other:?} is read through"),
                     };
                     if mutability == Mutability::Shared {
-                        self.names.error(SemaError::BehindShared { through, at });
+                        self.names
+                            .error(SemaError::Place(PlaceError::BehindShared { through, at }));
                         return;
                     }
                     // A `*mut` is copied out of whatever holds it, a `&` too.
@@ -291,8 +308,9 @@ impl Checker<'_> {
                     (is_through_mut, expr) = (true, reference);
                 }
                 Expr::Binding(binding) if self.is_guarded(binding) => {
-                    let name = self.bindings[binding].name;
-                    self.names.error(SemaError::GuardChanges { name, at });
+                    let name = self.body.bindings[binding].name;
+                    self.names
+                        .error(SemaError::Pattern(PatternError::GuardChanges { name, at }));
                     return;
                 }
                 Expr::Binding(binding) if !is_through_mut => break binding,
@@ -302,12 +320,14 @@ impl Checker<'_> {
                 // A number a name stands for is written as one, but where its name is.
                 Expr::Global(_) | Expr::Literal(_) if !is_through_mut && self.is_name(expr) => {
                     let at = self.names.at(self.node(expr));
-                    self.names.error(SemaError::ComptimeChanged { at });
+                    self.names
+                        .error(SemaError::Comptime(ComptimeError::ComptimeChanged { at }));
                     return;
                 }
                 _ => {
                     if change == Change::Assign && !is_through_mut {
-                        self.names.error(SemaError::NotAPlace { at });
+                        self.names
+                            .error(SemaError::Place(PlaceError::NotAPlace { at }));
                     }
                     return;
                 }
@@ -316,12 +336,15 @@ impl Checker<'_> {
         self.capture_changed(binding, at);
         let Binding {
             name, mutability, ..
-        } = self.bindings[binding];
+        } = self.body.bindings[binding];
         if mutability == Mutability::Shared {
-            let declared = self.binding_tokens[index::to_usize(binding.index())];
+            let declared = self.body.binding_tokens[index::to_usize(binding.index())];
             let declared = self.names.at_token(declared);
-            self.names
-                .error(SemaError::NotMutable { name, at, declared });
+            self.names.error(SemaError::Place(PlaceError::NotMutable {
+                name,
+                at,
+                declared,
+            }));
         }
     }
 
@@ -350,7 +373,7 @@ impl Checker<'_> {
             };
         }
         if self.names.token_text(name) == "move" {
-            return self.unsupported(node);
+            return self.unbuilt(Unbuilt::MoveUncalled, node);
         }
         // `Shape.Empty`, a variant with no fields.
         if let Some((named, written)) = self.named_before_dot(base) {
@@ -382,7 +405,7 @@ impl Checker<'_> {
             base = value;
         }
         let base = self.through_references(base);
-        let ty = self.known(self.tys[base], self.node(base));
+        let ty = self.known(self.body.tys[base], self.node(base));
         let fields = match self.kind(ty) {
             TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
                 self.struct_fields(def, args, node).ok()
@@ -391,11 +414,11 @@ impl Checker<'_> {
             TyKind::Error => None,
             _ => {
                 let (of, FieldName { symbol, at, .. }) = (FieldsOwner::Ty(ty), name);
-                self.names.error(SemaError::NoField {
+                self.names.error(SemaError::Check(CheckError::NoField {
                     of,
                     name: symbol,
                     at,
-                });
+                }));
                 None
             }
         };
@@ -415,18 +438,19 @@ impl Checker<'_> {
     /// arguments, which only a call or a dot takes yet.
     pub(super) fn index(&mut self, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
         if self.named_before_dot(base).is_some() {
-            return self.unsupported(node);
+            return self.unbuilt(Unbuilt::ItemArgs, node);
         }
         let mut base = self.place(base, Expect::None);
         while let Some(value) = self.box_get(base) {
             base = value;
         }
         let base = self.through_references(base);
-        let ty = self.known(self.tys[base], self.node(base));
+        let ty = self.known(self.body.tys[base], self.node(base));
         let usize = self.names.intern(TyKind::Int(IntType::Usize));
         let at = self.names.at(node);
         if args.len() != 1 {
-            self.names.error(SemaError::IndexArgs { at });
+            self.names
+                .error(SemaError::Check(CheckError::IndexArgs { at }));
             return self.error_expr(node);
         }
         let arg = self.names.nth(args, 0);
@@ -437,12 +461,14 @@ impl Checker<'_> {
             TyKind::Str if is_range => ty,
             TyKind::Error => return self.error_expr(node),
             TyKind::Str => {
-                self.names.error(SemaError::NotIndexable { ty, at });
+                self.names
+                    .error(SemaError::Check(CheckError::NotIndexable { ty, at }));
                 return self.error_expr(node);
             }
             _ if !self.is_builtin_operand(ty) => return self.index_trait(base, arg, node),
             _ => {
-                self.names.error(SemaError::NotIndexable { ty, at });
+                self.names
+                    .error(SemaError::Check(CheckError::NotIndexable { ty, at }));
                 return self.error_expr(node);
             }
         };

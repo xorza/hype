@@ -79,3 +79,40 @@ fn outlived(shape: &dyn Shape) -> &dyn Shape {
     let made: &dyn Shape = &square
     made
 }
+
+// A reference of two words has no place for a table.
+@unsized
+trait Runs { fn run(self: &Self) }
+
+impl Runs for fn() { fn run(self: &Self) { self() } }
+
+fn wide(f: &fn()) { let runs: &dyn Runs = f }
+
+fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
+
+fn sized_param[T: Runs](x: &T) -> &dyn Runs { x }
+
+// A trait has a `dyn` or has none wherever one is written: in a field, in what a function with no
+// body takes, in a `comptime` value and where nothing makes one. What a generic calls through it is
+// not told again.
+struct Holder { made: &dyn Made }
+fn made[@unsized T: Made](x: &T) -> i64 { T.new() }
+fn through(holder: &Holder) -> i64 { made(holder.made) }
+trait Takes { fn take(self: &Self, made: &dyn Made) }
+comptime NONE: Option[&dyn Generic] = None
+
+// One whose functions take the `dyn` itself is read whole before it is asked.
+trait Node { fn next(self: &Self) -> &dyn Node }
+fn second(node: &dyn Node) -> &dyn Node { node.next().next() }
+
+// A table whose function has an error is made for no value, the first that asks or the second.
+trait Deep: Runs { fn deep(self: &Self) -> i64 }
+impl Runs for Square { fn run(self: &Self) { } }
+impl Deep for Square { fn deep(self: &Self) -> i64 { self.depth } }
+fn deepest() -> i64 {
+    let square = Square(side: 1)
+    let deep: &dyn Deep = &square
+    deep.deep()
+}
+comptime FIRST = deepest()
+comptime SECOND = deepest()

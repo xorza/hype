@@ -1,0 +1,303 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.def.DefId
+use program.entry.Entry
+use program.error.{note, told}
+use program.names.item_name
+use program.package.Symbol
+use source.diagnostic.Diagnostic
+use source.span.Location
+
+/// What is wrong with an effect, an implementation of one, or a `uses`.
+@derive(Copy, Eq)
+pub enum EffectError {
+    /// The default of an effect that is not there in each build the effect is. `at` is its marker.
+    WhenOfDefault(at: Location),
+    /// An effect of a `uses` list passed in no way its place takes, as `why` says.
+    EffectForm(why: EffectFormWhy, at: Location),
+    /// An effect a `uses` list names twice. `at` is the second.
+    EffectTwice(at: Location),
+    /// A function of an effect that every implementation cannot be called with, or one of an
+    /// implementation that declares an effect.
+    OperationForm(why: OperationWhy, at: Location),
+    /// What an `impl` block of an effect cannot have.
+    EffectBlock(why: EffectBlockWhy, at: Location),
+    /// `@default` on something else than an impl of an effect for a struct with no fields.
+    DefaultForm(at: Location),
+    /// A second impl of an effect marked `@default`.
+    DefaultTwice(at: Location, first: Location),
+    /// `dyn` of an effect that is no type of a value, or its name written as a reference to one.
+    EffectDyn(effect_def: DefId, why: EffectDynWhy, at: Location),
+    /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
+    EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
+    /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
+    /// name.
+    EntryEffect(entry: Entry, effect_def: DefId, at: Location),
+    /// A `main` or a test uses an effect as a `dyn`. `at` is its name.
+    EntryDyn(entry: Entry, effect_def: DefId, at: Location),
+    /// An argument of an operation of `effect`, called at `at`, that may call the operation's
+    /// own implementation as it runs.
+    OperationReached(effect_def: DefId, held: EffectHeld, at: Location),
+    /// An implementation of `effect`, given to a `with` at `at`, that may call another
+    /// effect's as an operation of it runs.
+    ImplementationReaches(effect_def: DefId, held: EffectHeld, at: Location),
+}
+
+impl EffectError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .WhenOfDefault(at) => (
+                message: String.from(
+                    program.heap,
+                    "the default of an effect is there wherever the effect is: its type takes no condition of its own",
+                ),
+                location: at,
+            ),
+            .EffectForm(why:, at:) => {
+                (
+                    message: String.from(program.heap, match why {
+                        .Extern => {
+                            "an external function is passed no implementation, and names its effect alone, as `uses Out`"
+                        },
+                        .FnTy => {
+                            "the effect of a `fn` type is a `dyn`, `uses dyn Out`, as its code is reached through a table"
+                        },
+                    }),
+                    location: at,
+                )
+            },
+            .EffectTwice(at) => (
+                message: String.from(program.heap, "this effect is already in the list"),
+                location: at,
+            ),
+            .OperationForm(why:, at:) => {
+                (
+                    message: String.from(program.heap, match why {
+                        .NoSelf => "an operation of an effect takes `self`",
+                        .ByValue => {
+                            "an operation of an effect takes `self` by reference, as the implementation is there for the next one"
+                        },
+                        .Generic => {
+                            "an operation of an effect takes no generic parameters, as a table holds one function for it"
+                        },
+                        .SelfType => {
+                            "an operation of an effect names `Self` in its `self` alone, as whoever calls it does not know the implementation"
+                        },
+                        .Body => {
+                            "an operation of an effect has no body: each implementation gives its own"
+                        },
+                        .Uses => "an operation of an effect declares no effect",
+                    }),
+                    location: at,
+                )
+            },
+            .EffectBlock(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .Generic => {
+                        "an `impl` block of an effect takes no generic parameters: each of its functions has its own"
+                    },
+                    .SelfName => {
+                        "an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares"
+                    },
+                }),
+                location: at,
+            ),
+            .DefaultForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with",
+                ),
+                location: at,
+            ),
+            .DefaultTwice(at:, first:) => {
+                notes = note(program, "the first is here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "the effect already has a default implementation",
+                    ),
+                    location: at,
+                )
+            },
+            .EffectDyn(effect_def:, why:, at:) => {
+                let effect_def = program.name(effect_def)
+                let message = match why {
+                    .Changed => String.from(
+                        program.heap,
+                        "an operation of `${effect_def}` changes its implementation, so nothing refers to one beside the effect",
+                    ),
+                    .Behind => String.from(
+                        program.heap,
+                        "`dyn ${effect_def}` stands behind a `&`, as what is in force for an effect is lent",
+                    ),
+                    .Marked => String.from(
+                        program.heap,
+                        "`dyn ${effect_def}` is `Send` and `Sync` with no mark",
+                    ),
+                }
+                (message: message.move(), location: at)
+            },
+            .EffectUndeclared(effect_def:, callee:, user:, at:) => {
+                let callee = match callee {
+                    .Function(callee) => String.from(
+                        program.heap,
+                        "`${item_name(program, callee)}`",
+                    ),
+                    .Fn => String.from(program.heap, "this `fn`"),
+                    .Reference => String.from(program.heap, "a reference to its implementation"),
+                }
+                let effect_def = program.name(effect_def)
+                let message = match user {
+                    .Function(user) => String.from(
+                        program.heap,
+                        "`${item_name(program, user)}` does not declare `${effect_def}`, which ${callee} uses",
+                    ),
+                    .Comptime => String.from(
+                        program.heap,
+                        "${callee} uses `${effect_def}`, and what is computed as the program is compiled has no effects",
+                    ),
+                }
+                (message: message.move(), location: at)
+            },
+            .EntryEffect(entry:, effect_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${entry} uses `${program.name(effect_def)}`, and no impl of `${program.name(effect_def)}` is marked `@default`, which the program would start with",
+                ),
+                location: at,
+            ),
+            .EntryDyn(entry:, effect_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${entry} starts with one implementation of `${program.name(effect_def)}`, and uses it as `impl ${program.name(effect_def)}`",
+                ),
+                location: at,
+            ),
+            .OperationReached(effect_def:, held:, at:) => {
+                let effect_def = program.name(effect_def)
+                let what = match held {
+                    .Used => String.from(program.heap, "what is passed here uses `${effect_def}`"),
+                    .Unknown(name) => String.from(
+                        program.heap,
+                        "what `${program.symbols.text(name)}` holds may be a closure that uses `${effect_def}`",
+                    ),
+                    .Param => {
+                        String.from(
+                            program.heap,
+                            "a value of a type parameter may be a closure that uses `${effect_def}`",
+                        )
+                    },
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${what}, and an operation of `${effect_def}` changes its implementation as it runs",
+                    ),
+                    location: at,
+                )
+            },
+            .ImplementationReaches(effect_def:, held:, at:) => {
+                let effect_def = program.name(effect_def)
+                let what = match held {
+                    .Used => String.from(program.heap, "this holds what uses an effect"),
+                    .Unknown(name) => String.from(
+                        program.heap,
+                        "what `${program.symbols.text(name)}` holds may use an effect",
+                    ),
+                    .Param => String.from(
+                        program.heap,
+                        "a value of a type parameter may use an effect",
+                    ),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "${what}, and an implementation of `${effect_def}` uses none",
+                    ),
+                    location: at,
+                )
+            },
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// Why an effect is not written as a `uses` list of its kind has it.
+@derive(Copy, Eq)
+pub enum EffectFormWhy {
+    /// An external function's is a `dyn`, and it is passed none.
+    Extern,
+    /// A `fn` type's is no `dyn`.
+    FnTy,
+}
+
+/// Why `dyn` of an effect is no type.
+@derive(Copy, Eq)
+pub enum EffectDynWhy {
+    /// An operation of the effect changes its implementation.
+    Changed,
+    /// It stands behind no `&`.
+    Behind,
+    /// It has a mark, `+ Send`, which it is without one.
+    Marked,
+}
+
+/// What an `impl` block of an effect cannot have.
+@derive(Copy, Eq)
+pub enum EffectBlockWhy {
+    /// Generic parameters of its own.
+    Generic,
+    /// A `Self`.
+    SelfName,
+}
+
+/// Why a function of an effect is no operation.
+@derive(Copy, Eq)
+pub enum OperationWhy {
+    /// It takes no `self`.
+    NoSelf,
+    /// It takes `self` by value, which would end the implementation.
+    ByValue,
+    /// It has generic parameters of its own.
+    Generic,
+    /// It names `Self` past its `self`.
+    SelfType,
+    /// It has a body.
+    Body,
+    /// It declares an effect.
+    Uses,
+}
+
+/// What code that uses an effect it does not declare is of.
+@derive(Copy, Eq)
+pub enum EffectUser {
+    Function(def: DefId),
+    /// A comptime value.
+    Comptime,
+}
+
+/// What a call that uses an effect calls.
+@derive(Copy, Eq)
+pub enum EffectCallee {
+    Function(def: DefId),
+    /// A `fn`, whose type names the effect.
+    Fn,
+    /// The effect's name where a value is: a reference to what is in force.
+    Reference,
+}
+
+/// What an operation, or an implementation, holds of an effect's implementation.
+@derive(Copy, Eq)
+pub enum EffectHeld {
+    /// A closure that uses it.
+    Used,
+    /// What the parameter or the captures of this name refer to, which may hold a closure
+    /// that uses it.
+    Unknown(name: Symbol),
+    /// A value of a type parameter, which may be such a closure.
+    Param,
+}

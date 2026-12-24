@@ -103,12 +103,12 @@ impl ManifestError {
             ),
             .NameForm(at) => (
                 message:
-                    "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
+                    "a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
                 span: Some(at),
             ),
             .ExecutableForm(at) => (
                 message:
-                    "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most",
+                    "an executable is named as `\"game\"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`",
                 span: Some(at),
             ),
             .UnknownKey(of: .Package, at:) => (
@@ -135,10 +135,13 @@ impl ManifestError {
             ),
             .MemberForm(at) => (
                 message:
-                    "a member is a folder in the workspace's own, as `\"library/std\"`, or `\".\"` for that one",
+                    "a member is a folder in the workspace's own, as `\"library/std\"`, by a name that every system takes, or `\".\"` for that one",
                 span: Some(at),
             ),
-            .DuplicateMember(at) => (message: "this member is listed twice", span: Some(at)),
+            .DuplicateMember(at) => (
+                message: "this member is listed already, or differs from one by its capitals alone",
+                span: Some(at),
+            ),
             .NoWorkspace(at) => (
                 message:
                     "no workspace lists this package, so it has no dependency to take from one",

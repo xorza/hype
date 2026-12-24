@@ -163,8 +163,8 @@ fn last_suffix(of: View, is_reversed: bool) -> Cut {
 /// Every text of `a` and `b` up to 11 long, and every one looked for up to 6, against the first and
 /// the last place where comparing finds it.
 test "a search finds what comparing at each place does" {
-    mut text = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    mut wanted = [0_u8, 0, 0, 0, 0, 0]
+    mut text: Array[u8, 11] = Array.filled(0)
+    mut wanted: Array[u8, 6] = Array.filled(0)
     for text_len in 0..12_u32 {
         for text_bits in 0..1_u32 << text_len {
             letters(text_bits, &mut text)

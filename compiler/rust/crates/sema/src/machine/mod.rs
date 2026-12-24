@@ -588,7 +588,9 @@ impl Machine {
                         Callee::Instance(callee) => (callee, false),
                         Callee::Virtual { slot, .. } => {
                             match self.table_of(program, mir, locals, args[0]) {
-                                Ok(table) => (program.vtable_slot(table, slot), true),
+                                Ok(table) => {
+                                    (program.tables.slots(table)[index::to_usize(slot)], true)
+                                }
                                 Err(what) => return undefined(what),
                             }
                         }
@@ -820,7 +822,7 @@ impl Machine {
         let place = match operand {
             Operand::Copy(place) | Operand::Move(place) => place,
             Operand::Const(value) => {
-                let value = program.values[value];
+                let value = program.types.values[value];
                 return Ok((value.scalar(), value.bits()));
             }
         };
@@ -927,7 +929,7 @@ impl Machine {
     ) -> Result<(), Undefined> {
         let (bytes, len) = match operand {
             Operand::Const(value) => {
-                let Value::Str(text) = program.values[value] else {
+                let Value::Str(text) = program.types.values[value] else {
                     unreachable!("a `&Str` constant is a text");
                 };
                 self.literal(program, text)
@@ -983,7 +985,7 @@ impl Machine {
                     self.memory.copy(from, to, Self::size(program, ty))
                 }
             },
-            Operand::Const(value) => match program.values[value] {
+            Operand::Const(value) => match program.types.values[value] {
                 // A `&Str`: where the text is, then its length.
                 Value::Str(text) => {
                     let (bytes, len) = self.literal(program, text);
@@ -1167,6 +1169,22 @@ impl Machine {
                     let mut to = to;
                     to.offset += field.offset;
                     self.store(program, mir, locals, operand, to, field.ty)?;
+                }
+            }
+            // The first, then what is written copied after itself, twice as much each time.
+            Rvalue::Repeat { ty, value } => {
+                let elem = program.field_slot(ty, 0).ty;
+                let size = Self::size(program, ty);
+                if size > 0 {
+                    self.store(program, mir, locals, value, to, elem)?;
+                }
+                let mut written = program.stride(elem);
+                while written < size {
+                    let next = written.min(size - written);
+                    let mut end = to;
+                    end.offset += written;
+                    self.memory.copy(to, end, next)?;
+                    written += next;
                 }
             }
             // The tag, then the variant's fields: the bytes of the others stay as they were.

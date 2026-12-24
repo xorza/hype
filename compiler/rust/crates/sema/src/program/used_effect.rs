@@ -128,7 +128,7 @@ impl Program {
 
     /// How many of the parameters of a `fn` type a call writes: those for its effects follow.
     pub(crate) fn fn_written_count(&self, params: TysId) -> u32 {
-        let params = &self.ty_lists[params];
+        let params = &self.types.lists[params];
         let effects = params.iter().rev();
         let hidden = effects.take_while(|&&ty| self.effect_of_pair(ty).is_some());
         index::from_usize(params.len() - hidden.count())
@@ -138,7 +138,7 @@ impl Program {
     /// follow, in the order of its list of them.
     pub(crate) fn written_count(&self, signature: Signature) -> u32 {
         let hidden = self.passed_effects(signature.effects).count();
-        index::from_usize(self.ty_lists[signature.params].len() - hidden)
+        index::from_usize(self.types.lists[signature.params].len() - hidden)
     }
 
     /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:

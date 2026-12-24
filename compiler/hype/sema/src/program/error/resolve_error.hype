@@ -1,0 +1,490 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use program.Program
+use program.audience.Audience
+use program.condition.ConditionId
+use program.def.DefId
+use program.error.{note, text_at, told}
+use program.names.{item_name, ty_name, ty_phrase}
+use program.package.Symbol
+use program.ty.TyId
+use program.types.NODES_MAX
+use program.used_effect.written_generic_count
+use source.diagnostic.Diagnostic
+use source.span.Location
+
+/// What is wrong with a declaration, or with a name or a type as it is written.
+@derive(Copy, Eq)
+pub enum ResolveError {
+    /// A `let` or a `mut` outside a function.
+    GlobalBinding(at: Location),
+    /// A declaration of a name the language declares. `at` is the name.
+    ReservedName(at: Location),
+    /// A second declaration of a name among those declared together: the items and the
+    /// `use`s of a module, the fields of a struct, the parameters of a function. `at` is the
+    /// name.
+    Redeclared(at: Location, first: Location),
+    /// A field of a type that names `Fmt`, written at `at`.
+    FmtField(at: Location),
+    /// A `use` whose path leads to no module and no item of one.
+    UnresolvedPath(at: Location),
+    /// A name nothing declares. `at` is the name.
+    Unresolved(at: Location),
+    /// A name used where it is not seen: `seen` tells who sees it. `at` is the name.
+    Unseen(at: Location, declared: Location, seen: Audience),
+    /// A name used where the condition of what it names, `needed`, is not known to hold. `at` is
+    /// the name.
+    NotKnownThere(at: Location, declared: Location, needed: ConditionId),
+    /// A condition of an impl of a trait, or of an item of a trait or of such an impl.
+    WhenOfPart(at: Location),
+    /// What the language names in every build, under a condition. `at` is its name.
+    WhenOfLanguage(at: Location),
+    /// The field `name`, used where it is not seen at something else than its name.
+    UnseenField(name: Symbol, at: Location, declared: Location, seen: Audience),
+    /// A type, trait or effect that `seen` sees, named in what `audience`, which is more, sees.
+    /// `at` is the name.
+    SeenByFewer(at: Location, declared: Location, seen: Audience, audience: Audience),
+    /// `pub(parent)` in a module with none above it. `at` is the `pub`.
+    ParentAtTop(at: Location),
+    /// `Self` outside every `impl` block.
+    SelfOutsideImpl(at: Location),
+    /// A parameter named `self` in an `impl` block that is no receiver: not the first, where
+    /// `at` is its name, or of another type than the block's or a reference to it, where
+    /// `at` is its type.
+    Receiver(at: Location),
+    /// An external function that is `async`. `at` is its name.
+    ExternAsync(at: Location),
+    /// A name, or what is written in its place, that is of another kind.
+    Expected(what: Expected, at: Location),
+    /// A field of a `@layout(c)` struct whose type C lays out otherwise, or not at all. `at`
+    /// is its type.
+    LayoutField(at: Location),
+    /// `...` on a function of the program's own. `at` is the `...`.
+    VariadicOwn(at: Location),
+    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
+    WrittenTwice(at: Location, first: Location),
+    /// An `unsafe` block or an `extern` function in a package that does not allow them.
+    UnsafeRefused(at: Location),
+    /// An `extern` function declared without `unsafe`. `at` is its `extern`.
+    SafeExtern(at: Location),
+    /// A function with no body that is not `extern`. `at` is its name.
+    MissingBody(at: Location),
+    /// An `extern` function with a body. `at` is the body.
+    ExternBody(at: Location),
+    /// A struct that holds itself by value. `at` is the field's type that closes the circle.
+    Cycle(def: DefId, at: Location),
+    /// A type an `extern` function does not take or return. `at` is the type.
+    ExternType(at: Location),
+    /// Generic arguments written for what takes none.
+    NotGeneric(at: Location),
+    /// Generic arguments of `def`, a struct's, an enum's or a function's, written more than
+    /// it has parameters, or fewer than it has with no default: `found` of them.
+    GenericArgCount(def: DefId, found: usize, at: Location),
+    /// The argument of a value parameter of the type `ty` written as something else than
+    /// an integer literal of the type, a value parameter of it, or a comptime value of it.
+    ValueArg(ty: TyId, at: Location),
+    /// A must-close type, `ty`, as the argument of a type parameter, `param` of `def`, with
+    /// no `@must_close`, which may drop it.
+    MustCloseArg(ty: TyId, of: ArgOf, at: Location),
+    /// An argument, `ty`, of a type parameter with no `@unsized` or of an array's values,
+    /// whose values have no size the type states.
+    UnsizedArg(ty: TyId, of: ArgOf, at: Location),
+    /// A value of no size its type, `ty`, states, held where the type is written at `at`.
+    UnsizedValue(ty: TyId, at: Location),
+    /// `Array` with other than a type and a length, at `at`: `found` arguments.
+    ArrayArgs(found: usize, at: Location),
+    /// A type parameter's default that needs itself to be read.
+    DefaultCycle(at: Location),
+    /// A name for a type that the type needs, `def`, declared at `at`.
+    TypeNameCycle(def: DefId, at: Location),
+    /// A `comptime` binding of a body that names a type written out.
+    TypeNameInBody(at: Location),
+    /// A default given to a function's or an `impl` block's type parameter.
+    DefaultRefused(at: Location),
+    /// A parameter without a default after one with one, `default`.
+    DefaultNotLast(at: Location, default: Location),
+    /// A value parameter whose type is no integer type. `at` is the type.
+    ValueParamType(at: Location),
+    /// An expression whose type has more than [`NODES_MAX`] nodes.
+    TypeTooLarge(at: Location),
+    /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
+    PubInVariant(at: Location),
+}
+
+impl ResolveError {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        mut notes = Vec.new(program.heap)
+        let (message:, location:) = match *self {
+            .GlobalBinding(at) => (
+                message: String.from(
+                    program.heap,
+                    "a binding outside a function is `comptime`: a program has no global state",
+                ),
+                location: at,
+            ),
+            .ReservedName(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is the language's name, and a program cannot declare it",
+                ),
+                location: at,
+            ),
+            .Redeclared(at:, first:) => {
+                notes = note(program, "declared here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${text_at(program, at)}` is already declared",
+                    ),
+                    location: at,
+                )
+            },
+            .FmtField(at) => (
+                message: String.from(
+                    program.heap,
+                    "a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text",
+                ),
+                location: at,
+            ),
+            .UnresolvedPath(at) => (
+                message: String.from(program.heap, "no module or item is at this path"),
+                location: at,
+            ),
+            .Unresolved(at) => (
+                message: String.from(program.heap, "`${text_at(program, at)}` is not declared"),
+                location: at,
+            ),
+            .Unseen(at:, declared:, seen:) => {
+                notes = note(program, "declared here", declared)
+                let private = private_to(program, seen)
+                let message = String.from(program.heap, "`${text_at(program, at)}` ${private}")
+                (message: message.move(), location: at)
+            },
+            .NotKnownThere(at:, declared:, needed:) => {
+                notes = note(program, "declared here", declared)
+                let needed = program.conditions.text(needed)
+                let name = text_at(program, at)
+                let message = String.from(
+                    program.heap,
+                    "`${name}` is there only where `${needed}` holds, which is not known here",
+                )
+                (message: message.move(), location: at)
+            },
+            .WhenOfPart(at) => (
+                message: String.from(
+                    program.heap,
+                    "an impl of a trait is there where the trait and the type are, and an item of a trait where the trait is: none takes a condition",
+                ),
+                location: at,
+            ),
+            .WhenOfLanguage(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` is there in every build, as the language names it, and takes no condition",
+                ),
+                location: at,
+            ),
+            .UnseenField(name:, at:, declared:, seen:) => {
+                notes = note(program, "declared here", declared)
+                let name = program.symbols.text(name)
+                let private = private_to(program, seen)
+                let message = String.from(program.heap, "the field `${name}` ${private}")
+                (message: message.move(), location: at)
+            },
+            .SeenByFewer(at:, declared:, seen:, audience:) => {
+                notes = note(program, "declared here", declared)
+                let private = private_to(program, seen)
+                let named_by = match audience {
+                    .Module => panic("a module's own names whatever it sees"),
+                    .Under(_) => "what is `pub(parent)`",
+                    .Package => "what is `pub`",
+                    .Everyone => "what is `export`",
+                }
+                let message = String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` ${private}, and ${named_by} names it",
+                )
+                (message: message.move(), location: at)
+            },
+            .ParentAtTop(at) => (
+                message: String.from(
+                    program.heap,
+                    "no module is above this one, so `pub(parent)` is `pub`: write that",
+                ),
+                location: at,
+            ),
+            .SelfOutsideImpl(at) => (
+                message: String.from(
+                    program.heap,
+                    "`Self` is the type of an `impl` block, and this is in none",
+                ),
+                location: at,
+            ),
+            .Receiver(at) => (
+                message: String.from(
+                    program.heap,
+                    "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`",
+                ),
+                location: at,
+            ),
+            .ExternAsync(at) => (
+                message: String.from(
+                    program.heap,
+                    "an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns",
+                ),
+                location: at,
+            ),
+            .Expected(what:, at:) => {
+                let what = match what {
+                    .Ty => "a type",
+                    .Value => "a value",
+                    .Function => "a function",
+                    .Trait => "a trait",
+                    .Effect => "an effect",
+                    .TraitOrEffect => "a trait or an effect",
+                }
+                (message: String.from(program.heap, "expected ${what}"), location: at)
+            },
+            .LayoutField(at) => (
+                message: String.from(
+                    program.heap,
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an array of them or a `@layout(c)` struct",
+                ),
+                location: at,
+            ),
+            .VariadicOwn(at) => (
+                message: String.from(
+                    program.heap,
+                    "only an `extern` function takes more arguments, past `...`",
+                ),
+                location: at,
+            ),
+            .WrittenTwice(at:, first:) => {
+                notes = note(program, "the first is here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${text_at(program, at)}` is written twice",
+                    ),
+                    location: at,
+                )
+            },
+            .UnsafeRefused(at) => (
+                message: String.from(
+                    program.heap,
+                    "this package does not allow unsafe code: its manifest has no `unsafe = true`",
+                ),
+                location: at,
+            ),
+            .SafeExtern(at) => (
+                message: String.from(
+                    program.heap,
+                    "an external function is written `unsafe extern fn`",
+                ),
+                location: at,
+            ),
+            .MissingBody(at) => (
+                message: String.from(program.heap, "this function has no body"),
+                location: at,
+            ),
+            .ExternBody(at) => (
+                message: String.from(program.heap, "an `extern` function has no body"),
+                location: at,
+            ),
+            .Cycle(def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this field makes `${program.symbols.text(program.defs[def].name)}` hold itself",
+                ),
+                location: at,
+            ),
+            .ExternType(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `extern` function takes and returns only numbers, `bool` and raw pointers",
+                ),
+                location: at,
+            ),
+            .NotGeneric(at) => (
+                message: String.from(program.heap, "this takes no generic arguments"),
+                location: at,
+            ),
+            .GenericArgCount(def:, found:, at:) => {
+                // A trait's `Self`, and an effect's, is no argument written.
+                let first = if program.defs[def].kind is .Trait | .Effect { 1_usize } else { 0 }
+                let params = &program.generic_params[
+                    program.generics[def].start() + first..program.generics[def].start() +
+                        written_generic_count(program, def),
+                ]
+                let most = params.len()
+                mut least = 0_usize
+                for item in params {
+                    if !(!(item.kind is .Ty(default: Some(_), ..))) {
+                        break
+                    }
+                    least += 1
+                }
+                let takes = match least, most {
+                    1, 1 => String.from(program.heap, "1 generic argument"),
+                    least, most => if least == most {
+                        String.from(program.heap, "${most} generic arguments")
+                    } else {
+                        String.from(program.heap, "${least} to ${most} generic arguments")
+                    },
+                }
+                let written = match found {
+                    1 => String.from(program.heap, "1 is written"),
+                    found => String.from(program.heap, "${found} are written"),
+                }
+                let name = item_name(program, def)
+                (
+                    message: String.from(program.heap, "`${name}` takes ${takes}, and ${written}"),
+                    location: at,
+                )
+            },
+            .ValueArg(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "expected a `${ty_name(program, ty)}`: an integer literal, a value parameter of the type, or a comptime value of it",
+                ),
+                location: at,
+            ),
+            .MustCloseArg(ty:, of: .Param(def:, name:), at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, and `${program.symbols.text(name)}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
+                ),
+                location: at,
+            ),
+            .MustCloseArg(ty:, of: .Element, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, and an array holds no must-close values: no pattern takes one apart",
+                ),
+                location: at,
+            ),
+            .UnsizedArg(ty:, of: .Param(def:, name:), at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no size of its own, and `${program.symbols.text(name)}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
+                ),
+                location: at,
+            ),
+            .UnsizedArg(ty:, of: .Element, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no size of its own, and an array's values each have one: it holds references to such values",
+                ),
+                location: at,
+            ),
+            .UnsizedValue(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has no size of its own, so it is held behind a reference or a pointer",
+                ),
+                location: at,
+            ),
+            .ArrayArgs(found:, at:) => {
+                let shown = if found == 1 { "is" } else { "are" }
+                (
+                    message: String.from(
+                        program.heap,
+                        "`Array` takes the type of its values and their number, as `Array[u8, 64]`, and ${found} ${shown} written",
+                    ),
+                    location: at,
+                )
+            },
+            .DefaultCycle(at) => (
+                message: String.from(program.heap, "this default needs itself"),
+                location: at,
+            ),
+            .TypeNameCycle(def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "the type `${program.name(def)}` names needs itself",
+                ),
+                location: at,
+            ),
+            .TypeNameInBody(at) => (
+                message: String.from(
+                    program.heap,
+                    "a name for a type is declared in a module, outside its functions",
+                ),
+                location: at,
+            ),
+            .DefaultRefused(at) => (
+                message: String.from(
+                    program.heap,
+                    "only a struct's or an enum's type parameter takes a default: a function's argument left out is inferred",
+                ),
+                location: at,
+            ),
+            .DefaultNotLast(at:, default:) => {
+                notes = note(program, "a default is given here", default)
+                (
+                    message: String.from(
+                        program.heap,
+                        "a parameter after one with a default has one too",
+                    ),
+                    location: at,
+                )
+            },
+            .ValueParamType(at) => {
+                (
+                    message: String.from(program.heap, "a value parameter is of an integer type"),
+                    location: at,
+                )
+            },
+            .TypeTooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "the type of this is written with more than ${NODES_MAX} types",
+                ),
+                location: at,
+            ),
+            .PubInVariant(at) => (
+                message: String.from(
+                    program.heap,
+                    "a variant's fields are seen wherever its enum is, and take no `pub`",
+                ),
+                location: at,
+            ),
+        }
+        told(message.move(), location, notes.move())
+    }
+}
+
+/// What takes a type argument held to whether it may be must-close.
+@derive(Copy, Eq)
+pub enum ArgOf {
+    /// The type parameter `name` of `def`.
+    Param(def: DefId, name: Symbol),
+    /// An array, the type of its values.
+    Element,
+}
+
+/// A kind of thing a place takes.
+@derive(Copy, Eq)
+pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect }
+
+/// What keeps something from where it is named, that `seen` sees.
+fn private_to(program: &Program, seen: Audience) -> String {
+    match seen {
+        .Module => String.from(program.heap, "is private to its module"),
+        .Under(path) => {
+            mut text = String.from(program.heap, "is private to `")
+            mut separator = ""
+            for part in program.paths.get(path) {
+                text.append("${separator}${program.symbols.text(*part)}")
+                separator = "."
+            }
+            text.append("` and the modules under it")
+            text.move()
+        },
+        .Package => String.from(program.heap, "is private to its package"),
+        .Everyone => panic("every module sees what is `export`"),
+    }
+}

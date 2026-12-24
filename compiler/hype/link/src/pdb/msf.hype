@@ -36,9 +36,7 @@ fn take(last: &mut usize, size: usize, blocks: &mut Vec[usize]) {
 /// Puts bytes over the file's from the start of a block on.
 fn write_at(file: &mut File, block: usize, bytes: &[u8]) {
     let start = block * BLOCK_SIZE
-    for nth in 0..bytes.len() {
-        file.bytes[start + nth] = bytes[nth]
-    }
+    file.bytes[start..start + bytes.len()].copy_from(bytes)
 }
 
 /// Puts the bytes over the file's in the blocks they take.

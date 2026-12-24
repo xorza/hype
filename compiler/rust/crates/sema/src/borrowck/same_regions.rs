@@ -106,7 +106,7 @@ impl SameRegions {
     }
 
     fn read_call(&mut self, program: &mut Program, callee: Instance) {
-        if program.args[callee.args].is_empty() || self.calls.get(&callee).is_some() {
+        if program.types.args[callee.args].is_empty() || self.calls.get(&callee).is_some() {
             return;
         }
         let mut classes = Classes::default();
@@ -183,7 +183,7 @@ impl Classes {
 
     /// Generic arguments, each region of theirs one of its own.
     fn args(&mut self, program: &Program, args: ArgsId) -> Vec<ArgRegions> {
-        let args = program.args[args].iter();
+        let args = program.types.args[args].iter();
         args.map(|&arg| {
             let count = match arg {
                 Arg::Ty(ty) => program.region_count(ty),
@@ -210,9 +210,9 @@ impl Classes {
                 def: declared.def,
                 args: program.subst_args(declared.args, args),
             };
-            let pairs = program.args[declared.args]
+            let pairs = program.types.args[declared.args]
                 .iter()
-                .zip(&program.args[trait_ref.args]);
+                .zip(&program.types.args[trait_ref.args]);
             let args = pairs.map(|(&declared, &arg)| {
                 let regions = match (declared, arg) {
                     (Arg::Ty(declared), Arg::Ty(ty)) => {
@@ -289,7 +289,7 @@ impl Classes {
             let header = program.impls[block].header();
             let header = header.expect("an impl that is found has its header read");
             let mut env: Vec<Option<Vec<RegionId>>> = vec![None; bindings.len()];
-            for (&declared, given) in program.args[header.args].iter().zip(&args) {
+            for (&declared, given) in program.types.args[header.args].iter().zip(&args) {
                 let (Arg::Ty(declared), Arg::Ty(ty)) = (declared, given.arg) else {
                     continue;
                 };
@@ -314,7 +314,7 @@ impl Classes {
             let env: Vec<ArgRegions> = env
                 .map(|(&arg, regions)| ArgRegions::new(arg, regions.unwrap_or_default()))
                 .collect();
-            let bindings = program.args.intern(&bindings);
+            let bindings = program.types.args.intern(&bindings);
             let bounds = program.impl_bounds[block].clone();
             self.goals(program, bounds, bindings, &env, &mut goals);
         }

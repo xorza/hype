@@ -1,0 +1,93 @@
+//! A package of a test that is a program, and each way there is to run it.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use corpus::Fixture;
+
+use crate::host::{HOST, TARGETS, executable_name};
+use crate::run::printed;
+use crate::{SCRATCH, bootstrap};
+
+/// A package in a folder of its name. A run from the one above names an error's file
+/// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
+#[derive(Debug)]
+pub(crate) struct Program {
+    pub(crate) above: PathBuf,
+    pub(crate) name: String,
+}
+
+impl Program {
+    /// `corpus.<name>`, which depends on the standard library that `library_beside` has put in `group`.
+    /// `modules` is a case's text from its `main` on.
+    pub(crate) fn new(group: &str, name: &str, modules: &str) -> Self {
+        let text = format!(
+            "//- package\nname = \"corpus.{name}\"\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"../library/std\"))\n//- main\n{modules}"
+        );
+        Self::of_case(group, name, &text)
+    }
+
+    /// The package of a case, in `group`. `case` is its file's name, or that without the extension.
+    pub(crate) fn of_case(group: &str, case: &str, text: &str) -> Self {
+        let name = case.strip_suffix(".hype").unwrap_or(case);
+        Self::of_fixture(group, name, &Fixture::parse(name, text))
+    }
+
+    /// The packages of a case, whatever stands in them.
+    pub(crate) fn of_fixture(group: &str, name: &str, fixture: &Fixture<'_>) -> Self {
+        // Its executable is looked for under that name, so a manifest it states gives it too.
+        let mut files = Vec::new();
+        for package in fixture.packages() {
+            for module in &package.modules {
+                files.push((package.module_path(module), String::from(module.text)));
+            }
+            files.push((package.manifest_path(), package.manifest));
+        }
+        let files: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_bytes()))
+            .collect();
+        let package = SCRATCH.folder(&format!("{group}/{name}"), &files);
+        Self {
+            above: PathBuf::from(package.parent().unwrap()),
+            name: String::from(name),
+        }
+    }
+
+    pub(crate) fn folder(&self) -> PathBuf {
+        self.above.join(&self.name)
+    }
+
+    /// Where `build` writes its executable for `target`.
+    pub(crate) fn executable(&self, target: &str) -> PathBuf {
+        let folder = self.folder().join("build").join(target);
+        folder.join(executable_name(&self.name, target))
+    }
+
+    /// Runs the executable that was built for this machine.
+    pub(crate) fn native(&self) -> Command {
+        Command::new(self.executable(*HOST))
+    }
+
+    /// Builds it for this machine, with nothing said.
+    pub(crate) fn build(&self) {
+        assert_eq!(bootstrap(&self.above, &["build", &self.name]), printed(""));
+    }
+
+    /// Runs it in the interpreter for `target`.
+    pub(crate) fn interpreted(&self, target: &str) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+        command.args(["interpret", "--target", target, &self.name]);
+        command
+    }
+
+    /// Runs it in the interpreter for each target, and builds it and runs it for this machine.
+    pub(crate) fn everywhere(&self) -> Vec<(&'static str, Command)> {
+        self.build();
+        let interpreted = TARGETS
+            .iter()
+            .map(|&(target, _)| (target, self.interpreted(target)));
+        interpreted.chain([(*HOST, self.native())]).collect()
+    }
+}

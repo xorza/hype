@@ -1,46 +1,26 @@
+use collections.groups.Groups
 use core.alloc.Heap
-use core.vec.Vec
 use function.{BlockId, Function}
 
 /// The blocks that lead to each block of a function, one twice where it does by either way.
-export struct Preds {
-    list: Vec[BlockId],
-    /// Where in the list those of each block start, by its index, and at last where they end.
-    starts: Vec[usize],
-}
+export struct Preds { of: Groups[BlockId] }
 
 impl Preds {
     export fn new(heap: Heap) -> Self {
-        Preds(list: Vec.new(heap), starts: Vec.new(heap))
+        Preds(of: Groups.new(heap))
     }
 
     export fn find(self: &mut Self, function: &Function) {
-        let count = function.blocks.len()
-        // How many each has, two places on, so that the sums are where they start, a place on.
-        self.starts.clear()
-        self.starts.resize(count + 2, 0)
-        for block in &function.blocks {
-            for to in block.end.targets() {
-                self.starts[to.index() + 2] += 1
+        self.of.fill(function.blocks.len(), BlockId.new(0), |give| {
+            for block in function.blocks.ids() {
+                for to in function.blocks[block].end.targets() {
+                    give(to.index(), block)
+                }
             }
-        }
-        for nth in 2..count + 2 {
-            let before = self.starts[nth - 1]
-            self.starts[nth] += before
-        }
-        self.list.clear()
-        self.list.resize(self.starts[count + 1], BlockId.new(0))
-        // Each start is moved to the end of its own, where the next one's is.
-        for block in function.blocks.ids() {
-            for to in function.blocks[block].end.targets() {
-                let at = self.starts[to.index() + 1]
-                self.list[at] = block
-                self.starts[to.index() + 1] = at + 1
-            }
-        }
+        })
     }
 
     export fn of(self: &Self, block: BlockId) -> &[BlockId] {
-        &self.list[self.starts[block.index()]..self.starts[block.index() + 1]]
+        self.of.of(block.index())
     }
 }

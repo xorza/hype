@@ -472,7 +472,6 @@ mod tests {
             offset: 1,
             kind: RelocationKind::Rel32,
             target: SymbolRef::Function(second),
-            addend: 0,
         });
         let file = object.link(LINUX).unwrap();
         // From the `ret` after the call to the function after it.
@@ -492,7 +491,6 @@ mod tests {
                 offset,
                 kind,
                 target: SymbolRef::Datum(word),
-                addend: 0,
             });
         }
         // The distance to the function in the word, and in the second half of the counter.
@@ -584,23 +582,21 @@ mod tests {
         let first = object.add_function("first", &[0; 8]);
         let second = object.add_function("second", &[0; 4]);
         // From the second instruction of the first function to the second function, and back
-        // from there to the first, with an addend of one instruction.
+        // from there to the first.
         object.add_relocation(Relocation {
             offset: 4,
             kind: RelocationKind::Call26,
             target: SymbolRef::Function(second),
-            addend: 0,
         });
         object.add_relocation(Relocation {
             offset: 8,
             kind: RelocationKind::Call26,
             target: SymbolRef::Function(first),
-            addend: 4,
         });
         assert_eq!(object.code_len(), 12);
         let file = object.link(LINUX).unwrap();
-        // One instruction ahead, and one back: 26 bits of ones.
+        // One instruction ahead, and two back.
         assert_eq!(file[0xb4..0xb8], 1_u32.to_le_bytes());
-        assert_eq!(file[0xb8..0xbc], 0x03ff_ffff_u32.to_le_bytes());
+        assert_eq!(file[0xb8..0xbc], 0x03ff_fffe_u32.to_le_bytes());
     }
 }

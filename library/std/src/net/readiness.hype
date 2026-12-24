@@ -3,6 +3,7 @@
 
 @when(target.os != Os.Windows) module
 
+use core.convert.From
 use core.target
 use core.target.Os
 use net.address.Address
@@ -35,17 +36,14 @@ pub(parent) async unsafe fn accept(
 
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
-        let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
-            Ok(socket) => socket,
-            Err(failure) => fail failure.error(),
-        }
+        let socket = calls.new_socket(family_number(to.ip.family()), Kind.Stream)?
         mut raw = RawAddress.of(to, to.ip.family())
         let is_there = match calls.connect_to(socket, &mut raw) {
             Ok(_) => true,
             Err(.NotYet | .Again) => false,
             Err(failure) => {
                 calls.close_socket(socket)
-                fail failure.error()
+                fail NetError.from(failure)
             },
         }
         let source = open_stream(socket, to.ip.family())?
@@ -62,9 +60,7 @@ async unsafe fn connected(source: *mut Source) -> Result[(), NetError] {
     unsafe {
         loop {
             wait(source, Side.Write, Failure.NotYet).await()?
-            if calls.error_of((*source).number) is Err(failure) {
-                fail failure.error()
-            }
+            calls.error_of((*source).number)?
             // The wait may have ended for no reason.
             mut peer = RawAddress.new()
             if calls.peer_address((*source).number, &mut peer) is Ok(_) {
@@ -149,11 +145,8 @@ pub(parent) async unsafe fn send(
 /// Waits after a call failed, until asking again may give something else.
 async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result[(), NetError] {
     match failure {
-        .NotYet => match unsafe { Source.ready(source, side).await() } {
-            Ok(_) => Ok(()),
-            Err(_) => fail NetError.Stopped,
-        },
+        .NotYet => unsafe { Source.ready(source, side).await() }?,
         .Again => Ok(()),
-        .NoFamily | .Error(_) => fail failure.error(),
+        .NoFamily | .Error(_) => fail NetError.from(failure),
     }
 }

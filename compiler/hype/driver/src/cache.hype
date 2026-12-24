@@ -6,28 +6,27 @@
 use collections.sha256.digest
 use core.alloc.Heap
 use core.fmt.{Show, Writer}
-use core.io_error.IoError
-use core.panic.panic
 use core.{path, target}
-use core.path.join
+use core.path.{join, parent}
 use core.string.String
-use core.target.Os
 use core.vec.Vec
+use kept.Kept
 use load_error.LoadError
-use manifest.content_hash.{ContentFile, ContentHash}
+use manifest.content_hash.ContentHash
+use manifest.content_list.{ContentFile, ContentList}
 use manifest.hex
-use manifest.release.At
-use package_files.of_path
-use std.clock.{Clock, Duration}
+use manifest.release.Origin
+use package_files.{exists, of_path}
+use std.clock.Clock
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
+use whole_file
 
-/// How many folders are written beside the kept ones at once, those of runs that were killed among them.
-comptime SCRATCH_MAX: u32 = 1000
+/// The folder of the repositories that were fetched, each one's files in a folder named by their hash.
+comptime PACKAGES: &Str = "packages"
 
-/// How long a folder that is not let go of is asked for: on Windows none moves while a program has a file
-/// of it open, as one that looks for viruses has of a new one.
-comptime MOVE_MAX: Duration = Duration(ns: 2_000_000_000)
+/// The file beside those of a repository that lists them. None of them has this name, which has no `.hype`.
+comptime LIST: &Str = "list"
 
 pub struct Cache { heap: Heap, root: String }
 
@@ -41,38 +40,54 @@ impl Cache {
         Ok(Cache(heap:, root: real.move()))
     }
 
-    /// The folder of the files whose hash is `hash`, and whether it is there.
-    pub fn files(
-        self: &Self,
-        hash: ContentHash,
-    ) -> Result[(folder: String, is_kept: bool), LoadError]
+    /// What a repository holds whose hash is `hash`, where it is here.
+    pub fn files(self: &Self, hash: ContentHash) -> Result[Option[Kept], LoadError]
             uses Fs {
-        let folder = self.place("packages", hash.digits(self.heap).as_str())
-        let is_kept = match Fs.is_folder(folder.as_str()) {
-            Ok(_) => true,
-            Err(.NotFound) => false,
-            Err(cause) => fail LoadError.Io(path: folder.move(), cause:),
+        let heap = self.heap
+        let folder = self.place(PACKAGES, hash.digits(heap).as_str())
+        let place = join(heap, folder.as_str(), LIST)
+        let text = match File.open(place.as_str(), OpenMode.Read) {
+            Ok(file) => {
+                let text = file.read_text(heap)
+                file.close()
+                of_path(heap, place.as_str(), text.move())?
+            },
+            Err(.NotFound) => {
+                if !exists(heap, folder.as_str())? {
+                    return Ok(None)
+                }
+                String.new(heap)
+            },
+            Err(cause) => fail LoadError.Io(path: place.move(), cause:),
         }
-        Ok((folder: folder.move(), is_kept:))
+        match ContentList.read(heap, text.move(), hash) {
+            Some(list) => Ok(Some(Kept(folder: folder.move(), list: list.move()))),
+            None => fail LoadError.Changed(path: place.move(), folder: folder.move()),
+        }
     }
 
-    /// Keeps `files`, whose hash is `hash`. They are written at `scratch` and moved, so whoever finds the
-    /// folder finds all of it.
+    /// Keeps `files`, whose list is `list`, and gives their folder. They are written at `scratch` and moved,
+    /// so whoever finds the folder finds all of it.
     pub fn keep_files(
         self: &Self,
         scratch: &Str,
-        hash: ContentHash,
+        list: &ContentList,
         files: &[ContentFile],
-    ) -> Result[(), LoadError]
+    ) -> Result[String, LoadError]
             uses Clock, Fs {
         let heap = self.heap
         let new = join(heap, scratch, "files")
         of_path(heap, new.as_str(), Fs.make_folder(new.as_str()))?
         for file in files {
             let at = join(heap, new.as_str(), file.path.as_str())
-            of_path(heap, at.as_str(), write_file(at.as_str(), file.bytes.as_slice()))?
+            let above = parent(at.as_str()) else ""
+            of_path(heap, above, Fs.make_folders(above))?
+            self.write(at.as_str(), file.bytes.as_slice())?
         }
-        self.keep(new.as_str(), "packages", hash.digits(heap).as_str())
+        self.write(join(heap, new.as_str(), LIST).as_str(), list.text.as_str().as_bytes())?
+        let name = list.hash.digits(heap)
+        self.keep(new.as_str(), PACKAGES, name.as_str())?
+        Ok(self.place(PACKAGES, name.as_str()))
     }
 
     /// The folder of `core`, whose files `files` has, each one's path before its text. It is written where
@@ -89,18 +104,21 @@ impl Cache {
                 ),
             )
         }
-        let hash = ContentHash.of(heap, contents.as_slice())
-        let (folder:, is_kept:) = self.files(hash)?
-        if !is_kept {
-            self.with_scratch(|scratch| self.keep_files(scratch, hash, contents.as_slice()))?
+        let list = ContentList.of(heap, contents.as_slice())
+        let folder = self.place(PACKAGES, list.hash.digits(heap).as_str())
+        if !exists(heap, folder.as_str())? {
+            self
+                .with_scratch(|scratch| self.keep_files(scratch, &list, contents.as_slice()))?
+                .drop()
         }
         Ok(folder.move())
     }
 
-    /// Whether a commit has another in its history, where it was asked before: that never changes.
-    pub fn history(self: &Self, repository: &Str, at: At, other: At) -> Option[bool]
+    /// Whether the commit of `origin` has that of `other`, of the same repository, in its history, where
+    /// it was asked before. A tag may be moved, so a question is of what the commits hold too.
+    pub fn history(self: &Self, origin: &Origin, other: &Origin) -> Option[bool]
             uses Fs {
-        let place = self.place("histories", self.history_name(repository, at, other).as_str())
+        let place = self.place("histories", self.history_name(origin, other).as_str())
         let file = File.open(place.as_str(), OpenMode.Read) catch _ { return None }
         let text = file.read_text(self.heap)
         file.close()
@@ -114,16 +132,15 @@ impl Cache {
     pub fn keep_history(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
-        at: At,
-        other: At,
+        origin: &Origin,
+        other: &Origin,
         holds: bool,
     ) -> Result[(), LoadError]
             uses Clock, Fs {
         let new = join(self.heap, scratch, "history")
         let text = if holds { YES } else { NO }
-        of_path(self.heap, new.as_str(), write_file(new.as_str(), text.as_bytes()))?
-        let name = self.history_name(repository, at, other)
+        self.write(new.as_str(), text.as_bytes())?
+        let name = self.history_name(origin, other)
         self.keep(new.as_str(), "histories", name.as_str())
     }
 
@@ -142,35 +159,25 @@ impl Cache {
 
     fn scratch(self: &Self) -> Result[String, LoadError]
             uses Fs {
-        let heap = self.heap
-        let above = join(heap, self.root.as_str(), "scratch")
-        of_path(heap, above.as_str(), Fs.make_folders(above.as_str()))?
-        for nth in 0..SCRATCH_MAX {
-            let folder = String.from(heap, "${above}/${nth}")
-            match Fs.make_folder(folder.as_str()) {
-                Ok(_) => return Ok(folder.move()),
-                Err(.AlreadyExists) => { },
-                Err(cause) => fail LoadError.Io(path: folder.move(), cause:),
-            }
-        }
-        fail LoadError.Io(path: above.move(), cause: IoError.NoSpace)
+        let above = join(self.heap, self.root.as_str(), "scratch")
+        of_path(self.heap, above.as_str(), Fs.make_folders(above.as_str()))?
+        of_path(self.heap, above.as_str(), whole_file.make_scratch(self.heap, above.as_str()))
+    }
+
+    fn write(self: &Self, at: &Str, bytes: &[u8]) -> Result[(), LoadError]
+            uses Fs {
+        of_path(self.heap, at, whole_file.create(at, bytes, OpenMode.Write))
     }
 
     /// Moves `new` to its place, unless another run has put the same there.
     fn keep(self: &Self, new: &Str, kind: &Str, name: &Str) -> Result[(), LoadError]
             uses Clock, Fs {
-        let heap = self.heap
-        let folder = join(heap, self.root.as_str(), kind)
-        of_path(heap, folder.as_str(), Fs.make_folders(folder.as_str()))?
-        let place = join(heap, folder.as_str(), name)
-        let end = Clock.now() + MOVE_MAX
-        loop {
-            match Fs.rename(new, place.as_str()) {
-                Ok(_) | Err(.AlreadyExists) => return Ok(()),
-                Err(cause) => if cause != IoError.NoPermission || (end - Clock.now()).ns <= 0 {
-                    fail LoadError.Io(path: place.move(), cause:)
-                },
-            }
+        let folder = join(self.heap, self.root.as_str(), kind)
+        of_path(self.heap, folder.as_str(), Fs.make_folders(folder.as_str()))?
+        let place = join(self.heap, folder.as_str(), name)
+        match whole_file.move_to(new, place.as_str()) {
+            Ok(_) | Err(.AlreadyExists) => Ok(()),
+            Err(cause) => fail LoadError.Io(path: place.move(), cause:),
         }
     }
 
@@ -178,8 +185,11 @@ impl Cache {
         String.from(self.heap, "${self.root}/${kind}/${name}")
     }
 
-    fn history_name(self: &Self, repository: &Str, at: At, other: At) -> String {
-        let asked = String.from(self.heap, "${repository}\n${at}\n${other}")
+    fn history_name(self: &Self, origin: &Origin, other: &Origin) -> String {
+        let asked = String.from(
+            self.heap,
+            "${origin.repository}\n${origin.at} ${origin.hash}\n${other.at} ${other.hash}",
+        )
         mut bytes = Vec.new(self.heap)
         digest(self.heap, asked.as_str().as_bytes(), &mut bytes)
         String.from(self.heap, Digits(bytes: bytes.as_slice()))
@@ -196,16 +206,6 @@ impl Show for Digits {
     fn show(self: &Self, out: &mut Writer) {
         hex.write(self.bytes, out)
     }
-}
-
-/// Writes a new file, and each folder above it that is not there.
-fn write_file(at: &Str, bytes: &[u8]) -> Result[(), IoError]
-        uses Fs {
-    Fs.make_folders(path.parent(at) else "")?
-    let file = File.open(at, OpenMode.Write)?
-    let written = file.write(bytes)
-    file.close()
-    written.move()
 }
 
 /// Where the cache lies: where this system keeps what programs may lose.

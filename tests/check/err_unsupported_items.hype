@@ -1,0 +1,43 @@
+//- main
+trait Has {
+    type Item
+    type Other
+    fn get(self: &Self) -> i32
+}
+
+struct Held { value: i32 }
+
+impl Has for Held {
+    type Item = Self.Other
+    type Other = i32
+    fn get(self: &Self) -> i32 { 1 }
+}
+
+struct Odd { Held.value: i32 }
+
+struct Bounded[T: Has] { value: T }
+
+fn of_types(ty: Type) { }
+
+fn known(held: Held) { }
+
+impl Held { fn item(self: &Self) -> Self.Item { 1 } }
+
+fn takes(run: &fn(i32) -> i32) -> i32 { run(1) }
+
+fn double(x: i32) -> i32 { x + x }
+
+comptime BY_NAME: i32 = takes(double)
+
+comptime BY_CLOSURE: i32 = takes(&|x| x)
+
+fn pick[T](value: T) -> T { value }
+
+fn main() {
+    let held = Held(value: 1)
+    known(held.move)
+    let _picked = pick[i32]
+    let _type = Type
+    Type()
+    (held.value)()
+}

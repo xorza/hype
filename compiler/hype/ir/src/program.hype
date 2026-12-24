@@ -1,8 +1,8 @@
 use build.Builder
 use core.alloc.Heap
-use core.cmp.{Ord, min}
+use core.cmp.{Eq, Ord, min}
 use core.map.Map
-use core.marker.Sync
+use core.marker.{Copy, Sync}
 use core.mem.replace
 use core.panic.panic
 use core.string.String
@@ -18,11 +18,9 @@ use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program
 use sema.program.instance.InstanceId
-use sema.program.names.instance_path
-use sema.program.vtable.vtable_instances
 use std.threads.Threads
 use thread.Threader
-use verify.verify
+use verify.{Stage, Verify, verify}
 
 /// How many threads make functions at most, where the machine runs as many.
 comptime WORKERS_MAX: usize = 64
@@ -45,6 +43,24 @@ export struct Functions {
     export list: Map[InstanceId, Function],
 }
 
+/// What the steps that make a function are held to.
+@derive(Copy)
+struct Steps { heap: Heap, program: &Program, verify: Verify }
+
+impl Steps {
+    /// Holds what `step` left of a function to be well formed.
+    fn hold(self: Self, step: &Str, instance: InstanceId, function: &Function, stage: Stage) {
+        if self.verify == Verify.Skip {
+            return
+        }
+        if verify(self.heap, function, stage) is Err(fault) {
+            mut text = String.new(self.heap)
+            dump(self.program, instance, function, &mut text)
+            panic("after `${step}` this is not well formed: ${fault}\n${text}")
+        }
+    }
+}
+
 /// What one thread makes functions with, and those it made, each with its place in the round.
 struct Worker {
     builder: Builder,
@@ -58,8 +74,14 @@ struct Worker {
 
 impl Functions {
     /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
-    export fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
+    export fn build(
+        heap: Heap,
+        program: &Program,
+        entry: InstanceId,
+        verify: Verify,
+    ) -> Result[Self, Unbuilt]
             uses Threads {
+        let steps = Steps(heap:, program:, verify:)
         mut workers: Vec[Worker] = Vec.new(heap)
         for _ in 0..WORKERS_MAX {
             workers.push(
@@ -75,7 +97,7 @@ impl Functions {
             )
         }
         mut reached = Reached.new(heap, program, entry)
-        mut functions = build_all(heap, &mut reached, workers.as_mut_slice())?
+        mut functions = build_all(steps, &mut reached, workers.as_mut_slice())?
         let layers = Layers.find(heap, &calls_of(heap, &reached, functions.as_slice()))
         mut finished = Finished(
             facts: facts_of(heap, functions.as_slice()),
@@ -83,8 +105,10 @@ impl Functions {
             functions: functions.move(),
             places: reached.places.move(),
         )
+        let instances = reached.list.move()
         for layer in 0..layers.count() {
-            inline_layer(heap, program, &mut finished, layers.of(layer), workers.as_mut_slice())
+            let layer = layers.of(layer)
+            inline_layer(steps, instances.as_slice(), &mut finished, layer, workers.as_mut_slice())
         }
 
         // What every call was put in the place of is reached no more.
@@ -106,9 +130,11 @@ impl Functions {
         }
         // Last, as a chain of tests says more of what is known than a search does.
         Threads.each(&mut workers[..running], |worker| {
-            for (function:, ..) in &mut worker.made {
+            for (nth:, function:) in &mut worker.made {
                 if worker.searcher.search(function) {
+                    steps.hold("search", reached.list[*nth], function, Stage.Between)
                     worker.rewriter.rewrite(function).drop()
+                    steps.hold("rewrite", reached.list[*nth], function, Stage.Finished)
                 }
             }
         })
@@ -122,14 +148,10 @@ impl Functions {
         Ok(left.move())
     }
 
-    /// Appends every function as text, each held to be well formed.
-    export fn dump(self: &Self, heap: Heap, program: &Program, out: &mut String) {
+    /// Appends every function as text.
+    export fn dump(self: &Self, program: &Program, out: &mut String) {
         for (key: instance, value: function) in &self.list {
             dump(program, *instance, function, out)
-            if verify(heap, function) is Err(fault) {
-                let path = instance_path(program, program.instances[*instance])
-                panic("`${path}` is not well formed: ${fault}\n${*out}")
-            }
         }
     }
 }
@@ -140,12 +162,12 @@ impl Functions {
 /// by several threads and join the others in the order they were named, so the order is the same however
 /// the threads ran. An error is that of the first that has one.
 fn build_all(
-    heap: Heap,
+    steps: Steps,
     reached: &mut Reached,
     workers: &mut [Worker],
 ) -> Result[Vec[Function], Unbuilt]
         uses Threads {
-    let program = reached.program
+    let Steps(heap:, program:, ..) = steps
     mut functions: Vec[Function] = Vec.new(heap)
     // An instance is met once, so this ends after the program's.
     while functions.len() < reached.list.len() {
@@ -155,7 +177,8 @@ fn build_all(
             match worker.builder.build(program, round[nth]) {
                 Ok(function) => {
                     mut function = function.move()
-                    simplify(worker, &mut function)
+                    steps.hold("build", round[nth], &function, Stage.Finished)
+                    simplify(steps, worker, round[nth], &mut function)
                     Some(function.move())
                 },
                 Err(error) => {
@@ -235,27 +258,35 @@ fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Functi
     functions
 }
 
-fn simplify(worker: &mut Worker, function: &mut Function) {
+fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mut Function) {
     for _ in 0..REWRITES_MAX {
         let has_more = worker.rewriter.rewrite(function)
+        steps.hold("rewrite", instance, function, Stage.Finished)
         let is_threaded = worker.threader.thread(function)
-        if !is_threaded && !has_more && !worker.searcher.join(function) {
-            return
+        if is_threaded {
+            steps.hold("thread", instance, function, Stage.Between)
+        } else if !has_more {
+            if !worker.searcher.join(function) {
+                return
+            }
+            steps.hold("join", instance, function, Stage.Between)
         }
     }
     worker.rewriter.rewrite(function).drop()
+    steps.hold("rewrite", instance, function, Stage.Finished)
 }
 
 /// Puts into the functions of a layer what they call, which is of the layers before. Those of a ring
 /// call each other, and none of them goes into another.
 fn inline_layer(
-    heap: Heap,
-    program: &Program,
+    steps: Steps,
+    instances: &[InstanceId],
     finished: &mut Finished,
     layer: &[usize],
     workers: &mut [Worker],
 )
         uses Threads {
+    let Steps(heap:, program:, ..) = steps
     let ready = &*finished
     // The largest first, so that the threads do not end by waiting for one.
     mut layer = Vec.from_slice(heap, layer)
@@ -271,7 +302,9 @@ fn inline_layer(
             }
             let expanded = worker.inliner.expand(heap, program, ready, from) else { break }
             mut function = expanded.move()
-            simplify(worker, &mut function)
+            let instance = instances[layer[nth]]
+            steps.hold("expand", instance, &function, Stage.Between)
+            simplify(steps, worker, instance, &mut function)
             now = Some(function.move())
         }
         now
@@ -303,7 +336,7 @@ fn calls_of(heap: Heap, reached: &Reached, functions: &[Function]) -> Calls {
         for inst in &function.insts {
             match inst.op {
                 .Call(callee: .Function(callee), ..) => calls.push(reached.place(callee)),
-                .Name(.Table(table)) => for callee in vtable_instances(reached.program, table) {
+                .Name(.Table(table)) => for callee in reached.program.tables.slots(table) {
                     calls.push(reached.place(*callee))
                 },
                 _ => { },
@@ -393,7 +426,7 @@ fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
         .Name(.ThreadEntry(instance)) |
         .Syscall(run: Some(instance), ..) => then(instance),
         // Those of a table are its slots', whichever of them are called.
-        .Name(.Table(table)) => for instance in vtable_instances(program, table) {
+        .Name(.Table(table)) => for instance in program.tables.slots(table) {
             then(*instance)
         },
         _ => { },

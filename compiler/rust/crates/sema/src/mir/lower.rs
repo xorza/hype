@@ -335,18 +335,16 @@ enum Compared {
 enum Dest {
     /// Nowhere: the expression runs for what it does.
     Discard,
-    /// To a place nothing in the expression reads, as it holds no value yet.
+    /// To a place nothing in the expression reads, as it holds no value yet, or that an
+    /// expression that `is_written_once` writes when all of it is read.
     Init(Place),
-    /// To a place that holds a value, which the expression may read until it is done: one
-    /// of a type whose values end with no drop.
-    Assign(Place),
 }
 
 impl Dest {
     const fn place(self) -> Option<Place> {
         match self {
             Self::Discard => None,
-            Self::Init(place) | Self::Assign(place) => Some(place),
+            Self::Init(place) => Some(place),
         }
     }
 }
@@ -441,7 +439,7 @@ impl<'a> Lowerer<'a> {
             name: None,
         });
         let signature = self.program.signature(closure.def);
-        let env_ty = self.program.ty_lists[signature.params][0];
+        let env_ty = self.program.types.lists[signature.params][0];
         let captures_symbol = self.program.symbols.intern("captures");
         let env = self.locals.push(Local {
             ty: env_ty,
@@ -712,6 +710,14 @@ impl<'a> Lowerer<'a> {
         self.enter(unreached);
     }
 
+    /// Leaves the block after a call, `expr`, that does not come back: what is written after it
+    /// is reached no other way.
+    fn stop_after_never(&mut self, expr: ExprId) {
+        if self.program.types[self.ty(expr)] == TyKind::Never {
+            self.leave(Terminator::Goto(self.current), self.hir.nodes[expr]);
+        }
+    }
+
     fn ty(&self, expr: ExprId) -> TyId {
         self.hir.tys[expr]
     }
@@ -772,6 +778,55 @@ impl<'a> Lowerer<'a> {
             | Expr::Move(_) => true,
             Expr::Global(_) => self.is_copy(self.ty(expr)),
             _ => false,
+        }
+    }
+
+    /// Whether one statement or call writes the expression's value, once all of the expression
+    /// is read and each scope in it has ended.
+    fn is_written_once(&self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            Expr::Literal(_)
+            | Expr::Binding(_)
+            | Expr::Call { .. }
+            | Expr::CallFn { .. }
+            | Expr::Own(_)
+            | Expr::Field { .. }
+            | Expr::Global(_)
+            | Expr::Index { .. }
+            | Expr::Len(_)
+            | Expr::Unsize(_)
+            | Expr::Unmark(_)
+            | Expr::Implementation(_)
+            | Expr::Pointer(_)
+            | Expr::Unary { .. }
+            | Expr::MulAdd(_)
+            | Expr::Convert { .. }
+            | Expr::Binary { .. }
+            | Expr::Ref { .. }
+            | Expr::Deref(_)
+            | Expr::Move(_) => true,
+            Expr::Let { .. }
+            | Expr::Struct { .. }
+            | Expr::Variant { .. }
+            | Expr::Init { .. }
+            | Expr::Array { .. }
+            | Expr::Slice { .. }
+            | Expr::Is { .. }
+            | Expr::Logic { .. }
+            | Expr::Assign { .. }
+            | Expr::Drop(_)
+            | Expr::Block { .. }
+            | Expr::If { .. }
+            | Expr::Chosen { .. }
+            | Expr::While { .. }
+            | Expr::Loop { .. }
+            | Expr::Match { .. }
+            | Expr::Arm { .. }
+            | Expr::Defer(_)
+            | Expr::Break
+            | Expr::Continue
+            | Expr::Return(_)
+            | Expr::Error => false,
         }
     }
 
@@ -867,7 +922,7 @@ impl<'a> Lowerer<'a> {
                 if let Some(kind) = ends {
                     self.operand_stack.truncate(mark);
                     let next = self.block();
-                    let cond = Operand::Const(self.program.values.intern(Value::Bool(false)));
+                    let cond = Operand::Const(self.program.types.values.intern(Value::Bool(false)));
                     self.end(Terminator::Assert { cond, kind, next }, node);
                     self.enter(next);
                     // Nothing goes on after a panic, so nothing reads the value it is not.
@@ -879,6 +934,7 @@ impl<'a> Lowerer<'a> {
                     let next = self.block();
                     self.panic(message, expr, dest, next);
                     self.enter(next);
+                    self.stop_after_never(expr);
                 } else if intrinsic == Some(Intrinsic::Write) {
                     let &[pointer, value] = &self.operand_stack[mark..] else {
                         unreachable!("`write` takes a pointer and a value");
@@ -889,7 +945,7 @@ impl<'a> Lowerer<'a> {
                 } else if intrinsic == Some(Intrinsic::Forget) {
                     let value = self.operand_stack[mark];
                     self.operand_stack.truncate(mark);
-                    let Arg::Ty(ty) = self.program.args[generics][0] else {
+                    let Arg::Ty(ty) = self.program.types.args[generics][0] else {
                         unreachable!("what is forgotten is of a type");
                     };
                     self.forget(ty, value, node);
@@ -906,6 +962,7 @@ impl<'a> Lowerer<'a> {
                 } else {
                     let dest = self.place_of(dest, expr);
                     self.call_item(callee, generics, mark, dest, node);
+                    self.stop_after_never(expr);
                 }
             }
             Expr::CallFn { callee, args } => {
@@ -935,6 +992,7 @@ impl<'a> Lowerer<'a> {
                 };
                 self.end(call, node);
                 self.enter(next);
+                self.stop_after_never(expr);
             }
             Expr::Struct { inits } => self.lower_struct(expr, &hir.lists[inits], dest),
             Expr::Init { .. } => unreachable!("an `Init` stands in a struct value alone"),
@@ -947,9 +1005,6 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 let fields = self.operands.intern(&self.operand_stack[mark..]);
                 self.operand_stack.truncate(mark);
-                // An assignment makes it in a local of its own, so no value reads the place
-                // the values before it are in by then.
-                debug_assert!(!matches!(dest, Dest::Assign(_)));
                 let ty = self.ty(expr);
                 self.push(place, Rvalue::Aggregate { ty, fields }, node);
             }
@@ -1025,20 +1080,10 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Is { .. } => self.lower_condition(expr, dest),
             Expr::Logic { .. } if self.tests_pattern(expr) => self.lower_condition(expr, dest),
-            Expr::Logic { op, lhs, rhs } => match dest {
-                Dest::Init(place) => self.lower_logic(op, lhs, rhs, place, node),
-                // The right side may read the place, which the left side's value is in by
-                // then.
-                Dest::Assign(place) => {
-                    let value = self.temp(self.ty(expr), node);
-                    self.lower_logic(op, lhs, rhs, value, node);
-                    self.push(place, Rvalue::Use(Operand::Copy(value)), node);
-                }
-                Dest::Discard => {
-                    let value = self.temp(self.ty(expr), node);
-                    self.lower_logic(op, lhs, rhs, value, node);
-                }
-            },
+            Expr::Logic { op, lhs, rhs } => {
+                let value = self.place_of(dest, expr);
+                self.lower_logic(op, lhs, rhs, value, node);
+            }
             Expr::Assign {
                 op: None,
                 place,
@@ -1062,17 +1107,12 @@ impl<'a> Lowerer<'a> {
                     self.drop_place(place, node);
                     let value = made.unwrap_or_else(|| self.operand(value));
                     self.push(place, Rvalue::Use(value), node);
-                } else if place.projection == Place::WHOLE
-                    && !matches!(
-                        self.hir.exprs[value],
-                        Expr::Array { .. } | Expr::Struct { .. } | Expr::Variant { .. }
-                    )
-                {
-                    self.lower(value, Dest::Assign(place));
+                } else if place.projection == Place::WHOLE && self.is_written_once(value) {
+                    self.lower(value, Dest::Init(place));
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
-                    // with writing it is reported there. So is a value made of values, made
-                    // in a local of its own first, as they may read the place.
+                    // with writing it is reported there. So is a value written in more than one,
+                    // or before what it is made in ends: it is made in a local of its own first.
                     let is_inert = self.is_inert(value);
                     let value = self.operand(value);
                     if !is_inert {
@@ -1253,7 +1293,7 @@ impl<'a> Lowerer<'a> {
     /// no size its type states: taken apart, and made of its pointer and its allocator.
     fn lower_box_unsized(&mut self, of: ExprId, ty: TyId, args: ArgsId, dest: Dest, expr: ExprId) {
         let node = self.hir.nodes[expr];
-        let [Arg::Ty(pointee), Arg::Ty(alloc_ty)] = self.program.args[args] else {
+        let [Arg::Ty(pointee), Arg::Ty(alloc_ty)] = self.program.types.args[args] else {
             unreachable!("a `Box` is of a value and an allocator");
         };
         let whole = self.operand(of);
@@ -1368,7 +1408,7 @@ impl<'a> Lowerer<'a> {
         self.condition(cond, mark, fail);
         self.exit(mark, node);
         for holds in [true, false] {
-            let value = self.program.values.intern(Value::Bool(holds));
+            let value = self.program.types.values.intern(Value::Bool(holds));
             self.push(place, Rvalue::Use(Operand::Const(value)), node);
             self.end(Terminator::Goto(join), node);
             self.enter(if holds { fail } else { join });
@@ -1463,7 +1503,7 @@ impl<'a> Lowerer<'a> {
         let place = self.panic_place(call);
         let text = op.comparison().expect("the operator compares");
         let comparison = Value::Str(self.program.symbols.intern(text));
-        let comparison = Operand::Const(self.program.values.intern(comparison));
+        let comparison = Operand::Const(self.program.types.values.intern(comparison));
         let mut shown = [lhs, rhs];
         for (side, expr) in shown.iter_mut().zip(sides) {
             *side = self.shown_side(*side, self.ty(expr), by, node);
@@ -1525,14 +1565,14 @@ impl<'a> Lowerer<'a> {
         let show = show.expect("the library's `assert_failed_at` takes it");
         let goal = TraitRef {
             def: show,
-            args: self.program.args.intern(&[Arg::Ty(of)]),
+            args: self.program.types.args.intern(&[Arg::Ty(of)]),
         };
         let reference = if self.program.solve(goal, self.env.clone()).is_ok() {
             reference
         } else {
             let text = format!("{}, which has no `Show`", self.program.ty_phrase(compared));
             let text = Value::Str(self.program.symbols.intern(&text));
-            let text = Operand::Const(self.program.values.intern(text));
+            let text = Operand::Const(self.program.types.values.intern(text));
             let text_ty = self.program.types.intern(TyKind::Str);
             let text_ty = self.lent_ty(text_ty);
             self.lent_copy(text, text_ty, node)
@@ -1577,7 +1617,7 @@ impl<'a> Lowerer<'a> {
         let place = program.node_location(self.file, node);
         let place = program.run_place(place).panicked();
         let place = Value::Str(program.symbols.intern(&place));
-        Operand::Const(program.values.intern(place))
+        Operand::Const(program.types.values.intern(place))
     }
 
     /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
@@ -1629,7 +1669,7 @@ impl<'a> Lowerer<'a> {
         }
         let args = &self.operand_stack[mark..];
         let measured = || {
-            let Arg::Ty(ty) = self.program.args[generics][0] else {
+            let Arg::Ty(ty) = self.program.types.args[generics][0] else {
                 unreachable!("what is measured is a type, or a pointer's");
             };
             ty
@@ -1680,6 +1720,10 @@ impl<'a> Lowerer<'a> {
             },
             Intrinsic::Address => Rvalue::Address(args[0]),
             Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
+            Intrinsic::Filled => Rvalue::Repeat {
+                ty: self.ty(call),
+                value: args[0],
+            },
             Intrinsic::TargetOs
             | Intrinsic::TargetArch
             | Intrinsic::Read
@@ -1721,7 +1765,7 @@ impl<'a> Lowerer<'a> {
         match operand {
             Operand::Copy(place) | Operand::Move(place) => place,
             Operand::Const(value) => {
-                let Value::Str(_) = self.program.values[value] else {
+                let Value::Str(_) = self.program.types.values[value] else {
                     unreachable!("the one constant that is a reference is a text's");
                 };
                 let pointee = self.program.types.intern(TyKind::Str);
@@ -1779,9 +1823,6 @@ impl<'a> Lowerer<'a> {
             .intern(&self.operand_stack[mark + inits.len()..]);
         self.operand_stack.truncate(mark);
         let ty = self.ty(expr);
-        // An assignment makes it in a local of its own, so no field reads the place the
-        // fields before it are in by then.
-        debug_assert!(!matches!(dest, Dest::Assign(_)));
         let value = match hir.exprs[expr] {
             Expr::Variant { variant, .. } => Rvalue::Variant {
                 ty,
@@ -1970,7 +2011,7 @@ impl<'a> Lowerer<'a> {
             .collect();
         let ty = IntType::Usize;
         let bits = u64::from(nth);
-        let value = Operand::Const(self.program.values.intern(Value::Int { ty, bits }));
+        let value = Operand::Const(self.program.types.values.intern(Value::Int { ty, bits }));
         let switch = Terminator::Switch {
             value,
             cases: self.cases.intern(&cases),
@@ -2248,7 +2289,7 @@ impl<'a> Lowerer<'a> {
                 let Expr::Literal(value) = hir.exprs[literal] else {
                     unreachable!("a literal pattern's expression is a literal");
                 };
-                let bits = match self.program.values[value] {
+                let bits = match self.program.types.values[value] {
                     Value::Unit => return,
                     Value::Bool(value) => u64::from(value),
                     Value::Char(value) => u64::from(value),
@@ -2713,7 +2754,7 @@ impl<'a> Lowerer<'a> {
 
     fn usize_const(&mut self, bits: u64) -> Operand {
         let ty = IntType::Usize;
-        Operand::Const(self.program.values.intern(Value::Int { ty, bits }))
+        Operand::Const(self.program.types.values.intern(Value::Int { ty, bits }))
     }
 
     /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
@@ -2769,7 +2810,7 @@ impl<'a> Lowerer<'a> {
         self.enter(inside);
         let [mask, more] = [0xc0, 0x80].map(|bits| {
             let ty = IntType::U8;
-            Operand::Const(self.program.values.intern(Value::Int { ty, bits }))
+            Operand::Const(self.program.types.values.intern(Value::Int { ty, bits }))
         });
         let value = Rvalue::Binary {
             op: BinOp::BitAnd,

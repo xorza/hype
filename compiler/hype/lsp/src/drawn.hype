@@ -81,7 +81,7 @@ pub fn write_colors(
     mut line = 0_usize
     mut character = 0_usize
     for color in colors {
-        let at = position(source, color.at.start, encoding)
+        let at = position(source, color.at.start(), encoding)
         if at.line != line {
             character = 0
         }

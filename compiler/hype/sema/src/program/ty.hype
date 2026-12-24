@@ -97,14 +97,22 @@ pub enum VarKind {
 @derive(Copy, Eq, Hash, Show)
 export struct DynTy { export def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
 
+/// What a `fn` type says beside the types it takes and returns: two that differ in it are two
+/// types, whatever is put in for their parameters.
+@derive(Copy, Eq, Hash, Show)
+export struct FnHead {
+    pub asyncness: Asyncness,
+    /// The parameters the result lives no longer than, as a `Signature` has them.
+    pub result_from: Id[[ResultSource]],
+    pub threads: ThreadMarks,
+}
+
 /// What a `fn` type takes and returns.
 @derive(Copy, Eq, Hash, Show)
 export struct FnTy {
-    pub asyncness: Asyncness,
+    pub head: FnHead,
     pub params: TysId,
     pub ret: TyId,
-    /// The parameters the result lives no longer than, as a `Signature` has them.
-    pub result_from: Id[[ResultSource]],
     /// The regions of the result that an argument put in for a type parameter brought: they are
     /// the same at each call, and none is of what the call is given. Each other one the type's
     /// declaration writes, so it is of the call's arguments.
@@ -114,7 +122,6 @@ export struct FnTy {
     /// the type says. Each other one is of a reference the declaration writes, which stands for
     /// any and may end with the call.
     pub given_params: PositionsId,
-    pub threads: ThreadMarks,
 }
 
 /// What a type that hides the value behind it says of threads at its end: `+ Send`, `+ Sync`.
@@ -180,6 +187,14 @@ pub struct Marks { pub closing: Closing, pub sizing: Sizing }
 
 /// Those of a parameter with no mark.
 pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Sized)
+
+impl Marks {
+    /// Whether these take every type that `other` do.
+    pub(parent) fn takes_all_of(self: Self, other: Self) -> bool {
+        (self.closing == Closing.MustClose || other.closing == Closing.Dropped) &&
+            (self.sizing == Sizing.Unsized || other.sizing == Sizing.Sized)
+    }
+}
 
 /// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,
 /// `dyn Trait` or `fn(…)`: one marked `@unsized` does, and the generic body reaches its values

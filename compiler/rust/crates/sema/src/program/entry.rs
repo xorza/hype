@@ -13,7 +13,11 @@ use crate::mir::Mir;
 use crate::program::Program;
 use crate::program::condition::Conditions;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{LangUse, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::effect_error::EffectError;
+use crate::program::error::instance_error::InstanceError;
+use crate::program::error::lang_error::{LangError, LangUse};
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
@@ -82,12 +86,14 @@ impl Program {
             };
             if self.written_generic_count(def) != 0 {
                 let at = self.def_location(def);
-                self.errors.push(SemaError::GenericMain { at });
+                self.errors
+                    .push(SemaError::Instance(InstanceError::GenericMain { at }));
                 continue;
             }
             if self.condition_of(def) != Conditions::ALWAYS {
                 let at = self.def_location(def);
-                self.errors.push(SemaError::WhenOfLanguage { at });
+                self.errors
+                    .push(SemaError::Resolve(ResolveError::WhenOfLanguage { at }));
                 continue;
             }
             let Some((instance, ends)) = self.entry_instance(Entry::Main, def) else {
@@ -140,7 +146,10 @@ impl Program {
             && let Some(span) = manifest.executable_at()
         {
             let at = Location { file, span };
-            self.errors.push(SemaError::ExecutableOfNothing { at });
+            self.errors
+                .push(SemaError::Instance(InstanceError::ExecutableOfNothing {
+                    at,
+                }));
         }
     }
 
@@ -160,11 +169,15 @@ impl Program {
         let is_heap =
             |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
         let written = index::to_usize(self.written_count(signature));
-        let params = &self.ty_lists[signature.params][..written];
+        let params = &self.types.lists[signature.params][..written];
         let is_taken = params.len() <= 1 && params.iter().all(|&param| is_heap(param));
         let ends = self.entry_result(entry, signature.ret);
         if !is_taken || ends.is_none() {
-            self.errors.push(SemaError::EntrySignature { entry, at });
+            self.errors
+                .push(SemaError::Instance(InstanceError::EntrySignature {
+                    entry,
+                    at,
+                }));
         }
         if let Some(EntryResult::Fallible { error }) = ends {
             self.entry_error(entry, error, at);
@@ -198,7 +211,11 @@ impl Program {
                 passing,
             } = self.effects[signature.effects][nth];
             if passing == Passing::Table {
-                self.errors.push(SemaError::EntryDyn { entry, effect, at });
+                self.errors.push(SemaError::Effect(EffectError::EntryDyn {
+                    entry,
+                    effect,
+                    at,
+                }));
                 is_whole = false;
                 continue;
             }
@@ -208,11 +225,15 @@ impl Program {
                 args.push(Arg::Ty(self.self_arg(header)));
             } else {
                 self.errors
-                    .push(SemaError::EntryEffect { entry, effect, at });
+                    .push(SemaError::Effect(EffectError::EntryEffect {
+                        entry,
+                        effect,
+                        at,
+                    }));
                 is_whole = false;
             }
         }
-        is_whole.then(|| self.args.intern(&args))
+        is_whole.then(|| self.types.args.intern(&args))
     }
 
     /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -239,20 +260,29 @@ impl Program {
         for item in [LangItem::Show, LangItem::MainFailed] {
             if self.lang.get(item).is_none() {
                 let by = LangUse::EntryError(entry);
-                self.errors.push(SemaError::LangMissing { item, by, at });
+                self.errors
+                    .push(SemaError::Lang(LangError::LangMissing { item, by, at }));
                 return;
             }
         }
         if self.is_must_close(ty) {
             self.errors
-                .push(SemaError::EntryErrorKept { entry, ty, at });
+                .push(SemaError::Instance(InstanceError::EntryErrorKept {
+                    entry,
+                    ty,
+                    at,
+                }));
             return;
         }
         let def = self.lang.get(LangItem::Show).expect("found above");
-        let args = self.args.intern(&[Arg::Ty(ty)]);
+        let args = self.types.args.intern(&[Arg::Ty(ty)]);
         if self.solve(TraitRef { def, args }, 0..0).is_err() {
             self.errors
-                .push(SemaError::EntryErrorHidden { entry, ty, at });
+                .push(SemaError::Instance(InstanceError::EntryErrorHidden {
+                    entry,
+                    ty,
+                    at,
+                }));
         }
     }
 
@@ -297,7 +327,8 @@ impl Program {
                     return;
                 }
                 let (by, at) = (LangUse::Test, self.def_location(at));
-                self.errors.push(SemaError::LangMissing { item, by, at });
+                self.errors
+                    .push(SemaError::Lang(LangError::LangMissing { item, by, at }));
                 return;
             }
         }
@@ -306,7 +337,7 @@ impl Program {
             .map(|&TestRun { def, start }| {
                 let name = self.test_name(def).to_string();
                 let name = Value::Str(self.symbols.intern(&name));
-                (self.values.intern(name), start)
+                (self.types.values.intern(name), start)
             })
             .collect();
         let mir = Mir::of_tests(self, &tests, self.defs[at].node);
@@ -333,7 +364,7 @@ impl Program {
         let ret = self.types.intern(TyKind::Int(IntType::U8));
         let signature = self.signature(at);
         self.signatures[def] = Lazy::Done(Ok(Signature {
-            params: self.ty_lists.intern(&[]),
+            params: self.types.lists.intern(&[]),
             ret,
             effects: Self::NO_EFFECTS,
             ..signature

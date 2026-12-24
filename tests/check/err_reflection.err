@@ -40,7 +40,7 @@ src/main.hype:26:18: error: `Some` is the language's name, and a program cannot 
 src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:27:18: error: the compiler does not check this yet
+src/main.hype:27:18: error: the compiler does not check this yet: a pattern of this form
     comptime for (a:, b:) in T.fields { }
                  ^^^^^^^^
 src/main.hype:93:5: note: found in the instance `forms[Vec2]`

@@ -5,6 +5,7 @@ use program.Program
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
+use program.error.marker_error.MarkerError
 use source.source_file.FileId
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
@@ -63,11 +64,11 @@ pub fn bare_marker(program: &Program, file: FileId, attribute: NodeId) -> Option
 pub fn misplaced_marker(program: &Program, file: FileId, attribute: NodeId) -> Option[SemaError] {
     let at = program.node_location(file, attribute)
     if is_deprecated(program, file, attribute) {
-        return Some(SemaError.DeprecatedPlace(at))
+        return Some(SemaError.Marker(MarkerError.DeprecatedPlace(at)))
     }
     match bare_marker(program, file, attribute)? {
-        "inline" | "cold" => Some(SemaError.HintPlace(at)),
-        "exact" => Some(SemaError.ExactPlace(at)),
+        "inline" | "cold" => Some(SemaError.Marker(MarkerError.HintPlace(at))),
+        "exact" => Some(SemaError.Marker(MarkerError.ExactPlace(at))),
         _ => None,
     }
 }

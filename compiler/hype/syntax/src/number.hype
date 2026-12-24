@@ -58,11 +58,11 @@ impl Number {
         mut runs = [whole, whole, whole]
         mut run_count = 1_usize
         if base == Base.Decimal {
-            if scan.is_at(text, whole.end, '.') && is_digit_at(text, whole.end + 1) {
-                runs[run_count] = run(text, whole.end + 1, base)
+            if scan.is_at(text, whole.end(), '.') && is_digit_at(text, whole.end() + 1) {
+                runs[run_count] = run(text, whole.end() + 1, base)
                 run_count += 1
             }
-            let mark = runs[run_count - 1].end
+            let mark = runs[run_count - 1].end()
             if scan.is_at(text, mark, 'e') || scan.is_at(text, mark, 'E') {
                 let has_sign = scan.is_at(text, mark + 1, '+') || scan.is_at(text, mark + 1, '-')
                 let digits = if has_sign { mark + 2 } else { mark + 1 }
@@ -72,21 +72,21 @@ impl Number {
                 }
             }
         }
-        let rest_start = runs[run_count - 1].end
-        let rest = Span(start: rest_start, end: scan.end_while(text, rest_start, scan.is_word))
+        let rest_start = runs[run_count - 1].end()
+        let rest = Span.new(rest_start, scan.end_while(text, rest_start, scan.is_word))
         let kind = if run_count == 1 { TokenKind.Int } else { TokenKind.Float }
         Number(
             kind:,
             base:,
-            digits: Span(start: whole.start, end: rest.start),
-            end: rest.end,
+            digits: Span.new(whole.start(), rest.start()),
+            end: rest.end(),
             error: check(text, start, base, kind, &runs[..run_count], rest),
         )
     }
 }
 
 fn run(text: &Str, from: usize, base: Base) -> Span {
-    Span(start: from, end: scan.end_while(text, from, |byte| base.has_digit(byte) || byte == '_'))
+    Span.new(from, scan.end_while(text, from, |byte| base.has_digit(byte) || byte == '_'))
 }
 
 fn is_digit_at(text: &Str, at: usize) -> bool {
@@ -106,10 +106,10 @@ fn check(
     runs: &[Span],
     rest: Span,
 ) -> Option[SyntaxError] {
-    if scan.end_while(text, runs[0].start, |byte| byte == '_') == runs[0].end {
-        return Some(SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start:, end: rest.end)))
+    if scan.end_while(text, runs[0].start(), |byte| byte == '_') == runs[0].end() {
+        return Some(SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span.new(start, rest.end())))
     }
-    let rest_is_suffix = match scan.byte_at(text, rest.start) {
+    let rest_is_suffix = match scan.byte_at(text, rest.start()) {
         Some(byte) => byte.is_ascii_letter(),
         None => false,
     }
@@ -117,34 +117,34 @@ fn check(
         let run = runs[nth]
         // Only the last run's last underscore may lead to the suffix.
         let suffix_follows = rest_is_suffix && nth + 1 == runs.len()
-        for at in run.start..run.end {
+        for at in run.start()..run.end() {
             if !scan.is_at(text, at, '_') {
                 continue
             }
-            let after_digit = at > run.start && !scan.is_at(text, at - 1, '_')
-            let before_digit = at + 1 < run.end && !scan.is_at(text, at + 1, '_')
-            let before_suffix = at + 1 == run.end && suffix_follows
+            let after_digit = at > run.start() && !scan.is_at(text, at - 1, '_')
+            let before_digit = at + 1 < run.end() && !scan.is_at(text, at + 1, '_')
+            let before_suffix = at + 1 == run.end() && suffix_follows
             if !after_digit || !(before_digit || before_suffix) {
                 return Some(
                     SyntaxError(
                         kind: SyntaxErrorKind.MisplacedUnderscore,
-                        at: Span(start: at, end: at + 1),
+                        at: Span.new(at, at + 1),
                     ),
                 )
             }
         }
     }
-    if rest.start == rest.end {
+    if rest.start() == rest.end() {
         return None
     }
     if !rest_is_suffix {
-        let digit = Span(start: rest.start, end: rest.start + 1)
+        let digit = Span.new(rest.start(), rest.start() + 1)
         return Some(SyntaxError(kind: SyntaxErrorKind.InvalidDigit, at: digit))
     }
-    let wrong = if !scan.is_at(text, rest.start - 1, '_') {
+    let wrong = if !scan.is_at(text, rest.start() - 1, '_') {
         SyntaxErrorKind.SuffixWithoutUnderscore
     } else {
-        match NumberType.from_name(&text[rest.start..rest.end]) {
+        match NumberType.from_name(&text[rest.start()..rest.end()]) {
             None => SyntaxErrorKind.UnknownSuffix,
             Some(.Int(..)) => {
                 if kind == TokenKind.Int {
@@ -403,7 +403,7 @@ test "the first thing wrong with a number" {
         assert(number.kind == *kind)
         // Every one takes the whole text as its token.
         assert(number.end == text.len())
-        assert(number.error == Some(SyntaxError(kind: *error, at: Span(start: *start, end: *end))))
+        assert(number.error == Some(SyntaxError(kind: *error, at: Span.new(*start, *end))))
     }
 }
 
@@ -415,6 +415,6 @@ test "a number is scanned from its own start" {
     assert(number.error is None)
     // An error's place counts from the text's start, not the number's.
     let wrong = Number.scan("a + 5u8", 4)
-    let at = Span(start: 5, end: 7)
+    let at = Span.new(5, 7)
     assert(wrong.error == Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at:)))
 }

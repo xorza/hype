@@ -20,9 +20,16 @@ impl Clock for SystemClock {
 }
 
 /// A moment of one run of a program: nanoseconds from a start the system chose.
+@derive(Eq)
 export struct Instant { export ns: i64 }
 
 impl Copy for Instant { }
+
+impl Ord for Instant {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.ns.cmp(&other.ns)
+    }
+}
 
 impl Sub[Instant] for Instant {
     type Output = Duration
@@ -64,9 +71,6 @@ impl Sub[Duration] for Duration {
 
 impl Ord for Duration {
     fn cmp(self: &Self, other: &Self) -> Ordering {
-        if self.ns < other.ns {
-            return Ordering.Less
-        }
-        if self.ns == other.ns { Ordering.Equal } else { Ordering.Greater }
+        self.ns.cmp(&other.ns)
     }
 }

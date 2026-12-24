@@ -19,7 +19,7 @@ use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
 use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
-use sema.program.vtable.{VTableId, vtable_instances, vtable_ty}
+use sema.program.vtable.VTableId
 use source.source_file.FileId
 use writer.{CalledAt, CodeLine, LinePlace}
 
@@ -180,7 +180,7 @@ impl Symbols {
             return *inlinee
         }
         let at = program.def_location(program.instances[instance].def)
-        let start = program.files[at.file].line_col(at.span.start)
+        let start = program.files[at.file].line_col(at.span.start())
         let source = self.source(program, at.file)
         let declared = SourcePlace(source:, line: start.line + 1, col: start.col + 1)
         let name = instance_path(program, program.instances[instance])
@@ -272,18 +272,18 @@ impl Symbols {
         if self.tables.get(&table) is Some(datum) {
             return *datum
         }
-        let instances = vtable_instances(program, table)
-        let layout = layout(program, vtable_ty(program, table)) else {
+        let instances = program.tables.slots(table)
+        let layout = layout(program, program.tables[table].ty) else {
             panic("a type a table is of has its layout")
         }
         mut file = File.new(self.heap)
         file.put_u64(usize.from(layout.size))
         file.put_u64(usize.from(layout.align))
         file.pad_to(TABLE_SLOTS + instances.len() * SLOT_SIZE)
-        if program.vtables[table].is_async(program) {
+        if program.tables[table].is_async(program) {
             assert(file.bytes.len() <= usize.from(TABLE_ROOM))
             file.pad_to(usize.from(TABLE_ROOM))
-            file.put_u64(usize.from(room_offset(program, vtable_ty(program, table))))
+            file.put_u64(usize.from(room_offset(program, program.tables[table].ty)))
         }
         let datum = self.object.add_datum(file.bytes.as_slice(), 8, DatumKind.ReadOnly)
         for nth in 0..instances.len() {

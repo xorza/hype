@@ -58,7 +58,7 @@ impl Checked {
     fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {
         let file = self.program.def_file(instance(&self.program, self.entry).def)
         let start = found else { panic("the module has it") }
-        Location(file:, span: Span(start:, end: start + text.len()))
+        Location(file:, span: Span.new(start, start + text.len()))
     }
 }
 

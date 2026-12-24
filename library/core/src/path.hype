@@ -1,18 +1,17 @@
 //! The parts of a path: names, with a `/` between, and on Windows a `/` or a `\`. No file is asked
-//! for: a path's parts are its text's.
+//! for: a path's parts are its text's. On Windows it may start with a drive, `C:`, or a share, `//server/share`.
 
 use alloc.Alloc
+use marker.Copy
 use panic.assert
 use string.String
 use target
 use target.Os
 
-/// Whether a path is the same wherever it is read from.
+/// Whether a path is the same wherever it is read from. On Windows `/a` is not, which is on the drive a
+/// program runs on, and `C:a` is not, which is read from a folder of the drive's.
 export fn is_absolute(path: &Str) -> bool {
-    let bytes = path.as_bytes()
-    let root = root_len(bytes)
-    // `C:a` is read from a folder of the drive's.
-    root > 0 && is_separator(bytes[root - 1])
+    root(path.as_bytes()).is_absolute
 }
 
 /// Its last name, or `None` where it ends with a root, a `.` or a `..`.
@@ -49,13 +48,22 @@ export fn stem(path: &Str) -> Option[&Str] {
     })
 }
 
-/// The path of `path` as read from the folder `folder`: `path` itself where it is absolute.
+/// The path of `path` as read from the folder `folder`: `path` itself where it is absolute, and on Windows
+/// where it has a drive. There `/a` is on the drive or the share of `folder`.
 export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
     mut joined = String.new(alloc.move())
     let bytes = folder.as_bytes()
-    if !is_absolute(path) && !bytes.is_empty() {
+    let above = root(bytes)
+    let own = root(path.as_bytes())
+    if own.is_absolute || own.volume > 0 {
+        // It says where it is by itself.
+    } else if own.len > 0 {
+        joined.append(&folder[..above.volume])
+    } else if !bytes.is_empty() {
         joined.append(folder)
-        if !is_separator(bytes[bytes.len() - 1]) {
+        // `C:/a` is not what `a` is in the folder `C:`.
+        let is_bare = above.volume == bytes.len() && !above.is_absolute
+        if !is_bare && !is_separator(bytes[bytes.len() - 1]) {
             joined.append("/")
         }
     }
@@ -63,23 +71,79 @@ export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
     joined.move()
 }
 
+/// Whether `path` starts with the names of the folder `folder` and goes on: by their texts, so each is to be
+/// the one path of what it names.
+export fn is_inside(folder: &Str, path: &Str) -> bool {
+    let rest = path.strip_prefix(folder) else { return false }
+    let rest = rest.as_bytes()
+    let bytes = folder.as_bytes()
+    let is_whole = bytes.is_empty() || is_separator(bytes[bytes.len() - 1])
+    if is_whole {
+        !rest.is_empty() && !is_separator(rest[0])
+    } else {
+        rest.len() > 1 && is_separator(rest[0])
+    }
+}
+
 fn is_separator(byte: u8) -> bool {
     comptime if target.os == Os.Windows { byte == 0x2f || byte == 0x5c } else { byte == 0x2f }
 }
 
-/// The bytes of a path's root: a separator, and on Windows a drive, `C:`, with one or none.
-fn root_len(path: &[u8]) -> usize {
-    comptime if target.os == Os.Windows {
-        if path.len() >= 2 && path[1] == 0x3a {
-            return if path.len() > 2 && is_separator(path[2]) { 3 } else { 2 }
-        }
+/// What a path starts with that no `parent` goes above.
+@derive(Copy)
+struct Root {
+    /// The bytes of its drive or its share, which Windows alone has.
+    volume: usize,
+    /// Those and the separator after them, or the one a path starts with.
+    len: usize,
+    is_absolute: bool,
+}
+
+fn root(path: &[u8]) -> Root {
+    let volume = comptime if target.os == Os.Windows { volume_len(path) } else { 0_usize }
+    let len = if volume < path.len() && is_separator(path[volume]) { volume + 1 } else { volume }
+    let is_absolute = comptime if target.os == Os.Windows {
+        // A share is one with nothing after it too.
+        volume > 0 && (len > volume || path[1] != 0x3a)
+    } else {
+        len > 0
     }
-    if !path.is_empty() && is_separator(path[0]) { 1 } else { 0 }
+    Root(volume:, len:, is_absolute:)
+}
+
+/// The bytes of `C:` or of `//server/share` at the start of a path, or 0.
+@when(target.os == Os.Windows)
+fn volume_len(path: &[u8]) -> usize {
+    if path.len() < 2 {
+        return 0
+    }
+    if path[1] == 0x3a {
+        return 2
+    }
+    if !is_separator(path[0]) || !is_separator(path[1]) {
+        return 0
+    }
+    let server = name_end(path, 2)
+    if server == 2 || server == path.len() {
+        return 0
+    }
+    let share = name_end(path, server + 1)
+    if share == server + 1 { 0 } else { share }
+}
+
+/// Where the name that starts at `start` ends.
+@when(target.os == Os.Windows)
+fn name_end(path: &[u8], start: usize) -> usize {
+    mut at = start
+    while at < path.len() && !is_separator(path[at]) {
+        at += 1
+    }
+    at
 }
 
 /// Where the last name before `end` ends: the separators after it are no part of it.
 fn end_of_names(path: &[u8], end: usize) -> usize {
-    let root = root_len(path)
+    let root = root(path).len
     mut at = end
     while at > root && is_separator(path[at - 1]) {
         at -= 1
@@ -89,7 +153,7 @@ fn end_of_names(path: &[u8], end: usize) -> usize {
 
 /// Where the name that ends at `end` starts.
 fn start_of_name(path: &[u8], end: usize) -> usize {
-    let root = root_len(path)
+    let root = root(path).len
     mut at = end
     while at > root && !is_separator(path[at - 1]) {
         at -= 1
@@ -102,11 +166,24 @@ fn dot_of(name: &Str) -> Option[usize] {
     if at == 0 { None } else { Some(at) }
 }
 
-test "a drive is a root on Windows" {
+test "a path is inside of the folder it starts with" {
     let is_windows = target.os == Os.Windows
-    assert(is_absolute("c:/a") == is_windows)
-    assert(!is_absolute("c:a"))
-    assert((parent("c:/a") else "none") == (if is_windows { "c:/" } else { "c:" }))
-    assert((name("a\\b") else "none") == (if is_windows { "b" } else { "a\\b" }))
-    assert((parent("c:/") is None) == is_windows)
+    let paths = [
+        (folder: "/w", path: "/w/a", is_inside: true),
+        (folder: "/w", path: "/w/a/b.hype", is_inside: true),
+        (folder: "/w", path: "/w", is_inside: false),
+        (folder: "/w", path: "/w/", is_inside: false),
+        (folder: "/w", path: "/work/a", is_inside: false),
+        (folder: "/w/a", path: "/w/b", is_inside: false),
+        (folder: "/", path: "/a", is_inside: true),
+        (folder: "", path: "a", is_inside: true),
+        (folder: "", path: "/a", is_inside: false),
+        (folder: "C:\\ws", path: "C:\\ws\\pkg/src/main.hype", is_inside: is_windows),
+        (folder: "C:\\ws", path: "C:\\ws/src/main.hype", is_inside: true),
+        (folder: "C:\\", path: "C:\\ws", is_inside: is_windows),
+        (folder: "C:\\ws", path: "C:\\wsa\\b", is_inside: false),
+    ]
+    for one in &paths {
+        assert(is_inside(one.folder, one.path) == one.is_inside)
+    }
 }

@@ -1,7 +1,8 @@
 use alloc::vec;
 use alloc::vec::Vec;
-use core::fmt;
 use core::marker::PhantomData;
+use core::ops::Range;
+use core::{fmt, iter};
 
 use crate::id::Id;
 use crate::index;
@@ -13,6 +14,10 @@ pub struct BitSet<T> {
     row_count: u32,
     marker: PhantomData<fn() -> T>,
 }
+
+/// What [`BitSet::first`] looks for: a row in the set, and one that is not.
+const IN: u64 = 0;
+const OUT: u64 = !0;
 
 impl<T> BitSet<T> {
     /// The empty set over a table of `row_count` rows.
@@ -45,6 +50,18 @@ impl<T> BitSet<T> {
         self.words[word] &= !bit;
     }
 
+    /// Takes out each of `rows` that `keeps` says no to.
+    pub fn retain(&mut self, rows: Range<u32>, mut keeps: impl FnMut(Id<T>) -> bool) {
+        assert!(rows.end <= self.row_count, "rows of the set's table");
+        let mut at = self.first(rows.start, IN);
+        while at < rows.end {
+            if !keeps(Id::new(at)) {
+                self.remove(Id::new(at));
+            }
+            at = self.first(at + 1, IN);
+        }
+    }
+
     /// Takes every row out.
     pub fn clear(&mut self) {
         self.words.fill(0);
@@ -52,14 +69,43 @@ impl<T> BitSet<T> {
 
     /// The rows in the set, in the order of the table.
     pub fn iter(&self) -> impl Iterator<Item = Id<T>> + '_ {
-        self.words.iter().zip(0_u32..).flat_map(|(&word, nth)| {
-            let mut left = word;
-            core::iter::from_fn(move || {
-                let bit = (left != 0).then(|| left.trailing_zeros())?;
-                left &= left - 1;
-                Some(Id::new(nth * u64::BITS + bit))
-            })
+        self.iter_in(0..self.row_count)
+    }
+
+    /// Those of `rows` in the set, in the order of the table.
+    pub fn iter_in(&self, rows: Range<u32>) -> impl Iterator<Item = Id<T>> + '_ {
+        assert!(rows.end <= self.row_count, "rows of the set's table");
+        let mut next = rows.start;
+        iter::from_fn(move || {
+            let at = self.first(next, IN);
+            next = at + 1;
+            (at < rows.end).then(|| Id::new(at))
         })
+        .fuse()
+    }
+
+    /// The rows in the set as runs with a row between each two that is not in it.
+    pub fn runs(&self) -> impl Iterator<Item = Range<u32>> + '_ {
+        let mut next = 0;
+        iter::from_fn(move || {
+            let start = self.first(next, IN);
+            next = self.first(start, OUT);
+            (start < self.row_count).then_some(start..next)
+        })
+    }
+
+    /// The first row from `from` on whose bit is set once `flip` is, or how many rows there are.
+    fn first(&self, from: u32, flip: u64) -> u32 {
+        let mut at = from;
+        while at < self.row_count {
+            let word = self.words[index::to_usize(at / u64::BITS)] ^ flip;
+            let left = word >> (at % u64::BITS);
+            if left != 0 {
+                return (at + left.trailing_zeros()).min(self.row_count);
+            }
+            at += u64::BITS - at % u64::BITS;
+        }
+        self.row_count
     }
 
     /// Adds every row of `other`, a set over a table as long, and says whether one was new.
@@ -125,9 +171,38 @@ mod tests {
         assert_eq!(rows(&set), [0, 64, 129]);
         assert_eq!(std::format!("{set:?}"), "{0, 64, 129}");
 
+        let mut asked = Vec::new();
+        set.retain(0..130, |row| {
+            asked.push(row.index());
+            row.index() != 64
+        });
+        assert_eq!(asked, [0, 64, 129]);
+        assert_eq!(rows(&set), [0, 129]);
+
         set.clear();
         assert_eq!(rows(&set), []);
         assert_eq!(set.words, [0, 0, 0]);
+    }
+
+    #[test]
+    fn the_rows_of_a_part_and_the_runs_of_all() {
+        // A run over a word's edge, one of one row, and one that ends as the table does.
+        let mut set: BitSet<u8> = BitSet::new(130);
+        for row in [62, 63, 64, 70, 128, 129] {
+            set.insert(Id::new(row));
+        }
+        let of = |rows| -> Vec<u32> { set.iter_in(rows).map(Id::index).collect() };
+        assert_eq!(of(0..130), [62, 63, 64, 70, 128, 129]);
+        assert_eq!(of(63..70), [63, 64]);
+        assert_eq!(of(65..70), []);
+        assert_eq!(of(130..130), []);
+        let runs: Vec<Range<u32>> = set.runs().collect();
+        assert_eq!(runs, [62..65, 70..71, 128..130]);
+        assert_eq!(BitSet::<u8>::new(0).runs().next(), None);
+
+        // What is outside the part is not asked for.
+        set.retain(63..129, |row| row.index() == 70);
+        assert_eq!(rows(&set), [62, 70, 129]);
     }
 
     #[test]

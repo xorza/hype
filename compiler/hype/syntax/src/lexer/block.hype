@@ -21,7 +21,7 @@ pub(parent) struct Block {
 
 /// What the quotes that open a block are followed by.
 pub(parent) struct Opened {
-    /// Text on their own line, where none may stand.
+    /// What is on their own line, where nothing may stand: text, or the closing quotes.
     pub stray: Span,
     /// The block, or `None` where nothing closes it.
     pub block: Option[Block],
@@ -43,12 +43,14 @@ impl Block {
         while end > start && is_blank(char.from(text.as_bytes()[end - 1])) {
             end -= 1
         }
-        let stray = Span(start:, end: if end > start { end } else { start })
+        let stray = Span.new(start, if end > start { end } else { start })
 
-        if text[stray.start..stray.end].find(&text[open..after]) is Some(found) {
-            let close = stray.start + found
+        if text[stray.start()..stray.end()].find(&text[open..after]) is Some(found) {
+            let close = stray.start() + found
+            // With nothing between them it is the closing quotes that stand where they may not.
+            let end = if found > 0 { close } else { close + quotes }
             return Opened(
-                stray: Span(start: stray.start, end: close),
+                stray: Span.new(stray.start(), end),
                 block: Some(Block(quotes:, close:, indent: 0)),
                 first: close,
             )

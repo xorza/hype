@@ -139,7 +139,7 @@
         },
         {
           "comment": "`call slot 0 of _1(…)` and `call _4(…)`: the function of a `fn` or a `dyn`.",
-          "match": "\\b(call) (?:(slot) ([0-9]+) (of)(?= )|(?=(?:move )?[(*]*_[0-9]))",
+          "match": "\\b(call|await) (?:(slot) ([0-9]+) (of)(?= )|(?=(?:move )?[(*]*_[0-9]))",
           "captures": {
             "1": {
               "name": "keyword.control.hype-mir"
@@ -156,7 +156,7 @@
           }
         },
         {
-          "begin": "\\b(call) ",
+          "begin": "\\b(call|await) ",
           "beginCaptures": {
             "1": {
               "name": "keyword.control.hype-mir"
@@ -441,7 +441,7 @@
           "name": "keyword.operator.hype-mir"
         },
         {
-          "match": "\\b(?:mut|dyn|impl|uses|from)(?= )",
+          "match": "\\b(?:mut|dyn|impl|uses|from|async)(?= )",
           "name": "storage.modifier.hype-mir"
         },
         {

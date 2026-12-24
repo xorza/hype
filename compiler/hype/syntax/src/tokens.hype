@@ -83,14 +83,14 @@ impl Tokens {
     /// Where the token is in `text`, the text these tokens were lexed from.
     export fn span(self: &Self, text: &Str, id: TokenId) -> Span {
         let token = self.get(id)
-        Span(start: token.start, end: Lexer.token_end(text, token))
+        Span.new(token.start, Lexer.token_end(text, token))
     }
 }
 
 /// The token `id` of `tokens` as written in `text`, the text they were lexed from.
 export fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text {
     let span = tokens.span(text, id)
-    &text[span.start..span.end]
+    &text[span.start()..span.end()]
 }
 
 /// The tokens of a text, one after another.

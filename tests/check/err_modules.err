@@ -172,10 +172,10 @@ src/main.hype:35:9: error: `map` has no method `load`
 src/main.hype:36:12: error: `Player` has no method `new`
     Player.new()
            ^^^
-src/main.hype:37:12: error: the compiler does not check this yet
+src/main.hype:37:12: error: the compiler does not check this yet: this before a dot
     let t: player.Player.Inner = 1_i32
            ^^^^^^^^^^^^^
-src/player.hype:5:6: error: the compiler does not check this yet
+src/player.hype:5:6: error: the compiler does not check this yet: an enum with no variant
 enum Mode { }
      ^^^^
 src/player.hype:6:16: error: `Hidden` is private to its module, and what is `pub` names it

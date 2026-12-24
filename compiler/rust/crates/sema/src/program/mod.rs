@@ -26,7 +26,10 @@ use crate::program::comptime_value::{Comptime, Global, GlobalLink};
 use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
-use crate::program::error::{DynWhy, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::comptime_error::ComptimeError;
+use crate::program::error::package_error::PackageError;
+use crate::program::error::trait_error::DynWhy;
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf, Owner};
@@ -49,11 +52,13 @@ use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId,
 };
+use crate::program::types::Types;
 use crate::program::used_effect::{EffectsId, UsedEffect};
 use crate::program::variant::Variant;
-use crate::program::vtable::VTable;
+use crate::program::vtable::Tables;
 use crate::program::warning::Warning;
 use crate::resolve::collect::Collector;
+use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::{Local, Resolver};
 use crate::value::layout::Layout;
 use crate::value::{Value, ValueId};
@@ -100,6 +105,8 @@ mod specialize;
 mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
+pub(crate) mod types;
+pub(crate) mod unbuilt;
 mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;
@@ -132,6 +139,8 @@ pub struct Program {
     pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
     /// The method or associated type of each name that a trait declares.
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
+    /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
+    pub(crate) trait_functions: Vec<(Symbol, DefId)>,
     /// The function or associated type of each name an impl of a trait declares.
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
     /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
@@ -168,11 +177,7 @@ pub struct Program {
     /// starts with.
     pub(crate) effect_defaults: IndexMap<DefId, ImplId>,
     pub(crate) options: Options,
-    pub(crate) types: Interner<TyKind>,
-    pub(crate) ty_lists: SliceInterner<TyId>,
-    pub(crate) tuples: SliceInterner<TupleField>,
-    pub(crate) args: SliceInterner<Arg>,
-    pub(crate) values: Interner<Value>,
+    pub(crate) types: Types,
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub(crate) generic_params: Vec<GenericParam>,
     /// Each definition's run of `generic_params`: a function of an `impl` block has the
@@ -240,13 +245,12 @@ pub struct Program {
     pub(crate) specializations: IndexMap<InstanceId, DefId>,
     /// The instance each of those definitions, and each comptime value in one, is of.
     pub(crate) specialized: IndexMap<DefId, InstanceId>,
-    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
-    /// of `vtable_slots`, in the order of `vtable_runs`.
-    pub(crate) vtables: Interner<VTable>,
-    pub(crate) vtable_runs: Vec<Range<u32>>,
-    pub(crate) vtable_slots: Vec<InstanceId>,
-    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
-    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    /// The table of each type a body that runs makes a `dyn` or a `fn` of.
+    pub(crate) tables: Tables,
+    /// Each `dyn` written whose trait is not asked yet whether it has one.
+    pub(crate) dyns_written: Vec<DynWritten>,
+    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why.
     pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
@@ -355,6 +359,7 @@ impl Program {
             misfits: IndexMap::default(),
             unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
+            trait_functions: Vec::new(),
             trait_impls: Vec::new(),
             predicates: Vec::new(),
             bounds: SideTable::default(),
@@ -367,11 +372,7 @@ impl Program {
             effect_bounds: IndexMap::default(),
             effect_defaults: IndexMap::default(),
             options: Options::default(),
-            types: Interner::default(),
-            ty_lists: SliceInterner::default(),
-            tuples: SliceInterner::default(),
-            args: SliceInterner::default(),
-            values: Interner::default(),
+            types: Types::default(),
             generic_params: Vec::new(),
             generics: SideTable::default(),
             impl_generics: SideTable::default(),
@@ -401,9 +402,8 @@ impl Program {
             instance_signatures: IndexMap::default(),
             specializations: IndexMap::default(),
             specialized: IndexMap::default(),
-            vtables: Interner::default(),
-            vtable_runs: Vec::new(),
-            vtable_slots: Vec::new(),
+            tables: Tables::default(),
+            dyns_written: Vec::new(),
             dyn_refusals: IndexMap::default(),
             trait_fns: IndexMap::default(),
             closure_captures: IndexMap::default(),
@@ -456,7 +456,7 @@ impl Program {
     fn add_manifest_errors(&mut self, file: FileId, errors: Vec<ManifestError>) {
         let errors = errors.into_iter();
         self.errors
-            .extend(errors.map(|error| SemaError::Manifest { file, error }));
+            .extend(errors.map(|error| SemaError::Package(PackageError::Manifest { file, error })));
     }
 
     /// Adds a package by its manifest, which is parsed and read here, and its place. One
@@ -498,7 +498,11 @@ impl Program {
             entry: None,
         });
         if let Some(first) = first {
-            self.errors.push(SemaError::PackageTwice { package, first });
+            self.errors
+                .push(SemaError::Package(PackageError::PackageTwice {
+                    package,
+                    first,
+                }));
         } else if is_core {
             self.core = Some(package);
         }
@@ -546,11 +550,16 @@ impl Program {
         self.add_ast(file, ast, Some(module));
         for (&part, name) in symbols.iter().zip(names) {
             if !is_name(name) {
-                self.errors.push(SemaError::ModuleName { module, part });
+                self.errors
+                    .push(SemaError::Package(PackageError::ModuleName {
+                        module,
+                        part,
+                    }));
             }
         }
         if names[0] == Dependency::CORE {
-            self.errors.push(SemaError::CoreModule { module });
+            self.errors
+                .push(SemaError::Package(PackageError::CoreModule { module }));
         }
         let path = self.modules[module].path;
         let modules = &mut self.packages[package].modules;
@@ -558,7 +567,8 @@ impl Program {
             let first = self.modules[first].file;
             let manifest = self.packages[package].manifest_file;
             assert_eq!(first, manifest, "a package has one module at a path");
-            self.errors.push(SemaError::OptionsModule { module });
+            self.errors
+                .push(SemaError::Package(PackageError::OptionsModule { module }));
         } else {
             modules.insert(path, module);
         }
@@ -671,7 +681,7 @@ impl Program {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
         self.limits = limits;
-        let no_args = self.args.intern(&[]);
+        let no_args = self.types.args.intern(&[]);
         assert_eq!(
             no_args,
             Self::NO_ARGS,
@@ -735,11 +745,13 @@ impl Program {
             let ty = self.types.intern(TyKind::Adt { def, args });
             self.fill(ty);
         }
+        Resolver::new(self, first).refuse_dyns(0);
         Resolver::new(self, first).type_names();
         self.compute_conditions();
         Checker::new(Resolver::new(self, first)).run();
         self.check_defaults();
         self.entries();
+        Resolver::new(self, first).refuse_dyns(0);
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
         // not asked for.
@@ -832,16 +844,21 @@ impl Program {
         match self.comptimes[def] {
             Lazy::Done(done) => return done,
             Lazy::Running => {
-                self.errors.push(SemaError::ComptimeCycle { def, at });
+                self.errors
+                    .push(SemaError::Comptime(ComptimeError::ComptimeCycle {
+                        def,
+                        at,
+                    }));
                 return Err(Reported(()));
             }
             Lazy::Pending => {}
         }
         if self.comptime_chain.len() == Self::COMPTIME_DEPTH_MAX {
-            self.errors.push(SemaError::ComptimeTooDeep {
-                max: Self::COMPTIME_DEPTH_MAX,
-                at,
-            });
+            self.errors
+                .push(SemaError::Comptime(ComptimeError::ComptimeTooDeep {
+                    max: Self::COMPTIME_DEPTH_MAX,
+                    at,
+                }));
             return Err(Reported(()));
         }
         self.comptimes[def] = Lazy::Running;
@@ -1032,7 +1049,7 @@ impl Program {
         // Then each instance of a generic function, in the order they are made.
         for (&instance, mir) in &self.mirs {
             let Instance { def, args } = self.instances[instance];
-            if !self.args[args].is_empty() && !self.is_brought(def) {
+            if !self.types.args[args].is_empty() && !self.is_brought(def) {
                 writeln!(out, "{}", self.instance_path(self.instance(instance))).expect(written);
                 mir.dump(self, out);
             }
@@ -1095,7 +1112,7 @@ impl Program {
 
     /// The types of a list a call through a table names.
     pub fn ty_list(&self, tys: TysId) -> &[TyId] {
-        &self.ty_lists[tys]
+        &self.types.lists[tys]
     }
 
     /// The types an instance of a program with nothing wrong takes, and the type it
@@ -1107,7 +1124,7 @@ impl Program {
 
     pub fn signature_types(&self, instance: InstanceId) -> (&[TyId], TyId) {
         let Instance { def, args } = self.instances[instance];
-        let signature = if self.args[args].is_empty() {
+        let signature = if self.types.args[args].is_empty() {
             self.signature(def)
         } else {
             *self
@@ -1115,7 +1132,7 @@ impl Program {
                 .get(&instance)
                 .expect("an instance with a body has its signature")
         };
-        (&self.ty_lists[signature.params], signature.ret)
+        (&self.types.lists[signature.params], signature.ret)
     }
 
     /// Whether a type is `Never`, which no value has.
@@ -1125,7 +1142,7 @@ impl Program {
 
     /// A value a body names.
     pub fn value(&self, value: ValueId) -> Value {
-        self.values[value]
+        self.types.values[value]
     }
 
     /// The text of a string literal.
@@ -1165,7 +1182,7 @@ impl Program {
         let symbols = &self.symbols;
         fields.sort_unstable_by(|a, b| symbols[a.name].cmp(&symbols[b.name]));
         debug_assert!(fields.windows(2).all(|pair| pair[0].name != pair[1].name));
-        let fields = self.tuples.intern(fields);
+        let fields = self.types.tuples.intern(fields);
         self.types.intern(TyKind::Tuple(fields))
     }
 
@@ -1209,7 +1226,7 @@ impl Program {
             (LangTy::Param(nth), _) => is_param(ty, nth + u32::from(item.kind() == DefKind::Trait)),
             (LangTy::Assoc(name), TyKind::Assoc(AssocTy { item, args })) => {
                 self.symbols[self.defs[item].name] == *name
-                    && matches!(self.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
+                    && matches!(self.types.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
             }
             (
                 LangTy::Ref(shared, inner),
@@ -1228,15 +1245,15 @@ impl Program {
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
-                    && matches!(self.ty_lists[params], [param] if self.is_lang_ty(item, param, *inner))
+                    && matches!(self.types.lists[params], [param] if self.is_lang_ty(item, param, *inner))
             }
             (LangTy::Option(inner), TyKind::Adt { def, args }) => {
                 self.lang.get(LangItem::Option) == Some(def)
-                    && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
+                    && matches!(self.types.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
             }
             (LangTy::Result(value, error), TyKind::Adt { def, args }) => {
                 self.lang.get(LangItem::Result) == Some(def)
-                    && matches!(self.args[args], [Arg::Ty(of), Arg::Ty(or)]
+                    && matches!(self.types.args[args], [Arg::Ty(of), Arg::Ty(or)]
                         if self.is_lang_ty(item, of, *value) && self.is_lang_ty(item, or, *error))
             }
             (LangTy::Item(named), TyKind::Adt { def, args })

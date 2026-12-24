@@ -97,19 +97,10 @@ impl Source {
             }
             loop {
                 end_turn().await()
-                let (is_done:, is_stopped:) = (*source).state.lock(|state| unsafe {
-                    let is_done = (*at).is_done
-                    let is_stopped = !is_done && Task.is_stopped(task)
-                    if is_stopped {
-                        state.line(side).waiters.remove(at)
-                    }
-                    (is_done:, is_stopped:)
-                })
-                if is_stopped {
-                    fail Stopped()
-                }
-                if is_done {
-                    return Ok(())
+                match (*source).state.lock(|state| unsafe { state.line(side).waiters.poll(at) }) {
+                    .Done => return Ok(()),
+                    .Stopped => fail Stopped(),
+                    .NotYet => (),
                 }
             }
         }

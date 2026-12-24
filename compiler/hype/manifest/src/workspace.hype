@@ -6,12 +6,13 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
-use entries.{Reader, find, string}
+use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
+use portable_name.PortableNames
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use unsafe_list.UnsafeList
 
 /// The name of a workspace's file.
@@ -64,14 +65,7 @@ impl Workspace {
         symbols: &mut StrInterner,
         errors: &mut Vec[ManifestError],
     ) -> Option[Self] {
-        mut reader = Reader(
-            heap:,
-            ast:,
-            text:,
-            symbols:,
-            errors:,
-            is_wrong: !ast.errors().is_empty(),
-        )
+        mut reader = Reader.new(heap, ast, text, symbols, errors)
         let entries = reader.entries(ManifestFile.Workspace, |name| Key.from_name(name))
         let entries = entries.as_slice()
         mut members = Vec.new(heap)
@@ -127,11 +121,12 @@ impl Workspace {
 }
 
 impl Member {
-    /// Reads `members`, `value`: an array of folders, each once. Each that is wrong is reported.
+    /// Reads `members`, `value`: an array of folders, each once on every system. Each that is wrong is reported.
     fn read_all(reader: &mut Reader, value: NodeId) -> Vec[Member] {
         let ast = reader.ast
         let text = reader.text
         mut members: Vec[Member] = Vec.new(reader.heap)
+        mut names = PortableNames.new(reader.heap)
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {
@@ -140,24 +135,17 @@ impl Member {
             },
         }
         for item in items {
-            let path = string(ast, text, *item) else {
-                reader.expected(Form.Text, *item)
-                continue
-            }
+            let path = reader.string(*item) else { continue }
             let at = ast.span(text, *item)
-            if !Member.is_path(path) {
+            if path != ROOT && !is_inward(path) {
                 reader.error(ManifestError.MemberForm(at))
-            } else if members.iter().any(|member| member.path.as_str() == path) {
+            } else if members.iter().any(|member| member.path.as_str() == path) ||
+                    path != ROOT && !names.add(path) {
                 reader.error(ManifestError.DuplicateMember(at))
             } else {
                 members.push(Member(path: String.from(reader.heap, path), at:))
             }
         }
         members
-    }
-
-    /// Whether `path` is written as a member is: a folder in the workspace's, or `ROOT`.
-    fn is_path(path: &Str) -> bool {
-        path == ROOT || is_inward(path)
     }
 }

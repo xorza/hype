@@ -18,7 +18,7 @@ use sema.program.progress.{check_file, check_more}
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
-use told.Told
+use told.{Told, text_of}
 use uri
 
 /// Those that have an open file, a workspace of packages or a package that stands alone.
@@ -76,7 +76,7 @@ impl Listener {
         let text = document.source.text()
         mut errors = ErrorList.new(heap, self.style)
         errors.add_syntax(&document.source, &document.kind.parse(heap, text))
-        let version = Some(document.version.as_str())
+        let version = text_of(&document.version)
         self.told.tell(name, by, version, errors.finish(), self.out)
     }
 }
@@ -293,13 +293,13 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
                 }
             }
             let at = match diagnostic.place {
-                .File(_) => Span(start: 0, end: 0),
+                .File(_) => Span.new(0, 0),
                 .Span(at) => at.span,
             }
             errors.add_checked(&files[file], at, diagnostic, notes.as_slice())
         }
         let version = match document {
-            Some(document) => Some(document.version.as_str()),
+            Some(document) => text_of(&document.version),
             None => None,
         }
         let errors = errors.finish()
@@ -333,12 +333,12 @@ fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listene
     let nothing = SourceFile.new(heap, String.new(heap), String.new(heap)) catch _ {
         panic("it is empty")
     }
-    errors.add(&nothing, Span(start: 0, end: 0), Severity.Error, message, &[])
+    errors.add(&nothing, Span.new(0, 0), Severity.Error, message, &[])
     let (name:, version:) = match open {
         Some((name:, document:)) => {
             let ast = document.kind.parse(heap, document.source.text())
             errors.add_syntax(&document.source, &ast)
-            (name:, version: Some(document.version.as_str()))
+            (name:, version: text_of(&document.version))
         },
         None => (name: uri.as_str(), version: None),
     }

@@ -2,23 +2,24 @@
 
 use codegen.compile.compile
 use codegen.error.CodegenError
-use codegen.writer.Verify
 use core.alloc.Heap
 use core.cmp.Eq
 use core.io_error.IoError
 use core.marker.Copy
-use core.panic.{assert, panic}
 use core.path
 use core.string.String
 use ir.error.Unbuilt
+use ir.verify.Verify
 use link.error.LinkError
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
-use std.fs.{File, Fs, OpenMode}
+use std.clock.Clock
+use std.fs.{Fs, OpenMode}
 use std.process.{Child, Command, Processes, Streams}
 use std.threads.Threads
-use target.platform.{Os, Target}
+use target.platform.Os
+use whole_file
 
 /// Whether an executable says where its code was written.
 @derive(Copy, Eq)
@@ -43,7 +44,7 @@ pub fn write(
     output: &Str,
     options: Options,
 ) -> Result[(), String]
-        uses Fs, Threads {
+        uses Clock, Fs, Threads {
     match written(heap, program, entry, output, options) {
         Ok(_) => Ok(()),
         Err(.Codegen(cause)) => fail described(heap, program, cause),
@@ -59,7 +60,7 @@ fn written(
     output: &Str,
     options: Options,
 ) -> Result[(), BuildError]
-        uses Fs, Threads {
+        uses Clock, Fs, Threads {
     let name = path.name(output) else ""
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     let linked = match compile(heap, program, entry, options.verify) {
@@ -78,15 +79,11 @@ fn written(
     output_of(Fs.make_folders(folder))?
     if &linked.pdb is Some(pdb) {
         let beside = path.join(heap, folder, pdb_name.as_str())
-        output_of(write_file(beside.as_str(), pdb.as_slice(), OpenMode.Write))?
+        output_of(whole_file.write(heap, beside.as_str(), pdb.as_slice(), OpenMode.Write))?
     }
-    // A new file, as a linker writes one: an old one keeps its mode, and cannot be written while it
-    // runs.
-    match Fs.remove(output) {
-        Ok(_) | Err(.NotFound) => { },
-        Err(cause) => fail BuildError.Output(cause.move()),
-    }
-    output_of(write_file(output, linked.executable.as_slice(), OpenMode.WriteProgram))
+    // Another run may start the one that is there.
+    let bytes = linked.executable.as_slice()
+    output_of(whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
 }
 
 /// Runs an executable to its end with `args` and this program's streams, and gives its status. Where it
@@ -121,14 +118,6 @@ fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
     }
 }
 
-fn write_file(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
-        uses Fs {
-    let file = File.open(at, mode)?
-    let result = file.write(bytes)
-    file.close()
-    result.move()
-}
-
 /// Why there is no code, as it prints, with no line end.
 fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
     match error {
@@ -143,7 +132,12 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
         },
         .FunctionTooLarge(instance) => {
             let instance = instance_name(program, program.instances[instance])
-            String.from(heap, "error: `${instance}` is more than 1 MiB of code")
+            // As far as a branch of it reaches.
+            let most = match program.target.arch {
+                .Aarch64 => "1 MiB",
+                .X86_64 => "2 GiB",
+            }
+            String.from(heap, "error: `${instance}` is more than ${most} of code")
         },
     }
 }

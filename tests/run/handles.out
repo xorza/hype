@@ -6,6 +6,7 @@ kept 14 0
 deferred 21 5
 threads 28 5
 no such file or folder
-status 3, signal 9
-waited 3, stopped 3
+status 3, status 3
+permission denied, status 5
+waited 11, stopped 8
 --- status 0

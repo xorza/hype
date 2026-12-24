@@ -82,3 +82,12 @@ fn more() -> i32 {
 }
 fn last() -> i32 { if a { return 1 }
     if a { b } }
+fn after() {
+    // A comma after a comment, last and not: it goes back to its item.
+    g(w: // the width
+    , )
+    let b = (a.move // given
+    , )
+    h(w: // on
+    , 3)
+}

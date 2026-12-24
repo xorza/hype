@@ -1,12 +1,13 @@
 //! The socket calls of the systems, asked one way whichever it is.
 
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.target
 use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
 use net.raw_address.RawAddress
+use platform.system.PIECE_MAX
 
 /// What a socket is for.
 @derive(Copy, Eq)
@@ -162,6 +163,7 @@ pub(parent) unsafe fn error_of(socket: usize) -> Result[(), Failure] {
 
 @when(target.os != Os.Windows)
 pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+    let into = piece(into)
     unsafe {
         comptime if target.os == Os.Linux {
             linux.read_from(socket, into)
@@ -174,6 +176,7 @@ pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize,
 /// Writes some of the bytes, and gives how many.
 @when(target.os != Os.Windows)
 pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+    let bytes = &bytes[..min(bytes.len(), PIECE_MAX)]
     unsafe {
         comptime if target.os == Os.Linux {
             linux.write_to(socket, bytes)
@@ -190,6 +193,7 @@ pub(parent) unsafe fn receive_from(
     into: &mut [u8],
     from: &mut RawAddress,
 ) -> Result[Message, Failure] {
+    let into = piece(into)
     unsafe {
         comptime if target.os == Os.Linux {
             linux.receive_from(socket, into, from)
@@ -212,6 +216,13 @@ pub(parent) unsafe fn send_to(
             macos.send_to(socket, bytes, to)
         }
     }
+}
+
+/// The start of `into` that one call is asked to fill.
+@when(target.os != Os.Windows)
+fn piece(into: &mut [u8]) -> &mut [u8] {
+    let len = min(into.len(), PIECE_MAX)
+    &mut into[..len]
 }
 
 /// What the number of an error means.

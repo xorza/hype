@@ -6,63 +6,22 @@
 use core.alloc.Heap
 use core.marker.Sync
 use core.mem.{align_of, size_of}
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
 use core.vec.Vec
 use intrinsics.heap_alloc
-use net.address.Ip
+use net.address.{Address, Ip}
 use net.calls.{libsystem, windows, ws2_32}
 use net.net_error.NetError
-use net.raw_address.RawAddress
+use net.raw_address.{RawAddress, family_number}
 use tasks.pool.{Block, Request}
-use tasks.run.end_turn
+use tasks.source.Family
 use tasks.task.{Task, this_task}
 use threads.ThreadWork
 
-comptime NO_NAME: Array[u8, 255] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-comptime NO_UNITS: Array[u16, 255] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-
 comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
-
-/// Room for the most addresses that are kept of a name.
-comptime NO_IPS: Array[Ip, 16] = [
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-]
 
 comptime SOCK_STREAM = 1_i32
 
@@ -71,6 +30,7 @@ struct Lookup {
     request: Request,
     /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
     name: Array[u8, 255],
+    /// The most addresses that are kept of a name.
     ips: Array[Ip, 16],
     count: usize,
     error: Option[NetError],
@@ -109,7 +69,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
             Lookup(
                 request: Request.new(&*lookup, task, Some(block)),
                 name: ended(name),
-                ips: NO_IPS,
+                ips: Array.filled(NONE),
                 count: 0,
                 error: None,
             ),
@@ -117,11 +77,11 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
         let request: *mut Request = &mut (*lookup).request
         let pool = &(*(*task).scheduler).pool
         pool.run(request)
-        while !pool.is_done(request) {
-            if Task.is_stopped(task) && pool.leave(request) {
-                fail NetError.Stopped
-            }
-            end_turn().await()
+        let is_done = pool.finish(request, || unsafe {
+            Task.is_stopped(task) && pool.leave(request)
+        }).await()
+        if !is_done {
+            fail NetError.Stopped
         }
         defer block.free()
         if (*lookup).error is Some(error) {
@@ -133,10 +93,8 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
 
 /// A name with a 0 after it.
 fn ended(name: &Str) -> Array[u8, 255] {
-    mut bytes = NO_NAME
-    for nth in 0..name.len() {
-        bytes[nth] = name.as_bytes()[nth]
-    }
+    mut bytes: Array[u8, 255] = Array.filled(0)
+    bytes[..name.len()].copy_from(name.as_bytes())
     bytes
 }
 
@@ -171,9 +129,10 @@ impl Lookup {
             mut next = first
             while next != 0 && self.count < self.ips.len() {
                 let info: *Info = from_address(next)
-                let raw = RawAddress.read((*info).address, (*info).size)
-                self.ips[self.count] = raw.address().ip
-                self.count += 1
+                if ip_of(&*info) is Some(ip) {
+                    self.ips[self.count] = ip
+                    self.count += 1
+                }
                 next = (*info).next
             }
             comptime if target.os == Os.Windows {
@@ -188,14 +147,21 @@ impl Lookup {
     }
 }
 
+/// The address of one of a system's answers, where it is of a kind this library has.
+unsafe fn ip_of(info: &Info) -> Option[Ip] {
+    let is_ip = info.family == family_number(Family.V4) || info.family == family_number(Family.V6)
+    if !is_ip {
+        return None
+    }
+    Some(unsafe { RawAddress.read(info.address, info.size) }.address().ip)
+}
+
 unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
     let code = unsafe {
         comptime if target.os == Os.Windows {
-            if windows.start() is Err(failure) {
-                fail failure.error()
-            }
+            windows.start()?
             // Each byte is of ASCII, so it is a unit.
-            mut wide = NO_UNITS
+            mut wide: Array[u16, 255] = Array.filled(0)
             for nth in 0..name.len() {
                 wide[nth] = u16.from(name[nth])
             }
@@ -221,4 +187,23 @@ fn error(code: i32) -> NetError {
             _ => NetError.NoAnswer,
         }
     }
+}
+
+test "an address that is none of IPv4 or IPv6 is passed over" {
+    let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0)
+    mut raw = RawAddress.of(v4, Family.V4)
+    mut info = Info(
+        flags: 0,
+        family: family_number(Family.V4),
+        kind: SOCK_STREAM,
+        protocol: 0,
+        size: raw.len,
+        rest: 0,
+        name: from_address(0),
+        address: raw.pointer(),
+        next: 0,
+    )
+    assert(unsafe { ip_of(&info) } == Some(v4.ip))
+    info.family = family_number(Family.Unix)
+    assert(unsafe { ip_of(&info) } is None)
 }

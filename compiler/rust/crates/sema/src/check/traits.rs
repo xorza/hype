@@ -6,9 +6,12 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{NodeId, NodeList, TokenId};
 
-use crate::check::{Checker, Crossing, Inference, Obligation};
+use crate::check::body_tables::{Crossing, Obligation};
+use crate::check::{Checker, Inference};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
+use crate::program::error::check_error::CheckError;
+use crate::program::error::trait_error::TraitError;
 use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::module::Entity;
 use crate::program::package::Symbol;
@@ -46,11 +49,9 @@ impl Checker<'_> {
                 self.names.program.def_location(first.def),
                 self.names.program.def_location(second.def),
             );
-            return Some(Err(self.names.error(SemaError::MethodAmbiguous {
-                at,
-                first,
-                second,
-            })));
+            return Some(Err(self.names.error(SemaError::Trait(
+                TraitError::MethodAmbiguous { at, first, second },
+            ))));
         }
         let def = *self
             .names
@@ -61,14 +62,14 @@ impl Checker<'_> {
         let at = self.names.at_token(name);
         self.names.used(def, at);
         let trait_params = self.names.program.generics[first.def].clone();
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let inference = if let Some(args) = first.args {
             let args = self.names.args_in_instance(args);
-            let args = self.names.program.args[args].to_vec();
-            self.arg_stack.extend(args);
+            let args = self.names.program.types.args[args].to_vec();
+            self.walk.arg_stack.extend(args);
             Ok(Inference::None)
         } else {
-            self.arg_stack.push(Arg::Ty(ty));
+            self.walk.arg_stack.push(Arg::Ty(ty));
             let rest = trait_params.start + 1..trait_params.end;
             self.push_args(first.def, rest, None, node)
         };
@@ -100,23 +101,14 @@ impl Checker<'_> {
             _ if is_bound => Some(bounds),
             _ => None,
         };
-        if let Some(mut open) = held {
-            let mut seen = 0;
-            while let Some(next) = open.pop() {
-                seen += 1;
-                if seen > Program::SOLVE_DEPTH_MAX {
-                    break;
+        if let Some(held) = held {
+            for TraitRef { def, args } in program.with_supertraits(&held) {
+                if has_method(program, def) {
+                    found.push(Candidate {
+                        def,
+                        args: Some(args),
+                    });
                 }
-                if has_method(program, next.def) {
-                    let candidate = Candidate {
-                        def: next.def,
-                        args: Some(next.args),
-                    };
-                    if !found.contains(&candidate) {
-                        found.push(candidate);
-                    }
-                }
-                program.supertraits(next, &mut open);
             }
         } else {
             let module = &program.modules[module_id];
@@ -127,25 +119,14 @@ impl Checker<'_> {
                         .values()
                         .any(|import| import.target == Ok(Entity::Def(def)))
             };
-            for &(def, block) in &program.trait_impls {
+            let functions = &program.trait_functions;
+            let first = functions.partition_point(|&(name, _)| name < symbol);
+            for &(_, def) in functions[first..]
+                .iter()
+                .take_while(|each| each.0 == symbol)
+            {
                 // An effect's operations are called through its name alone.
-                if !program.is_effect(def)
-                    && has_method(program, def)
-                    && !found.iter().any(|candidate| candidate.def == def)
-                    && program.fits_impl_self(block, ty)
-                    && is_in_scope(def)
-                {
-                    found.push(Candidate { def, args: None });
-                }
-            }
-            // The traits of the operators a number has are the compiler's to give, and an
-            // iterator's `IntoIterator`.
-            for (item, def) in program.lang.iter() {
-                if program.is_builtin(item, ty)
-                    && has_method(program, def)
-                    && !found.iter().any(|candidate| candidate.def == def)
-                    && is_in_scope(def)
-                {
+                if !program.is_effect(def) && is_in_scope(def) && program.is_given(def, ty) {
                     found.push(Candidate { def, args: None });
                 }
             }
@@ -159,20 +140,13 @@ impl Checker<'_> {
         if !self.names.is_in_instance() {
             return false;
         }
-        let mut open = self.bounds_on(ty);
+        let bounds = self.bounds_on(ty);
         let program = &mut *self.names.program;
-        for _ in 0..Program::SOLVE_DEPTH_MAX {
-            let Some(next) = open.pop() else {
-                return false;
-            };
-            if let Some(&item) = program.trait_items.get(&(next.def, name))
-                && program.defs[item].kind == DefKind::Fn
-            {
-                return true;
-            }
-            program.supertraits(next, &mut open);
-        }
-        false
+        let held = program.with_supertraits(&bounds);
+        held.iter().any(|held| {
+            let item = program.trait_items.get(&(held.def, name));
+            item.is_some_and(|&item| program.defs[item].kind == DefKind::Fn)
+        })
     }
 
     /// The bounds the function being checked states of `ty`, as a generic function sees them,
@@ -208,13 +182,14 @@ impl Checker<'_> {
         let env = self.names.env();
         let env = index::to_usize(env.start)..index::to_usize(env.end);
         let stated = &self.names.program.predicates[env];
-        let mut open: Vec<TraitRef> = stated.iter().map(|bound| bound.trait_ref).collect();
-        for _ in 0..Program::SOLVE_DEPTH_MAX {
-            let Some(next) = open.pop() else {
+        let stated: Vec<TraitRef> = stated.iter().map(|bound| bound.trait_ref).collect();
+        let mut held = self.names.program.with_supertraits(&stated);
+        // One in an associated type of itself, with an argument that grows, has no end.
+        for nth in 0..Program::SUPERTRAITS_MAX {
+            let Some(&next) = held.get(nth) else {
                 return;
             };
-            let program = &mut *self.names.program;
-            program.supertraits(next, &mut open);
+            let program = &*self.names.program;
             let items: Vec<DefId> = program
                 .trait_items
                 .iter()
@@ -231,12 +206,16 @@ impl Checker<'_> {
                     .assoc_bounds(AssocTy { item, args }, &mut bounds);
                 for bound in bounds {
                     let args = self.names.args_in_instance(bound.args);
-                    let is_of = self.names.program.args[args][0] == Arg::Ty(ty);
+                    let is_of = self.names.program.types.args[args][0] == Arg::Ty(ty);
                     if is_of {
                         let def = bound.def;
                         out.push(TraitRef { def, args });
                     }
-                    open.push(bound);
+                    for each in self.names.program.with_supertraits(&[bound]) {
+                        if !held.contains(&each) {
+                            held.push(each);
+                        }
+                    }
                 }
             }
         }
@@ -261,17 +240,19 @@ impl Checker<'_> {
             .copied();
         let Some(def) = item.filter(|&def| self.names.program.defs[def].kind == DefKind::Fn) else {
             let of = FieldsOwner::Def(trait_def);
-            return Err(self.names.error(SemaError::NoMethod { of, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         self.names.used(def, at);
         let params = self.names.program.generics[trait_def].clone();
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let inference = self
             .push_args(trait_def, params.start..params.start + 1, None, node)
             .and_then(|own| {
                 let rest = self.push_args(trait_def, params.start + 1..params.end, written, node);
                 if rest.is_err() {
-                    self.arg_stack.truncate(mark);
+                    self.walk.arg_stack.truncate(mark);
                 }
                 rest.map(|rest| own.or(rest))
             });
@@ -289,7 +270,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let pushed = index::from_usize(self.arg_stack.len() - mark);
+        let pushed = index::from_usize(self.walk.arg_stack.len() - mark);
         let own = inference.and_then(|inference| {
             let rest = self.push_args(def, params.start + pushed..params.end, None, node);
             rest.map(|rest| inference.or(rest))
@@ -297,7 +278,7 @@ impl Checker<'_> {
         match own {
             Ok(inference) => Ok(self.take_args(def, mark, inference, node)),
             Err(reported) => {
-                self.arg_stack.truncate(mark);
+                self.walk.arg_stack.truncate(mark);
                 Err(reported)
             }
         }
@@ -307,7 +288,7 @@ impl Checker<'_> {
     /// the body's types are known.
     pub(super) fn oblige(&mut self, def: DefId, args: ArgsId, node: NodeId) {
         for nth in self.names.program.bounds[def].clone() {
-            self.obligations.push(Obligation {
+            self.body.obligations.push(Obligation {
                 bound: nth,
                 callee: def,
                 args,
@@ -320,7 +301,7 @@ impl Checker<'_> {
     /// of the function being checked hold.
     pub(super) fn settle_obligations(&mut self) {
         let env = self.names.env();
-        let obligations = core::mem::take(&mut self.obligations);
+        let obligations = core::mem::take(&mut self.body.obligations);
         for obligation in &obligations {
             // An argument that is an error is reported.
             let Ok(args) = self.resolved_args(obligation.args) else {
@@ -353,22 +334,22 @@ impl Checker<'_> {
                 self.names.unmet(unmet, at, bound_at);
             }
         }
-        self.obligations = obligations;
-        self.obligations.clear();
+        self.body.obligations = obligations;
+        self.body.obligations.clear();
     }
 
     /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
     pub(super) fn crosses(&mut self, ty: TyId, threads: ThreadMarks, node: NodeId) {
         if threads != ThreadMarks::NONE {
-            self.crossings.push(Crossing { ty, threads, node });
+            self.body.crossings.push(Crossing { ty, threads, node });
         }
     }
 
     /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
     pub(super) fn settle_crossings(&mut self) {
         let env = self.names.env();
-        for nth in 0..self.crossings.len() {
-            let Crossing { ty, threads, node } = self.crossings[nth];
+        for nth in 0..self.body.crossings.len() {
+            let Crossing { ty, threads, node } = self.body.crossings[nth];
             let ty = self.resolved(ty);
             for which in [ThreadTrait::Send, ThreadTrait::Sync] {
                 let program = &mut *self.names.program;
@@ -383,6 +364,6 @@ impl Checker<'_> {
                 }
             }
         }
-        self.crossings.clear();
+        self.body.crossings.clear();
     }
 }

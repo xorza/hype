@@ -1,5 +1,6 @@
 //! Tasks that wait in a line, each served in the order it came.
 
+use core.marker.Copy
 use tasks.task.Task
 
 /// One of them, which lies in the task's frame. What it waits at has a lock, held for each change.
@@ -12,6 +13,10 @@ pub struct Waiter[T] {
     before: Option[*mut Waiter[T]],
     after: Option[*mut Waiter[T]],
 }
+
+/// How the wait of a task stands.
+@derive(Copy)
+pub enum Waited { Done, Stopped, NotYet }
 
 pub struct Waiters[T] { first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
 
@@ -51,6 +56,20 @@ impl[T] Waiters[T] {
         Some(first)
     }
 
+    /// Looks whether the wait of a task that was put in the line is over. One that is stopped leaves the line.
+    pub unsafe fn poll(self: &mut Self, waiter: *mut Waiter[T]) -> Waited {
+        unsafe {
+            if (*waiter).is_done {
+                return Waited.Done
+            }
+            if !Task.is_stopped((*waiter).task) {
+                return Waited.NotYet
+            }
+            self.remove(waiter)
+            Waited.Stopped
+        }
+    }
+
     pub unsafe fn end_all(self: &mut Self) {
         unsafe {
             loop {
@@ -60,7 +79,7 @@ impl[T] Waiters[T] {
         }
     }
 
-    pub unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
+    unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
         unsafe {
             match (*waiter).before {
                 Some(before) => (*before).after = (*waiter).after,

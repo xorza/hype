@@ -186,7 +186,7 @@ async fn failures(listener: &TcpListener) -> Result[(), NetError]
             break
         }
     }
-    tell("closed: ${error}")
+    tell("closed: ${error}, and nobody to tell: ${near.finish() is Ok(_)}")
     Ok(())
 }
 

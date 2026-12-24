@@ -9,6 +9,7 @@ use collections::index;
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::instance_error::InstanceError;
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
@@ -62,7 +63,7 @@ impl Program {
                 Lazy::Done(fields) => fields.clone().map(|_| shape),
                 Lazy::Running | Lazy::Pending => {
                     let at = self.def_location(def);
-                    Err(self.report(SemaError::ShapeCycle { ty, at }))
+                    Err(self.report(SemaError::Instance(InstanceError::ShapeCycle { ty, at })))
                 }
             };
         }

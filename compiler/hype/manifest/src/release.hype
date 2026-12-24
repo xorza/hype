@@ -6,7 +6,7 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
-use entries.{Reader, string}
+use entries.Reader
 use error.{Form, ManifestError}
 use folder_path.is_inward
 use hex
@@ -47,14 +47,12 @@ export enum At {
 @derive(Copy, Eq, Hash)
 export struct CommitId { digest: Array[u8, 20] }
 
-comptime ZEROS: Array[u8, 20] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-
 /// How many digits name a commit to a reader.
 comptime SHORT_LEN: usize = 12
 
 impl CommitId {
     export fn new(text: &Str) -> Option[Self] {
-        mut commit = CommitId(digest: ZEROS)
+        mut commit = CommitId(digest: Array.filled(0))
         hex.read(text, commit.digest.as_mut_slice()).then(|| commit)
     }
 }
@@ -230,11 +228,7 @@ fn read_field[T](
     read: &fn(&Str) -> Option[T],
 ) -> Option[T] {
     let value = field?
-    let written = string(reader.ast, reader.text, value) else {
-        reader.expected(Form.Text, value)
-        return None
-    }
-    let given = read(written)
+    let given = read(reader.string(value)?)
     if given is None {
         reader.expected(form, value)
     }
@@ -245,14 +239,16 @@ fn read_field[T](
 /// [no address has](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
 comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', '}']
 
-/// Whether `text` is an address by a transport that no one between can change what is read by. So none
-/// starts with a `-`, which `git` would take for an option.
+/// Whether `text` is an address by a transport that no one between can change what is read by. Neither it
+/// nor its host starts with a `-`, which `git`, or the `ssh` it runs, would take for
+/// [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117).
 export fn is_repository(text: &Str) -> bool {
     let rest = text.strip_prefix("https://") else {
         text.strip_prefix("ssh://") else { return false }
     }
     !rest.is_empty() &&
         !rest.starts_with('/') &&
+        !rest.starts_with('-') &&
         // What an address is written with, so it stands in a string as it is.
         rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
         !NO_ADDRESS.iter().any(|no| rest.contains(*no))

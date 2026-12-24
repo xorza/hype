@@ -13,9 +13,12 @@ use core.convert.From
 use core.marker.Copy
 use hir.{Borrow, Expr, ExprId, LogicOp}
 use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.place_error.PlaceError
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
 use program.ty.{TyId, VarKind}
+use program.unbuilt.Unbuilt
 use syntax.node.{BinaryOp, Mutability, NodeId, UnaryOp}
 use syntax.number_type.Signedness
 use value.bin_op.BinOp
@@ -84,11 +87,11 @@ pub(parent) fn unary(
         .Ref => return reference(checker, Mutability.Shared, operand, node, expect),
         .RefMut => return reference(checker, Mutability.Mutable, operand, node, expect),
         .Deref => return deref(checker, operand, node),
-        .DerefMut => return checker.unsupported(node),
+        .DerefMut => return checker.unbuilt(Unbuilt.PointerOf, node),
     }
     let hint = operand_hint(checker, expect)
     let value = checker.infer_expr(operand, hint)
-    let ty = known(checker, checker.tys[value], operand)
+    let ty = known(checker, checker.body.tys[value], operand)
     if op == UnOp.Neg && !is_builtin_operand(checker, ty) {
         return negation_trait(checker, value, node)
     }
@@ -101,7 +104,7 @@ pub(parent) fn unary(
         .Neg, .Int(int) => int.signedness() == Signedness.Signed,
         .Neg, .Infer(..) => {
             // Whether it has a sign is known when the statement ends.
-            checker.negations.push(value)
+            checker.walk.negations.push(value)
             true
         },
         .Not, .Infer(var) => var.kind == VarKind.Int,
@@ -109,7 +112,7 @@ pub(parent) fn unary(
     }
     if !is_taken {
         let at = checker.names.at(operand)
-        checker.names.error(SemaError.Operand(ty:, at:)).drop()
+        checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
         ty = checker.error
     }
     checker.push(Expr.Unary(op:, operand: value), ty, node)
@@ -133,7 +136,7 @@ pub(parent) fn binary(
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)
-            let left_ty = known(checker, checker.tys[left], lhs)
+            let left_ty = known(checker, checker.body.tys[left], lhs)
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) {
                 return binary_trait(checker, op, left, rhs, node)
@@ -186,7 +189,7 @@ fn operand(checker: &mut Checker, op: BinOp, ty: TyId, operand: NodeId) -> TyId 
         return ty
     }
     let at = checker.names.at(operand)
-    checker.names.error(SemaError.Operand(ty:, at:)).drop()
+    checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
     checker.error
 }
 
@@ -224,11 +227,11 @@ fn assign(
         }
     }
     changeable(checker, place, Change.Assign)
-    match checker.exprs[place] {
-        .Deref(..) => {
+    match checker.body.exprs[place] {
+        .Deref(..) | .Slice(..) => {
             if is_unsized(checker.names.program, ty) {
                 let at = checker.names.at(lhs)
-                checker.names.error(SemaError.UnsizedAssigned(ty:, at:)).drop()
+                checker.names.error(SemaError.Place(PlaceError.UnsizedAssigned(ty:, at:))).drop()
             }
         },
         _ => { },

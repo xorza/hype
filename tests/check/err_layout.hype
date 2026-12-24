@@ -11,6 +11,8 @@ enum Kind { A, B }
 // and a type parameter, which may be any of them.
 @layout(c)
 struct Fields[T] {
+    address: *Str,
+    row: Array[*mut [u8], 2],
     plain: Plain,
     plains: Array[Plain, 2],
     kind: Kind,

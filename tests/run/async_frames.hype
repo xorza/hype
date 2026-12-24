@@ -275,6 +275,19 @@ async fn first_past(limit: u32) -> Result[u32, &Str] {
     fail "none"
 }
 
+/// A loop that waits and never begins: nothing leads to it but what would go on with it.
+async fn never_begun(times: u32) -> u32 {
+    let none: Option[u32] = None
+    mut sum = 3_u32
+    if none is Some(n) {
+        for nth in 0..times {
+            turn().await()
+            sum += n + nth
+        }
+    }
+    sum
+}
+
 async fn errors() -> u32 {
     let found = first_past(20).await() catch _ { return 0 }
     let none = first_past(1000).await() catch e { u32.from(e.len()) }
@@ -318,6 +331,8 @@ fn main(heap: Heap)
     })
     text.append("in ${count}\n")
     count = turns(async || text.append("${closures(heap).await()} "))
+    text.append("in ${count}\n")
+    count = turns(async || text.append("${never_begun(4).await()} "))
     text.append("in ${count}\n")
     count = turns(async || text.append("${errors().await()} "))
     text.append("in ${count}\n")

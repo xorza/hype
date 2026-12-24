@@ -107,6 +107,23 @@ impl Position for Parser {
 }
 
 fn scaled(v: Vec2) -> Vec2 { 2.0_f32.mul(v.move()) }
+
+// No type is a `Couple` of itself, so no `Wrap` is made by both of these, whose parameters are each
+// its own under one name.
+trait Make[T] {
+    fn make(value: T) -> Self
+}
+
+struct Wrap[T] { value: T }
+struct Couple[T] { left: T, right: T }
+
+impl[T: Copy] Make[T] for Wrap[T] {
+    fn make(value: T) -> Self { Wrap(value: value) }
+}
+
+impl[T: Copy] Make[Couple[T]] for Wrap[T] {
+    fn make(value: Couple[T]) -> Self { Wrap(value: value.left) }
+}
 //- ops
 pub trait Mul[Rhs] {
     type Output
@@ -123,4 +140,75 @@ impl Mul[Vec2] for f32 {
     type Output = Vec2
 
     fn mul(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self * rhs.x, y: self * rhs.y) }
+}
+
+// Many ways lead to `Low0`, and each trait counts once.
+trait Goal { fn reach(self: &Self) { } }
+
+trait Low0 { }
+
+trait Left1: Low0 { }
+
+trait Right1: Low0 { }
+
+trait Low1: Left1 + Right1 { }
+
+trait Left2: Low1 { }
+
+trait Right2: Low1 { }
+
+trait Low2: Left2 + Right2 { }
+
+trait Left3: Low2 { }
+
+trait Right3: Low2 { }
+
+trait Low3: Left3 + Right3 { }
+
+trait Left4: Low3 { }
+
+trait Right4: Low3 { }
+
+trait Low4: Left4 + Right4 { }
+
+trait Left5: Low4 { }
+
+trait Right5: Low4 { }
+
+trait Low5: Left5 + Right5 { }
+
+trait Left6: Low5 { }
+
+trait Right6: Low5 { }
+
+trait Low6: Left6 + Right6 { }
+
+trait Top: Goal + Low6 { }
+
+fn reached[T: Goal](x: &T) { x.reach() }
+
+fn reaches[T: Top](x: &T) {
+    x.reach()
+    reached(x)
+}
+
+// Two traits that each ask for both of what a type holds: each is asked once a level.
+trait Near { }
+
+trait Far { }
+
+impl Near for u8 { }
+
+impl Far for u8 { }
+
+struct Deep[T] { value: T }
+
+impl[T: Near + Far] Near for Deep[T] { }
+
+impl[T: Near + Far] Far for Deep[T] { }
+
+fn near[T: Near]() { }
+
+fn deep() {
+    near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]()
 }

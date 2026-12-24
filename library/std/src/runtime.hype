@@ -1,7 +1,6 @@
 //! What an executable's intrinsics call. Its heap is pools over the system's pages, in pages of
 //! their own.
 
-use core.marker.Copy
 use core.mem.size_of
 use core.ptr.from_address
 use core.sync.Atomic
@@ -9,7 +8,7 @@ use core.target
 use core.target.Os
 use intrinsics.{atomic_compare_swap, atomic_load}
 use platform.{linux_child, system}
-use pool.{PAGE, Pages, pages_of}
+use pool.{PAGE, SystemPages, pages_of}
 use pools
 use pools.Pools
 use threads.ThreadStart
@@ -17,20 +16,6 @@ use threads.ThreadStart
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
 /// program starts.
 struct Runtime { pools: u64 }
-
-/// The pages of the system the program is compiled for.
-@derive(Copy)
-struct SystemPages { }
-
-impl Pages for SystemPages {
-    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
-        unsafe { system.map(size, align) }
-    }
-
-    unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
-        unsafe { system.unmap(pointer, size) }
-    }
-}
 
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut u8] {

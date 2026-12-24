@@ -1,0 +1,6 @@
+src/main.hype:8:9: error: `Point` is a struct, written with its fields in `()`
+        shapes.Point => 1,
+        ^^^^^^^^^^^^
+src/main.hype:14:49: error: the result refers to `other`, and the result of a method that takes `self` by value depends on what that refers to alone, unless `from` after its type names others
+    fn other(self: Self, other: &Str) -> &Str { other }
+                                                ^^^^^

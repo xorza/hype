@@ -4,17 +4,21 @@ use core::mem;
 use core::ops::Range;
 
 use collections::index;
-use syntax::{FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
+use syntax::{FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
-use crate::check::{
-    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
-};
+use crate::check::body_tables::Inferred;
+use crate::check::walk::Called;
+use crate::check::{BeforeDot, Change, Checker, Expect, Inference, Reach, StatedArgs, Use};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
+use crate::program::error::check_error::{CheckError, NumberFunction};
+use crate::program::error::place_error::PlaceError;
+use crate::program::error::resolve_error::{ArgOf, Expected, ResolveError};
+use crate::program::error::trait_error::TraitError;
+use crate::program::error::{FieldsOwner, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
@@ -22,6 +26,7 @@ use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::{Value, ValueId};
@@ -33,8 +38,8 @@ impl Checker<'_> {
     /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
     /// pointer.
     pub(super) fn check_variadic(&mut self) {
-        for expr in self.exprs.ids() {
-            let Expr::Call { callee, args, .. } = self.exprs[expr] else {
+        for expr in self.body.exprs.ids() {
+            let Expr::Call { callee, args, .. } = self.body.exprs[expr] else {
                 continue;
             };
             let Ok(signature) = self.names.signature(callee) else {
@@ -43,10 +48,10 @@ impl Checker<'_> {
             if signature.arity == Arity::Fixed {
                 continue;
             }
-            let named = self.names.program.ty_lists[signature.params].len();
-            for nth in named..self.lists[args].len() {
-                let arg = self.lists[args][nth];
-                let ty = self.tys[arg];
+            let named = self.names.program.types.lists[signature.params].len();
+            for nth in named..self.body.lists[args].len() {
+                let arg = self.body.lists[args][nth];
+                let ty = self.body.tys[arg];
                 let is_taken = match self.kind(ty) {
                     // `isize` and `usize` are 64 bits.
                     TyKind::Int(int) => matches!(int.bits(), 32 | 64),
@@ -57,7 +62,8 @@ impl Checker<'_> {
                 };
                 if !is_taken {
                     let at = self.names.at(self.node(arg));
-                    self.names.error(SemaError::VariadicType { ty, at });
+                    self.names
+                        .error(SemaError::Check(CheckError::VariadicType { ty, at }));
                 }
             }
         }
@@ -90,7 +96,7 @@ impl Checker<'_> {
     /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
     /// parameters.
     pub(super) fn declared(&mut self, ty: TyId, args: ArgsId) -> TyId {
-        if self.names.program.args[args].is_empty() {
+        if self.names.program.types.args[args].is_empty() {
             return ty;
         }
         self.names.program.subst(ty, args)
@@ -111,7 +117,7 @@ impl Checker<'_> {
             StatedArgs::Own(args) => return Ok(args),
             StatedArgs::None | StatedArgs::First(_) => {}
         }
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let pushed = self.push_args(def, params, written.first(), node);
         Ok(self.take_args(def, mark, pushed?, node))
     }
@@ -128,7 +134,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let owned = index::from_usize(self.names.program.args[owner_args].len());
+        let owned = index::from_usize(self.names.program.types.args[owner_args].len());
         debug_assert!(owned <= params.end - params.start);
         for nth in 0..owned {
             let (type_marks, of_impl) = (
@@ -156,11 +162,11 @@ impl Checker<'_> {
             );
             if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (
                 of_impl.kind,
-                self.names.program.args[owner_args][index::to_usize(nth)],
+                self.names.program.types.args[owner_args][index::to_usize(nth)],
             ) && marks != type_marks
             {
                 let at = self.names.at(node);
-                self.held.push(MarkedArg {
+                self.body.held.push(MarkedArg {
                     ty,
                     of: ArgOf::Param {
                         def,
@@ -174,14 +180,14 @@ impl Checker<'_> {
         if owned == params.end - params.start {
             return Ok(owner_args);
         }
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         for nth in 0..index::to_usize(owned) {
-            let arg = self.names.program.args[owner_args][nth];
-            self.arg_stack.push(arg);
+            let arg = self.names.program.types.args[owner_args][nth];
+            self.walk.arg_stack.push(arg);
         }
         let own = params.start + owned..params.end;
         let inference = self.push_args(def, own, None, node).inspect_err(|_| {
-            self.arg_stack.truncate(mark);
+            self.walk.arg_stack.truncate(mark);
         })?;
         Ok(self.take_args(def, mark, inference, node))
     }
@@ -196,7 +202,7 @@ impl Checker<'_> {
         written: Option<NodeList>,
         node: NodeId,
     ) -> Result<Inference, Reported> {
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let count = params.end - params.start;
         let found = written.map_or(0, NodeList::len);
         // What stands for an effect's implementation is no argument written.
@@ -206,7 +212,11 @@ impl Checker<'_> {
             let at = self.names.at(node);
             return Err(self
                 .names
-                .error(SemaError::GenericArgCount { def, found, at }));
+                .error(SemaError::Resolve(ResolveError::GenericArgCount {
+                    def,
+                    found,
+                    at,
+                })));
         }
         let mut result = Ok(if found < count {
             Inference::Some
@@ -229,9 +239,9 @@ impl Checker<'_> {
                         marks.sizing = Sizing::Unsized;
                     }
                     let types = &mut self.names.program.types;
-                    let ty = self.infer.fresh(VarKind::Any, types);
+                    let ty = self.body.infer.fresh(VarKind::Any, types);
                     let at = self.names.at(node);
-                    self.held.push(MarkedArg {
+                    self.body.held.push(MarkedArg {
                         ty,
                         of: ArgOf::Param {
                             def,
@@ -243,17 +253,17 @@ impl Checker<'_> {
                     Ok(Arg::Ty(ty))
                 }
                 (_, GenericKind::Value(ty)) => ty.map(|ty| {
-                    let values = &mut self.names.program.values;
-                    Arg::Value(self.infer.fresh_value(ty, values))
+                    let values = &mut self.names.program.types.values;
+                    Arg::Value(self.body.infer.fresh_value(ty, values))
                 }),
             };
             match arg {
-                Ok(arg) => self.arg_stack.push(arg),
+                Ok(arg) => self.walk.arg_stack.push(arg),
                 Err(reported) => result = Err(reported),
             }
         }
         if result.is_err() {
-            self.arg_stack.truncate(mark);
+            self.walk.arg_stack.truncate(mark);
         }
         result
     }
@@ -267,10 +277,15 @@ impl Checker<'_> {
         inference: Inference,
         node: NodeId,
     ) -> ArgsId {
-        let args = self.names.program.args.intern(&self.arg_stack[mark..]);
-        self.arg_stack.truncate(mark);
+        let args = self
+            .names
+            .program
+            .types
+            .args
+            .intern(&self.walk.arg_stack[mark..]);
+        self.walk.arg_stack.truncate(mark);
         if inference == Inference::Some {
-            self.inferred.push(Inferred { def, args, node });
+            self.body.inferred.push(Inferred { def, args, node });
         }
         args
     }
@@ -278,8 +293,8 @@ impl Checker<'_> {
     /// Binds each variable of `args` that is free to the error: what is reported says why
     /// nothing states it.
     pub(super) fn forget_args(&mut self, args: ArgsId) {
-        for nth in 0..self.names.program.args[args].len() {
-            match self.names.program.args[args][nth] {
+        for nth in 0..self.names.program.types.args[args].len() {
+            match self.names.program.types.args[args][nth] {
                 Arg::Ty(ty) => self.forget_ty(ty),
                 Arg::Value(value) => self.forget_value(value),
             }
@@ -288,9 +303,9 @@ impl Checker<'_> {
 
     /// As [`forget_args`](Self::forget_args), of each variable in `ty`.
     pub(super) fn forget_ty(&mut self, ty: TyId) {
-        let ty = self.infer.resolve(&self.names.program.types, ty);
+        let ty = self.body.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
-            TyKind::Infer(var) => self.infer.bind(var, self.error),
+            TyKind::Infer(var) => self.body.infer.bind(var, self.error),
             TyKind::Ref { pointee: inner, .. }
             | TyKind::Ptr { pointee: inner, .. }
             | TyKind::Slice(inner) => self.forget_ty(inner),
@@ -299,14 +314,14 @@ impl Checker<'_> {
                 self.forget_value(len);
             }
             TyKind::Tuple(fields) => {
-                for nth in 0..self.names.program.tuples[fields].len() {
-                    self.forget_ty(self.names.program.tuples[fields][nth].ty);
+                for nth in 0..self.names.program.types.tuples[fields].len() {
+                    self.forget_ty(self.names.program.types.tuples[fields][nth].ty);
                 }
             }
             TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.forget_args(args),
             TyKind::Fn(FnTy { params, ret, .. }) => {
-                for nth in 0..self.names.program.ty_lists[params].len() {
-                    self.forget_ty(self.names.program.ty_lists[params][nth]);
+                for nth in 0..self.names.program.types.lists[params].len() {
+                    self.forget_ty(self.names.program.types.lists[params][nth]);
                 }
                 self.forget_ty(ret);
             }
@@ -325,10 +340,10 @@ impl Checker<'_> {
     }
 
     fn forget_value(&mut self, value: ValueId) {
-        let values = &self.names.program.values;
-        let resolved = self.infer.resolve_value(values, value);
+        let values = &self.names.program.types.values;
+        let resolved = self.body.infer.resolve_value(values, value);
         if let Ok(Value::Infer { index, .. }) = resolved.map(|value| values[value]) {
-            self.infer.bind_value(index, Err(Reported(())));
+            self.body.infer.bind_value(index, Err(Reported(())));
         }
     }
 
@@ -380,13 +395,13 @@ impl Checker<'_> {
                     return self.call_fn(place, callee, args, node);
                 }
                 // A value indexed, which is called in no batch yet.
-                None => Err(self.names.unsupported(callee)),
+                None => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
             },
             Node::Paren { .. } => {
                 let place = self.place(callee, Expect::None);
                 return self.call_fn(place, callee, args, node);
             }
-            _ => Err(self.names.unsupported(callee)),
+            _ => Err(self.names.unbuilt(Unbuilt::Callee, callee)),
         };
         match named {
             Ok((Named::Def(def), written)) => match self.names.program.defs[def].kind {
@@ -408,7 +423,7 @@ impl Checker<'_> {
                 return self.variant_value(def, StatedArgs::None, variant, args, node);
             }
             Ok((Named::Builtin(Builtin::Unchecked), _)) => {
-                self.names.unsupported(callee);
+                self.names.unbuilt(Unbuilt::TypeName, callee);
             }
             Ok((Named::Module(_) | Named::Builtin(_), _)) => {
                 self.expected(Expected::Function, callee);
@@ -467,7 +482,9 @@ impl Checker<'_> {
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
                     let (of, at) = (FieldsOwner::Ty(ty), self.names.at_token(name));
-                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                    Err(self
+                        .names
+                        .error(SemaError::Check(CheckError::NoMethod { of, at })))
                 });
                 if let Ok((def, instance)) = found {
                     return self.call_function(def, None, instance, args, node, expect);
@@ -504,8 +521,17 @@ impl Checker<'_> {
                     let ty = self.names.intern(TyKind::Str);
                     (FieldsOwner::Ty(ty), Program::NO_ARGS, ty)
                 }
-                Owner::Array | Owner::Slice | Owner::Ptr(_) => {
-                    unreachable!("an array, a slice and a pointer have no name before a dot")
+                Owner::Array => {
+                    let args = self.array_args(written, name, base)?;
+                    let &[Arg::Ty(elem), Arg::Value(len)] = &self.names.program.types.args[args]
+                    else {
+                        unreachable!("an array has a type and a number");
+                    };
+                    let ty = self.names.intern(TyKind::Array { elem, len });
+                    (FieldsOwner::Ty(ty), args, ty)
+                }
+                Owner::Slice | Owner::Ptr(_) => {
+                    unreachable!("a slice and a pointer have no name before a dot")
                 }
                 Owner::Effect(_) => unreachable!("an effect is no type"),
             };
@@ -516,7 +542,9 @@ impl Checker<'_> {
             } else {
                 self.trait_method(ty, name, node).unwrap_or_else(|| {
                     let at = self.names.at_token(name);
-                    Err(self.names.error(SemaError::NoMethod { of, at }))
+                    Err(self
+                        .names
+                        .error(SemaError::Check(CheckError::NoMethod { of, at })))
                 })
             };
             if found.is_err() {
@@ -529,6 +557,52 @@ impl Checker<'_> {
         }
         self.arguments_alone(args);
         self.error_expr(node)
+    }
+
+    /// The type of the values and their number of the `Array` at `base`, before the function
+    /// `name`: those `written`, or, before a function of its own blocks, ones the end of the body
+    /// states.
+    fn array_args(
+        &mut self,
+        written: StatedArgs,
+        name: TokenId,
+        base: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let symbol = self.names.symbol(name);
+        let own = self.names.program.methods.get(&(Owner::Array, symbol));
+        let ty = match (written, own.copied()) {
+            (StatedArgs::Own(args), _) => return Ok(args),
+            (StatedArgs::None, Some(def)) => {
+                let types = &mut self.names.program.types;
+                let elem = self.body.infer.fresh(VarKind::Any, types);
+                let len = self
+                    .body
+                    .infer
+                    .fresh_value(IntType::Usize, &mut types.values);
+                let args = types.args.intern(&[Arg::Ty(elem), Arg::Value(len)]);
+                self.body.inferred.push(Inferred {
+                    def,
+                    args,
+                    node: base,
+                });
+                self.body.held.push(MarkedArg {
+                    ty: elem,
+                    of: ArgOf::Element,
+                    marks: Marks::NONE,
+                    at: self.names.at(base),
+                });
+                return Ok(args);
+            }
+            _ => self.names.array_ty(written.first(), Audience::Module, base),
+        };
+        let ty = self.names.in_instance(ty);
+        match self.kind(ty) {
+            TyKind::Array { elem, len } => {
+                let args = [Arg::Ty(elem), Arg::Value(len)];
+                Ok(self.names.program.types.args.intern(&args))
+            }
+            _ => Err(Reported(())),
+        }
     }
 
     /// Checks the arguments of a call that nothing states the parameters of, each by itself.
@@ -566,7 +640,9 @@ impl Checker<'_> {
                             Ok((BeforeDot::Type(Owner::Adt(def)), written))
                         }
                         DefKind::Trait => Ok((BeforeDot::Trait(def), written)),
-                        DefKind::Fn | DefKind::ExternFn => Err(self.names.unsupported(callee)),
+                        DefKind::Fn | DefKind::ExternFn => {
+                            Err(self.names.unbuilt(Unbuilt::BeforeDot, callee))
+                        }
                         DefKind::Closure => unreachable!("a closure has no name a program writes"),
                         DefKind::Effect => Ok((BeforeDot::Effect(def), written)),
                         DefKind::Comptime => {
@@ -597,11 +673,14 @@ impl Checker<'_> {
                 Named::Builtin(Builtin::Str) if matches!(written, StatedArgs::None) => {
                     return Ok((BeforeDot::Type(Owner::Str), StatedArgs::None));
                 }
+                Named::Builtin(Builtin::Array) => {
+                    return Ok((BeforeDot::Type(Owner::Array), written));
+                }
                 Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
                 // The other types of the language take functions with the blocks of some
                 // arguments of a type.
                 Named::Module(_) | Named::Builtin(_) => {
-                    return Err(self.names.unsupported(callee));
+                    return Err(self.names.unbuilt(Unbuilt::BeforeDot, callee));
                 }
             };
             Ok((
@@ -627,7 +706,9 @@ impl Checker<'_> {
         }
         if written.first().is_some() {
             let at = self.names.at(node);
-            return Some(Err(self.names.error(SemaError::NotGeneric { at })));
+            return Some(Err(self
+                .names
+                .error(SemaError::Resolve(ResolveError::NotGeneric { at }))));
         }
         let found = self.method_named(owner, FieldsOwner::Def(effect), name);
         Some(found.and_then(|def| {
@@ -664,7 +745,9 @@ impl Checker<'_> {
         let symbol = self.names.symbol(name);
         let at = self.names.at_token(name);
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
-            return Err(self.names.error(SemaError::NoMethod { of, at }));
+            return Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         if !self.may_call(def) {
             return Err(self.names.unseen(def, at));
@@ -723,7 +806,9 @@ impl Checker<'_> {
                 _ => FieldsOwner::Ty(ty),
             };
             let at = self.names.at_token(name);
-            break Err(self.names.error(SemaError::NoMethod { of, at }));
+            break Err(self
+                .names
+                .error(SemaError::Check(CheckError::NoMethod { of, at })));
         };
         let method = found.and_then(|(def, instance)| {
             if let Some(effect) = self.names.program.operation_of(def) {
@@ -735,7 +820,8 @@ impl Checker<'_> {
                 Ok(_) => {
                     let at = self.names.at_token(name);
                     let declared = self.names.program.def_location(def);
-                    self.names.error(SemaError::NoReceiver { at, declared });
+                    self.names
+                        .error(SemaError::Check(CheckError::NoReceiver { at, declared }));
                     self.forget_args(instance);
                     return Err(Reported(()));
                 }
@@ -750,7 +836,7 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
-        let this = self.names.program.ty_lists[signature.params][0];
+        let this = self.names.program.types.lists[signature.params][0];
         let this = self.declared(this, instance);
         let receiver = match self.kind(this) {
             // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
@@ -792,11 +878,11 @@ impl Checker<'_> {
             }
             TyKind::Array { elem, len } => {
                 let args = [Arg::Ty(elem), Arg::Value(len)];
-                let args = self.names.program.args.intern(&args);
+                let args = self.names.program.types.args.intern(&args);
                 (Owner::Array, args, FieldsOwner::Ty(ty))
             }
             TyKind::Slice(elem) => {
-                let args = self.names.program.args.intern(&[Arg::Ty(elem)]);
+                let args = self.names.program.types.args.intern(&[Arg::Ty(elem)]);
                 (Owner::Slice, args, FieldsOwner::Ty(ty))
             }
             TyKind::Str => (Owner::Str, Program::NO_ARGS, FieldsOwner::Ty(ty)),
@@ -804,7 +890,7 @@ impl Checker<'_> {
                 mutability,
                 pointee,
             } => {
-                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
+                let args = self.names.program.types.args.intern(&[Arg::Ty(pointee)]);
                 (Owner::Ptr(mutability), args, FieldsOwner::Ty(ty))
             }
             _ => return self.trait_method(ty, name, node),
@@ -817,12 +903,12 @@ impl Checker<'_> {
         if let Some(own) = own.filter(|&own| self.may_call(own))
             && let Some(given) = self.trait_candidates(ty, symbol).first()
         {
-            let error = SemaError::MethodOwnAndTrait {
+            let error = SemaError::Trait(TraitError::MethodOwnAndTrait {
                 at: self.names.at_token(name),
                 of,
                 own: self.names.program.def_location(own),
                 given_by: given.def,
-            };
+            });
             return Some(Err(self.names.error(error)));
         }
         let found = self.method_named(owner, of, name);
@@ -844,16 +930,18 @@ impl Checker<'_> {
         let signature = self.names.signature(def);
         if self.names.program.is_destructor(def) {
             let at = self.names.at(node);
-            self.names.error(SemaError::DestroyCalled { at });
+            self.names
+                .error(SemaError::Check(CheckError::DestroyCalled { at }));
         }
         if let Ok(Signature {
             safety: Safety::Unsafe,
             ..
         }) = signature
-            && self.unsafe_depth == 0
+            && self.walk.unsafe_depth == 0
         {
             let at = self.names.at(node);
-            self.names.error(SemaError::UnsafeCall { at });
+            self.names
+                .error(SemaError::Check(CheckError::UnsafeCall { at }));
         }
         let intrinsic = self.names.program.intrinsics.get(&def);
         if matches!(intrinsic, Some(Ok(Intrinsic::NotImplemented))) {
@@ -873,16 +961,16 @@ impl Checker<'_> {
         if !is_counted {
             let at = self.names.at(node);
             self.names.error(match arity {
-                Arity::Fixed => SemaError::ArgumentCount {
+                Arity::Fixed => SemaError::Check(CheckError::ArgumentCount {
                     expected: param_count,
                     found: args.len(),
                     at,
-                },
-                Arity::Variadic => SemaError::ArgumentCountLeast {
+                }),
+                Arity::Variadic => SemaError::Check(CheckError::ArgumentCountLeast {
                     least: param_count,
                     found: args.len(),
                     at,
-                },
+                }),
             });
         }
         // What is reported says why nothing states an argument.
@@ -900,19 +988,20 @@ impl Checker<'_> {
             }
             _ => None,
         };
-        let around = mem::replace(&mut self.called, called);
-        let mark = self.stack.len();
-        self.stack.extend(receiver);
+        let around = mem::replace(&mut self.walk.called, called);
+        let mark = self.walk.stack.len();
+        self.walk.stack.extend(receiver);
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
             let mut param = signature.ok().and_then(|signature| {
-                let params = &self.names.program.ty_lists[signature.params];
+                let params = &self.names.program.types.lists[signature.params];
                 let param = params.get(index::to_usize(nth + first)).copied();
                 param.filter(|_| nth < param_count)
             });
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);
-                self.names.error(SemaError::LabeledArgument { at });
+                self.names
+                    .error(SemaError::Check(CheckError::LabeledArgument { at }));
                 (arg, param) = (value, None);
             }
             let expect = match (param, arity) {
@@ -929,9 +1018,9 @@ impl Checker<'_> {
                 (None, Arity::Fixed) => Expect::Type(self.error),
             };
             let arg = self.argument(arg, expect);
-            self.stack.push(arg);
+            self.walk.stack.push(arg);
         }
-        self.called = around;
+        self.walk.called = around;
         if let Ok(signature) = signature
             && signature.effects != Program::NO_EFFECTS
         {
@@ -969,11 +1058,12 @@ impl Checker<'_> {
     fn no_arguments(&mut self, args: NodeList, node: NodeId) {
         if !args.is_empty() {
             let at = self.names.at(node);
-            self.names.error(SemaError::ArgumentCount {
-                expected: 0,
-                found: args.len(),
-                at,
-            });
+            self.names
+                .error(SemaError::Check(CheckError::ArgumentCount {
+                    expected: 0,
+                    found: args.len(),
+                    at,
+                }));
         }
     }
 
@@ -983,12 +1073,8 @@ impl Checker<'_> {
         self.no_arguments(args, node);
         let value = self.place(value, Expect::None);
         let ty = self.ty(value);
-        if self.names.program.is_must_close(ty) {
-            let at = self.names.at(node);
-            self.names.error(SemaError::DropMustClose { ty, at });
-        } else {
-            self.ask(ty, self.names.at(node), Question::Dropped);
-        }
+        // One that may not is reported, and ends all the same.
+        let _is_allowed = self.allowed(ty, self.names.at(node), Use::Dropped);
         let value = match self.reach(value) {
             Some(reach) => self.ended(value, reach),
             None => value,
@@ -1006,7 +1092,8 @@ impl Checker<'_> {
         }
         let Some(reach) = self.reach(place) else {
             let at = self.names.at(base);
-            self.names.error(SemaError::MoveOfValue { at });
+            self.names
+                .error(SemaError::Place(PlaceError::MoveOfValue { at }));
             return self.error_expr(node);
         };
         self.ended(place, reach)
@@ -1021,13 +1108,15 @@ impl Checker<'_> {
             Reach::Borrowed(_) | Reach::Indexed | Reach::Captured(..) | Reach::Guarded(_) => {
                 let at = self.names.at(node);
                 self.names.error(match reach {
-                    Reach::Indexed => SemaError::EndOfIndex { at },
+                    Reach::Indexed => SemaError::Place(PlaceError::EndOfIndex { at }),
                     Reach::Captured(binding, why) => self.out_of_capture(binding, why, at),
                     Reach::Guarded(binding) => self.taken_in_guard(binding, at),
-                    Reach::Borrowed(through) => SemaError::EndBehindReference { through, at },
+                    Reach::Borrowed(through) => {
+                        SemaError::Place(PlaceError::EndBehindReference { through, at })
+                    }
                     Reach::Owned => unreachable!("matched above"),
                 });
-                self.tys[place] = self.error;
+                self.body.tys[place] = self.error;
                 place
             }
         }

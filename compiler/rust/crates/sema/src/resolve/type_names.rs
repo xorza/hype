@@ -9,12 +9,14 @@ use syntax::{Node, NodeId, NumberType, TokenId, UnaryOp};
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
-use crate::program::ty::{ArgsId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::{Behind, Local, Named, Resolver};
 
 /// What the first name in an expression says the expression is.
@@ -183,7 +185,7 @@ impl Resolver<'_> {
             Lazy::Done(Err(Reported(()))) => return self.intern(TyKind::Error),
             Lazy::Running => {
                 let at = self.program.def_location(def);
-                self.error(SemaError::TypeNameCycle { def, at });
+                self.error(SemaError::Resolve(ResolveError::TypeNameCycle { def, at }));
                 return self.intern(TyKind::Error);
             }
             Lazy::Pending => {}
@@ -254,13 +256,21 @@ impl Resolver<'_> {
         let builtin = match self.program.types[ty] {
             TyKind::Error => return Err(Reported(())),
             TyKind::Adt { def, args } => return Ok((Named::Def(def), Some(args))),
+            TyKind::Array { elem, len } => {
+                let args = self
+                    .program
+                    .types
+                    .args
+                    .intern(&[Arg::Ty(elem), Arg::Value(len)]);
+                return Ok((Named::Builtin(Builtin::Array), Some(args)));
+            }
             TyKind::Int(ty) => Builtin::Number(NumberType::Int(ty)),
             TyKind::Float(ty) => Builtin::Number(NumberType::Float(ty)),
             TyKind::Bool => Builtin::Bool,
             TyKind::Char => Builtin::Char,
             TyKind::Str => Builtin::Str,
             // As one of these has no name before a dot.
-            _ => return Err(self.unsupported(node)),
+            _ => return Err(self.unbuilt(Unbuilt::NamedType, node)),
         };
         Ok((Named::Builtin(builtin), None))
     }

@@ -14,7 +14,8 @@ use crate::mir::lower::{Given, GivenAs, Implementation};
 use crate::mir::{Callee, Operand, Point, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::DefId;
-use crate::program::error::{EffectHeld, SemaError};
+use crate::program::error::SemaError;
+use crate::program::error::effect_error::{EffectError, EffectHeld};
 use crate::program::ty::{Arg, DynTy, TyId, TyKind};
 
 /// Where a closure a value holds may come from.
@@ -85,7 +86,11 @@ impl Borrowck<'_> {
             let (_, regions) = self.place(place);
             if let Some(held) = self.held(&origins, regions, Refused::One(effect)) {
                 let at = self.location(self.node(at));
-                errors.push(SemaError::OperationReached { effect, held, at });
+                errors.push(SemaError::Effect(EffectError::OperationReached {
+                    effect,
+                    held,
+                    at,
+                }));
             }
         }
         for Implementation {
@@ -106,7 +111,11 @@ impl Borrowck<'_> {
                 });
             if let Some(held) = held {
                 let at = self.location(node);
-                errors.push(SemaError::ImplementationReaches { effect, held, at });
+                errors.push(SemaError::Effect(EffectError::ImplementationReaches {
+                    effect,
+                    held,
+                    at,
+                }));
             }
         }
     }
@@ -262,7 +271,7 @@ impl Program {
             | TyKind::Ptr { pointee: inner, .. }
             | TyKind::Array { elem: inner, .. }
             | TyKind::Slice(inner) => self.any_held(inner, is_arg, seen, is_one),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.any_held(field.ty, is_arg, seen, is_one)),
             // In the types of its function's parameters, as the closure has them.
@@ -272,7 +281,7 @@ impl Program {
                 self.any_held(captures, is_arg, seen, is_one)
             }
             TyKind::Adt { def, args } => {
-                if self.args[args].iter().any(|&arg| match arg {
+                if self.types.args[args].iter().any(|&arg| match arg {
                     Arg::Ty(arg) => self.any_held(arg, is_arg, seen, is_one),
                     Arg::Value(_) => false,
                 }) {

@@ -172,3 +172,28 @@ fn numbers(p: Point) {
     mut m: f64 = 1.0
     m *= Point(x: 1)
 }
+
+struct Counted { reads: i32, at: &mut i32 }
+
+impl Index[usize] for Counted {
+    type Output = &mut i32
+
+    fn index(self: &Self, index: usize) -> &&mut i32 { &self.at }
+}
+
+impl IndexMut[usize] for Counted {
+    fn index_mut(self: &mut Self, index: usize) -> &mut &mut i32 {
+        self.reads += 1
+        &mut self.at
+    }
+}
+
+// A call the program writes stays the one it wrote, and `index_mut` changes what it is lent, though
+// a `&mut` in it is all that is written through.
+fn written(mut grid: Grid, at: &mut i32) {
+    *grid.index(0_usize) = 5
+    *(&grid).index(0_usize) = 5
+    *Index.index(&grid, 0_usize) = 5
+    let counted = Counted(reads: 0, at:)
+    *counted[0] = 5
+}

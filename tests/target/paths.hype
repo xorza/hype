@@ -1,0 +1,73 @@
+//- package
+name = "corpus.paths"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The parts of a path, which ask no file, and a path read from a folder: Windows alone has a `\`, drives and
+// shares, and what starts with one separator is on a drive that is not named.
+use core.alloc.Heap
+use core.path
+use std.out.Out
+
+fn show(p: &Str)
+        uses Out {
+    let parent = path.parent(p) else "none"
+    let name = path.name(p) else "none"
+    let stem = path.stem(p) else "none"
+    let extension = path.extension(p) else "none"
+    Out.print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let paths = [
+        "src/main.hype",
+        "/usr/a.tar.gz",
+        "a",
+        "a//b///",
+        "/",
+        "/a",
+        "",
+        ".",
+        "a/..",
+        "a/.hidden",
+        "a./b",
+        "end.",
+        "a\\b",
+        "c:",
+        "c:a",
+        "c:/",
+        "c:/a/b",
+        "c:\\a\\b",
+        "//server",
+        "//server/share",
+        "//server/share/",
+        "//server/share/a/b",
+        "\\\\server\\share\\a",
+        "///a/b",
+    ]
+    for p in &paths {
+        show(*p)
+    }
+    let joined = [
+        (folder: "a", path: "b/c"),
+        (folder: "a/", path: "b"),
+        (folder: "", path: "b"),
+        (folder: "a", path: "/b"),
+        (folder: "a", path: ""),
+        (folder: "c:", path: "a"),
+        (folder: "c:", path: "/a"),
+        (folder: "c:/", path: "a"),
+        (folder: "c:/work", path: "a"),
+        (folder: "c:/work", path: "/a"),
+        (folder: "c:/work", path: "d:a"),
+        (folder: "c:/work", path: "d:/a"),
+        (folder: "//server/share", path: "a"),
+        (folder: "//server/share", path: "/a"),
+        (folder: "//server/share/b", path: "/a"),
+        (folder: "c:/work", path: "//server/share"),
+    ]
+    for (folder:, path: p) in &joined {
+        Out.print("'${*folder}' '${*p}': '${path.join(heap, *folder, *p)}'")
+    }
+}

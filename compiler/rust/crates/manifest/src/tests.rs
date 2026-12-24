@@ -346,6 +346,11 @@ fn each_wrong_dependency_is_an_error() {
             expected(Form::Dependencies, 16, 17),
         ),
         ("dependencies = (a: 1)", expected(Form::Source, 19, 20)),
+        // With a field that has no name nothing more of it is read.
+        (
+            "dependencies = (a: (1, options: (x: \"t\")))",
+            expected(Form::Source, 19, 41),
+        ),
         (
             "dependencies = (a: (b: \"x\"))",
             expected(Form::Source, 19, 27),
@@ -596,6 +601,19 @@ fn each_wrong_line_of_a_workspace_is_an_error() {
         ("members = [\"a//b\"]", member_form(17)),
         ("members = [\"C:/a\"]", member_form(17)),
         ("members = [\"a\\\\b\"]", member_form(17)),
+        // Nor one that some system has no file of.
+        ("members = [\"aux\"]", member_form(16)),
+        ("members = [\"a./b\"]", member_form(17)),
+        ("members = [\"b?\"]", member_form(15)),
+        // Two that some system takes for one: the second is bytes 16..21, and 18..23.
+        (
+            "members = [\"b\", \"B/c\"]",
+            vec![ManifestError::DuplicateMember { at: at(16, 21) }],
+        ),
+        (
+            "members = [\"b/c\", \"b/C\"]",
+            vec![ManifestError::DuplicateMember { at: at(18, 23) }],
+        ),
         // It has no workspace to take a dependency from: the word is bytes 33..42.
         (
             "members = []\ndependencies = (a: workspace)",

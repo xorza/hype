@@ -3,9 +3,9 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use ir.inst
 use reg.{FpReg, Reg}
-use syntax.number_type.FloatType
 use width.Width
 
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
@@ -25,6 +25,9 @@ pub(parent) enum Inst {
     Imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64),
     /// `rd = rn op rm`.
     Binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg),
+    /// `add rd, rn, rm, uxtx`: `Add` of two registers where `rn` is the stack pointer or any but
+    /// the zero register.
+    AddToBase(rd: Reg, rn: Reg, rm: Reg),
     /// `and`, `orr` or `eor` of a register and a number, one of those [`Mask`] is of. `rd` may be the
     /// zero register, and with `Ands` it sets the flags, as `tst`.
     Logical(op: LogicalOp, rd: Reg, rn: Reg, mask: Mask),
@@ -182,20 +185,9 @@ pub(parent) enum Cond {
     Le,
 }
 
-@derive(Copy, Eq)
-pub(parent) enum FloatSize {
-    /// An `f32`, with a general register read as its low 32 bits.
-    S,
-    /// An `f64`.
-    D,
-}
-
 /// How many bytes of a floating-point register a load or a store moves: 1, 2, 4, 8 or 16.
 @derive(Copy, Eq)
 pub(parent) enum FpWidth { B, H, S, D, Q }
-
-@derive(Copy, Eq)
-pub(parent) enum FloatOp { Add, Sub, Mul, Div }
 
 /// How far a `b` and a `bl` reach, in instructions: 26 bits with a sign.
 pub(parent) comptime BRANCH_REACH: i64 = 1 << 25
@@ -235,13 +227,14 @@ pub(parent) fn sign_of(rd: Reg, rn: Reg) -> Inst {
 }
 
 /// Whether a load or a store of `bytes` reaches `offset` from its base by itself.
-pub(parent) fn is_scaled(offset: u64, bytes: u64) -> bool {
-    offset % bytes == 0 && offset / bytes < 1 << 12
+pub(parent) fn is_scaled(offset: i64, bytes: u64) -> bool {
+    let bytes = i64.from(bytes)
+    offset >= 0 && offset % bytes == 0 && offset / bytes < 1 << 12
 }
 
 /// An offset as a load and a store hold it: counted in the bytes they move, in 12 bits.
 fn scaled(offset: u64, bytes: u64) -> u64 {
-    assert(is_scaled(offset, bytes))
+    assert(is_scaled(i64.from(offset), bytes))
     offset / bytes << 10
 }
 
@@ -384,32 +377,23 @@ impl Cond {
     }
 }
 
-impl FloatSize {
-    pub(parent) fn of(ty: FloatType) -> Self {
-        match ty {
-            .F32 => FloatSize.S,
-            .F64 => FloatSize.D,
-        }
+/// The bit that tells an `f64` operation from an `f32` one.
+fn size_field(size: FloatSize) -> u64 {
+    match size {
+        .S => 0,
+        .D => 1 << 22,
     }
+}
 
-    /// How a load or a store moves one.
-    pub(parent) fn width(self: Self) -> FpWidth {
-        match self {
+impl FpWidth {
+    /// How a load or a store moves a float.
+    pub(parent) fn of(size: FloatSize) -> Self {
+        match size {
             .S => FpWidth.S,
             .D => FpWidth.D,
         }
     }
 
-    /// The bit that tells an `f64` operation from an `f32` one.
-    fn field(self: Self) -> u64 {
-        match self {
-            .S => 0,
-            .D => 1 << 22,
-        }
-    }
-}
-
-impl FpWidth {
     pub(parent) fn bytes(self: Self) -> u64 {
         match self {
             .B => 1,
@@ -459,6 +443,9 @@ impl Inst {
                     1 << 22 | imm >> 12 << 10
                 }
                 word | imm | or_sp(rn) << 5
+            },
+            .AddToBase(rd:, rn:, rm:) => {
+                0x8b20_6000 | or_zr(rm) << 16 | or_sp(rn) << 5 | or_sp(rd)
             },
             .Binary(op:, rd:, rn:, rm:) => {
                 let word: u64 = match op {
@@ -627,7 +614,7 @@ impl Inst {
                     .Add => 0x1e20_2800,
                     .Sub => 0x1e20_3800,
                 }
-                word | size.field() | fp(rm) << 16 | fp(rn) << 5 | fp(rd)
+                word | size_field(size) | fp(rm) << 16 | fp(rn) << 5 | fp(rd)
             },
             .FloatUnary(op:, size:, rd:, rn:) => {
                 let word: u64 = match op {
@@ -637,24 +624,24 @@ impl Inst {
                     .Ceil => 0x1e24_c000,
                     .Trunc => 0x1e25_c000,
                 }
-                word | size.field() | fp(rn) << 5 | fp(rd)
+                word | size_field(size) | fp(rn) << 5 | fp(rd)
             },
             .Fmadd(size:, rd:, rn:, rm:, ra:) => {
-                0x1f00_0000 | size.field() | fp(rm) << 16 | fp(ra) << 10 | fp(rn) << 5 | fp(rd)
+                0x1f00_0000 | size_field(size) | fp(rm) << 16 | fp(ra) << 10 | fp(rn) << 5 | fp(rd)
             },
             .Clz(rd:, rn:) => 0xdac0_1000 | or_zr(rn) << 5 | or_zr(rd),
             .Rbit(rd:, rn:) => 0xdac0_0000 | or_zr(rn) << 5 | or_zr(rd),
             .Cnt(rd:, rn:) => 0x0e20_5800 | fp(rn) << 5 | fp(rd),
             .Addv(rd:, rn:) => 0x0e31_b800 | fp(rn) << 5 | fp(rd),
-            .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size.field() | fp(rm) << 16 | fp(rn) << 5,
+            .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size_field(size) | fp(rm) << 16 | fp(rn) << 5,
             .IntToFloat(extension:, size:, rd:, rn:) => 0x9e22_0000 |
                 unsigned_bit(extension) |
-                size.field() |
+                size_field(size) |
                 or_zr(rn) << 5 |
                 fp(rd),
             .FloatToInt(extension:, size:, rd:, rn:) => 0x9e38_0000 |
                 unsigned_bit(extension) |
-                size.field() |
+                size_field(size) |
                 fp(rn) << 5 |
                 or_zr(rd),
             .Fcvt(to:, rd:, rn:) => {

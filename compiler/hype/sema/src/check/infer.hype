@@ -5,6 +5,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.reported.Reported
 use program.ty.{InferVar, TyId, TyKind, VarKind}
+use program.types.Types
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -22,10 +23,6 @@ pub struct InferTable {
 impl InferTable {
     pub(parent) fn new(heap: Heap) -> InferTable {
         InferTable(vars: Vec.new(heap), values: Vec.new(heap))
-    }
-    pub(parent) fn clear(self: &mut Self) {
-        self.vars.clear()
-        self.values.clear()
     }
 
     /// A new free value variable of the integer type `ty`, as a value.
@@ -47,7 +44,7 @@ impl InferTable {
         value: ValueId,
     ) -> Result[ValueId, Reported] {
         mut end = value
-        // Each step is to a variable bound later than the one before, so it ends.
+        // A variable is bound to the end of another's steps, never to itself, so they end.
         loop {
             match values[end] {
                 .Infer(index:, ..) if self.values[index] is Some(next) => { end = next? },
@@ -65,7 +62,7 @@ impl InferTable {
     }
 
     /// A new free variable, as a type.
-    pub(parent) fn fresh(self: &mut Self, kind: VarKind, types: &mut Interner[TyKind]) -> TyId {
+    pub(parent) fn fresh(self: &mut Self, kind: VarKind, types: &mut Types) -> TyId {
         let index = self.vars.len()
         self.vars.push(None)
         types.intern(TyKind.Infer(InferVar(kind:, index:)))
@@ -74,7 +71,7 @@ impl InferTable {
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
-    pub(parent) fn resolve(self: &mut Self, types: &Interner[TyKind], ty: TyId) -> TyId {
+    pub(parent) fn resolve(self: &mut Self, types: &Types, ty: TyId) -> TyId {
         mut end = ty
         loop {
             match types[end] {

@@ -16,7 +16,7 @@ use source::{FileId, Location};
 use syntax::{Mutability, NodeId};
 
 use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
-use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
+use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
 pub(crate) use crate::borrowck::same_regions::SameRegions;
 use crate::borrowck::same_regions::{Erased, Same};
 use crate::hir::Borrow;
@@ -28,7 +28,11 @@ use crate::mir::{
 use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
 use crate::program::def::DefId;
-use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredBy};
+use crate::program::error::SemaError;
+use crate::program::error::borrow_error::{
+    Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy,
+};
+use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
@@ -49,6 +53,8 @@ type LoanId = Id<Loan>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Loan {
     place: Place,
+    /// The local the reference is written to, or into.
+    holder: LocalId,
     borrow: Borrow,
     /// The statement that makes the reference.
     at: Point,
@@ -80,6 +86,9 @@ enum Depth {
     Shallow,
     /// What its references refer to too.
     Deep,
+    /// What a destructor in the place may change through a `&mut` it holds, and no more: the
+    /// end or the write that follows the drop reaches the rest.
+    Drop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +103,8 @@ enum UseKind {
     Move,
     /// Its storage ends, or the function returns with it.
     End,
+    /// Its value ends, which runs a destructor.
+    Destroy,
 }
 
 /// Which side of a call a type of its signature stands on.
@@ -118,11 +129,19 @@ pub(crate) struct Borrowck<'a> {
     lowered: &'a Lowered,
     mir: &'a Mir,
     same: &'a SameRegions,
+    /// The blocks that end in a drop that may run a destructor.
+    destroying: &'a BitSet<Block>,
     /// The file the body is written in.
     file: FileId,
     points: Points,
     regions: Regions,
+    /// The loans, those of one local a run, in the order of the locals.
     loans: Table<Loan>,
+    /// The first loan of each local, by the local's index, then how many there are.
+    loan_starts: Vec<u32>,
+    /// Where a loan is used no more, though it was at the point before: in the order of the
+    /// points, those of one block being a run.
+    loan_ends: Vec<(Id<Element>, LoanId)>,
     /// The loan of each statement that makes one, by the statement's point.
     loan_at: IndexMap<u32, LoanId>,
     /// The loan in two phases of each local a `&mut` is lent to for a call.
@@ -191,7 +210,7 @@ impl<'a> Borrowck<'a> {
         same: &'a mut SameRegions,
         body: Body,
         lowered: &'a Lowered,
-        destroying: &BitSet<Block>,
+        destroying: &'a BitSet<Block>,
         errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir;
@@ -203,10 +222,13 @@ impl<'a> Borrowck<'a> {
             lowered,
             mir,
             same,
+            destroying,
             file: program.def_file(body.def),
             points: Points::new(mir),
             regions: Regions::new(program, mir),
             loans: Table::new(),
+            loan_starts: Vec::new(),
+            loan_ends: Vec::new(),
             loan_at: IndexMap::new(),
             two_phase: IndexMap::new(),
             entry: Vec::new(),
@@ -222,6 +244,7 @@ impl<'a> Borrowck<'a> {
         };
         check.lend_params();
         check.constrain();
+        check.order_loans();
         check.regions.solve(mir, destroying, &check.points);
         check.check_same(errors);
         check.check_signature(errors);
@@ -405,6 +428,14 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, given, field, Variance::Covariant, at);
                         }
                     }
+                    Rvalue::Repeat { ty: whole, value } => {
+                        if let Some((ty, given)) = self.operand(value) {
+                            let step = Projection::Field(0);
+                            let (_, elem) = self.regions.part(program, whole, dest, step);
+                            self.regions
+                                .relate(program, ty, given, elem, Variance::Covariant, at);
+                        }
+                    }
                     // What a pointer points to has the regions it had through the reference
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
@@ -534,20 +565,19 @@ impl<'a> Borrowck<'a> {
             return self.place(lent);
         }
         let region = self.regions.add();
-        let loan = self.loans.push(Loan {
-            place: lent,
-            borrow,
-            at,
-            region,
-        });
-        self.loan_at.insert(self.points.index(at), loan);
         if borrow == Borrow::TwoPhase {
             assert!(
                 self.mir.projection(holder).is_empty(),
                 "a `&mut` lent to a call is held by a local of its own"
             );
-            self.two_phase.insert(holder.local, loan);
         }
+        self.loans.push(Loan {
+            place: lent,
+            holder: holder.local,
+            borrow,
+            at,
+            region,
+        });
         let reference = self.regions.nth(dest, 0);
         self.regions.outlives(region, reference, at);
         let (ty, inner) = self.place(lent);
@@ -628,7 +658,7 @@ impl<'a> Borrowck<'a> {
             Callee::Item {
                 def: callee,
                 args: generics,
-            } if !program.args[generics].is_empty() => {
+            } if !program.types.args[generics].is_empty() => {
                 let signature = program.signature(callee);
                 self.relate_params(callee, generics, args, dest, &mut written, at);
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
@@ -649,7 +679,7 @@ impl<'a> Borrowck<'a> {
                         .filter(|(position, _)| !given.contains(position))
                         .map(|(_, region)| region),
                 );
-                sources.extend(program.closure_sources(fn_ty.result_from));
+                sources.extend(program.closure_sources(fn_ty.head.result_from));
                 self.relate_given(fn_ty, args, results, at);
             }
             Callee::Instance(_) | Callee::Virtual { .. } => {
@@ -708,7 +738,7 @@ impl<'a> Borrowck<'a> {
             return;
         }
         // What is called stands before what it is given.
-        let params = program.ty_lists[fn_ty.params].iter();
+        let params = program.types.lists[fn_ty.params].iter();
         let mut next = 0;
         for (&param, &arg) in params.zip(&self.mir.operands(args)[1..]) {
             let own = next..next + program.region_count(param);
@@ -749,7 +779,7 @@ impl<'a> Borrowck<'a> {
         let program = self.program;
         let signature = program.signature(callee);
         self.groups.clear();
-        for &arg in &program.args[generics] {
+        for &arg in &program.types.args[generics] {
             let (count, lent) = match arg {
                 Arg::Ty(ty) => (program.region_count(ty), self.lent_in(ty)),
                 Arg::Value(_) => (0, Vec::new()),
@@ -764,7 +794,7 @@ impl<'a> Borrowck<'a> {
         handed.clear();
         program.handed_params(signature.params, &mut handed);
         self.handed = handed;
-        for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
+        for (nth, &declared) in program.types.lists[signature.params].iter().enumerate() {
             if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
                 self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
             }
@@ -877,14 +907,14 @@ impl<'a> Borrowck<'a> {
         let mir = self.mir;
         let mut check = |same: &Same, node| {
             if let Some(goal) = same.narrow {
-                errors.push(SemaError::Unmet {
+                errors.push(SemaError::Trait(TraitError::Unmet {
                     goal,
                     at: self.location(node),
                     bound_at: None,
                     chain_start: 0,
                     chain_end: 0,
                     why: UnmetWhy::Narrow,
-                });
+                }));
             }
         };
         for block in mir.blocks.ids() {
@@ -900,7 +930,7 @@ impl<'a> Borrowck<'a> {
                 callee: Callee::Item { def, args },
                 ..
             } = mir.blocks[block].terminator
-                && !self.program.args[args].is_empty()
+                && !self.program.types.args[args].is_empty()
             {
                 check(self.same.of_call(def, args), mir.blocks[block].node);
             }
@@ -982,12 +1012,12 @@ impl<'a> Borrowck<'a> {
                         // where nothing changes its implementation.
                         let passed = program.passed_effect(self.body.signature, local.index() - 1);
                         let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
-                        SemaError::ResultSource {
+                        SemaError::Borrow(BorrowError::ResultSource {
                             at,
                             from: self.holder_name(holder),
                             rule,
                             can_name: is_named && rule.gives_way(),
-                        }
+                        })
                     } else {
                         self.outlives_owner(at, self.holder_name(holder), short)
                     });
@@ -1007,7 +1037,7 @@ impl<'a> Borrowck<'a> {
                 continue;
             };
             let at = self.location(self.node(self.blame(long, short)));
-            let is_reported = |error: &SemaError| matches!(*error, SemaError::OutlivesOwner { at: other, .. } if other == at);
+            let is_reported = |error: &SemaError| matches!(*error, SemaError::Borrow(BorrowError::OutlivesOwner { at: other, .. }) if other == at);
             if !errors.iter().any(is_reported) {
                 errors.push(self.outlives_owner(at, self.param_name(param), short));
             }
@@ -1036,12 +1066,12 @@ impl<'a> Borrowck<'a> {
                     rule => rule,
                 };
                 let can_name = rule.gives_way();
-                SemaError::ResultSource {
+                SemaError::Borrow(BorrowError::ResultSource {
                     at,
                     from,
                     rule,
                     can_name,
-                }
+                })
             } else {
                 self.outlives_owner(at, from, short)
             });
@@ -1049,7 +1079,7 @@ impl<'a> Borrowck<'a> {
     }
 
     fn outlives_owner(&self, at: Location, stored: Symbol, short: RegionId) -> SemaError {
-        SemaError::OutlivesOwner {
+        SemaError::Borrow(BorrowError::OutlivesOwner {
             at,
             stored,
             owner: self.holder_name(self.holder(short, short)),
@@ -1057,7 +1087,7 @@ impl<'a> Borrowck<'a> {
                 Root::Function { .. } => StoredBy::Function,
                 Root::Closure(_) => StoredBy::Closure,
             },
-        }
+        })
     }
 
     /// What the source names that `region`, one of the signature's, is of, where it reaches the
@@ -1145,7 +1175,7 @@ impl<'a> Borrowck<'a> {
         let TyKind::Tuple(fields) = program.types[program.captures(env)] else {
             unreachable!("captures are a tuple");
         };
-        &program.tuples[fields]
+        &program.types.tuples[fields]
     }
 
     /// Whether a caller holds the region `short` of the signature to what a value of the type
@@ -1226,7 +1256,7 @@ impl<'a> Borrowck<'a> {
         // The rule goes by the types as they are declared, which an instance has others for.
         let signature = program.signature(self.declared_def());
         let written = index::to_usize(program.written_count(signature));
-        let params = &program.ty_lists[signature.params][..written];
+        let params = &program.types.lists[signature.params][..written];
         let of = program.result_of(self.declared_def(), signature.has_receiver);
         let sources = &program.result_sources[signature.result_from];
         if !program.is_by_rule(sources, params, signature.ret, of) {
@@ -1274,9 +1304,51 @@ impl<'a> Borrowck<'a> {
         unreachable!("a region holds another's end through the regions between");
     }
 
+    /// Numbers the loans by the local each lends, so that a use of one asks those alone.
+    fn order_loans(&mut self) {
+        let mut loans: Vec<Loan> = mem::take(&mut self.loans).into_iter().copied().collect();
+        // Those of one local stay in the order of what makes them.
+        loans.sort_unstable_by_key(|loan| (loan.place.local.index(), self.points.index(loan.at)));
+        for local in self.mir.locals.ids() {
+            let start = loans.partition_point(|loan| loan.place.local.index() < local.index());
+            self.loan_starts.push(index::from_usize(start));
+        }
+        self.loan_starts.push(index::from_usize(loans.len()));
+        for loan in loans {
+            let id = self.loans.push(loan);
+            self.loan_at.insert(self.points.index(loan.at), id);
+            if loan.borrow == Borrow::TwoPhase {
+                self.two_phase.insert(loan.holder, id);
+            }
+        }
+    }
+
+    /// Finds where the region of each loan ends.
+    fn end_loans(&mut self) {
+        let mut ends = Vec::new();
+        for loan in self.loans.ids() {
+            let runs = self.region_of(loan).runs();
+            ends.extend(runs.map(|run| (Id::new(run.end), loan)));
+        }
+        ends.sort_unstable_by_key(|&(element, loan)| (element.index(), loan.index()));
+        self.loan_ends = ends;
+    }
+
+    /// Where a loan may be used.
+    fn region_of(&self, loan: LoanId) -> &BitSet<Element> {
+        &self.regions.values[index::to_usize(self.loans[loan].region.index())]
+    }
+
+    /// The loans of a local, by their positions.
+    fn loans_of(&self, local: LocalId) -> Range<u32> {
+        let slot = index::to_usize(local.index());
+        self.loan_starts[slot]..self.loan_starts[slot + 1]
+    }
+
     /// Runs every block until nothing more may hold where one starts. A block runs once it
     /// is reached, and again only when a loan joined one of the two sets at its start.
     fn flow(&mut self) {
+        self.end_loans();
         let loan_count = self.loans.len();
         let block_count = index::to_usize(self.mir.blocks.len());
         self.entry = vec![LoanState::new(loan_count); block_count];
@@ -1310,16 +1382,22 @@ impl<'a> Borrowck<'a> {
     ) {
         let mir = self.mir;
         state.set(&self.entry[index::to_usize(block.index())]);
+        // A loan is used no more where its region does not reach.
+        let first = self.points.element(Point {
+            block,
+            statement: 0,
+        });
+        state.in_scope.retain(0..self.loans.len(), |loan| {
+            self.region_of(loan).contains(first)
+        });
+        let after = self
+            .loan_ends
+            .partition_point(|&(element, _)| element.index() <= first.index());
+        let mut ended = self.loan_ends[after..].iter().peekable();
         for at in mir.points_of(block) {
-            // A loan is used no more where its region does not reach.
             let element = self.points.element(at);
-            for loan in self.loans.ids() {
-                let region = self.loans[loan].region;
-                if state.in_scope.contains(loan)
-                    && !self.regions.values[index::to_usize(region.index())].contains(element)
-                {
-                    state.in_scope.remove(loan);
-                }
+            while let Some(&(_, loan)) = ended.next_if(|&&(end, _)| end == element) {
+                state.in_scope.remove(loan);
             }
             // A place reads the positions of its indexes first.
             let mut used = |place: Place, depth: Depth, kind: UseKind, state: &LoanState| {
@@ -1350,6 +1428,7 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::MeasureOf {
                                 pointer: operand, ..
                             }
+                            | Rvalue::Repeat { value: operand, .. }
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);
@@ -1411,7 +1490,14 @@ impl<'a> Borrowck<'a> {
                         if let Rvalue::Ref { .. } | Rvalue::Own { .. } = value
                             && let Some(&loan) = self.loan_at.get(&self.points.index(at))
                         {
-                            state.in_scope.insert(loan);
+                            // One whose reference nothing reads ends as it is made.
+                            let next = Point {
+                                block,
+                                statement: at.statement + 1,
+                            };
+                            if self.region_of(loan).contains(self.points.element(next)) {
+                                state.in_scope.insert(loan);
+                            }
                             state.activated.remove(loan);
                         }
                     }
@@ -1460,7 +1546,12 @@ impl<'a> Borrowck<'a> {
                         used(place, Depth::Shallow, UseKind::End, state);
                     }
                 }
-                Terminator::Goto(_) | Terminator::Drop { .. } => {}
+                Terminator::Drop { place, .. } => {
+                    if self.destroying.contains(block) {
+                        used(place, Depth::Drop, UseKind::Destroy, state);
+                    }
+                }
+                Terminator::Goto(_) => {}
             }
         }
     }
@@ -1468,19 +1559,28 @@ impl<'a> Borrowck<'a> {
     /// The loans of what an assignment or an end leaves no longer reached through `place`:
     /// a reference that refers to it refers to what it held before.
     fn kill(&self, place: Place, state: &mut LoanState) {
-        for loan in self.loans.ids() {
-            if self.conflicts(self.loans[loan].place, place, Depth::Deep) {
-                state.in_scope.remove(loan);
-            }
-        }
+        let is_kept = |loan| !self.overwrites(place, self.loans[loan].place);
+        state.in_scope.retain(self.loans_of(place.local), is_kept);
     }
 
-    /// Whether a use of `used` reaches what `lent` is: one is inside the other, and a
-    /// shallow use does not reach past a reference.
+    /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
+    /// an array a position is of is not known, so what goes through one is not.
+    fn overwrites(&self, place: Place, lent: Place) -> bool {
+        let written = self.mir.projection(place);
+        place.local == lent.local
+            && self.mir.projection(lent).starts_with(written)
+            && !written
+                .iter()
+                .any(|step| matches!(step, Projection::Index(_) | Projection::Range { .. }))
+    }
+
+    /// Whether a use of `used` may reach what `lent` is: one is inside the other, or both are
+    /// in values of an array that may be one, and the use reaches as far as `depth` says.
     fn conflicts(&self, lent: Place, used: Place, depth: Depth) -> bool {
         if lent.local != used.local {
             return false;
         }
+        let place = lent;
         let (lent, used) = (self.mir.projection(lent), self.mir.projection(used));
         let shared = lent.iter().zip(used).take_while(|(a, b)| a == b).count();
         // Two fields of one struct are apart, and two of one variant; the fields of two
@@ -1500,11 +1600,41 @@ impl<'a> Borrowck<'a> {
                     Projection::Index(_) | Projection::Range { .. }
                 )
             );
-            return overlaps && (lent.len() <= used.len() || depth == Depth::Deep);
+            if !overlaps {
+                return false;
+            }
         }
-        lent.len() <= used.len()
-            || depth == Depth::Deep
-            || !lent[used.len()..].contains(&Projection::Deref)
+        match depth {
+            Depth::Shallow => {
+                lent.len() <= used.len() || !lent[used.len()..].contains(&Projection::Deref)
+            }
+            Depth::Deep => true,
+            Depth::Drop => self.is_destroyed_through(place, used.len()),
+        }
+    }
+
+    /// Whether `lent` is behind a `&mut`, and no `&`, of a value with a destructor that lies past
+    /// its first `reached` steps.
+    fn is_destroyed_through(&self, lent: Place, reached: usize) -> bool {
+        let mut ty = self.mir.locals[lent.local].ty;
+        let (mut is_owned, mut is_through) = (false, false);
+        for (nth, step) in self.mir.projection(lent).iter().enumerate() {
+            if nth >= reached {
+                match self.program.types[ty] {
+                    TyKind::Adt { def, .. } => {
+                        is_owned |= !is_through && self.program.has_destructor(def);
+                    }
+                    TyKind::Ref {
+                        mutability: Mutability::Shared,
+                        ..
+                    } if *step == Projection::Deref => return false,
+                    _ => {}
+                }
+                is_through |= *step == Projection::Deref;
+            }
+            ty = Projection::ty_of(self.program, ty, core::slice::from_ref(step));
+        }
+        is_owned && is_through
     }
 
     /// Whether a loan that may be in use forbids a use of a place.
@@ -1527,7 +1657,8 @@ impl<'a> Borrowck<'a> {
             | UseKind::Activate(_)
             | UseKind::Assign
             | UseKind::Move
-            | UseKind::End => true,
+            | UseKind::End
+            | UseKind::Destroy => true,
         }
     }
 
@@ -1543,7 +1674,7 @@ impl<'a> Borrowck<'a> {
             self.walk(block, &mut state, |at, used, state| {
                 let Some(loan) = state
                     .in_scope
-                    .iter()
+                    .iter_in(self.loans_of(used.place.local))
                     .find(|&loan| self.forbids(loan, used, state))
                 else {
                     return;
@@ -1555,8 +1686,7 @@ impl<'a> Borrowck<'a> {
                             return;
                         }
                         is_end_reported.insert(loan);
-                        let region =
-                            &self.regions.values[index::to_usize(self.loans[loan].region.index())];
+                        let region = self.region_of(loan);
                         let results = self.regions.of_local(Mir::RESULT);
                         let outlived = if self
                             .regions
@@ -1579,7 +1709,7 @@ impl<'a> Borrowck<'a> {
                                 at: self.end_location(self.node(at)),
                             }
                         };
-                        errors.push(SemaError::EndedWhileLent {
+                        errors.push(SemaError::Borrow(BorrowError::EndedWhileLent {
                             lent,
                             ended,
                             outlived,
@@ -1588,7 +1718,7 @@ impl<'a> Borrowck<'a> {
                                 .uncopied
                                 .contains(&place.local)
                                 .then(|| self.mir.locals[place.local].ty),
-                        });
+                        }));
                         return;
                     }
                     UseKind::Read => Access::Read,
@@ -1598,6 +1728,7 @@ impl<'a> Borrowck<'a> {
                     | UseKind::Activate(_) => Access::LendMut,
                     UseKind::Assign => Access::Assign,
                     UseKind::Move => Access::Move,
+                    UseKind::Destroy => Access::Destroy,
                 };
                 let node = match used.kind {
                     UseKind::Activate(own) => {
@@ -1606,7 +1737,7 @@ impl<'a> Borrowck<'a> {
                             .find_read(own.at, own.place)
                             .unwrap_or_else(|| self.node(own.at))
                     }
-                    UseKind::Assign => self.node(at),
+                    UseKind::Assign | UseKind::Destroy => self.node(at),
                     _ => self
                         .lowered
                         .find_read(at, used.place)
@@ -1616,11 +1747,15 @@ impl<'a> Borrowck<'a> {
                     return;
                 }
                 reported.push((node, loan));
-                errors.push(SemaError::LentConflict {
-                    at: self.location(node),
+                errors.push(SemaError::Borrow(BorrowError::LentConflict {
+                    at: if used.kind == UseKind::Destroy {
+                        self.end_location(node)
+                    } else {
+                        self.location(node)
+                    },
                     access,
                     lent,
-                });
+                }));
             });
         }
     }

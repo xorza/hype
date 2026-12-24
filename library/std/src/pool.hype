@@ -3,6 +3,7 @@
 //! Anything larger is mapped and unmapped each time.
 
 use core.cmp.max
+use core.marker.Copy
 use core.panic.{assert, panic}
 use platform.system
 
@@ -14,6 +15,20 @@ pub trait Pages {
 
     /// Gives back the pages `map` gave, of the size it was asked.
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize)
+}
+
+/// The pages of the system the program is compiled for.
+@derive(Copy)
+pub struct SystemPages { }
+
+impl Pages for SystemPages {
+    unsafe fn map(self: &mut Self, size: usize, align: usize) -> Option[*mut u8] {
+        unsafe { system.map(size, align) }
+    }
+
+    unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
+        unsafe { system.unmap(pointer, size) }
+    }
 }
 
 /// The size of a page, and what the pool aligns to at most.

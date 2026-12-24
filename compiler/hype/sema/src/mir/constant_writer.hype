@@ -8,7 +8,6 @@ use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
-use program.ty.TyKind
 use value.layout.POINTER
 use value.scalar.{PAIR_SECOND, Scalar, bits_of, scalar_of}
 
@@ -66,7 +65,7 @@ impl ConstantWriter {
         let hir = self.hir
         let ty = hir.tys[expr]
         match hir.exprs[expr] {
-            .Literal(value) => match self.program.values[value] {
+            .Literal(value) => match self.program.types.values[value] {
                 .Param(..) => { fail NotConstant() },
                 .Text(text) => {
                     let len = self.program.text_len(text)
@@ -77,9 +76,8 @@ impl ConstantWriter {
             },
             .Global(global) => {
                 let (bytes:, links:, ..) = self.program.global(global)
-                for nth in 0..bytes.len() {
-                    self.value.bytes[usize.from(at) + nth] = bytes[nth]
-                }
+                let start = usize.from(at)
+                self.value.bytes[start..start + bytes.len()].copy_from(bytes)
                 for link in links {
                     let target = link.target
                     let offset = link.offset

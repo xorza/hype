@@ -170,7 +170,7 @@ impl<'a> Operators<'a> {
             ty: IntType::Usize,
             bits: 0,
         };
-        let width = Operand::Const(self.program.values.intern(width));
+        let width = Operand::Const(self.program.types.values.intern(width));
         let fields = self.mir.operands.intern(&[value, width]);
         let piece = self.mir.push_local(ty);
         let made = Rvalue::Variant {
@@ -478,7 +478,7 @@ impl Mir {
     /// A status a run ends with.
     fn status(program: &mut Program, bits: u64) -> Operand {
         let ty = IntType::U8;
-        Operand::Const(program.values.intern(Value::Int { ty, bits }))
+        Operand::Const(program.types.values.intern(Value::Int { ty, bits }))
     }
 
     /// A call of the library's function `item`, which the program has.

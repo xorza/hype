@@ -5,35 +5,22 @@ use core.slice
 /// The bytes of a `Buffer`.
 pub(parent) comptime SIZE = 4096_usize
 
-comptime ZEROS_64 = [0_u64, 0, 0, 0, 0, 0, 0, 0]
-comptime ZEROS_512 = [
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-    ZEROS_64,
-]
-
-/// 4096 bytes on the stack.
-pub struct Buffer { bytes: Array[Array[Array[u64, 8], 8], 8] }
+/// 4096 bytes on the stack, of words, as the systems write structs of theirs to it.
+pub struct Buffer { words: Array[u64, 512] }
 
 /// A buffer of zeros.
 pub fn new_buffer() -> Buffer {
-    let part = ZEROS_512
-    Buffer(bytes: [part, part, part, part, part, part, part, part])
+    Buffer(words: Array.filled(0))
 }
 
 impl Buffer {
     pub fn as_slice(self: &Self) -> &[u8] {
-        let start: *Array[Array[Array[u64, 8], 8], 8] = &self.bytes
+        let start = self.words.as_slice().as_ptr()
         unsafe { slice.from_parts(start.cast(), SIZE) }
     }
 
     pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
-        let start: *mut Array[Array[Array[u64, 8], 8], 8] = &mut self.bytes
+        let start = self.words.as_mut_slice().as_mut_ptr()
         unsafe { slice.from_parts_mut(start.cast(), SIZE) }
     }
 }

@@ -5,7 +5,8 @@ use syntax::Visibility;
 use crate::program::Program;
 use crate::program::def::{Def, DefId};
 use crate::program::module::ModuleId;
-use crate::program::package::PathId;
+use crate::program::package::{PackageId, PathId};
+use crate::program::ty::{Arg, DynTy, TyId, TyKind};
 
 /// The modules that see something, from the fewest on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,29 @@ impl Program {
     /// Who sees what both `a` and `b` see, two of one package.
     pub(crate) fn both(&self, a: Audience, b: Audience) -> Audience {
         if self.is_seen_by(a, b) { b } else { a }
+    }
+
+    /// Leaves in `audience` who sees every type `ty` is written with too, in `package`.
+    pub(crate) fn narrow(&self, ty: TyId, package: PackageId, audience: &mut Audience) {
+        if let TyKind::Adt { def, .. } | TyKind::Dyn(DynTy { def, .. }) = self.types[ty] {
+            *audience = self.with_def(*audience, def, package);
+        }
+        self.types.any_part(ty, |part| {
+            if let Arg::Ty(ty) = part {
+                self.narrow(ty, package, audience);
+            }
+            false
+        });
+    }
+
+    /// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone:
+    /// no other is named there.
+    pub(crate) fn with_def(&self, audience: Audience, def: DefId, package: PackageId) -> Audience {
+        if self.modules[self.defs[def].module].package == package {
+            self.both(audience, self.audience_of(def))
+        } else {
+            audience
+        }
     }
 
     /// Whether all of `audience` sees what `seen` does, of the same package. What a module alone

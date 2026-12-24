@@ -69,6 +69,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   branch or a check says of the blocks under it, in a table that forgets as the walk leaves a block. As LLVM's
   [EarlyCSE](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/EarlyCSE.cpp). Refused: a step for
   each, each a copy of the function.
+- **A block that only a later one leads to is written by the walk, and the function put in order and walked again.** Refused: the ways
+  of every block found before the walk, a second copy of what folds a branch; no constant tests in a function that waits.
 - **Every local starts in a slot, and the walk makes values of the slots whose address goes nowhere**, piece by piece, until
   the address of none is in another, and again after inlining, when the `&self` of a method is gone. A block takes a piece
   as a parameter where the [dominance frontiers](https://www.cs.utexas.edu/~pingali/CS380C/2010/papers/ssaCytron.pdf) say so

@@ -170,3 +170,26 @@ fn narrowed(f: &fn(&i32)) {
     let g = taken_on(f)
     take_any(g)
 }
+
+// A type stated after a closure takes the value is held to all it would be where it is stated first:
+// what a closure around this one holds is not given away, and no must-close value is captured.
+@must_close
+trait Make { fn make() -> Self }
+impl Make for Player { fn make() -> Self { Player(hp: 0) } }
+@must_close
+struct Lease { id: i32 }
+impl Make for Lease { fn make() -> Self { Lease(id: 0) } }
+fn made[@must_close T: Make]() -> T { T.make() }
+fn look[@must_close T](value: &T) { }
+
+fn later() {
+    let player = made()
+    run(|| run(move || look(&player)))
+    let _: &Player = &player
+    let own = made()
+    run(move || look(&own))
+    let _: &Player = &own
+    let lease = made()
+    run(move || look(&lease))
+    let _: &Lease = &lease
+}

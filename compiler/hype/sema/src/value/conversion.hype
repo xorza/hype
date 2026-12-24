@@ -153,6 +153,7 @@ fn float_to_int(value: f64, to: IntType) -> Result[u64, PanicKind] {
     int.bits(to, Number.new(value < 0.0, size)) else { fail PanicKind.Overflow }
 }
 
+@when(test)
 fn number(name: &Str) -> ConvertTy {
     ConvertTy.Number(NumberType.from_name(name) else { panic("a number type") })
 }

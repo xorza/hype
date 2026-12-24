@@ -8,20 +8,31 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   it, when its turn to be loaded comes.
 - **A cache of content, by its hash**: `packages/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where
-  the system keeps what may be lost, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's, which has to
-  be held to a hash again. Cost: nothing is taken away; the folder may be deleted at any time.
+  the system keeps what may be lost, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
+  is taken away; the folder may be deleted at any time.
+- **A kept package is held to its hash as it is read, and one that was changed is an error that names the file**, and says
+  which folder to delete: the list that the hash is of lies beside the files, as the
+  [`.cargo-checksum.json`](https://doc.rust-lang.org/cargo/reference/source-replacement.html) of a vendored folder. SHA-256 of
+  4.5 MB takes 23 ms on a high-end laptop processor. Refused: to fetch it again unasked, which needs a network and loses an
+  edit made there without a word; files that are only read, as [Go's](https://go.dev/ref/mod#module-cache), which stops an
+  editor and neither a file taken away nor one cut short.
+- **A source, a manifest and an executable are written beside their place and moved there**, so whoever opens one has what was
+  there or all of the new one, and a full disk loses nothing. A source that another program wrote since it was read stays.
+  Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. Cost: the new file has the mode of a
+  new one.
 - **What is kept is written beside its place and moved there**, so two runs at once do no harm. Refused: a lock, which the
   library has none of, and which a run that was killed leaves. On Windows the move is tried again for 2 seconds, as a
   program that looks for viruses holds new files open, which
   [Go met](https://github.com/golang/go/issues/36568).
-- **No repository is kept**, but the answers to which commit has which in its history, which never change. Refused: a bare
+- **No repository is kept**, but the answers to which commit has which in its history, by the hashes of what they hold as
+  well as their names, as a tag may be moved. Refused: a bare
   repository beside the packages, which two runs would write to at once. Cost: commits of one repository are fetched anew
   for each new question.
 - **Bytes come from `git show` of the objects' ids**, never from a checkout or an archive, whose bytes depend on the
   machine. Refused: `cat-file --batch`, which has to be written to, as `Child` cannot.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
-  prompt, no hook, no submodule, and an end to a connection that stands still. Its words are printed less what would move
+  prompt, `ssh`'s among them, no hook, no submodule, and an end to a connection that stands still. Its words are printed less what would move
   a terminal's cursor, as a server's are among them.
 - **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an

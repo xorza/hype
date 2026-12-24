@@ -6,7 +6,9 @@ use syntax::{Node, NodeId};
 
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
+use crate::program::error::marker_error::MarkerError;
 use crate::program::reported::Reported;
+use crate::program::unbuilt::Unbuilt;
 use crate::resolve::Resolver;
 
 impl Resolver<'_> {
@@ -17,7 +19,7 @@ impl Resolver<'_> {
         if let Some(error) = self.program.misplaced_marker(file, attribute) {
             self.error(error);
         } else {
-            self.unsupported(attribute);
+            self.unbuilt(Unbuilt::Marker, attribute);
         }
     }
 
@@ -52,7 +54,9 @@ impl Resolver<'_> {
             let file = self.program.modules[self.module].file;
             let error = self.program.misplaced_marker(file, attribute);
             let at = self.at(attribute);
-            return Err(self.error(error.unwrap_or(SemaError::MarkerUnknown { at })));
+            return Err(
+                self.error(error.unwrap_or(SemaError::Marker(MarkerError::MarkerUnknown { at })))
+            );
         }
         let name = self.symbol(name);
         let known = self.program.condition_of(owner);

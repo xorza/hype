@@ -45,6 +45,19 @@ impl Grid {
 
 pub(parent) fn above() -> Tile { near() }
 use world.map.tile.{Tile, near}
+
+// What an impl states is seen by whoever sees the trait and each type of the impl.
+pub trait Holds { type Held }
+export trait Gives[T] { type Given }
+trait Hides { type Hidden }
+impl Holds for Grid { type Held = Own }
+impl Holds for Own { type Held = Own }
+impl Holds for Kept { type Held = Own }
+impl Holds for i32 { type Held = Kept }
+impl Hides for Grid { type Hidden = Own }
+impl Gives[Own] for Grid { type Given = Own }
+impl Gives[&Grid] for Grid { type Given = Kept }
+impl Gives[u8] for u8 { type Given = Grid }
 //- world.map.tile
 pub(parent) struct Tile { }
 pub(parent) fn near() -> Tile { Tile() }

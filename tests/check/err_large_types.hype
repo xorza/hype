@@ -1,0 +1,44 @@
+//! A type written with more than 65,536 types: each here doubles until it is one.
+
+use core.marker.{Copy, Send}
+
+fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
+fn grows() { grow(()) }
+
+// A trait's function, whose impl is looked for with the type.
+trait Climb { fn climb(self: &Self, left: u32) -> u32 }
+struct Held[T] { held: T }
+impl[T] Climb for Held[T] {
+    fn climb(self: &Self, left: u32) -> u32 {
+        if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
+    }
+}
+fn climbs() -> u32 { Held(held: 1_i32).climb(3) }
+
+// The search for a trait, of what a field holds.
+struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
+fn sent[T: Send](value: &T) { }
+fn sends(chain: &Chain[i32]) { sent(chain) }
+
+// And one body alone: `a` is of 1 type, and each after it of 2n + 3, so `o` is of
+// 4 * 2^14 - 3 = 65,533 and `p` of 131,069. What is made of `p` is not reported again.
+fn doubles() {
+    let a = 1_i32
+    let b = (x: &a, y: &a)
+    let c = (x: &b, y: &b)
+    let d = (x: &c, y: &c)
+    let e = (x: &d, y: &d)
+    let f = (x: &e, y: &e)
+    let g = (x: &f, y: &f)
+    let h = (x: &g, y: &g)
+    let i = (x: &h, y: &h)
+    let j = (x: &i, y: &i)
+    let k = (x: &j, y: &j)
+    let l = (x: &k, y: &k)
+    let m = (x: &l, y: &l)
+    let n = (x: &m, y: &m)
+    let o = (x: &n, y: &n)
+    let p = (x: &o, y: &o)
+    let q = (x: &p, y: &p)
+    let r = (x: &q, y: &q)
+}

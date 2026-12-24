@@ -11,8 +11,9 @@ use corpus::{
 };
 use syntax::Ast;
 
+use crate::run::{Run, fed, gave, printed};
 use crate::self_hosted::{COMPILER, first_difference, hype};
-use crate::{Run, SCRATCH, fed, gave, printed, workspace};
+use crate::{SCRATCH, workspace};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -366,6 +367,8 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     assert_eq!(read("app/src/main.hype"), FORMATTED);
     assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
     assert_eq!(read("app/src/deep/two.hype"), FORMATTED);
+    // Nothing it was written by stays.
+    assert!(!app.join("src/.hype-0").exists());
     // What it depends on is left alone.
     assert_eq!(read("json/src/main.hype"), UGLY);
     assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));

@@ -3,8 +3,11 @@ use syntax::{BinaryOp, Mutability, Node, NodeId, Signedness, UnaryOp};
 use crate::check::{Change, Checker, Expect};
 use crate::hir::{Borrow, Expr, ExprId, LogicOp};
 use crate::program::error::SemaError;
+use crate::program::error::check_error::CheckError;
+use crate::program::error::place_error::PlaceError;
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind, VarKind};
+use crate::program::unbuilt::Unbuilt;
 use crate::value::bin_op::{BinOp, Operands};
 use crate::value::un_op::UnOp;
 
@@ -72,11 +75,11 @@ impl Checker<'_> {
             UnaryOp::Ref => return self.reference(Mutability::Shared, operand, node, expect),
             UnaryOp::RefMut => return self.reference(Mutability::Mutable, operand, node, expect),
             UnaryOp::Deref => return self.deref(operand, node),
-            UnaryOp::DerefMut => return self.unsupported(node),
+            UnaryOp::DerefMut => return self.unbuilt(Unbuilt::PointerOf, node),
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);
-        let ty = self.known(self.tys[value], operand);
+        let ty = self.known(self.body.tys[value], operand);
         if op == UnOp::Neg && !self.is_builtin_operand(ty) {
             return self.negation_trait(value, node);
         }
@@ -89,7 +92,7 @@ impl Checker<'_> {
             (UnOp::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (UnOp::Neg, TyKind::Infer(_)) => {
                 // Whether it has a sign is known when the statement ends.
-                self.negations.push(value);
+                self.walk.negations.push(value);
                 true
             }
             (UnOp::Not, TyKind::Infer(var)) => var.kind == VarKind::Int,
@@ -97,7 +100,8 @@ impl Checker<'_> {
         };
         if !is_taken {
             let at = self.names.at(operand);
-            self.names.error(SemaError::Operand { ty, at });
+            self.names
+                .error(SemaError::Check(CheckError::Operand { ty, at }));
             ty = self.error;
         }
         self.push(Expr::Unary { op, operand: value }, ty, node)
@@ -121,7 +125,7 @@ impl Checker<'_> {
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
                 let left = self.infer_expr(lhs, hint);
-                let left_ty = self.known(self.tys[left], lhs);
+                let left_ty = self.known(self.body.tys[left], lhs);
                 // A trait's operator gives a type of its own, which the place states nothing of.
                 if !self.is_builtin_operand(left_ty) {
                     return self.binary_trait(op, left, rhs, node);
@@ -181,7 +185,8 @@ impl Checker<'_> {
             return ty;
         }
         let at = self.names.at(operand);
-        self.names.error(SemaError::Operand { ty, at });
+        self.names
+            .error(SemaError::Check(CheckError::Operand { ty, at }));
         self.error
     }
 
@@ -215,11 +220,12 @@ impl Checker<'_> {
             }
         }
         self.changeable(place, Change::Assign);
-        if let Expr::Deref(_) = self.exprs[place]
+        if let Expr::Deref(_) | Expr::Slice { .. } = self.body.exprs[place]
             && self.names.program.is_unsized(ty)
         {
             let at = self.names.at(lhs);
-            self.names.error(SemaError::UnsizedAssigned { ty, at });
+            self.names
+                .error(SemaError::Place(PlaceError::UnsizedAssigned { ty, at }));
         }
         if let Some(op) = op {
             ty = self.operand(op, ty, lhs);

@@ -13,6 +13,8 @@ use program.entry.entries
 use program.frame.lay_out_frames
 use program.instances.{Reach, RunBy, check_defaults}
 use program.tests.{empty_program, file, rendered}
+use resolve.Resolver
+use resolve.dyn_types.refuse_dyns
 use source.source_file.FileId
 
 /// How far the check of a program is.
@@ -64,7 +66,7 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
         let def = checker.names.program.defs[DefId.new(index)]
         if def.module == module {
             let at = checker.names.program.node_location(file, def.node).span
-            if at.start <= offset && offset < at.end {
+            if at.start() <= offset && offset < at.end() {
                 checker.definition(DefId.new(index))
             }
         }
@@ -93,6 +95,9 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                     return false
                 }
                 entries(program)
+                if program.modules.ids().next() is Some(first) {
+                    refuse_dyns(&mut Resolver.new(program, first), 0)
+                }
                 mut roots = Vec.new(program.heap)
                 for (key: root, ..) in &program.mirs {
                     roots.push((instance: *root, depth: 0_usize))

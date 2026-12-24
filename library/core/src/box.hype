@@ -1,8 +1,9 @@
 //! One value in memory of its own.
 
 use alloc.{Alloc, Heap}
-use cmp.Eq
+use cmp.{Eq, Ord, Ordering}
 use fmt.{Show, Writer}
+use hash.{Hash, Hasher}
 use marker.{Send, Sync}
 use mem.{align_of, forget, size_of}
 use ops.Destroy
@@ -54,6 +55,18 @@ unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
 impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
     fn eq(self: &Self, other: &Self) -> bool {
         (**self).eq(&**other)
+    }
+}
+
+impl[@unsized T: Ord, A: Alloc] Ord for Box[T, A] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        (**self).cmp(&**other)
+    }
+}
+
+impl[@unsized T: Hash, A: Alloc] Hash for Box[T, A] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        (**self).hash(into)
     }
 }
 

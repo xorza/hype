@@ -9,8 +9,10 @@ use core.path.join
 use core.string.String
 use core.vec.Vec
 use git.Git
+use kept.Kept
 use load_error.LoadError
 use manifest.content_hash.ContentHash
+use manifest.content_list.ContentList
 use manifest.release.{At, Origin}
 use manifest.version.Version
 use reader.Reader
@@ -24,34 +26,38 @@ use streams.tell
 
 pub struct Releases {
     heap: Heap,
-    cache: &Cache,
     reader: Reader,
+    /// `None` until something is asked of it, so a build with nothing to fetch needs no place for it.
+    cache: Option[Cache],
     /// `None` until one is fetched.
     git: Option[Git],
-    /// The folders of those that were asked for, by their hash.
-    folders: Map[ContentHash, String],
+    /// The repositories that were asked for.
+    kept: Map[ContentHash, Kept],
 }
 
 impl Releases {
-    pub fn new(heap: Heap, cache: &Cache, reader: Reader) -> Releases from (cache, reader) {
-        Releases(heap:, cache:, reader:, git: None, folders: Map.new(heap))
+    pub fn new(heap: Heap, reader: Reader) -> Releases {
+        Releases(heap:, reader:, cache: None, git: None, kept: Map.new(heap))
     }
 
-    /// The folder of the repository that holds `origin`, at its commit. `by` is the manifest that asks.
-    pub fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result[String, LoadError]
+    /// The repositories that were asked for, by their hash.
+    pub fn into_kept(self: Self) -> Map[ContentHash, Kept] {
+        self.kept
+    }
+
+    /// The repository that holds `origin`, at its commit. `by` is the manifest that asks.
+    pub fn repository(self: &mut Self, origin: &Origin, by: &Str) -> Result[&Kept, LoadError]
             uses Clock, Env, Fs, Out, Processes {
-        let heap = self.heap
-        if self.folders.get(&origin.hash) is Some(folder) {
-            return Ok(String.from(heap, folder.as_str()))
+        let hash = origin.hash
+        if !self.kept.contains(&hash) {
+            if self.open_cache()?.files(hash)? is Some(kept) {
+                self.kept.insert(hash, kept.move()).drop()
+            } else {
+                self.may_fetch(origin, by)?
+                self.fetch(origin.repository.as_str(), origin.at, Some(hash), by)?.drop()
+            }
         }
-        let (folder:, is_kept:) = self.cache.files(origin.hash)?
-        if !is_kept {
-            self.may_fetch(origin, by)?
-            let stated = Some(origin.hash)
-            self.fetch(origin.repository.as_str(), origin.at, stated, by)?.drop()
-        }
-        self.folders.insert(origin.hash, String.from(heap, folder.as_str())).drop()
-        Ok(folder.move())
+        Ok(self.kept.get(&hash) else { panic("it is there or was fetched") })
     }
 
     /// The hash of what a repository holds at a commit, which is in the cache after this.
@@ -69,9 +75,8 @@ impl Releases {
     pub fn newest(self: &mut Self, repository: &Str, by: &Str) -> Result[Option[Version], LoadError]
             uses Env, Fs, Processes {
         let heap = self.heap
-        self.find_git()?
-        let git = self.git.as_ref() else { panic("it is found") }
-        let versions: Vec[Version] = self.cache.with_scratch(|scratch| {
+        let (cache:, git:) = self.fetching()?
+        let versions: Vec[Version] = cache.with_scratch(|scratch| {
             match git.versions(join(heap, scratch, "git").as_str(), repository) {
                 Ok(versions) => Ok(versions.move()),
                 Err(cause) => fail unusable(heap, by, repository, None, cause.move()),
@@ -97,46 +102,51 @@ impl Releases {
     ) -> Result[ContentHash, LoadError]
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
-        self.find_git()?
-        let git = self.git.as_ref() else { panic("it is found") }
-        let cache = self.cache
+        let (cache:, git:) = self.fetching()?
         tell(String.from(heap, "fetching `${repository}` ${at}\n").as_str())
-        cache.with_scratch(|scratch| {
+        let kept: Kept = cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
             let cause = match git.files(place.as_str(), repository, at) {
                 Ok(files) => {
-                    let found = ContentHash.of(heap, files.as_slice())
+                    let list = ContentList.of(heap, files.as_slice())
+                    let found = list.hash
                     let stated = stated else found
                     if found == stated {
-                        cache.keep_files(scratch, found, files.as_slice())?
-                        return Ok(found)
+                        let folder = cache.keep_files(scratch, &list, files.as_slice())?
+                        return Ok(Kept(folder: folder.move(), list: list.move()))
                     }
                     ReleaseError.OtherContent(stated:, found:)
                 },
                 Err(cause) => cause.move(),
             }
             fail unusable(heap, by, repository, Some(at), cause.move())
-        })
+        })?
+        let hash = kept.list.hash
+        self.kept.insert(hash, kept.move()).drop()
+        Ok(hash)
     }
 
-    /// Whether the commit of `origin` has `other`, of the same repository, in its history. `by` is the
-    /// manifest that asks for the first.
-    pub fn holds(self: &mut Self, origin: &Origin, other: At, by: &Str) -> Result[bool, LoadError]
+    /// Whether the commit of `origin` has that of `other`, of the same repository, in its history. `by` is
+    /// the manifest that asks for the first.
+    pub fn holds(
+        self: &mut Self,
+        origin: &Origin,
+        other: &Origin,
+        by: &Str,
+    ) -> Result[bool, LoadError]
             uses Clock, Env, Fs, Processes {
         let heap = self.heap
         let repository = origin.repository.as_str()
-        let cache = self.cache
-        if cache.history(repository, origin.at, other) is Some(holds) {
+        if self.open_cache()?.history(origin, other) is Some(holds) {
             return Ok(holds)
         }
         self.may_fetch(origin, by)?
-        self.find_git()?
-        let git = self.git.as_ref() else { panic("it is found") }
+        let (cache:, git:) = self.fetching()?
         cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
-            match git.holds(place.as_str(), repository, origin.at, other) {
+            match git.holds(place.as_str(), repository, origin.at, other.at) {
                 Ok(holds) => {
-                    cache.keep_history(scratch, repository, origin.at, other, holds)?
+                    cache.keep_history(scratch, origin, other, holds)?
                     Ok(holds)
                 },
                 Err(cause) => fail unusable(heap, by, repository, Some(origin.at), cause.move()),
@@ -159,12 +169,24 @@ impl Releases {
         }
     }
 
-    fn find_git(self: &mut Self) -> Result[(), LoadError]
+    fn open_cache(self: &mut Self) -> Result[&Cache, LoadError]
             uses Env, Fs {
+        if self.cache is None {
+            self.cache = Some(Cache.open(self.heap)?)
+        }
+        Ok(self.cache.as_ref() else { panic("it is open") })
+    }
+
+    /// What a repository is fetched with.
+    fn fetching(self: &mut Self) -> Result[(cache: &Cache, git: &Git), LoadError]
+            uses Env, Fs {
+        self.open_cache()?.drop()
         if self.git is None {
             self.git = Some(Git.find(self.heap)?)
         }
-        Ok(())
+        let cache = self.cache.as_ref() else { panic("it is open") }
+        let git = self.git.as_ref() else { panic("it is found") }
+        Ok((cache:, git:))
     }
 }
 

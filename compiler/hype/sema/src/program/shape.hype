@@ -11,6 +11,7 @@ use program.Program
 use program.adt.{adt_fields, fields}
 use program.def.DefId
 use program.error.SemaError
+use program.error.instance_error.InstanceError
 use program.instance.Instance
 use program.lazy.Lazy
 use program.reported.Reported
@@ -68,7 +69,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
             },
             .Running | .Pending => {
                 let at = program.def_location(def)
-                fail program.report(SemaError.ShapeCycle(ty:, at:))
+                fail program.report(SemaError.Instance(InstanceError.ShapeCycle(ty:, at:)))
             },
         }
     }

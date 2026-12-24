@@ -64,3 +64,18 @@ src/main.hype:167:9: note: declared here
 src/main.hype:170:10: error: expected `f64`, found `Point`
     m *= Point(x: 1)
          ^^^^^^^^^^^
+src/main.hype:191:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    *grid.index(0_usize) = 5
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:192:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    *(&grid).index(0_usize) = 5
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:193:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+    *Index.index(&grid, 0_usize) = 5
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:195:5: error: `counted` is not declared `mut`
+    *counted[0] = 5
+    ^^^^^^^^^^^
+src/main.hype:194:9: note: declared here
+    let counted = Counted(reads: 0, at:)
+        ^^^^^^^

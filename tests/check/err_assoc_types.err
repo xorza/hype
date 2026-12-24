@@ -31,7 +31,7 @@ impl[I: Iterator] Iterator for Wrapped[I] {
 src/main.hype:72:10: error: each impl states the type `Kind` is, and the trait none
     type Kind = i32
          ^^^^
-src/main.hype:73:5: error: the compiler does not check this yet
+src/main.hype:73:5: error: the compiler does not check this yet: a marker of the program's own here
     @must_close
     ^^^^^^^^^^^
 src/main.hype:75:17: error: `Missing` is not declared
@@ -73,3 +73,21 @@ fn no_iterator[I: IntoIterator](from: I) -> I { from.move().into_iter() }
 src/main.hype:107:30: error: `I.IntoIter` has no associated type `Missing` of its bounds
     let a: Option[I.IntoIter.Missing] = Option.None
                              ^^^^^^^
+src/main.hype:119:10: error: two bounds of `A` have an associated type `Item`, `Iterator` and `Walk`, and nothing tells which is meant
+    a: A.Item,
+         ^^^^
+src/main.hype:120:10: error: two bounds of `B` have an associated type `Item`, `Iterator` and `Walk`, and nothing tells which is meant
+    b: B.Item,
+         ^^^^
+src/main.hype:121:10: error: two bounds of `C` have an associated type `Item`, `Same[i32]` and `Same[u8]`, and nothing tells which is meant
+    c: C.Item,
+         ^^^^
+src/main.hype:131:25: error: the compiler does not check this yet: an associated type in the header of an impl
+impl[I: Iterator] Holds[I.Item] for Held[I] { }
+                        ^^^^^^
+src/main.hype:133:24: error: the compiler does not check this yet: an associated type in the header of an impl
+impl[I: Iterator] Held[I.Item] { }
+                       ^^^^^^
+src/main.hype:136:25: error: a value parameter is of an integer type
+trait Sized[comptime N: Missing] {
+                        ^^^^^^^

@@ -11,6 +11,7 @@ use target::{Arch, Os};
 use crate::program::condition::{ConditionId, Conditions, Fact, Stated, Under};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
+use crate::program::error::resolve_error::ResolveError;
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lang::LangItem;
 use crate::program::module::{Entity, ModuleId};
@@ -22,6 +23,15 @@ use crate::resolve::Resolver;
 enum Asked {
     Arch,
     Os,
+}
+
+/// What `test` is where something is asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TestIs {
+    /// Whether the tests are built, in a condition.
+    Word,
+    /// A name like any other, in what a binding holds and what a `comptime match` is of.
+    Name,
 }
 
 impl Resolver<'_> {
@@ -54,7 +64,7 @@ impl Resolver<'_> {
             {
                 if let ImplOf::Trait { .. } = of {
                     let at = self.at(when);
-                    self.error(SemaError::WhenOfPart { at });
+                    self.error(SemaError::Resolve(ResolveError::WhenOfPart { at }));
                     continue;
                 }
                 let stated = self.stated(when, Under::Block);
@@ -97,11 +107,15 @@ impl Resolver<'_> {
             Parent::Impl(block) => matches!(self.program.impls[block].of, ImplOf::Trait { .. }),
             Parent::Module | Parent::Body(_) => false,
         };
+        // What the block's condition brings, the condition of a function in it may name.
+        if let Parent::Impl(block) = parent {
+            self.known = self.program.condition_of_impl(block);
+        }
         let mut condition = self.known;
         if let Some(when) = when {
             if is_part {
                 let at = self.at(when);
-                self.error(SemaError::WhenOfPart { at });
+                self.error(SemaError::Resolve(ResolveError::WhenOfPart { at }));
                 return;
             }
             let stated = self.stated(when, Under::Def(def));
@@ -120,7 +134,7 @@ impl Resolver<'_> {
     fn always(&mut self, def: DefId) {
         if self.program.condition_of(def) != Conditions::ALWAYS {
             let at = self.program.def_location(def);
-            self.error(SemaError::WhenOfLanguage { at });
+            self.error(SemaError::Resolve(ResolveError::WhenOfLanguage { at }));
         }
     }
 
@@ -135,33 +149,34 @@ impl Resolver<'_> {
             known: self.known,
             of,
         });
-        self.implied(condition, true, 0)
+        self.implied(condition, true, TestIs::Word, 0)
     }
 
     /// What is known where the condition at `node` is `holds`, where `depth` bindings lead to it. A
     /// part that names what a body declares says nothing.
-    fn implied(&mut self, node: NodeId, holds: bool, depth: u32) -> ConditionId {
+    fn implied(&mut self, node: NodeId, holds: bool, test: TestIs, depth: u32) -> ConditionId {
         let fact = match self.node(node) {
-            Node::Paren { inner } => return self.implied(inner, holds, depth),
+            Node::Paren { inner } => return self.implied(inner, holds, test, depth),
             Node::Unary {
                 op: UnaryOp::Not,
                 operand,
-            } => return self.implied(operand, !holds, depth),
+            } => return self.implied(operand, !holds, test, depth),
             Node::Binary {
                 op: op @ (BinaryOp::And | BinaryOp::Or),
                 lhs,
                 rhs,
             } => {
-                let lhs = self.implied(lhs, holds, depth);
-                let rhs = self.implied(rhs, holds, depth);
+                let lhs = self.implied(lhs, holds, test, depth);
+                let rhs = self.implied(rhs, holds, test, depth);
                 return if (op == BinaryOp::And) == holds {
                     self.program.conditions.and(lhs, rhs)
                 } else {
                     self.program.conditions.or(lhs, rhs)
                 };
             }
-            // Of a condition alone: a binding has no such word.
-            Node::Name if depth == 0 && self.token_text(self.first_token(node)) == "test" => {
+            Node::Name
+                if test == TestIs::Word && self.token_text(self.first_token(node)) == "test" =>
+            {
                 Some(Fact::Test)
             }
             Node::Name | Node::Field { .. }
@@ -171,7 +186,7 @@ impl Resolver<'_> {
             {
                 return self.away(|resolver| {
                     resolver.enter(resolver.program.defs[def].module);
-                    resolver.implied(value, holds, depth + 1)
+                    resolver.implied(value, holds, TestIs::Name, depth + 1)
                 });
             }
             Node::Binary {
@@ -256,7 +271,7 @@ impl Resolver<'_> {
 
     /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
     pub(crate) fn known_where(&mut self, node: NodeId, holds: bool) -> ConditionId {
-        let implied = self.implied(node, holds, 0);
+        let implied = self.implied(node, holds, TestIs::Word, 0);
         self.program.conditions.and(self.known, implied)
     }
 
@@ -317,8 +332,8 @@ impl Resolver<'_> {
                     self.program.conditions.and(lhs, rhs)
                 }
             }
-            Node::True => self.implied(asked, holds, 0),
-            Node::False => self.implied(asked, !holds, 0),
+            Node::True => self.implied(asked, holds, TestIs::Name, 0),
+            Node::False => self.implied(asked, !holds, TestIs::Name, 0),
             _ => {
                 let asked = self.asked(asked, 0);
                 let fact = asked.and_then(|asked| self.variant_asked(asked, pattern));

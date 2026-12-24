@@ -1,0 +1,9 @@
+src/main.hype:13:41: error: this operator calls the trait marked `@lang(add)`, which no package of the program declares
+fn added(a: Point, b: Point) -> Point { a + b }
+                                        ^^^^^
+src/main.hype:15:37: error: the value of a `Box` is changed by the item marked `@lang(box_get_mut)`, which no package of the program declares
+fn set(held: &mut Box[i32, i32]) { **held = 3 }
+                                    ^^^^^
+src/main.hype:17:4: error: the error `main` returns is printed by the item marked `@lang(show)`, which no package of the program declares
+fn main() -> Result[(), i32] { Ok(()) }
+   ^^^^

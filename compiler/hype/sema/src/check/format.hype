@@ -12,8 +12,11 @@ use core.panic.{assert, panic}
 use core.string.String
 use hir.{Expr, ExprId}
 use program.NO_ARGS
-use program.error.{FormatPart, LangUse, SemaError}
+use program.error.SemaError
+use program.error.check_error.{CheckError, FormatPart}
+use program.error.lang_error.LangUse
 use program.lang.{LangItem, PieceKind}
+use program.ownership.is_unsized
 use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
 use resolve.lang.lang_def
@@ -74,7 +77,7 @@ pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Exp
     let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) catch _ {
         return checker.error_expr(node)
     }
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     mut text = String.new(checker.heap)
     mut is_whole = true
     for nth in 0..pieces.len() {
@@ -89,18 +92,18 @@ pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Exp
         }
         text_piece(checker, &mut text, node)
         match substitution(checker, value, spec) {
-            Ok(piece) => checker.stack.push(piece),
+            Ok(piece) => checker.walk.stack.push(piece),
             Err(_) => is_whole = false,
         }
     }
     text_piece(checker, &mut text, node)
     if !is_whole {
-        checker.stack.truncate(mark)
+        checker.walk.stack.truncate(mark)
         return checker.error_expr(node)
     }
-    let len = Value.Int(ty: IntType.Usize, bits: u64.from(checker.stack.len() - mark))
+    let len = Value.Int(ty: IntType.Usize, bits: u64.from(checker.walk.stack.len() - mark))
     let items = checker.take_list(mark)
-    let len = checker.names.program.values.intern(len)
+    let len = checker.names.program.types.values.intern(len)
     let elem = lang_ty(checker, LangItem.Piece)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
     let array = checker.push(Expr.ArrayOf(items), ty, node)
@@ -109,7 +112,7 @@ pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Exp
     let ty = reference(&mut checker.names, Mutability.Shared, ty)
     let value = checker.push(Expr.Unsize(array), ty, node)
     let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-    checker.stack.push(init)
+    checker.walk.stack.push(init)
     let inits = checker.take_list(mark)
     let ty = checker.names.intern(TyKind.Adt(def: fmt, args: NO_ARGS))
     checker.push(Expr.Struct(inits), ty, node)
@@ -125,7 +128,7 @@ fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) {
     let value = constant(checker, Value.Text(value), checker.text_ref, node)
     let width = format_count(checker, 0, node)
     let piece = piece(checker, PieceKind.Text, &[value, width], node)
-    checker.stack.push(piece)
+    checker.walk.stack.push(piece)
 }
 
 /// The piece of `${value}` or `${value:spec}`: one of the language's types is copied into
@@ -138,7 +141,7 @@ fn substitution(
     let marks = marks(checker)
     let value = checker.infer_expr(node, Expect.Anything)
     settle(checker, marks)
-    let ty = known(checker, checker.tys[value], node)
+    let ty = known(checker, checker.body.tys[value], node)
     if ty == checker.error {
         fail Reported()
     }
@@ -148,7 +151,7 @@ fn substitution(
             let text = text.strip_prefix(':') else { panic("a format starts with one") }
             let format = Format.read(text) else {
                 let at = checker.names.at_token(token)
-                fail checker.names.error(SemaError.FormatForm(at))
+                fail checker.names.error(SemaError.Check(CheckError.FormatForm(at)))
             }
             format
         },
@@ -179,7 +182,7 @@ fn substitution(
     match unfit, spec {
         Some(part), Some(token) => {
             let at = checker.names.at_token(token)
-            let error = SemaError.FormatOf(part:, ty:, at:)
+            let error = SemaError.Check(CheckError.FormatOf(part:, ty:, at:))
             fail checker.names.error(error)
         },
         _, _ => { },
@@ -198,6 +201,12 @@ fn substitution(
             ),
         )
         let shown = reference(&mut checker.names, Mutability.Shared, shown)
+        // One of no size is shown as the reference to it is.
+        let lent = if is_unsized(checker.names.program, ty) && checker.ty(lent) != shown {
+            borrowed(checker, lent)
+        } else {
+            lent
+        }
         let lent = held_to(checker, lent, Expect.Ty(shown))
         return piece(checker, kind, &[lent], node)
     }
@@ -273,12 +282,12 @@ fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> ExprId {
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
 fn piece(checker: &mut Checker, kind: PieceKind, fields: &[ExprId], node: NodeId) -> ExprId {
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for field in 0..fields.len() {
         let value = fields[field]
         let ty = checker.ty(value)
         let init = checker.push(Expr.Init(field:, value:), ty, node)
-        checker.stack.push(init)
+        checker.walk.stack.push(init)
     }
     let inits = checker.take_list(mark)
     let ty = lang_ty(checker, LangItem.Piece)

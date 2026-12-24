@@ -1,0 +1,12 @@
+//! The end of a program this one started and has no more use for.
+
+use std.process.{Child, Processes, StopError}
+
+/// Kills a child, or waits for one that may not be killed: it is never left behind.
+pub fn end(child: Child)
+        uses Processes {
+    match child.stop() {
+        Err(.NotKilled(child:, ..)) => child.wait().drop(),
+        Ok(_) | Err(.Lost(_)) => (),
+    }
+}

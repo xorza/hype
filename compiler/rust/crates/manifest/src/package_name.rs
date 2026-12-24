@@ -1,5 +1,7 @@
 use alloc::string::String;
 
+use crate::portable_name::is_device;
+
 /// The name a package declares in its manifest, `mona.game`: an owner, then the package. It
 /// is what the package is, wherever it is fetched from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,12 +25,14 @@ impl PackageName {
     }
 
     /// Whether `text` is an owner or a package: a lowercase letter, then lowercase letters,
-    /// digits and `_`. No two names differ by their letters' case alone, so no two are one
-    /// name to a file system that does not tell the cases apart.
+    /// digits and `_`, and no name of a device: files are named by it on every system. No two names
+    /// differ by their letters' case alone, so no two are one name to a file system that does not
+    /// tell the cases apart.
     pub(crate) fn is_part(text: &str) -> bool {
         let bytes = text.as_bytes();
         bytes.len() <= Self::PART_BYTES_MAX
             && bytes.first().is_some_and(u8::is_ascii_lowercase)
+            && !is_device(text)
             && bytes
                 .iter()
                 .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
@@ -57,6 +61,7 @@ mod tests {
         assert_eq!(package("mona.game").as_deref(), Some("game"));
         assert_eq!(package("hype.std").as_deref(), Some("std"));
         assert_eq!(package("a.b").as_deref(), Some("b"));
+        assert_eq!(package("console.com10").as_deref(), Some("com10"));
         assert_eq!(package("m0_na.game_2d").as_deref(), Some("game_2d"));
         // 32 bytes a part, and no more.
         let longest = "a".repeat(32);
@@ -86,6 +91,9 @@ mod tests {
             "mona.ga/me",
             "mona.g\\x61me",
             "mona.jeu_d\u{e9}",
+            // Windows takes each for a device.
+            "mona.nul",
+            "con.game",
         ];
         for text in wrong {
             assert_eq!(package(text), None, "{text:?}");

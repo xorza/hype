@@ -7,6 +7,7 @@ use core.sync.Mutex
 use erased.Erased
 use intrinsics.{heap_alloc, heap_free}
 use platform.system
+use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.task.Task
 use threads.{ThreadStart, ThreadWork}
@@ -135,8 +136,28 @@ impl Pool {
         }
     }
 
-    /// Whether a request is done, after which nothing points to it.
-    pub unsafe fn is_done(self: &Self, request: *mut Request) -> bool {
+    /// Waits until a request is done, after which nothing points to it, and gives `true`. Each time the task goes on
+    /// before that, `is_left` is asked, which gives whether it left the request, by `leave`: the wait ends then
+    /// too, with `false`.
+    pub async unsafe fn finish(
+        self: &Self,
+        request: *mut Request,
+        is_left: &mut fn() -> bool,
+    ) -> bool {
+        unsafe {
+            loop {
+                if self.is_done(request) {
+                    return true
+                }
+                if is_left() {
+                    return false
+                }
+                end_turn().await()
+            }
+        }
+    }
+
+    unsafe fn is_done(self: &Self, request: *mut Request) -> bool {
         self.state.lock(|_| unsafe { (*request).is_done })
     }
 

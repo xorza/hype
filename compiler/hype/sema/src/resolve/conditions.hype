@@ -5,15 +5,16 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of}
-use program.def.{Def, DefId, DefKind, Parent}
+use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of, condition_of_impl}
+use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
-use program.impl_block.{ImplBlock, ImplOf}
+use program.error.resolve_error.ResolveError
+use program.impl_block.ImplBlock
 use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
-use syntax.node.{BinaryOp, Node, NodeId, NodeList, UnaryOp}
+use syntax.node.{BinaryOp, NodeId, NodeList}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
 
@@ -49,7 +50,7 @@ pub fn conditions(resolver: &mut Resolver) {
         } else if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
-                resolver.error(SemaError.WhenOfPart(at)).drop()
+                resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
                 continue
             }
             let stated = stated(resolver, when, Under.Block)
@@ -85,11 +86,15 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Impl(block) => resolver.program.impls[block].of is .Trait(..),
         .Module | .Body(..) => false,
     }
+    // What the block's condition brings, the condition of a function in it may name.
+    if parent is .Impl(block) {
+        resolver.known = condition_of_impl(resolver.program, block)
+    }
     mut condition = resolver.known
     if when is Some(when) {
         if is_part {
             let at = resolver.at(when)
-            resolver.error(SemaError.WhenOfPart(at)).drop()
+            resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
             return
         }
         let stated = stated(resolver, when, Under.Def(def))
@@ -108,7 +113,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
 fn always(resolver: &mut Resolver, def: DefId) {
     if condition_of(resolver.program, def) != ALWAYS {
         let at = resolver.program.def_location(def)
-        resolver.error(SemaError.WhenOfLanguage(at)).drop()
+        resolver.error(SemaError.Resolve(ResolveError.WhenOfLanguage(at))).drop()
     }
 }
 
@@ -121,18 +126,33 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     let module = resolver.module
     let known = resolver.known
     resolver.program.conditions.stated.push(Stated(module:, node:, known:, of:))
-    implied(resolver, condition, true, 0)
+    implied(resolver, condition, true, TestIs.Word, 0)
+}
+
+/// What `test` is where something is asked.
+@derive(Copy, Eq)
+enum TestIs {
+    /// Whether the tests are built, in a condition.
+    Word,
+    /// A name like any other, in what a binding holds and what a `comptime match` is of.
+    Name,
 }
 
 /// What is known where the condition at `node` is `holds`, where `depth` bindings lead to it. A
 /// part that names what a body declares says nothing.
-fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> ConditionId {
+fn implied(
+    resolver: &mut Resolver,
+    node: NodeId,
+    holds: bool,
+    test: TestIs,
+    depth: u32,
+) -> ConditionId {
     let fact = match resolver.node(node) {
-        .Paren(inner) => return implied(resolver, inner, holds, depth),
-        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, depth),
+        .Paren(inner) => return implied(resolver, inner, holds, test, depth),
+        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, test, depth),
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
-            let lhs = implied(resolver, lhs, holds, depth)
-            let rhs = implied(resolver, rhs, holds, depth)
+            let lhs = implied(resolver, lhs, holds, test, depth)
+            let rhs = implied(resolver, rhs, holds, test, depth)
             let conditions = &mut resolver.program.conditions
             return if (op == BinaryOp.And) == holds {
                 conditions.both(lhs, rhs)
@@ -140,13 +160,12 @@ fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> Co
                 conditions.either(lhs, rhs)
             }
         },
-        // Of a condition alone: a binding has no such word.
-        .Name if depth == 0 && is_test(resolver, node) => Some(Fact.Test),
+        .Name if test == TestIs.Word && is_test(resolver, node) => Some(Fact.Test),
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
                 return resolver.away(|resolver| {
                     resolver.enter(resolver.program.defs[def].module)
-                    implied(resolver, value, holds, depth + 1)
+                    implied(resolver, value, holds, TestIs.Name, depth + 1)
                 })
             }
             expression_asked(resolver, node)
@@ -252,7 +271,7 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option[Symbol] {
 
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
 pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
-    let implied = implied(resolver, node, holds, 0)
+    let implied = implied(resolver, node, holds, TestIs.Word, 0)
     resolver.program.conditions.both(resolver.known, implied)
 }
 
@@ -315,8 +334,8 @@ fn implied_by_pattern(
                 resolver.program.conditions.both(lhs, rhs)
             }
         },
-        .True => implied(resolver, asked, holds, 0),
-        .False => implied(resolver, asked, !holds, 0),
+        .True => implied(resolver, asked, holds, TestIs.Name, 0),
+        .False => implied(resolver, asked, !holds, TestIs.Name, 0),
         _ => match variant_equal(resolver, asked, pattern, 0) {
             Some(fact) => resolver.program.conditions.fact(fact, holds),
             None => ALWAYS,

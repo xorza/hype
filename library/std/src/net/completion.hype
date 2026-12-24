@@ -2,6 +2,7 @@
 
 @when(target.os == Os.Windows) module
 
+use core.convert.From
 use core.target
 use core.target.Os
 use net.address.Address
@@ -15,7 +16,6 @@ use net.socket.{Received, enter, open_stream}
 use platform.kernel32
 use tasks.operation.Operation
 use tasks.pool.{Call, Request}
-use tasks.run.end_turn
 use tasks.source.{Family, Side, Source}
 use tasks.task.{Task, spend, this_task}
 
@@ -29,10 +29,7 @@ pub(parent) async unsafe fn accept(
         defer Source.leave(source, Side.Read)
         let family = (*source).family
         loop {
-            let socket = match calls.new_socket(family_number(family), Kind.Stream) {
-                Ok(socket) => socket,
-                Err(failure) => fail failure.error(),
-            }
+            let socket = calls.new_socket(family_number(family), Kind.Stream)?
             match accept_as(source, socket, from).await() {
                 Ok(_) => return open_stream(socket, family),
                 Err(why) => {
@@ -67,10 +64,7 @@ async unsafe fn accept_as(
             },
             ended => ended,
         }
-        match ended {
-            Ok(_) => Ok(()),
-            Err(failure) => fail failure.error(),
-        }
+        ended?
     }
 }
 
@@ -78,13 +72,10 @@ async unsafe fn accept_as(
 /// pointer it is asked for, and the language calls no pointer of another's.
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
-        let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
-            Ok(socket) => socket,
-            Err(failure) => fail failure.error(),
-        }
+        let socket = calls.new_socket(family_number(to.ip.family()), Kind.Stream)?
         if connect_as(socket, to).await() is Err(failure) {
             calls.close_socket(socket)
-            fail failure.error()
+            fail NetError.from(failure)
         }
         open_stream(socket, to.ip.family())
     }
@@ -112,12 +103,15 @@ async unsafe fn run_on_pool(job: &mut fn(), stop: isize) {
         let call = Call.new(job)
         mut request = Request.new(&call, task, None)
         pool.run(&mut request)
-        while !pool.is_done(&mut request) {
-            if Task.is_stopped(task) {
-                kernel32.SetEvent(stop).drop()
-            }
-            end_turn().await()
-        }
+        // It ends once it sees the event.
+        pool
+            .finish(&mut request, || unsafe {
+                if Task.is_stopped(task) {
+                    kernel32.SetEvent(stop).drop()
+                }
+                false
+            }).await()
+            .drop()
     }
 }
 
@@ -187,13 +181,8 @@ pub(parent) async unsafe fn send(
 /// Waits until the system is done with what it was asked, and gives how many bytes that read or wrote.
 async unsafe fn end(at: *mut Operation, asked: Result[(), Failure]) -> Result[usize, NetError] {
     unsafe {
-        if asked is Err(failure) {
-            fail failure.error()
-        }
+        asked?
         let number = Operation.wait(at).await()
-        match windows.result_of(number, at.cast()) {
-            Ok(count) => Ok(count),
-            Err(failure) => fail failure.error(),
-        }
+        windows.result_of(number, at.cast())?
     }
 }

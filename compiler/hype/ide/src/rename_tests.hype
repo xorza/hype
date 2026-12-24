@@ -314,7 +314,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     mut places = String.new(heap)
     for place in &found {
         let source = &after.files()[place.file]
-        let at = source.line_col(place.span.start)
+        let at = source.line_col(place.span.start())
         places.append(" ${source.name()}:${at.line + 1}:${at.col + 1}")
     }
     // `dependencies = (other: (path: "../other", options: (` is 52 bytes, and `options = (` 11.
@@ -341,7 +341,7 @@ test "references are of every file" fn(heap: Heap) {
         mut places = String.new(heap)
         for place in &references(&program, MAIN, cursor, *has_declaration) {
             let source = &program.files()[place.file]
-            let at = source.line_col(place.span.start)
+            let at = source.line_col(place.span.start())
             let name = source.name().strip_prefix("/w/src/") else source.name()
             places.append(" ${name}:${at.line + 1}:${at.col + 1}")
         }

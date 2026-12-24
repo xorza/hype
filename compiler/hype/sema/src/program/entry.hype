@@ -14,7 +14,11 @@ use mir.operators.{of_async_start, of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
-use program.error.{LangUse, SemaError}
+use program.error.SemaError
+use program.error.effect_error.EffectError
+use program.error.instance_error.InstanceError
+use program.error.lang_error.{LangError, LangUse}
+use program.error.resolve_error.ResolveError
 use program.instance.{Instance, InstanceId}
 use program.instances.instantiate
 use program.lang.LangItem
@@ -90,12 +94,12 @@ pub(parent) fn entries(program: &mut Program) {
         }
         if written_generic_count(program, def) != 0 {
             let at = program.def_location(def)
-            program.errors.push(SemaError.GenericMain(at))
+            program.errors.push(SemaError.Instance(InstanceError.GenericMain(at)))
             continue
         }
         if condition_of(program, def) != ALWAYS {
             let at = program.def_location(def)
-            program.errors.push(SemaError.WhenOfLanguage(at))
+            program.errors.push(SemaError.Resolve(ResolveError.WhenOfLanguage(at)))
             continue
         }
         let (instance:, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
@@ -168,7 +172,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
     let file = package.manifest_file
     if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
         let at = Location(file:, span:)
-        program.errors.push(SemaError.ExecutableOfNothing(at))
+        program.errors.push(SemaError.Instance(InstanceError.ExecutableOfNothing(at)))
     }
 }
 
@@ -187,7 +191,7 @@ fn entry_instance(
     }
     let heap = program.lang.get(LangItem.Heap)
     let written = written_count(program, signature)
-    let params = &program.ty_lists.get(signature.params)[..written]
+    let params = &program.types.lists.get(signature.params)[..written]
     let is_taken = params.len() <= 1 &&
         params.iter().all(|param| match program.types[*param] {
             .Adt(def:, ..) => Some(def) == heap,
@@ -195,7 +199,7 @@ fn entry_instance(
         })
     let ends = entry_result(program, entry, signature.ret)
     if (!is_taken || ends is None) {
-        program.errors.push(SemaError.EntrySignature(entry:, at:))
+        program.errors.push(SemaError.Instance(InstanceError.EntrySignature(entry:, at:)))
     }
     match ends {
         Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
@@ -203,7 +207,9 @@ fn entry_instance(
     }
     if signature.asyncness == Asyncness.Async && program.lang.get(LangItem.RuntimeRun) is None {
         let by = LangUse.AsyncEntry(entry)
-        program.errors.push(SemaError.LangMissing(item: LangItem.RuntimeRun, by:, at:))
+        program.errors.push(
+            SemaError.Lang(LangError.LangMissing(item: LangItem.RuntimeRun, by:, at:)),
+        )
         return None
     }
     let args = default_implementations(program, entry, signature, at)?
@@ -229,7 +235,7 @@ fn default_implementations(
     for nth in 0..program.effects.get(signature.effects).len() {
         let UsedEffect(def: effect_def, passing:) = program.effects.get(signature.effects)[nth]
         if passing == Passing.Table {
-            program.errors.push(SemaError.EntryDyn(entry:, effect_def:, at:))
+            program.errors.push(SemaError.Effect(EffectError.EntryDyn(entry:, effect_def:, at:)))
             is_whole = false
             continue
         }
@@ -238,11 +244,11 @@ fn default_implementations(
             let header = header else { panic("a default's header was read") }
             args.push(Arg.Ty(self_arg(program, header)))
         } else {
-            program.errors.push(SemaError.EntryEffect(entry:, effect_def:, at:))
+            program.errors.push(SemaError.Effect(EffectError.EntryEffect(entry:, effect_def:, at:)))
             is_whole = false
         }
     }
-    is_whole.then(|| program.args.intern(args.as_slice()))
+    is_whole.then(|| program.types.args.intern(args.as_slice()))
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -268,18 +274,18 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     for item in &listed {
         if program.lang.get(*item) is None {
             let by = LangUse.EntryError(entry)
-            program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
+            program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
             return
         }
     }
     if is_must_close(program, ty) {
-        program.errors.push(SemaError.EntryErrorKept(entry:, ty:, at:))
+        program.errors.push(SemaError.Instance(InstanceError.EntryErrorKept(entry:, ty:, at:)))
         return
     }
     let def = program.lang.get(LangItem.Show) else unreachable()
-    let args = program.args.intern(&[Arg.Ty(ty)])
+    let args = program.types.args.intern(&[Arg.Ty(ty)])
     if solve(program, TraitRef(def:, args:), Run.new(0, 0)) is Err(_) {
-        program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))
+        program.errors.push(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:)))
     }
 }
 
@@ -345,7 +351,7 @@ fn start_closure(program: &mut Program, called: InstanceId, error: Option[StartE
     program.closure_captures.insert(def, captures).drop()
     let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
     let ret = program.types.intern(TyKind.Unit)
-    let params = program.ty_lists.intern(&[env])
+    let params = program.types.lists.intern(&[env])
     let mir = of_start(program, called, error, Some(env), program.defs[at].node)
     settle_own(program, def, params, ret, Asyncness.Async, mir.move()).drop()
     closure
@@ -368,7 +374,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
             if program.core != Some(program.modules[program.defs[at].module].package) {
                 let by = LangUse.Test
                 let at = program.def_location(at)
-                program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
+                program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
             }
             return None
         }
@@ -378,7 +384,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
         tests.push({
             let name = String.from(program.heap, test_name(program, *def))
             let name = Value.Text(program.symbols.intern(name.as_str()))
-            (name: program.values.intern(name), instance: *start)
+            (name: program.types.values.intern(name), instance: *start)
         })
     }
     let mir = of_tests(program, tests.as_slice(), program.defs[at].node)
@@ -395,7 +401,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
 /// nothing, returns a status and has the body `mir`.
 fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> InstanceId {
     let def = push_own(program, DefKind.Fn, name, at, Parent.Module)
-    let params = program.ty_lists.intern(&[])
+    let params = program.types.lists.intern(&[])
     let ret = program.types.intern(TyKind.Int(U8))
     settle_own(program, def, params, ret, Asyncness.Plain, mir.move())
 }

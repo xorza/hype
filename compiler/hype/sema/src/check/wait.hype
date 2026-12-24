@@ -2,10 +2,11 @@
 
 use check.{Checker, Expect}
 use check.call.call
-use hir.{Expr, ExprId}
+use hir.ExprId
 use program.def.DefKind
-use program.error.{AwaitCallee, AwaitWhy, SemaError}
-use program.ty.{FnTy, TyKind}
+use program.error.SemaError
+use program.error.check_error.{AwaitCallee, AwaitWhy, CheckError}
+use program.ty.{FnHead, FnTy}
 use resolve.signatures.signature
 use syntax.node.{Asyncness, NodeId}
 
@@ -23,20 +24,20 @@ pub(parent) fn await_(
     }
     let (callee:, asyncness:) = callee_of(checker, called) else {
         // A struct's value is written as a call too. One whose callee has an error is reported.
-        if !(checker.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
+        if !(checker.body.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
             let at = checker.names.at(node)
-            checker.names.error(SemaError.AwaitOfValue(at)).drop()
+            checker.names.error(SemaError.Check(CheckError.AwaitOfValue(at))).drop()
         }
         return checker.error_expr(node)
     }
     if asyncness == Asyncness.Plain {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.AwaitOfPlain(callee:, at:)).drop()
+        checker.names.error(SemaError.Check(CheckError.AwaitOfPlain(callee:, at:))).drop()
         return checker.error_expr(node)
     }
     if refusal(checker) is Some(why) {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.AwaitPlace(callee:, why:, at:)).drop()
+        checker.names.error(SemaError.Check(CheckError.AwaitPlace(callee:, why:, at:))).drop()
         return checker.error_expr(node)
     }
     called
@@ -47,8 +48,8 @@ pub(parent) fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId
     if callee_of(checker, called) is Some((callee:, asyncness: .Async)) {
         let at = checker.names.at(node)
         let error = match refusal(checker) {
-            Some(why) => SemaError.AwaitPlace(callee:, why:, at:),
-            None => SemaError.NotAwaited(callee:, at:),
+            Some(why) => SemaError.Check(CheckError.AwaitPlace(callee:, why:, at:)),
+            None => SemaError.Check(CheckError.NotAwaited(callee:, at:)),
         }
         checker.names.error(error).drop()
         return checker.error_expr(node)
@@ -61,7 +62,7 @@ fn callee_of(
     checker: &mut Checker,
     called: ExprId,
 ) -> Option[(callee: AwaitCallee, asyncness: Asyncness)] {
-    match checker.exprs[called] {
+    match checker.body.exprs[called] {
         .Call(callee: def, ..) => {
             let signature = signature(&mut checker.names, def) catch _ { return None }
             Some((callee: AwaitCallee.Function(def), asyncness: signature.asyncness))
@@ -73,7 +74,9 @@ fn callee_of(
                 _ => ty,
             }
             match checker.kind(ty) {
-                .Fn(FnTy(asyncness:, ..)) => Some((callee: AwaitCallee.Fn, asyncness:)),
+                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) => Some(
+                    (callee: AwaitCallee.Fn, asyncness:),
+                ),
                 _ => None,
             }
         },
@@ -83,13 +86,13 @@ fn callee_of(
 
 /// Why the code being checked may not wait, where it may not.
 fn refusal(checker: &mut Checker) -> Option[AwaitWhy] {
-    if checker.defer_loops is Some(_) {
+    if checker.flow.defer_loops is Some(_) {
         return Some(AwaitWhy.Defer)
     }
-    if checker.closure_frames.last() is Some(frame) {
+    if checker.walk.closure_frames.last() is Some(frame) {
         return (frame.asyncness == Asyncness.Plain).then(|| AwaitWhy.Closure)
     }
-    let function = checker.function else { return Some(AwaitWhy.Comptime) }
+    let function = checker.body.function else { return Some(AwaitWhy.Comptime) }
     if checker.names.program.defs[function].kind != DefKind.Fn {
         return Some(AwaitWhy.Comptime)
     }

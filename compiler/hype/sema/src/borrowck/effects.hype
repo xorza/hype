@@ -18,7 +18,8 @@ use mir.lower.{Given, Implementation}
 use program.{Program, adt}
 use program.adt.adt_fields
 use program.def.DefId
-use program.error.{EffectHeld, SemaError}
+use program.error.SemaError
+use program.error.effect_error.{EffectError, EffectHeld}
 use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, operation_of, written_generic_count}
 
@@ -83,7 +84,7 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
         if held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) is
                 Some(held) {
             let at = borrowck.location(borrowck.node(at))
-            errors.push(SemaError.OperationReached(effect_def:, held:, at:))
+            errors.push(SemaError.Effect(EffectError.OperationReached(effect_def:, held:, at:)))
         }
     }
     for Implementation(effect_def:, local:, node:) in implementations.move() {
@@ -97,7 +98,9 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
         }
         if held is Some(held) {
             let at = borrowck.location(node)
-            errors.push(SemaError.ImplementationReaches(effect_def:, held:, at:))
+            errors.push(
+                SemaError.Effect(EffectError.ImplementationReaches(effect_def:, held:, at:)),
+            )
         }
     }
 }
@@ -262,7 +265,7 @@ fn any_held(
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
         .Tuple(fields) => {
-            for field in program.tuples.get(fields) {
+            for field in program.types.tuples.get(fields) {
                 if any_held(program, field.ty, is_arg, seen, is_one) {
                     return true
                 }
@@ -276,7 +279,7 @@ fn any_held(
             any_held(program, captures, is_arg, seen, is_one)
         },
         .Adt(def:, args:) => {
-            for arg in program.args.get(args) {
+            for arg in program.types.args.get(args) {
                 match *arg {
                     .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
                     .Value(..) => { },

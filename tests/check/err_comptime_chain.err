@@ -1,0 +1,3 @@
+src/main.hype:129:22: error: more than 128 comptime values wait on this one
+comptime C127: i32 = C128
+                     ^^^^

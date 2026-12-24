@@ -1,8 +1,8 @@
-use check.{Checker, Expect, LoopFrame, Marks}
+use check.{Checker, Expect, Marks}
+use check.flow.LoopFrame
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
-use collections.id.Run
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
@@ -17,8 +17,10 @@ use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.audience.{Audience, audience_of}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.resolve_error.ResolveError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
@@ -31,6 +33,7 @@ use program.reported.Reported
 use program.result_source.NO_SOURCES
 use program.signature.{Arity, Signature}
 use program.ty.{TyId, TyKind}
+use program.unbuilt.Unbuilt
 use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
@@ -54,7 +57,7 @@ pub fn evaluate(
             checker.names.declare_local(*name, *local)
         }
         let lowered = comptime_body(&mut checker, def)
-        checker.end_body()
+        checker.end_body().drop()
         lowered.move()?
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
@@ -65,13 +68,13 @@ pub fn evaluate(
         .Returned => {
             match machine.result(program, ty) {
                 Ok(.Value(value)) => {
-                    let value = ComptimeValue.Value(program.values.intern(value))
+                    let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
                 },
                 Ok(.Constant(value:, blocks:)) => {
                     let kept = if blocks.is_empty() { None } else { moved_behind(program, ty) }
                     if kept is Some(kept) {
-                        SemaError.ComptimeMoved(def:, ty: kept)
+                        SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept))
                     } else {
                         for block in &blocks {
                             program.push_block(block.align, &block.data)
@@ -81,12 +84,13 @@ pub fn evaluate(
                         return Comptime(ty:, value:)
                     }
                 },
-                Err(.Reference) => SemaError.Unsupported(program.def_location(def)),
-                Err(.Held) => SemaError.ComptimeHeld(def),
-                Err(.Undefined(what)) => SemaError.ComptimeUndefined(
-                    def:,
-                    what:,
-                    inside: program.def_location(def),
+                Err(.Reference) => SemaError.Unbuilt(
+                    what: Unbuilt.HeldFn,
+                    at: program.def_location(def),
+                ),
+                Err(.Held) => SemaError.Comptime(ComptimeError.ComptimeHeld(def)),
+                Err(.Undefined(what)) => SemaError.Comptime(
+                    ComptimeError.ComptimeUndefined(def:, what:, inside: program.def_location(def)),
                 ),
             }
         },
@@ -116,17 +120,25 @@ pub fn evaluate(
                 },
                 _ => String.from(program.heap, kind),
             }
-            SemaError.ComptimePanicked(
-                def:,
-                what: program.symbols.intern(what.as_str()),
-                panicked: at,
+            SemaError.Comptime(
+                ComptimeError.ComptimePanicked(
+                    def:,
+                    what: program.symbols.intern(what.as_str()),
+                    panicked: at,
+                ),
             )
         },
-        .Undefined(what:, at:) => SemaError.ComptimeUndefined(def:, what:, inside: at),
-        .Extern(.Function(callee)) => { SemaError.ComptimeExtern(def:, callee:) },
-        .Extern(.Syscall) => SemaError.ComptimeSyscall(def),
-        .OutOfFuel => SemaError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
-        .TooDeep(at) => SemaError.ComptimeTooDeepCalls(def:, at:),
+        .Undefined(what:, at:) => SemaError.Comptime(
+            ComptimeError.ComptimeUndefined(def:, what:, inside: at),
+        ),
+        .Extern(.Function(callee)) => {
+            SemaError.Comptime(ComptimeError.ComptimeExtern(def:, callee:))
+        },
+        .Extern(.Syscall) => SemaError.Comptime(ComptimeError.ComptimeSyscall(def)),
+        .OutOfFuel => SemaError.Comptime(
+            ComptimeError.ComptimeOutOfFuel(def:, fuel: program.limits.fuel),
+        ),
+        .TooDeep(at) => SemaError.Comptime(ComptimeError.ComptimeTooDeepCalls(def:, at:)),
     }
     program.errors.push(error)
     fail Reported()
@@ -139,9 +151,10 @@ pub fn evaluate(
 fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
     let node = checker.names.program.defs[def].node
     let audience = audience_of(checker.names.program, def)
-    checker.function = Some(def)
+    checker.body.function = Some(def)
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
+    let dyn_count = checker.names.program.dyns_written.len()
     mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
@@ -173,9 +186,9 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         _ => panic("it computes no comptime value"),
     }
     if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
-        checker.condition = Some(value)
+        checker.walk.condition = Some(value)
     }
-    checker.ret = stated else checker.unit
+    checker.flow.ret = stated else checker.unit
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
         .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {
@@ -193,10 +206,10 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         None => root,
     }
     checker.settle_body()
-    let ty = stated else checker.tys[root]
+    let ty = stated else checker.body.tys[root]
     let program = &mut *checker.names.program
     let signature = Signature(
-        params: program.ty_lists.intern(params.as_slice()),
+        params: program.types.lists.intern(params.as_slice()),
         ret: ty,
         has_receiver: false,
         safety: Safety.Safe,
@@ -206,7 +219,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
     )
-    let mir = checker.lower_body(def, root, signature, params.len(), error_count) else {
+    let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
         fail Reported()
     }
     Ok((mir: mir.move(), ty:))
@@ -244,13 +257,13 @@ fn comptime_fn(
     }
     if more is Some(more) {
         let at = checker.names.at(more)
-        fail checker.names.error(SemaError.ComptimeFnShape(at))
+        fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at)))
     }
     let param = checker.names.nth(params, 0)
     let at = checker.names.at(param)
     let (mutability:, name:, ty:) = match checker.names.node(param) {
         .Param(mutability:, name:, ty:) => (mutability:, name:, ty:),
-        _ => { fail checker.names.error(SemaError.ComptimeFnShape(at)) },
+        _ => { fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at))) },
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
@@ -262,7 +275,7 @@ fn comptime_fn(
         _ => false,
     }
     if !is_heap {
-        fail checker.names.error(SemaError.ComptimeFnShape(at))
+        fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at)))
     }
     checker.declare(name, heap_ty, mutability).drop()
     let ret = match ret {
@@ -286,9 +299,9 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
     checker.names.file = own
-    match checker.exprs[root] {
+    match checker.body.exprs[root] {
         .Literal(value) => {
-            let value = checker.names.program.values[value]
+            let value = checker.names.program.types.values[value]
             constant(checker, value, ty, node)
         },
         // What is wrong with it is reported.
@@ -299,7 +312,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
 /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,
 /// or one side of an operator that a condition is told through.
 pub(parent) fn is_test_word(checker: &Checker, node: NodeId) -> bool {
-    let condition = checker.condition else { return false }
+    let condition = checker.walk.condition else { return false }
     checker.names.token_text(checker.names.first_token(node)) == "test" &&
         is_told_through(checker, condition, node)
 }
@@ -351,7 +364,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
         }
         if head(&mut checker.names, value) is .Ty {
             let at = checker.names.at(value)
-            checker.names.error(SemaError.TypeNameInBody(at)).drop()
+            checker.names.error(SemaError.Resolve(ResolveError.TypeNameInBody(at))).drop()
             if checker.names.declarable(name) is Ok(_) {
                 let error = Local.Reflected(Reflected.Ty(checker.error))
                 checker.names.declare_local(symbol, error)
@@ -359,7 +372,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
             return constant(checker, Value.Unit, checker.unit, node)
         }
     }
-    let owner = checker.function else { panic("a body is being checked") }
+    let owner = checker.body.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.known)
     let at = checker.names.at_token(name)
     checker.names.outer_scope(&mut checker.scope)
@@ -426,7 +439,7 @@ pub(parent) fn comptime_match(
         return checker.error_expr(node)
     }
     let picked = match picked.value {
-        .Value(value) => checker.names.program.values[value],
+        .Value(value) => checker.names.program.types.values[value],
         _ => panic("a `usize` is a value"),
     }
     let nth = match picked {
@@ -461,7 +474,7 @@ fn chosen_of(
     let is_alone = is_chosen_alone(checker)
     mut expect = if has_else { expect } else { Expect.Discard }
     mut ty = None
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     let around = checker.names.known
     for nth in 0..branches.len() {
         if is_alone && chosen != Some(nth) {
@@ -485,14 +498,14 @@ fn chosen_of(
         let value = if has_else {
             value
         } else {
-            let stmts = checker.lists.push(&[value])
+            let stmts = checker.body.lists.push(&[value])
             checker.push(Expr.Block(stmts:, tail: None), checker.unit, branch)
         }
-        checker.stack.push(value)
+        checker.walk.stack.push(value)
     }
     if !has_else && (chosen is None || !is_alone) {
         let nothing = constant(checker, Value.Unit, checker.unit, node)
-        checker.stack.push(nothing)
+        checker.walk.stack.push(nothing)
     }
     let nth = if is_alone { 0 } else { chosen else branches.len() }
     let branches = checker.take_list(mark)
@@ -506,8 +519,8 @@ fn chosen_of(
 /// Whether the body asks what a type is: it is checked for each instance of a function that
 /// reflects, and for each turn of a `comptime for`.
 fn is_chosen_alone(checker: &Checker) -> bool {
-    let owner = checker.function else { panic("a body is being checked") }
-    checker.loops.contains(&LoopFrame.Unrolled) ||
+    let owner = checker.body.function else { panic("a body is being checked") }
+    checker.flow.loops.contains(&LoopFrame.Unrolled) ||
         checker.names.program.specialized.contains(&owner)
 }
 
@@ -555,7 +568,7 @@ fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool,
 /// `node`, to be computed where the names of the scope are declared.
 fn picking(checker: &mut Checker, node: NodeId) -> DefId {
     let keyword = checker.names.symbol(checker.names.first_token(node))
-    let owner = checker.function else { panic("a body is being checked") }
+    let owner = checker.body.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.known)
     checker.names.outer_scope(&mut checker.scope)
     def

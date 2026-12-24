@@ -1,7 +1,7 @@
 //! The requests that take a checked file to answer.
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.number.Parse
 use core.panic.panic
@@ -172,10 +172,9 @@ impl Question {
                 return Ok(())
             },
             .Hints(from:, to:) => {
-                let within = Span(
-                    start: offset(source, *from, encoding),
-                    end: offset(source, *to, encoding),
-                )
+                let start = offset(source, *from, encoding)
+                // A client may give its ends the wrong way round, which is a range of nothing.
+                let within = Span.new(start, max(start, offset(source, *to, encoding)))
                 let hints = hints(program, file, within)
                 write_hints(source, hints.as_slice(), encoding, json)
                 return Ok(())

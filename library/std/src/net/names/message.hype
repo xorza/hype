@@ -133,10 +133,8 @@ fn read_records(answer: &[u8], question: &[u8], into: &mut Vec[Ip]) -> Option[()
                 Ip.V4([answer[start], answer[start + 1], answer[start + 2], answer[start + 3]]),
             )
         } else if size == 16 && kind == Record.V6.number() {
-            mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-            for nth in 0..16_usize {
-                bytes[nth] = answer[start + nth]
-            }
+            mut bytes: Array[u8, 16] = Array.filled(0)
+            bytes.as_mut_slice().copy_from(&answer[start..start + 16])
             into.push(Ip.V6(bytes))
         } else {
             return None

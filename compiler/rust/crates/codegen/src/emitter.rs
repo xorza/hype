@@ -351,6 +351,16 @@ impl<M: MacroAssembler> Emitter<'_, M> {
     /// Stores a pair `regs` hold, as [`Emitter::pair`] returns it.
     fn store_pair(&mut self, regs: [(Scalar, M::Reg); 2], to: Mem<M::Reg>) {
         let [(first, first_reg), (second, second_reg)] = regs;
+        // A store that does not reach its place makes the address in `TO`, which the second is told by.
+        let to = if to.base == M::TO {
+            self.asm.address(M::TO, to);
+            Mem {
+                base: M::TO,
+                offset: 0,
+            }
+        } else {
+            to
+        };
         self.store_scalar(first, first_reg, to);
         self.store_scalar(second, second_reg, Self::second(to));
     }
@@ -413,6 +423,27 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 for (nth, &operand) in (0..).zip(mir.operands(fields)) {
                     let field = program.field_slot(ty, nth);
                     self.write(place, field.offset, field.ty, operand);
+                }
+                return;
+            }
+            // The first, then what is written copied after itself, twice as much each time.
+            Rvalue::Repeat { ty, value } => {
+                let elem = program.field_slot(ty, 0).ty;
+                let size = self.size(ty);
+                if size > 0 {
+                    self.write(place, 0, elem, value);
+                }
+                let mut written = program.stride(elem);
+                while written < size {
+                    let next = written.min(size - written);
+                    let (from, _) = self.place(place, M::TO);
+                    self.asm.address(M::FROM, from);
+                    let (Mem { base, offset }, _) = self.place(place, M::TO);
+                    // Inside the value, whose size is bounded.
+                    let offset = offset + written;
+                    self.asm.address(M::TO, Mem { base, offset });
+                    self.asm.copy(next);
+                    written += next;
                 }
                 return;
             }

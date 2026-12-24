@@ -8,10 +8,12 @@ use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
+use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
 use program.reported.Reported
-use program.ty.{ArgsId, TyId, TyKind}
+use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.unbuilt.Unbuilt
 use resolve.{Behind, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.types.ty_behind
@@ -168,7 +170,7 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
         .Done(Err(_)) => return resolver.intern(TyKind.Error),
         .Running => {
             let at = resolver.program.def_location(def)
-            resolver.error(SemaError.TypeNameCycle(def:, at:)).drop()
+            resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))).drop()
             return resolver.intern(TyKind.Error)
         },
         .Pending => { },
@@ -238,13 +240,17 @@ fn through_type_name(
     let builtin = match resolver.program.types[ty] {
         .Error => fail Reported(),
         .Adt(def:, args:) => return Ok((named: Named.Def(def), own: Some(args))),
+        .ArrayTy(elem:, len:) => {
+            let args = resolver.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
+            return Ok((named: Named.Builtin(Builtin.ArrayTy), own: Some(args)))
+        },
         .Int(ty) => Builtin.Number(NumberType.Int(ty)),
         .Float(ty) => Builtin.Number(NumberType.Float(ty)),
         .Bool => Builtin.Bool,
         .Char => Builtin.Char,
         .StrTy => Builtin.StrTy,
         // As one of these has no name before a dot.
-        _ => fail resolver.unsupported(node),
+        _ => fail resolver.unbuilt(Unbuilt.NamedType, node),
     }
     Ok((named: Named.Builtin(builtin), own: None))
 }

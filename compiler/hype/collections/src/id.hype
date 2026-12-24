@@ -91,7 +91,7 @@ impl IntoIterator for Run {
 }
 
 /// Each index of a `Run` in turn.
-pub struct Indexes { next: u32, end: u32 }
+export struct Indexes { next: u32, end: u32 }
 
 impl Iterator for Indexes {
     type Item = usize

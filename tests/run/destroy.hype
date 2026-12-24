@@ -164,6 +164,34 @@ fn all(say: &fn(i64)) {
             Quiet(first:, ..) => say(180),
         }
     }
+    // The first alone, then the one of the pair before the one the loop has: 194, 192, 193, 190, 191.
+    ends_each(Louds(left: 5, say:))
+}
+
+trait Source {
+    type Item
+    fn next(self: &mut Self) -> Option[Self.Item]
+}
+
+struct Louds { left: i64, say: &fn(i64) }
+
+impl Source for Louds {
+    type Item = Loud
+    fn next(self: &mut Self) -> Option[Loud] {
+        if self.left == 0 {
+            return None
+        }
+        self.left -= 1
+        Some(Loud(n: 190 + self.left, say: self.say))
+    }
+}
+
+// Values of a type that the source of a generic function names end as any others do.
+fn ends_each[S: Source](mut source: S) {
+    source.next().drop()
+    while source.next() is Some(_item) {
+        let _pair = (of: source.next(), n: 1_i64)
+    }
 }
 
 // Counts to 3, and refers to `of` as long.
