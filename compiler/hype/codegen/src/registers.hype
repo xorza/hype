@@ -135,8 +135,8 @@ pub struct Registers {
     pub table: AnyReg,
     /// How a function of Hype is called, on every system.
     pub hype: Convention,
-    /// How a function of the system's library is called, or `None` where an executable links none.
-    pub external: Option[Convention],
+    /// How a function of a library is called.
+    pub external: Convention,
     /// What the results of a call are in, of each kind in turn.
     pub results: Vec[AnyReg],
     pub float_results: Vec[AnyReg],

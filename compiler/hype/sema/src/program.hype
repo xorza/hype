@@ -1329,7 +1329,7 @@ impl Program {
     }
 
     /// Whether a call of the function `def` gives it arguments past its parameters.
-    pub fn arity(self: &Self, def: DefId) -> Arity {
+    export fn arity(self: &Self, def: DefId) -> Arity {
         self.signature(def).arity
     }
 

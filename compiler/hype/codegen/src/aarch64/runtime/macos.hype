@@ -10,11 +10,11 @@ use names.Names
 /// `write(fd, bytes, len)` gives -1 where it failed.
 pub(parent) fn write(asm: &mut A64Assembler, names: &mut Names, fd: u64) {
     asm.mov_imm(X0, fd)
-    asm.call_import(names.import("write", None))
+    asm.call_import(names.import("write", None), None)
 }
 
 /// `_exit(status)`, which ends the program at once, and not `exit`: the program has nothing of
 /// the library to finish. The status is in `x0`, whose low byte the system takes.
 pub(parent) fn exit(asm: &mut A64Assembler, names: &mut Names) {
-    asm.call_import(names.import("_exit", None))
+    asm.call_import(names.import("_exit", None), None)
 }

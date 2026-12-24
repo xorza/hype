@@ -6,7 +6,7 @@ use aarch64.inst.{
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux}
-use arguments.{Convention, RegisterOrder, StackSlots}
+use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -94,12 +94,13 @@ fn floats(heap: Heap, first: u8, last: u8) -> Vec[AnyReg] {
 /// AAPCS64's convention for scalars
 /// ([AAPCS64](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst)), with what each
 /// argument takes of the stack.
-fn convention(heap: Heap, stack: StackSlots) -> Convention {
+fn convention(heap: Heap, stack: StackSlots, past_params: PastParams) -> Convention {
     Convention(
         integers: general(heap, 0, 7),
         floats: floats(heap, 0, 7),
         order: RegisterOrder.ByKind,
         stack:,
+        past_params:,
         shadow_size: 0,
     )
 }
@@ -149,13 +150,13 @@ impl Machine for A64Assembler {
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
             table: AnyReg.general(Reg(number: 8)),
-            hype: convention(heap, StackSlots.Words),
+            hype: convention(heap, StackSlots.Words, PastParams.AsParam),
             external: match system {
-                .Linux => None,
+                .Linux => convention(heap, StackSlots.Words, PastParams.AsParam),
                 // Each argument on the stack at its own size, aligned to it, as [Apple's arm64
                 // rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
                 // pack them.
-                .Macos => Some(convention(heap, StackSlots.Packed)),
+                .Macos => convention(heap, StackSlots.Packed, PastParams.OnStack),
                 .Windows => panic("no code is written for Windows on aarch64"),
             },
             results: general(heap, 0, 3),
@@ -484,7 +485,7 @@ impl Machine for A64Assembler {
         self.push_linked(Inst.Bl(0), RelocationKind.Call26, target)
     }
 
-    fn call_import(self: &mut Self, import: Id[Named]) {
+    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
         self.address_of(TEMP, import)
         self.load(Width.X, Extension.Zero, TEMP, Mem(base: TEMP, offset: 0))
         self.push(Inst.Blr(TEMP))

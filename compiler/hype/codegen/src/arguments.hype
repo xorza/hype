@@ -27,6 +27,7 @@ pub struct Convention {
     pub floats: Vec[AnyReg],
     pub order: RegisterOrder,
     pub stack: StackSlots,
+    pub past_params: PastParams,
     /// The bytes the caller leaves free above its stack pointer for the callee, below the
     /// arguments on the stack.
     pub shadow_size: u64,
@@ -48,6 +49,23 @@ pub enum StackSlots {
     Words,
     /// Its own size, aligned to it.
     Packed,
+}
+
+/// How an argument past a variadic function's parameters travels.
+@derive(Copy, Eq)
+pub enum PastParams {
+    /// As a parameter: on Linux, by
+    /// [System V's](https://gitlab.com/x86-psABIs/x86-64-ABI) rule and
+    /// [AAPCS64's](https://github.com/ARM-software/abi-aa/blob/main/aapcs64/aapcs64.rst).
+    AsParam,
+    /// On the stack after the parameters', 8 bytes each, as
+    /// [Apple's](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions)
+    /// has it.
+    OnStack,
+    /// As a parameter, and a float in the integer register of its place too, as
+    /// [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#varargs)
+    /// has it.
+    InBothKinds,
 }
 
 /// Where a value of at most 8 bytes travels.
@@ -84,27 +102,28 @@ impl Arguments {
         ArgLoc.Reg(reg)
     }
 
-    /// Where the next argument past a variadic function's parameters travels. Those take 8 bytes
-    /// each of the stack after the parameters', as
-    /// [Apple's rule](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions)
-    /// passes them, or the registers left first where those go by position, as
-    /// [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#varargs)
-    /// does, a float in that of either kind: a variadic function is one of the system's library, so
-    /// of one of the two.
+    /// Where the next argument past a variadic function's parameters travels, and the second register
+    /// it is in, where it is in two.
     pub fn next_variadic(
         self: &mut Self,
         convention: &Convention,
         class: Class,
     ) -> (loc: ArgLoc, also: Option[AnyReg]) {
-        if convention.order == RegisterOrder.ByKind {
-            let at = multiple_from(self.stack_size, STACK_SLOT)
-            self.stack_size = at + STACK_SLOT
-            return (loc: ArgLoc.Stack(offset: at, bytes: STACK_SLOT), also: None)
+        match convention.past_params {
+            .AsParam => (loc: self.next(convention, class, STACK_SLOT), also: None),
+            .OnStack => {
+                let at = multiple_from(self.stack_size, STACK_SLOT)
+                self.stack_size = at + STACK_SLOT
+                (loc: ArgLoc.Stack(offset: at, bytes: STACK_SLOT), also: None)
+            },
+            .InBothKinds => {
+                let nth = self.integer_next
+                let loc = self.next(convention, class, STACK_SLOT)
+                let is_float = class != Class.Word
+                let also = (loc is .Reg(..) && is_float).then(|| convention.integers[nth])
+                (loc:, also:)
+            },
         }
-        let nth = self.integer_next
-        let loc = self.next(convention, class, STACK_SLOT)
-        let also = (loc is .Reg(..) && class != Class.Word).then(|| convention.integers[nth])
-        (loc:, also:)
     }
 
     fn on_stack(self: &mut Self, convention: &Convention, bytes: u64) -> ArgLoc {
@@ -118,21 +137,28 @@ impl Arguments {
     }
 }
 
-/// A convention of `count` registers of each kind, numbered from 0.
-fn convention(
-    heap: Heap,
-    count: u8,
-    order: RegisterOrder,
-    stack: StackSlots,
-    shadow_size: u64,
-) -> Convention {
+/// The convention of a system with `count` registers of each kind, numbered from 0.
+@when(test)
+fn convention(heap: Heap, count: u8, past_params: PastParams) -> Convention {
     mut integers = Vec.new(heap)
     mut floats = Vec.new(heap)
     for number in 0..count {
         integers.push(AnyReg.general(Reg(number:)))
         floats.push(AnyReg.float(FpReg(number:)))
     }
-    Convention(integers: integers.move(), floats: floats.move(), order:, stack:, shadow_size:)
+    let (order:, stack:, shadow_size:) = match past_params {
+        .AsParam => (order: RegisterOrder.ByKind, stack: StackSlots.Words, shadow_size: 0_u64),
+        .OnStack => (order: RegisterOrder.ByKind, stack: StackSlots.Packed, shadow_size: 0),
+        .InBothKinds => (order: RegisterOrder.ByPosition, stack: StackSlots.Words, shadow_size: 32),
+    }
+    Convention(
+        integers: integers.move(),
+        floats: floats.move(),
+        order:,
+        stack:,
+        past_params:,
+        shadow_size:,
+    )
 }
 
 @when(test)
@@ -167,9 +193,9 @@ fn travel(
 }
 
 test "each kind fills its registers then the stack" fn(heap: Heap) {
-    let words = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Words, 0)
-    let packed = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Packed, 0)
-    let positions = convention(heap, 4, RegisterOrder.ByPosition, StackSlots.Words, 32)
+    let words = convention(heap, 2, PastParams.AsParam)
+    let packed = convention(heap, 2, PastParams.OnStack)
+    let positions = convention(heap, 4, PastParams.InBothKinds)
     let word = (class: Class.Word, bytes: 8_u64)
     let half = (class: Class.Word, bytes: 4_u64)
     let byte = (class: Class.Word, bytes: 1_u64)
@@ -204,8 +230,20 @@ test "each kind fills its registers then the stack" fn(heap: Heap) {
 }
 
 test "an argument past the parameters has its own rule" fn(heap: Heap) {
+    // In the registers left of its kind, then on the stack.
+    let words = convention(heap, 1, PastParams.AsParam)
+    mut arguments = Arguments.of(&words)
+    assert(arguments.next(&words, Class.Word, 8) == integer(0))
+    let next = arguments.next_variadic(&words, Class.F64)
+    assert(next.loc == float(0))
+    assert(next.also == None)
+    let next = arguments.next_variadic(&words, Class.Word)
+    assert(next.loc == stack(0, 8))
+    assert(next.also == None)
+    assert(arguments.stack_size == 8)
+
     // On the stack from the next multiple of 8, whatever registers are left.
-    let packed = convention(heap, 1, RegisterOrder.ByKind, StackSlots.Packed, 0)
+    let packed = convention(heap, 1, PastParams.OnStack)
     mut arguments = Arguments.of(&packed)
     assert(arguments.next(&packed, Class.Word, 8) == integer(0))
     assert(arguments.next(&packed, Class.Word, 2) == stack(0, 2))
@@ -215,7 +253,7 @@ test "an argument past the parameters has its own rule" fn(heap: Heap) {
     assert(arguments.stack_size == 16)
 
     // In the register of its place, a float in one of both kinds, then above the 32 bytes.
-    let positions = convention(heap, 2, RegisterOrder.ByPosition, StackSlots.Words, 32)
+    let positions = convention(heap, 2, PastParams.InBothKinds)
     mut arguments = Arguments.of(&positions)
     let next = arguments.next_variadic(&positions, Class.Word)
     assert(next.loc == integer(0))

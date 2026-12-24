@@ -40,7 +40,6 @@ unsafe extern "libsqlite3.so.0" fn sqlite3_libversion_number() -> i32
 
 ## Batches
 
-1. The conventions of System V on x86-64 and of Arm on Linux, whose variadic calls are not Apple's.
 2. The ELF file: the loader's path, the libraries, the names and their hash, and the table of addresses the loader fills.
 3. The start, the end and the threads.
 4. macOS: a library by the path in the string, whose error of `build` goes.

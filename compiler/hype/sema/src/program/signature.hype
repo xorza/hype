@@ -57,7 +57,7 @@ pub struct FnTypes { pub params: TysId, pub ret: TyId }
 
 /// Whether a call gives a function exactly its parameters, or more past them.
 @derive(Copy, Eq)
-pub enum Arity {
+export enum Arity {
     Fixed,
     /// `...` after the last parameter, of an external function: each argument past the
     /// parameters is a number or a raw pointer, of its own type.

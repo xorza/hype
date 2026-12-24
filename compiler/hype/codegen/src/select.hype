@@ -279,9 +279,7 @@ impl Selected {
                 size = arguments.stack_size
             },
             .Extern(callee) => {
-                let convention = registers.external.as_ref() else {
-                    panic("an external function is of a library that is linked")
-                }
+                let convention = &registers.external
                 mut arguments = Arguments.of(convention)
                 mut nth = 0_usize
                 for param in target.program.signature_types(callee).params {

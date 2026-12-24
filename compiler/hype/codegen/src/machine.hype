@@ -85,9 +85,10 @@ pub trait Machine {
     /// A call of a function of the program.
     fn call(self: &mut Self, target: Id[Named])
 
-    /// A call of a function of the system's library, through the eight bytes the loader wrote its
-    /// address to.
-    fn call_import(self: &mut Self, import: Id[Named])
+    /// A call of a function of a library, through the eight bytes the loader wrote its address to.
+    /// `variadic_floats` is how many registers of floats pass its arguments, of a function that takes
+    /// more of them than its parameters.
+    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize])
 
     /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
     fn call_slot(self: &mut Self, table: Reg, offset: u64)

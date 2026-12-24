@@ -20,6 +20,7 @@ use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
+use sema.program.signature.Arity
 
 /// What writing a function fills on its way, kept for the next one.
 pub struct Buffers {
@@ -220,7 +221,10 @@ impl[M: Machine] Emitter[M] {
                 .Extern(callee) => {
                     let def = program.instances[callee].def
                     let name = self.names.import(program.name(def), program.library_of(def))
-                    self.asm.call_import(name)
+                    let is_variadic = program.arity(def) == Arity.Variadic
+                    let passed = self.selected.needs[value.index()].passed
+                    let floats = is_variadic.then(|| self.float_count(passed))
+                    self.asm.call_import(name, floats)
                 },
                 .Slot(slot:, ..) => {
                     let table = reads[0] else { panic("the table is in a register") }
@@ -250,6 +254,17 @@ impl[M: Machine] Emitter[M] {
         if inst.class != Class.Nothing {
             self.keep(value)
         }
+    }
+
+    /// How many registers of floats pass some of the values passed.
+    fn float_count(self: &Self, passed: Run) -> usize {
+        mut count = 0_usize
+        for nth in passed {
+            if self.selected.passes[nth].to is .Reg(reg) && reg.is_float() {
+                count += 1
+            }
+        }
+        count
     }
 
     /// Where an instruction reads each value of its own.

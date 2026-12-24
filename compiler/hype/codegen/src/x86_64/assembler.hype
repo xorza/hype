@@ -1,6 +1,6 @@
 //! x86-64: what its instructions ask of the registers, and the instructions of each step.
 
-use arguments.{Convention, RegisterOrder, StackSlots}
+use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -127,6 +127,18 @@ fn is_wide(ty: IntType) -> bool {
     !is_signed(ty) && ty.bits() > 32
 }
 
+/// [System V's](https://gitlab.com/x86-psABIs/x86-64-ABI) convention for scalars.
+fn system_v(heap: Heap) -> Convention {
+    Convention(
+        integers: general(heap, &INTEGERS),
+        floats: floats(heap, 8),
+        order: RegisterOrder.ByKind,
+        stack: StackSlots.Words,
+        past_params: PastParams.AsParam,
+        shadow_size: 0,
+    )
+}
+
 impl Machine for X64Assembler {
     fn new(heap: Heap) -> Self {
         X64Assembler(code: Code.new(heap), branches: Vec.new(heap), masked: None)
@@ -149,25 +161,18 @@ impl Machine for X64Assembler {
             scratch: AnyReg.general(TEMP),
             float_scratch: AnyReg.float(FP_TEMP),
             table: AnyReg.general(RAX),
-            hype: Convention(
-                integers: general(heap, &INTEGERS),
-                floats: floats(heap, 8),
-                order: RegisterOrder.ByKind,
-                stack: StackSlots.Words,
-                shadow_size: 0,
-            ),
+            hype: system_v(heap),
             external: match system {
-                .Linux => None,
+                .Linux => system_v(heap),
                 .Macos => panic("no code is written for macOS on x86-64"),
                 // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
-                .Windows => Some(
-                    Convention(
-                        integers: general(heap, &[RCX, RDX, R8, R9]),
-                        floats: floats(heap, 4),
-                        order: RegisterOrder.ByPosition,
-                        stack: StackSlots.Words,
-                        shadow_size: 32,
-                    ),
+                .Windows => Convention(
+                    integers: general(heap, &[RCX, RDX, R8, R9]),
+                    floats: floats(heap, 4),
+                    order: RegisterOrder.ByPosition,
+                    stack: StackSlots.Words,
+                    past_params: PastParams.InBothKinds,
+                    shadow_size: 32,
                 ),
             },
             results: general(heap, &[RAX, RDX, RCX, RSI]),
@@ -581,8 +586,12 @@ impl Machine for X64Assembler {
 
     /// The function may have float instructions of the older form, which wait where the upper half of a
     /// register is not zero. No code here has one.
-    fn call_import(self: &mut Self, import: Id[Named]) {
+    fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
         self.push(Inst.ZeroUpper)
+        // In `al`, by which a variadic function of System V saves the registers of floats.
+        if variadic_floats is Some(count) {
+            self.mov_imm(RAX, u64.from(count))
+        }
         self.call_system(import)
     }
 
