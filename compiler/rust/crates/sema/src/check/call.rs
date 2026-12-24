@@ -58,7 +58,7 @@ impl Checker<'_> {
                     // `isize` and `usize` are 64 bits.
                     TyKind::Int(int) => matches!(int.bits(), 32 | 64),
                     TyKind::Float(float) => float == FloatType::F64,
-                    TyKind::Ptr { pointee, .. } => !self.names.program.is_unsized(pointee),
+                    TyKind::Ptr { .. } | TyKind::Adt { .. } => self.names.program.is_c_pointer(ty),
                     TyKind::Error => true,
                     _ => false,
                 };
@@ -74,14 +74,12 @@ impl Checker<'_> {
     pub(super) fn is_passed_in_a_register(&self, ty: TyId) -> bool {
         match self.kind(ty) {
             TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
-            // One to a value of no size its type states is two words.
-            TyKind::Ptr { pointee, .. } => !self.names.program.is_unsized(pointee),
+            TyKind::Ptr { .. } | TyKind::Adt { .. } => self.names.program.is_c_pointer(ty),
             // C has no type whose every value is a character.
             TyKind::Char
             | TyKind::Unit
             | TyKind::Never
             | TyKind::Str
-            | TyKind::Adt { .. }
             | TyKind::Tuple(_)
             | TyKind::Array { .. }
             | TyKind::Slice(_)

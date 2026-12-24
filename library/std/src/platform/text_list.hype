@@ -3,17 +3,16 @@
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
 use core.panic.assert
-use core.ptr.from_address
 use env.value_of
 use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use platform.system
 use process.Command
 
-/// A list of pointers, a null after them, each to a text that a zero ends.
+/// A list of pointers, `None` after them, each to a text that a zero ends.
 pub(parent) struct TextList {
-    pub start: *mut *mut u8,
+    pub start: *mut Option[*mut u8],
     count: usize,
-    /// How many pointers there is room for, less the null.
+    /// How many pointers there is room for, less the `None`.
     room: usize,
     /// Where the next text goes that is the list's own.
     next: *mut u8,
@@ -86,22 +85,21 @@ impl TextList {
 
     fn push_pointer(self: &mut Self, text: *mut u8) {
         assert(self.count < self.room)
-        unsafe { self.start.add(self.count).write(text) }
+        unsafe { self.start.add(self.count).write(Some(text)) }
         self.count += 1
     }
 
     fn end(self: &mut Self) {
-        unsafe { self.start.add(self.count).write(from_address(0)) }
+        unsafe { self.start.add(self.count).write(None) }
     }
 }
 
 /// Gives each variable of this program that a command's child gets too.
 pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
     unsafe {
-        let texts: *mut *mut *mut u8 = system.start_words().add(system.VARS).cast()
+        let texts: *mut *mut Option[*mut u8] = system.start_words().add(system.VARS).cast()
         mut next = texts.read()
-        while next.read().address() != 0 {
-            let text = next.read()
+        while next.read() is Some(text) {
             mut is_kept = true
             for one in command.vars {
                 if value_of(system.bytes_at(text), one.name.as_bytes()) is Some(_) {

@@ -118,9 +118,8 @@ impl Scheduler {
     pub unsafe fn of_program() -> *mut Scheduler {
         unsafe {
             let word = system.shared_word(system.SCHEDULER)
-            let found = word.load()
-            if found != 0 {
-                return from_address(usize.from(found))
+            if from_address(usize.from(word.load())) is Some(found) {
+                return found
             }
             let count = system.processors()
             let (scheduler: scheduler_size, workers: workers_size, events: events_size) = sizes(
@@ -153,7 +152,9 @@ impl Scheduler {
             // Where another thread was first, this one is of no use. It cost a few pages and files, once.
             match word.compare_swap(0, u64.from(scheduler.address())) {
                 Ok(_) => scheduler,
-                Err(found) => from_address(usize.from(found)),
+                Err(found) => from_address(usize.from(found)) else {
+                    panic("another thread wrote where its own is")
+                },
             }
         }
     }

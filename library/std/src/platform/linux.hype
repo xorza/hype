@@ -5,6 +5,7 @@
 
 use core.io_error.IoError
 use core.iter.DoubleEndedIterator
+use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -120,7 +121,7 @@ pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
     if address < 0 && address > -4096 {
         return None
     }
-    Some(from_address[u8](usize.wrapping_from(address)))
+    from_address(usize.wrapping_from(address))
 }
 
 /// Gives back the pages `map` gave, of the size it was asked.
@@ -451,7 +452,8 @@ pub(parent) unsafe fn wait_thread(thread: *mut u64) {
         while atomic_load(thread) != 0 {
             syscall(FUTEX, thread.address(), FUTEX_WAIT_SHARED, 1, 0, 0, 0).drop()
         }
-        unmap(from_address(usize.from(thread.add(1).read())), STACK + PAGE)
+        let stack: Option[*mut u8] = thread.add(1).cast().read()
+        unmap(stack else { panic("a thread has a stack") }, STACK + PAGE)
     }
 }
 

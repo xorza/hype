@@ -8,8 +8,8 @@ use core.panic.panic
 use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
-    adt_field_ty, adt_fields, field_count, field_ty, variant_field_index, variant_field_ty,
-    variants_of,
+    adt_field_ty, adt_fields, field_count, field_ty, option_inner, variant_field_index,
+    variant_field_ty, variants_of,
 }
 use program.closure.captures
 use program.def.DefId
@@ -42,6 +42,8 @@ export fn repr(program: &Program, ty: TyId) -> Repr {
         .Int(ty) => Repr.Scalar(Scalar.Int(ty)),
         .Float(ty) => Repr.Scalar(Scalar.Float(ty)),
         .Unit | .NeverTy => Repr.Scalar(Scalar.Unit),
+        // One that is an address, or 0 for its other variant, as C has a pointer that may be null.
+        .Adt(..) if is_address(laid(program, ty)) => Repr.Scalar(Scalar.Pointer),
         // A closure's value is held in memory however small, so a function called
         // through a table is given where it is.
         .Adt(..) | .Tuple(..) | .ArrayTy(..) | .Closure(..) => { Repr.Aggregate },
@@ -195,7 +197,7 @@ fn spare(program: &Program, ty: TyId) -> Option[Spare] {
         .Char => Spare.of(Scalar.Char),
         .Int(ty) => Spare.of(Scalar.Int(ty)),
         // The first word of one of two is an address too.
-        .Ref(..) | .Fn(..) => Some(OF_ADDRESS),
+        .Ref(..) | .Ptr(..) | .Fn(..) => Some(OF_ADDRESS),
         _ => None,
     }
 }
@@ -450,6 +452,24 @@ fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
         lay_out_fields(program, ty, own_fields(program, ty, variant), base)?.drop()
     }
     Ok(Parts(layout:, spare: Spare.of_position(Scalar.Int(tag), u64.from(variant_count))))
+}
+
+/// Whether an enum is one address, a number of which is its other variant.
+fn is_address(laid: &Laid) -> bool {
+    match laid.tag {
+        Some(tag) => tag.spare.scalar == Scalar.Pointer && laid.layout == POINTER,
+        None => false,
+    }
+}
+
+/// Whether a value of a type is a pointer as C has one: a raw pointer of one word, or an
+/// `Option` of one, whose `None` is C's null.
+pub fn is_c_pointer(program: &Program, ty: TyId) -> bool {
+    let pointer = option_inner(program, ty) else ty
+    match program.types[pointer] {
+        .Ptr(pointee:, ..) => !is_unsized(program, pointee),
+        _ => false,
+    }
 }
 
 /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct

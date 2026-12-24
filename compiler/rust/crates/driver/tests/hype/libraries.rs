@@ -151,6 +151,32 @@ int foo_work(int n) {
     return bad;
 }
 
+int *foo_find(int *from, int count, int wanted) {
+    for (int i = 0; i < count; i++) {
+        if (from[i] == wanted) return from + i;
+    }
+    return NULL;
+}
+
+int foo_nulls(const int *a, const int *b, int count, ...) {
+    va_list list;
+    va_start(list, count);
+    int nulls = (a == NULL) + (b == NULL) * 10;
+    for (int i = 0, unit = 100; i < count; i++, unit *= 10) {
+        nulls += (va_arg(list, const int *) == NULL) * unit;
+    }
+    va_end(list);
+    return nulls;
+}
+
+struct link { signed char value; const struct link *next; short more; };
+
+int foo_links(const struct link *at) {
+    int sum = 0;
+    for (; at != NULL; at = at->next) sum = sum * 100 + at->value * 10 + at->more;
+    return sum;
+}
+
 void foo_say(int n) { printf(\"said %d\\n\", n); }
 ";
     const PROGRAM: &str = "\
@@ -163,6 +189,12 @@ unsafe extern \"PATH\" fn foo_sum(count: i32, ...) -> f64
 unsafe extern \"PATH\" fn foo_mix(a: i8, b: f32, c: i16, d: f64, e: i64, f: i64, g: i64, h: i64, i: i32, j: i8, k: f32) -> i64
 unsafe extern \"PATH\" fn foo_work(n: i32) -> i32
 unsafe extern \"PATH\" fn foo_say(n: i32)
+unsafe extern \"PATH\" fn foo_find(from: *mut i32, count: i32, wanted: i32) -> Option[*mut i32]
+unsafe extern \"PATH\" fn foo_nulls(a: Option[*i32], b: Option[*i32], count: i32, ...) -> i32
+unsafe extern \"PATH\" fn foo_links(at: Option[*Link]) -> i32
+
+@layout(c)
+struct Link { value: i8, next: Option[*Link], more: i16 }
 
 fn main() -> u8 uses Out, Threads {
     Out.print(unsafe { foo_ready() })
@@ -176,6 +208,20 @@ fn main() -> u8 uses Out, Threads {
         Threads.each(&mut items, |n| { bad.add(u64.from(unsafe { foo_work(*n) })).drop() })
     }
     Out.print(bad.load())
+    unsafe {
+        let start = items.as_mut_slice().as_mut_ptr()
+        let found = foo_find(start, 8, 6) else { return 1 }
+        *found = 60
+        Out.print(\"${items[5]} ${foo_find(start, 8, 6) is None}\")
+        let at: *i32 = start
+        let (there:, none:): (there: Option[*i32], none: Option[*i32]) = (there: Some(at), none: None)
+        Out.print(foo_nulls(there, None, 4, there, none, start, there))
+        let last = Link(value: 3, next: None, more: 4)
+        let last: *Link = &last
+        let first = Link(value: 1, next: Some(last), more: 2)
+        let first: *Link = &first
+        Out.print(\"${foo_links(Some(first))} ${foo_links(None)}\")
+    }
     unsafe { foo_say(5) }
     3
 }
@@ -205,8 +251,9 @@ fn main() -> u8 uses Out, Threads {
     cc.args(["-shared", "-fPIC", "-o", file, "foo.c"]);
     assert_eq!(transcript(ended(&mut cc, folder)), "--- status 0\n");
 
+    // Of the nulls `b` is the second and `None` the fourth: 10 and 1000. 1 and 2, then 3 and 4: 12 * 100 + 34.
     // 5 * 0.5 + (1 + 2 + 3 + 4 + 5), then -1 + 20 - 300 + 4000 + 26 + 90000 - 700000 + 3000000.
-    let expected = "42\n17.5\n2393745\n0\nsaid 5\nended\n";
+    let expected = "42\n17.5\n2393745\n0\n60 true\n1010\n1234 0\nsaid 5\nended\n";
     let ran = ended(&mut program.native(), &program.above);
     assert_eq!(ran, gave(3, expected, ""));
 }

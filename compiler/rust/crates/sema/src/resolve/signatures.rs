@@ -407,11 +407,13 @@ impl Resolver<'_> {
                     && safety == Safety::Safe
             }
             (Intrinsic::FromAddress, None) => {
-                let is_pointer = matches!(
-                    program.types[ret],
-                    TyKind::Ptr { mutability: Mutability::Mutable, pointee }
-                        if matches!(program.types[pointee], TyKind::Param(ParamTy { index: 0, .. }))
-                );
+                let is_pointer = program.option_inner(ret).is_some_and(|pointer| {
+                    matches!(
+                        program.types[pointer],
+                        TyKind::Ptr { mutability: Mutability::Mutable, pointee }
+                            if matches!(program.types[pointee], TyKind::Param(ParamTy { index: 0, .. }))
+                    )
+                });
                 generics.len() == 1
                     && is_ty(0)
                     && *params == [usize_ty]
@@ -469,7 +471,7 @@ impl Resolver<'_> {
             (Intrinsic::HeapAlloc, None) => {
                 generics.is_empty()
                     && *params == [usize_ty, usize_ty]
-                    && program.is_option_of(ret, bytes)
+                    && program.option_inner(ret) == Some(bytes)
                     && safety == Safety::Unsafe
             }
             (Intrinsic::HeapFree, None) => {

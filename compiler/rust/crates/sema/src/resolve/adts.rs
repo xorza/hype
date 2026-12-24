@@ -226,13 +226,13 @@ impl Resolver<'_> {
     }
 
     /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
-    /// pointer, an array of them or a struct marked `@layout(c)`.
+    /// pointer or an `Option` of one, an array of them or a struct marked `@layout(c)`.
     fn is_c_field(&self, ty: TyId) -> bool {
         match self.program.types[ty] {
             TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
-            TyKind::Ptr { pointee, .. } => !self.program.is_unsized(pointee),
             TyKind::Array { elem, .. } => self.is_c_field(elem),
-            TyKind::Adt { def, .. } => self.program.has_c_layout(def),
+            TyKind::Adt { def, .. } if self.program.has_c_layout(def) => true,
+            TyKind::Ptr { .. } | TyKind::Adt { .. } => self.program.is_c_pointer(ty),
             _ => false,
         }
     }

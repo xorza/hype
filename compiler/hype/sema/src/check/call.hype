@@ -35,9 +35,10 @@ use program.error.place_error.PlaceError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.impl_block.{Owner, OwnerRef}
+use program.layouts.is_c_pointer
 use program.member_key.{MemberKey, OwnedName}
 use program.names.owner_ref
-use program.ownership.{is_destructor, is_unsized}
+use program.ownership.is_destructor
 use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
@@ -60,8 +61,8 @@ use syntax.token.TokenId
 use value.ValueId
 
 /// Holds each argument a call gives past a variadic function's parameters to the types
-/// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
-/// pointer.
+/// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw
+/// pointer or an `Option` of one.
 pub(parent) fn check_variadic(checker: &mut Checker) {
     for expr in checker.body.exprs.ids() {
         let (callee:, args:) = match checker.body.exprs[expr] {
@@ -80,7 +81,7 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
                 // `isize` and `usize` are 64 bits.
                 .Int(int) => int.bits() is 32 | 64,
                 .Float(float) => float == FloatType.F64,
-                .Ptr(pointee:, ..) => !is_unsized(checker.names.program, pointee),
+                .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
                 .Error => true,
                 _ => false,
             }
@@ -97,14 +98,12 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
 pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Bool | .Int(..) | .Float(..) | .Error => true,
-        // One to a value of no size its type states is two words.
-        .Ptr(pointee:, ..) => !is_unsized(checker.names.program, pointee),
+        .Ptr(..) | .Adt(..) => is_c_pointer(checker.names.program, ty),
         // C has no type whose every value is a character.
         .Char |
         .Unit |
         .NeverTy |
         .StrTy |
-        .Adt(..) |
         .Tuple(..) |
         .ArrayTy(..) |
         .Slice(..) |

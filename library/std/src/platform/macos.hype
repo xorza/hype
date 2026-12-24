@@ -60,7 +60,7 @@ pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
     if address == -1 {
         return None
     }
-    Some(from_address[u8](usize.wrapping_from(address)))
+    from_address(usize.wrapping_from(address))
 }
 
 /// Gives back the pages `map` gave, of the size it was asked.

@@ -88,7 +88,7 @@ fn panic_end()
 src/main.hype:102:4: error: the compiler supplies `core_files` as `fn core_files() -> &[&Str]`
 fn core_files() -> &[u8]
    ^^^^^^^^^^
-src/main.hype:105:4: error: the compiler supplies `from_address` as `fn from_address[T](address: usize) -> *mut T`
+src/main.hype:105:4: error: the compiler supplies `from_address` as `fn from_address[T](address: usize) -> Option[*mut T]`
 fn from_address[T](address: usize) -> *T
    ^^^^^^^^^^^^
 src/main.hype:115:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`

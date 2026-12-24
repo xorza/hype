@@ -19,12 +19,12 @@ use program.field.Field
 use program.impl_block.Owner
 use program.lang.LangItem
 use program.layout_marker.LayoutMarker
-use program.layouts.has_c_layout
+use program.layouts.{has_c_layout, is_c_pointer}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
 use program.named_values.settle_fields
-use program.ownership.{find_must_close, is_unsized}
+use program.ownership.find_must_close
 use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
@@ -240,13 +240,13 @@ pub(parent) fn each_member(
 }
 
 /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
-/// pointer of one word, an array of them or a struct marked `@layout(c)`.
+/// pointer of one word or an `Option` of one, an array of them or a struct marked `@layout(c)`.
 fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
     match resolver.program.types[ty] {
         .Bool | .Int(..) | .Float(..) | .Error => true,
-        .Ptr(pointee:, ..) => !is_unsized(resolver.program, pointee),
         .ArrayTy(elem:, ..) => is_c_field(resolver, elem),
-        .Adt(def:, ..) => has_c_layout(resolver.program, def),
+        .Adt(def:, ..) if has_c_layout(resolver.program, def) => true,
+        .Ptr(..) | .Adt(..) => is_c_pointer(resolver.program, ty),
         _ => false,
     }
 }

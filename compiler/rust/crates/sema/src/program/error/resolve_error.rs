@@ -298,7 +298,7 @@ impl ResolveError {
             }
             Self::LayoutField { at } => (
                 String::from(
-                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an array of them or a `@layout(c)` struct",
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an `Option` of one, an array of them or a `@layout(c)` struct",
                 ),
                 at,
             ),
@@ -331,7 +331,7 @@ impl ResolveError {
             ),
             Self::ExternType { at } => (
                 String::from(
-                    "an `extern` function takes and returns only numbers, `bool` and raw pointers",
+                    "an `extern` function takes and returns only numbers, `bool`, raw pointers and an `Option` of one",
                 ),
                 at,
             ),

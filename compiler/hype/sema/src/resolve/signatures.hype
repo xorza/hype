@@ -4,7 +4,7 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
-use program.adt.is_option_of
+use program.adt.option_inner
 use program.audience.audience_of_member
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
@@ -412,10 +412,13 @@ pub(parent) fn intrinsic(
                 safety == Safety.Safe
         },
         .FromAddress, None => {
-            let is_pointer = match program.types[ret] {
-                .Ptr(mutability: .Mutable, pointee:) => program.types[pointee] is
-                    .Param(ParamTy(index: 0, ..)),
-                _ => false,
+            let is_pointer = match option_inner(program, ret) {
+                Some(pointer) => match program.types[pointer] {
+                    .Ptr(mutability: .Mutable, pointee:) => program.types[pointee] is
+                        .Param(ParamTy(index: 0, ..)),
+                    _ => false,
+                },
+                None => false,
             }
             generics.len() == 1 &&
                 is_plain_ty(generics, 0) &&
@@ -502,7 +505,7 @@ pub(parent) fn intrinsic(
         .HeapAlloc, None => {
             generics.is_empty() &&
                 params == &[usize_ty, usize_ty] &&
-                is_option_of(program, ret, bytes) &&
+                option_inner(program, ret) == Some(bytes) &&
                 safety == Safety.Unsafe
         },
         .HeapFree, None => {

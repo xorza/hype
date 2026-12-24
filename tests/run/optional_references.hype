@@ -7,6 +7,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.marker.Copy
 use core.mem.size_of
+use core.ptr.{dangling, from_address}
 use core.string.String
 use core.vec.Vec
 use std.out.Out
@@ -69,6 +70,7 @@ comptime NOTHINGS: Array[Nothing, 0] = []
 comptime NUMBERS: Array[u64, 0] = []
 comptime NOTHING_SLICE: &[Nothing] = &NOTHINGS
 comptime NUMBER_SLICE: &[u64] = &NUMBERS
+comptime NOWHERE: Option[*u8] = None
 comptime KEPT = Has(
     a: Some(&Nothing()),
     b: Some(&()),
@@ -130,4 +132,11 @@ fn main(heap: Heap)
         g: None,
     )
     Out.print("${count(&last)}")
+    // The address 0 is no pointer, and any other is one.
+    let none: Option[*mut u64] = from_address(0)
+    let some: Option[*mut u64] = from_address(1 << 63)
+    let far = some else dangling()
+    Out.print(
+        "${none is None} ${NOWHERE is None} ${far.address() == 1 << 63} ${dangling[u32]().address()}",
+    )
 }

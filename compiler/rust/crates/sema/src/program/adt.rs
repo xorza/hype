@@ -161,14 +161,16 @@ impl Program {
         matches!(self.types[ty], TyKind::Adt { def, .. } if self.defs[def].kind == DefKind::Enum)
     }
 
-    /// Whether `ty` is `Option[inner]`.
-    pub(crate) fn is_option_of(&self, ty: TyId, inner: TyId) -> bool {
+    /// What an `Option` is of, `None` for any other type.
+    pub(crate) fn option_inner(&self, ty: TyId) -> Option<TyId> {
         match self.types[ty] {
-            TyKind::Adt { def, args } => {
-                self.lang.get(LangItem::Option) == Some(def)
-                    && self.types.args[args] == [Arg::Ty(inner)]
+            TyKind::Adt { def, args } if self.lang.get(LangItem::Option) == Some(def) => {
+                match self.types.args[args] {
+                    [Arg::Ty(inner)] => Some(inner),
+                    _ => unreachable!("an `Option` is of one type"),
+                }
             }
-            _ => false,
+            _ => None,
         }
     }
 

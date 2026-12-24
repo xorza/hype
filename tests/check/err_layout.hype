@@ -2,7 +2,7 @@
 @layout(c)
 struct Header { a: u8, b: i64, c: u8 }
 @layout(c)
-struct Nested { head: Header, heads: Array[Header, 2], at: *mut u8, flag: bool, x: f32 }
+struct Nested { head: Header, heads: Array[Header, 2], at: *mut u8, next: Option[*Nested], flag: bool, x: f32 }
 
 struct Plain { a: i32 }
 enum Kind { A, B }
@@ -19,6 +19,7 @@ struct Fields[T] {
     pair: (a: i32, b: i32),
     text: &Str,
     any: T,
+    maybe: Option[i32],
 }
 
 // Another layout, none, two, and an enum.
@@ -34,6 +35,6 @@ enum Tagged { A, B }
 fn header(n: u8) -> Header { Header(a: n, b: 2, c: 3) }
 
 fn main() {
-    let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut 0_u8, flag: true, x: 0.5)
+    let n = Nested(head: header(1), heads: [header(2), header(3)], at: &mut 0_u8, next: None, flag: true, x: 0.5)
     n.drop()
 }

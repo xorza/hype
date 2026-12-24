@@ -1,7 +1,7 @@
 //! A closure that is run a turn at a time, by one thread and then another.
 
 use core.marker.Copy
-use core.ptr.from_address
+use core.ptr.dangling
 use core.sync.{Atomic, AtomicValue}
 use erased.Erased
 use tasks.Stopped
@@ -123,8 +123,8 @@ impl Task {
             is_of_main: group is None,
             budget: 0,
             // Both are `settle`'s to say.
-            scope: from_address(0),
-            whole: Scope.new(from_address(0), None),
+            scope: dangling(),
+            whole: Scope.new(dangling(), None),
             group:,
             before: None,
             after: None,

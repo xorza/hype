@@ -789,7 +789,7 @@ fn never_called() { unsafe { unused() } }
 fn a_program_with_no_stack_left_says_so() {
     const PROGRAM: &str = "\
 use core.cmp.{max, min}
-use core.ptr.from_address
+use core.ptr.dangling
 use std.env.Env
 use std.out.Out
 use std.threads.Threads
@@ -824,7 +824,7 @@ fn main() uses Env, Out, Threads {
             })
         },
         _ => {
-            let nowhere: *mut u64 = from_address(16)
+            let nowhere: *mut u64 = dangling()
             unsafe { nowhere.write(1) }
         },
     }

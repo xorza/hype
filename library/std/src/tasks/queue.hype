@@ -1,7 +1,7 @@
 //! The tasks that are ready to go on, first come first served.
 
 use core.panic.{assert, panic}
-use core.ptr.from_address
+use core.ptr.{dangling, from_address}
 use erased.Erased
 use tasks.task.Task
 
@@ -74,14 +74,15 @@ impl Queue {
 
 test "half of a queue leaves the task of `main`" {
     unsafe {
-        // No turn is taken, so any two words do.
+        // No turn is taken, so a scheduler's address does as a task's number.
+        let word = |nth: usize| from_address(nth) else { panic("from 1 on") }
         let job = Erased.new("")
-        let group = Some(from_address(8))
+        let group = Some(dangling())
         mut tasks = [
-            Task.new(from_address(0), from_address(0), job, None, 0),
-            Task.new(from_address(1), from_address(0), job, group, 0),
-            Task.new(from_address(2), from_address(0), job, group, 0),
-            Task.new(from_address(3), from_address(0), job, group, 0),
+            Task.new(word(1), dangling(), job, None, 0),
+            Task.new(word(2), dangling(), job, group, 0),
+            Task.new(word(3), dangling(), job, group, 0),
+            Task.new(word(4), dangling(), job, group, 0),
         ]
         mut queue = Queue.new()
         for nth in 0..4_usize {
@@ -92,7 +93,7 @@ test "half of a queue leaves the task of `main`" {
         assert(queue.free_count == 1)
         for nth in 1..3_usize {
             let task = taken.pop() else { panic("two are taken") }
-            assert((*task).scheduler.address() == nth)
+            assert((*task).scheduler.address() == nth + 1)
         }
         assert(taken.is_empty())
         taken.push(&mut tasks[1])
@@ -100,7 +101,7 @@ test "half of a queue leaves the task of `main`" {
         // The one of `main` went to the end as it was met.
         for nth in &[3_usize, 0, 1] {
             let task = queue.pop() else { panic("three are left") }
-            assert((*task).scheduler.address() == *nth)
+            assert((*task).scheduler.address() == *nth + 1)
         }
         assert(queue.is_empty())
         queue.push(&mut tasks[0])

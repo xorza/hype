@@ -8,7 +8,6 @@
 use core.io_error.IoError
 use core.iter.Iterator
 use core.mem.size_of
-use core.ptr.from_address
 use core.target
 use core.target.Os
 use platform.buffer.new_buffer
@@ -81,7 +80,8 @@ fn start_with(
     mut program = new_wide_path(command.program)
     mut folder = new_wide_path(command.folder else "")
     let vars = WideText.vars(command, variable_order)
-    let folder_at = if command.folder is Some(_) { folder.start() } else { from_address(0) }
+    let folder: *u16 = folder.start()
+    let folder = if command.folder is Some(_) { Some(folder) } else { None }
     for stream in 0..3_usize {
         inherited[stream] = match &streams {
             Some(streams) => inheritable(handle(streams[stream]))?,
@@ -132,7 +132,7 @@ fn start_with(
             if count > 0 { 1 } else { 0 },
             EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
             vars.start,
-            folder_at,
+            folder,
             startup.as_mut_slice().as_mut_ptr(),
             created.as_mut_slice().as_mut_ptr(),
         )
@@ -284,7 +284,7 @@ impl EmptyRead {
     fn start(self: &mut Self) -> Option[IoError] {
         mut none = 0_u8
         let at = self.overlapped.as_mut_slice().as_mut_ptr().address()
-        let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, from_address(0), at) }
+        let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, None, at) }
         if is_read != 0 {
             self.is_pending = true
             return None
@@ -371,7 +371,7 @@ pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoE
     let len = u32.from(into.len())
     mut count = 0_u32
     unsafe {
-        let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, from_address(0), at.address())
+        let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, None, at.address())
         if is_read != 0 || last_error() == ERROR_IO_PENDING {
             if kernel32.GetOverlappedResult(pipe, at, &mut count, 1) != 0 {
                 return Ok(usize.from(count))

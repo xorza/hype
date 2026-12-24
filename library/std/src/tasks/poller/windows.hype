@@ -60,9 +60,7 @@ pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64])
 
 pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
     unsafe {
-        let operation = events.add(nth * WORDS + 1).read()
-        if operation != 0 {
-            let operation: *mut Operation = from_address(usize.from(operation))
+        if from_address(usize.from(events.add(nth * WORDS + 1).read())) is Some(operation) {
             Operation.end(operation, worker)
         }
     }

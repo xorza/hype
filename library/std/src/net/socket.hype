@@ -3,6 +3,7 @@
 
 use core.convert.From
 use core.marker.Copy
+use core.panic.panic
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -34,7 +35,7 @@ comptime WAITING_MAX = 4096_i32
 
 /// The record a number stands for, which `Bound`, `Accepted` or a connection has.
 pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
-    from_address(socket)
+    from_address(socket) else { panic("a socket has a record") }
 }
 
 /// Opens a socket at an address: one that listens, or that messages come to.

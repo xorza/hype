@@ -263,7 +263,7 @@ impl Resolver<'_> {
         };
         let is_ret = match item {
             LangItem::RuntimeAlloc => {
-                *rest == [usize_ty, usize_ty] && program.is_option_of(signature.ret, bytes)
+                *rest == [usize_ty, usize_ty] && program.option_inner(signature.ret) == Some(bytes)
             }
             LangItem::RuntimeFree => {
                 *rest == [bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind::Unit

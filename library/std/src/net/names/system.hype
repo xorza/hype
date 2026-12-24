@@ -47,8 +47,8 @@ struct Info {
     protocol: i32,
     size: u32,
     rest: u32,
-    name: *u8,
-    address: *u8,
+    name: Option[*u8],
+    address: Option[*u8],
     next: usize,
 }
 
@@ -100,7 +100,6 @@ fn ended(name: &Str) -> Array[u8, 255] {
 impl PlacedWork for Lookup {
     /// The thread of the pool alone has it until it is done.
     unsafe fn run(lookup: *mut Lookup) {
-        let none: *u8 = from_address[u8](0)
         // One of each address, and not one for each kind of socket.
         let wanted = Info(
             flags: 0,
@@ -109,8 +108,8 @@ impl PlacedWork for Lookup {
             protocol: 0,
             size: 0,
             rest: 0,
-            name: none,
-            address: none,
+            name: None,
+            address: None,
             next: 0,
         )
         mut first = 0_usize
@@ -120,8 +119,7 @@ impl PlacedWork for Lookup {
                 return
             }
             mut next = first
-            while next != 0 && (*lookup).count < (*lookup).ips.len() {
-                let info: *Info = from_address(next)
+            while from_address[Info](next) is Some(info) && (*lookup).count < (*lookup).ips.len() {
                 if ip_of(&*info) is Some(ip) {
                     (*lookup).ips[(*lookup).count] = ip
                     (*lookup).count += 1
@@ -146,7 +144,8 @@ unsafe fn ip_of(info: &Info) -> Option[Ip] {
     if !is_ip {
         return None
     }
-    Some(unsafe { RawAddress.read(info.address, info.size) }.address().ip)
+    let address = info.address?
+    Some(unsafe { RawAddress.read(address, info.size) }.address().ip)
 }
 
 unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
@@ -185,6 +184,7 @@ fn error(code: i32) -> NetError {
 test "an address that is none of IPv4 or IPv6 is passed over" {
     let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0)
     mut raw = RawAddress.of(v4, Family.V4)
+    let address: *u8 = raw.pointer()
     mut info = Info(
         flags: 0,
         family: family_number(Family.V4),
@@ -192,8 +192,8 @@ test "an address that is none of IPv4 or IPv6 is passed over" {
         protocol: 0,
         size: raw.len,
         rest: 0,
-        name: from_address(0),
-        address: raw.pointer(),
+        name: None,
+        address: Some(address),
         next: 0,
     )
     assert(unsafe { ip_of(&info) } == Some(v4.ip))

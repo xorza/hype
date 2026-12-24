@@ -68,7 +68,7 @@ pub(parent) unsafe fn start(
                 &mut actions,
                 &mut attributes,
                 args.start,
-                vars.start.address(),
+                vars.start,
             ),
         )?
     }
@@ -120,7 +120,7 @@ fn kevent(of: u64, filter: u64, note: u64) -> Array[u64, 4] {
 }
 
 fn add(queue: i32, event: Array[u64, 4]) -> Result[(), IoError] {
-    unsafe { macos.done(c.kevent(queue, event.as_slice().as_ptr(), 1, 0, 0, 0)) }
+    unsafe { macos.done(c.kevent(queue, Some(event.as_slice().as_ptr()), 1, 0, 0, 0)) }
 }
 
 /// The path of this program's folder, with a zero after it.

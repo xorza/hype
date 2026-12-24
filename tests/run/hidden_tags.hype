@@ -5,11 +5,14 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A tag that lies in a value the payload cannot take: the size of each kind, and each written,
 // read, matched, changed in place and kept from compile time.
+use core.box.Box
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
 use core.mem.{replace, size_of}
+use core.string.String
 use core.sync.{Atomic, Mutex}
+use core.vec.Vec
 use std.out.Out
 
 @derive(Copy, Eq, Show)
@@ -112,6 +115,13 @@ fn main()
     )
     Out.print(
         "${size_of[Result[&i32, ()]]()} ${size_of[Result[&i32, bool]]()} ${size_of[Option[()]]()}",
+    )
+    Out.print(
+        "${size_of[Option[*u8]]()} ${size_of[Option[*mut [u8]]]()} ${size_of[Option[Option[*u8]]]()}",
+    )
+    // An address, then a length and a room.
+    Out.print(
+        "${size_of[Option[Box[i32]]]()} ${size_of[Option[Vec[i32]]]()} ${size_of[Option[String]]()}",
     )
     // Another thread may write what a tag would lie in.
     Out.print(

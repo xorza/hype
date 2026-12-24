@@ -64,7 +64,7 @@ pub enum Intrinsic {
     /// `unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]`, as
     /// `from_parts`.
     FromPartsMut,
-    /// `fn from_address[T](address: usize) -> *mut T`: the pointer a system gave as a
+    /// `fn from_address[T](address: usize) -> Option[*mut T]`: the pointer a system gave as a
     /// number, which reaches nothing in the interpreter.
     FromAddress,
     /// `unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize,
@@ -244,7 +244,7 @@ impl Intrinsic {
             Self::FromPartsMut => {
                 "unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]"
             }
-            Self::FromAddress => "fn from_address[T](address: usize) -> *mut T",
+            Self::FromAddress => "fn from_address[T](address: usize) -> Option[*mut T]",
             Self::Syscall => {
                 "unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, \
                  e: usize, f: usize) -> isize"

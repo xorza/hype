@@ -30,6 +30,14 @@ impl Program {
             TyKind::Int(ty) => Repr::Scalar(Scalar::Int(ty)),
             TyKind::Float(ty) => Repr::Scalar(Scalar::Float(ty)),
             TyKind::Unit | TyKind::Never => Repr::Scalar(Scalar::Unit),
+            // One that is an address, or 0 for its other variant, as C has a pointer that may be null.
+            TyKind::Adt { .. }
+                if self.laid(ty).tag.is_some_and(|tag| {
+                    tag.spare.scalar == Scalar::Pointer && self.laid(ty).layout == Layout::POINTER
+                }) =>
+            {
+                Repr::Scalar(Scalar::Pointer)
+            }
             // A closure's value is held in memory however small, so a function called
             // through a table is given where it is.
             TyKind::Adt { .. } | TyKind::Tuple(_) | TyKind::Array { .. } | TyKind::Closure(_) => {
@@ -195,7 +203,7 @@ impl Program {
                 _ => unreachable!("it is one scalar"),
             },
             // The first word of one of two is an address too.
-            TyKind::Ref { .. } | TyKind::Fn(_) => Some(Spare::of_address()),
+            TyKind::Ref { .. } | TyKind::Ptr { .. } | TyKind::Fn(_) => Some(Spare::of_address()),
             _ => None,
         }
     }
@@ -461,6 +469,13 @@ impl Program {
         let all = all.expect("an enum whose variants are read");
         let fields = &self.variants_of(ty)[index::to_usize(variant)].fields;
         fields.start - all.start..fields.end - all.start
+    }
+
+    /// Whether a value of a type is a pointer as C has one: a raw pointer of one word, or an
+    /// `Option` of one, whose `None` is C's null.
+    pub(crate) fn is_c_pointer(&self, ty: TyId) -> bool {
+        let pointer = self.option_inner(ty).unwrap_or(ty);
+        matches!(self.types[pointer], TyKind::Ptr { pointee, .. } if !self.is_unsized(pointee))
     }
 
     /// Whether the struct `def` is marked `@layout(c)`, read from its declaration: a struct

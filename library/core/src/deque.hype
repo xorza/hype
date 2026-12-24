@@ -35,8 +35,7 @@ unsafe impl[T: Sync, A: Sync] Sync for Deque[T, A] { }
 impl[T, A: Alloc] Deque[T, A] {
     /// A deque of no value, which holds no memory yet.
     export fn new(alloc: A) -> Deque[T, A] {
-        let start = ptr.from_address(align_of[T]())
-        Deque(start:, first: 0, len: 0, room: 0, alloc: alloc.move())
+        Deque(start: ptr.dangling(), first: 0, len: 0, room: 0, alloc: alloc.move())
     }
 
     export fn len(self: &Self) -> usize {

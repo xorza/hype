@@ -5,7 +5,7 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program, adt}
-use program.adt.{adt_fields, fields, is_option_of, variants}
+use program.adt.{adt_fields, fields, option_inner, variants}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
 use program.error.SemaError
@@ -279,7 +279,7 @@ fn is_runtime_typed(
     }
     let is_ret = match item {
         .RuntimeAlloc => {
-            rest == &[usize_ty, usize_ty] && is_option_of(program, signature.ret, bytes)
+            rest == &[usize_ty, usize_ty] && option_inner(program, signature.ret) == Some(bytes)
         },
         .RuntimeFree => {
             rest == &[bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind.Unit

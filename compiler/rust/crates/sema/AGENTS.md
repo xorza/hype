@@ -77,6 +77,8 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   variants have fields.
 - **A closure and a `Shared` have no such number**: one that waits writes over what it captured, and another thread may write
   what a `Shared` holds while the tag is read. Cost: an `Option` of one keeps a tag of its own.
+- **An enum that is one address, or 0, is held as an address**, by which an external function is passed an `Option[*T]` as C
+  passes a pointer that may be null.
 - **Which numbers are which variants is `Spare` and `HiddenTag`, and all that reads or writes a tag asks them**: the
   interpreter, the constants and each backend.
 

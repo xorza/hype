@@ -4,7 +4,7 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.number.Parse
 use core.panic.panic
-use core.ptr.from_address
+use core.ptr.dangling
 use core.target
 use core.target.Os
 use std.clock.{Clock, Duration}
@@ -81,7 +81,7 @@ fn crash() {
         // As one that touches no page ends, less the report the system would write of it for seconds.
         unsafe { ExitProcess(0xc0000005) }
     } else {
-        unsafe { from_address[u64](8).write(1) }
+        unsafe { dangling[u64]().write(1) }
     }
 }
 

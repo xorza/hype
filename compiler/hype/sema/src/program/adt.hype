@@ -165,14 +165,15 @@ export fn is_enum(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// Whether `ty` is `Option[inner]`.
-pub fn is_option_of(program: &Program, ty: TyId, inner: TyId) -> bool {
+/// What an `Option` is of, `None` for any other type.
+pub fn option_inner(program: &Program, ty: TyId) -> Option[TyId] {
     match program.types[ty] {
-        .Adt(def:, args:) => {
-            program.lang.get(LangItem.OptionTy) == Some(def) &&
-                program.types.args.get(args) == &[Arg.Ty(inner)]
-        },
-        _ => false,
+        .Adt(def:, args:) if program.lang.get(LangItem.OptionTy) == Some(def) =>
+            match program.types.args.get(args)[0] {
+                .Ty(inner) => Some(inner),
+                _ => panic("an `Option` is of one type"),
+            },
+        _ => None,
     }
 }
 

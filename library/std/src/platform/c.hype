@@ -20,7 +20,7 @@ pub(parent) unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
 pub(parent) unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
 pub unsafe extern fn kevent(
     queue: i32,
-    changes: *u64,
+    changes: Option[*u64],
     change_count: i32,
     events: usize,
     event_count: i32,
@@ -50,8 +50,8 @@ pub(parent) unsafe extern fn posix_spawn(
     path: *u8,
     actions: *mut usize,
     attributes: *mut usize,
-    args: *mut *mut u8,
-    vars: usize,
+    args: *mut Option[*mut u8],
+    vars: *mut Option[*mut u8],
 ) -> i32
 pub(parent) unsafe extern fn posix_spawn_file_actions_addchdir_np(
     actions: *mut usize,

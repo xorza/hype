@@ -298,13 +298,13 @@ use std.env.Env
 use std.input.In
 use std.out.Out
 use core.panic.panic
-use core.ptr.from_address
+use core.ptr.dangling
 
 fn main(heap: Heap) -> u8 uses Env, In, Out {
     let args = Env.args() catch _ { panic("not UTF-8") }
     for arg in &args[1..args.len()] {
         if *arg == "crash" {
-            unsafe { from_address[u64](8).write(1) }
+            unsafe { dangling[u64]().write(1) }
         }
         Out.print("[${*arg}]")
     }

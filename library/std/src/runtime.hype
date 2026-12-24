@@ -2,6 +2,7 @@
 //! their own.
 
 use core.mem.size_of
+use core.panic.panic
 use core.ptr.from_address
 use core.sync.Atomic
 use core.target
@@ -30,9 +31,8 @@ fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut 
 @lang(runtime_free)
 fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize) {
     unsafe {
-        let all: *mut Pools[SystemPages] = from_address(
-            usize.from(atomic_load(&mut (*state).pools)),
-        )
+        let all = pools_at(atomic_load(&mut (*state).pools))
+        let all = all else { panic("what is given back was given") }
         pools.free(all, pool_here(), SystemPages(), pointer, size, align)
     }
 }
@@ -41,9 +41,8 @@ fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize
 unsafe fn started(state: *mut Runtime) -> Option[*mut Pools[SystemPages]] {
     unsafe {
         let word: *mut u64 = &mut (*state).pools
-        let found = atomic_load(word)
-        if found != 0 {
-            return Some(from_address(usize.from(found)))
+        if pools_at(atomic_load(word)) is Some(found) {
+            return Some(found)
         }
         // The system's new pages are zeros.
         let size = pages_of(size_of[Pools[SystemPages]]())
@@ -51,14 +50,19 @@ unsafe fn started(state: *mut Runtime) -> Option[*mut Pools[SystemPages]] {
             Some(made) => made,
             None => return None,
         }
-        let found = atomic_compare_swap(word, 0, u64.from(made.address()))
-        if found == 0 {
+        let found = pools_at(atomic_compare_swap(word, 0, u64.from(made.address())))
+        if found is None {
             return Some(made.cast())
         }
         // Another thread was first.
         system.unmap(made, size)
-        Some(from_address(usize.from(found)))
+        found
     }
+}
+
+/// What a word of the runtime's block says.
+fn pools_at(word: u64) -> Option[*mut Pools[SystemPages]] {
+    from_address(usize.from(word))
 }
 
 /// The pool of this thread: by the 8 MiB its stack is in, as a stack is as large.

@@ -57,7 +57,7 @@ pub(parent) unsafe extern fn CreateProcessW(
     inherits: i32,
     flags: u32,
     environment: *mut u16,
-    folder: *u16,
+    folder: Option[*u16],
     startup: *mut u64,
     created: *mut u64,
 ) -> i32
@@ -151,7 +151,7 @@ pub(parent) unsafe extern fn ReadFile(
     file: isize,
     into: *mut u8,
     len: u32,
-    read: *mut u32,
+    read: Option[*mut u32],
     overlapped: usize,
 ) -> i32
 pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
@@ -175,7 +175,7 @@ pub(parent) unsafe extern fn VirtualAlloc(
     size: usize,
     kind: u32,
     protection: u32,
-) -> usize
+) -> Option[*mut u8]
 pub(parent) unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
 pub unsafe extern fn WaitForMultipleObjects(count: u32, handles: *isize, all: i32, ms: u32) -> u32
 pub(parent) unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32

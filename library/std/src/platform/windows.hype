@@ -10,7 +10,6 @@ use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
-use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
 use fs.{File, FileInfo, FileKind, Fs, OpenMode}
@@ -67,8 +66,7 @@ comptime NAME_MAX = 255_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
-    let address = unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
-    if address == 0 { None } else { Some(from_address[u8](address)) }
+    unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
 }
 
 /// Gives back all the pages one `map` gave.
@@ -446,7 +444,8 @@ fn without_mark(real: &mut [u16]) -> &[u16] {
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = u32.from(into.len())
     mut count = 0_u32
-    let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, &mut count, 0) }
+    let read: *mut u32 = &mut count
+    let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, Some(read), 0) }
     if is_read == 0 {
         let code = unsafe { last_error() }
         // A pipe whose other end is closed is at its end.

@@ -6,7 +6,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
-use core.ptr.from_address
+use core.ptr.dangling
 use core.vec.Vec
 use tasks.scope.Scope
 use tasks.task.{Task, is_at}
@@ -48,7 +48,7 @@ pub struct Timers { first: Option[*mut Timer], count: usize }
 
 impl Timer {
     pub fn new(at_ns: i64, calls: Calls) -> Timer {
-        Timer(links: NO_LINKS, worker: from_address(0), at_ns:, is_set: false, calls:)
+        Timer(links: NO_LINKS, worker: dangling(), at_ns:, is_set: false, calls:)
     }
 }
 
@@ -195,7 +195,7 @@ impl Timers {
 
 test "timers come in the order of their times" fn(heap: Heap) {
     unsafe {
-        let nobody = Calls.Task(from_address(8))
+        let nobody = Calls.Task(dangling())
         mut all: Vec[Timer] = Vec.new(heap)
         // 7 steps through 101 numbers come to each once, in no order, and to the first ten twice.
         for nth in 0..111_i64 {

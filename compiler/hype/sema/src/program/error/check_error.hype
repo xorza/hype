@@ -271,7 +271,7 @@ impl CheckError {
             .VariadicType(ty:, at:) => (
                 message: String.from(
                     program.heap,
-                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer, not ${ty_phrase(program, ty)}",
+                    "an argument past `...` is an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw pointer or an `Option` of one, not ${ty_phrase(program, ty)}",
                 ),
                 location: at,
             ),

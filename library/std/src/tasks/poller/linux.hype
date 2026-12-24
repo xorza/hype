@@ -101,11 +101,10 @@ pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
         let what = event.read()
         let low = u64.from(event.add(WORDS - 2).read())
         let high = u64.from(event.add(WORDS - 1).read())
-        let source = usize.from(low | high << 32)
-        if source != 0 {
+        if from_address(usize.from(low | high << 32)) is Some(source) {
             let is_readable = what & (IN | RDHUP | HUP | ERR) != 0
             let is_writable = what & (OUT | HUP | ERR) != 0
-            Source.tell(from_address(source), is_readable, is_writable, worker)
+            Source.tell(source, is_readable, is_writable, worker)
         }
     }
 }

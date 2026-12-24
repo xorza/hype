@@ -1,4 +1,8 @@
-//! The functions of a pointer, `*T` and `*mut T`, which the compiler supplies.
+//! The functions of a pointer, `*T` and `*mut T`, which the compiler supplies. One is never null: what
+//! may be missing is an `Option[*T]`, whose `None` is C's null.
+
+use mem.align_of
+use panic.panic
 
 @lang
 impl[@must_close T] *T {
@@ -89,7 +93,12 @@ impl[@must_close @unsized T] *mut T {
     export unsafe fn align_of_value(self: Self) -> usize
 }
 
-/// The pointer a system gave as a number, or one to values of no byte: a run of the interpreter
-/// reaches nothing else through it.
+/// The pointer a system gave as a number, and `None` of 0. A run of the interpreter reaches nothing
+/// through it but values of no byte.
 @intrinsic
-export fn from_address[@must_close T](address: usize) -> *mut T
+export fn from_address[@must_close T](address: usize) -> Option[*mut T]
+
+/// A pointer to no value, as an empty list has: one that `T` could be at, and nothing is.
+export fn dangling[@must_close T]() -> *mut T {
+    from_address(align_of[T]()) else { panic("an alignment is not zero") }
+}

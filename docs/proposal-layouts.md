@@ -19,17 +19,11 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## Decided one by one
 
-- **A raw pointer is never null, and one that may be missing is an `Option[*T]`**, 8 bytes with 0 for `None`, as
-  [Zig](https://ziglang.org/documentation/master/#Optional-Pointers) has it and `std` writes on most lines already. `from_address` gives an `Option`, `None` of 0.
-  An external function and a struct with `@layout(c)` take and give an `Option[*T]`. It lands before the first release, as unsafe code relies on it.
-  Refused: a second type that may not be null, as Rust's [`NonNull`](https://doc.rust-lang.org/std/ptr/struct.NonNull.html), by which each container has to choose; null
-  as today, by which an `Option[Box[T]]` stays 16 bytes. Cost: 11 places of `std` change, and a C function that may give null has to be declared so.
 - **Both the tags and the order of fields are built now**, as one place computes both. Refused: the tags alone, by which a person orders fields by hand;
   the rule on pointers alone.
 
 ## Decided by the language as it is
 
-- **The rule on null comes after the hidden tags**, as an `Option[*T]` in an external function has to be 8 bytes first.
 - **The optimizer takes nothing from a `&` yet.** It could once `Shared` is there. It was worth 2% to the compiler by LLVM, so it is measured in this
   compiler's own steps first.
 
@@ -41,6 +35,9 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## Decisions
 
+- **`from_address` gives the `Option` as it is**, which costs nothing: the number's bytes are the `Option`'s. A pointer to no value is
+  `ptr.dangling()`, as Rust's [`ptr::dangling`](https://doc.rust-lang.org/std/ptr/fn.dangling.html). Refused: a `from_address` for a number known not to be 0,
+  a second way to the same end.
 - **A switch tests the number that is stored**, not the variant's position made from it, so a match on a hidden tag is as short as on one of its own. The
   reference makes the position, as it need not be fast.
 - **A closure and a `Shared` hide no tag.** A closure that waits writes over what it captured. Another thread may write what a `Shared` holds, as Rust's
@@ -48,6 +45,5 @@ place of nodes, gains 0.9% of its time and 4% of its memory.
 
 ## Batches
 
-1. The rule on null in `DESIGN.md`, `from_address`, a tag hidden in a raw pointer, and `std`.
-2. The order of fields, in both.
-3. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
+1. The order of fields, in both.
+2. Both measured again, and the entry leaves the [release roadmap](release-roadmap.md).
