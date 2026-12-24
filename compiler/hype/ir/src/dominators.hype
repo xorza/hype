@@ -1,5 +1,6 @@
 use collections.id.{Id, NO_RUN}
 use core.alloc.Heap
+use core.cmp.min
 use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
@@ -12,7 +13,16 @@ use syntax.node.NodeId
 /// that dominates it.
 pub struct Dominators {
     /// The nearest one of each block, by its index, but of the first, whose own is itself.
-    above: Vec[Option[BlockId]],
+    above: Vec[BlockId],
+    /// The same as far as `find` knows it: what it learns of a block that it was at already changes the
+    /// tree of `above` in the next round, as the depths and the jumps below the block are of the old one.
+    found: Vec[Option[BlockId]],
+    /// How many are above each, and one of them to jump to on the way up, so far up that a way takes
+    /// steps by the logarithm of its length, as in
+    /// [Myers's stack](https://publications.mpi-cbg.de/Myers_1983_6328.pdf). The arms of a `match` are
+    /// one way, as long as they are many, and all meet at its end.
+    depths: Vec[usize],
+    jumps: Vec[BlockId],
     /// The place of each in a walk down the tree they make, and how many are under it, itself among
     /// them: one dominates those whose places are its own and as many after it.
     places: Vec[usize],
@@ -25,6 +35,9 @@ impl Dominators {
     pub fn new(heap: Heap) -> Self {
         Dominators(
             above: Vec.new(heap),
+            found: Vec.new(heap),
+            depths: Vec.new(heap),
+            jumps: Vec.new(heap),
             places: Vec.new(heap),
             counts: Vec.new(heap),
             next: Vec.new(heap),
@@ -36,21 +49,32 @@ impl Dominators {
     pub fn find(self: &mut Self, function: &Function) -> bool {
         let count = function.blocks.len()
         self.above.clear()
-        self.above.resize(count, None)
-        self.above[ENTRY.index()] = Some(ENTRY)
+        self.above.resize(count, ENTRY)
+        self.found.clear()
+        self.found.resize(count, None)
+        self.found[ENTRY.index()] = Some(ENTRY)
+        self.depths.clear()
+        self.depths.resize(count, 0)
+        self.jumps.clear()
+        self.jumps.resize(count, ENTRY)
         loop {
             mut is_changed = false
             for block in function.blocks.ids() {
-                if self.above[block.index()] is None {
-                    return false
+                let above = self.found[block.index()] else { return false }
+                if block != ENTRY {
+                    self.above[block.index()] = above
+                    let depth = self.depths[above.index()] + 1
+                    self.depths[block.index()] = depth
+                    let far = self.jump_from(above)
+                    self.jumps[block.index()] = far
                 }
                 for to in function.blocks[block].end.targets() {
-                    let above = match self.above[to.index()] {
+                    let above = match self.found[to.index()] {
                         Some(found) => self.common(found, block),
                         None => block,
                     }
-                    if self.above[to.index()] != Some(above) {
-                        self.above[to.index()] = Some(above)
+                    if self.found[to.index()] != Some(above) {
+                        self.found[to.index()] = Some(above)
                         is_changed = true
                     }
                 }
@@ -84,12 +108,12 @@ impl Dominators {
 
     /// Whether nothing before a block leads to it, once `find` says that there is such a block.
     pub fn is_unreached(self: &Self, block: BlockId) -> bool {
-        self.above[block.index()] is None
+        self.found[block.index()] is None
     }
 
     /// The nearest block that dominates another but itself, or the first for itself.
     pub fn above(self: &Self, block: BlockId) -> BlockId {
-        self.above[block.index()] else { panic("a block is after one that leads to it") }
+        self.above[block.index()]
     }
 
     /// The place of a block in the walk, and of the first after those it dominates.
@@ -106,11 +130,42 @@ impl Dominators {
     }
 
     /// The nearest block that dominates both of two that have their own found.
-    pub fn common(self: &Self, mut a: BlockId, mut b: BlockId) -> BlockId {
+    pub fn common(self: &Self, a: BlockId, b: BlockId) -> BlockId {
+        let depth = min(self.depths[a.index()], self.depths[b.index()])
+        mut a = self.above_at(a, depth)
+        mut b = self.above_at(b, depth)
+        // Those of one depth jump equally far.
         while a != b {
-            if a.index() > b.index() { a = self.above(a) } else { b = self.above(b) }
+            let far_a = self.jumps[a.index()]
+            let far_b = self.jumps[b.index()]
+            if far_a == far_b {
+                a = self.above(a)
+                b = self.above(b)
+            } else {
+                a = far_a
+                b = far_b
+            }
         }
         a
+    }
+
+    /// The one that dominates a block with `depth` above it, which the block has at least.
+    fn above_at(self: &Self, mut block: BlockId, depth: usize) -> BlockId {
+        while self.depths[block.index()] > depth {
+            let far = self.jumps[block.index()]
+            block = if self.depths[far.index()] < depth { self.above(block) } else { far }
+        }
+        block
+    }
+
+    /// Where a block right under `above` jumps to: past the two jumps up from there where they are as
+    /// long as each other, else to `above`.
+    fn jump_from(self: &Self, above: BlockId) -> BlockId {
+        let far = self.jumps[above.index()]
+        let farther = self.jumps[far.index()]
+        let first = self.depths[above.index()] - self.depths[far.index()]
+        let second = self.depths[far.index()] - self.depths[farther.index()]
+        if first == second { farther } else { above }
     }
 }
 
@@ -157,6 +212,84 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
             assert(dominators.is_dominated(BlockId.new(block), BlockId.new(by)) == (at == by))
         }
     }
+    // A way down from each block of which another leaves: the nearest above two is that of the walk up.
+    let long = 40_usize
+    mut parts: Vec[Array[usize, 2]] = Vec.new(heap)
+    for block in 0..long {
+        parts.push([block + 1, long + 1 + block])
+    }
+    mut ways: Vec[&[usize]] = Vec.new(heap)
+    for part in &parts {
+        ways.push(part)
+    }
+    for _ in 0..=long {
+        ways.push(&[])
+    }
+    assert(dominators.find(&graph(heap, ways.as_slice())))
+    let on_way = |block: usize| if block > long { block - long - 1 } else { block }
+    for a in 0..ways.len() {
+        for b in 0..ways.len() {
+            let common = if a == b { a } else { min(on_way(a), on_way(b)) }
+            assert(dominators.common(BlockId.new(a), BlockId.new(b)).index() == common)
+        }
+    }
     // One that nothing before it leads to is out of order.
     assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])))
+}
+
+test "a block is dominated by those it is not reached without" fn(heap: Heap) {
+    let count = 10_usize
+    mut state = 1_u64
+    mut random = |below: usize| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        usize.wrapping_from(state >> 33) % below
+    }
+    mut dominators = Dominators.new(heap)
+    for _ in 0..400_usize {
+        // A block before each leads to it, and what is left of the ways goes anywhere: back into the
+        // middle of a loop too.
+        mut parts: Vec[Array[usize, 2]] = Vec.filled(heap, count, [0, 0])
+        for block in 1..count {
+            mut from = random(block)
+            while parts[from][1] != 0 {
+                from = (from + 1) % block
+            }
+            let nth = if parts[from][0] == 0 { 0_usize } else { 1 }
+            parts[from][nth] = block
+        }
+        for from in 0..count {
+            for nth in 0..2_usize {
+                if parts[from][nth] == 0 {
+                    parts[from][nth] = 1 + random(count - 1)
+                }
+            }
+        }
+        mut ways: Vec[&[usize]] = Vec.new(heap)
+        for part in &parts {
+            ways.push(part)
+        }
+        assert(dominators.find(&graph(heap, ways.as_slice())))
+        for by in 0..count {
+            mut is_reached: Vec[bool] = Vec.filled(heap, count, false)
+            mut waiting: Vec[usize] = Vec.new(heap)
+            if by != 0 {
+                waiting.push(0)
+            }
+            while waiting.pop() is Some(block) {
+                if is_reached[block] {
+                    continue
+                }
+                is_reached[block] = true
+                for to in &parts[block] {
+                    if *to != by {
+                        waiting.push(*to)
+                    }
+                }
+            }
+            for block in 0..count {
+                let is_dominated = dominators.is_dominated(BlockId.new(block), BlockId.new(by))
+                assert(is_dominated != is_reached[block])
+            }
+        }
+    }
 }

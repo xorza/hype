@@ -207,8 +207,10 @@ pub struct Lowerer {
     cases: SliceInterner[Case],
     /// The block statements go to.
     current: BlockId,
-    /// The local of each binding declared so far, by the binding's index.
+    /// The local of each binding declared so far, by the binding's index from the first that the body
+    /// has: a closure's lie together, and a function with many has none of them.
     binding_locals: Vec[Option[LocalId]],
+    first_binding: usize,
     /// The loops around the place being lowered, the innermost last.
     loops: Vec[Loop],
     /// The blocks and the arms of a `match` around the place being lowered, the innermost
@@ -394,7 +396,11 @@ impl Lowerer {
             operands: SliceInterner.new(heap),
             cases: SliceInterner.new(heap),
             current: ENTRY,
-            binding_locals: Vec.filled(heap, hir.bindings.len(), None),
+            binding_locals: Vec.new(heap),
+            first_binding: match root {
+                .Function(_) => 0,
+                .Closure(nth) => hir.closures[nth].params.start(),
+            },
             loops: Vec.new(heap),
             scopes: Vec.new(heap),
             defers: Vec.new(heap),
@@ -479,7 +485,7 @@ impl Lowerer {
 
     /// The local of a binding that is declared.
     fn local(self: &Self, binding: BindingId) -> LocalId {
-        let local = self.binding_locals[binding.index()]
+        let local = self.binding_locals[binding.index() - self.first_binding]
         local else { panic("a binding is declared before it is read") }
     }
 
@@ -491,7 +497,11 @@ impl Lowerer {
             .Named | .Effect(..) | .Implementation(..) => LocalName.Name(name),
         }
         let local = self.locals.push(Local(ty:, name: Some(name)))
-        self.binding_locals[binding.index()] = Some(local)
+        let nth = binding.index() - self.first_binding
+        if nth >= self.binding_locals.len() {
+            self.binding_locals.resize(nth + 1, None)
+        }
+        self.binding_locals[nth] = Some(local)
         local
     }
 
@@ -3003,8 +3013,9 @@ impl Lowerer {
     /// captured, and what a `with` passes.
     fn given(self: &Self, heap: Heap) -> Vec[Given] {
         mut found: Vec[Given] = Vec.new(heap)
-        for binding in self.hir.bindings.ids() {
-            if self.binding_locals[binding.index()] is Some(local) {
+        for nth in 0..self.binding_locals.len() {
+            if self.binding_locals[nth] is Some(local) {
+                let binding = BindingId.new(self.first_binding + nth)
                 self.push_given(binding, Place.whole(local), &mut found)
             }
         }
