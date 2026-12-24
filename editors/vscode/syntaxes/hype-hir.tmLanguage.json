@@ -20,6 +20,10 @@
       "end": "$",
       "patterns": [
         {
+          "match": "^async(?= )",
+          "name": "storage.modifier.hype-hir"
+        },
+        {
           "begin": "\\(",
           "beginCaptures": {
             "0": {
@@ -76,7 +80,7 @@
     },
     "expression": {
       "comment": "`value: Binding n: u32`: a label, a kind and its text, and a type.",
-      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|('(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)')|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (&)?(?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|CountOnes|LeadingZeros|TrailingZeros|Sqrt|Floor|Ceil|Trunc|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: )|(Chosen) ([0-9]+)(?=: ))",
+      "begin": "^ +(?:([A-Za-z_][A-Za-z0-9_]*)(: ))?(?:(?:(Literal) (?:(-?(?:[0-9]+\\.[0-9]+(?:e-?[0-9]+)?|[0-9]+e-?[0-9]+|inf|NaN))|(-?[0-9]+)|(true|false)|(\\(\\))|(\"(?:[^\"\\\\]|\\\\.)*\")|('(?:[^'\\\\]|\\\\u\\{[0-9a-f]+\\}|\\\\.)')|([A-Za-z_][A-Za-z0-9_]*)))(?=: )|(Comptime)(?= [A-Za-z_])|(?:(Binding) (&)?(?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))(?=: )|(?:(Let)(?: (?:(mut) )?((?:[A-Za-z_][A-Za-z0-9_]*|\\?)(?:#[0-9]+)?))?)(?=: )|(Call|Await) (?:(?:(\\*)(?:(mut) )?)?([A-Za-z_][A-Za-z0-9_]*)(\\.))?([A-Za-z_][A-Za-z0-9_]*)(?=\\[|: )|(Convert) ([A-Za-z_][A-Za-z0-9_]*) (to)(?= )|(?:(Field) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Variant) ([A-Za-z_][A-Za-z0-9_]*))(?=: )|(?:(Assign)(?: ([A-Za-z_][A-Za-z0-9_]*))?)(?=: )|(?:(Ref)(?: (mut))?)(?=: )|(?:(Mul|Div|Rem|Add|Sub|Shl|Shr|BitAnd|BitXor|BitOr|Eq|Ne|Lt|Le|Gt|Ge|AddWrapping|SubWrapping|MulWrapping|Neg|Not|CountOnes|LeadingZeros|TrailingZeros|Sqrt|Floor|Ceil|Trunc|And|Or))(?=: )|(?:([A-Za-z_][A-Za-z0-9_]*))(?=: )|(Chosen) ([0-9]+)(?=: ))",
       "beginCaptures": {
         "1": {
           "name": "variable.other.property.hype-hir"
@@ -333,7 +337,7 @@
           "name": "keyword.operator.hype-hir"
         },
         {
-          "match": "\\b(?:mut|dyn|impl|uses|from)(?= )",
+          "match": "\\b(?:mut|dyn|impl|uses|from|async)(?= )",
           "name": "storage.modifier.hype-hir"
         },
         {

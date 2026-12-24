@@ -2,6 +2,9 @@
 //! machine, under addresses that `git` is told to find there, so no test needs a network.
 
 use std::collections::BTreeMap;
+use std::env;
+#[cfg(unix)]
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -10,8 +13,9 @@ use std::process::Command;
 use collections::sha256;
 
 use crate::lsp::real;
+use crate::run::{Run, ended, gave, printed};
 use crate::self_hosted::COMPILER;
-use crate::{Run, SCRATCH, copy_tree, ended, gave, library_beside, printed, repository};
+use crate::{SCRATCH, copy_tree, library_beside, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
 struct Remotes {
@@ -65,6 +69,12 @@ impl Remotes {
 
     fn command(&self, program: &Path) -> Command {
         let mut command = Command::new(program);
+        // A hook of `git` that runs these tests says by them which repository is meant.
+        for (name, _) in env::vars_os() {
+            if name.to_str().is_some_and(|name| name.starts_with("GIT_")) {
+                command.env_remove(name);
+            }
+        }
         command
             .env("GIT_CONFIG_GLOBAL", self.root.join("gitconfig"))
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -320,16 +330,14 @@ fn ssh_asks_nobody_and_does_not_wait_for_ever() {
         ("app/src/main.hype", MAIN),
     ]);
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    let path = std::env::var("PATH").unwrap();
+    let path = env::var("PATH").unwrap();
     let path = format!("{}:{path}", remotes.root.join("bin").display());
     let mut command = remotes.command(&COMPILER);
     command
         .args(["check", "app"])
         .env("PATH", path)
         .env("SSH_LOG", remotes.root.join("log"))
-        .env_remove("GIT_ALLOW_PROTOCOL")
-        .env_remove("GIT_SSH")
-        .env_remove("GIT_SSH_COMMAND");
+        .env_remove("GIT_ALLOW_PROTOCOL");
     assert_eq!(ended(&mut command, &remotes.root).status, Some(1));
     let asked = remotes.read("log");
     let options =
@@ -413,6 +421,7 @@ fn a_release_that_cannot_be_used_says_why() {
     ];
     let hash = remotes.release("a", "v1.0.0", &files);
     let zeros = format!("h1:{}", "0".repeat(64));
+    let bare = remotes.release("bare", "v1.0.0", &files[1..]);
     // Two names that are one on some systems, and a name that no file has on another.
     let names = |name| [("src/a.hype", ""), (name, ""), ("package.hype", files[0].1)];
     let case = remotes.release("case", "v1.0.0", &names("src/A.hype"));
@@ -428,7 +437,7 @@ fn a_release_that_cannot_be_used_says_why() {
     let stated = format!(
         "holds something else than is stated: its hash is\n    {hash}, and not\n    {zeros}"
     );
-    let name = "a name that not every system can have beside the others";
+    let name = "`, a name that not every system can have beside the others";
     let cases = [
         (other("a", "a", "v1.0.0", &zeros), stated),
         (
@@ -440,16 +449,20 @@ fn a_release_that_cannot_be_used_says_why() {
             String::from("has no package in the folder `no/such`"),
         ),
         (
+            other("bare", "a", "v1.0.0", &bare),
+            String::from("is no package: it has no `package.hype`"),
+        ),
+        (
             other("case", "a", "v1.0.0", &case),
-            format!("holds the file `src/a.hype`, {name}"),
+            format!("holds the file `src/a.hype{name}"),
         ),
         (
             other("device", "a", "v1.0.0", &device),
-            format!("holds the file `src/aux.hype`, {name}"),
+            format!("holds the file `src/aux.hype{name}"),
         ),
         (
             other("escape", "a", "v1.0.0", &escape),
-            format!("holds the file `src/\\u{{001B}}]0;x\\u{{0007}}.hype`, {name}"),
+            format!("holds the file `src/\\u{{001B}}]0;x\\u{{0007}}.hype{name}"),
         ),
     ];
     for (entry, why) in cases {
@@ -469,7 +482,9 @@ fn a_release_that_cannot_be_used_says_why() {
         assert_eq!((run.status, &*run.stdout), (Some(1), ""));
     }
     // What was not whole is not kept, nor is what it was made in.
-    assert_eq!(remotes.cached("packages"), [&hash[3..]]);
+    let mut kept = [&hash[3..], &bare[3..]];
+    kept.sort_unstable();
+    assert_eq!(remotes.cached("packages"), kept);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
 
     // One name, two repositories.
@@ -587,6 +602,33 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
         nowhere.env_remove(variable);
     }
     assert_eq!(ended(&mut nowhere, &remotes.root), gave(20, "", ""));
+    remotes.write(&[
+        ("app/package.hype", &app(&both, "")),
+        ("app/src/main.hype", MAIN),
+    ]);
+    nowhere = remotes.command(&COMPILER);
+    nowhere.args(["run", "app"]);
+    for variable in ["HYPE_CACHE", "HOME", "XDG_CACHE_HOME", "LOCALAPPDATA"] {
+        nowhere.env_remove(variable);
+    }
+    let variable = if cfg!(windows) {
+        "LOCALAPPDATA"
+    } else {
+        "HOME"
+    };
+    let told = format!(
+        "error: neither `HYPE_CACHE` nor `{variable}` is set, so there is no place for what is \
+         fetched\n"
+    );
+    assert_eq!(ended(&mut nowhere, &remotes.root), gave(1, "", &told));
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt as _;
+        let bytes = OsStr::from_bytes(b"a\xff");
+        let told = "error: the variable `HYPE_CACHE` is not UTF-8\n";
+        let given = ended(nowhere.env("HYPE_CACHE", bytes), &remotes.root);
+        assert_eq!(given, gave(1, "", told));
+    }
     // A pin takes the place of a folder too.
     assert_eq!(run(&both, &pin), well(10));
 

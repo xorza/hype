@@ -315,30 +315,6 @@ export comptime TokenId = Id[Token]
 lists: ListPool[Node]                   // of `Ast`
 ```
 
-### The harness: `compiler/rust/crates/driver/tests/hype/`
-
-```rust
-enum Expects {
-    /// Nothing is wrong.
-    Dump,
-    /// Every file is read; the program may be wrong.
-    Read,
-    /// A path in it may lead nowhere: a manifest, a workspace, a mutant.
-    Anything,
-}
-// host.rs
-static HOST: LazyLock<&'static str>;
-// run.rs
-struct Run { status: Option<i32>, stdout: String, stderr: String }
-// program.rs
-struct Program { above: PathBuf, name: String }
-impl Program {
-    fn new(group: &str, name: &str, modules: &str) -> Self;
-    /// Interpreted for each target, and built and run for this machine's.
-    fn everywhere(&self) -> Vec<(&'static str, Command)>;
-}
-```
-
 ### The optimizer: `compiler/hype/ir`
 
 ```
@@ -509,6 +485,10 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 ## Changed
 
+- **The errors no case showed** are found by their texts and not by their variants: a test holds each text of an `error.hype` to stand in what some test
+  expects, but for five, each with why. One case, `err_async_tasks`, had been checked without the library it names, and so held nothing: a check that
+  reads a file which is not there now fails.
+- **`Program::new`** takes the standard library beside it, which `library_beside` puts there once for a group, as programs are made side by side.
 - **A must-close type at an impl's parameter**: no `mark_missing`, as a type of no size is told by the match of the header already.
   `UnmetWhy.MustClose` alone.
 - **`RandomProgram`** holds its text with marks and gives it `plain()` or `waiting()`, as the two are one program.
@@ -559,16 +539,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 - [ ] `manifest/folder_path.hype:12`: `aux` and `Game` beside `game` pass as members. `PortableNames`, and `Reader.new`.
 - [ ] `syntax/parser/expression.hype:559`, `manifest/dependency.hype:170`: other trees and errors than the reference's. `syntax/lexer/block.hype:41`:
       `""" """` is an empty text in both.
-
-### 7. The suites
-
-- [ ] `harness/self_hosted.rs:484`: the package `children` is compared by the error that `std` is not there. `Expects.Read`, the packages where their paths
-      lead, and an assert that each half of a suite, and each `hype test`, had something to do.
-- [ ] `harness/releases.rs:65`: `GIT_DIR` and `GIT_INDEX_FILE` are taken from the environment, so a suite run by a hook commits to that repository.
-      Every `GIT_*` is removed.
-- [ ] `host.rs`, `run.rs`, `program.rs`; a bound on how long `lsp.rs` waits for an answer.
-- [ ] Cases for the 32 errors of a manifest and the 13 of `sema` that none shows, and a test that lists each variant no `.err` has.
-- [ ] `editors/check_grammars.py:766`: every file of the repository is parsed and none has an `ERROR`.
 
 ### 8. Shape
 

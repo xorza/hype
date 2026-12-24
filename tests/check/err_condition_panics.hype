@@ -1,0 +1,3 @@
+fn half(of: i32) -> i32 { 8 / of }
+
+fn chosen() -> i32 { comptime if half(0) == 1 { 1 } else { 2 } }

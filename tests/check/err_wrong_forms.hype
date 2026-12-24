@@ -1,0 +1,18 @@
+//- main
+// A struct is no pattern by its name alone.
+use shapes
+
+struct View { text: &Str }
+
+fn point(point: &shapes.Point) -> i32 {
+    match point {
+        shapes.Point => 1,
+    }
+}
+
+// What a method that takes `self` by value gives refers to what that does alone.
+impl View {
+    fn other(self: Self, other: &Str) -> &Str { other }
+}
+//- shapes
+pub struct Point { x: i32 }

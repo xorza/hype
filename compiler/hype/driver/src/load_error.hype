@@ -17,8 +17,6 @@ use syntax.ast.Ast
 
 pub enum LoadError {
     Io(path: String, cause: IoError),
-    /// A file or a folder whose name no module path can hold.
-    NoName(path: String),
     Source(path: String, cause: SourceError),
     /// Folders under `src` nested past the bound, as a link to a folder above itself makes them.
     TooDeep(path: String),
@@ -57,7 +55,6 @@ impl Show for LoadError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
             .Io(path:, cause:) => out.write("${*path}: error: ${*cause}"),
-            .NoName(path) => out.write("${*path}: error: the name is not UTF-8"),
             .Source(path:, ..) => { out.write("${*path}: error: the file is 4 GiB or larger") },
             .TooDeep(path) => { out.write("${*path}: error: folders are nested too deep") },
             .Cycle(manifest:, folders:) => {

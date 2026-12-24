@@ -14,6 +14,8 @@
 - Each `<case>.hype` of `tests` with a `<case>.ast` beside it is parsed by
   `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
   `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
+- Every other Hype file of the repository, the library and the compiler among them, is parsed by it
+  without an error.
 - Each `.ast` and `.err` file there is parsed by `tree-sitter-hype-ast` without an error, each
   `.hir` file of `tests` and of
   `tree-sitter-hype-hir/test` by `tree-sitter-hype-hir`, and each `.mir` file by
@@ -316,7 +318,7 @@ def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
         "TextMate grammar keywords": (textmate_keywords(editors), words | {"self"}),
         "Zed HIR operators": (quoted(hir_queries, "#any-of? @operator", "))"), operators),
         "TextMate HIR operators": (
-            set(re.search(r"\(((?:[A-Z][A-Za-z]*\|)+[A-Z][A-Za-z]*)\)", hir_line)[1].split("|")),
+            set(re.search(r"\(((?:[A-Z][A-Za-z]*\|){9,}[A-Z][A-Za-z]*)\)", hir_line)[1].split("|")),
             operators,
         ),
         "TextMate tree grammar leaf rules": (
@@ -521,7 +523,7 @@ HIR_EXPECTATIONS = r"""
 (unit) @p01.constant.language.unit
 (string) @p01.string.quoted.double
 (char) @p01.string.quoted.single
-"mut" @p01.storage.modifier
+["async" "mut"] @p01.storage.modifier
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 (record_field name: (field) @p01.variable.other.property)
@@ -552,9 +554,9 @@ MIR_EXPECTATIONS = r"""
 (unit) @p01.constant.language.unit
 (string) @p01.string.quoted.double
 (char) @p01.string.quoted.single
-["goto" "switch" "else" "call" "drop" "assert" (return)] @p01.keyword.control
+["goto" "switch" "else" "call" "await" "drop" "assert" (return)] @p01.keyword.control
 ["StorageLive" "StorageDead" "Deinit" "slot" "const"] @p01.keyword.other
-["move" "mut"] @p01.storage.modifier
+["move" "mut" "async"] @p01.storage.modifier
 "&" @p01.keyword.operator
 (package) @p01.entity.name.namespace
 "dyn" @p01.storage.modifier
@@ -764,6 +766,14 @@ class Corpus:
         self.tests = root / "tests"
         cases = self.tests.glob("*/*.hype")
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())
+        # The other files of `tests` hold several each, or errors.
+        folders = ["compiler/hype", "examples", "library", "tests/packages"]
+        self.sources = [root / "workspace.hype"]
+        for folder in folders:
+            found = sorted((root / folder).rglob("*.hype"))
+            assert found, f"no Hype file in {folder}"
+            # One package is wrong by its text.
+            self.sources += [p for p in found if "tests/packages/errors" not in p.as_posix()]
         self.trees = sorted(p for p in self.tests.glob("*/*") if p.suffix in (".ast", ".err"))
         # A grammar's own cases hold the forms no compiler test prints yet.
         self.hirs = self.dumps("hir")
@@ -805,6 +815,7 @@ def main():
         # and one compiled from another checkout's newer sources would stand in for this one's.
         os.environ["TREE_SITTER_LIBDIR"] = folder
         failed += check_source_grammar(config, corpus.root, corpus.cases, table)
+        failed += check_parses(config, corpus.root, "tree-sitter-hype", corpus.sources)
         failed += check_parses(config, corpus.root, "tree-sitter-hype-ast", corpus.trees)
         failed += check_parses(config, corpus.root, "tree-sitter-hype-hir", corpus.hirs)
         failed += check_parses(config, corpus.root, "tree-sitter-hype-mir", corpus.mirs)

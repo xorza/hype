@@ -7,11 +7,15 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::LazyLock;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
 use corpus::{Mutator, Suite, side_by_side};
 
+use crate::run::fed;
 use crate::self_hosted::{COMPILER, cases};
-use crate::{SCRATCH, fed, repository};
+use crate::{SCRATCH, repository};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -131,11 +135,16 @@ fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> St
 /// A cache with nothing in it, which no server writes to.
 static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &[]));
 
-/// A server that has started, with its input open.
+/// How long a server has for one message: many times what the slowest takes on a machine that runs
+/// every other test beside it.
+const WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// A server that has started, with its input open. It is stopped with the test that has it.
 struct Server {
     child: Child,
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
+    input: Option<ChildStdin>,
+    said: Receiver<String>,
+    reader: Option<JoinHandle<()>>,
 }
 
 impl Server {
@@ -147,10 +156,20 @@ impl Server {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
+        let mut output = BufReader::new(child.stdout.take().unwrap());
+        let (sender, said) = channel();
+        let reader = thread::spawn(move || {
+            while let Some(message) = read(&mut output) {
+                if sender.send(message).is_err() {
+                    return;
+                }
+            }
+        });
         let mut server = Self {
-            input: child.stdin.take().unwrap(),
-            output: BufReader::new(child.stdout.take().unwrap()),
+            input: child.stdin.take(),
             child,
+            said,
+            reader: Some(reader),
         };
         server
             .send(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{}}}"#);
@@ -159,7 +178,8 @@ impl Server {
     }
 
     fn send(&mut self, message: &str) {
-        self.input.write_all(frame(message).as_bytes()).unwrap();
+        let input = self.input.as_mut().unwrap();
+        input.write_all(frame(message).as_bytes()).unwrap();
     }
 
     /// The next message, once it comes.
@@ -169,25 +189,45 @@ impl Server {
 
     /// The next message, or `None` where the server ends before it.
     fn next_or_end(&mut self) -> Option<String> {
-        let mut header = String::new();
-        if self.output.read_line(&mut header).unwrap() == 0 {
-            return None;
+        match self.said.recv_timeout(WAIT_MAX) {
+            Ok(message) => Some(message),
+            Err(RecvTimeoutError::Disconnected) => {
+                if let Some(reader) = self.reader.take() {
+                    reader.join().unwrap();
+                }
+                None
+            }
+            Err(RecvTimeoutError::Timeout) => panic!("nothing is said in {WAIT_MAX:?}"),
         }
-        let len = header.trim().strip_prefix("Content-Length: ").unwrap();
-        let mut message = vec![0; len.parse().unwrap()];
-        self.output.read_line(&mut header).unwrap();
-        self.output.read_exact(&mut message).unwrap();
-        Some(String::from_utf8(message).unwrap())
     }
 
     /// Ends its input, with nothing more said.
     fn end(mut self) {
-        drop(self.input);
-        let mut rest = String::new();
-        self.output.read_to_string(&mut rest).unwrap();
-        assert_eq!(rest, "");
+        drop(self.input.take());
+        assert_eq!(self.next_or_end(), None);
         assert_eq!(self.child.wait().unwrap().code(), Some(1));
     }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        // One that ended is no error.
+        self.child.kill().unwrap();
+        self.child.wait().unwrap();
+    }
+}
+
+/// The next message of a server's output, or `None` at its end.
+fn read(output: &mut BufReader<ChildStdout>) -> Option<String> {
+    let mut header = String::new();
+    if output.read_line(&mut header).unwrap() == 0 {
+        return None;
+    }
+    let len = header.trim().strip_prefix("Content-Length: ").unwrap();
+    let mut message = vec![0; len.parse().unwrap()];
+    output.read_line(&mut header).unwrap();
+    output.read_exact(&mut message).unwrap();
+    Some(String::from_utf8(message).unwrap())
 }
 
 /// The path of a folder as the system names it, which is how the server does.
@@ -472,8 +512,5 @@ fn no_text_of_a_file_ends_the_server() {
                 }
             }
         }
-        // An error of another file may be told after it.
-        server.child.kill().unwrap();
-        server.child.wait().unwrap();
     });
 }

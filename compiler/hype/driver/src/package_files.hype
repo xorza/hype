@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.io_error.IoError
+use core.panic.{assert, panic}
 use core.path.{extension, join, name, parent, stem}
 use core.string.String
 use core.vec.Vec
@@ -118,7 +119,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
                 continue
             }
             let last = if is_folder { name(path.as_str()) } else { stem(path.as_str()) }
-            let last = last else { fail LoadError.NoName(path.move()) }
+            let last = last else { panic("a folder lists names") }
             mut names = Vec.new(heap)
             for name in &folder.names {
                 names.push(String.from(heap, name.as_str()))
@@ -197,4 +198,25 @@ pub fn of_path[T](heap: Heap, path: &Str, answer: Result[T, IoError]) -> Result[
         Ok(value) => Ok(value.move()),
         Err(cause) => fail LoadError.Io(path: String.from(heap, path), cause:),
     }
+}
+
+test "a file that another program wrote is left as it is" fn(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs {
+    let path = "build/written-since"
+    Fs.make_folders("build")?
+    let file = File.open(path, OpenMode.Write)?
+    let is_written = file.write("theirs".as_bytes())
+    file.close()
+    is_written?
+    let told = match replace(heap, path, "ours", "new") {
+        Ok(()) => panic("it is theirs"),
+        Err(error) => String.from(heap, "${error}"),
+    }
+    let left = read_text(heap, path)?
+    Fs.remove(path)?
+    assert(left.as_str() == "theirs")
+    assert(
+        told.as_str() ==
+            "build/written-since: error: another program wrote the file, which is left as it is",
+    )
 }

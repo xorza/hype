@@ -9,8 +9,10 @@ use std::thread::sleep;
 use std::time::Duration;
 use std::{fs, slice};
 
+use crate::SCRATCH;
+use crate::host::{HOST, executable_name};
+use crate::run::{Run, gave, printed, run_of};
 use crate::self_hosted::hype;
-use crate::{Run, SCRATCH, executable_name, printed, run_of};
 
 /// An instruction that asks, by its bytes, with the bytes that give an answer in its place.
 struct Question {
@@ -134,7 +136,7 @@ fn a_program_says_what_processor_it_needs() {
         ("src/main.hype", b"fn main() { }\n"),
     ];
     let folder = SCRATCH.folder("processor", &files);
-    let path = folder.join(executable_name("app", OS));
+    let path = folder.join(executable_name("app", *HOST));
     let output = path.to_str().unwrap();
     assert_eq!(
         hype(&folder, &["build", ".", "--output", output]).status,
@@ -147,11 +149,7 @@ fn a_program_says_what_processor_it_needs() {
         all[lack.question] |= lack.bits;
     }
     assert_eq!(run(&path, &answered(&file, &questions, &all)), printed(""));
-    let refused = Run {
-        status: Some(101),
-        stdout: String::new(),
-        stderr: String::from(line),
-    };
+    let refused = gave(101, "", line);
     for lack in &lacks {
         let mut answers = all.clone();
         answers[lack.question] = !lack.bits & if ARCH == "x86_64" { !0 } else { 0xffff };

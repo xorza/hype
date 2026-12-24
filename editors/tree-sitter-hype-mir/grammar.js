@@ -86,7 +86,7 @@ module.exports = grammar({
       seq(
         field("dest", $.place),
         " = ",
-        "call",
+        choice("call", "await"),
         " ",
         choice(
           seq(field("callee", $.path), optional($.args)),

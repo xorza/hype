@@ -1,0 +1,32 @@
+err_literals.hype:2:14: error: the escape is cut short or names no character
+    let a = "\x4g"
+             ^^^
+err_literals.hype:3:16: error: the number's base has no such digit
+    let b = 0b12
+               ^
+err_literals.hype:4:15: error: the suffix names no number type
+    let c = 1_i0
+              ^^
+err_literals.hype:5:17: error: a float type cannot follow a number with a base prefix
+    let d = 0b1_f32
+                ^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Str
+              pieces:
+                StrText \x4g
+          Let
+            pattern: Name b
+            value: Int 0b12
+          Let
+            pattern: Name c
+            value: Int 1_i0
+          Let
+            pattern: Name d
+            value: Int 0b1_f32

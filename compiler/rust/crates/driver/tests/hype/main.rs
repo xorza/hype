@@ -2,17 +2,15 @@
 //! it ends with.
 
 use std::collections::HashMap;
-use std::env::consts::{ARCH, OS};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
-use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
 use corpus::{
-    Executable, Fixture, Half, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
+    Executable, Half, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
     tests_folder,
 };
 use syntax::Tokens;
@@ -20,12 +18,20 @@ use syntax::Tokens;
 mod debug_info;
 mod debugger;
 mod formatter;
+mod host;
 mod lsp;
+mod messages;
 mod processor;
+mod program;
 mod random_program;
 mod releases;
+mod run;
 mod run_and_test;
 mod self_hosted;
+
+use host::{HOST, TARGETS, executable, executable_name, mark};
+use program::Program;
+use run::{Run, ended, fed, gave, printed, transcript};
 
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =
@@ -36,52 +42,11 @@ const OF_BOTH: Half = Half::OfBoth(Tokens::leaves_out);
 /// The others, which the compiler in Hype alone is held to.
 const OF_HYPE: Half = Half::OfHype(Tokens::leaves_out);
 
-/// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
-#[derive(Debug, PartialEq, Eq)]
-struct Run {
-    status: Option<i32>,
-    stdout: String,
-    stderr: String,
-}
-
 fn bootstrap(folder: &Path, args: &[&str]) -> Run {
     ended(
         Command::new(env!("CARGO_BIN_EXE_bootstrap")).args(args),
         folder,
     )
-}
-
-/// The command that runs the executable `build` has written for this machine of the package `name`
-/// in the folder `above`.
-fn native(above: &Path, name: &str) -> Command {
-    let host = format!("{ARCH}-{OS}");
-    let folder = above.join(name).join("build").join(&host);
-    Command::new(folder.join(executable_name(name, &host)))
-}
-
-/// What a command run from `folder` gave, with an empty input.
-fn ended(command: &mut Command, folder: &Path) -> Run {
-    run_of(command.current_dir(folder).output().unwrap())
-}
-
-/// What a command run from `folder` gave that has `input` to read.
-fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
-    let command = command.current_dir(folder).stdin(Stdio::piped());
-    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = command.spawn().unwrap();
-    // Less than a pipe holds, so it is taken whether or not anything is read.
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    run_of(child.wait_with_output().unwrap())
-}
-
-fn run_of(output: Output) -> Run {
-    Run {
-        status: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
-        stderr: String::from_utf8(output.stderr)
-            .unwrap()
-            .replace(MAIN_SEPARATOR_STR, "/"),
-    }
 }
 
 fn packages() -> PathBuf {
@@ -112,52 +77,9 @@ In the folder of a `workspace.hype`, a command takes each package it lists; inte
 that has a program.
 ";
 
-const WINDOWS: &str = "x86_64-windows";
-
-/// The targets an executable is written for, each with what its file starts with: the
-/// mark of the format its system runs, up to the machine it is for.
-const TARGETS: [(&str, &[u8]); 4] = [
-    (
-        "aarch64-linux",
-        b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\xb7\0",
-    ),
-    ("aarch64-macos", &[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 0x01]),
-    (
-        "x86_64-linux",
-        b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\x3e\0",
-    ),
-    // Its header is where the 32 bits at 60 say, at 64.
-    (
-        WINDOWS,
-        b"MZ\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
-          \x40\0\0\0PE\0\0\x64\x86",
-    ),
-];
-
-/// The one of [`TARGETS`] this machine is, for which it runs the cases of `tests/run`: in CI each
-/// target has a machine.
-fn here() -> (&'static str, &'static [u8]) {
-    let host = format!("{ARCH}-{OS}");
-    let found = TARGETS.into_iter().find(|&(target, _)| target == host);
-    found.expect("the compiler is developed on a machine it builds for")
-}
-
-/// The file of an executable for `target` in its folder, where no other name is given.
-fn executable_name(name: &str, target: &str) -> String {
-    if target.ends_with("windows") {
-        format!("{name}.exe")
-    } else {
-        String::from(name)
-    }
-}
-
 #[test]
 fn a_package_with_nothing_wrong_prints_nothing() {
-    let silent = Run {
-        status: Some(0),
-        stdout: String::new(),
-        stderr: String::new(),
-    };
+    let silent = printed("");
     // It holds `src/notes.txt`, which is no source file and is not read.
     assert_eq!(bootstrap(&packages(), &["check", "clean"]), silent);
     assert_eq!(bootstrap(&packages().join("clean"), &["check"]), silent);
@@ -195,11 +117,7 @@ fn f() { a b }
 ";
     assert_eq!(
         bootstrap(&packages(), &["check", "errors"]),
-        Run {
-            status: Some(1),
-            stdout: String::new(),
-            stderr: String::from(expected),
-        }
+        gave(1, "", expected)
     );
     // From inside the package a file is named from there, by `.` or by nothing.
     let inside = expected.replace("errors/", "");
@@ -240,11 +158,7 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
     for args in commands {
         assert_eq!(
             bootstrap(&packages(), args),
-            Run {
-                status: Some(1),
-                stdout: String::new(),
-                stderr: String::from(expected),
-            },
+            gave(1, "", expected),
             "{args:?}"
         );
     }
@@ -278,14 +192,12 @@ fn a_warning_prints_and_the_command_goes_on() {
     for args in commands {
         assert_eq!(
             bootstrap(&above, args),
-            Run {
-                status: Some(0),
-                stdout: String::new(),
-                stderr: String::from(
-                    "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
+            gave(
+                0,
+                "",
+                "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
                      fn main() { old() }\n            ^^^\n"
-                ),
-            },
+            ),
             "{args:?}"
         );
     }
@@ -327,44 +239,8 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
         );
     }
     for help in ["help", "--help", "-h"] {
-        assert_eq!(
-            bootstrap(&packages(), &[help]),
-            Run {
-                status: Some(0),
-                stdout: String::from(USAGE),
-                stderr: String::new(),
-            }
-        );
+        assert_eq!(bootstrap(&packages(), &[help]), gave(0, USAGE, ""));
     }
-}
-
-/// Writes a case's package in a fresh folder of its name under `group`, and returns that
-/// name and the folder above it: a run from there names an error's file `case/src/main.hype`,
-/// and a panic's `src/main.hype`, as from any folder.
-fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
-    let name = case.strip_suffix(".hype").unwrap();
-    (
-        String::from(name),
-        fixture(group, name, &Fixture::parse(name, text)),
-    )
-}
-
-/// Writes the package `name` of a case, whatever stands in it, as [`package`] does.
-fn fixture(group: &str, name: &str, fixture: &Fixture<'_>) -> PathBuf {
-    // Its executable is looked for under that name, so a manifest it states gives it too.
-    let mut files = Vec::new();
-    for package in fixture.packages() {
-        for module in &package.modules {
-            files.push((package.module_path(module), String::from(module.text)));
-        }
-        files.push((package.manifest_path(), package.manifest));
-    }
-    let files: Vec<(&str, &[u8])> = files
-        .iter()
-        .map(|(path, text)| (path.as_str(), text.as_bytes()))
-        .collect();
-    let package = SCRATCH.folder(&format!("{group}/{name}"), &files);
-    PathBuf::from(package.parent().unwrap())
 }
 
 /// Copies the repository's `library` beside the cases of `group`, which name a package of it
@@ -439,19 +315,6 @@ fn copy_tree(from: &Path, to: &Path, depth: u32) {
     }
 }
 
-/// What a run gave, as an expectation holds it: what it printed, what the compiler or the
-/// program said of how it ended, and the status.
-fn transcript(run: Run) -> String {
-    let mut text = run.stdout;
-    if !run.stderr.is_empty() {
-        text.push_str("--- stderr\n");
-        text.push_str(&run.stderr);
-    }
-    let status = run.status.expect("the program ends by itself");
-    writeln!(text, "--- status {status}").unwrap();
-    text
-}
-
 /// Holds each case of a suite to what `bootstrap` gives for it, run with `args` before the
 /// package's name.
 fn check_programs(suite: Suite, args: &[&str]) {
@@ -462,7 +325,7 @@ fn check_programs(suite: Suite, args: &[&str]) {
         .corpus()
         .of(OF_BOTH)
         .check(Mode::from_env(), |case, text| {
-            let (name, above) = package(&folder, case, text);
+            let Program { above, name } = Program::of_case(&folder, case, text);
             let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
             vec![Outcome {
                 extension: "out",
@@ -475,8 +338,7 @@ fn check_programs(suite: Suite, args: &[&str]) {
 /// interpreter, which answers the calls of this machine's system.
 #[test]
 fn run() {
-    let (target, _) = here();
-    check_programs(Suite::Run, &["interpret", "--target", target]);
+    check_programs(Suite::Run, &["interpret", "--target", *HOST]);
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one
@@ -495,26 +357,25 @@ fn interpret() {
 /// interpreter refuses to: it alone knows the types of the functions it answers.
 #[test]
 fn target() {
-    let host = format!("{ARCH}-{OS}");
     library_beside("target");
     let wrong = Mutex::new(String::new());
     let corpus = Suite::Target.corpus().of(OF_BOTH);
     corpus.check(Mode::from_env(), |case, text| {
-        let (name, above) = package("target", case, text);
+        let program = Program::of_case("target", case, text);
+        let Program { above, name } = &program;
         let mut out = String::new();
         for (target, _) in TARGETS {
-            let built = bootstrap(&above, &["build", "--target", target, &name]);
+            let built = bootstrap(above, &["build", "--target", target, name]);
             let is_built = built.status == Some(0);
             writeln!(out, "=== {target}: build").unwrap();
             out.push_str(&transcript(built));
             if !is_built {
                 continue;
             }
-            let interpreted =
-                transcript(bootstrap(&above, &["interpret", "--target", target, &name]));
+            let interpreted = transcript(ended(&mut program.interpreted(target), above));
             let is_refused = interpreted.contains("error: the interpreter ");
-            if target == host && !is_refused {
-                let native = transcript(ended(&mut native(&above, &name), &above));
+            if target == *HOST && !is_refused {
+                let native = transcript(ended(&mut program.native(), above));
                 if native != interpreted {
                     writeln!(
                         wrong.lock().unwrap(),
@@ -547,22 +408,19 @@ fn build() {
 /// the interpreter gives.
 #[test]
 fn run_native() {
-    let (target, mark) = here();
     library_beside("run_native");
     let wrong = side_by_side(&Suite::Run.corpus().of(OF_BOTH).cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
-        let (name, above) = package("run_native", file_name, &text);
-        let built = bootstrap(&above, &["build", "--target", target, &name]);
-        assert_eq!(transcript(built), "--- status 0\n", "{name}");
-        let folder = above.join(&name).join("build").join(target);
-        executable(&folder.join(executable_name(&name, target)), mark);
-        let given = transcript(ended(&mut native(&above, &name), &above));
+        let program = Program::of_case("run_native", file_name, &text);
+        program.build();
+        executable(&program.executable(*HOST), mark(*HOST));
+        let given = transcript(ended(&mut program.native(), &program.above));
         if given == expected {
             return String::new();
         }
-        format!("{name}:\n{given}expected:\n{expected}\n")
+        format!("{}:\n{given}expected:\n{expected}\n", program.name)
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
@@ -573,11 +431,6 @@ fn run_native() {
 #[test]
 fn an_executable_lists_each_address_its_data_holds() {
     const PROGRAM: &str = "\
-//- package
-name = \"mona.tables\"
-allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"../library/std\"))
-//- main
 comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
 comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
 comptime PAGES = [LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES]
@@ -591,12 +444,11 @@ fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 ";
     library_beside("tables");
-    let (name, above) = package("tables", "tables.hype", PROGRAM);
+    let program = Program::new("tables", "tables", PROGRAM);
     for (target, mark) in TARGETS {
-        let built = bootstrap(&above, &["build", "--target", target, &name]);
-        assert_eq!(transcript(built), "--- status 0\n", "{target}");
-        let folder = above.join(&name).join("build").join(target);
-        let file = executable(&folder.join(executable_name(&name, target)), mark);
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(bootstrap(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), mark);
         let read = Executable::read(&file);
         let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
         let addresses = Executable::addresses(&file).unwrap_or_else(|| {
@@ -635,24 +487,13 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
     }
 }
 
-/// The bytes of an executable at a path: a file that starts with its format's mark.
-fn executable(path: &Path, mark: &[u8]) -> Vec<u8> {
-    let file = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-    assert!(file.starts_with(mark), "{}", path.display());
-    file
-}
-
 #[test]
 fn an_executable_is_written_where_it_is_asked_for() {
     let files: [(&str, &[u8]); 2] = [
         ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
         ("src/main.hype", b"fn main() { }"),
     ];
-    let silent = Run {
-        status: Some(0),
-        stdout: String::new(),
-        stderr: String::new(),
-    };
+    let silent = printed("");
     for (target, mark) in TARGETS {
         let above = SCRATCH.folder("build_outputs", &[]);
         let package = SCRATCH.folder("build_outputs/pong", &files);
@@ -762,45 +603,23 @@ fn main() -> Result[u8, ArgsError] uses Env {
 /// Runs `program` with `args` and `HYPE_A` as given, in the interpreter for each target and
 /// as an executable where this machine is one, each to end as `expected`.
 fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, expected: &Run) {
-    let (name, above) = package(
-        group,
-        "env.hype",
-        &format!(
-            "{program}//- package\nname = \"corpus.env\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n"
-        ),
-    );
     library_beside(group);
-    let host = format!("{ARCH}-{OS}");
-    let mut commands = Vec::new();
-    for (target, _) in TARGETS {
-        let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
-        interpret.args(["interpret", "--target", target, &name]);
-        if !args.is_empty() {
-            interpret.arg("--").args(args);
+    let program = Program::new(group, "env", program);
+    for (target, mut run) in program.everywhere() {
+        // The interpreter alone has arguments of its own before the program's.
+        if run.get_program() != program.native().get_program() && !args.is_empty() {
+            run.arg("--");
         }
-        commands.push(interpret);
-        if target == host {
-            assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
-            let mut run = native(&above, &name);
-            run.args(args);
-            commands.push(run);
-        }
-    }
-    for mut run in commands {
+        run.args(args);
         run.env_remove("HYPE_A");
         if let Some(value) = var {
             run.env("HYPE_A", value);
         }
-        assert_eq!(ended(&mut run, &above), *expected, "{run:?}");
-    }
-}
-
-/// What a run that prints `stdout` and ends well gives.
-fn printed(stdout: &str) -> Run {
-    Run {
-        status: Some(0),
-        stdout: String::from(stdout),
-        stderr: String::new(),
+        assert_eq!(
+            ended(&mut run, &program.above),
+            *expected,
+            "{target}: {run:?}"
+        );
     }
 }
 
@@ -850,30 +669,17 @@ fn main() uses Env, Out {
     show("")
 }
 "#;
-    let manifest = "//- package\nname = \"corpus.var\"\n\
-                    allow_unsafe = [\"hype.std\"]\n\
-                    dependencies = (std: (path: \"../library/std\"))\n";
-    let (name, above) = package("var", "var.hype", &format!("{PROGRAM}{manifest}"));
     library_beside("var");
-    let host = format!("{ARCH}-{OS}");
-    for (target, _) in TARGETS {
+    let program = Program::new("var", "var", PROGRAM);
+    for (target, mut command) in program.everywhere() {
         let other_case = if target.ends_with("-windows") {
             "a=b"
         } else {
             "none"
         };
         let expected = printed(&format!("a=b\n{other_case}\nnone\nnone\nnone\nnone\n"));
-        let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
-        interpret.args(["interpret", "--target", target, &name]);
-        let mut commands = vec![interpret];
-        if target == host {
-            assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
-            commands.push(native(&above, &name));
-        }
-        for mut command in commands {
-            command.env("HYPE_É", "a=b");
-            assert_eq!(ended(&mut command, &above), expected, "{command:?}");
-        }
+        command.env("HYPE_É", "a=b");
+        assert_eq!(ended(&mut command, &program.above), expected, "{command:?}");
     }
 }
 
@@ -895,10 +701,9 @@ no other file
 one
 three
 ";
-    let target = format!("{ARCH}-{OS}");
     let executable = Path::new("build")
-        .join(&target)
-        .join(executable_name("children", &target));
+        .join(*HOST)
+        .join(executable_name("children", *HOST));
     let seen = Run {
         stderr: String::from("two\n"),
         ..printed(SEEN)
@@ -941,12 +746,7 @@ fn a_program_starts_others() {
 
 #[test]
 fn a_child_is_waited_for() {
-    const PROGRAM: &str = r#"//- package
-name = "corpus.forgotten"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
-//- main
-use core.io_error.IoError
+    const PROGRAM: &str = r#"use core.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
 fn main() -> Result[(), IoError] uses Processes {
@@ -958,20 +758,15 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 }
 ^
 ";
-    let (name, above) = package("forgotten", "forgotten.hype", PROGRAM);
     library_beside("forgotten");
+    let Program { above, name } = Program::new("forgotten", "forgotten", PROGRAM);
     assert_eq!(bootstrap(&above, &["check", &name]), gave(1, "", ERROR));
 }
 
 /// In the interpreter for each target and as an executable where this machine is one.
 #[test]
 fn a_program_reads_its_input() {
-    const PROGRAM: &str = r#"//- package
-name = "corpus.input"
-allow_unsafe = ["hype.std"]
-dependencies = (std: (path: "../library/std"))
-//- main
-use core.alloc.Heap
+    const PROGRAM: &str = r#"use core.alloc.Heap
 use std.input.In
 use core.io_error.IoError
 use std.out.Out
@@ -984,8 +779,8 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     Out.print("${rest.len()}: ${rest}")
 }
 "#;
-    let (name, above) = package("input", "input.hype", PROGRAM);
     library_beside("input");
+    let program = Program::new("input", "input", PROGRAM);
     let long = "é".repeat(5000);
     let text = format!("abcd{long}");
     let bad = Run {
@@ -998,20 +793,9 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
         (text.as_bytes(), printed(&format!("4: 97\n10000: {long}\n"))),
         (b"abcd\xff", bad),
     ];
-    let host = format!("{ARCH}-{OS}");
-    let interpret = |target| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
-        command.args(["interpret", "--target", target, &name]);
-        command
-    };
-    let mut commands: Vec<Command> = TARGETS.iter().map(|&(of, _)| interpret(of)).collect();
-    if TARGETS.iter().any(|&(target, _)| target == host) {
-        assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
-        commands.push(native(&above, &name));
-    }
-    for command in &mut commands {
+    for (_, mut command) in program.everywhere() {
         for (input, expected) in &cases {
-            let given = fed(command, &above, input);
+            let given = fed(&mut command, &program.above, input);
             assert_eq!(given, *expected, "{command:?}, {} bytes", input.len());
         }
     }
@@ -1021,15 +805,11 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
 #[cfg(unix)]
 #[test]
 fn a_stream_that_is_closed_is_no_other_file() {
-    let (name, above) = package(
+    library_beside("closed");
+    let program = Program::new(
         "closed",
-        "closed.hype",
-        "//- package
-name = \"corpus.closed\"
-allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"../library/std\"))
-//- main
-use core.io_error.IoError
+        "closed",
+        "use core.io_error.IoError
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
@@ -1048,9 +828,8 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
 }
 ",
     );
-    library_beside("closed");
-    assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
-    let program = native(&above, &name);
+    program.build();
+    let above = &program.above;
     for (closed, expected) in [
         ("", gave(0, "out\n", "error\n")),
         ("0<&-", gave(0, "out\n", "error\n")),
@@ -1059,8 +838,8 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
     ] {
         let mut command = Command::new("sh");
         command.args(["-c", &format!("exec \"$0\" {closed}")]);
-        command.arg(program.get_program());
-        assert_eq!(ended(&mut command, &above), expected, "{closed}");
+        command.arg(program.executable(*HOST));
+        assert_eq!(ended(&mut command, above), expected, "{closed}");
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
         assert_eq!(fs::read_to_string(above.join("second")).unwrap(), "2");
     }
@@ -1069,15 +848,11 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
 /// The system's own way, on Linux and macOS, is to end the program by a signal.
 #[test]
 fn a_print_that_cannot_be_written_panics() {
-    let (name, above) = package(
+    library_beside("unwritten");
+    let program = Program::new(
         "unwritten",
-        "unwritten.hype",
-        "//- package
-name = \"corpus.unwritten\"
-allow_unsafe = [\"hype.std\"]
-dependencies = (std: (path: \"../library/std\"))
-//- main
-use core.io_error.IoError
+        "unwritten",
+        "use core.io_error.IoError
 use std.out.Out
 
 fn main() uses Out {
@@ -1088,18 +863,15 @@ fn main() uses Out {
 }
 ",
     );
-    library_beside("unwritten");
-    assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
-    let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
-    interpret.args(["interpret", &name]);
-    for mut command in [interpret, native(&above, &name)] {
+    program.build();
+    for mut command in [program.interpreted(*HOST), program.native()] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
         let error = "\
 nobody reads
 hype.std/src/out.hype:25:27: panic: nothing more is printed: the pipe is closed
 ";
-        let run = ended(command.stdout(writer), &above);
+        let run = ended(command.stdout(writer), &program.above);
         assert_eq!(run, gave(101, "", error), "{command:?}");
     }
 }
@@ -1115,11 +887,7 @@ fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
     let args = [OsStr::new("a"), bytes, bytes];
     let given = printed(&format!("{told}{told}not UTF-8\n"));
     check_env("env_bytes", ENV_PROGRAM, &args, Some(bytes), &given);
-    let given = Run {
-        status: Some(1),
-        stdout: String::new(),
-        stderr: String::from("error: argument 2 is not UTF-8\n"),
-    };
+    let given = gave(1, "", "error: argument 2 is not UTF-8\n");
     check_env("env_bytes", ARGS_PROGRAM, &args, None, &given);
 }
 
@@ -1139,11 +907,7 @@ fn a_program_runs_from_inside_its_package() {
     for args in [&["interpret"][..], &["interpret", "."]] {
         assert_eq!(
             bootstrap(&package, args),
-            Run {
-                status: Some(101),
-                stdout: String::new(),
-                stderr: String::from("src/main.hype:3:10: panic: division by zero\n"),
-            }
+            gave(101, "", "src/main.hype:3:10: panic: division by zero\n")
         );
     }
     // A `main` that is no function is none.
@@ -1157,11 +921,7 @@ fn a_program_runs_from_inside_its_package() {
         );
         assert_eq!(
             bootstrap(&package, &["interpret"]),
-            Run {
-                status: Some(1),
-                stdout: String::new(),
-                stderr: String::from("src/main.hype: error: no `fn main`\n"),
-            },
+            gave(1, "", "src/main.hype: error: no `fn main`\n"),
             "{main:?}"
         );
     }
@@ -1312,17 +1072,15 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
     let run = bootstrap(&packages.join("app"), &["check"]);
     assert_eq!(
         run,
-        Run {
-            status: Some(1),
-            stdout: String::new(),
-            stderr: String::from(
-                "../text/src/words.hype:1:17: error: this value is not used: \
+        gave(
+            1,
+            "",
+            "../text/src/words.hype:1:17: error: this value is not used: \
                  `.drop()` discards it
 export fn f() { 1_i32 }
                 ^^^^^
 "
-            ),
-        }
+        )
     );
 }
 
@@ -1379,13 +1137,11 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
     );
     assert_eq!(
         bootstrap(&packages.join("a"), &["check"]),
-        Run {
-            status: Some(1),
-            stdout: String::new(),
-            stderr: String::from(
-                "package.hype: error: the package depends on itself: . -> ../b -> .\n"
-            ),
-        }
+        gave(
+            1,
+            "",
+            "package.hype: error: the package depends on itself: . -> ../b -> .\n"
+        )
     );
 }
 
@@ -1432,19 +1188,10 @@ fn workspace(group: &str) -> PathBuf {
     )
 }
 
-fn gave(status: i32, stdout: &str, stderr: &str) -> Run {
-    Run {
-        status: Some(status),
-        stdout: String::from(stdout),
-        stderr: String::from(stderr),
-    }
-}
-
 #[test]
 fn a_command_in_a_workspace_takes_its_members() {
     let root = workspace("members");
     let above = root.parent().unwrap();
-    let host = format!("{ARCH}-{OS}");
     for (folder, args) in [
         (&*root, &["check"][..]),
         (&root, &["check", "."]),
@@ -1458,9 +1205,9 @@ fn a_command_in_a_workspace_takes_its_members() {
     }
 
     // Each program is what it is where its package is built alone.
-    let folder = root.join("build").join(&host);
+    let folder = root.join("build").join(*HOST);
     let program = |package: &str| {
-        let program = folder.join(executable_name(package, &host));
+        let program = folder.join(executable_name(package, *HOST));
         let bytes = fs::read(&program).unwrap();
         fs::remove_file(program).unwrap();
         bytes
@@ -1474,7 +1221,7 @@ fn a_command_in_a_workspace_takes_its_members() {
     assert!(!root.join("app/build").exists());
     // A package that is not listed keeps its own.
     assert_eq!(bootstrap(&root, &["build", "alone"]), gave(0, "", ""));
-    fs::metadata(root.join("alone/build").join(&host)).unwrap();
+    fs::metadata(root.join("alone/build").join(*HOST)).unwrap();
 
     // No two members write one file, whether one is built or all, unless a path is named.
     let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
@@ -1675,18 +1422,13 @@ fn a_member_lies_in_its_workspace() {
 /// A program holds none of its package's tests.
 #[test]
 fn a_program_is_the_same_with_a_test_and_without() {
-    let build = |case: &str, text: &str| {
-        let (name, above) = package("tests-left-out", case, text);
-        assert_eq!(bootstrap(&above, &["build", &name]).stderr, "");
-        let program = format!("build/{ARCH}-{OS}/{}", executable_name(&name, OS));
-        fs::metadata(above.join(&name).join(program)).unwrap().len()
-    };
     library_beside("tests-left-out");
-    let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
-                allow_unsafe = [\"hype.std\"]\n\
-                dependencies = (std: (path: \"../library/std\"))\n//- main\nuse core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+    let len = |name: &str, tests: &str| {
+        let main = "use core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+        let program = Program::new("tests-left-out", name, &format!("{main}{tests}"));
+        program.build();
+        fs::metadata(program.executable(*HOST)).unwrap().len()
+    };
     let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
-    let without = build("none.hype", &head.replace("CASE", "none"));
-    let with = build("some.hype", &(head.replace("CASE", "some") + test));
-    assert_eq!(without, with);
+    assert_eq!(len("none", ""), len("some", test));
 }

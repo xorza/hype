@@ -14,3 +14,5 @@ name = "corpus.json"
 fn hidden() { }
 //- text/package
 name = "corpus.text"
+//- text/read
+fn read() { }

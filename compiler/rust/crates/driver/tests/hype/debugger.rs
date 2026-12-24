@@ -8,8 +8,9 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+use crate::SCRATCH;
+use crate::run::printed;
 use crate::self_hosted::hype;
-use crate::{SCRATCH, printed};
 
 const MAIN: &str = "\
 @cold fn add(a: i64, b: i64) -> i64 {

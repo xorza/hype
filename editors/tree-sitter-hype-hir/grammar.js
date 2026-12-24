@@ -12,6 +12,7 @@ const TEXT_KINDS = [
   "Chosen",
   "Binding",
   "Call",
+  "Await",
   "Field",
   "Let",
   "Variant",
@@ -45,6 +46,7 @@ module.exports = grammar({
     // instance.
     function: ($) =>
       seq(
+        optional(seq("async", " ")),
         field("path", $.path),
         optional($.args),
         "(",
@@ -85,9 +87,10 @@ module.exports = grammar({
             optional(seq("mut", " ")),
             field("binding", $._binding),
           ),
-          // `Call Player.heal`: a function of a type is called by the type's name and its own.
+          // `Call Player.heal`: a function of a type is called by the type's name and its own. One that
+          // may wait is called by `Await`.
           seq(
-            field("kind", alias("Call", $.kind)),
+            field("kind", alias(choice("Call", "Await"), $.kind)),
             " ",
             optional(seq(choice(field("owner", $.name), $.impl, $.pointer_owner), ".")),
             field("callee", $.name),

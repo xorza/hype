@@ -211,7 +211,6 @@
   "pub"
   (static)
   "struct"
-  "test"
   "trait"
   "type"
   "unsafe"
@@ -219,6 +218,10 @@
   "uses"
   "with"
 ] @keyword
+
+; Elsewhere it is a name.
+(test
+  "test" @keyword)
 
 [
   "await"

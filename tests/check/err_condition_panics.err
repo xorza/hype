@@ -1,0 +1,6 @@
+src/main.hype:3:22: error: computing this condition panicked: division by zero
+fn chosen() -> i32 { comptime if half(0) == 1 { 1 } else { 2 } }
+                     ^^^^^^^^
+src/main.hype:1:27: note: panicked here
+fn half(of: i32) -> i32 { 8 / of }
+                          ^^^^^^

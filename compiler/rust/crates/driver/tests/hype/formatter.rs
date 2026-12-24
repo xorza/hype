@@ -11,8 +11,9 @@ use corpus::{
 };
 use syntax::Ast;
 
+use crate::run::{Run, fed, gave, printed};
 use crate::self_hosted::{COMPILER, first_difference, hype};
-use crate::{Run, SCRATCH, fed, gave, printed, workspace};
+use crate::{SCRATCH, workspace};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

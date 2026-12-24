@@ -160,7 +160,7 @@ module.exports = grammar({
 
   extras: ($) => [/[ \t\r\n]/, $.comment],
 
-  word: ($) => $.name,
+  word: ($) => $._word,
 
   rules: {
     // A source file's items or a manifest's entries: one extension names both.
@@ -910,7 +910,10 @@ module.exports = grammar({
 
     wildcard: (_) => "_",
 
-    name: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
+    // `test` is a name too where the lexer looks for the item of it.
+    name: ($) => choice($._word, "test"),
+
+    _word: (_) => /[a-zA-Z_][a-zA-Z0-9_]*/,
 
     // Three slashes alone and `//!` are documentation, four a comment.
     comment: (_) => token(choice(/\/\/([^\/!\n][^\n]*)?/, /\/\/\/\/[^\n]*/)),
