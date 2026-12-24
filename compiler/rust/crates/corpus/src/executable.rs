@@ -158,6 +158,68 @@ impl Executable {
         addresses
     }
 
+    /// The libraries a Mach-O file loads, each with the names of the functions it takes of it: by what the
+    /// loader fills in, which the symbols agree with.
+    pub fn macho_imports(file: &[u8]) -> Vec<(String, Vec<String>)> {
+        const LC_SYMTAB: u32 = 2;
+        const LC_LOAD_DYLIB: u32 = 0xc;
+        const LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;
+        /// A symbol that no section here has, for other files to name.
+        const UNDEFINED: u8 = 1;
+        let mut libraries: Vec<(String, Vec<String>)> = Vec::new();
+        let (mut fixups, mut symbols) = (Vec::new(), Vec::new());
+        let mut at = 32;
+        for _ in 0..ByteReader::at(file, 16).u32() {
+            let mut command = ByteReader::at(file, at);
+            let kind = command.u32();
+            let len = u64::from(command.u32());
+            match kind {
+                LC_LOAD_DYLIB => {
+                    let name = u64::from(command.u32());
+                    let path = ByteReader::at(file, at + name).text();
+                    libraries.push((String::from(path), Vec::new()));
+                }
+                LC_DYLD_CHAINED_FIXUPS => {
+                    let start = u64::from(command.u32());
+                    let mut header = ByteReader::at(file, start + 8);
+                    let [imports, names, count] = [(); 3].map(|()| u64::from(header.u32()));
+                    for nth in 0..count {
+                        let import = ByteReader::at(file, start + imports + 4 * nth).u32();
+                        // Not a weak one, which may be missing.
+                        assert_eq!((import >> 8) & 1, 0);
+                        let name = start + names + u64::from(import >> 9);
+                        fixups.push((
+                            import & 0xff,
+                            String::from(ByteReader::at(file, name).text()),
+                        ));
+                    }
+                }
+                LC_SYMTAB => {
+                    let [first, count, names] = [(); 3].map(|()| u64::from(command.u32()));
+                    for nth in 0..count {
+                        let mut symbol = ByteReader::at(file, first + 16 * nth);
+                        let name = names + u64::from(symbol.u32());
+                        if symbol.u8() == UNDEFINED {
+                            symbol.skip(1);
+                            let library = u32::from(symbol.u16() >> 8);
+                            let name = ByteReader::at(file, name).text();
+                            symbols.push((library, String::from(name)));
+                        }
+                    }
+                }
+                _ => {}
+            }
+            at += len;
+        }
+        assert_eq!(fixups, symbols);
+        for (library, name) in fixups {
+            // They count from 1.
+            let library = usize::try_from(library).unwrap() - 1;
+            libraries[library].1.push(name);
+        }
+        libraries
+    }
+
     /// Each place of the chains of a Mach-O file that no import is of.
     fn macho_addresses(file: &[u8]) -> Vec<(u64, u64)> {
         const LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;

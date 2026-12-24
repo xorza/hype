@@ -11,9 +11,6 @@ export enum Unbuilt {
     /// Calls of functions of one name from two libraries, on Linux, where the loader looks a name up in
     /// every library.
     TwoLibraries(callee: DefId, other: DefId),
-    /// A call of a function of a library the program names, on macOS, where an executable links the
-    /// system's alone.
-    NoLibrary(callee: DefId),
     /// A system call in `caller` on macOS or Windows, which is asked through its library.
     NoSyscall(caller: InstanceId),
     /// A `thread_entry` in `caller` on Linux, whose call that starts a thread takes no function.

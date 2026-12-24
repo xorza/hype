@@ -13,8 +13,13 @@ pub(parent) fn write(asm: &mut A64Assembler, names: &mut Names, fd: u64) {
     asm.call_import(names.import("write", None), None)
 }
 
-/// `_exit(status)`, which ends the program at once, and not `exit`: the program has nothing of
-/// the library to finish. The status is in `x0`, whose low byte the system takes.
+/// `exit(status)`, which first writes what C's functions hold of their files. The status is in `x0`, whose
+/// low byte the system takes.
 pub(parent) fn exit(asm: &mut A64Assembler, names: &mut Names) {
+    asm.call_import(names.import("exit", None), None)
+}
+
+/// `_exit(status)`, which ends the program at once: other threads may still use what `exit` ends.
+pub(parent) fn exit_at_once(asm: &mut A64Assembler, names: &mut Names) {
     asm.call_import(names.import("_exit", None), None)
 }

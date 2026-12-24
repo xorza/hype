@@ -29,7 +29,7 @@ use dwarf
 use error.LinkError
 use file.{File, next_multiple, put_u32_at}
 use linked.Linked
-use object.{ALIGN_MAX, Addresses, FunctionId, Import, ImportId, Object, SLOT_LEN}
+use object.{ALIGN_MAX, Addresses, FunctionId, ImportId, Object, SLOT_LEN}
 use pdb
 use pdb.{AGE, ID_LEN, Pdb}
 use row.{Row, SourcePlace}
@@ -189,14 +189,7 @@ impl Imports {
                 slot_addrs: slot_addrs.move(),
             )
         }
-        // In the order the first import of each was added.
-        mut libraries: Vec[&Str] = Vec.new(heap)
-        for import in &object.imports {
-            let library = library_of(object, *import)
-            if !libraries.contains(&library) {
-                libraries.push(library)
-            }
-        }
+        let libraries = object.libraries(heap, SYSTEM_LIBRARY)
         // The slots and the entries that name them, those of each library ended by a zero, the
         // descriptor of each library and a zero one, the libraries' names, then the imports'.
         let table_len = SLOT_LEN * (count + libraries.len())
@@ -223,7 +216,8 @@ impl Imports {
             let first = entries.len()
             for nth in 0..count {
                 let import = object.imports[ImportId.new(nth)]
-                if library_of(object, import) != *library {
+                let of = object.library(import) else { SYSTEM_LIBRARY }
+                if of != *library {
                     continue
                 }
                 slot_addrs[nth] = BASE + addr + entries.len()
@@ -252,11 +246,6 @@ impl Imports {
         file.put_bytes(names.bytes.as_slice())
         Imports(file: file.move(), descriptors:, slots:, slot_addrs: slot_addrs.move())
     }
-}
-
-/// The name of the file an import is of.
-fn library_of(object: &Object, import: Import) -> &Str {
-    object.library(import) else { SYSTEM_LIBRARY }
 }
 
 /// The table of where the image holds an address, `places` in their order, from `start` on: a

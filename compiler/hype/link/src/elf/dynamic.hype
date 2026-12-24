@@ -2,15 +2,16 @@
 //! libraries, the name of each function, and where to write its address.
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use elf.{
     BASE, GLOBAL_FUNCTION, Part, SHF_ALLOC, SHF_WRITE, SHT_PROGBITS, SHT_STRTAB, SYMBOL_LEN,
     Section, add_name,
 }
 use file.{File, next_multiple}
-use object.{Import, Object, SLOT_LEN}
+use object.{Object, SLOT_LEN}
 use target.platform.Arch
 
 comptime RELOCATION_LEN: usize = 24
@@ -95,13 +96,9 @@ fn loader(arch: Arch) -> &Str {
     }
 }
 
-/// The name of the library an import is of.
-fn library_of(object: &Object, import: Import) -> &Str {
-    object.library(import) else { panic("an import for Linux names its library") }
-}
-
 impl Dynamic {
-    /// Of an object with an import. The tables that are only read start at `offset` in the file, a
+    /// Of an object with an import, each of which names its library.
+    /// The tables that are only read start at `offset` in the file, a
     /// multiple of 8.
     pub(parent) fn new(heap: Heap, object: &Object, arch: Arch, offset: usize) -> Self {
         let import_count = object.imports.len()
@@ -116,13 +113,8 @@ impl Dynamic {
             let end = next_multiple(symbols.len(), SYMBOL_LEN)
             symbols.pad_to(end)
         }
-        mut found: Vec[&Str] = Vec.new(heap)
-        for import in &object.imports {
-            let library = library_of(object, *import)
-            if !found.contains(&library) {
-                found.push(library)
-            }
-        }
+        assert(object.imports.iter().all(|import| import.library is Some(_)))
+        let found = object.libraries(heap, "")
         mut searched: Vec[&Str] = Vec.new(heap)
         for library in &found {
             if !C_LIBRARIES.as_slice().contains(library) {

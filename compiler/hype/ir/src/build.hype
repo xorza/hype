@@ -1160,12 +1160,8 @@ impl Building {
             .Instance(called) => match program.intrinsic_of(called) {
                 None => if program.is_extern(called) {
                     let def = program.instances[called].def
-                    match program.target.os {
-                        .Linux => if program.library_of(def) is None { fail Unbuilt.NoExtern(def) },
-                        .Macos => if program.library_of(def) is Some(_) {
-                            fail Unbuilt.NoLibrary(def)
-                        },
-                        .Windows => { },
+                    if program.target.os == Os.Linux && program.library_of(def) is None {
+                        fail Unbuilt.NoExtern(def)
                     }
                     (callee: Callee.Extern(called), state: None)
                 } else {

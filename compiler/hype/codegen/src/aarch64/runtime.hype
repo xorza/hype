@@ -98,7 +98,11 @@ impl Runtime {
     fn end_panicked(self: &mut Self) {
         self.write_panic()
         self.asm.mov_imm(X0, EXIT_PANIC)
-        self.exit()
+        match self.system {
+            .Linux => linux.exit(self.asm),
+            .Macos => macos.exit_at_once(self.asm, self.names),
+            .Windows => { panic("no code is written for Windows on aarch64") },
+        }
     }
 
     /// Where the C library starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run`

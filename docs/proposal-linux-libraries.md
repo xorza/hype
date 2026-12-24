@@ -57,8 +57,12 @@ unsafe extern "libsqlite3.so.0" fn sqlite3_libversion_number() -> i32
 - **A panic ends the program by a system call, as before**, and what C holds of its files is lost, as C's own `abort` leaves it. Refused:
   `exit`, which runs what the libraries have for the end while other threads still use them.
 - **The one in Rust knows the two functions that are replaced**, as it reads the same `std`, and nothing more.
+- **A program on macOS ends by `exit` too, and by `_exit` only where it panics**, as C's functions are called there by any program. It
+  ended by `_exit` before, and what `printf` had for a pipe was lost.
+- **An executable for macOS loads 240 libraries at most**, as
+  [the loader reads a larger number as one below zero](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h).
+  Refused: the format with 16 bits for it, a second one to keep.
 
 ## Batches
 
-4. macOS: a library by the path in the string, whose error of `build` goes.
 5. A library built in a test, with a constructor, a call from several threads and one that prints to a pipe. Then `DESIGN.md`.

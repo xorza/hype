@@ -689,8 +689,8 @@ fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
     cases(group, &corpus).into_iter().zip(expected)
 }
 
-/// An executable for Windows loads each library that a function it calls is declared of, and no
-/// other. One for macOS has none, and on Linux each is named.
+/// An executable for Windows and one for macOS load each library that a function it calls is declared of, and
+/// no other. On Linux each is named.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn an_executable_loads_the_libraries_its_functions_name() {
@@ -759,9 +759,22 @@ fn never_called() { unsafe { unused() } }
         );
     }
 
-    let of_macos = "--- stderr\nerror: an executable for macOS links the system's library alone, \
-                    so it has no `WSASetLastError` of `ws2_32.dll`\n--- status 1\n";
-    assert_eq!(built("aarch64-macos"), of_macos);
+    assert_eq!(built("aarch64-macos"), "--- status 0\n");
+    let file = fs::read(program.executable("aarch64-macos")).unwrap();
+    let libraries = Executable::macho_imports(&file);
+    let paths: Vec<_> = libraries.iter().map(|(path, _)| &**path).collect();
+    let system = "/usr/lib/libSystem.B.dylib";
+    assert_eq!(paths, [system, "ws2_32.dll", "bcrypt.dll"]);
+    // The program ends by `exit`, which writes what C holds of its files, and a panic by `_exit`.
+    for function in ["_GetTickCount64", "_exit", "__exit"] {
+        assert!(
+            libraries[0].1.iter().any(|name| name == function),
+            "{function}"
+        );
+    }
+    assert_eq!(libraries[1].1, ["_WSASetLastError", "_WSAGetLastError"]);
+    assert_eq!(libraries[2].1, ["_BCryptCloseAlgorithmProvider"]);
+
     let of_linux = "--- stderr\nerror: an external function names its library on Linux, as \
                     `extern \"libc.so.6\"`, and `GetTickCount64` names none\n--- status 1\n";
     assert_eq!(built("x86_64-linux"), of_linux);

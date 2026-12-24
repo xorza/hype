@@ -216,6 +216,19 @@ impl Object {
         self.text(import.library?)
     }
 
+    /// The library of each import, once, in the order the first of each was added: `system` for those that
+    /// name none.
+    pub fn libraries(self: &Self, heap: Heap, system: &Str) -> Vec[&Str] from (self, system) {
+        mut libraries: Vec[&Str] = Vec.new(heap)
+        for import in &self.imports {
+            let library = self.library(*import) else { system }
+            if !libraries.contains(&library) {
+                libraries.push(library)
+            }
+        }
+        libraries
+    }
+
     /// Adds a source file, by a path no source added before has.
     export fn add_source(self: &mut Self, path: &Str) -> Id[Source] {
         assert(self.sources.iter().all(|source| self.text(source.name) != path))

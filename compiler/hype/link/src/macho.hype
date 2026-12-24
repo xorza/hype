@@ -9,7 +9,7 @@
 //! LLDB finds here with no file beside the executable; and `__LINKEDIT`, what the loader and
 //! tools read. A segment with nothing in it is left out. The code names every address by its
 //! distance, so the loader places the image anywhere and changes nothing in it but that segment.
-//! An import is under its C name after an underscore, as the system's library has every C
+//! An import is under its C name after an underscore, as a library there has every C
 //! function.
 //!
 //! The last of `__LINKEDIT` is the signature: the hash of every 4 KiB of the file before it.
@@ -26,13 +26,13 @@ use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use dwarf.{DebugSection, sections}
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u64_at}
-use object.{Addresses, DataLayout, FUNCTION_ALIGN, Object, SLOT_LEN}
+use object.{Addresses, DataLayout, FUNCTION_ALIGN, Import, Object, SLOT_LEN}
 
 /// The page of the loader on arm64, which a segment starts on.
 pub comptime PAGE_SIZE: usize = 0x4000
@@ -101,6 +101,9 @@ comptime MACOS_VERSION: usize = 12 << 16
 comptime DYLD: &Str = "/usr/lib/dyld"
 
 comptime LIB_SYSTEM: &Str = "/usr/lib/libSystem.B.dylib"
+
+/// How many libraries an executable loads at most: the loader reads a larger number of one as below zero.
+comptime LIBRARIES_MAX: usize = 0xf0
 
 comptime UUID_LEN: usize = 16
 
@@ -345,6 +348,7 @@ impl Commands {
 fn fixups(
     heap: Heap,
     object: &Object,
+    libraries: &[&Str],
     segment_count: usize,
     segment: usize,
     data_const: Part,
@@ -398,8 +402,8 @@ fn fixups(
     names.put_u8(0)
     for import in &object.imports {
         assert(names.len() < FIXUP_NAMES_LEN_MAX)
-        // The first library loaded, and the name's place among the names.
-        file.put_u32(1 | names.len() << 9)
+        // The number of its library, and the name's place among the names.
+        file.put_u32(library_number(object, libraries, *import) | names.len() << 9)
         put_c_name(&mut names, object.text(import.name))
     }
     let symbols = u32.from(file.len())
@@ -411,7 +415,31 @@ fn fixups(
     file
 }
 
-/// A name of a C function as the system's library has it: after an underscore.
+/// The libraries an executable loads, by their paths, the system's first. No path is there twice, which the
+/// loader refuses.
+fn libraries_of(heap: Heap, object: &Object) -> Vec[&Str] {
+    mut libraries: Vec[&Str] = Vec.new(heap)
+    libraries.push(LIB_SYSTEM)
+    for library in &object.libraries(heap, LIB_SYSTEM) {
+        if *library != LIB_SYSTEM {
+            libraries.push(*library)
+        }
+    }
+    libraries
+}
+
+/// The number of the library an import is of, from 1 in the order they are loaded.
+fn library_number(object: &Object, libraries: &[&Str], import: Import) -> usize {
+    let library = object.library(import) else { LIB_SYSTEM }
+    for nth in 0..libraries.len() {
+        if libraries[nth] == library {
+            return 1 + nth
+        }
+    }
+    panic("each library of an import is loaded")
+}
+
+/// A name of a C function as a library has it: after an underscore.
 fn put_c_name(names: &mut File, name: &Str) {
     names.put_bytes("_".as_bytes())
     names.put_text(name)
@@ -532,7 +560,7 @@ fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
 impl Symbols {
     /// A symbol a function, for a debugger, then one an import, for the loader. `text` is
     /// where the code is in memory.
-    fn new(heap: Heap, object: &Object, text: usize) -> Self {
+    fn new(heap: Heap, object: &Object, libraries: &[&Str], text: usize) -> Self {
         mut names = File.new(heap)
         // A blank and an end first, as Apple's linker starts the names.
         names.put_text(" ")
@@ -548,10 +576,10 @@ impl Symbols {
         }
         for import in &object.imports {
             table.put_u32(names.len())
-            // Undefined, in no section, and of the first library loaded.
+            // Undefined, in no section, and of the library of this number.
             table.put_u8(0x01)
             table.put_u8(0)
-            table.put_u16(1 << 8)
+            table.put_u16(library_number(object, libraries, *import) << 8)
             table.put_u64(0)
             put_c_name(&mut names, object.text(import.name))
         }
@@ -596,6 +624,7 @@ impl Layout {
         self: &Self,
         heap: Heap,
         object: &Object,
+        libraries: &[&Str],
         data: &DataLayout,
         debug: &[DebugSection],
     ) -> Commands {
@@ -729,7 +758,9 @@ impl Layout {
         commands.numbers(LC_MAIN, &[self.text.offset, 0, 0, 0])
         // The name starts after the command's six numbers; no date and no version of
         // the library is asked for, as Go's linker asks for none.
-        commands.named(LC_LOAD_DYLIB, &[24, 0, 0, 0], LIB_SYSTEM)
+        for library in libraries {
+            commands.named(LC_LOAD_DYLIB, &[24, 0, 0, 0], *library)
+        }
         commands.linkedit(LC_CODE_SIGNATURE, self.signature)
         commands
     }
@@ -746,6 +777,11 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     if import_names_len > FIXUP_NAMES_LEN_MAX {
         fail LinkError.TooLarge
     }
+    let libraries = libraries_of(heap, object)
+    if libraries.len() > LIBRARIES_MAX {
+        fail LinkError.TooLarge
+    }
+    let libraries = libraries.as_slice()
     mut data = object.lay_out_data(heap)
     let import_count = object.imports.len()
     let slots_size = SLOT_LEN * import_count
@@ -770,7 +806,10 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     let segment_count = 3 + count_of(has_data_const) + count_of(has_data) + count_of(has_debug)
     let data_const_segment = 2_usize
 
-    let commands_len = Layout.empty().commands(heap, object, &data, sizes.as_slice()).file.len()
+    let commands_len = Layout.empty()
+        .commands(heap, object, libraries, &data, sizes.as_slice())
+        .file
+        .len()
     let text = Part(
         offset: next_multiple(HEADER_LEN + commands_len, FUNCTION_ALIGN),
         size: object.code_len(),
@@ -793,13 +832,14 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     let fixups_file = fixups(
         heap,
         object,
+        libraries,
         segment_count,
         data_const_segment,
         data_const,
         filled.as_slice(),
     )
     let fixups = Part(offset: debug.offset + debug.pages(), size: fixups_file.len())
-    let symbols_files = Symbols.new(heap, object, BASE + text.offset)
+    let symbols_files = Symbols.new(heap, object, libraries, BASE + text.offset)
     let symbols = Part(offset: fixups.end(), size: symbols_files.table.len())
     let indirect = Part(offset: symbols.end(), size: 4 * import_count)
     // The names reach to the signature, which starts on a multiple of 16.
@@ -840,7 +880,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?
 
-    let commands = layout.commands(heap, object, &data, sizes.as_slice())
+    let commands = layout.commands(heap, object, libraries, &data, sizes.as_slice())
     assert(commands.file.len() == commands_len)
     mut file = File.new(heap)
     file.put_u32(MH_MAGIC_64)
