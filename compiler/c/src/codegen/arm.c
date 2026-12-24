@@ -79,6 +79,11 @@ static void service(Arm *a, size_t index) {
 }
 
 void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
+    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
+        // csel w8, wzr, w8, condition clears the result on any failed check.
+        inst(a, 0x1a8803e8U | ((unsigned)condition << 12U));
+        return;
+    }
     Buffer *out = a->code;
     const size_t at = out->length;
     inst(a, 0);
@@ -197,6 +202,14 @@ static bool indirect(Type type) {
 }
 
 // X9 holds the destination and X10 the source. No alignment is required.
+static void copy_forward(Arm *a, size_t size) {
+    assert(size);
+    immediate(a, 12, size);
+    inst(a, 0x3840154d);
+    inst(a, 0x3800152d);
+    inst(a, 0xf100058c);
+    inst(a, 0x54ffffa1);
+}
 static void copy_bytes(Arm *a, size_t size) {
     if (!size) {
         return;
@@ -206,11 +219,7 @@ static void copy_bytes(Arm *a, size_t size) {
         inst(a, 0x39000120U | size_code(size));
         return;
     }
-    immediate(a, 12, size);
-    inst(a, 0x3840154d);
-    inst(a, 0x3800152d);
-    inst(a, 0xf100058c);
-    inst(a, 0x54ffffa1);
+    copy_forward(a, size);
 }
 static void copy_value(Arm *a, const Instruction *i, size_t offset, Operand arg) {
     const size_t bytes = layout_of(arg.type).size;
@@ -252,7 +261,7 @@ static void argument_slot(Arm *a, size_t index, unsigned reg) {
 }
 static void invoke(Arm *a, const Instruction *i) {
     const bool via = indirect(i->callee->result);
-    const size_t count = i->callee->arity + (via ? 1U : 0U);
+    const size_t count = i->arity + (via ? 1U : 0U);
     const size_t size = align_up(count * 8, 16);
     if (size) {
         immediate(a, 12, size);
@@ -262,7 +271,7 @@ static void invoke(Arm *a, const Instruction *i) {
         destination(a, i, 0);
         argument_slot(a, 0, 9);
     }
-    for (size_t k = 0; k < i->callee->arity; k++) {
+    for (size_t k = 0; k < i->arity; k++) {
         const Operand arg = i->args[k];
         if (indirect(arg.type)) {
             arm_operand_address(a, arg);
@@ -307,6 +316,38 @@ static void emit(Arm *a, const Instruction *i) {
     case CAST:
         copy_value(a, i, 0, i->left);
         break;
+    case REPEAT_VALUE: {
+        const size_t size = layout_of(i->left.type).size, total = layout_of(i->at->type).size;
+        if (i->dest != SIZE_MAX && total) {
+            copy_value(a, i, 0, i->left);
+            if (total > size) {
+                destination(a, i, 0);
+                inst(a, 0xaa0903ea);
+                immediate(a, 12, size);
+                inst(a, 0x8b0c0129);
+                copy_forward(a, total - size);
+            }
+        }
+        break;
+    }
+    case QUERY_LAYOUT:
+        immediate(a, 0, layout_value(i));
+        store_result(a, i);
+        break;
+    case OFFSET: {
+        const Intrinsic op = i->at->value.callee->intrinsic;
+        arm_load(a, 1, i->right);
+        arm_load(a, 0, i->left);
+        immediate(a, 2, layout_of(*i->left.type.element).size);
+        if (op == PTR_DISTANCE) {
+            inst(a, 0xcb010000);
+            inst(a, 0x9ac20c00);
+        } else {
+            inst(a, op == PTR_ADD ? 0x9b020020U : 0x9b028020U);
+        }
+        store_result(a, i);
+        break;
+    }
     case LENGTH:
         length(a, i->left);
         store_result(a, i);

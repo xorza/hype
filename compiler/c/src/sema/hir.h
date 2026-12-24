@@ -1,9 +1,11 @@
 #pragma once
 #include "driver/program.h"
-#include "type.h"
+#include "intrinsic.h"
+#include "lang.h"
 
 typedef enum {
     EXACT,
+    FITS,
     WRAPPING,
     WRAP_ADD,
     WRAP_SUB,
@@ -46,10 +48,10 @@ typedef enum {
     TUPLE,
     ARRAY,
     INDEX,
+    SEQUENCE_LENGTH,
     SLICE,
     UNSIZE,
-    SEQUENCE_LENGTH,
-    AS_BYTES,
+    TO_POINTER,
     STRUCT,
     VARIANT,
     PROJECT,
@@ -91,7 +93,10 @@ struct Expr {
         const Member *member;
         const Variant *variant;
         Tag op;
-        Builtin builtin;
+        struct {
+            Builtin op;
+            const Type *target;
+        } operation;
         Function *callee;
         bool reserved;
         struct {
@@ -117,6 +122,7 @@ struct Function {
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
+    Intrinsic intrinsic;
     bool invalid;
     Mir *mir;
     Function *next, *next_method;
@@ -129,11 +135,14 @@ struct Relocation {
 
 typedef struct {
     Program *program;
-    Function *functions, *entry;
+    LangItems lang;
+    Function *functions, *entry, **tail, *builtin_methods;
+    size_t built;
     Buffer constants;
     Relocation *relocations;
     size_t count;
 } Checked;
+Type converted_type(const Expr *expr);
 void show_text(Buffer *out, Text text);
 void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);

@@ -202,28 +202,36 @@ static bool calculate(const Instruction *i, uint64_t a, uint64_t b, uint64_t *re
     return true;
 }
 
+static bool convert(Type from, Type to, uint64_t a, Builtin op, uint64_t *result) {
+    if (from.kind == FLOAT || to.kind == FLOAT) {
+        return convert_float(from, to, a, result);
+    }
+    const uint64_t mask = mask_of(to);
+    const bool minus = negative(from, a);
+    const uint64_t extended = minus ? a | ~mask_of(from) : a;
+    *result = extended & mask;
+    if (op == WRAPPING) {
+        return true;
+    }
+    if (to.kind == CHARACTER) {
+        return extended <= 0x10ffff && (extended < 0xd800 || extended > 0xdfff);
+    }
+    return negative(to, *result) == minus && (minus ? (*result | ~mask) : *result) == extended;
+}
 static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, uint64_t *result) {
-    const Builtin op = i->at->value.builtin;
+    const Builtin op = i->at->value.operation.op;
     const Type to = i->at->type, from = i->left.type;
     const uint64_t a = read_value(mir, stack, i->left);
     const uint64_t b = method_arity(op) ? read_value(mir, stack, i->right) : 0;
     const uint64_t mask = mask_of(to);
     switch (op) {
     case EXACT:
-    case WRAPPING: {
-        if (from.kind == FLOAT || to.kind == FLOAT) {
-            return convert_float(from, to, a, result);
-        }
-        const bool minus = negative(from, a);
-        const uint64_t extended = minus ? a | ~mask_of(from) : a;
-        *result = extended & mask;
-        if (op == WRAPPING) {
-            return true;
-        }
-        if (to.kind == CHARACTER) {
-            return extended <= 0x10ffff && (extended < 0xd800 || extended > 0xdfff);
-        }
-        return negative(to, *result) == minus && (minus ? (*result | ~mask) : *result) == extended;
+    case WRAPPING:
+        return convert(from, to, a, op, result);
+    case FITS: {
+        uint64_t converted = 0;
+        *result = convert(from, converted_type(i->at), a, op, &converted) ? 1U : 0U;
+        return true;
     }
     case WRAP_ADD:
         *result = (a + b) & mask;
@@ -323,6 +331,42 @@ int interpret(const Checked *checked, Buffer *diagnostics) {
                 copy_value(memory + dest, mir, stack, i->left);
             }
             break;
+        case REPEAT_VALUE:
+            if (dest != SIZE_MAX && width) {
+                const size_t size = layout_of(i->left.type).size;
+                assert(size);
+                copy_value(memory + dest, mir, stack, i->left);
+                for (size_t filled = size; filled < width;) {
+                    const size_t take = filled < width - filled ? filled : width - filled;
+                    memcpy(memory + dest + filled, memory + dest, take);
+                    filled += take;
+                }
+            }
+            break;
+        case QUERY_LAYOUT:
+            if (dest != SIZE_MAX) {
+                write_bits(memory + dest, 8, layout_value(i));
+            }
+            break;
+        case OFFSET: {
+            const Intrinsic op = i->at->value.callee->intrinsic;
+            const uint64_t left = read_value(mir, stack, i->left),
+                           right = read_value(mir, stack, i->right);
+            const size_t stride = layout_of(*i->left.type.element).size;
+            uint64_t value = 0;
+            if (op == PTR_DISTANCE) {
+                if (!stride) {
+                    longjmp(invalid, 1);
+                }
+                value = left >= right ? (left - right) / stride : 0 - (right - left) / stride;
+            } else {
+                value = op == PTR_ADD ? left + right * stride : left - right * stride;
+            }
+            if (dest != SIZE_MAX) {
+                write_bits(memory + dest, 8, value);
+            }
+            break;
+        }
         case LENGTH:
             if (dest != SIZE_MAX) {
                 write_bits(memory + dest, 8, sequence_length(stack, mir, i->left));

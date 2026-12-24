@@ -1,0 +1,41 @@
+fn pick(n: u8) -> Option[u8] {
+    if n == 0 { None } else { n }
+}
+
+fn add(n: u8) -> Option[u8] {
+    pick(n)? + 1
+}
+
+fn parse(n: u8) -> Result[u8, u8] {
+    if n == 0 {
+        fail 11
+    }
+    n
+}
+
+fn twice(n: u8) -> Result[u8, u8] {
+    parse(n)? * 2
+}
+
+fn read(calls: &mut u8) -> u8 {
+    *calls += 1
+    4
+}
+
+fn main() -> u8 {
+    mut calls = 0_u8
+    let a = add(3) else read(&mut calls)
+    let b = add(0) else read(&mut calls)
+    if a != 4 || b != 4 || calls != 1 {
+        return 1
+    }
+    let c = twice(5) catch _ { read(&mut calls) }
+    let d = twice(0) catch e { e + read(&mut calls) }
+    if c != 10 || d != 15 || calls != 2 {
+        return 2
+    }
+    if !(add(0) is None) || !(twice(0) is Err(11)) {
+        return 3
+    }
+    0
+}

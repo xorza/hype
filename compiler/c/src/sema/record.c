@@ -3,6 +3,12 @@
 
 static const Type unknown = {.name = "?"};
 
+static bool c_field(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *type.element;
+    }
+    return c_scalar(type) || (type.kind == STRUCT_TYPE && type.record->c_layout);
+}
 static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         const Node *members, Tag visibility) {
     for (const Node *d = members; d; d = d->next) {
@@ -32,6 +38,11 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         c->exposure = variant ? visibility : exposed_by(c->module, d, visibility);
         c->field = required(d, R_TY);
         Type field_type = read_type(c, c->field);
+        if (record->c_layout && field_type.kind != UNKNOWN && !c_field(field_type)) {
+            check_error(c, c->field,
+                        "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
+                        "type with a size, an array of them or a `@layout(c)` struct");
+        }
         if (field_type.record && field_type.record->depth >= record->depth) {
             if (field_type.record->depth >= 256) {
                 check_error(c, d, "the C bootstrap cannot lay out more than 256 nested aggregates");
@@ -81,8 +92,23 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                      .syntax = &item->module->syntax,
                      .type_depth = c->type_depth + 1};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (lang_marker(inner.syntax, a)) {
+            continue;
+        }
         const Node *mark = required(a, R_VALUE);
-        if (mark->kind == N_NAME && equals(spelling(inner.syntax, mark->first), "must_close")) {
+        if (equals(spelling(inner.syntax, mark->first), "layout")) {
+            const Node *arg = child(mark, R_ARGS);
+            if (!arg || arg->next || arg->kind != N_NAME ||
+                !equals(spelling(inner.syntax, arg->first), "c")) {
+                check_error(&inner, a, "the one layout a marker names is C's: `@layout(c)`");
+            } else if (n->kind != N_STRUCT) {
+                check_error(&inner, a,
+                            "an enum's layout is the compiler's: `@layout(c)` marks a struct");
+            } else {
+                record->c_layout = true;
+            }
+        } else if (mark->kind == N_NAME &&
+                   equals(spelling(inner.syntax, mark->first), "must_close")) {
             record->must_close = true;
         } else if (mark->kind == N_NAME &&
                    equals(spelling(inner.syntax, mark->first), "non_exhaustive")) {

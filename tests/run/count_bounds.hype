@@ -1,0 +1,46 @@
+fn sum(values: &[i32]) -> i32 {
+    mut total = 0_i32
+    for v in values {
+        total += *v
+    }
+    total
+}
+
+fn main() -> u8 {
+    mut visits = 0_u8
+    for i in 254_u8..=255 {
+        visits += 1
+        if i == 255 {
+            continue
+        }
+    }
+    for _ in 2_u8..=1 {
+        return 1
+    }
+    for _ in 0_i1..=0 {
+        visits += 1
+    }
+    for _ in -1_i1..0 {
+        visits += 1
+    }
+    if visits != 4 {
+        return 2
+    }
+    mut values = [1_i32, 2, 3]
+    for v in &mut values {
+        *v += 7
+    }
+    if sum(&values) != 27 {
+        return 3
+    }
+    for i in 0..values.len() {
+        if i == 1 {
+            break
+        }
+        values[i] = 0
+    }
+    if sum(&values) != 19 {
+        return 4
+    }
+    0
+}

@@ -1,0 +1,34 @@
+//- package
+name = "corpus.pointer_offsets"
+unsafe = true
+//- main
+use core.mem.{align_of, size_of}
+
+struct Pair { first: u8, last: u32 }
+fn measure[T]() -> usize {
+    size_of[T]() + align_of[T]()
+}
+
+fn main() -> u8 {
+    mut words = [0x102_u32, 3, 5]
+    let start: *mut u32 = &mut words[0]
+    unsafe {
+        let end = start.add(2)
+        if end.offset_from(start) != 2 || start.offset_from(end) != -2 {
+            return 1
+        }
+        end.sub(1).write(end.read() + 2)
+        let bytes: *mut u8 = start.cast()
+        if *bytes != 2 || *bytes.add(1) != 1 {
+            return 2
+        }
+    }
+    let read: *u32 = start
+    if unsafe { *read.add(1) } != 7 {
+        return 3
+    }
+    if measure[Pair]() != 12 || measure[Array[u32, 3]]() != 16 {
+        return 4
+    }
+    0
+}

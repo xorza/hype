@@ -13,7 +13,7 @@ Layout layout_of(Type type) {
     if (type.record) {
         return type.record->layout;
     }
-    if (reference(type) && unsized(*type.element)) {
+    if ((reference(type) || pointer(type)) && unsized(*type.element)) {
         return (Layout){16, 8};
     }
     if (type.kind == ARRAY_TYPE) {

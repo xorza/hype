@@ -30,20 +30,33 @@ static Type owner_of(Checker *c, const Node *base) {
 }
 Constructor constructor(Checker *c, const Node *n, Type want) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
-    if (id->kind != N_FIELD && id->kind != N_VARIANT_NAME) {
+    const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
+    Type type = want;
+    if (id->kind == N_NAME) {
+        const Lang lang = implicit_variant(spelling(c->syntax, id->first));
+        if (lang == LI_NONE) {
+            return (Constructor){0};
+        }
+        const Item *item =
+            require_lang(c->syntax, &c->checked->lang, lang, id->first->span, "this names");
+        if (!item) {
+            return (Constructor){.type = unknown, .base = base};
+        }
+        type = declared_type(c, item, base);
+    } else if (id->kind == N_FIELD) {
+        type = owner_of(c, base);
+    } else if (id->kind != N_VARIANT_NAME) {
         return (Constructor){0};
     }
-    const Token *token = token_of(id, R_NAME);
+    const Token *token = id->kind == N_NAME ? id->first : token_of(id, R_NAME);
     const char *name = copy_text(c->arena, spelling(c->syntax, token));
-    const Node *base = id->kind == N_FIELD ? required(id, R_BASE) : id;
-    Type type = id->kind == N_FIELD ? owner_of(c, base) : want;
     if (type.kind != ENUM_TYPE) {
         return (Constructor){0};
     }
     const Record *record = type.record;
     const Variant *variant = variant_named(record, name);
     if (!variant) {
-        if (method_named(type, name)) {
+        if (method_named(c->checked, type, name)) {
             return (Constructor){0};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");

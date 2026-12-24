@@ -33,6 +33,14 @@ void changeable(Checker *c, const Expr *place, Change change) {
     while (base->kind == PROJECT || base->kind == DEREF || base->kind == INDEX ||
            base->kind == SLICE) {
         if (base->kind == DEREF) {
+            if (pointer(base->first->type)) {
+                if (base->first->type.kind == RAW_PTR) {
+                    check_error(
+                        c, place->node,
+                        "this is behind a `*T`, and only a `*mut T` changes what it points to");
+                }
+                return;
+            }
             if (base->first->type.kind == SHARED_REF) {
                 check_error(c, place->node,
                             "this is behind a `&`, and only a `&mut` changes what it refers to");
@@ -75,7 +83,16 @@ Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
 }
 Expr *deref(Checker *c, const Node *n, Expr *value) {
     Type type = value->type;
-    if (reference(type)) {
+    if (pointer(type)) {
+        if (!c->in_unsafe) {
+            diagnose(
+                c->syntax,
+                (Problem){.span = n->first->span,
+                          .text =
+                              "what a pointer points to is read and written in an `unsafe` block"});
+        }
+        type = *type.element;
+    } else if (reference(type)) {
         type = *type.element;
     } else if (type.kind != UNKNOWN) {
         const bool unbound = type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
@@ -112,8 +129,15 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         check_error(c, value->node,
                     "a `Str` is reached through a reference alone, as `&text[i..j]`");
     } else if (behind_reference(value)) {
-        check_error(c, value->node,
-                    "this is behind a reference, and what is not copyable is not moved out of one");
+        const Expr *base = value;
+        while (base->kind == PROJECT) {
+            base = base->first;
+        }
+        check_error(
+            c, value->node,
+            pointer(base->first->type)
+                ? "this is behind a pointer, and what is not copyable is not moved out of one"
+                : "this is behind a reference, and what is not copyable is not moved out of one");
     } else if (taken_in_guard(c, value)) {
         value->type = (Type){.kind = UNKNOWN, .name = "?"};
         return value;

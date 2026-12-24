@@ -204,6 +204,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->variant_count = master->variant_count;
     record->variants = master->variants;
     record->non_exhaustive = master->non_exhaustive;
+    record->c_layout = master->c_layout;
     record->members = NEW(arena, Member, master->count);
     record->depth = 1;
     record->must_close = master->must_close;

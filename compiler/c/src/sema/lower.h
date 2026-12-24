@@ -22,6 +22,7 @@ typedef struct {
     const Expr *scope, *statement;
     Checked *checked;
 } Builder;
+bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args);
 void jump(Builder *b, BasicBlock *to);
 void cleanup(Builder *b, const Local *storage, const Expr *defer);
 void destroy(Builder *b, Operand target);

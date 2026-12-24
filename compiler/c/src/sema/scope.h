@@ -15,6 +15,7 @@ struct Item {
 
 struct Scope {
     Package *package;
+    const LangItems *lang;
     Item *first;
     Item *slots;
     size_t capacity;

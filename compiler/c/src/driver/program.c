@@ -435,7 +435,7 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
 }
 
 void finish_package(Program *program, Package *finished) {
-    if (finished == program->core) {
+    if (finished == program->core && !finished->imports) {
         finished->following = program->first;
         program->first = finished;
         if (!program->last) {
@@ -507,7 +507,7 @@ static bool load(Program *program, const char *folder) {
 void embed_core(Program *program) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
-    *p = (Package){.folder = "hype.core", .real = "hype.core"};
+    *p = (Package){.folder = "hype.core", .real = "hype.core", .embedded = true};
     Module **tail = &p->modules;
     for (size_t i = 0; i < sizeof files / sizeof *files; i++) {
         const char *path = files[i].path;
@@ -522,6 +522,7 @@ void embed_core(Program *program) {
         }
     }
     append_package(program, p);
+    finish_package(program, p);
 }
 
 bool load_packages(Program *program, const Request *requests) {

@@ -71,12 +71,17 @@ size_t input_count(const Instruction *i) {
     case ASSEMBLE:
         return field_count(i->at);
     case INVOKE:
-        return i->callee->arity;
+        return i->arity;
     case INTRINSIC:
-        return 1 + method_arity(i->at->value.builtin);
+        return 1 + method_arity(i->at->value.operation.op);
+    case OFFSET:
+        return 2;
+    case QUERY_LAYOUT:
+        return 0;
     case CALCULATE:
         return i->op == V_NEG || i->op == V_NOT ? 1 : 2;
     case COPY:
+    case REPEAT_VALUE:
     case DISCRIMINANT:
     case ADDRESS:
     case CAST:
@@ -192,6 +197,10 @@ static void value(Buffer *out, Operand op) {
 }
 static const char *trap_message(Trap trap) {
     static const char *const messages[] = {[INDEX_BOUNDS] = "index out of bounds",
+                                           [ALLOC_FAILED] = "memory allocation failed",
+                                           [UNIMPLEMENTED] = "not implemented",
+                                           [REACHED_UNREACHABLE] = "reached unreachable code",
+                                           [ASSERT_FAILED] = "assertion failed",
                                            [SLICE_BOUNDS] = "slice bounds out of range",
                                            [CHAR_EDGE] = "not at a character's edge",
                                            [OVERFLOW] = "integer overflow",
@@ -241,10 +250,11 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
     case CAST:
     case LENGTH:
     case DISCRIMINANT:
-        write_string(out, i->kind == DISCRIMINANT ? "discriminant("
-                          : i->kind == LENGTH     ? "Len("
-                          : i->kind == CAST       ? "Cast("
-                                                  : "Unsize(");
+        write_string(out, i->kind == DISCRIMINANT                        ? "discriminant("
+                          : i->kind == LENGTH                            ? "Len("
+                          : i->kind == CAST && i->at->kind == TO_POINTER ? "Pointer("
+                          : i->kind == CAST                              ? "Cast("
+                                                                         : "Unsize(");
         value(out, i->left);
         repeat(out, ')', 1);
         break;
@@ -274,6 +284,27 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
         repeat(out, tuple ? ')' : ']', 1);
         break;
     }
+    case REPEAT_VALUE:
+        write_string(out, "Repeat(");
+        value(out, i->left);
+        write_string(out, " as ");
+        write_string(out, i->at->type.name);
+        repeat(out, ')', 1);
+        break;
+    case QUERY_LAYOUT:
+        write_string(out, i->at->value.callee->intrinsic == SIZE_OF ? "SizeOf(" : "AlignOf(");
+        write_string(out, i->left.type.name);
+        repeat(out, ')', 1);
+        break;
+    case OFFSET: {
+        const Intrinsic op = i->at->value.callee->intrinsic;
+        write_string(out, op == PTR_DISTANCE ? "OffsetFrom(" : "Offset(");
+        value(out, i->left);
+        write_string(out, op == PTR_DISTANCE ? ", " : op == PTR_ADD ? " + " : " - ");
+        value(out, i->right);
+        repeat(out, ')', 1);
+        break;
+    }
     case CALCULATE:
         write_string(out, op_name(i->op));
         write_string(out, "(");
@@ -285,13 +316,13 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
         write_string(out, ")");
         break;
     case INTRINSIC: {
-        const Builtin op = i->at->value.builtin;
+        const Builtin op = i->at->value.operation.op;
         write_string(out, builtin_name(op));
         repeat(out, '(', 1);
         value(out, i->left);
-        if (op == EXACT || op == WRAPPING) {
+        if (op == EXACT || op == WRAPPING || op == FITS) {
             write_string(out, " to ");
-            write_string(out, i->at->type.name);
+            write_string(out, converted_type(i->at).name);
         } else if (method_arity(op)) {
             write_string(out, ", ");
             value(out, i->right);
@@ -307,7 +338,7 @@ static void instruction(Buffer *out, const Instruction *i, const Buffer *pool) {
         write_string(out, "call ");
         write_string(out, i->callee->qualified);
         write_string(out, "(");
-        for (size_t a = 0; a < i->callee->arity; a++) {
+        for (size_t a = 0; a < i->arity; a++) {
             if (a) {
                 write_string(out, ", ");
             }

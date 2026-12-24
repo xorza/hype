@@ -120,8 +120,12 @@ static void show_binding(Buffer *out, const Binding *binding) {
     }
 }
 
+Type converted_type(const Expr *expr) {
+    return expr->value.operation.op == FITS ? *expr->value.operation.target : expr->type;
+}
 const char *builtin_name(Builtin op) {
     static const char *const names[BUILTIN_COUNT] = {[EXACT] = "Exact",
+                                                     [FITS] = "Fits",
                                                      [WRAPPING] = "Wrapping",
                                                      [WRAP_ADD] = "AddWrapping",
                                                      [WRAP_SUB] = "SubWrapping",
@@ -156,12 +160,12 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
                                         [BINDING] = "Binding ",
                                         [LET] = "Let ",
                                         [UNPACK] = "Let",
-                                        [AS_BYTES] = "Call Str.as_bytes",
-                                        [SEQUENCE_LENGTH] = "Call ",
                                         [ARRAY] = "Array",
                                         [INDEX] = "Index",
+                                        [SEQUENCE_LENGTH] = "Len",
                                         [SLICE] = "Slice",
                                         [UNSIZE] = "Unsize",
+                                        [TO_POINTER] = "Pointer",
                                         [BOUND] = "Binding ",
                                         [ALTERNATIVE] = "Or",
                                         [MATCH] = "Match",
@@ -193,12 +197,12 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     if (expr->kind == BORROW) {
         write_string(out, expr->type.kind == MUT_REF ? "Ref mut" : "Ref");
     } else if (expr->kind == BUILTIN) {
-        const Builtin op = expr->value.builtin;
-        if (op == EXACT || op == WRAPPING) {
+        const Builtin op = expr->value.operation.op;
+        if (op == EXACT || op == WRAPPING || op == FITS) {
             write_string(out, "Convert ");
             write_string(out, builtin_name(op));
             write_string(out, " to ");
-            write_string(out, expr->type.name);
+            write_string(out, converted_type(expr).name);
         } else {
             write_string(out, builtin_name(op));
         }
@@ -226,17 +230,6 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
             show_literal(out, expr->type, expr->value.bits);
         }
         break;
-    case SEQUENCE_LENGTH: {
-        const Type type = *expr->first->type.element;
-        if (type.kind == STR_TYPE) {
-            write_string(out, "Str.len");
-        } else {
-            write_string(out, "[T].len[");
-            write_string(out, type.element->name);
-            write_string(out, "]");
-        }
-        break;
-    }
     case PROJECT:
         write_string(out, expr->value.member->name);
         break;
@@ -270,8 +263,8 @@ static void show(Buffer *out, const Expr *expr, size_t indent, const char *label
     write_string(out, "\n");
     for (const Expr *item = expr->first; item; item = item->next) {
         const char *prefix = "";
-        if (expr->kind == BLOCK && !item->next && item->kind != LET && item->kind != UNPACK &&
-            item->kind != DEFER) {
+        if (expr->kind == BLOCK && expr->node->kind != N_FOR && !item->next && item->kind != LET &&
+            item->kind != UNPACK && item->kind != DEFER) {
             prefix = "value: ";
         }
         if (expr->kind == ARM && expr->value.arm.guard == item) {

@@ -185,10 +185,21 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     if (either(n)) {
         return alternatives(p, n, type);
     }
+    const bool implicit =
+        n->kind == N_NAME && implicit_variant(spelling(c->syntax, n->first)) != LI_NONE;
     if (n->kind == N_WILDCARD || type.kind == UNKNOWN) {
+        if (n->kind == N_NAME && !implicit) {
+            return bound(p, n, type);
+        }
+        if (implicit || (n->kind == N_CALL && required(n, R_CALLEE)->kind == N_NAME)) {
+            (void)constructor(c, n, type);
+        }
+        for (const Node *a = child(n, R_ARGS); a; a = a->next) {
+            (void)read_pattern(p, a->kind == N_LABELED ? required(a, R_VALUE) : a, type);
+        }
         return make_expr(c, n, WILD, type, NULL);
     }
-    if (n->kind == N_NAME || n->kind == N_MUT_BIND) {
+    if ((n->kind == N_NAME && !implicit) || n->kind == N_MUT_BIND) {
         return bound(p, n, type);
     }
     if (reference(type) && !(type.element->kind == STR_TYPE && n->kind == N_STR)) {
@@ -203,9 +214,12 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         }
         check_error(
             c, n, combine(c->arena, "`", type.name, "` is no tuple, and this pattern matches one"));
-    } else if (n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
+    } else if (implicit || n->kind == N_CALL || n->kind == N_FIELD || n->kind == N_VARIANT_NAME) {
         const Constructor ctor = constructor(c, n, type);
         if (ctor.variant) {
+            if (type.kind == NEVER) {
+                return aggregate(p, n, ctor.type, ctor.variant);
+            }
             if (type.kind == ENUM_TYPE && ctor.type.record->item == type.record->item) {
                 return aggregate(p, n, type, ctor.variant);
             }
@@ -218,7 +232,8 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                             combine(c->arena, "this names a variant of what is matched, which is `",
                                     type.name, "`, and no enum"));
             } else {
-                const Item *item = lookup_item(c->module, callee);
+                const Node *id = callee->kind == N_BRACKET ? required(callee, R_BASE) : callee;
+                const Item *item = lookup_item(c->module, id);
                 if (item && item->node && item->node->kind == N_STRUCT) {
                     if (n->kind != N_CALL) {
                         check_error(c, n,
@@ -226,7 +241,15 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                             "` is a struct, written with its fields in `()`"));
                         return make_expr(c, n, WILD, type, NULL);
                     }
-                    if (type.kind == STRUCT_TYPE && type.record->item->node == item->node) {
+                    if (type.kind == NEVER || callee->kind == N_BRACKET) {
+                        Type found = read_instance(c, item, n);
+                        if (found.kind == UNKNOWN) {
+                            return make_expr(c, n, WILD, type, NULL);
+                        }
+                        if (type.kind == NEVER || same_type(type, found)) {
+                            return aggregate(p, n, found, NULL);
+                        }
+                    } else if (type.kind == STRUCT_TYPE && type.record->item->node == item->node) {
                         return aggregate(p, n, type, NULL);
                     }
                     const char *head = combine(c->arena, "expected `", type.name, "`, found `");
@@ -239,6 +262,10 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
     } else if (n->kind == N_TRUE || n->kind == N_FALSE || n->kind == N_CHAR || n->kind == N_STR ||
                n->kind == N_UNIT || n->kind == N_INT || n->kind == N_FLOAT ||
                (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
+        if (n->kind == N_STR) {
+            (void)require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n),
+                               "a text is matched by");
+        }
         return check_as(c, n, type, GIVEN);
     } else {
         check_error(c, n, "expected a pattern");

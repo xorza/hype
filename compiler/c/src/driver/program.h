@@ -31,7 +31,7 @@ struct Package {
     Workspace *workspace;
     Module *modules;
     Import *imports;
-    bool built;
+    bool built, embedded;
     size_t index;
     Package *next, *following;
 };

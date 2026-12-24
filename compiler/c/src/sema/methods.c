@@ -2,13 +2,22 @@
 #include "instance.h"
 #include <string.h>
 
-Function *method_named(Type type, const char *name) {
-    if (type.record && type.record->item) {
-        for (Function *f = type.record->item->value.record->methods; f; f = f->next_method) {
-            const Token *at = token_of(f->node, R_NAME);
-            if (equals(spelling(&f->module->syntax, at), name)) {
-                return f;
-            }
+static bool builtin_owner(Type a, Type b) {
+    if (a.kind != b.kind) {
+        return false;
+    }
+    return b.element || same_type(a, b);
+}
+Function *method_named(const Checked *checked, Type type, const char *name) {
+    const bool nominal = type.record && type.record->item;
+    Function *head = nominal ? type.record->item->value.record->methods : checked->builtin_methods;
+    for (Function *f = head; f; f = f->next_method) {
+        if (!nominal && !builtin_owner(type, f->owner)) {
+            continue;
+        }
+        const Token *at = token_of(f->node, R_NAME);
+        if (equals(spelling(&f->module->syntax, at), name)) {
+            return f;
         }
     }
     return NULL;
@@ -30,35 +39,83 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
                                       .text = message});
     }
 }
-static Function **add(Checker *c, Function **tail, Function *f) {
-    *tail = f;
-    f->index = c->checked->count++;
-    return &f->next;
+void enqueue(Checked *checked, Function *f) {
+    *checked->tail = f;
+    f->index = checked->count++;
+    checked->tail = &f->next;
 }
-static Function **methods(Checker *c, const Node *block, Function **tail) {
+static bool builtin_header(Type type, Generics g) {
+    switch (type.kind) {
+    case BOOLEAN:
+    case CHARACTER:
+    case SIGNED:
+    case UNSIGNED:
+    case FLOAT:
+    case STR_TYPE:
+        return !g.count;
+    case SLICE_TYPE:
+    case RAW_PTR:
+    case MUT_PTR:
+        return g.count == 1 && type.element->kind == TYPE_PARAM &&
+               type.element->parameter == g.params[0];
+    case ARRAY_TYPE:
+        return g.count == 2 && type.element->kind == TYPE_PARAM &&
+               type.element->parameter == g.params[0] && type.parameter == g.params[1];
+    default:
+        return false;
+    }
+}
+static void methods(Checker *c, const Node *block) {
     const Node *trait = child(block, R_IMPLEMENTED);
+    const bool library = c->module->scope->package->embedded;
+    if (library && trait) {
+        return;
+    }
     if (trait) {
         const Item *item = lookup_item(c->module, trait);
         if (item) {
             check_error(c, trait, "expected a trait");
         }
-        return tail;
+        return;
     }
     const Node *ty = required(block, R_TY);
+    const size_t before = c->syntax->problem_count;
+    (void)read_lang(c->syntax, block);
+    const bool builtin = child(block, R_ATTRIBUTES) && before == c->syntax->problem_count &&
+                         lang_marker(c->syntax, child(block, R_ATTRIBUTES));
     c->generics = parameters(c, (Generics){0}, block);
-    Type owner = read_type(c, ty);
+    c->indirect = library;
+    Type owner = type_expression(c, ty);
+    c->indirect = false;
     if (owner.kind == UNKNOWN) {
-        return tail;
+        return;
     }
-    if (owner.kind != STRUCT_TYPE && owner.kind != ENUM_TYPE) {
+    if (owner.kind == TUPLE_TYPE) {
+        check_error(c, ty,
+                    "a tuple with fields has no traits and no methods of its own: a struct does");
+        return;
+    }
+    if (!owner.record && !builtin) {
         check_error(c, ty,
                     combine(c->arena, "`", owner.name,
                             "` takes a method through a trait alone: an `impl` block with no trait "
                             "is for a struct or an enum of its own module"));
-        return tail;
+        return;
     }
-    const Item *item = owner.record->item;
-    if (c->module != item->module) {
+    const Item *item = owner.record ? owner.record->item : NULL;
+    if (item && builtin) {
+        check_error(c, ty,
+                    "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
+                    "or an effect are in a block with no marker");
+        return;
+    }
+    if (!item && !builtin_header(owner, c->generics)) {
+        check_error(c, ty,
+                    "a block marked `@lang` is of a number, `bool`, `char`, `Str`, `[T]`, "
+                    "`Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone");
+        return;
+    }
+    if (item && c->module != item->module) {
         diagnose(c->syntax,
                  (Problem){.span = span_of(ty),
                            .text = combine(c->arena,
@@ -68,7 +125,7 @@ static Function **methods(Checker *c, const Node *block, Function **tail) {
                            .note_file = &item->module->syntax.file,
                            .note_span = item->at->span,
                            .note = "declared here"});
-        return tail;
+        return;
     }
     Generics used = fresh_arguments(c->arena, c->generics);
     infer(used, owner, owner);
@@ -83,12 +140,9 @@ static Function **methods(Checker *c, const Node *block, Function **tail) {
                                c->arena, "`", copy_text(c->arena, spelling(c->syntax, at)),
                                "` is a parameter of the impl that its header does not name")});
     }
-    if (child(block, R_ATTRIBUTES)) {
-        check_error(c, ty,
-                    "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
-                    "or an effect are in a block with no marker");
-    }
-    Record *record = item->value.record;
+    Record *record = item ? item->value.record : NULL;
+    Function **head = record ? &record->methods : &c->checked->builtin_methods;
+    const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN) {
             check_error(c, n,
@@ -114,46 +168,63 @@ static Function **methods(Checker *c, const Node *block, Function **tail) {
             continue;
         }
         check_name(c->syntax, at, name);
-        const Variant *variant = variant_named(record, name);
+        const Variant *variant = record ? variant_named(record, name) : NULL;
         if (variant) {
             redeclared(c->syntax, at, name, variant->at);
             continue;
         }
-        const Function *old = method_named(owner, name);
+        const Function *old = method_named(c->checked, owner, name);
         if (old) {
             redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
             continue;
         }
         Function *f = NEW(c->arena, Function, 1);
-        *f = (Function){.name = combine(c->arena, item->name, ".", name),
+        *f = (Function){.name = combine(c->arena, owner_name, ".", name),
                         .generics = c->generics,
                         .impl_count = c->generics.count,
                         .package = c->module->scope->package,
                         .module = c->module,
                         .owner = owner,
                         .node = n,
-                        .next_method = record->methods};
-        record->methods = f;
-        tail = add(c, tail, f);
+                        .next_method = *head};
+        *head = f;
+        if (!library) {
+            enqueue(c->checked, f);
+        }
     }
-    return tail;
+}
+static void collect_test(Checker *c, Package *p, const Node *n) {
+    const Token *at = token_of(n, R_NAME);
+    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    for (const Node *old = child(c->module->root, R_ITEMS); old != n; old = old->next) {
+        if (old->kind == N_TEST && equals(spelling(c->syntax, token_of(old, R_NAME)), name)) {
+            redeclared(c->syntax, at, name, token_of(old, R_NAME));
+            return;
+        }
+    }
+    Function *test = NEW(c->arena, Function, 1);
+    *test = (Function){
+        .name = combine(c->arena, "\"", name, "\""), .package = p, .module = c->module, .node = n};
+    enqueue(c->checked, test);
 }
 void collect_functions(Checker *c) {
-    Function **tail = &c->checked->functions;
+    c->checked->tail = &c->checked->functions;
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
             c->syntax = &m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
-                if (n->kind == N_IMPL) {
-                    tail = methods(c, n, tail);
+                if (n->kind == N_TEST && !p->embedded) {
+                    collect_test(c, p, n);
+                } else if (n->kind == N_IMPL) {
+                    methods(c, n);
                     c->generics = (Generics){0};
-                } else if (n->kind == N_FN) {
+                } else if (n->kind == N_FN && !p->embedded) {
                     const char *name =
                         copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME)));
                     const Item *it = item_named(m, name);
                     if (it && it->node == n) {
-                        tail = add(c, tail, it->value.function);
+                        enqueue(c->checked, it->value.function);
                     }
                 }
             }

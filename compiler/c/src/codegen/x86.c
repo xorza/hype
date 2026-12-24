@@ -20,6 +20,13 @@ static void relative(Emitter *e, const size_t *to) {
 
 static void trap_if(Emitter *e, const Instruction *i, unsigned condition, Trap trap) {
     Buffer *out = e->code;
+    if (i->kind == INTRINSIC && i->at->value.operation.op == FITS) {
+        // R8B accumulates the conjunction of the conversion's checks.
+        BYTES(out, "\x0f");
+        little(out, (condition ^ 1U) + 0x10U, 1);
+        BYTES(out, "\xc2\x41\x20\xd0");
+        return;
+    }
     BYTES(out, "\x0f");
     little(out, condition ^ 1U, 1);
     const size_t skip = displacement(out);
@@ -383,8 +390,8 @@ static void float_to_int(Emitter *e, const Instruction *i, Type to) {
 }
 static void convert(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Type from = i->left.type, to = i->at->type;
-    if (i->at->value.builtin == WRAPPING) {
+    const Type from = i->left.type, to = converted_type(i->at);
+    if (i->at->value.operation.op == WRAPPING) {
         normalize(out, to);
     } else if (to.kind == CHARACTER) {
         BYTES(out, "\x48\x3d\xff\xff\x10\x00");
@@ -426,7 +433,7 @@ static void convert(Emitter *e, const Instruction *i) {
 }
 static void intrinsic(Emitter *e, const Instruction *i) {
     Buffer *out = e->code;
-    const Builtin op = i->at->value.builtin;
+    const Builtin op = i->at->value.operation.op;
     const Type type = i->left.type;
     if (op == MUL_ADD) {
         load(e, i->third);
@@ -439,6 +446,11 @@ static void intrinsic(Emitter *e, const Instruction *i) {
     }
     load(e, i->left);
     switch (op) {
+    case FITS:
+        BYTES(out, "\x41\xb8\x01\0\0\0");
+        convert(e, i);
+        BYTES(out, "\x44\x89\xc0");
+        return;
     case EXACT:
     case WRAPPING:
         convert(e, i);
@@ -562,6 +574,43 @@ static void emit(Emitter *e, const Instruction *i) {
             copy_value(e, i, 0, i->left);
         }
         break;
+    case REPEAT_VALUE: {
+        const size_t size = layout_of(i->left.type).size, total = layout_of(i->at->type).size;
+        if (dest != SIZE_MAX && total) {
+            copy_value(e, i, 0, i->left);
+            if (total > size) {
+                address(e, i->dest, i->field);
+                BYTES(out, "\x4c\x89\xde\x49\x8d\xbb");
+                little(out, size, 4);
+                copy_bytes(out, total - size);
+            }
+        }
+        break;
+    }
+    case QUERY_LAYOUT:
+        load(e, (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
+        store_result(e, i);
+        break;
+    case OFFSET: {
+        const Intrinsic op = i->at->value.callee->intrinsic;
+        load(e, i->right);
+        BYTES(out, "\x48\x89\xc1");
+        load(e, i->left);
+        BYTES(out, "\x48\xba");
+        little(out, layout_of(*i->left.type.element).size, 8);
+        if (op == PTR_DISTANCE) {
+            BYTES(out, "\x48\x29\xc8\x48\x89\xd1\x48\x99\x48\xf7\xf9");
+        } else {
+            BYTES(out, "\x48\x0f\xaf\xca");
+            if (op == PTR_ADD) {
+                BYTES(out, "\x48\x01\xc8");
+            } else {
+                BYTES(out, "\x48\x29\xc8");
+            }
+        }
+        store_result(e, i);
+        break;
+    }
     case LENGTH:
         sequence_length(e, i->left);
         store_result(e, i);
@@ -616,11 +665,11 @@ static void emit(Emitter *e, const Instruction *i) {
         break;
     case INVOKE: {
         const bool by_address = indirect(i->callee->result);
-        size_t pushed = (i->callee->arity + (by_address ? 1U : 0U)) % 2;
+        size_t pushed = (i->arity + (by_address ? 1U : 0U)) % 2;
         if (pushed) {
             BYTES(out, "\x50");
         }
-        for (size_t a = i->callee->arity; a; a--) {
+        for (size_t a = i->arity; a; a--) {
             const Operand arg = i->args[a - 1];
             if (indirect(arg.type)) {
                 operand_address(e, arg);

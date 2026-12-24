@@ -163,8 +163,8 @@ static void compare_double(Arm *a, uint64_t bits) {
     inst(a, 0x1e612000);
 }
 static void convert(Arm *a, const Instruction *i) {
-    const Type from = i->left.type, to = i->at->type;
-    if (i->at->value.builtin == WRAPPING) {
+    const Type from = i->left.type, to = converted_type(i->at);
+    if (i->at->value.operation.op == WRAPPING) {
         arm_narrow(a, 0, to);
     } else if (to.kind == CHARACTER) {
         immediate(a, 1, 0x10ffff);
@@ -218,13 +218,18 @@ static void convert(Arm *a, const Instruction *i) {
     }
 }
 void arm_intrinsic(Arm *a, const Instruction *i) {
-    const Builtin op = i->at->value.builtin;
+    const Builtin op = i->at->value.operation.op;
     const Type type = i->left.type;
     const size_t count = input_count(i);
     for (unsigned reg = 0; reg < count; ++reg) {
         arm_load(a, reg, input_at(i, reg));
     }
     switch (op) {
+    case FITS:
+        immediate(a, 8, 1);
+        convert(a, i);
+        inst(a, 0xaa0803e0);
+        return;
     case EXACT:
     case WRAPPING:
         convert(a, i);

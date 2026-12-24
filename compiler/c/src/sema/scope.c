@@ -1,4 +1,5 @@
 #include "scope.h"
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,16 +18,8 @@ void redeclared(Syntax *s, const Token *at, const char *name, const Token *previ
                           .note = "declared here"});
 }
 void check_name(Syntax *s, const Token *at, const char *name) {
-    static const char *const builtin[] = {"Array", "Self", "Option", "Result", "Some",
-                                          "None",  "Ok",   "Err",    "Fmt"};
-    bool reserved = primitive(name).kind != UNKNOWN;
-    for (size_t i = 0; i < sizeof builtin / sizeof *builtin; i++) {
-        if (!strcmp(builtin[i], name)) {
-            reserved = true;
-            break;
-        }
-    }
-    if (reserved) {
+    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
+        implicit_type(name) != LI_NONE || implicit_variant((Text){name, strlen(name)}) != LI_NONE) {
         named(s, at, name, "` is the language's name, and a program cannot declare it");
     }
 }
@@ -50,12 +43,15 @@ const Item *item_named(const Module *module, const char *name) {
         return NULL;
     }
     const Item *item = slot(module->scope, name);
+    const Item *global = module->scope->lang->items[implicit_type(name)];
+    if (global) {
+        return global;
+    }
     return item->name ? item : NULL;
 }
 static Item *insert(Module *m, const Token *at) {
     Syntax *s = &m->syntax;
     const char *name = text(s, at);
-    check_name(s, at, name);
     Item *item = slot(m->scope, name);
     if (item->name) {
         redeclared(s, at, name, item->at);
@@ -167,13 +163,18 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
         named(s, at, name, "` is not declared");
         return NULL;
     }
+    const size_t before = s->problem_count;
     check_visibility(from, at, module, item->node, item->at);
-    return item;
+    return before == s->problem_count ? item : NULL;
 }
 const Item *lookup_item(Module *here, const Node *path) {
     Syntax *s = &here->syntax;
     const char *name = text(s, path->first);
     const Item *item = item_named(here, name);
+    if (!item && implicit_type(name) != LI_NONE) {
+        return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
+                            "this names");
+    }
     if (!item) {
         named(s, path->first, name, "` is not declared");
         return NULL;
@@ -185,7 +186,15 @@ const Item *lookup_item(Module *here, const Node *path) {
         item->node->kind == N_FILE) {
         return item_of(here, item->module, token_of(path, R_NAME));
     }
-    diagnose(s, (Problem){.span = span_of(path), .text = "expected a name in a module"});
+    const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
+    const Span span = span_of(root);
+    const char *prefix =
+        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    diagnose(s,
+             (Problem){.span = span,
+                       .text = combine(s->arena, "`", prefix,
+                                       "` is no module: a type, a trait or a value is named after "
+                                       "one here, and an associated type after a type parameter")});
     return NULL;
 }
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
@@ -221,6 +230,7 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
             diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
         }
     }
+    check_name(s, at, text(s, at));
     Item *use = insert(m, at);
     if (!use) {
         return;
@@ -278,7 +288,7 @@ static void imports(Program *program, Module *m) {
         }
     }
 }
-static void collect(Package *package, Module *m) {
+static void collect(LangItems *lang, Package *package, Module *m) {
     Syntax *s = &m->syntax;
     Arena *arena = s->arena;
     size_t names = 0;
@@ -293,7 +303,7 @@ static void collect(Package *package, Module *m) {
     }
     Scope *scope = NEW(arena, Scope, 1);
     m->scope = scope;
-    *scope = (Scope){.package = package, .capacity = names * 2 + 1};
+    *scope = (Scope){.package = package, .lang = lang, .capacity = names * 2 + 1};
     scope->slots = NEW(arena, Item, scope->capacity);
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
@@ -302,26 +312,41 @@ static void collect(Package *package, Module *m) {
                               .text = "the C bootstrap does not check this yet"});
     }
     for (const Node *n = nodes; n; n = n->next) {
-        if (n->kind == N_USE || n->kind == N_IMPL) {
+        if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
         }
         if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM) {
-            diagnose(s, (Problem){.span = span_of(n),
-                                  .text = "the C bootstrap does not check this yet"});
-            continue;
+            if (!package->embedded) {
+                diagnose(s, (Problem){.span = span_of(n),
+                                      .text = "the C bootstrap does not check this yet"});
+            }
+            if (n->kind != N_TRAIT && n->kind != N_EFFECT && n->kind != N_COMPTIME_LET) {
+                continue;
+            }
         }
         Item *item = insert(m, token_of(n, R_NAME));
         if (!item) {
             continue;
         }
         item->node = n;
+        const size_t before = s->problem_count;
+        const Lang kind = read_lang(s, n);
+        if (kind != LI_NONE) {
+            register_lang(lang, kind, item);
+        } else if (before == s->problem_count) {
+            check_name(s, item->at, item->name);
+            if (before != s->problem_count) {
+                *item = (Item){0};
+                continue;
+            }
+        }
         *next = item;
         next = &item->next;
         if (n->kind == N_FN) {
             Function *fn = NEW(arena, Function, 1);
             *fn = (Function){.name = item->name, .package = package, .module = m, .node = n};
             item->value.function = fn;
-        } else {
+        } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
             Record *record = NEW(arena, Record, 1);
             *record = (Record){.item = item};
             item->value.record = record;
@@ -332,7 +357,7 @@ void resolve(Checked *checked) {
     Program *program = checked->program;
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
-            collect(p, m);
+            collect(&checked->lang, p, m);
         }
     }
     for (Package *p = program->first; p; p = p->following) {
@@ -350,4 +375,27 @@ void resolve(Checked *checked) {
                                        "has no `fn main`"});
         }
     }
+}
+
+void register_lang(LangItems *items, Lang kind, const Item *item) {
+    assert(kind != LI_NONE);
+    const Item *first = items->items[kind];
+    if (!first) {
+        items->items[kind] = item;
+        return;
+    }
+    Syntax *s = &item->module->syntax;
+    diagnose(s, (Problem){.span = item->at->span,
+                          .text = combine(s->arena, "`", item->name, "` is already declared"),
+                          .note_file = &first->module->syntax.file,
+                          .note_span = first->at->span,
+                          .note = "declared here"});
+}
+bool is_lang(Type type, Lang kind) {
+    if (!type.record || !type.record->item) {
+        return false;
+    }
+    const Item *item = type.record->item;
+    const Scope *scope = item->module->scope;
+    return scope->lang->items[kind] == item;
 }

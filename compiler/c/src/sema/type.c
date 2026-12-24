@@ -48,6 +48,9 @@ Type primitive(const char *name) {
 bool reference(Type type) {
     return type.kind == SHARED_REF || type.kind == MUT_REF;
 }
+bool pointer(Type type) {
+    return type.kind == RAW_PTR || type.kind == MUT_PTR;
+}
 bool holds_reference(Type type) {
     while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
         type = *type.element;
@@ -91,7 +94,11 @@ Type array_of(Arena *arena, Type element, Argument length) {
                   .name = name.data};
 }
 Type reference_to(Arena *arena, TypeKind kind, Type target) {
-    assert(kind == SHARED_REF || kind == MUT_REF);
+    assert(kind == SHARED_REF || kind == MUT_REF || kind == RAW_PTR || kind == MUT_PTR);
+    const char *prefix = kind == SHARED_REF ? "&"
+                         : kind == MUT_REF  ? "&mut "
+                         : kind == RAW_PTR  ? "*"
+                                            : "*mut ";
     if (target.kind == UNKNOWN) {
         return target;
     }
@@ -99,7 +106,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
                   .bits = 64,
                   .element = inner_type(arena, target),
                   .nested = target.nested + 1,
-                  .name = combine(arena, kind == MUT_REF ? "&mut " : "&", target.name, "")};
+                  .name = combine(arena, prefix, target.name, "")};
 }
 bool copyable(Type type) {
     while (type.kind == ARRAY_TYPE) {

@@ -434,9 +434,17 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case CALL: {
         const Function *callee = expr->value.callee;
         Evaluation plan = evaluation(arg);
-        Operand *args = NEW(b->arena, Operand, callee->arity);
-        for (size_t i = 0; i < callee->arity; i++, arg = arg->next) {
-            args[i] = capture(b, arg, &plan);
+        size_t arity = callee->arity;
+        if (token_of(callee->node, R_VARIADIC)) {
+            arity = 0;
+            for (const Expr *item = arg; item; item = item->next) {
+                ++arity;
+            }
+        }
+        Operand *args = NEW(b->arena, Operand, arity);
+        for (size_t i = 0; i < arity; i++, arg = arg->next) {
+            args[i] = callee->intrinsic == SEQ_LEN && arg->kind == LITERAL ? in_temp(b, arg)
+                                                                           : capture(b, arg, &plan);
         }
         if (!b->block) {
             return;
@@ -444,10 +452,14 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         if (dest == SIZE_MAX) {
             dest = local(b, expr->type, NULL);
         }
+        if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
+            return;
+        }
         BasicBlock *next = fresh(b);
         emit(b, (Instruction){.kind = INVOKE,
                               .dest = dest,
                               .callee = expr->value.callee,
+                              .arity = arity,
                               .args = args,
                               .target = next,
                               .at = expr});
@@ -477,6 +489,11 @@ void into(Builder *b, const Expr *expr, size_t dest) {
                  .kind = CALCULATE, .at = expr, .op = expr->value.op, .left = value, .dest = dest});
         break;
     }
+    case SEQUENCE_LENGTH: {
+        const Operand of = operand(b, arg);
+        emit(b, (Instruction){.kind = LENGTH, .at = expr, .dest = dest, .left = of});
+        break;
+    }
     case MATCH:
         lower_match(b, expr, dest);
         break;
@@ -501,16 +518,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         place(b, join);
         break;
     }
-    case SEQUENCE_LENGTH: {
-        Operand base = arg->kind == LITERAL ? in_temp(b, arg) : operand(b, arg);
-        Projection *path = NEW(b->arena, Projection, 1);
-        *path = (Projection){.kind = DEREF_PATH, .parent = base.field};
-        base.field = path;
-        base.type = *arg->type.element;
-        emit(b, (Instruction){.kind = LENGTH, .at = expr, .dest = dest, .left = base});
-        break;
-    }
-    case AS_BYTES:
+    case TO_POINTER:
     case UNSIZE: {
         Operand source = operand(b, arg);
         emit(b, (Instruction){.kind = expr->kind == UNSIZE ? TO_SLICE : CAST,

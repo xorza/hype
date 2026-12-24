@@ -72,6 +72,7 @@ add_library(compiler OBJECT
     src/codegen/arm.c
     src/codegen/arm_ops.c
     src/codegen/x86.c
+    src/sema/lang.c
     src/sema/scope.c
     src/sema/sources.c
     src/sema/packages.c
@@ -81,6 +82,10 @@ add_library(compiler OBJECT
     src/sema/constants.c
     src/sema/generics.c
     src/sema/instance.c
+    src/sema/fallible.c
+    src/sema/iteration.c
+    src/sema/intrinsic.c
+    src/sema/primitives.c
     src/sema/record.c
     src/sema/variant.c
     src/sema/specialize.c
@@ -176,21 +181,27 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check empty patterns err_patterns err_wrong_forms chars enums err_enums generics
+    program_tests(check empty err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
         err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements
         defer operators tuples err_tuples err_loops err_defer
         err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
         err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
         err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
         err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
-    program_tests(mir branches patterns matches arrays calls loops defer straight structs moves drops)
-    program_tests(run empty guarded_patterns integer_edges float_edges conversion_edges
+    program_tests(mir filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
+    program_tests(run empty count_bounds repeat_value fallible_paths pointer_offsets guarded_patterns integer_edges float_edges conversion_edges
         borrowed_slices field_order reassigned_fields borrowed_fields promoted_value reassigned_local)
     program_tests(build errors frame_too_large no_main main_is_a_struct)
     program_tests(interpret)
     program_tests(target)
     program_tests(programs packages images arrays tuples structs references moves conversion_errors
         integer_errors lowering)
+
+    if(CMAKE_GENERATOR MATCHES "^Ninja")
+        add_test(NAME headers COMMAND "${CMAKE_MAKE_PROGRAM}" -t deps
+            BUILD_DEPENDS bootstrap-c)
+        set_tests_properties(headers PROPERTIES TIMEOUT 5 PASS_REGULAR_EXPRESSION [=[src[/\\]sema[/\\]hir\.h]=])
+    endif()
 
     add_test(NAME driver
         COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>"

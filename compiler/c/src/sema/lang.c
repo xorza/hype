@@ -1,0 +1,166 @@
+#include "lang.h"
+#include <assert.h>
+#include <string.h>
+
+typedef struct {
+    const char *marker;
+    const char *name;
+    NodeKind kind;
+} Spec;
+
+static const Spec specs[LI_COUNT] = {
+    [LI_OPTION] = {"option", "Option", N_ENUM},
+    [LI_RESULT] = {"result", "Result", N_ENUM},
+    [LI_COPY] = {"copy", "Copy", N_TRAIT},
+    [LI_SEND] = {"send", "Send", N_TRAIT},
+    [LI_SYNC] = {"sync", "Sync", N_TRAIT},
+    [LI_DESTROY] = {"destroy", "Destroy", N_TRAIT},
+    [LI_ADD] = {"add", "Add", N_TRAIT},
+    [LI_SUB] = {"sub", "Sub", N_TRAIT},
+    [LI_MUL] = {"mul", "Mul", N_TRAIT},
+    [LI_DIV] = {"div", "Div", N_TRAIT},
+    [LI_REM] = {"rem", "Rem", N_TRAIT},
+    [LI_NEG] = {"neg", "Neg", N_TRAIT},
+    [LI_ADD_ASSIGN] = {"add_assign", "AddAssign", N_TRAIT},
+    [LI_SUB_ASSIGN] = {"sub_assign", "SubAssign", N_TRAIT},
+    [LI_MUL_ASSIGN] = {"mul_assign", "MulAssign", N_TRAIT},
+    [LI_DIV_ASSIGN] = {"div_assign", "DivAssign", N_TRAIT},
+    [LI_REM_ASSIGN] = {"rem_assign", "RemAssign", N_TRAIT},
+    [LI_EQ] = {"eq", "Eq", N_TRAIT},
+    [LI_ORD] = {"ord", "Ord", N_TRAIT},
+    [LI_ORDERING] = {"ordering", "Ordering", N_ENUM},
+    [LI_INDEX] = {"index", "Index", N_TRAIT},
+    [LI_INDEX_MUT] = {"index_mut", "IndexMut", N_TRAIT},
+    [LI_FROM] = {"from", "From", N_TRAIT},
+    [LI_RANGE] = {"range", "Range", N_STRUCT},
+    [LI_RANGE_INCLUSIVE] = {"range_inclusive", "RangeInclusive", N_STRUCT},
+    [LI_RANGE_FROM] = {"range_from", "RangeFrom", N_STRUCT},
+    [LI_ITERATOR] = {"iterator", "Iterator", N_TRAIT},
+    [LI_INTO_ITERATOR] = {"into_iterator", "IntoIterator", N_TRAIT},
+    [LI_ARCH] = {"arch", "Arch", N_ENUM},
+    [LI_OS] = {"os", "Os", N_ENUM},
+    [LI_HEAP] = {"heap", "Heap", N_STRUCT},
+    [LI_RUNTIME_ALLOC] = {"runtime_alloc", NULL, N_FN},
+    [LI_RUNTIME_FREE] = {"runtime_free", NULL, N_FN},
+    [LI_RUNTIME_COPY] = {"runtime_copy", NULL, N_FN},
+    [LI_RUNTIME_PANIC] = {"runtime_panic", NULL, N_FN},
+    [LI_RUNTIME_LOCK] = {"runtime_lock", NULL, N_FN},
+    [LI_RUNTIME_UNLOCK] = {"runtime_unlock", NULL, N_FN},
+    [LI_RUNTIME_START_THREAD] = {"runtime_start_thread", NULL, N_FN},
+    [LI_RUNTIME_THREAD] = {"runtime_thread", NULL, N_FN},
+    [LI_RUNTIME_FAULT] = {"runtime_fault", NULL, N_FN},
+    [LI_RUNTIME_CHILD] = {"runtime_child", NULL, N_FN},
+    [LI_RUNTIME_PANIC_LOCK] = {"runtime_panic_lock", NULL, N_FN},
+    [LI_RUNTIME_START] = {"runtime_start", NULL, N_FN},
+    [LI_START_THREAD] = {"start_thread", NULL, N_FN},
+    [LI_WAIT_THREAD] = {"wait_thread", NULL, N_FN},
+    [LI_BOX] = {"box", "Box", N_STRUCT},
+    [LI_BOX_GET] = {"box_get", NULL, N_FN},
+    [LI_BOX_GET_MUT] = {"box_get_mut", NULL, N_FN},
+    [LI_SHOW] = {"show", "Show", N_TRAIT},
+    [LI_WRITER] = {"writer", "Writer", N_STRUCT},
+    [LI_FMT] = {"fmt", "Fmt", N_STRUCT},
+    [LI_PIECE] = {"piece", "Piece", N_ENUM},
+    [LI_SHOW_PIECE] = {"show_piece", NULL, N_FN},
+    [LI_PANIC_AT] = {"panic_at", NULL, N_FN},
+    [LI_MAIN_FAILED] = {"main_failed", NULL, N_FN},
+    [LI_ASSERT_FAILED_AT] = {"assert_failed_at", NULL, N_FN},
+    [LI_IS_TEST] = {"is_test", NULL, N_FN},
+    [LI_NO_TEST] = {"no_test", NULL, N_FN},
+    [LI_PARSE] = {"parse", "Parse", N_TRAIT},
+    [LI_PARSE_ERROR] = {"parse_error", "ParseError", N_ENUM},
+    [LI_PARSE_NUMBER] = {"parse_number", NULL, N_FN},
+};
+Lang implicit_type(const char *name) {
+    if (!strcmp(name, "Option")) {
+        return LI_OPTION;
+    }
+    if (!strcmp(name, "Result")) {
+        return LI_RESULT;
+    }
+    if (!strcmp(name, "Fmt")) {
+        return LI_FMT;
+    }
+    return LI_NONE;
+}
+Lang implicit_variant(Text name) {
+    if (equals(name, "Some") || equals(name, "None")) {
+        return LI_OPTION;
+    }
+    if (equals(name, "Ok") || equals(name, "Err")) {
+        return LI_RESULT;
+    }
+    return LI_NONE;
+}
+bool lang_marker(const Syntax *s, const Node *attr) {
+    const Node *v = required(attr, R_VALUE);
+    const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
+    return callee->kind == N_NAME && equals(spelling(s, callee->first), "lang");
+}
+Lang read_lang(Syntax *s, const Node *n) {
+    const Node *marker = NULL;
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (!lang_marker(s, a)) {
+            continue;
+        }
+        const Node *value = required(a, R_VALUE);
+        const Node *arg = child(value, R_ARGS);
+        const bool valid =
+            n->kind == N_IMPL ? value->kind == N_NAME : arg && arg->kind == N_NAME && !arg->next;
+        if (marker || !valid) {
+            diagnose(s, (Problem){.span = span_of(a),
+                                  .text = "an item takes one `@lang(name)`, and an `impl` block of "
+                                          "a built-in type `@lang` alone"});
+            return LI_NONE;
+        }
+        marker = value;
+    }
+    if (!marker || n->kind == N_IMPL) {
+        return LI_NONE;
+    }
+    const Node *arg = required(marker, R_ARGS);
+    const Text name = spelling(s, arg->first);
+    for (Lang i = LI_OPTION; i < LI_COUNT; ++i) {
+        const Spec spec = specs[i];
+        if (!equals(name, spec.marker)) {
+            continue;
+        }
+        if (n->kind != spec.kind) {
+            const char *what = spec.kind == N_ENUM     ? ")` marks an enum"
+                               : spec.kind == N_STRUCT ? ")` marks a struct"
+                               : spec.kind == N_FN     ? ")` marks a function"
+                                                       : ")` marks a trait";
+            diagnose(s, (Problem){.span = span_of(arg),
+                                  .text = combine(s->arena, "`@lang(", spec.marker, what)});
+            return LI_NONE;
+        }
+        const Token *at = token_of(n, R_NAME);
+        const char *expected = spec.name ? spec.name : spec.marker;
+        if (!equals(spelling(s, at), expected)) {
+            const char *prefix =
+                combine(s->arena, "the item `@lang(", spec.marker, ")` marks is named `");
+            diagnose(s,
+                     (Problem){.span = at->span, .text = combine(s->arena, prefix, expected, "`")});
+            return LI_NONE;
+        }
+        return i;
+    }
+    diagnose(s, (Problem){.span = span_of(arg),
+                          .text = combine(s->arena, "`", copy_text(s->arena, name),
+                                          "` names no lang item")});
+    return LI_NONE;
+}
+const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use) {
+    assert(kind != LI_NONE);
+    const Item *item = items->items[kind];
+    if (!item) {
+        const char *prefix = combine(s->arena, use,
+                                     specs[kind].kind == N_TRAIT ? " the trait marked `@lang("
+                                                                 : " the item marked `@lang(",
+                                     specs[kind].marker);
+        diagnose(s, (Problem){.span = span,
+                              .text = combine(s->arena, prefix,
+                                              ")`, which no package of the program declares", "")});
+    }
+    return item;
+}

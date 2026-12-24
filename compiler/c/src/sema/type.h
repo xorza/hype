@@ -19,6 +19,8 @@ typedef enum {
     SLICE_TYPE,
     SHARED_REF,
     MUT_REF,
+    RAW_PTR,
+    MUT_PTR,
     UNBOUND_INT,
     UNBOUND_FLOAT
 } TypeKind;
@@ -49,7 +51,7 @@ struct Parameter {
     size_t index;
     Type value_type, fallback;
     bool reading_default;
-    bool copyable, unsized, must_close;
+    bool copyable, unsized, must_close, exact;
 };
 
 typedef struct {
@@ -81,7 +83,7 @@ struct Variant {
 struct Record {
     size_t count, depth, expanding;
     Layout layout;
-    bool copyable, needs_drop, holds_ref, must_close, non_exhaustive;
+    bool copyable, needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
     Member *members;
     Variant *variants;
     size_t variant_count;
@@ -95,6 +97,7 @@ struct Record {
 
 Type primitive(const char *name);
 bool reference(Type type);
+bool pointer(Type type);
 bool holds_reference(Type type);
 Type slice_of(Arena *arena, Type element);
 Type array_of(Arena *arena, Type element, Argument length);

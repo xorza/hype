@@ -3,6 +3,10 @@ add_library(checks INTERFACE)
 if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
     # CMake's TinyCC module supplies neither the C99 flag nor COMPILE_WARNING_AS_ERROR.
     set(CMAKE_C_COMPILE_OPTIONS_WARNING_AS_ERROR -Werror)
+    # Without a depfile Ninja reuses objects compiled against old headers.
+    if(CMAKE_GENERATOR MATCHES "^Ninja")
+        set(CMAKE_DEPFILE_FLAGS_C "-MD -MF <DEP_FILE>")
+    endif()
     # TinyCC 0.9.27 diagnoses glibc's format attributes in <stdio.h> with -Wunsupported.
     target_compile_options(checks INTERFACE -std=c99 -Wall -Wwrite-strings)
 elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")

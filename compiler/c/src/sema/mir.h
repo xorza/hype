@@ -39,6 +39,9 @@ typedef enum {
     TO_SLICE,
     CAST,
     LENGTH,
+    REPEAT_VALUE,
+    QUERY_LAYOUT,
+    OFFSET,
     ASSEMBLE,
     CALCULATE,
     DISCRIMINANT,
@@ -57,6 +60,10 @@ typedef enum {
     STACK_FULL,
     INDEX_BOUNDS,
     SLICE_BOUNDS,
+    ALLOC_FAILED,
+    UNIMPLEMENTED,
+    REACHED_UNREACHABLE,
+    ASSERT_FAILED,
     CHAR_EDGE
 } Trap;
 typedef struct Instruction Instruction;
@@ -70,6 +77,7 @@ struct Instruction {
     Tag op;
     Function *callee;
     Operand *args;
+    size_t arity;
     size_t constant;
     Trap trap;
     uint64_t case_value;
@@ -98,6 +106,7 @@ size_t field_start(const Expr *e);
 size_t field_offset(Type type, size_t index);
 size_t input_count(const Instruction *i);
 Operand input_at(const Instruction *i, size_t index);
+size_t layout_value(const Instruction *i);
 Type written_type(const Instruction *i);
 size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
 void lower(Checked *checked);

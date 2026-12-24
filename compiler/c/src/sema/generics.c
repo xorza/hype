@@ -69,11 +69,11 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
         Argument arg = {.type = {.kind = TYPE_PARAM, .name = name, .parameter = p}};
         if (n->kind == N_VALUE_PARAM) {
             const Node *ty = required(n, R_TY);
-            Type type = read_type(c, ty);
+            Type type = ty->kind == N_NAME
+                            ? primitive(copy_text(c->arena, spelling(c->syntax, ty->first)))
+                            : unknown;
             if (type.kind != SIGNED && type.kind != UNSIGNED) {
-                if (type.kind != UNKNOWN) {
-                    check_error(c, ty, "a value parameter is of an integer type");
-                }
+                check_error(c, ty, "a value parameter is of an integer type");
                 type = primitive("usize");
             }
             p->value_type = type;
@@ -84,6 +84,8 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                 const Text ident = spelling(c->syntax, required(attr, R_VALUE)->first);
                 if (equals(ident, "unsized")) {
                     p->unsized = true;
+                } else if (equals(ident, "exact")) {
+                    p->exact = true;
                 } else if (equals(ident, "must_close")) {
                     p->must_close = true;
                 } else {
@@ -180,7 +182,8 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     p->reading_default = false;
     return p->fallback;
 }
-Type read_instance(Checker *c, const Item *item, const Node *n) {
+Type read_instance(Checker *c, const Item *item, const Node *site) {
+    const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
     Record *master = item->value.record;
     const Generics g = master->generics;
     const size_t written = n->kind == N_BRACKET ? count(child(n, R_ARGS)) : 0;
@@ -189,7 +192,7 @@ Type read_instance(Checker *c, const Item *item, const Node *n) {
         --min;
     }
     if (written < min || written > g.count) {
-        wrong_count(c, n, item->name, min, g.count, written);
+        wrong_count(c, site, item->name, min, g.count, written);
         return unknown;
     }
     if (declared_type(c, item, n).kind == UNKNOWN) {
