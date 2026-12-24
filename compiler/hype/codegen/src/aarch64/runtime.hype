@@ -4,11 +4,11 @@
 
 use aarch64.assembler.A64Assembler
 use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
-use aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
+use aarch64.reg.{SP, X0, X1, X19, X2, X20, X5, X9}
 use aarch64.runtime.{linux, macos}
 use collections.id.Id
-use core.panic.{assert, panic}
-use machine.{Machine, Mem, Start, Status}
+use core.panic.panic
+use machine.{Machine, Main, Mem, Start, Status, Then}
 use names.{Named, Names}
 use reg.Reg
 use system.System
@@ -27,11 +27,32 @@ comptime BYTES: Reg = X19
 
 comptime LEN: Reg = X20
 
+/// Runs the program's `main` and leaves its status in `x0`.
+fn run(asm: &mut A64Assembler, main: Main) {
+    let Main(runtime:, function:, status:) = main
+    if runtime is Some(runtime) {
+        asm.call(runtime)
+    }
+    asm.call(function)
+    if status == Status.Zero {
+        asm.mov_imm(X0, 0)
+    }
+}
+
+/// The function that is the program's `main` to the C library.
+pub(parent) fn write_main(asm: &mut A64Assembler, main: Main) {
+    asm.enter(&[], 0)
+    run(asm, main)
+    asm.leave(&[])
+}
+
 impl Runtime {
     /// The system starts the program here, with the stack it made.
     pub(parent) fn start(self: &mut Self, start: Start) {
-        let Start(words:, runtime:, main:, status:) = start
+        let Start(words:, then:) = start
         if self.system == System.Linux {
+            // What the loader left, which it asks the C library to run at the program's end.
+            self.asm.push(mov(X5, X0))
             linux.started(self.asm)
         }
         self.asm.address_of(X9, words)
@@ -45,14 +66,13 @@ impl Runtime {
         if self.system == System.Linux {
             linux.check_floor(self.asm, lacking)
         }
-        if runtime is Some(runtime) {
-            self.asm.call(runtime)
+        match then {
+            .Run(main) => {
+                run(self.asm, main)
+                self.exit()
+            },
+            .Library(main) => linux.start_library(self.asm, self.names, main),
         }
-        self.asm.call(main)
-        if status == Status.Zero {
-            self.asm.mov_imm(X0, 0)
-        }
-        self.exit()
         if self.system == System.Linux {
             self.asm.code.bind(lacking)
             let line = self.names.text(linux.LACKING)
@@ -81,11 +101,9 @@ impl Runtime {
         self.exit()
     }
 
-    /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
-    /// which ends the thread. A function of Hype keeps every register C's convention has kept.
+    /// Where the C library starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run`
+    /// has, which ends the thread. A function of Hype keeps every register C's convention has kept.
     pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
-        // Linux starts a thread itself.
-        assert(self.system == System.Macos)
         self.asm.enter(&[], 0)
         self.asm.call(run)
         self.asm.mov_imm(X0, 0)

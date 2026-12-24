@@ -505,6 +505,23 @@ impl LangShapes {
         self.function(LangItem.RuntimePanicLock, "runtime_panic_lock", "fn runtime_panic_lock()")
         // What an executable calls before its first function.
         self.function(LangItem.RuntimeStart, "runtime_start", "fn runtime_start()")
+        // How a thread starts and is waited for, and how on Linux in a program that loads a library.
+        self.function(
+            LangItem.StartThread,
+            "start_thread",
+            "fn start_thread(thread: *mut u64, argument: *mut u8) -> bool",
+        )
+        self.function(LangItem.WaitThread, "wait_thread", "fn wait_thread(thread: *mut u64)")
+        self.function(
+            LangItem.StartLinkedThread,
+            "start_linked_thread",
+            "fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool",
+        )
+        self.function(
+            LangItem.WaitLinkedThread,
+            "wait_linked_thread",
+            "fn wait_linked_thread(thread: *mut u64)",
+        )
         // What runs a `main` or a test that may wait.
         self.function(LangItem.RuntimeRun, "runtime_run", "fn runtime_run(job: &mut async fn())")
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.

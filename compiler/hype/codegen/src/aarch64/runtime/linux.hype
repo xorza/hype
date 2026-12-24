@@ -3,12 +3,14 @@
 //! kept.
 
 use aarch64.assembler.{A64Assembler, When}
-use aarch64.inst.{Cond, ImmOp, Inst, LogicalOp, Mask, MulAddOp, cmp_imm}
-use aarch64.reg.{SP, X0, X1, X10, X11, X2, X8, ZR}
+use aarch64.inst.{Cond, ImmOp, Inst, LogicalOp, Mask, MulAddOp, cmp_imm, mov}
+use aarch64.reg.{FP, LR, SP, X0, X1, X10, X11, X2, X3, X4, X6, X8, ZR}
 use code.Label
+use collections.id.Id
 use core.panic.panic
 use extension.Extension
-use machine.Mem
+use machine.{Machine, Mem}
+use names.{Named, Names}
 use width.Width
 
 /// `write(fd, bytes, len)`.
@@ -60,6 +62,22 @@ pub(parent) fn check_floor(asm: &mut A64Assembler, lacking: Label) {
     let mask = Mask.new(HWCAP_ATOMICS) else { panic("one bit is a run of ones") }
     asm.push(Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: X11, mask:))
     asm.branch_if(Cond.Eq, lacking)
+}
+
+/// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
+/// which does not return: given `main`, the count in `x0`, the arguments' pointers in `x1`, no function of
+/// the program to run before or after it, in `x5` what the loader has run at the end, and where the stack is.
+pub(parent) fn start_library(asm: &mut A64Assembler, names: &mut Names, main: Id[Named]) {
+    // No caller's frame is above it.
+    asm.mov_imm(FP, 0)
+    asm.mov_imm(LR, 0)
+    asm.push(mov(X2, X1))
+    asm.push(mov(X1, X0))
+    asm.mov_imm(X3, 0)
+    asm.mov_imm(X4, 0)
+    asm.offset(ImmOp.Add, X6, SP, 0)
+    asm.address_of(X0, main)
+    asm.call_import(names.import("__libc_start_main", Some("libc.so.6")), None)
 }
 
 /// `x0` is how many of the `x2` bytes at `x1` the system wrote.

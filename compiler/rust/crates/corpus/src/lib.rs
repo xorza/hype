@@ -6,6 +6,7 @@
 mod byte_reader;
 mod corpus;
 mod debug_info;
+mod dynamic;
 mod executable;
 mod fixture;
 mod mismatch;
@@ -18,6 +19,7 @@ mod suite;
 
 pub use crate::corpus::{Corpus, Half, Mode, Outcome};
 pub use crate::debug_info::{DebugCall, DebugFunction, DebugInfo, DebugRow};
+pub use crate::dynamic::Dynamic;
 pub use crate::executable::{Executable, Section};
 pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
 pub use crate::mismatch::{Mismatch, MismatchKind};

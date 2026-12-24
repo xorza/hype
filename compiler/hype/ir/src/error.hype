@@ -6,8 +6,11 @@ use sema.program.instance.InstanceId
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)
 export enum Unbuilt {
-    /// A call of an external function on Linux, where an executable links no library.
+    /// A call of an external function that names no library, on Linux, where none is the system's.
     NoExtern(callee: DefId),
+    /// Calls of functions of one name from two libraries, on Linux, where the loader looks a name up in
+    /// every library.
+    TwoLibraries(callee: DefId, other: DefId),
     /// A call of a function of a library the program names, on macOS, where an executable links the
     /// system's alone.
     NoLibrary(callee: DefId),

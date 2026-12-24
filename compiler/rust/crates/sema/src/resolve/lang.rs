@@ -129,10 +129,10 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
-                    LangItem::RuntimeLock | LangItem::RuntimeUnlock => {
+                    LangItem::RuntimeLock | LangItem::RuntimeUnlock | LangItem::WaitThread => {
                         self.is_plain_fn(def, signature, &[WORD], LangTy::Unit)
                     }
-                    LangItem::RuntimeStartThread => {
+                    LangItem::RuntimeStartThread | LangItem::StartThread => {
                         self.is_plain_fn(def, signature, &[WORD, BYTES], LangTy::Bool)
                     }
                     LangItem::RuntimeThread | LangItem::RuntimeChild => {

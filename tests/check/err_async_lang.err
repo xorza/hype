@@ -4,3 +4,9 @@ fn runtime_run(job: &mut fn()) { }
 src/main.hype:7:10: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
 async fn runtime_start() { }
          ^^^^^^^^^^^^^
+src/main.hype:12:4: error: `@lang(start_linked_thread)` marks an item of another shape: `start_linked_thread` is the function `fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool`
+fn start_linked_thread(thread: *mut u64, argument: *mut u8) { }
+   ^^^^^^^^^^^^^^^^^^^
+src/main.hype:15:4: error: `@lang(wait_linked_thread)` marks an item of another shape: `wait_linked_thread` is the function `fn wait_linked_thread(thread: *mut u64)`
+fn wait_linked_thread(thread: u64) { }
+   ^^^^^^^^^^^^^^^^^^

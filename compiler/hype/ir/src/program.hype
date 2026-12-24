@@ -1,6 +1,7 @@
 use build.Builder
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, min}
+use core.iter.Iterator
 use core.map.Map
 use core.marker.{Copy, Sync}
 use core.mem.replace
@@ -12,13 +13,15 @@ use dump.dump
 use error.Unbuilt
 use function.Function
 use inline.{Facts, Finished, Going, Inliner}
-use inst.Op
+use inst.{Callee, Op}
 use layers.{Calls, Layers}
 use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program
+use sema.program.def.DefId
 use sema.program.instance.InstanceId
 use std.threads.Threads
+use target.platform.Os
 use thread.Threader
 use verify.{Stage, Verify, verify}
 
@@ -41,6 +44,8 @@ export struct Functions {
     /// In the order they are first reached: what the program starts at, then what each of those
     /// before names.
     export list: Map[InstanceId, Function],
+    /// Whether one calls a function of a library.
+    export calls_library: bool,
 }
 
 /// What the steps that make a function are held to.
@@ -138,10 +143,11 @@ impl Functions {
                 }
             }
         })
-        mut left = Functions(list: Map.new(heap))
+        mut left = Functions(list: Map.new(heap), calls_library: false)
         mut nth = 0_usize
         for function in gather(heap, workers.as_mut_slice(), next) {
             let function = function.move() else { panic("each is made") }
+            left.calls_library = left.calls_library || calls_library(&function)
             left.list.insert(reached.list[nth], function.move()).drop()
             nth += 1
         }
@@ -167,8 +173,79 @@ fn build_all(
     workers: &mut [Worker],
 ) -> Result[Vec[Function], Unbuilt]
         uses Threads {
+    mut functions: Vec[Function] = Vec.new(steps.heap)
+    build_reached(steps, reached, workers, &mut functions)?
+    if steps.program.target.os == Os.Linux && loads_library(steps, functions.as_slice())? {
+        link_threads(steps.program, functions.as_mut_slice(), reached)?
+        build_reached(steps, reached, workers, &mut functions)?
+    }
+    Ok(functions.move())
+}
+
+fn calls_library(function: &Function) -> bool {
+    function.insts.iter().any(|inst| inst.op is .Call(callee: .Extern(..), ..))
+}
+
+/// Whether a function of a library is called, on Linux: an error where two of one name are, of two
+/// libraries.
+fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] {
     let Steps(heap:, program:, ..) = steps
-    mut functions: Vec[Function] = Vec.new(heap)
+    mut called: Map[&Str, DefId] = Map.new(heap)
+    for function in functions {
+        for inst in &function.insts {
+            let callee = match inst.op {
+                .Call(callee: .Extern(callee), ..) => callee,
+                _ => continue,
+            }
+            let def = program.instances[callee].def
+            let name = program.name(def)
+            let other = *(called.get(&name) else { &def })
+            if program.library_of(def) != program.library_of(other) {
+                fail Unbuilt.TwoLibraries(callee: def, other:)
+            }
+            called.insert(name, other).drop()
+        }
+    }
+    Ok(!called.is_empty())
+}
+
+/// Puts the C library's threads in the place of the library's own: what loads a library needs them, and
+/// whether a program does is known once all it reaches is.
+fn link_threads(
+    program: &Program,
+    functions: &mut [Function],
+    reached: &mut Reached,
+) -> Result[(), Unbuilt] {
+    let threads = program.threads()
+    for function in functions {
+        for value in function.insts.ids() {
+            let (callee:, args:) = match function.insts[value].op {
+                .Call(callee: .Function(callee), args:) => (callee:, args:),
+                _ => continue,
+            }
+            for (alone:, linked:) in &threads {
+                if *alone == Some(callee) {
+                    let linked = *linked else {
+                        fail Unbuilt.NoRuntime(program.instances[callee].def)
+                    }
+                    function.insts[value].op = Op.Call(callee: Callee.Function(linked), args:)
+                    reached.meet(linked)
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Builds each function reached that `functions` has not yet, and those it reaches.
+fn build_reached(
+    steps: Steps,
+    reached: &mut Reached,
+    workers: &mut [Worker],
+    functions: &mut Vec[Function],
+) -> Result[(), Unbuilt]
+        uses Threads {
+    let Steps(heap:, program:, ..) = steps
     // An instance is met once, so this ends after the program's.
     while functions.len() < reached.list.len() {
         let start = functions.len()
@@ -211,7 +288,7 @@ fn build_all(
             reached.function(&functions[nth])
         }
     }
-    Ok(functions.move())
+    Ok(())
 }
 
 /// Runs `make` for each of `count` numbers by several threads, each number once, and gives what each

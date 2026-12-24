@@ -81,7 +81,6 @@ pub unsafe fn clone_child(
 ) -> isize
 
 /// The address of what `pthread_create` and `CreateThread` start, which gives its word to
-/// `runtime_thread`.
+/// `runtime_thread`. On Linux `start_linked_thread` alone may ask for it.
 @intrinsic
-@when(target.os != Os.Linux)
 pub fn thread_entry() -> usize

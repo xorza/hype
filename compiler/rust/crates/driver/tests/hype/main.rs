@@ -19,6 +19,7 @@ mod debug_info;
 mod debugger;
 mod formatter;
 mod host;
+mod libraries;
 mod lsp;
 mod messages;
 mod processor;

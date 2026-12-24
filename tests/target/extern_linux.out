@@ -1,6 +1,6 @@
 === aarch64-linux: build
 --- stderr
-error: an executable for Linux links no library, so it has no external function `getpid`
+error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
 --- status 1
 === aarch64-macos: build
 --- status 0
@@ -9,7 +9,7 @@ error: an executable for Linux links no library, so it has no external function 
 --- status 0
 === x86_64-linux: build
 --- stderr
-error: an executable for Linux links no library, so it has no external function `getpid`
+error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
 --- status 1
 === x86_64-windows: build
 --- status 0

@@ -1,0 +1,47 @@
+//! The threads of a program for Linux that loads a library. They are glibc's own, as each has memory that
+//! C's functions keep `errno` and the heap's free blocks in: a thread started without it writes to that of
+//! the thread that started it. The compiler puts these two in the place of `system.start_thread` and
+//! `system.wait_thread` in such a program, and no other reaches them: what the language names takes no
+//! condition.
+
+use intrinsics.thread_entry
+
+comptime STACK = 0x800000_usize
+
+// Its functions are in `libc.so.6` since glibc 2.34, and before that here alone. A name is looked up in every
+// library, so one name of the file finds either.
+unsafe extern "libpthread.so.0" fn pthread_attr_destroy(attributes: *mut u8) -> i32
+unsafe extern "libpthread.so.0" fn pthread_attr_init(attributes: *mut u8) -> i32
+unsafe extern "libpthread.so.0" fn pthread_attr_setstacksize(
+    attributes: *mut u8,
+    size: usize,
+) -> i32
+unsafe extern "libpthread.so.0" fn pthread_create(
+    thread: *mut u64,
+    attributes: *u8,
+    start: usize,
+    argument: *mut u8,
+) -> i32
+unsafe extern "libpthread.so.0" fn pthread_join(thread: u64, result: usize) -> i32
+
+@lang(start_linked_thread)
+fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    // A `pthread_attr_t`, 56 bytes on x86-64 and 64 on aarch64.
+    mut attributes: Array[u64, 8] = Array.filled(0)
+    let at: *mut Array[u64, 8] = &mut attributes
+    unsafe {
+        if pthread_attr_init(at.cast()) != 0 {
+            return false
+        }
+        let is_sized = pthread_attr_setstacksize(at.cast(), STACK) == 0
+        let is_started = is_sized &&
+            pthread_create(thread, at.cast(), thread_entry(), argument) == 0
+        pthread_attr_destroy(at.cast()).drop()
+        is_started
+    }
+}
+
+@lang(wait_linked_thread)
+fn wait_linked_thread(thread: *mut u64) {
+    unsafe { pthread_join(thread.read(), 0) }.drop()
+}

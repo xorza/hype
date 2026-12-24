@@ -3,15 +3,15 @@
 //! program, each system in its own way: a file here a system, with the same functions.
 
 use collections.id.Id
-use core.panic.{assert, panic}
-use machine.{Machine, Mem, Start, Status}
+use core.panic.panic
+use machine.{Machine, Main, Mem, Start, Status, Then}
 use names.{Named, Names}
 use reg.Reg
 use system.System
 use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst}
-use x86_64.reg.{R12, RAX, RBX, RCX, RDI, RDX, RSI}
+use x86_64.reg.{R12, R9, RAX, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{floor, linux, windows}
 
 /// One function of the runtime as it is written.
@@ -27,6 +27,25 @@ comptime BYTES: Reg = RBX
 
 comptime LEN: Reg = R12
 
+/// Runs the program's `main` and leaves its status in `rax`.
+fn run(asm: &mut X64Assembler, main: Main) {
+    let Main(runtime:, function:, status:) = main
+    if runtime is Some(runtime) {
+        asm.call(runtime)
+    }
+    asm.call(function)
+    if status == Status.Zero {
+        asm.mov_imm(RAX, 0)
+    }
+}
+
+/// The function that is the program's `main` to the C library.
+pub(parent) fn write_main(asm: &mut X64Assembler, main: Main) {
+    asm.enter(&[], 0)
+    run(asm, main)
+    asm.leave(&[])
+}
+
 impl Runtime {
     /// The bytes a function here needs of the stack to ask the system.
     fn frame_size(self: &Self) -> u64 {
@@ -40,10 +59,12 @@ impl Runtime {
     /// The system starts the program here, with the stack it made. Windows leaves nothing on it
     /// to keep in `words`.
     pub(parent) fn start(self: &mut Self, start: Start) {
-        let Start(words:, runtime:, main:, status:) = start
+        let Start(words:, then:) = start
         let lacking = self.asm.code.label()
         match self.system {
             .Linux => {
+                // What the loader left, which it asks the C library to run at the program's end.
+                self.asm.mov(R9, RDX)
                 floor.check(self.asm, lacking)
                 linux.started(self.asm)
                 self.asm.address_of(RBX, words)
@@ -57,14 +78,13 @@ impl Runtime {
                 floor.check(self.asm, lacking)
             },
         }
-        if runtime is Some(runtime) {
-            self.asm.call(runtime)
+        match then {
+            .Run(main) => {
+                run(self.asm, main)
+                self.exit()
+            },
+            .Library(main) => linux.start_library(self.asm, self.names, main),
         }
-        self.asm.call(main)
-        if status == Status.Zero {
-            self.asm.mov_imm(RAX, 0)
-        }
-        self.exit()
         self.asm.code.bind(lacking)
         let line = self.names.text(floor.LACKING)
         self.asm.address_of(RDI, line.name)
@@ -94,15 +114,25 @@ impl Runtime {
         self.exit()
     }
 
-    /// Where Windows starts a thread, with a word: runs `run`, given the word, and ends the thread,
-    /// so the registers Windows would have back are never missed.
+    /// Where a library starts a thread, with a word: runs `run`, given the word, and ends the thread.
+    /// glibc's thread ends as this returns 0, and a function of Hype keeps every register it has kept.
+    /// Windows' ends here, so the registers it would have back are never missed.
     pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
-        // Linux starts a thread itself.
-        assert(self.system == System.Windows)
-        self.asm.enter(&[], windows.FRAME_SIZE)
-        self.asm.mov(RDI, RCX)
-        self.asm.call(run)
-        windows.exit_thread(self.asm, self.names)
+        match self.system {
+            .Linux => {
+                self.asm.enter(&[], 0)
+                self.asm.call(run)
+                self.asm.mov_imm(RAX, 0)
+                self.asm.leave(&[])
+            },
+            .Macos => { panic("no code is written for macOS on x86-64") },
+            .Windows => {
+                self.asm.enter(&[], windows.FRAME_SIZE)
+                self.asm.mov(RDI, RCX)
+                self.asm.call(run)
+                windows.exit_thread(self.asm, self.names)
+            },
+        }
     }
 
     /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system

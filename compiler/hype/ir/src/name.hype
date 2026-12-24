@@ -11,7 +11,7 @@ use sema.program.vtable.VTableId
 export enum Name {
     /// A function with a body.
     Function(instance: InstanceId),
-    /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
+    /// Where the system's library starts a thread: it calls the library's `runtime_thread`, this
     /// instance.
     ThreadEntry(runtime: InstanceId),
     /// The text of a string literal.

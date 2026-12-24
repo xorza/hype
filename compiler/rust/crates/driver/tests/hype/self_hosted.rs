@@ -690,7 +690,7 @@ fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
 }
 
 /// An executable for Windows loads each library that a function it calls is declared of, and no
-/// other. One for macOS and one for Linux have none.
+/// other. One for macOS has none, and on Linux each is named.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn an_executable_loads_the_libraries_its_functions_name() {
@@ -762,8 +762,8 @@ fn never_called() { unsafe { unused() } }
     let of_macos = "--- stderr\nerror: an executable for macOS links the system's library alone, \
                     so it has no `WSASetLastError` of `ws2_32.dll`\n--- status 1\n";
     assert_eq!(built("aarch64-macos"), of_macos);
-    let of_linux = "--- stderr\nerror: an executable for Linux links no library, so it has no \
-                    external function `WSASetLastError`\n--- status 1\n";
+    let of_linux = "--- stderr\nerror: an external function names its library on Linux, as \
+                    `extern \"libc.so.6\"`, and `GetTickCount64` names none\n--- status 1\n";
     assert_eq!(built("x86_64-linux"), of_linux);
 }
 

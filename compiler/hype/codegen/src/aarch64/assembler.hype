@@ -5,7 +5,7 @@ use aarch64.inst.{
     LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
-use aarch64.runtime.{Runtime, linux}
+use aarch64.runtime.{Runtime, linux, write_main}
 use arguments.{Convention, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
@@ -25,7 +25,7 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
@@ -517,6 +517,10 @@ impl Machine for A64Assembler {
     fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
+    }
+
+    fn write_main(self: &mut Self, main: Main) {
+        write_main(self, main)
     }
 
     fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]]) {

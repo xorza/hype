@@ -4,8 +4,8 @@ unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// An external function reached on Linux, where an executable links no library: reached
-// though it never runs. On macOS its branch is not compiled.
+// An external function reached on Linux that names no library: reached though it never runs. On macOS its
+// branch is not compiled.
 use std.out.Out
 use core.target
 use core.target.Os

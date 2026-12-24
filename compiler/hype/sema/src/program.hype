@@ -1294,6 +1294,23 @@ impl Program {
         self.lang_instance(LangItem.RuntimeStart)
     }
 
+    /// How a program starts a thread, and how it waits for one: the library's functions, and those that
+    /// stand in their place in a program for Linux that loads a library.
+    export fn threads(
+        self: &Self,
+    ) -> Array[(alone: Option[InstanceId], linked: Option[InstanceId]), 2] {
+        [
+            (
+                alone: self.lang_instance(LangItem.StartThread),
+                linked: self.lang_instance(LangItem.StartLinkedThread),
+            ),
+            (
+                alone: self.lang_instance(LangItem.WaitThread),
+                linked: self.lang_instance(LangItem.WaitLinkedThread),
+            ),
+        ]
+    }
+
     /// The instance of a function of the library's with no generic parameter.
     fn lang_instance(self: &Self, item: LangItem) -> Option[InstanceId] {
         let def = self.lang.get(item)?

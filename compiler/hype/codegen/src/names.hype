@@ -23,7 +23,10 @@ pub enum Item {
     Start,
     /// What a failed check calls.
     Panic,
-    /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
+    /// What the C library calls once it is set up, in a program for Linux that loads a library: it calls
+    /// `main`.
+    Main,
+    /// Where the system's library starts a thread: it calls the library's `runtime_thread`, this
     /// instance.
     ThreadEntry(runtime: InstanceId),
     /// An instance of a function with a body.

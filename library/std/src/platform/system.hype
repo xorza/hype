@@ -444,8 +444,10 @@ pub unsafe fn processors() -> usize {
 }
 
 /// Starts a thread that runs `runtime_thread`, given `argument`, with a stack of 8 MiB, and fills the
-/// two words at `thread`. `false` where the system has none to give.
-pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+/// two words at `thread`. `false` where the system has none to give. In a program for Linux that loads a
+/// library `linked.start_linked_thread` stands in its place.
+@lang(start_thread)
+pub fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     unsafe {
         comptime match target.os {
             .Linux => linux.start_thread(thread, argument),
@@ -455,8 +457,10 @@ pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     }
 }
 
-/// Waits for the end of a thread `start_thread` started, once.
-pub unsafe fn wait_thread(thread: *mut u64) {
+/// Waits for the end of a thread `start_thread` started, once. In a program for Linux that loads a library
+/// `linked.wait_linked_thread` stands in its place.
+@lang(wait_thread)
+pub fn wait_thread(thread: *mut u64) {
     unsafe {
         comptime match target.os {
             .Linux => linux.wait_thread(thread),

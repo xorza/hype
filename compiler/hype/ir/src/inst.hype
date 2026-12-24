@@ -105,7 +105,7 @@ export enum Op {
 export enum Callee {
     /// One with a body.
     Function(instance: InstanceId),
-    /// One of the system's library.
+    /// One of a library.
     Extern(instance: InstanceId),
     /// The one in a slot of the table at an address.
     Slot(table: ValueId, slot: u32),

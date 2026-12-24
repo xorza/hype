@@ -15,7 +15,7 @@ use frame.Frame
 use ir.name.Name
 use ir.program.Functions
 use ir.verify.{Stage, Verify, verify}
-use machine.{Machine, Start, Status}
+use machine.{Machine, Main, Start, Status, Then}
 use names.{Item, Names}
 use plan.Plan
 use registers.Registers
@@ -173,6 +173,23 @@ impl[M: Machine] Writer[M] {
         }
     }
 
+    /// Names what runs the program.
+    fn main(self: &mut Self, job: Job) -> Main {
+        let program = job.program
+        let function = self.names.function(Item.Instance(job.entry))
+        let ret = program.signature_types(job.entry).ret
+        let status = if repr(program, ret) == Repr.Scalar(Scalar.Unit) {
+            Status.Zero
+        } else {
+            Status.Returned
+        }
+        let runtime = match program.runtime_start() {
+            Some(runtime) => Some(self.names.function(Item.Instance(runtime))),
+            None => None,
+        }
+        Main(runtime:, function:, status:)
+    }
+
     /// Writes the code of a function into the assembler, in place of what it held.
     fn write(self: &mut Self, job: Job, item: Item) -> Result[(), CodegenError] {
         let program = job.program
@@ -180,20 +197,18 @@ impl[M: Machine] Writer[M] {
         self.asm.clear()
         match item {
             .Start => {
-                let main = self.names.function(Item.Instance(job.entry))
-                let words = self.names.data(Name.StartData)
-                let ret = program.signature_types(job.entry).ret
-                let status = if repr(program, ret) == Repr.Scalar(Scalar.Unit) {
-                    Status.Zero
+                let is_linked = system == System.Linux && job.functions.calls_library
+                let then = if is_linked {
+                    Then.Library(self.names.function(Item.Main))
                 } else {
-                    Status.Returned
+                    Then.Run(self.main(job))
                 }
-                let runtime = match program.runtime_start() {
-                    Some(runtime) => Some(self.names.function(Item.Instance(runtime))),
-                    None => None,
-                }
-                let start = Start(words:, runtime:, main:, status:)
-                self.asm.write_start(&mut self.names, system, start)
+                let words = self.names.data(Name.StartData)
+                self.asm.write_start(&mut self.names, system, Start(words:, then:))
+            },
+            .Main => {
+                let main = self.main(job)
+                self.asm.write_main(main)
             },
             .Panic => {
                 let lock = match program.panic_lock() {
@@ -266,6 +281,7 @@ fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodeP
 fn push_symbol(out: &mut String, program: &Program, item: Item) {
     match item {
         .Start => out.append("_start"),
+        .Main => out.append("run"),
         .Panic => out.append("panic"),
         .ThreadEntry(..) => out.append("thread"),
         .Instance(value) => out.append(instance_path(program, program.instances[value])),

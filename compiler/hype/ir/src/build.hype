@@ -1159,12 +1159,13 @@ impl Building {
             },
             .Instance(called) => match program.intrinsic_of(called) {
                 None => if program.is_extern(called) {
-                    if program.target.os == Os.Linux {
-                        fail Unbuilt.NoExtern(program.instances[called].def)
-                    }
-                    if program.target.os == Os.Macos &&
-                            program.library_of(program.instances[called].def) is Some(_) {
-                        fail Unbuilt.NoLibrary(program.instances[called].def)
+                    let def = program.instances[called].def
+                    match program.target.os {
+                        .Linux => if program.library_of(def) is None { fail Unbuilt.NoExtern(def) },
+                        .Macos => if program.library_of(def) is Some(_) {
+                            fail Unbuilt.NoLibrary(def)
+                        },
+                        .Windows => { },
                     }
                     (callee: Callee.Extern(called), state: None)
                 } else {
@@ -1218,7 +1219,9 @@ impl Building {
                 self.push(Op.Syscall(args:, run:), Class.Word)
             },
             .ThreadEntry => {
-                if is_linux {
+                let threads = program.threads()
+                let is_linked = threads.iter().any(|by| by.linked == Some(self.instance))
+                if is_linux && !is_linked {
                     fail Unbuilt.NoThreadEntry(self.instance)
                 }
                 let run = runtime(program, called, intrinsic)?

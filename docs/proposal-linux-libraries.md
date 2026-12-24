@@ -46,9 +46,19 @@ unsafe extern "libsqlite3.so.0" fn sqlite3_libversion_number() -> i32
   there before the program starts. Refused: a table of jumps, as the code calls through the address itself.
 - **The libraries are searched in the order reached, `libpthread.so.0` and `libc.so.6` last**, as a C compiler names them last, so a
   library with its own `malloc` is asked before C's.
+- **`std` writes both ways to start a thread and to wait for one, and the backend puts glibc's in the place of the other**, once all that
+  the program reaches is known. `platform/linked.hype` has them, by an `extern` as any other. Refused: the backend's own instructions
+  for them, twice, as the start of a thread is a call of five functions.
+- **They are `libpthread.so.0`'s.** glibc has them in `libc.so.6`
+  [since 2.34](https://sourceware.org/pipermail/libc-alpha/2021-August/129718.html) and keeps an empty file of the old name, so one
+  name serves both.
+- **A function of one name from two libraries is an error of `build` on Linux**, as the loader looks a name up in every library and one
+  would run for both. Refused: the first one's for both, which nobody would see.
+- **A panic ends the program by a system call, as before**, and what C holds of its files is lost, as C's own `abort` leaves it. Refused:
+  `exit`, which runs what the libraries have for the end while other threads still use them.
+- **The one in Rust knows the two functions that are replaced**, as it reads the same `std`, and nothing more.
 
 ## Batches
 
-3. The start, the end and the threads.
 4. macOS: a library by the path in the string, whose error of `build` goes.
 5. A library built in a test, with a constructor, a call from several threads and one that prints to a pipe. Then `DESIGN.md`.

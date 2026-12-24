@@ -2,13 +2,15 @@
 //! result in `rax`, a number below zero where it failed. Every other register is kept but
 //! `rcx` and `r11`.
 
+use collections.id.Id
 use extension.Extension
-use machine.Mem
+use machine.{Machine, Mem}
+use names.{Named, Names}
 use reg.Reg
 use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Inst, ShiftOp}
-use x86_64.reg.{RAX, RCX, RDI, RDX, RSI, RSP}
+use x86_64.reg.{R8, RAX, RBP, RCX, RDI, RDX, RSI, RSP}
 
 /// `write(fd, bytes, len)`.
 comptime SYS_WRITE: u64 = 1
@@ -29,6 +31,23 @@ pub(parent) fn started(asm: &mut X64Assembler) {
     asm.push(Inst.ShiftImm(op: ShiftOp.Shl, rd: RDX, by: 3))
     asm.arith(BinaryOp.Add, RDX, RCX)
     asm.arith_imm(BinaryOp.Add, RDX, 8)
+}
+
+/// Calls the C library's [start](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html),
+/// which does not return: given `main`, what [`started`] left, no function of the program to run before or
+/// after it, in `r9` what the loader has run at the end, and where the stack is.
+pub(parent) fn start_library(asm: &mut X64Assembler, names: &mut Names, main: Id[Named]) {
+    // No caller's frame is above it.
+    asm.mov_imm(RBP, 0)
+    asm.mov(RSI, RAX)
+    asm.mov(RDX, RCX)
+    asm.mov_imm(RCX, 0)
+    asm.mov_imm(R8, 0)
+    asm.address_of(RDI, main)
+    // The first keeps the stack pointer at a multiple of 16.
+    asm.push(Inst.Push(RAX))
+    asm.push(Inst.Push(RSP))
+    asm.call_system(names.import("__libc_start_main", Some("libc.so.6")))
 }
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to a file, or a number

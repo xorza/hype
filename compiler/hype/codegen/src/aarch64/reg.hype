@@ -12,6 +12,14 @@ pub(parent) comptime X1: Reg = Reg(number: 1)
 
 pub(parent) comptime X2: Reg = Reg(number: 2)
 
+pub(parent) comptime X3: Reg = Reg(number: 3)
+
+pub(parent) comptime X4: Reg = Reg(number: 4)
+
+pub(parent) comptime X5: Reg = Reg(number: 5)
+
+pub(parent) comptime X6: Reg = Reg(number: 6)
+
 /// Where a caller passes the address of a result that is returned in memory, and the
 /// number of a system call.
 pub(parent) comptime X8: Reg = Reg(number: 8)

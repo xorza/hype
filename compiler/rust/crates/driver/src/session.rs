@@ -162,8 +162,8 @@ impl Session {
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
-                "error: an executable for Linux links no library, so it has no external \
-                 function `{}`",
+                "error: an external function names its library on Linux, as \
+                 `extern \"libc.so.6\"`, and `{}` names none",
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::FrameTooLarge { instance }) => {

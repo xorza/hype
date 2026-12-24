@@ -18,7 +18,7 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, Need, Needs, RegSet, Registers}
@@ -32,7 +32,7 @@ use x86_64.encoding.is_imm32
 use x86_64.inst
 use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
 use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
-use x86_64.runtime.{Runtime, linux}
+use x86_64.runtime.{Runtime, linux, write_main}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
@@ -622,6 +622,10 @@ impl Machine for X64Assembler {
     fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
+    }
+
+    fn write_main(self: &mut Self, main: Main) {
+        write_main(self, main)
     }
 
     fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]]) {

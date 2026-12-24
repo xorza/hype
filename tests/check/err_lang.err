@@ -106,7 +106,13 @@ fn runtime_child(argument: usize) { }
 src/other.hype:84:4: error: `@lang(runtime_panic_lock)` marks an item of another shape: `runtime_panic_lock` is the function `fn runtime_panic_lock()`
 fn runtime_panic_lock(thread: u64) { }
    ^^^^^^^^^^^^^^^^^^
-src/other.hype:87:4: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
+src/other.hype:87:4: error: `@lang(start_thread)` marks an item of another shape: `start_thread` is the function `fn start_thread(thread: *mut u64, argument: *mut u8) -> bool`
+fn start_thread(thread: *mut u64, argument: *mut u8) { }
+   ^^^^^^^^^^^^
+src/other.hype:89:4: error: `@lang(wait_thread)` marks an item of another shape: `wait_thread` is the function `fn wait_thread(thread: *mut u64)`
+fn wait_thread(argument: *mut u8) { }
+   ^^^^^^^^^^^
+src/other.hype:92:4: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
 fn runtime_start() -> u8 { 0 }
    ^^^^^^^^^^^^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it
