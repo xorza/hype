@@ -57,6 +57,5 @@ parser and of the check passed with it. It had no `Self` in a default, none of t
 
 ## Batches
 
-4. **`Command`**, and each place that builds one. Then `DESIGN.md`: what is decided here and is not there yet.
 5. **The language server** shows a default where it lists a struct's fields, as the call is typed. The pin of the Zed extension moves once
    the grammar is pushed.

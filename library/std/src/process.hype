@@ -22,12 +22,12 @@ export struct Command {
     /// quoting keeps its arguments apart.
     export program: &Str,
     /// What follows its name. One that holds a zero byte is an error.
-    export args: &[&Str],
+    export args: &[&Str] = &[],
     /// What its environment has besides this program's, or in place of what that has of the name.
-    export vars: &[Variable],
+    export vars: &[Variable] = &[],
     /// The folder it runs in: this program's where there is none.
-    export folder: Option[&Str],
-    export streams: Streams,
+    export folder: Option[&Str] = None,
+    export streams: Streams = Streams.Shared,
 }
 
 /// A variable of a child's environment. A name that is empty, holds a `=` or a zero byte, or stands

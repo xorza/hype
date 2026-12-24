@@ -69,7 +69,7 @@ fn start(
     streams: Streams,
 ) -> Result[Child, IoError] from Processes
         uses Processes {
-    Child.start(&Command(program:, args:, vars: &[], folder:, streams:))
+    Child.start(&Command(program:, args:, folder:, streams:))
 }
 
 /// Runs a child to its end.
@@ -142,25 +142,13 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
     let path = path else { panic("each system sets it") }
     let args = ["vars", "PATH", "HYPE_A", "HYPE_B", "HYPE_C"]
     let vars = [Variable(name: "HYPE_A", value: "a = é"), Variable(name: "HYPE_B", value: "")]
-    let command = Command(
-        program: this,
-        args: &args,
-        vars: &vars,
-        folder: None,
-        streams: Streams.Read,
-    )
+    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read)
     let given = read(heap, Child.start(&command)?, 4096)?
     let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
     assert(given.output == expected)
     // One that is set takes the place of the one there is, whose name Windows writes `Path`.
     let vars = [Variable(name: "PATH", value: "x"), Variable(name: "HYPE_B", value: "b")]
-    let command = Command(
-        program: this,
-        args: &args,
-        vars: &vars,
-        folder: None,
-        streams: Streams.Read,
-    )
+    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read)
     let given = read(heap, Child.start(&command)?, 4096)?
     assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
     let wrong = [
@@ -173,13 +161,7 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
     for nth in 0..wrong.len() {
         let one = Variable(name: wrong[nth].name, value: wrong[nth].value)
         let vars = [Variable(name: "PATH", value: "x"), one.move()]
-        let command = Command(
-            program: this,
-            args: &[],
-            vars: &vars,
-            folder: None,
-            streams: Streams.Read,
-        )
+        let command = Command(program: this, vars: &vars, streams: Streams.Read)
         match Child.start(&command) {
             Ok(child) => {
                 stopped(child.move()).drop()

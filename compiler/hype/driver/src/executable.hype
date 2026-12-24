@@ -16,7 +16,7 @@ use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use std.clock.Clock
 use std.fs.{Fs, OpenMode}
-use std.process.{Child, Command, Processes, Streams}
+use std.process.{Child, Command, Processes}
 use std.threads.Threads
 use target.platform.Os
 use whole_file
@@ -90,9 +90,7 @@ fn written(
 /// has none, that is the error, as it prints.
 pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
         uses Processes {
-    let shared = Streams.Shared
-    let command = Command(program:, args:, vars: &[], folder: None, streams: shared)
-    let ended = match Child.start(&command) {
+    let ended = match Child.start(&Command(program:, args:)) {
         Ok(child) => child.wait(),
         Err(cause) => Err(cause),
     }

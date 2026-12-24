@@ -10,7 +10,7 @@ use platform.system.bytes_at
 use platform.text_list.each_kept
 use platform.utf16.Units
 use platform.windows_start.args_of
-use process.{Command, Streams, Variable}
+use process.{Command, Variable}
 
 comptime SPACE = 0x20_u16
 comptime QUOTE = 0x22_u16
@@ -214,9 +214,7 @@ test "a line is split into the arguments it is of" {
         "\"\"",
     ]
     let program = "a b\\c.exe"
-    let line = WideText.line(
-        &Command(program:, args: &args, vars: &[], folder: None, streams: Streams.Read),
-    )
+    let line = WideText.line(&Command(program:, args: &args))
     let texts = unsafe { args_of(line.start) }
     assert(texts.count == args.len() + 1)
     unsafe {
@@ -230,9 +228,7 @@ test "a line is split into the arguments it is of" {
 test "a line is quoted by the rules of C" {
     // The name's backslash is itself, and of an argument those before a quote are doubled.
     let args = ["a\\\"b\\", "c\\d"]
-    let line = WideText.line(
-        &Command(program: "p\\", args: &args, vars: &[], folder: None, streams: Streams.Read),
-    )
+    let line = WideText.line(&Command(program: "p\\", args: &args))
     let expected = "\"p\\\" \"a\\\\\\\"b\\\\\" \"c\\d\"\0"
     assert(line.len == expected.len())
     mut at = 0_usize

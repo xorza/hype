@@ -389,7 +389,6 @@ impl Git {
             program: self.program.as_str(),
             args: all.as_slice(),
             vars: vars.as_slice(),
-            folder: None,
             streams: Streams.Read,
         )
         mut child = Child.start(&command)?

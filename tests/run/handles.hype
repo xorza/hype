@@ -186,7 +186,7 @@ impl Processes for Scripted {
 fn started() -> Child from Processes
         uses Processes {
     let args: Array[&Str, 0] = []
-    let command = Command(program: "a", args: &args, vars: &[], folder: None, streams: Streams.Read)
+    let command = Command(program: "a", args: &args, streams: Streams.Read)
     Child.start(&command) catch why { panic("${why}") }
 }
 

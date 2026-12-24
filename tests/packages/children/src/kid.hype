@@ -12,7 +12,7 @@ use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
-use std.process.{Child, Command, Processes, Streams}
+use std.process.{Child, Command, Processes}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
@@ -59,10 +59,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             // It ends by a panic, as a child that is started has to be waited for.
             Out.print("left")
             let args = ["chatter"]
-            let shared = Streams.Shared
-            let child = Child.start(
-                &Command(program: this, args: &args, vars: &[], folder: None, streams: shared),
-            )?
+            let child = Child.start(&Command(program: this, args: &args))?
             // What follows is not reached, and the check wants it.
             panic("the other is left")
             child.wait()?.drop()
