@@ -2,6 +2,8 @@
 
 use cmp.{Eq, Ord, Ordering}
 use iter.{IntoIterator, Iterator}
+use marker.Copy
+use panic.assert
 use sort
 
 @lang
@@ -110,6 +112,26 @@ impl[T: Eq] [T] {
     export fn ends_with(self: &Self, end: &[T]) -> bool {
         self.len() >= end.len() && &self[self.len() - end.len()..] == end
     }
+}
+
+@lang
+impl[T: Copy] [T] {
+    /// Writes the values of `from`, which has as many, over its own.
+    export fn copy_from(self: &mut Self, from: &[T]) {
+        assert(self.len() == from.len())
+        let source = from.as_ptr()
+        let dest = self.as_mut_ptr()
+        for at in 0..from.len() {
+            unsafe { dest.add(at).write(source.add(at).read()) }
+        }
+    }
+}
+
+@lang
+impl[T: Copy, comptime N: usize] Array[T, N] {
+    /// An array whose every value is `value`.
+    @intrinsic
+    export fn filled(value: T) -> Self
 }
 
 @lang

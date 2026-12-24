@@ -193,7 +193,12 @@ pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(),
 }
 
 pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
-    unsafe { calls.end_writes((*source).number) }?
+    match unsafe { calls.end_writes((*source).number) } {
+        // Nobody is there to be told: macOS says so where the other end is closed, and each where it
+        // was cut off.
+        Err(.Error(.Reset)) => Ok(()),
+        ended => ended?,
+    }
 }
 
 pub(parent) unsafe fn close(source: *mut Source) {

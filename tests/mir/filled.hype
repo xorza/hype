@@ -1,0 +1,12 @@
+// An array of copies of one value: its length and its type are the instance's.
+use core.marker.Copy
+
+fn of[T: Copy, comptime N: usize](value: T) -> Array[T, N] {
+    Array.filled(value)
+}
+
+fn main() {
+    mut bytes: Array[u8, 64] = Array.filled(0)
+    bytes = Array.filled(bytes[1])
+    let pairs: Array[(a: i32, b: i32), 3] = of((a: 1, b: 2))
+}

@@ -1171,6 +1171,22 @@ impl Machine {
                     self.store(program, mir, locals, operand, to, field.ty)?;
                 }
             }
+            // The first, then what is written copied after itself, twice as much each time.
+            Rvalue::Repeat { ty, value } => {
+                let elem = program.field_slot(ty, 0).ty;
+                let size = Self::size(program, ty);
+                if size > 0 {
+                    self.store(program, mir, locals, value, to, elem)?;
+                }
+                let mut written = program.stride(elem);
+                while written < size {
+                    let next = written.min(size - written);
+                    let mut end = to;
+                    end.offset += written;
+                    self.memory.copy(to, end, next)?;
+                    written += next;
+                }
+            }
             // The tag, then the variant's fields: the bytes of the others stay as they were.
             Rvalue::Variant {
                 ty,

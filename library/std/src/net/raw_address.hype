@@ -42,7 +42,7 @@ fn kind(family: Family) -> u8 {
 impl RawAddress {
     /// Room for any.
     pub(parent) fn new() -> RawAddress {
-        RawAddress(words: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], len: 128)
+        RawAddress(words: Array.filled(0), len: 128)
     }
 
     /// A copy of the `len` bytes of one the system has.
@@ -120,7 +120,7 @@ impl RawAddress {
             return Address(ip:, port:)
         }
         assert(kind == AF_INET6)
-        mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        mut bytes: Array[u8, 16] = Array.filled(0)
         for nth in 0..16_usize {
             bytes[nth] = self.byte(8 + nth)
         }

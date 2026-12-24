@@ -76,9 +76,8 @@ impl ConstantWriter {
             },
             .Global(global) => {
                 let (bytes:, links:, ..) = self.program.global(global)
-                for nth in 0..bytes.len() {
-                    self.value.bytes[usize.from(at) + nth] = bytes[nth]
-                }
+                let start = usize.from(at)
+                self.value.bytes[start..start + bytes.len()].copy_from(bytes)
                 for link in links {
                     let target = link.target
                     let offset = link.offset

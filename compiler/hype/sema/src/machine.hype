@@ -1,5 +1,5 @@
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.{Eq, Ord, min}
 use core.convert.From
 use core.fmt.Show
 use core.iter.Iterator
@@ -959,6 +959,22 @@ impl Machine {
                     mut to = to
                     to.offset += field.offset
                     self.store(program, mir, locals, operand, to, field.ty)?
+                }
+            },
+            // The first, then what is written copied after itself, twice as much each time.
+            .Repeat(ty:, value:) => {
+                let elem = field_slot(program, ty, 0).ty
+                let size = Machine.size(program, ty)
+                if size > 0 {
+                    self.store(program, mir, locals, value, to, elem)?
+                }
+                mut written = stride(program, elem)
+                while written < size {
+                    let next = min(written, size - written)
+                    mut end = to
+                    end.offset += written
+                    self.memory.copy(to, end, next)?
+                    written += next
                 }
             },
             // The tag, then the variant's fields: the bytes of the others stay as they were.

@@ -2,7 +2,9 @@
 
 use alloc.{Alloc, Heap}
 use box.Box
-use cmp.Eq
+use cmp.{Eq, Ord, Ordering}
+use fmt.{Show, Writer}
+use hash.{Hash, Hasher}
 use iter.{IntoIterator, Iterator}
 use marker.{Copy, Send, Sync}
 use mem.{align_of, forget, size_of}
@@ -220,6 +222,24 @@ impl[T, A: Alloc] Destroy for Vec[T, A] {
 impl[T: Eq, A: Alloc] Eq for Vec[T, A] {
     fn eq(self: &Self, other: &Self) -> bool {
         self.as_slice().eq(other.as_slice())
+    }
+}
+
+impl[T: Ord, A: Alloc] Ord for Vec[T, A] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.as_slice().cmp(other.as_slice())
+    }
+}
+
+impl[T: Hash, A: Alloc] Hash for Vec[T, A] {
+    fn hash(self: &Self, into: &mut Hasher) {
+        self.as_slice().hash(into)
+    }
+}
+
+impl[T: Show, A: Alloc] Show for Vec[T, A] {
+    fn show(self: &Self, out: &mut Writer) {
+        self.as_slice().show(out)
     }
 }
 

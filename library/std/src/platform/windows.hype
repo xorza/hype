@@ -136,13 +136,12 @@ impl Wide {
 @derive(Copy, Eq)
 enum Wanted { File, Folder }
 
-/// A path as UTF-16, with a zero after it and room for two units more.
-pub(parent) struct WidePath { buffers: Array[Buffer, 3], len: usize }
+/// A path as UTF-16, of less units than `SIZE`, with room for two more and a zero after them.
+pub(parent) struct WidePath { units: Array[u16, 4098], len: usize }
 
 /// `path` has less bytes than a buffer.
 pub(parent) fn new_wide_path(path: &Str) -> WidePath {
-    // More units than a buffer has bytes, the last ones zero.
-    mut wide = WidePath(buffers: [new_buffer(), new_buffer(), new_buffer()], len: 0)
+    mut wide = WidePath(units: Array.filled(0), len: 0)
     for unit in Units.new(path.as_bytes()) {
         wide.push(unit)
     }
@@ -151,13 +150,13 @@ pub(parent) fn new_wide_path(path: &Str) -> WidePath {
 
 impl WidePath {
     pub(parent) fn start(self: &mut Self) -> *mut u16 {
-        let start: *mut Array[Buffer, 3] = &mut self.buffers
-        start.cast()
+        self.units.as_mut_slice().as_mut_ptr()
     }
 
     pub(parent) fn push(self: &mut Self, unit: u16) {
-        assert(self.len <= SIZE)
-        unsafe { self.start().add(self.len).write(unit) }
+        // The last stays zero.
+        assert(self.len + 1 < self.units.len())
+        self.units[self.len] = unit
         self.len += 1
     }
 
@@ -278,20 +277,21 @@ fn close_find(find: isize) {
     unsafe { kernel32.FindClose(find) }.drop()
 }
 
+/// Three bytes a unit at most, of as many units as a buffer has bytes at most.
+comptime GIVEN_MAX = 3 * SIZE
+
 /// Gives units as UTF-8.
 fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
-    // Three bytes a unit at most, of as many units as a buffer has bytes at most.
-    mut buffers = [new_buffer(), new_buffer(), new_buffer()]
-    let buffers: *mut Array[Buffer, 3] = &mut buffers
-    let start: *mut u8 = buffers.cast()
-    assert(units.len() <= SIZE)
+    mut bytes: Array[u8, GIVEN_MAX] = Array.filled(0)
+    let start = bytes.as_mut_slice().as_mut_ptr()
+    assert(units.len() <= bytes.len() / 3)
     unsafe {
         mut writer = Utf8Writer.new(start)
         for unit in units {
             writer.put(*unit)
         }
         writer.end()
-        give(slice.from_parts(start, writer.len))
+        give(&bytes[..writer.len])
     }
 }
 
@@ -355,18 +355,17 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
-        mut buffers = [new_buffer(), new_buffer()]
-        let start: *mut Array[Buffer, 2] = &mut buffers
-        let units: *mut u16 = start.cast()
-        let len = kernel32.GetFinalPathNameByHandleW(handle(file), units, 4096, 0)
+        mut units: Array[u16, SIZE] = Array.filled(0)
+        let start = units.as_mut_slice().as_mut_ptr()
+        let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
         if len == 0 {
             fail error(last_error())
         }
         // What does not fit is not given, and how long it is, is.
-        if len >= 4096 {
+        if usize.from(len) >= SIZE {
             fail IoError.InvalidPath
         }
-        give_bytes(without_mark(slice.from_parts_mut(units, usize.from(len))), give)
+        give_bytes(without_mark(&mut units[..usize.from(len)]), give)
         Ok(())
     }
 }
@@ -448,28 +447,25 @@ pub(parent) unsafe fn console(stream: i32) -> Option[isize] {
 /// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
 /// the characters.
 pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
-    mut buffer = new_buffer()
-    let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
-    let room = 2048_usize
+    mut units: Array[u16, 2048] = Array.filled(0)
     mut left = Units.new(text.as_bytes())
     mut len = 0_usize
     while true {
         let unit = left.next()
         if unit is Some(unit) {
-            unsafe { units.add(len).write(unit) }
+            units[len] = unit
             len += 1
         }
         // A character of two units is written whole.
-        if unit is Some(_) && (len < room - 1 || left.is_inside_character()) {
+        if unit is Some(_) && (len < units.len() - 1 || left.is_inside_character()) {
             continue
         }
         mut written = 0_usize
         while written < len {
             let rest = u32.from(len - written)
             mut count = 0_u32
-            let is_written = unsafe {
-                kernel32.WriteConsoleW(console, units.add(written), rest, &mut count, 0)
-            }
+            let start = (&units[written..]).as_ptr()
+            let is_written = unsafe { kernel32.WriteConsoleW(console, start, rest, &mut count, 0) }
             if is_written == 0 {
                 fail error(unsafe { last_error() })
             }
@@ -569,8 +565,9 @@ pub(parent) unsafe fn halt() -> Never {
 /// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
 /// UTF-16, as it gives bytes in a code page that may lack the characters.
 pub(parent) unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
-    mut buffer = new_buffer()
-    let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
+    // One more than is asked for at once.
+    mut units: Array[u16, 2048] = Array.filled(0)
+    let start = units.as_mut_slice().as_mut_ptr()
     // Three bytes a unit at most, and one more where the last is the first of a character's two: they
     // are four together.
     let wanted = (into.len() - 1) / 3
@@ -578,19 +575,19 @@ pub(parent) unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[us
     mut len = 0_usize
     while len == 0 {
         // None are read where Ctrl-C ended the wait, which is about to end the program.
-        len = unsafe { read_units(console, units, wanted) }?
+        len = unsafe { read_units(console, start, wanted) }?
     }
-    if unsafe { units.add(len - 1).read() } & 0xfc00 == 0xd800 {
-        len += unsafe { read_units(console, units.add(len), 1) }?
+    if units[len - 1] & 0xfc00 == 0xd800 {
+        len += unsafe { read_units(console, start.add(len), 1) }?
     }
     // What Ctrl-Z ends, as every other program there has it.
-    if unsafe { units.add(len - 1).read() } == CTRL_Z {
+    if units[len - 1] == CTRL_Z {
         len -= 1
     }
     unsafe {
         mut writer = Utf8Writer.new(into.as_mut_ptr())
         for at in 0..len {
-            writer.put(units.add(at).read())
+            writer.put(units[at])
         }
         writer.end()
         Ok(writer.len)

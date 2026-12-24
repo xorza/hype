@@ -1,0 +1,10 @@
+//- package
+name = "corpus.panic_copy_from"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// One more than there is room for.
+fn main() {
+    mut row = [1_i32, 2]
+    row.as_mut_slice().copy_from(&[1, 2, 3])
+}

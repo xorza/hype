@@ -1720,6 +1720,10 @@ impl<'a> Lowerer<'a> {
             },
             Intrinsic::Address => Rvalue::Address(args[0]),
             Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
+            Intrinsic::Filled => Rvalue::Repeat {
+                ty: self.ty(call),
+                value: args[0],
+            },
             Intrinsic::TargetOs
             | Intrinsic::TargetArch
             | Intrinsic::Read

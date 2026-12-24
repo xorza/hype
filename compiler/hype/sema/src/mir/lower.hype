@@ -1641,6 +1641,7 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
+            .Filled => Rvalue.Repeat(ty: self.ty(call), value: args[0]),
             .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
             .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")

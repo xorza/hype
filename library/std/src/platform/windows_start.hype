@@ -200,10 +200,7 @@ test "a command line is split by the rules of C" {
         (line: "p zé€😀", args: &["p", "zé€😀"]),
     ]
     for (line:, args:) in &cases {
-        mut units = [
-            0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0,
-        ]
+        mut units: Array[u16, 32] = Array.filled(0)
         mut count = 0_usize
         for unit in Units.new(line.as_bytes()) {
             units[count] = unit

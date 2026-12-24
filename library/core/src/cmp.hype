@@ -1,5 +1,8 @@
 //! Comparing values.
 
+use fmt.Show
+use marker.Copy
+
 /// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose
 /// every field is, and a value of an enum to one of the same variant whose every field is.
 @lang(eq)
@@ -86,7 +89,7 @@ impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
 
 /// Where one value stands beside another.
 @lang(ordering)
-@derive(Eq)
+@derive(Copy, Eq, Show)
 export enum Ordering { Less, Equal, Greater }
 
 /// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
@@ -129,6 +132,12 @@ impl[@unsized T: Ord] Ord for &T {
     }
 }
 
+impl Ord for () {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        Ordering.Equal
+    }
+}
+
 /// By its bytes, which is the order of its characters' numbers.
 impl Ord for Str {
     fn cmp(self: &Self, other: &Self) -> Ordering {
@@ -143,10 +152,16 @@ impl[T: Ord] Ord for [T] {
         while at < self.len() && at < other.len() {
             let order = self[at].cmp(&other[at])
             if order != Ordering.Equal {
-                return order.move()
+                return order
             }
             at += 1
         }
         self.len().cmp(&other.len())
+    }
+}
+
+impl[T: Ord, comptime N: usize] Ord for Array[T, N] {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.as_slice().cmp(other.as_slice())
     }
 }

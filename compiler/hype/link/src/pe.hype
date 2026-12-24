@@ -570,9 +570,8 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     digest(heap, file.bytes.as_slice(), &mut hash)
     file.bytes.truncate(file_len)
     let id = &hash[..ID_LEN]
-    for nth in 0..ID_LEN {
-        file.bytes[record_at + PDB_MARK.len() + nth] = id[nth]
-    }
+    let id_at = record_at + PDB_MARK.len()
+    file.bytes[id_at..id_at + ID_LEN].copy_from(id)
     let pdb = pdb.write(heap, id)?
     Ok(Linked(executable: file.bytes.move(), pdb: Some(pdb.move())))
 }

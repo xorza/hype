@@ -5,7 +5,7 @@ raced: true
 again: the address is in use
 elsewhere: not an address of this machine
 gone: nobody listens there
-closed: the other end is gone
+closed: the other end is gone, and nobody to tell: true
 any: 127.0.0.1 127.0.0.1 true
 busy: Err(the time is up)
 written: true true

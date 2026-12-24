@@ -415,6 +415,13 @@ impl Borrowck {
                             self.regions.relate(program, ty, given, field, Variance.Covariant, at)
                         }
                     },
+                    .Repeat(ty: whole, value: operand) => {
+                        if self.operand(operand) is Some((ty:, regions: given)) {
+                            let step = Projection.Field(0)
+                            let (regions: elem, ..) = self.regions.part(program, whole, dest, step)
+                            self.regions.relate(program, ty, given, elem, Variance.Covariant, at)
+                        }
+                    },
                     // What a pointer points to has the regions it had through the reference
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
@@ -1417,6 +1424,7 @@ impl Borrowck {
             .Address(operand) |
             .FromAddress(operand) |
             .MeasureOf(pointer: operand, ..) |
+            .Repeat(value: operand, ..) |
             .Erase(operand:, ..) => self.used(at, read(operand), state, each),
             .MulAdd(floats) => {
                 for float in &floats {

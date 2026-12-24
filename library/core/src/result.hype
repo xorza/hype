@@ -2,6 +2,7 @@
 
 use cmp.Eq
 use fmt.Show
+use hash.Hash
 use marker.Copy
 
 /// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close.
@@ -15,3 +16,6 @@ impl[T: Copy, E: Copy] Copy for Result[T, E] { }
 
 /// Two are equal where both are `Ok`, or both `Err`, of equal values.
 impl[T: Eq, E: Eq] Eq for Result[T, E] { }
+
+/// By which of the two it is, and then its value.
+impl[T: Hash, E: Hash] Hash for Result[T, E] { }

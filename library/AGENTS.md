@@ -62,6 +62,11 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   goes on from there. `add`, `sub` and `swap` give what was held before.
 - **The containers are written in Hype over raw pointers.** Refused: a list the compiler knows, more for
   each compiler to write.
+- **What holds values in a row has `Eq`, `Ord`, `Hash` and `Show` where they have it, and has it by the slice's own**: `[T]`, `Array`
+  and `Vec` compare, hash and show alike, so one stands for another in a test or a `Map`. A `Box` has what its value has, and `()` all
+  four. A row shows as `[1, 2, 3]`, each value as it shows itself, which is Swift's
+  [`description`](https://developer.apple.com/documentation/swift/array/description) but for its quotes around a text. Refused: a row
+  with no `Show`, as Rust's `Display` has it, where an `assert` names the type and not the values.
 - **A `Map` goes through its keys in the order they came in**, as Python's
   [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
   or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
@@ -254,7 +259,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
   every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
 - **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
-  neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
+  neither waits nor fails, and `stream.finish()` says that no more is written; one whose other end is gone has none to tell, and gives no error,
+  as [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs)'s `shutdown_std` does. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as

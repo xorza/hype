@@ -426,6 +426,27 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 }
                 return;
             }
+            // The first, then what is written copied after itself, twice as much each time.
+            Rvalue::Repeat { ty, value } => {
+                let elem = program.field_slot(ty, 0).ty;
+                let size = self.size(ty);
+                if size > 0 {
+                    self.write(place, 0, elem, value);
+                }
+                let mut written = program.stride(elem);
+                while written < size {
+                    let next = written.min(size - written);
+                    let (from, _) = self.place(place, M::TO);
+                    self.asm.address(M::FROM, from);
+                    let (Mem { base, offset }, _) = self.place(place, M::TO);
+                    // Inside the value, whose size is bounded.
+                    let offset = offset + written;
+                    self.asm.address(M::TO, Mem { base, offset });
+                    self.asm.copy(next);
+                    written += next;
+                }
+                return;
+            }
             // The tag, then the variant's fields: the bytes of the others stay as they were.
             Rvalue::Variant {
                 ty,

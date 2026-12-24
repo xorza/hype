@@ -302,6 +302,7 @@ std.fs.read(path)
 struct Pair[T] { a: T, b: T }
 let v = Vec[i32].new(alloc)
 let buf: Array[u8, 64] = Array.filled(0)
+let more = Array[u8, 64].filled(0)
 struct Grid { cells: Array[Array[u8, 8], 8] }
 ```
 

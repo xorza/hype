@@ -22,6 +22,7 @@ use core.panic.{assert, panic, unreachable}
 use hir.{Borrow, Expr, ExprId}
 use program.{NO_ARGS, NO_EFFECTS}
 use program.audience.{Audience, sees}
+use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
 use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.impl_block.Owner
@@ -31,7 +32,7 @@ use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
-use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind}
+use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind}
 use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, types}
@@ -39,9 +40,9 @@ use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
 use resolve.type_names.member_with_args
-use resolve.types.param_before_dot
+use resolve.types.{array_ty, param_before_dot}
 use syntax.node.{Mutability, Node, NodeId, NodeList}
-use syntax.number_type.FloatType
+use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId
 use value.ValueId
 
@@ -579,9 +580,17 @@ fn function_of_type(
             let ty = checker.names.intern(TyKind.StrTy)
             (of: FieldsOwner.Ty(ty), owner_args: NO_ARGS, ty:)
         },
-        .ArrayTy | .Slice | .Ptr(..) => {
-            panic("an array, a slice and a pointer have no name before a dot")
+        .ArrayTy => {
+            let args = array_args(checker, written, name, base)?
+            let of = checker.names.program.types.args.get(args)
+            let (elem:, len:) = match of[0], of[1] {
+                .Ty(elem), .Value(len) => (elem:, len:),
+                _, _ => panic("an array has a type and a number"),
+            }
+            let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
+            (of: FieldsOwner.Ty(ty), owner_args: args, ty:)
         },
+        .Slice | .Ptr(..) => { panic("a slice and a pointer have no name before a dot") },
         .Effect(..) => panic("an effect is no type"),
     }
     let symbol = checker.names.symbol(name)
@@ -597,6 +606,43 @@ fn function_of_type(
         forget_args(checker, owner_args)
     }
     found
+}
+
+/// The type of the values and their number of the `Array` at `base`, before the function `name`:
+/// those `written`, or, before a function of its own blocks, ones the end of the body states.
+fn array_args(
+    checker: &mut Checker,
+    written: StatedArgs,
+    name: TokenId,
+    base: NodeId,
+) -> Result[ArgsId, Reported] {
+    let symbol = checker.names.symbol(name)
+    let own = OwnedName(owner: Owner.ArrayTy, name: symbol)
+    let own = match checker.names.program.methods.get(&own) {
+        Some(own) => Some(*own),
+        None => None,
+    }
+    let ty = match written, own {
+        .Own(args), _ => return Ok(args),
+        .Unstated, Some(def) => {
+            let types = &mut checker.names.program.types
+            let elem = checker.infer.fresh(VarKind.Any, types)
+            let len = checker.infer.fresh_value(IntType.Usize, &mut types.values)
+            let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
+            checker.inferred.push(Inferred(def:, args:, node: base))
+            let at = checker.names.at(base)
+            checker.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+            return Ok(args)
+        },
+        _, _ => array_ty(&mut checker.names, written.first(), Audience.Module, base),
+    }
+    let ty = checker.names.in_instance(ty)
+    match checker.kind(ty) {
+        .ArrayTy(elem:, len:) => {
+            Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
+        },
+        _ => fail Reported(),
+    }
 }
 
 /// The function `name` that the blocks of `effect_def`, with the arguments `written`, hold, with its
@@ -672,6 +718,9 @@ fn type_named(
         .Builtin(builtin) => builtin,
         .Variant(..) => panic("a variant is a value before a dot"),
         .Module(..) => fail checker.names.unsupported(callee),
+    }
+    if builtin == Builtin.ArrayTy {
+        return Ok((before: BeforeDot.Ty(Owner.ArrayTy), stated: written))
     }
     match written {
         .Unstated => { },

@@ -109,6 +109,9 @@ pub enum Intrinsic {
     /// `unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)`: gives back what
     /// `heap_alloc` gave, of the size and alignment it was asked.
     HeapFree,
+    /// `fn filled(value: T) -> Self` of `Array[T, N]`, `T` `Copy`: an array whose every value is
+    /// `value`.
+    Filled,
     /// `fn forget[T](value: T)`: takes `value`, whose destructor does not run.
     Forget,
     /// `unsafe fn start_data() -> *mut usize`: the words a program starts with, each zero but
@@ -182,6 +185,7 @@ impl Intrinsic {
             (Some(Owner::Str), "from_bytes_unchecked") => Self::FromBytes,
             (Some(Owner::Ptr(_)), "read") => Self::Read,
             (Some(Owner::Ptr(Mutability::Mutable)), "write") => Self::Write,
+            (Some(Owner::Array), "filled") => Self::Filled,
             (Some(Owner::Ptr(Mutability::Mutable)), "drop_in_place") => Self::DropInPlace,
             (Some(Owner::Ptr(Mutability::Mutable)), "size_of_value") => Self::SizeOfValue,
             (Some(Owner::Ptr(Mutability::Mutable)), "align_of_value") => Self::AlignOfValue,
@@ -250,6 +254,7 @@ impl Intrinsic {
             Self::ThreadEntry => "fn thread_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
+            Self::Filled => "fn filled(value: T) -> Array[T, N]",
             Self::Forget => "fn forget[T](value: T)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
@@ -361,7 +366,13 @@ mod tests {
             assert_eq!(Intrinsic::find(mutable, name), Some(intrinsic));
             assert_eq!(Intrinsic::find(pointer, name), None);
         }
+        // An array is filled, and a slice of it only written to.
+        assert_eq!(
+            Intrinsic::find(Some(Owner::Array), "filled"),
+            Some(Intrinsic::Filled)
+        );
         let (slice, text) = (Some(Owner::Slice), Some(Owner::Str));
+        assert_eq!(Intrinsic::find(slice, "filled"), None);
         assert_eq!(Intrinsic::find(slice, "len"), Some(Intrinsic::Len));
         assert_eq!(Intrinsic::find(text, "len"), Some(Intrinsic::Len));
         assert_eq!(Intrinsic::find(slice, "as_bytes"), None);

@@ -1,0 +1,48 @@
+main.of
+    _0: Array[T, N]
+    _1: T value
+bb0:
+    _0 = Repeat(_1 as Array[T, N])
+    drop _1 -> bb1
+bb1:
+    return
+main.main
+    _0: ()
+    _1: Array[u8, 64] bytes
+    _2: usize
+    _3: usize
+    _4: bool
+    _5: Array[(a: i32, b: i32), 3] pairs
+    _6: (a: i32, b: i32)
+bb0:
+    StorageLive(_1)
+    _1 = Repeat(0_u8 as Array[u8, 64])
+    StorageLive(_2)
+    _2 = 1_usize
+    StorageLive(_3)
+    _3 = Len(_1)
+    StorageLive(_4)
+    _4 = Lt(_2, _3)
+    assert(_4, "index out of bounds") -> bb1
+bb1:
+    _1 = Repeat(_1[_2] as Array[u8, 64])
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    StorageLive(_5)
+    StorageLive(_6)
+    _6 = (a: 1_i32, b: 2_i32)
+    _5 = call main.of[(a: i32, b: i32), 3](_6) -> bb2
+bb2:
+    StorageDead(_6)
+    StorageDead(_5)
+    StorageDead(_1)
+    return
+main.of[(a: i32, b: i32), 3]
+    _0: Array[(a: i32, b: i32), 3]
+    _1: (a: i32, b: i32) value
+bb0:
+    _0 = Repeat(_1 as Array[(a: i32, b: i32), 3])
+    drop _1 -> bb1
+bb1:
+    return

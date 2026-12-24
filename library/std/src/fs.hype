@@ -306,6 +306,7 @@ test "a path no system has is told so by each" fn(heap: Heap) -> Result[(), IoEr
         long.append("0123456789")
     }
     let long = long.as_str()
+    Fs.make_folders("build")?
     let invalid = Err(IoError.InvalidPath)
     assert(Fs.make_folder(long) == invalid)
     assert(Fs.is_folder(long) == Err(IoError.InvalidPath))

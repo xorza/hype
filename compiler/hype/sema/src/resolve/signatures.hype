@@ -17,6 +17,7 @@ use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
 use program.names.owner
+use program.ownership.is_copy
 use program.reported.Reported
 use program.result_source.result_of
 use program.signature.{Arity, Signature}
@@ -277,6 +278,10 @@ pub(parent) fn intrinsic(
             fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
         }
     }
+    let is_copied = match self_ty {
+        Some(ty) => is_copy(resolver.program, ty, resolver.env()),
+        None => false,
+    }
     let program = &*resolver.program
     let generics = program.generics[def]
     let generics = &program.generic_params[generics.start()..generics.end()]
@@ -506,6 +511,18 @@ pub(parent) fn intrinsic(
                 params == &[bytes, usize_ty, usize_ty] &&
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
+        },
+        .Filled, Some(self_ty) => {
+            let elem = match program.types[self_ty] {
+                .ArrayTy(elem:, ..) => elem,
+                _ => panic("it is found in the block of an array"),
+            }
+            generics.len() == 2 &&
+                !has_receiver &&
+                params == &[elem] &&
+                ret == self_ty &&
+                safety == Safety.Safe &&
+                is_copied
         },
         .Forget, None => {
             generics.len() == 1 &&

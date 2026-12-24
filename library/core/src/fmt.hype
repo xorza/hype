@@ -118,6 +118,34 @@ impl Show for Str {
     }
 }
 
+impl Show for () {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("()")
+    }
+}
+
+/// `[1, 2, 3]`, each value as it shows itself.
+impl[T: Show] Show for [T] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("[")
+        mut is_first = true
+        for value in self {
+            if !is_first {
+                out.put(", ")
+            }
+            is_first = false
+            out.write("${value}")
+        }
+        out.put("]")
+    }
+}
+
+impl[T: Show, comptime N: usize] Show for Array[T, N] {
+    fn show(self: &Self, out: &mut Writer) {
+        self.as_slice().show(out)
+    }
+}
+
 impl[@unsized T: Show] Show for &T {
     fn show(self: &Self, out: &mut Writer) {
         (*self).show(out)
@@ -170,7 +198,7 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
 
 fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out: &mut Writer) {
     // `u64`'s largest number has 20 digits.
-    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut bytes: Array[u8, 20] = Array.filled(0)
     mut start = bytes.len()
     mut rest = magnitude
     loop {

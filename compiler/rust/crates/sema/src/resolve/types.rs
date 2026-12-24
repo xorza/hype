@@ -308,7 +308,12 @@ impl Resolver<'_> {
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
     /// which may not be must-close, and their number, a `usize`.
-    fn array_ty(&mut self, written: Option<NodeList>, audience: Audience, node: NodeId) -> TyId {
+    pub(crate) fn array_ty(
+        &mut self,
+        written: Option<NodeList>,
+        audience: Audience,
+        node: NodeId,
+    ) -> TyId {
         let found = written.map_or(0, NodeList::len);
         let (Some(written), 2) = (written, found) else {
             let at = self.at(node);

@@ -497,6 +497,15 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
   system. Refused: one `poll`, as Rust has where it may, which fails where few files are allowed and then asks by `fcntl` all the same.
 - **A block that only a later one leads to is written by the walk, and the function put in order and walked again.** Refused: the ways of every
   block found before the walk, a second copy of what folds a branch; no constant tests in a function that waits.
+- **An array of equal values is a value of its own in the `Mir`, `Repeat`**, as rustc's
+  [`Rvalue::Repeat`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.Rvalue.html), which a backend writes once and then copies
+  after itself, twice as much each time. Refused: a loop in the `Mir`, a step of the interpreter for each byte; memory that is not set, which each
+  user would have to fill.
+- **`Array` stands before a dot, with its type and its number left to infer or written, `Array[u8, 64].filled(0)`, or by a name for them.** Before a
+  trait's function both are written. Refused: a function beside the type, `filled(0)`, which `Vec.filled` is not.
+- **`finish()` where the other end is gone is no error**, as
+  [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs) has it for TCP: there is none to be told. Refused: the
+  systems' own answers, by which one program fails on macOS and not on Linux.
 
 ## Changed
 
@@ -525,6 +534,10 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 - **`AssocOfTwo`** holds the two bounds, with their arguments, and the type in place of the name: `C: Same[i32] + Same[u8]` is of one trait twice.
 
+- **What the library lacks**: `std`'s `Buffer` holds words and lends them as bytes by one cast, as the systems write structs of theirs to it; what is
+  UTF-16 on Windows is an array of `u16`. `()` has all four traits, `Ord` and `Hash` too.
+- **`finish()` of a stream whose other end is gone** is no error, on every system: the first run on macOS told so.
+
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
@@ -546,12 +559,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 - [ ] `manifest/folder_path.hype:12`: `aux` and `Game` beside `game` pass as members. `PortableNames`, and `Reader.new`.
 - [ ] `syntax/parser/expression.hype:559`, `manifest/dependency.hype:170`: other trees and errors than the reference's. `syntax/lexer/block.hype:41`:
       `""" """` is an empty text in both.
-
-### 6. What the library lacks
-
-- [ ] `Array.filled` in both compilers and the interpreter, and its users: `decimal`, `float`, `big`, `text_buffer`, `std`'s `buffer` and `pool`.
-- [ ] `copy_from`, and the sixteen loops it replaces.
-- [ ] The traits of containers, `[1, 2, 3]` and `()` among them, in `library/AGENTS.md` as a rule: 19 asserts print a type today where the error is asked for.
 
 ### 7. The suites
 

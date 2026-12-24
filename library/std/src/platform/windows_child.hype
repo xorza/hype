@@ -115,7 +115,7 @@ fn start_with(
         }
         // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
         // three handles in the eleventh and after, and the list last.
-        mut startup = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        mut startup: Array[u64, 14] = Array.filled(0)
         startup[0] = 112
         startup[7] = STARTF_USESTDHANDLES << 32
         for stream in 0..3_usize {

@@ -14,7 +14,7 @@ use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
-use crate::program::ty::{ArgsId, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
 use crate::resolve::{Behind, Local, Named, Resolver};
 
 /// What the first name in an expression says the expression is.
@@ -254,6 +254,14 @@ impl Resolver<'_> {
         let builtin = match self.program.types[ty] {
             TyKind::Error => return Err(Reported(())),
             TyKind::Adt { def, args } => return Ok((Named::Def(def), Some(args))),
+            TyKind::Array { elem, len } => {
+                let args = self
+                    .program
+                    .types
+                    .args
+                    .intern(&[Arg::Ty(elem), Arg::Value(len)]);
+                return Ok((Named::Builtin(Builtin::Array), Some(args)));
+            }
             TyKind::Int(ty) => Builtin::Number(NumberType::Int(ty)),
             TyKind::Float(ty) => Builtin::Number(NumberType::Float(ty)),
             TyKind::Bool => Builtin::Bool,

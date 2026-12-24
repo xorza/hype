@@ -16,10 +16,6 @@ export struct ContentHash { digest: Array[u8, 32] }
 
 comptime FORM: &Str = "h1:"
 
-comptime ZEROS: Array[u8, 32] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-
 impl ContentHash {
     pub fn new(text: &Str) -> Option[Self] {
         ContentHash.of_digits(text.strip_prefix(FORM)?)
@@ -27,17 +23,15 @@ impl ContentHash {
 
     /// The one whose `digits` these are.
     pub fn of_digits(digits: &Str) -> Option[Self] {
-        mut hash = ContentHash(digest: ZEROS)
+        mut hash = ContentHash(digest: Array.filled(0))
         hex.read(digits, hash.digest.as_mut_slice()).then(|| hash)
     }
 
     pub fn of_bytes(heap: Heap, bytes: &[u8]) -> Self {
         mut out = Vec.new(heap)
         digest(heap, bytes, &mut out)
-        mut hash = ContentHash(digest: ZEROS)
-        for nth in 0..DIGEST_LEN {
-            hash.digest[nth] = out[nth]
-        }
+        mut hash = ContentHash(digest: Array.filled(0))
+        hash.digest.as_mut_slice().copy_from(out.as_slice())
         hash
     }
 

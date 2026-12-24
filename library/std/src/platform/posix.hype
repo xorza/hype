@@ -105,10 +105,7 @@ pub(parent) fn program_path(
         fail IoError.InvalidPath
     }
     text[len] = 0x2f
-    let bytes = program.as_bytes()
-    for at in 0..bytes.len() {
-        text[len + 1 + at] = bytes[at]
-    }
+    text[len + 1..len + 1 + program.len()].copy_from(program.as_bytes())
     Ok(path.move())
 }
 
@@ -125,10 +122,6 @@ pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
 /// `path`, which has less bytes than a buffer, with a zero after it.
 pub(parent) fn zero_ended(path: &Str) -> Buffer {
     mut buffer = new_buffer()
-    let text = buffer.as_mut_slice()
-    let bytes = path.as_bytes()
-    for at in 0..bytes.len() {
-        text[at] = bytes[at]
-    }
+    buffer.as_mut_slice()[..path.len()].copy_from(path.as_bytes())
     buffer.move()
 }

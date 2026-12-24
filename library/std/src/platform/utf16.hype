@@ -135,7 +135,7 @@ test "a text goes to units and back" {
     // One byte, two, three, and four, which are two units.
     let text = "aé€😀"
     let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
-    mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut bytes: Array[u8, 10] = Array.filled(0)
     mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
     mut units = Units.new(text.as_bytes())
     for unit in &expected {

@@ -4,7 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use collections::index;
-use syntax::{FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
+use syntax::{FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
 use crate::check::{
     BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Reach, StatedArgs, Use,
@@ -509,8 +509,17 @@ impl Checker<'_> {
                     let ty = self.names.intern(TyKind::Str);
                     (FieldsOwner::Ty(ty), Program::NO_ARGS, ty)
                 }
-                Owner::Array | Owner::Slice | Owner::Ptr(_) => {
-                    unreachable!("an array, a slice and a pointer have no name before a dot")
+                Owner::Array => {
+                    let args = self.array_args(written, name, base)?;
+                    let &[Arg::Ty(elem), Arg::Value(len)] = &self.names.program.types.args[args]
+                    else {
+                        unreachable!("an array has a type and a number");
+                    };
+                    let ty = self.names.intern(TyKind::Array { elem, len });
+                    (FieldsOwner::Ty(ty), args, ty)
+                }
+                Owner::Slice | Owner::Ptr(_) => {
+                    unreachable!("a slice and a pointer have no name before a dot")
                 }
                 Owner::Effect(_) => unreachable!("an effect is no type"),
             };
@@ -534,6 +543,49 @@ impl Checker<'_> {
         }
         self.arguments_alone(args);
         self.error_expr(node)
+    }
+
+    /// The type of the values and their number of the `Array` at `base`, before the function
+    /// `name`: those `written`, or, before a function of its own blocks, ones the end of the body
+    /// states.
+    fn array_args(
+        &mut self,
+        written: StatedArgs,
+        name: TokenId,
+        base: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        let symbol = self.names.symbol(name);
+        let own = self.names.program.methods.get(&(Owner::Array, symbol));
+        let ty = match (written, own.copied()) {
+            (StatedArgs::Own(args), _) => return Ok(args),
+            (StatedArgs::None, Some(def)) => {
+                let types = &mut self.names.program.types;
+                let elem = self.infer.fresh(VarKind::Any, types);
+                let len = self.infer.fresh_value(IntType::Usize, &mut types.values);
+                let args = types.args.intern(&[Arg::Ty(elem), Arg::Value(len)]);
+                self.inferred.push(Inferred {
+                    def,
+                    args,
+                    node: base,
+                });
+                self.held.push(MarkedArg {
+                    ty: elem,
+                    of: ArgOf::Element,
+                    marks: Marks::NONE,
+                    at: self.names.at(base),
+                });
+                return Ok(args);
+            }
+            _ => self.names.array_ty(written.first(), Audience::Module, base),
+        };
+        let ty = self.names.in_instance(ty);
+        match self.kind(ty) {
+            TyKind::Array { elem, len } => {
+                let args = [Arg::Ty(elem), Arg::Value(len)];
+                Ok(self.names.program.types.args.intern(&args))
+            }
+            _ => Err(Reported(())),
+        }
     }
 
     /// Checks the arguments of a call that nothing states the parameters of, each by itself.
@@ -601,6 +653,9 @@ impl Checker<'_> {
                 }
                 Named::Builtin(Builtin::Str) if matches!(written, StatedArgs::None) => {
                     return Ok((BeforeDot::Type(Owner::Str), StatedArgs::None));
+                }
+                Named::Builtin(Builtin::Array) => {
+                    return Ok((BeforeDot::Type(Owner::Array), written));
                 }
                 Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
                 // The other types of the language take functions with the blocks of some

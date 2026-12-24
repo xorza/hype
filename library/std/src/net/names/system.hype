@@ -20,48 +20,7 @@ use tasks.pool.{Block, Request}
 use tasks.task.{Task, this_task}
 use threads.ThreadWork
 
-comptime NO_NAME: Array[u8, 255] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-comptime NO_UNITS: Array[u16, 255] = [
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-]
-
 comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
-
-/// Room for the most addresses that are kept of a name.
-comptime NO_IPS: Array[Ip, 16] = [
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-    NONE,
-]
 
 comptime SOCK_STREAM = 1_i32
 
@@ -70,6 +29,7 @@ struct Lookup {
     request: Request,
     /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
     name: Array[u8, 255],
+    /// The most addresses that are kept of a name.
     ips: Array[Ip, 16],
     count: usize,
     error: Option[NetError],
@@ -108,7 +68,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
             Lookup(
                 request: Request.new(&*lookup, task, Some(block)),
                 name: ended(name),
-                ips: NO_IPS,
+                ips: Array.filled(NONE),
                 count: 0,
                 error: None,
             ),
@@ -132,10 +92,8 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
 
 /// A name with a 0 after it.
 fn ended(name: &Str) -> Array[u8, 255] {
-    mut bytes = NO_NAME
-    for nth in 0..name.len() {
-        bytes[nth] = name.as_bytes()[nth]
-    }
+    mut bytes: Array[u8, 255] = Array.filled(0)
+    bytes[..name.len()].copy_from(name.as_bytes())
     bytes
 }
 
@@ -192,7 +150,7 @@ unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Resul
         comptime if target.os == Os.Windows {
             windows.start()?
             // Each byte is of ASCII, so it is a unit.
-            mut wide = NO_UNITS
+            mut wide: Array[u16, 255] = Array.filled(0)
             for nth in 0..name.len() {
                 wide[nth] = u16.from(name[nth])
             }

@@ -413,6 +413,14 @@ impl<'a> Borrowck<'a> {
                                 .relate(program, ty, given, field, Variance::Covariant, at);
                         }
                     }
+                    Rvalue::Repeat { ty: whole, value } => {
+                        if let Some((ty, given)) = self.operand(value) {
+                            let step = Projection::Field(0);
+                            let (_, elem) = self.regions.part(program, whole, dest, step);
+                            self.regions
+                                .relate(program, ty, given, elem, Variance::Covariant, at);
+                        }
+                    }
                     // What a pointer points to has the regions it had through the reference
                     // or the pointer it is made of, as Rust's `*const T` is covariant in `T`
                     // and `*mut T` invariant.
@@ -1354,6 +1362,7 @@ impl<'a> Borrowck<'a> {
                             | Rvalue::MeasureOf {
                                 pointer: operand, ..
                             }
+                            | Rvalue::Repeat { value: operand, .. }
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
                                     used(read, Depth::Deep, kind, state);

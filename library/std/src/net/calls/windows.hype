@@ -40,21 +40,13 @@ pub struct AcceptRoom { words: Array[u64, 32] }
 
 impl AcceptRoom {
     pub fn new() -> AcceptRoom {
-        AcceptRoom(
-            words: [
-                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                0, 0, 0, 0,
-            ],
-        )
+        AcceptRoom(words: Array.filled(0))
     }
 }
 
 /// Has the system be ready for the calls here. It is counted, and all but the first do nothing else.
 pub unsafe fn start() -> Result[(), Failure] {
-    mut about = [
-        0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    ]
+    mut about: Array[u64, 51] = Array.filled(0)
     let code = unsafe { ws2_32.WSAStartup(0x202, about.as_mut_slice().as_mut_ptr()) }
     if code != 0 { fail failure(code) } else { Ok(()) }
 }
@@ -145,7 +137,7 @@ pub unsafe fn connect_or_stop(
                 fail Failure.Error(NetError.Stopped)
             }
             // What happened, then the error of each thing that can.
-            mut happened = [0_i32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            mut happened: Array[i32, 11] = Array.filled(0)
             let at = happened.as_mut_slice().as_mut_ptr()
             done(ws2_32.WSAEnumNetworkEvents(socket, told, at))?
             let code = happened[1 + FD_CONNECT_BIT]

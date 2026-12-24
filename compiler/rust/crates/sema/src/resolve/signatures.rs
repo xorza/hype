@@ -219,6 +219,7 @@ impl Resolver<'_> {
             [Mutability::Shared, Mutability::Mutable]
                 .map(|mutability| self.reference(mutability, ty))
         });
+        let is_copied = self_ty.is_some_and(|ty| self.program.is_copy(ty, self.env()));
         let program = &*self.program;
         let generics = program.generics[def].clone();
         let generics =
@@ -478,6 +479,17 @@ impl Resolver<'_> {
                     && *params == [bytes, usize_ty, usize_ty]
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
+            }
+            (Intrinsic::Filled, Some(self_ty)) => {
+                let TyKind::Array { elem, .. } = program.types[self_ty] else {
+                    unreachable!("it is found in the block of an array");
+                };
+                generics.len() == 2
+                    && !has_receiver
+                    && *params == [elem]
+                    && ret == self_ty
+                    && safety == Safety::Safe
+                    && is_copied
             }
             (Intrinsic::Forget, None) => {
                 generics.len() == 1

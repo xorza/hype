@@ -238,7 +238,7 @@ pub(parent) unsafe fn processors() -> usize {
 /// `wait_thread` waits for.
 pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     // A `pthread_attr_t`, 64 bytes.
-    mut attributes = [0_u64, 0, 0, 0, 0, 0, 0, 0]
+    mut attributes: Array[u64, 8] = Array.filled(0)
     let at: *mut Array[u64, 8] = &mut attributes
     unsafe {
         if c.pthread_attr_init(at.cast()) != 0 {

@@ -47,14 +47,12 @@ export enum At {
 @derive(Copy, Eq, Hash)
 export struct CommitId { digest: Array[u8, 20] }
 
-comptime ZEROS: Array[u8, 20] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-
 /// How many digits name a commit to a reader.
 comptime SHORT_LEN: usize = 12
 
 impl CommitId {
     export fn new(text: &Str) -> Option[Self] {
-        mut commit = CommitId(digest: ZEROS)
+        mut commit = CommitId(digest: Array.filled(0))
         hex.read(text, commit.digest.as_mut_slice()).then(|| commit)
     }
 }

@@ -252,6 +252,12 @@ pub enum Rvalue {
         ty: TyId,
         fields: OperandsId,
     },
+    /// An array of the type `ty`, each of its values a copy of `value`, which may be one of those
+    /// the place holds.
+    Repeat {
+        ty: TyId,
+        value: Operand,
+    },
     /// A value of the variant at the position `variant` of the enum `ty`, as `Aggregate`
     /// makes one of a struct.
     Variant {
@@ -536,6 +542,7 @@ impl Mir {
                         | Rvalue::Address(value)
                         | Rvalue::FromAddress(value)
                         | Rvalue::MeasureOf { pointer: value, .. }
+                        | Rvalue::Repeat { value, .. }
                         | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
@@ -664,6 +671,10 @@ impl Mir {
                 Rvalue::Aggregate { ty, fields } => Rvalue::Aggregate {
                     ty: program.subst(ty, args),
                     fields: list(fields),
+                },
+                Rvalue::Repeat { ty, value } => Rvalue::Repeat {
+                    ty: program.subst(ty, args),
+                    value: constant(value, program),
                 },
                 Rvalue::Variant {
                     ty,
@@ -1045,6 +1056,11 @@ impl Mir {
             Rvalue::Erase { operand, ty } => {
                 out.push_str("Erase(");
                 self.dump_operand(program, operand, out);
+                write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
+            }
+            Rvalue::Repeat { ty, value } => {
+                out.push_str("Repeat(");
+                self.dump_operand(program, value, out);
                 write!(out, " as {})", program.ty_name(ty)).expect("a `String` takes every write");
             }
             Rvalue::Own { place, ty } => {

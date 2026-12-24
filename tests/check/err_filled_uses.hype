@@ -1,0 +1,43 @@
+// The number of values is inferred or stated, and each lives no longer than what it refers to.
+use core.marker.Copy
+use core.cmp.Eq
+
+struct Name { of: i32 }
+
+fn unknown() {
+    let bytes = Array.filled(0_u8)
+}
+fn moved(name: Name) {
+    let names: Array[Name, 2] = Array.filled(name)
+}
+fn other() {
+    let bytes: Array[u8, 2] = Array.filled(true)
+}
+fn first(all: &Array[&i32, 2]) -> i32 {
+    *all[0]
+}
+fn late() -> i32 {
+    mut all: Array[&i32, 2] = Array.filled(&0_i32)
+    {
+        let short = 1_i32
+        all = Array.filled(&short)
+    }
+    first(&all)
+}
+fn changed() -> i32 {
+    mut one = 1_i32
+    let all: Array[&i32, 2] = Array.filled(&one)
+    one = 2
+    first(&all)
+}
+
+fn stated() -> usize {
+    let bytes = Array[u8].filled(0)
+    let more = Array[u8, 2].filled(true)
+    let named = Two.filled(true)
+    Array.len(&more) + Array.is_empty()
+}
+fn of_a_trait(a: Array[u8, 2]) -> bool {
+    Array.eq(&a, &a)
+}
+comptime Two = Array[u8, 2]

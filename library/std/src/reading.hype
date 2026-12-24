@@ -18,10 +18,7 @@ pub fn all_bytes[A: Alloc](
         if count == 0 {
             return Ok(bytes.move())
         }
-        bytes.reserve(count)
-        for at in 0..count {
-            bytes.push(piece.as_slice()[at])
-        }
+        bytes.push_all(&piece.as_slice()[..count])
     }
 }
 

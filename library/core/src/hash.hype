@@ -72,6 +72,11 @@ impl[@unsized T: Hash] Hash for &T {
     }
 }
 
+/// There is one value, which tells nothing apart.
+impl Hash for () {
+    fn hash(self: &Self, into: &mut Hasher) { }
+}
+
 /// Its length too, so two texts one after another are not taken for two parted elsewhere.
 impl Hash for Str {
     fn hash(self: &Self, into: &mut Hasher) {

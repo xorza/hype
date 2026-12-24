@@ -40,10 +40,6 @@ fn mutability(xs: &[i32], ys: Array[i32, 2]) {
 
 struct Itself { cells: Array[Itself, 2] }
 
-fn named() {
-    let a: Array[u8, 64] = Array.filled(0)
-}
-
 fn texts(text: &Str) {
     let byte = text[0]
     let part = text[0..1]

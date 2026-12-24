@@ -120,11 +120,9 @@ impl Allocation {
 
     /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
     fn copy_between(from: &Self, source: Run, to: &mut Self, dest: Run) {
-        assert(source.len() == dest.len())
-        for nth in 0..source.len() {
-            to.bytes[dest.start() + nth] = from.bytes[source.start() + nth]
-            to.is_set[dest.start() + nth] = from.is_set[source.start() + nth]
-        }
+        let (start:, end:) = (start: dest.start(), end: dest.end())
+        to.bytes[start..end].copy_from(&from.bytes[source.start()..source.end()])
+        to.is_set[start..end].copy_from(&from.is_set[source.start()..source.end()])
     }
 
     /// Copies the bytes `source` to `dest`, which may overlap it, and whether each is set.
@@ -572,9 +570,9 @@ impl Memory {
         let size = u64.from(bytes.len())
         let range = self.written(at, size)?
         let allocation = self.allocation_mut(at.base)
-        for nth in 0..bytes.len() {
-            allocation.bytes[range.start() + nth] = bytes[nth]
-            allocation.is_set[range.start() + nth] = true
+        allocation.bytes[range.start()..range.end()].copy_from(bytes)
+        for is_set in &mut allocation.is_set[range.start()..range.end()] {
+            *is_set = true
         }
         allocation.forget(at.offset, size)
         Ok(())

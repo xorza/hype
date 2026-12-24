@@ -9,16 +9,6 @@ use number.ParseError
 /// [767 at most](https://www.exploringbinary.com/maximum-number-of-decimal-digits-in-binary-floating-point-numbers/).
 comptime DIGITS_MAX = 768_i64
 
-/// The largest whole number here is twice `10^1092`, which divides a number of 769 digits just
-/// above `10^-324`: 3629 bits of these 4096.
-comptime ZERO_WORDS = [
-    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0,
-]
-
 /// What the floats of a type are made of: `mantissa * 2^exponent`, the mantissa of
 /// `mantissa_bits` at most and the exponent no less than `exponent_min`.
 pub struct Format { mantissa_bits: i64, exponent_min: i64, infinite: u64 }
@@ -44,6 +34,8 @@ pub fn read(text: &Str, start: usize, format: &Format) -> Result[u64, ParseError
 /// A number as it is written, `0.d1d2d3 * 10^point`, where `digits` is `d1d2d3`, `count` of them,
 /// the first not zero.
 struct Decimal {
+    /// The largest whole number here is twice `10^1092`, which divides a number of 769 digits just
+    /// above `10^-324`: 3629 bits of these 4096.
     digits: Big[128],
     count: i64,
     point: i64,
@@ -55,7 +47,7 @@ impl Decimal {
     /// Digits, which a point and digits may follow, and an exponent, from `start` of `text` to
     /// its end.
     fn read(text: &[u8], start: usize) -> Result[Decimal, ParseError] {
-        mut number = Decimal(digits: Big.new(ZERO_WORDS, 0), count: 0, point: 0, has_more: false)
+        mut number = Decimal(digits: Big.new(0), count: 0, point: 0, has_more: false)
         mut at = start
         loop {
             let digit = digit_at(text, at) else { break }
@@ -135,7 +127,7 @@ impl Decimal {
 
         // It is `value / unit`.
         mut value = self.digits
-        mut unit = Big.new(ZERO_WORDS, 1)
+        mut unit = Big.new(1)
         mut count = self.count
         if self.has_more {
             value.multiply_add(10, 1)
