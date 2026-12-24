@@ -1,7 +1,7 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
 use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use}
-use check.call.{forget_args, item_args}
+use check.call.{forget_args, item_args, owner_named}
 use check.closure.out_of_capture
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
@@ -35,7 +35,7 @@ use program.error.pattern_error.{OrDiffers, PatternError}
 use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
-use program.member_key.MemberKey
+use program.member_key.{MemberKey, OwnedName}
 use program.ownership.is_must_close
 use program.package.Symbol
 use program.reflected.FieldsIn
@@ -277,6 +277,14 @@ fn pattern_of_value(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
                 },
             }
         },
+        .Field(base:, name:) if constant_after_dot(checker, base, name) is Some(constant) => {
+            let at = checker.names.at(node)
+            let declared = checker.names.program.def_location(constant)
+            checker.names
+                .error(SemaError.Pattern(PatternError.ConstantInPattern(at:, declared:)))
+                .drop()
+            push_pat(checker, Pat.Wild, checker.error, node)
+        },
         .Field(..) | .VariantName(..) => match pattern_constructor(checker, node, ty) {
             Ok(.Variant(def:, variant:, written:)) => unit_variant_pattern(
                 checker,
@@ -412,6 +420,27 @@ fn pattern_constructor(
     }
     let at = checker.names.at(callee)
     fail checker.names.error(SemaError.Pattern(PatternError.VariantOfNoEnum(ty:, at:)))
+}
+
+/// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
+fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option[DefId] {
+    let symbol = checker.names.symbol(name)
+    if checker.module_before_dot(base) is Some(module) {
+        let def = *checker.names.program.modules[module].items.get(&symbol)?
+        return if checker.names.program.defs[def].kind == DefKind.Comptime {
+            Some(def)
+        } else {
+            None
+        }
+    }
+    let (named:, ..) = checker.named_before_dot(base)?
+    let named = named catch _ { return None }
+    let owner = owner_named(checker, named)?
+    let constants = &checker.names.program.constants
+    match constants.get(&OwnedName(owner:, name: symbol)) {
+        Some(constant) => Some(*constant),
+        None => None,
+    }
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,

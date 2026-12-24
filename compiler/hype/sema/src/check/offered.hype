@@ -1,7 +1,7 @@
 //! What a name after a dot, or among the fields of a value, may be, as an editor's cursor asks it.
 
 use check.{Checker, Expect, FieldsOf, StatedArgs}
-use check.call.{declared, forget_args, item_args, may_call, owner_of, type_before_dot}
+use check.call.{declared, forget_args, item_args, may_call, type_before_dot}
 use check.construct.fields_len
 use check.place.{box_get, place}
 use check.traits.{Sought, is_in_scope, traits_of}
@@ -18,7 +18,7 @@ use program.cursor.{OfferedField, OfferedFunction, Slot}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
-use program.impl_block.Owner
+use program.impl_block.{Owner, OwnerRef}
 use program.member_key.NodeKey
 use program.solve.has_function
 use program.ty.{ArgsId, TyId, TyKind}
@@ -51,6 +51,7 @@ pub(parent) fn after_dot(
     }
     mut fields = Vec.new(checker.heap)
     mut functions = Vec.new(checker.heap)
+    mut constants = Vec.new(checker.heap)
     mut variants_of = None
     match type_before_dot(checker, base) {
         Some(Ok((before: .Param(ty), ..))) => {
@@ -61,10 +62,12 @@ pub(parent) fn after_dot(
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
         Some(Ok((before: .Effect(def), ..))) => {
+            own_constants(checker, Owner.Effect(def), &mut constants)
             own_functions(checker, Owner.Effect(def), None, &mut functions)
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
         Some(Ok((before: .Ty(owner), ..))) => {
+            own_constants(checker, owner, &mut constants)
             own_functions(checker, owner, None, &mut functions)
             match owner {
                 .Adt(def) => {
@@ -100,7 +103,8 @@ pub(parent) fn after_dot(
                     .Tuple(..) => offer_fields(checker, FieldsOf.Tuple(ty), &mut fields),
                     _ => { },
                 }
-                if owner_of(checker, ty) is Some((owner:, args:)) {
+                let types = &mut checker.names.program.types
+                if OwnerRef.of(ty, types) is Some(OwnerRef(owner:, args:)) {
                     own_functions(checker, owner, Some(args), &mut functions)
                 }
                 if !(checker.kind(ty) is .Error | .Infer(..) | .NeverTy) {
@@ -110,7 +114,12 @@ pub(parent) fn after_dot(
             }
         },
     }
-    let slot = Slot.Member(fields: fields.move(), functions: functions.move(), variants_of:)
+    let slot = Slot.Member(
+        fields: fields.move(),
+        constants: constants.move(),
+        functions: functions.move(),
+        variants_of:,
+    )
     checker.names.program.offer(slot.move()).drop()
     checker.error_expr(node)
 }
@@ -121,6 +130,15 @@ fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
         match checker.kind(ty) {
             .Ref(pointee:, ..) => ty = checker.resolved(pointee),
             _ => return ty,
+        }
+    }
+}
+
+/// The constants that the blocks of a type or an effect hold.
+fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec[DefId]) {
+    for (key:, value: def) in &checker.names.program.constants {
+        if key.owner == owner && may_call(checker, *def) {
+            out.push(*def)
         }
     }
 }

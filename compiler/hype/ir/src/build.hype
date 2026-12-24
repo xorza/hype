@@ -758,6 +758,7 @@ impl Building {
                     self.write(place, field.offset, field.ty, operands[nth])
                 }
             },
+            .LendConstant(..) => panic("a body that runs names what each constant computed"),
             .Lend(global) => {
                 let value = self.push(Op.Name(Name.Global(global)), Class.Word)
                 self.write_scalar(place, Scalar.Pointer, value)

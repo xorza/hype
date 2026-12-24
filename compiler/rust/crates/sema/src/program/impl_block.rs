@@ -81,6 +81,35 @@ pub(crate) enum Owner {
 }
 
 impl OwnerRef {
+    /// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their
+    /// parameters: `None` of one that has functions of traits alone.
+    pub(crate) fn of(ty: TyId, types: &mut Types) -> Option<Self> {
+        let (owner, args) = match types[ty] {
+            TyKind::Adt { def, args } => {
+                let owner = Owner::Adt(def);
+                return Some(Self { owner, args });
+            }
+            TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_) => {
+                (Owner::Builtin(ty), types.args.intern(&[]))
+            }
+            TyKind::Array { elem, len } => (
+                Owner::Array,
+                types.args.intern(&[Arg::Ty(elem), Arg::Value(len)]),
+            ),
+            TyKind::Slice(elem) => (Owner::Slice, types.args.intern(&[Arg::Ty(elem)])),
+            TyKind::Str => (Owner::Str, types.args.intern(&[])),
+            TyKind::Ptr {
+                mutability,
+                pointee,
+            } => (
+                Owner::Ptr(mutability),
+                types.args.intern(&[Arg::Ty(pointee)]),
+            ),
+            _ => return None,
+        };
+        Some(Self { owner, args })
+    }
+
     pub(crate) fn ty(self, types: &mut Types) -> TyId {
         let kind = match (self.owner, &types.args[self.args]) {
             (Owner::Adt(def), _) => TyKind::Adt {

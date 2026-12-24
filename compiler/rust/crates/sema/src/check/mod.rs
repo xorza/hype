@@ -283,6 +283,12 @@ impl<'p> Checker<'p> {
             }
             match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => self.function(def),
+                DefKind::Comptime if !self.names.program.generics[def].is_empty() => {
+                    let at = self.names.program.def_location(def);
+                    // What is wrong with it is reported.
+                    let _ty = self.names.program.constant_ty(def, at);
+                    self.function(def);
+                }
                 DefKind::Comptime => {
                     let at = self.names.program.def_location(def);
                     // What is wrong with it is reported.
@@ -307,8 +313,8 @@ impl<'p> Checker<'p> {
         Checker::new(Resolver::new(program, module)).function(def);
     }
 
-    /// Checks the function `def`, where it is not checked yet: its signature, and its body,
-    /// which becomes its `Mir` where nothing is wrong with it.
+    /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
+    /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
     fn function(&mut self, def: DefId) {
         if self.names.program.bodies[def] != Lazy::Pending {
             return;
@@ -321,7 +327,11 @@ impl<'p> Checker<'p> {
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len();
-        self.body(def, kind, node, error_count, dyn_count);
+        if kind == DefKind::Comptime {
+            self.constant_body(def);
+        } else {
+            self.body(def, kind, node, error_count, dyn_count);
+        }
         let closures = self.end_body().closure_defs;
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
@@ -514,6 +524,15 @@ impl<'p> Checker<'p> {
                             unreachable!("matched above");
                         };
                         *generics = resolved;
+                    }
+                    Err(Reported(())) => self.body.tys[expr] = self.error,
+                }
+            }
+            if let Expr::Constant { def, generics } = self.body.exprs[expr] {
+                match self.resolved_args(generics) {
+                    Ok(generics) => {
+                        self.body.exprs[expr] = Expr::Constant { def, generics };
+                        self.settle_constant(expr, def, generics);
                     }
                     Err(Reported(())) => self.body.tys[expr] = self.error,
                 }

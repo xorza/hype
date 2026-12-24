@@ -163,12 +163,15 @@ export fn completion(
         away_count: 0,
     )
     match slot {
-        .Member(fields:, functions:, variants_of:) => {
+        .Member(fields:, constants:, functions:, variants_of:) => {
             for field in fields {
                 offers.field(*field, Form.Nothing)
             }
             if *variants_of is Some(def) {
                 offers.variants(def)
+            }
+            for def in constants {
+                offers.item(*def, Rank.Module, Form.Nothing)
             }
             for function in functions {
                 offers.function(*function)

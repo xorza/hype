@@ -1,0 +1,152 @@
+//! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type one
+//! states.
+
+use core.panic.panic
+use program.NO_ARGS
+use program.audience.{Audience, audience_of_member, sees}
+use program.builtin.Builtin
+use program.def.{Def, DefId}
+use program.error.{FieldsOwner, SemaError}
+use program.error.check_error.CheckError
+use program.error.resolve_error.ResolveError
+use program.impl_block.{Owner, OwnerRef}
+use program.impl_constant.signature_of_constant
+use program.lazy.Lazy
+use program.member_key.OwnedName
+use program.names.owner_ref
+use program.reported.Reported
+use program.signature.Signature
+use program.ty.TyKind
+use resolve.Resolver
+use resolve.effect_uses.effect_named
+use resolve.type_names.{Head, head}
+use resolve.types.ty
+use syntax.node.{Node, NodeId}
+use syntax.token.TokenId
+
+/// Reads the type that the constant `def` of a block with parameters states, as what a function of
+/// none returns, where it states one.
+pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
+    let signature = resolver.away(|resolver| {
+        resolver.enter_function(def)
+        read_stated(resolver, def)
+    })
+    if signature is Some(signature) {
+        resolver.program.signatures[def] = Lazy.Done(signature)
+    }
+}
+
+fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, Reported]] {
+    if resolver.self_of is Some(Err(reported)) {
+        return Some(Err(reported))
+    }
+    let (stated:, value:) = match resolver.node(resolver.program.defs[def].node) {
+        .ComptimeLet(ty: stated, value:, ..) => (stated:, value:),
+        _ => { panic("a constant is a `comptime` binding") },
+    }
+    let written = match resolver.node(value) {
+        .ComptimeFn(signature:, ..) => match resolver.node(signature) {
+            .FnType(ret:, ..) if stated is None => ret,
+            _ => None,
+        },
+        _ => stated,
+    }?
+    let audience = audience_of_member(resolver.program, def)
+    let ty = ty(resolver, written, audience)
+    if resolver.program.types[ty] == TyKind.Error {
+        return Some(Err(Reported()))
+    }
+    Some(Ok(signature_of_constant(resolver.program, ty)))
+}
+
+/// The constant `name` of the type or the effect that stands at `base`, before the dot: `None` where
+/// neither does.
+pub(parent) fn constant_before_dot(
+    resolver: &mut Resolver,
+    base: NodeId,
+    name: TokenId,
+) -> Option[Result[DefId, Reported]] {
+    let is_effect = resolver.is_effect_named(base)
+    if !is_effect && !is_type_with_members(resolver, base) {
+        return None
+    }
+    let at = resolver.at_token(name)
+    if !resolver.program.are_members_found {
+        return Some(Err(resolver.error(SemaError.Resolve(ResolveError.ValueInHeader(at)))))
+    }
+    Some(constant_after(resolver, base, is_effect, name))
+}
+
+/// The constant `name` of what stands at `base`, an effect or else a type.
+fn constant_after(
+    resolver: &mut Resolver,
+    base: NodeId,
+    is_effect: bool,
+    name: TokenId,
+) -> Result[DefId, Reported] {
+    let at = resolver.at_token(name)
+    let (of:, target:) = if is_effect {
+        let effect_def = effect_named(resolver, base, Audience.Module)?
+        (
+            of: FieldsOwner.Def(effect_def),
+            target: OwnerRef(owner: Owner.Effect(effect_def), args: NO_ARGS),
+        )
+    } else {
+        let ty = ty(resolver, base, Audience.Module)
+        if resolver.program.types[ty] == TyKind.Error {
+            fail Reported()
+        }
+        let of = FieldsOwner.Ty(ty)
+        let target = OwnerRef.of(ty, &mut resolver.program.types) else {
+            fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
+        }
+        (of:, target:)
+    }
+    let key = OwnedName(owner: target.owner, name: resolver.symbol(name))
+    let def = *(resolver.program.constants.get(&key) else {
+        fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
+    })
+    let Def(module:, visibility:, ..) = resolver.program.defs[def]
+    if !sees(resolver.program, resolver.module(), module, visibility) {
+        fail resolver.unseen(def, at)
+    }
+    resolver.used(def, at)
+    let declared = resolver.program.def_location(def)
+    if !resolver.program.generics[def].is_empty() {
+        fail resolver.error(SemaError.Resolve(ResolveError.ConstantOfParams(at:, declared:)))
+    }
+    let header = owner_ref(resolver.program, def) else { panic("a block declares it") }
+    if header.args != target.args {
+        let types = &mut resolver.program.types
+        let error = CheckError.MethodOfOther(
+            header: header.ty(types),
+            ty: target.ty(types),
+            at:,
+            declared:,
+        )
+        fail resolver.error(SemaError.Check(error))
+    }
+    Ok(def)
+}
+
+/// Whether a type that may have an `impl` block stands at `node`: a name for one, or `Self` in a
+/// block of one, and no type parameter.
+fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
+    let named = match resolver.node(node) {
+        .Bracket(base:, ..) => base,
+        _ => node,
+    }
+    if resolver.node(named) == Node.Name {
+        let token = resolver.first_token(named)
+        let name = resolver.symbol(token)
+        let builtin = Builtin.from_name(resolver.token_text(token))
+        if builtin == Some(Builtin.SelfType) {
+            return resolver.self_of is Some(Ok(.Ty(_)))
+        }
+        if resolver.generic_named(name) is Some(_) ||
+                builtin is None && resolver.item_known(name) is None {
+            return false
+        }
+    }
+    head(resolver, named) is .Ty
+}

@@ -697,6 +697,9 @@ impl Resolver<'_> {
                 };
             }
             Node::Field { base, name } => {
+                if let Some(named) = self.constant_before_dot(base, name) {
+                    return self.comptime_arg(named?, node, ty);
+                }
                 let module = self.module_at(base)?;
                 let def = self.member(module, name)?;
                 return self.comptime_arg(def, node, ty);

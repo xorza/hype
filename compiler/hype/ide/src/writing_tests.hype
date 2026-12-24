@@ -152,6 +152,17 @@ test "what may be written is offered" fn(heap: Heap) {
                 "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f() uses Log { Log.| }\n",
             items: "'none() 'add(|)",
         ),
+        // A constant is named after the type alone.
+        (
+            text:
+                "struct G { t: u8 }\nimpl G { comptime SIDE = 1_u8\n fn all(self: &Self) { } }\nfn f() { G.| }\n",
+            items: "'SIDE 'all(|)",
+        ),
+        (
+            text:
+                "struct G { t: u8 }\nimpl G { comptime SIDE = 1_u8\n fn all(self: &Self) { } }\nfn f(g: G) { g.| }\n",
+            items: "t 'all()",
+        ),
         // Of an `impl` block for other arguments, none.
         (
             text:

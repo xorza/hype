@@ -471,6 +471,7 @@ impl Borrowck {
                     .Len(..) |
                     .Measure(..) |
                     .Lend(..) |
+                    .LendConstant(..) |
                     .MeasureOf(..) |
                     .Distance(..) |
                     .Address(..) => { },
@@ -1566,7 +1567,7 @@ impl Borrowck {
                 self.used(at, read(lhs), state, each)
                 self.used(at, read(rhs), state, each)
             },
-            .Measure(..) | .Lend(..) => { },
+            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in self.mir.operands(fields) {
                     self.used(at, read(*field), state, each)

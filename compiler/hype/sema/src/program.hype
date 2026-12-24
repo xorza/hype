@@ -21,7 +21,9 @@ use mir.{Callee, Mir}
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
-use program.comptime_value.{Comptime, Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide}
+use program.comptime_value.{
+    Comptime, ComptimeOf, Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide,
+}
 use program.condition.{ConditionId, Conditions, compute_conditions}
 use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
@@ -115,6 +117,10 @@ export struct Program {
     export impls: Table[ImplBlock],
     /// The function of each name that a type's `impl` blocks declare.
     pub methods: Map[OwnedName, DefId],
+    /// The constant of each name that they declare: a `comptime` binding, named after the type.
+    pub constants: Map[OwnedName, DefId],
+    /// Whether `methods` and `constants` are found.
+    pub are_members_found: bool,
     /// The method or associated type of each name that a trait declares.
     pub trait_items: Map[MemberKey, DefId],
     /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
@@ -265,6 +271,10 @@ export struct Program {
     pub bodies: SideTable[Def, Lazy[()]],
     /// What each `comptime` binding and condition computes, when first named.
     pub comptimes: SideTable[Def, Lazy[Comptime]],
+    /// What each constant of an `impl` block with parameters computes in an instance.
+    pub instance_comptimes: Map[InstanceId, Lazy[Comptime]],
+    /// The data of each value that a body lends as such a constant.
+    pub value_globals: Map[ValueId, GlobalId],
     /// The type each name for one stands for.
     pub type_names: SideTable[Def, Lazy[TyId]],
     /// The comptime values being computed, the innermost last: each waits on the next.
@@ -385,6 +395,8 @@ impl Program {
             defs: Table.new(heap),
             impls: Table.new(heap),
             methods: Map.new(heap),
+            constants: Map.new(heap),
+            are_members_found: false,
             trait_items: Map.new(heap),
             trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
@@ -451,6 +463,8 @@ impl Program {
             closure_tuples: Map.new(heap),
             bodies: SideTable.new(heap),
             comptimes: SideTable.new(heap),
+            instance_comptimes: Map.new(heap),
+            value_globals: Map.new(heap),
             type_names: SideTable.new(heap),
             comptime_chain: Vec.new(heap),
             globals: Table.new(heap),
@@ -907,12 +921,29 @@ impl Program {
         scope: &[(name: Symbol, local: Local)],
     ) -> Result[Comptime, Reported] {
         assert(self.are_structs_read)
-        match self.comptimes[def] {
+        self.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
+    }
+
+    /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
+    pub fn computed(
+        self: &mut Self,
+        of: ComptimeOf,
+        at: Location,
+        compute: fn(&mut Self) -> Result[Comptime, Reported],
+    ) -> Result[Comptime, Reported] {
+        let (def:, found:) = match of {
+            .Def(def) => (def:, found: self.comptimes[def]),
+            .Instance(instance) => (
+                def: self.instances[instance].def,
+                found: match self.instance_comptimes.get(&instance) {
+                    Some(found) => *found,
+                    None => Lazy.Pending,
+                },
+            ),
+        }
+        match found {
             .Done(done) => return done,
-            .Running => {
-                self.errors.push(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
-                fail Reported()
-            },
+            .Running => fail self.comptime_cycle(def, at),
             .Pending => { },
         }
         if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
@@ -921,12 +952,24 @@ impl Program {
             )
             fail Reported()
         }
-        self.comptimes[def] = Lazy.Running
+        self.keep_computed(of, Lazy.Running)
         self.comptime_chain.push(def)
-        let done = evaluate(self, def, scope)
+        let done = compute(self)
         self.comptime_chain.pop().drop()
-        self.comptimes[def] = Lazy.Done(done)
+        self.keep_computed(of, Lazy.Done(done))
         done
+    }
+
+    fn keep_computed(self: &mut Self, of: ComptimeOf, computed: Lazy[Comptime]) {
+        match of {
+            .Def(def) => { self.comptimes[def] = computed },
+            .Instance(instance) => self.instance_comptimes.insert(instance, computed).drop(),
+        }
+    }
+
+    /// Reports that what `def` computes, or its type, needs itself, named at `at`.
+    pub fn comptime_cycle(self: &mut Self, def: DefId, at: Location) -> Reported {
+        self.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def:, at:)))
     }
 
     /// Adds a definition, with a row of each table that holds one a definition and is not

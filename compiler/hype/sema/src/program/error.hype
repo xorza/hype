@@ -50,6 +50,7 @@ impl SemaError {
             .Resolve(.UnresolvedPath(at)) |
             .Trait(.ImplItemNotInTrait(at:, ..)) |
             .Trait(.NoAssocType(at:, ..)) |
+            .Check(.NoConstant(at:, ..)) |
             .Check(.NoMethod(at:, ..)) |
             .Pattern(.NoVariant(at:, ..)) => {
                 let path = text_at(program, at)

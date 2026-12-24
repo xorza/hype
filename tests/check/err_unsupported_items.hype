@@ -82,5 +82,3 @@ impl 1 for Held { }
 struct Type { value: i32 }
 
 fn typed(ty: Type) -> i32 { ty.value }
-
-impl Held { comptime WIDE = 1_i32 }

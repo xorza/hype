@@ -12,7 +12,7 @@ module.exports = grammar({
   // Every blank and line end is part of the format.
   extras: (_) => [],
 
-  conflicts: ($) => [[$._fn_effects], [$._type_part, $.pointer_owner]],
+  conflicts: ($) => [[$._fn_effects], [$._type_part, $._item], [$._type_part, $.pointer_owner]],
 
   rules: {
     file: ($) => repeat($.function),
@@ -129,13 +129,14 @@ module.exports = grammar({
       seq("&", choice(seq(optional(seq("mut", " ")), field("place", $.place)), $.const)),
 
     // A `comptime` binding's data by its path, and a constant's as its type and its bytes, then
-    // what each reference in it refers to: `const Array[&Str, 1] "0000…" (0: "red")`.
+    // what each reference in it refers to: `const Array[&Str, 1] "0000…" (0: "red")`. One of an
+    // `impl` block with parameters has their arguments: `const main.Grid.WIDE[T]`.
     const: ($) =>
       seq(
         "const",
         " ",
         choice(
-          $.path,
+          seq($.path, optional($.args)),
           seq($._type, " ", $.string, optional(seq(" (", commas($.link), ")"))),
         ),
       ),

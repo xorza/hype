@@ -69,6 +69,17 @@ fn generic[T](t: &T) -> &[u8] from static {
     if HERE[0] == 3 { &HERE } else { &[1] }
 }
 
+// Of a type: a value where no argument is a parameter, and else what each instance computes.
+struct Grid[T] { cell: T }
+impl[T] Grid[T] {
+    comptime SIDES = [1_u8, 4]
+    fn sides() -> &[u8] { &Self.SIDES }
+    fn side(n: usize) -> u8 { Self.SIDES[n] }
+}
+impl Point { comptime ZERO = Point(x: 0, y: 0) }
+fn of_known() -> &u8 { &Grid[u16].SIDES[1] }
+fn of_type() -> &Point { &Point.ZERO }
+
 // A copy to change.
 fn changed() -> u32 {
     mut mine = PRIMES

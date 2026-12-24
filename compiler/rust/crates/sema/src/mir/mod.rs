@@ -240,6 +240,12 @@ pub enum Rvalue {
     },
     /// A `&` to data of the program, which lasts as long as it runs.
     Lend(GlobalId),
+    /// As lowered, a `&` to the constant `def` of an `impl` block, whose arguments name the body's
+    /// parameters: `Lend` of what it computes in a body that runs.
+    LendConstant {
+        def: DefId,
+        args: ArgsId,
+    },
     /// A reference to the place.
     Ref {
         borrow: Borrow,
@@ -568,7 +574,7 @@ impl Mir {
                             operand(lhs, &mut each);
                             operand(rhs, &mut each);
                         }
-                        Rvalue::Measure { .. } | Rvalue::Lend(_) => {}
+                        Rvalue::Measure { .. } | Rvalue::Lend(_) | Rvalue::LendConstant { .. } => {}
                         Rvalue::Ref { place, .. }
                         | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)
@@ -667,6 +673,10 @@ impl Mir {
                     conversion,
                     operand: constant(operand, program),
                     to,
+                },
+                Rvalue::LendConstant { def, args: of } => Rvalue::LendConstant {
+                    def,
+                    args: program.subst_args(of, args),
                 },
                 Rvalue::Aggregate { ty, fields } => Rvalue::Aggregate {
                     ty: program.subst(ty, args),
@@ -1105,6 +1115,10 @@ impl Mir {
             Rvalue::Lend(global) => {
                 out.push('&');
                 program.dump_global(global, out);
+            }
+            Rvalue::LendConstant { def, args } => {
+                let (path, args) = (program.def_path(def), program.args_text(args));
+                write!(out, "&const {path}{args}").expect("a `String` takes every write");
             }
             Rvalue::Measure { measure, ty } => {
                 let name = match measure {

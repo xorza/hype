@@ -44,6 +44,20 @@ bb0:
     drop _1 -> bb1
 bb1:
     return
+main.Pair.SIDES
+    _0: Array[u8, 2]
+bb0:
+    _0 = [1_u8, 2_u8]
+    return
+main.sides
+    _0: &Array[u8, 2]
+    _1: &Array[u8, 2]
+bb0:
+    StorageLive(_1)
+    _1 = &const main.Pair.SIDES[A, bool]
+    _0 = &*_1
+    StorageDead(_1)
+    return
 main.main
     _0: ()
     _1: Pair[i64, i64] p
@@ -52,6 +66,7 @@ main.main
     _4: Buffer[8]
     _5: u8 q
     _6: Pair[bool, u8]
+    _7: &Array[u8, 2] r
 bb0:
     StorageLive(_1)
     _1 = call main.both[i64](1_i64, 2_i64) -> bb1
@@ -72,6 +87,10 @@ bb4:
     _5 = call main.second[bool, u8](move _6) -> bb5
 bb5:
     StorageDead(_6)
+    StorageLive(_7)
+    _7 = call main.sides[u8]() -> bb6
+bb6:
+    StorageDead(_7)
     StorageDead(_5)
     StorageDead(_3)
     StorageDead(_2)
@@ -145,6 +164,20 @@ bb2:
     _0 = move _3
     StorageDead(_3)
     StorageDead(_2)
+    return
+main.Pair.SIDES[u8, bool]
+    _0: Array[u8, 2]
+bb0:
+    _0 = [1_u8, 2_u8]
+    return
+main.sides[u8]
+    _0: &Array[u8, 2]
+    _1: &Array[u8, 2]
+bb0:
+    StorageLive(_1)
+    _1 = &const main.Pair.SIDES
+    _0 = &*_1
+    StorageDead(_1)
     return
 main.pair[i64, i64]
     _0: Pair[i64, i64]

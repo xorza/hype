@@ -3,6 +3,7 @@
 use check.{BeforeDot, Change, Checker, Expect, Inference, Reach, StatedArgs, Use}
 use check.body_tables.Inferred
 use check.closure.{call_fn, out_of_capture}
+use check.comptime_value.named_constant
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
 use check.fit.{allowed, is_open_assoc, is_same, known_or_assoc, not_known, taken}
@@ -621,13 +622,7 @@ fn function_of_type(
     name: TokenId,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId), Reported] {
-    let owner_args = match owner {
-        .Adt(def) => item_args(checker, def, written, base)?,
-        .Builtin(..) | .StrTy => NO_ARGS,
-        .ArrayTy => array_args(checker, written, name, base)?,
-        .Slice | .Ptr(..) => { panic("a slice and a pointer have no name before a dot") },
-        .Effect(..) => panic("an effect is no type"),
-    }
+    let owner_args = args_before_dot(checker, owner, written, name, base)?
     let ty = OwnerRef(owner:, args: owner_args).ty(&mut checker.names.program.types)
     let of = match owner {
         .Adt(def) => FieldsOwner.Def(def),
@@ -648,6 +643,78 @@ fn function_of_type(
     found
 }
 
+/// The arguments of the type `owner`, named at `base` with those `written`, before `name`.
+fn args_before_dot(
+    checker: &mut Checker,
+    owner: Owner,
+    written: StatedArgs,
+    name: TokenId,
+    base: NodeId,
+) -> Result[ArgsId, Reported] {
+    match owner {
+        .Adt(def) => item_args(checker, def, written, base),
+        .Builtin(..) | .StrTy => Ok(NO_ARGS),
+        .ArrayTy => array_args(checker, written, name, base),
+        .Slice | .Ptr(..) => panic("a slice and a pointer have no name before a dot"),
+        .Effect(..) => if written.first() is Some(_) {
+            let at = checker.names.at(base)
+            fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
+        } else {
+            Ok(NO_ARGS)
+        },
+    }
+}
+
+/// The constant `name` of the type or the effect `named`, written at `base` with the arguments
+/// `written`: `None` where its blocks have none.
+pub(parent) fn constant_of(
+    checker: &mut Checker,
+    named: Named,
+    written: StatedArgs,
+    base: NodeId,
+    name: TokenId,
+    node: NodeId,
+) -> Option[ExprId] {
+    let owner = owner_named(checker, named)?
+    let symbol = checker.names.symbol(name)
+    let def = *checker.names.program.constants.get(&OwnedName(owner:, name: symbol))?
+    let at = checker.names.at_token(name)
+    if !may_call(checker, def) {
+        checker.names.unseen(def, at).drop()
+        return Some(checker.error_expr(node))
+    }
+    checker.names.used(def, at)
+    let args = args_before_dot(checker, owner, written, name, base) catch _ {
+        return Some(checker.error_expr(node))
+    }
+    let generics = method_args(checker, def, owner, args, at, node) catch _ {
+        forget_args(checker, args)
+        return Some(checker.error_expr(node))
+    }
+    Some(named_constant(checker, def, generics, node))
+}
+
+/// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
+pub(parent) fn owner_named(checker: &mut Checker, named: Named) -> Option[Owner] {
+    let kind = match named {
+        .Def(def) => {
+            return match checker.names.program.defs[def].kind {
+                .Struct | .Enum => Some(Owner.Adt(def)),
+                .Effect => Some(Owner.Effect(def)),
+                _ => None,
+            }
+        },
+        .Builtin(.ArrayTy) => return Some(Owner.ArrayTy),
+        .Builtin(.StrTy) => return Some(Owner.StrTy),
+        .Builtin(.Number(.Int(ty))) => TyKind.Int(ty),
+        .Builtin(.Number(.Float(ty))) => TyKind.Float(ty),
+        .Builtin(.Bool) => TyKind.Bool,
+        .Builtin(.Char) => TyKind.Char,
+        .Builtin(_) | .Module(..) | .Variant(..) => return None,
+    }
+    Some(Owner.Builtin(checker.names.intern(kind)))
+}
+
 /// The type of the values and their number of the `Array` at `base`, before the function `name`:
 /// those `written`, or, before a function of its own blocks, ones the end of the body states.
 fn array_args(
@@ -658,9 +725,13 @@ fn array_args(
 ) -> Result[ArgsId, Reported] {
     let symbol = checker.names.symbol(name)
     let own = OwnedName(owner: Owner.ArrayTy, name: symbol)
-    let own = match checker.names.program.methods.get(&own) {
+    let program = &*checker.names.program
+    let own = match program.methods.get(&own) {
         Some(own) => Some(*own),
-        None => None,
+        None => match program.constants.get(&own) {
+            Some(own) => Some(*own),
+            None => None,
+        },
     }
     let ty = match written, own {
         .Own(args), _ => return Ok(args),
@@ -934,28 +1005,6 @@ fn signature_with_receiver(
     Ok(signature)
 }
 
-/// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their parameters:
-/// `None` of one that has functions of traits alone.
-pub(parent) fn owner_of(checker: &mut Checker, ty: TyId) -> Option[(owner: Owner, args: ArgsId)] {
-    Some(match checker.kind(ty) {
-        .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
-        .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
-        .ArrayTy(elem:, len:) => {
-            let args = [Arg.Ty(elem), Arg.Value(len)]
-            (owner: Owner.ArrayTy, args: checker.names.program.types.args.intern(&args))
-        },
-        .Slice(elem) => {
-            (owner: Owner.Slice, args: checker.names.program.types.args.intern(&[Arg.Ty(elem)]))
-        },
-        .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
-        .Ptr(mutability:, pointee:) => {
-            let args = checker.names.program.types.args.intern(&[Arg.Ty(pointee)])
-            (owner: Owner.Ptr(mutability), args:)
-        },
-        _ => return None,
-    })
-}
-
 /// The function `name` a value of the type `ty` has, the type's own first, then a
 /// trait's, with its generic arguments: `None` where it has none.
 fn method_of(
@@ -964,7 +1013,8 @@ fn method_of(
     name: TokenId,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
-    let (owner:, args:) = owner_of(checker, ty) else {
+    let ty = checker.resolved(ty)
+    let OwnerRef(owner:, args:) = OwnerRef.of(ty, &mut checker.names.program.types) else {
         return trait_method(checker, ty, name, node)
     }
     let of = match owner {

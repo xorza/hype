@@ -3,9 +3,6 @@
 pub(crate) enum Unbuilt {
     /// A closure, or a function's name, where no `fn` type is stated.
     FnUnstated,
-    /// An item of a kind that its block or its type has none of.
-    Member,
-    /// A bound of a type's parameter.
     /// A `dyn` of one trait where a `dyn` of another is stated.
     DynOfOther,
     /// A `dyn` of a trait whose arguments hold a reference or a type parameter.
@@ -16,7 +13,6 @@ impl Unbuilt {
     pub(super) const fn phrase(self) -> &'static str {
         match self {
             Self::FnUnstated => "a closure or a function's name where nothing states a `fn` type",
-            Self::Member => "an item of this kind here",
             Self::DynOfOther => "a `dyn` taken as one of another trait",
             Self::DynArgs => "a `dyn` whose arguments hold a reference or a type parameter",
         }

@@ -70,7 +70,7 @@ pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
 }
 
 /// Whether `name` is read of a type after its dot.
-pub(parent) fn is_of_type(name: &Str) -> bool {
+pub fn is_of_type(name: &Str) -> bool {
     name is "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number"
 }
 

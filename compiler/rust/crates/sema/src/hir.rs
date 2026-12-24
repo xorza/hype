@@ -209,6 +209,12 @@ pub(crate) enum Expr {
     },
     /// The data of a `comptime` binding, where it is named.
     Global(GlobalId),
+    /// The constant `def` of an `impl` block, where it is named with arguments that hold a parameter
+    /// of the body: what it computes is known in an instance alone.
+    Constant {
+        def: DefId,
+        generics: ArgsId,
+    },
     /// `[a, b, c]`: an array of the values in the order written.
     Array {
         items: IdList<Self>,
@@ -482,6 +488,10 @@ impl Hir {
                 let def = program.globals[global].def;
                 let def = def.expect("a name's data is a binding's");
                 write!(out, "Comptime {}", program.def_path(def))
+            }
+            Expr::Constant { def, generics } => {
+                let (path, args) = (program.def_path(def), program.args_text(generics));
+                write!(out, "Comptime {path}{args}")
             }
             Expr::Binding(id) => write!(out, "Binding {}", binding(id)),
             // One that binds a name alone is written as its name.

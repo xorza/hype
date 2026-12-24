@@ -1,0 +1,28 @@
+//- package
+name = "corpus.impl_constant_async"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.mem.size_of
+use std.out.Out
+
+struct Grid[T] { t: T }
+
+impl[T] Grid[T] {
+    comptime WIDE = size_of[T]() * 2
+
+    comptime MADE = Self.made(3)
+
+    fn made(n: usize) -> usize {
+        n * size_of[T]()
+    }
+
+    async fn later() -> usize {
+        Self.WIDE + Self.MADE
+    }
+}
+
+async fn main()
+        uses Out {
+    Out.print("${Grid[u32].later().await()} ${Grid[u8].later().await()}")
+}

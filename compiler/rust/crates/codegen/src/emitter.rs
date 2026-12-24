@@ -637,6 +637,9 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 }
                 Scalar::Int(IntType::Usize)
             }
+            Rvalue::LendConstant { .. } => {
+                unreachable!("a body that runs names what each constant computed")
+            }
             Rvalue::Lend(global) => {
                 let datum = self.symbols.global(program, global);
                 self.asm.address_of(M::LHS, SymbolRef::Datum(datum));

@@ -42,6 +42,7 @@ mod derived;
 pub(crate) mod dyn_types;
 mod effect_uses;
 mod generics;
+mod impl_constant;
 mod imports;
 mod lang;
 mod markers;
@@ -59,7 +60,7 @@ pub(crate) struct Resolver<'p> {
     /// The module's file.
     pub(crate) file: FileId,
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
-    self_of: Option<Result<SelfOf, Reported>>,
+    pub(crate) self_of: Option<Result<SelfOf, Reported>>,
     /// What states the bounds that hold where a type is being read, where anything does: the item,
     /// or the `impl` block whose header it is.
     reading: Option<BoundsOf>,
@@ -657,7 +658,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// The item that `name` stands for in the module, by an item or by a `use`.
-    fn item_known(&self, name: Symbol) -> Option<DefId> {
+    pub(super) fn item_known(&self, name: Symbol) -> Option<DefId> {
         let module = &self.program.modules[self.module];
         if let Some(&def) = module.items.get(&name) {
             return Some(def);
@@ -669,7 +670,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// Whether what is written at `node` names an effect.
-    fn is_effect_named(&mut self, node: NodeId) -> bool {
+    pub(super) fn is_effect_named(&mut self, node: NodeId) -> bool {
         let path = match self.node(node) {
             Node::Bracket { base, .. } => base,
             _ => node,
@@ -975,7 +976,9 @@ impl<'p> Resolver<'p> {
             };
         }
         for def in self.program.defs.ids() {
-            let Def { name, parent, .. } = self.program.defs[def];
+            let Def {
+                kind, name, parent, ..
+            } = self.program.defs[def];
             let Some(ImplOf::Type {
                 target: Lazy::Done(Ok(OwnerRef { owner, .. })),
                 ..
@@ -987,16 +990,22 @@ impl<'p> Resolver<'p> {
                 Owner::Effect(effect) => self.program.trait_items.get(&(effect, name)),
                 _ => None,
             };
-            if let Some(&first) = operation.or_else(|| self.program.methods.get(&(owner, name))) {
+            let first = operation
+                .or_else(|| self.program.methods.get(&(owner, name)))
+                .or_else(|| self.program.constants.get(&(owner, name)));
+            if let Some(&first) = first {
                 let (at, first) = (
                     self.program.def_location(def),
                     self.program.def_location(first),
                 );
                 self.error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
-            } else {
+            } else if kind == DefKind::Fn {
                 self.program.methods.insert((owner, name), def);
+            } else {
+                self.program.constants.insert((owner, name), def);
             }
         }
+        self.program.are_members_found = true;
     }
 
     /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in

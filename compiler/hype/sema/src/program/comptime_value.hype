@@ -1,14 +1,18 @@
 use collections.id.{Id, Run}
+use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.DefId
+use program.instance.InstanceId
 use program.names.{def_path, ty_name}
 use program.package.Symbol
 use program.ty.TyId
 use value.{Value, ValueId, ValueText}
+use value.layout.POINTER
+use value.scalar.{PAIR_SECOND, bits_of, scalar_of}
 
 export comptime GlobalId = Id[Global]
 
@@ -23,6 +27,15 @@ pub enum ComptimeValue {
     Value(value: ValueId),
     /// A struct, a tuple, an enum or an array.
     Global(global: GlobalId),
+}
+
+/// What is computed as the program is compiled, once.
+@derive(Copy, Eq)
+pub enum ComptimeOf {
+    /// A `comptime` binding, a condition or the arm a match picks.
+    Def(def: DefId),
+    /// A constant of an `impl` block with parameters, for the arguments of an instance.
+    Instance(instance: InstanceId),
 }
 
 /// A value the program holds as data for as long as it runs: what a `comptime` binding computed,
@@ -55,6 +68,43 @@ export enum LinkTarget { Text(text: Symbol), Global(global: GlobalId) }
 /// The bytes of a value that is data, padding and references as zeros, and the references in
 /// the order of their places.
 pub struct Constant { pub bytes: Vec[u8], pub links: Vec[GlobalLink] }
+
+impl Constant {
+    /// `size` bytes that are zeros, and no reference.
+    pub fn zeroed(heap: Heap, size: u64) -> Self {
+        Self(bytes: Vec.filled(heap, usize.from(size), 0), links: Vec.new(heap))
+    }
+
+    /// Writes `value`, one a type can name, `at` bytes into the data.
+    pub fn write_value(self: &mut Self, program: &Program, at: u64, value: Value) {
+        match value {
+            .Text(text) => {
+                self.reference(at, LinkTarget.Text(text))
+                self.len(at, program.text_len(text))
+            },
+            value => self.put(at, scalar_of(value).size(), bits_of(value)),
+        }
+    }
+
+    /// Writes a reference to the start of `target`.
+    pub fn reference(self: &mut Self, at: u64, target: LinkTarget) {
+        self.links.push(GlobalLink(at:, target:, offset: 0))
+    }
+
+    /// Writes the second word of the reference `at`, the number of values it refers to.
+    pub fn len(self: &mut Self, at: u64, len: u64) {
+        self.put(at + PAIR_SECOND, POINTER.size, len)
+    }
+
+    /// Writes the low `size` bytes of `bits`, the low byte first.
+    pub fn put(self: &mut Self, at: u64, size: u64, bits: u64) {
+        mut left = bits
+        for at in at..at + size {
+            self.bytes[usize.from(at)] = u8.from(left & 0xff)
+            left = left >> 8
+        }
+    }
+}
 
 /// Appends a reference to a text or a slice of `len`: where it is, and that.
 pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) {

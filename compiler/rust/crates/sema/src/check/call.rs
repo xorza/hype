@@ -548,15 +548,7 @@ impl Checker<'_> {
         // A method too, its `self` the first argument: the dot is short for this. A type's
         // own first, then a trait's.
         let called = owner.and_then(|(owner, written)| {
-            let owner_args = match owner {
-                Owner::Adt(def) => self.item_args(def, written, base)?,
-                Owner::Builtin(_) | Owner::Str => Program::NO_ARGS,
-                Owner::Array => self.array_args(written, name, base)?,
-                Owner::Slice | Owner::Ptr(_) => {
-                    unreachable!("a slice and a pointer have no name before a dot")
-                }
-                Owner::Effect(_) => unreachable!("an effect is no type"),
-            };
+            let owner_args = self.args_before_dot(owner, written, name, base)?;
             let args = owner_args;
             let ty = OwnerRef { owner, args }.ty(&mut self.names.program.types);
             let of = match owner {
@@ -587,6 +579,83 @@ impl Checker<'_> {
         self.error_expr(node)
     }
 
+    /// The arguments of the type `owner`, named at `base` with those `written`, before `name`.
+    fn args_before_dot(
+        &mut self,
+        owner: Owner,
+        written: StatedArgs,
+        name: TokenId,
+        base: NodeId,
+    ) -> Result<ArgsId, Reported> {
+        match owner {
+            Owner::Adt(def) => self.item_args(def, written, base),
+            Owner::Builtin(_) | Owner::Str => Ok(Program::NO_ARGS),
+            Owner::Array => self.array_args(written, name, base),
+            Owner::Slice | Owner::Ptr(_) => {
+                unreachable!("a slice and a pointer have no name before a dot")
+            }
+            Owner::Effect(_) if written.first().is_none() => Ok(Program::NO_ARGS),
+            Owner::Effect(_) => {
+                let at = self.names.at(base);
+                Err(self
+                    .names
+                    .error(SemaError::Resolve(ResolveError::NotGeneric { at })))
+            }
+        }
+    }
+
+    /// The constant `name` of the type or the effect `named`, written at `base` with the arguments
+    /// `written`: `None` where its blocks have none.
+    pub(super) fn constant_of(
+        &mut self,
+        named: Named,
+        written: StatedArgs,
+        base: NodeId,
+        name: TokenId,
+        node: NodeId,
+    ) -> Option<ExprId> {
+        let owner = self.owner_named(named)?;
+        let symbol = self.names.symbol(name);
+        let &def = self.names.program.constants.get(&(owner, symbol))?;
+        let at = self.names.at_token(name);
+        if !self.may_call(def) {
+            self.names.unseen(def, at);
+            return Some(self.error_expr(node));
+        }
+        self.names.used(def, at);
+        let generics = self
+            .args_before_dot(owner, written, name, base)
+            .and_then(|args| {
+                let generics = self.method_args(def, owner, args, at, node);
+                generics.inspect_err(|_| self.forget_args(args))
+            });
+        Some(match generics {
+            Ok(generics) => self.named_constant(def, generics, node),
+            Err(Reported(())) => self.error_expr(node),
+        })
+    }
+
+    /// Whose blocks hold what is named after `named` and a dot: `None` of what has no block.
+    pub(super) fn owner_named(&mut self, named: Named) -> Option<Owner> {
+        let kind = match named {
+            Named::Def(def) => {
+                return match self.names.program.defs[def].kind {
+                    DefKind::Struct | DefKind::Enum => Some(Owner::Adt(def)),
+                    DefKind::Effect => Some(Owner::Effect(def)),
+                    _ => None,
+                };
+            }
+            Named::Builtin(Builtin::Array) => return Some(Owner::Array),
+            Named::Builtin(Builtin::Str) => return Some(Owner::Str),
+            Named::Builtin(Builtin::Number(NumberType::Int(ty))) => TyKind::Int(ty),
+            Named::Builtin(Builtin::Number(NumberType::Float(ty))) => TyKind::Float(ty),
+            Named::Builtin(Builtin::Bool) => TyKind::Bool,
+            Named::Builtin(Builtin::Char) => TyKind::Char,
+            Named::Builtin(_) | Named::Module(_) | Named::Variant { .. } => return None,
+        };
+        Some(Owner::Builtin(self.names.intern(kind)))
+    }
+
     /// The type of the values and their number of the `Array` at `base`, before the function
     /// `name`: those `written`, or, before a function of its own blocks, ones the end of the body
     /// states.
@@ -597,7 +666,9 @@ impl Checker<'_> {
         base: NodeId,
     ) -> Result<ArgsId, Reported> {
         let symbol = self.names.symbol(name);
-        let own = self.names.program.methods.get(&(Owner::Array, symbol));
+        let program = &*self.names.program;
+        let own = program.methods.get(&(Owner::Array, symbol));
+        let own = own.or_else(|| program.constants.get(&(Owner::Array, symbol)));
         let ty = match (written, own.copied()) {
             (StatedArgs::Own(args), _) => return Ok(args),
             (StatedArgs::None, Some(def)) => {
@@ -913,29 +984,13 @@ impl Checker<'_> {
         name: TokenId,
         node: NodeId,
     ) -> Option<Result<(DefId, ArgsId), Reported>> {
-        let (owner, args, of) = match self.kind(ty) {
-            TyKind::Adt { def, args } => (Owner::Adt(def), args, FieldsOwner::Def(def)),
-            TyKind::Bool | TyKind::Char | TyKind::Int(_) | TyKind::Float(_) => {
-                (Owner::Builtin(ty), Program::NO_ARGS, FieldsOwner::Ty(ty))
-            }
-            TyKind::Array { elem, len } => {
-                let args = [Arg::Ty(elem), Arg::Value(len)];
-                let args = self.names.program.types.args.intern(&args);
-                (Owner::Array, args, FieldsOwner::Ty(ty))
-            }
-            TyKind::Slice(elem) => {
-                let args = self.names.program.types.args.intern(&[Arg::Ty(elem)]);
-                (Owner::Slice, args, FieldsOwner::Ty(ty))
-            }
-            TyKind::Str => (Owner::Str, Program::NO_ARGS, FieldsOwner::Ty(ty)),
-            TyKind::Ptr {
-                mutability,
-                pointee,
-            } => {
-                let args = self.names.program.types.args.intern(&[Arg::Ty(pointee)]);
-                (Owner::Ptr(mutability), args, FieldsOwner::Ty(ty))
-            }
-            _ => return self.trait_method(ty, name, node),
+        let ty = self.resolved(ty);
+        let Some(OwnerRef { owner, args }) = OwnerRef::of(ty, &mut self.names.program.types) else {
+            return self.trait_method(ty, name, node);
+        };
+        let of = match owner {
+            Owner::Adt(def) => FieldsOwner::Def(def),
+            _ => FieldsOwner::Ty(ty),
         };
         let symbol = self.names.symbol(name);
         if self.has_bound_method(ty, symbol) || !self.has_own_method(owner, ty, symbol) {

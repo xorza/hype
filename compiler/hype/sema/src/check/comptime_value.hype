@@ -13,15 +13,16 @@ use core.vec.Vec
 use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
-use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
-use program.audience.{Audience, audience_of}
+use program.{COMPTIME_CALLS_MAX, NO_ARGS, Program, impl_constant}
+use program.audience.{Audience, audience_of_member}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
 use program.def.DefId
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.ResolveError
-use program.instance.Instance
+use program.impl_constant.{constant_ty, signature_of_constant}
+use program.instance.{Instance, InstanceId}
 use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
 use program.lazy.Lazy
@@ -31,14 +32,15 @@ use program.ownership.moved_behind
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
-use program.result_source.NO_SOURCES
-use program.signature.{Arity, Signature}
-use program.ty.{TyId, TyKind}
+use program.signature.Signature
+use program.specialize.reflects
+use program.subst.subst
+use program.ty.{ArgsId, TyId, TyKind}
 use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
-use resolve.type_names.head
-use syntax.node.{Asyncness, NodeId, NodeList, Safety}
+use resolve.type_names.{head, is_wrong_type_name}
+use syntax.node.{Asyncness, NodeId, NodeList}
 use syntax.number_type.IntType
 use value.Value
 
@@ -51,7 +53,7 @@ pub fn evaluate(
     scope: &[(name: Symbol, local: Local)],
 ) -> Result[Comptime, Reported] {
     let module = program.defs[def].module
-    let (mir:, ty:) = {
+    let (mir:, signature: Signature(ret: ty, ..)) = {
         mut checker = Checker.new(program, module)
         for (name:, local:) in scope {
             checker.names.declare_local(*name, *local)
@@ -69,6 +71,17 @@ pub fn evaluate(
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
     program.keep_mir(instance, mir.move())
+    compute(program, instance, ty)
+}
+
+/// Runs `instance`, the body of a `comptime` value of the type `ty`, with every function it
+/// reaches checked first: what it computes.
+pub fn compute(
+    program: &mut Program,
+    instance: InstanceId,
+    ty: TyId,
+) -> Result[Comptime, Reported] {
+    let def = program.instances[instance].def
     reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
     mut machine = Machine.new(program.heap, program.limits.fuel, COMPTIME_CALLS_MAX)
     let error = match machine.call(program, instance) {
@@ -149,28 +162,40 @@ pub fn evaluate(
 }
 
 /// The expression of the `comptime` binding or condition `def`, checked as a body that
-/// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`, with the value's type: a
-/// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
-/// a binding's what it states, or else its value's.
-fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
+/// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`,
+/// with the value's type as what it returns: a condition's is `bool`, a `comptime match`'s the
+/// `usize` that says which arm it picks, and a binding's what it states, or else its value's.
+fn comptime_body(
+    checker: &mut Checker,
+    def: DefId,
+) -> Result[(mir: Mir, signature: Signature), Reported] {
     let node = checker.names.program.defs[def].node
-    let audience = audience_of(checker.names.program, def)
+    // A constant's that states it is read before its body is checked.
+    let known = match checker.names.program.signatures[def] {
+        .Done(signature) => Some(signature?.ret),
+        .Running | .Pending => None,
+    }
     checker.body.function = Some(def)
     checker.names.enter_function(def)
+    if checker.names.self_of is Some(Err(reported)) {
+        fail reported
+    }
+    let audience = audience_of_member(checker.names.program, def)
     let error_count = checker.names.program.errors.len()
     let dyn_count = checker.names.program.dyns_written.len()
     mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
                 .ComptimeFn(signature:, body:) => {
-            let (heap_ty:, ret:) = comptime_fn(checker, ty, signature, audience)?
+            let (heap_ty:, ret:) = comptime_fn(checker, ty, signature, known, audience)?
             params.push(heap_ty)
             (value: body, stated: Some(ret))
         },
         .ComptimeLet(ty:, value:, ..) => {
-            (value:, stated: match ty {
-                Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
-                None => None,
+            (value:, stated: match known, ty {
+                Some(known), _ => Some(known),
+                None, Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
+                None, None => None,
             })
         },
         .Comptime(inner) => {
@@ -212,30 +237,49 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     checker.settle_body()
     let ty = stated else checker.body.tys[root]
     let program = &mut *checker.names.program
-    let signature = Signature(
-        params: program.types.lists.intern(params.as_slice()),
-        ret: ty,
-        has_receiver: false,
-        safety: Safety.Safe,
-        asyncness: Asyncness.Plain,
-        arity: Arity.Fixed,
-        effects: NO_EFFECTS,
-        result_from: NO_SOURCES,
-        given: NO_POSITIONS,
-    )
+    mut signature = signature_of_constant(program, ty)
+    signature.params = program.types.lists.intern(params.as_slice())
+    if !program.generics[def].is_empty() {
+        program.signatures[def] = Lazy.Done(Ok(signature))
+    }
     let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
         fail Reported()
     }
-    Ok((mir: mir.move(), ty:))
+    Ok((mir: mir.move(), signature:))
+}
+
+/// Checks the body of the constant `def` of an `impl` block with parameters, whose `Mir` is
+/// computed for each instance: its type is its value's where it states none.
+pub(parent) fn constant_body(checker: &mut Checker, def: DefId) {
+    // The body of one that asks what its parameters are is each instance's own.
+    let done = if !reflects(checker.names.program, def) {
+        match comptime_body(checker, def) {
+            Ok((mir:, ..)) => {
+                checker.keep_mir(def, mir.move())
+                Ok(())
+            },
+            Err(reported) => Err(reported),
+        }
+    } else if checker.names.program.signatures[def] == Lazy.Pending {
+        let at = checker.names.program.def_location(def)
+        Err(checker.names.error(SemaError.Comptime(ComptimeError.ConstantUnstated(at))))
+    } else {
+        Ok(())
+    }
+    if done is Err(reported) && checker.names.program.signatures[def] == Lazy.Pending {
+        checker.names.program.signatures[def] = Lazy.Done(Err(reported))
+    }
 }
 
 /// Declares the heap that the function of a `comptime` value is given, by its type, which
 /// stands at `signature`: the heap's type and that of what it returns. `stated` is the type
-/// the binding states, which the function does in its place.
+/// the binding states, which the function does in its place, and `known` what it returns, where
+/// that is read.
 fn comptime_fn(
     checker: &mut Checker,
     stated: Option[NodeId],
     signature: NodeId,
+    known: Option[TyId],
     audience: Audience,
 ) -> Result[(heap_ty: TyId, ret: TyId), Reported] {
     let (asyncness:, params:, ret:, lists:) = match checker.names.node(signature) {
@@ -282,9 +326,10 @@ fn comptime_fn(
         fail checker.names.error(SemaError.Comptime(ComptimeError.ComptimeFnShape(at)))
     }
     checker.declare(name, heap_ty, mutability).drop()
-    let ret = match ret {
-        Some(ret) => types.ty(&mut checker.names, ret, audience),
-        None => checker.unit,
+    let ret = match known, ret {
+        Some(known), _ => known,
+        None, Some(ret) => types.ty(&mut checker.names, ret, audience),
+        None, None => checker.unit,
     }
     Ok((heap_ty:, ret:))
 }
@@ -338,9 +383,53 @@ pub(parent) fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
     match checker.names.program.comptime_value(def, at, &[]) {
-        Ok(Comptime(ty:, value: .Value(value))) => checker.push(Expr.Literal(value), ty, node),
-        Ok(Comptime(ty:, value: .Global(global))) => checker.push(Expr.Global(global), ty, node),
+        Ok(Comptime(ty:, value:)) => checker.push(expr_of(value), ty, node),
         Err(_) => checker.error_expr(node),
+    }
+}
+
+/// What stands where a value computed is named.
+fn expr_of(value: ComptimeValue) -> Expr {
+    match value {
+        .Value(value) => Expr.Literal(value),
+        .Global(global) => Expr.Global(global),
+    }
+}
+
+/// A name of the constant `def` of an `impl` block, written at `node`, with the arguments
+/// `generics` of the block's parameters.
+pub(parent) fn named_constant(
+    checker: &mut Checker,
+    def: DefId,
+    generics: ArgsId,
+    node: NodeId,
+) -> ExprId {
+    if is_wrong_type_name(&mut checker.names, def) {
+        return checker.error_expr(node)
+    }
+    if checker.names.program.generics[def].is_empty() {
+        return comptime_value(checker, def, node)
+    }
+    let at = checker.names.at(node)
+    let ty = constant_ty(checker.names.program, def, at) catch _ { return checker.error_expr(node) }
+    let ty = subst(checker.names.program, ty, generics)
+    checker.push(Expr.Constant(def:, generics:), ty, node)
+}
+
+/// Computes the constant `def` that the expression `expr` names with the arguments `generics`,
+/// known by now, where they hold no parameter of the body.
+pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, generics: ArgsId) {
+    if !checker.names.program.types.args_facts(generics).is_concrete() {
+        return
+    }
+    let at = checker.names.at(checker.node(expr))
+    let instance = checker.names.program.instances.intern(Instance(def:, args: generics))
+    match impl_constant.constant(checker.names.program, instance, at) {
+        Ok(Comptime(value:, ..)) => checker.body.exprs[expr] = expr_of(value),
+        Err(_) => {
+            checker.body.exprs[expr] = Expr.Error
+            checker.body.tys[expr] = checker.error
+        },
     }
 }
 
@@ -368,7 +457,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
         }
         if head(&mut checker.names, value) is .Ty {
             let at = checker.names.at(value)
-            checker.names.error(SemaError.Resolve(ResolveError.TypeNameInBody(at))).drop()
+            checker.names.error(SemaError.Resolve(ResolveError.TypeNamePlace(at))).drop()
             if checker.names.declarable(name) is Ok(_) {
                 let error = Local.Reflected(Reflected.Ty(checker.error))
                 checker.names.declare_local(symbol, error)

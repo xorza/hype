@@ -27,18 +27,19 @@ pub(crate) struct InstanceErrors {
 }
 
 impl Program {
-    /// Whether the body of the function `def` asks what a generic parameter in its scope is:
-    /// it reads one's `name`, `fields` or another reflection of it, or computes something of it
-    /// as the program is compiled. Such a body is checked for each instance.
+    /// Whether the body of `def`, a function or a constant, asks what a generic parameter in its
+    /// scope is: it reads one's `name`, `fields` or another reflection of it, or computes something
+    /// of it as the program is compiled. Such a body is checked for each instance.
     pub(crate) fn reflects(&self, def: DefId) -> bool {
         if self.generics[def].is_empty() {
             return false;
         }
         let file = self.def_file(def);
         let (ast, text) = (&self.asts[file], self.files[file].text());
-        let Node::Fn {
+        let (Node::Fn {
             body: Some(body), ..
-        } = ast.node(self.defs[def].node)
+        }
+        | Node::ComptimeLet { value: body, .. }) = ast.node(self.defs[def].node)
         else {
             return false;
         };

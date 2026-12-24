@@ -517,7 +517,7 @@ impl Regions {
                 read(mir, lhs, state)
                 read(mir, rhs, state)
             },
-            .Measure(..) | .Lend(..) => { },
+            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
             .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => use_place(
                 mir,
                 place,

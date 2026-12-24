@@ -250,7 +250,7 @@ impl MovePaths {
                 } => {
                     [lhs, rhs].iter().filter_map(of).for_each(&mut each);
                 }
-                Rvalue::Measure { .. } | Rvalue::Lend(_) => {}
+                Rvalue::Measure { .. } | Rvalue::Lend(_) | Rvalue::LendConstant { .. } => {}
                 Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                     mir.operands(fields)
                         .iter()

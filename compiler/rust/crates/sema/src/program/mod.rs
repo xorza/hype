@@ -22,7 +22,7 @@ use crate::mir::Mir;
 use crate::mir::destroy::Destroyer;
 use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
-use crate::program::comptime_value::{Comptime, Global, GlobalLink};
+use crate::program::comptime_value::{Comptime, ComptimeOf, Global, GlobalId, GlobalLink};
 use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
@@ -82,6 +82,7 @@ pub(crate) mod field;
 pub(crate) mod generic_param;
 pub(crate) mod hint;
 pub(crate) mod impl_block;
+pub(crate) mod impl_constant;
 pub(crate) mod instance;
 pub(crate) mod instances;
 pub(crate) mod intrinsic;
@@ -142,6 +143,10 @@ pub struct Program {
     pub(crate) impls: Table<ImplBlock>,
     /// The function of each name that a type's `impl` blocks declare.
     pub(crate) methods: IndexMap<(Owner, Symbol), DefId>,
+    /// The constant of each name that they declare: a `comptime` binding, named after the type.
+    pub(crate) constants: IndexMap<(Owner, Symbol), DefId>,
+    /// Whether `methods` and `constants` are found.
+    pub(crate) are_members_found: bool,
     /// The method or associated type of each name that a trait declares.
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
     /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
@@ -283,12 +288,17 @@ pub struct Program {
     pub(crate) bodies: SideTable<Def, Lazy<()>>,
     /// What each `comptime` binding and condition computes, when first named.
     pub(crate) comptimes: SideTable<Def, Lazy<Comptime>>,
+    /// What each constant of an `impl` block with parameters computes, for the arguments of each
+    /// instance the program uses.
+    pub(crate) instance_comptimes: IndexMap<InstanceId, Lazy<Comptime>>,
     /// The type each name for one stands for.
     pub(crate) type_names: SideTable<Def, Lazy<TyId>>,
     /// The comptime values being computed, the innermost last: each waits on the next.
     pub(crate) comptime_chain: Vec<DefId>,
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
     pub(crate) globals: Table<Global>,
+    /// The data that holds a number, a `bool` or a text, by the value.
+    pub(crate) value_globals: IndexMap<ValueId, GlobalId>,
     pub(crate) global_bytes: Vec<u8>,
     /// The references in them, each global's a run.
     pub(crate) global_links: Vec<GlobalLink>,
@@ -371,6 +381,8 @@ impl Program {
             defs: Table::default(),
             impls: Table::default(),
             methods: IndexMap::default(),
+            constants: IndexMap::default(),
+            are_members_found: false,
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),
             misfits: IndexMap::default(),
@@ -433,6 +445,8 @@ impl Program {
             closure_tuples: IndexMap::default(),
             bodies: SideTable::default(),
             comptimes: SideTable::default(),
+            instance_comptimes: IndexMap::default(),
+            value_globals: IndexMap::default(),
             type_names: SideTable::default(),
             comptime_chain: Vec::new(),
             globals: Table::default(),
@@ -875,16 +889,28 @@ impl Program {
             self.are_structs_read,
             "a comptime value is computed once every struct is read"
         );
-        match self.comptimes[def] {
-            Lazy::Done(done) => return done,
-            Lazy::Running => {
-                self.errors
-                    .push(SemaError::Comptime(ComptimeError::ComptimeCycle {
-                        def,
-                        at,
-                    }));
-                return Err(Reported(()));
+        self.computed(ComptimeOf::Def(def), at, |program| {
+            Checker::evaluate(program, def, scope)
+        })
+    }
+
+    /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
+    pub(crate) fn computed(
+        &mut self,
+        of: ComptimeOf,
+        at: Location,
+        compute: impl FnOnce(&mut Self) -> Result<Comptime, Reported>,
+    ) -> Result<Comptime, Reported> {
+        let (def, found) = match of {
+            ComptimeOf::Def(def) => (def, self.comptimes[def]),
+            ComptimeOf::Instance(instance) => {
+                let found = self.instance_comptimes.get(&instance).copied();
+                (self.instances[instance].def, found.unwrap_or(Lazy::Pending))
             }
+        };
+        match found {
+            Lazy::Done(done) => return done,
+            Lazy::Running => return Err(self.comptime_cycle(def, at)),
             Lazy::Pending => {}
         }
         if self.comptime_chain.len() == Self::COMPTIME_DEPTH_MAX {
@@ -895,12 +921,29 @@ impl Program {
                 }));
             return Err(Reported(()));
         }
-        self.comptimes[def] = Lazy::Running;
+        self.keep_computed(of, Lazy::Running);
         self.comptime_chain.push(def);
-        let done = Checker::evaluate(self, def, scope);
+        let done = compute(self);
         self.comptime_chain.pop();
-        self.comptimes[def] = Lazy::Done(done);
+        self.keep_computed(of, Lazy::Done(done));
         done
+    }
+
+    fn keep_computed(&mut self, of: ComptimeOf, computed: Lazy<Comptime>) {
+        match of {
+            ComptimeOf::Def(def) => self.comptimes[def] = computed,
+            ComptimeOf::Instance(instance) => {
+                self.instance_comptimes.insert(instance, computed);
+            }
+        }
+    }
+
+    /// Reports that what `def` computes, or its type, needs itself, named at `at`.
+    pub(crate) fn comptime_cycle(&mut self, def: DefId, at: Location) -> Reported {
+        self.report(SemaError::Comptime(ComptimeError::ComptimeCycle {
+            def,
+            at,
+        }))
     }
 
     /// How many comptime values wait on each other at most: as deep as instances are made,

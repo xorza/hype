@@ -21,12 +21,14 @@ pub enum CheckError {
     FormatForm(at: Location),
     /// A format with a part a value of `ty` does not have. `at` is the format.
     FormatOf(part: FormatPart, ty: TyId, at: Location),
+    /// A name after a type and a dot, where a value is, that is none of a constant of the type.
+    NoConstant(of: FieldsOwner, at: Location),
     /// `at` is the method's name.
     NoMethod(of: FieldsOwner, at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver(at: Location, declared: Location),
-    /// A function of an `impl` for other arguments of the type than those of `ty`: for `header`. `at`
-    /// is its name.
+    /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
+    /// `header`. `at` is its name.
     MethodOfOther(header: TyId, ty: TyId, at: Location, declared: Location),
     Mismatch(expected: TyId, found: TyId, at: Location),
     /// A call of a destructor by its name. `at` is the call.
@@ -148,6 +150,13 @@ impl CheckError {
                     location: at,
                 )
             },
+            .NoConstant(of:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${of.phrase(program)} has no `comptime` value `${text_at(program, at)}`",
+                ),
+                location: at,
+            ),
             .NoMethod(of:, at:) => (
                 message: String.from(
                     program.heap,
@@ -168,7 +177,7 @@ impl CheckError {
                 let header = ty_name(program, header)
                 let message = String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is a function of `${header}`, not of `${ty_name(program, ty)}`",
+                    "`${text_at(program, at)}` is declared for `${header}`, not for `${ty_name(program, ty)}`",
                 )
                 (message: message.move(), location: at)
             },

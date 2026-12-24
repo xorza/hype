@@ -106,9 +106,9 @@ comptime Wrong = Missed
 src/main.hype:47:28: error: `Missed` is not declared
 comptime WrongIds = shapes.Missed[i32]
                            ^^^^^^
-src/main.hype:52:22: error: a name for a type is declared in a module, outside its functions
+src/main.hype:52:22: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
     comptime Local = Id[Secret]
                      ^^^^^^^^^^
-src/main.hype:53:21: error: a name for a type is declared in a module, outside its functions
+src/main.hype:53:21: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
     comptime Same = Secret
                     ^^^^^^

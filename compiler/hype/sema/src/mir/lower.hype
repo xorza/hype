@@ -721,13 +721,22 @@ impl Lowerer {
         if is_copy(self.program, ty, self.env) { Operand.Copy(place) } else { Operand.Move(place) }
     }
 
-    /// The place of the program's data `global`.
-    fn data(self: &mut Self, global: GlobalId, node: NodeId) -> Place {
-        let ty = self.program.global(global).ty
+    /// The place of the program's data that `expr` names.
+    fn named_data(self: &mut Self, expr: ExprId) -> Place {
+        let lent = match self.hir.exprs[expr] {
+            .Global(global) => Rvalue.Lend(global),
+            .Constant(def:, generics:) => Rvalue.LendConstant(def:, args: generics),
+            _ => panic("another expression names no data"),
+        }
+        self.data(lent, self.ty(expr), self.hir.nodes[expr])
+    }
+
+    /// The place of the program's data of the type `ty` that `lent` refers to.
+    fn data(self: &mut Self, lent: Rvalue, ty: TyId, node: NodeId) -> Place {
         let ty = self.lent_ty(ty)
-        let lent = self.temp(ty, node)
-        self.push(lent, Rvalue.Lend(global), node)
-        self.part(lent, Projection.Deref)
+        let place = self.temp(ty, node)
+        self.push(place, lent, node)
+        self.part(place, Projection.Deref)
     }
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
@@ -760,7 +769,7 @@ impl Lowerer {
     fn is_read(self: &mut Self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
             .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => true,
-            .Global(..) => is_copy(self.program, self.ty(expr), self.env),
+            .Global(..) | .Constant(..) => is_copy(self.program, self.ty(expr), self.env),
             _ => false,
         }
     }
@@ -776,6 +785,7 @@ impl Lowerer {
             .Own(..) |
             .Field(..) |
             .Global(..) |
+            .Constant(..) |
             .Index(..) |
             .Len(..) |
             .Unsize(..) |
@@ -820,7 +830,7 @@ impl Lowerer {
         loop {
             match self.hir.exprs[expr] {
                 .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
-                .Global(..) => return !self.is_read(expr),
+                .Global(..) | .Constant(..) => return !self.is_read(expr),
                 _ => return false,
             }
         }
@@ -829,7 +839,7 @@ impl Lowerer {
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
     fn is_path(self: &Self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            .Binding(..) | .Literal(..) | .Global(..) => true,
+            .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) => true,
             .Field(base:, ..) => self.is_path(base),
             .Deref(of) | .Move(of) => self.is_path(of),
             _ => false,
@@ -847,9 +857,9 @@ impl Lowerer {
                     self.push(place, Rvalue.Use(Operand.Const(value)), node)
                 }
             },
-            .Global(global) => {
+            .Global(..) | .Constant(..) => {
                 if dest.place() is Some(place) {
-                    let data = self.data(global, node)
+                    let data = self.named_data(expr)
                     self.push(place, Rvalue.Use(Operand.Copy(data)), node)
                 }
             },
@@ -1584,7 +1594,9 @@ impl Lowerer {
         if intrinsic == Intrinsic.CoreFiles {
             let files = self.program.core_files()
             let files = self.program.push_texts(self.ty(call), files.as_slice())
-            return Rvalue.Use(Operand.Copy(self.data(files, self.hir.nodes[call])))
+            let ty = self.program.global(files).ty
+            let data = self.data(Rvalue.Lend(files), ty, self.hir.nodes[call])
+            return Rvalue.Use(Operand.Copy(data))
         }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
@@ -2438,7 +2450,7 @@ impl Lowerer {
         }
         loop {
             match self.hir.exprs[expr] {
-                .Literal(..) | .Global(..) | .Binding(..) => return true,
+                .Literal(..) | .Global(..) | .Constant(..) | .Binding(..) => return true,
                 .Field(base:, ..) => expr = base,
                 .Deref(reference) => expr = reference,
                 _ => return false,
@@ -2453,7 +2465,7 @@ impl Lowerer {
         loop {
             expr = match self.hir.exprs[expr] {
                 .Binding(binding) => return Some(self.binding_place(binding).local),
-                .Global(..) => return None,
+                .Global(..) | .Constant(..) => return None,
                 .Move(place) => place,
                 .Field(base:, ..) => base,
                 .Deref(reference) => reference,
@@ -2570,8 +2582,8 @@ impl Lowerer {
                 self.part(base, step)
             },
             _ => {
-                if self.hir.exprs[expr] is .Global(global) && self.is_read(expr) {
-                    return self.data(global, self.hir.nodes[expr])
+                if self.hir.exprs[expr] is .Global(..) | .Constant(..) && self.is_read(expr) {
+                    return self.named_data(expr)
                 }
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr])
                 self.lower(heap, expr, Dest.Init(value))

@@ -9,8 +9,11 @@ use syntax::{BitWidth, IntType, Signedness};
 
 use crate::program::Program;
 use crate::program::def::DefId;
+use crate::program::instance::InstanceId;
 use crate::program::package::Symbol;
 use crate::program::ty::{TyId, TyKind};
+use crate::value::layout::Layout;
+use crate::value::scalar::Repr;
 use crate::value::{Value, ValueId, ValueText};
 
 pub type GlobalId = Id<Global>;
@@ -21,6 +24,15 @@ pub type GlobalId = Id<Global>;
 pub(crate) struct Comptime {
     pub(crate) ty: TyId,
     pub(crate) value: ComptimeValue,
+}
+
+/// What is computed as the program is compiled, once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ComptimeOf {
+    /// A `comptime` binding, a condition or the arm a match picks.
+    Def(DefId),
+    /// A constant of an `impl` block with parameters, for the arguments of an instance.
+    Instance(InstanceId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +79,49 @@ pub enum LinkTarget {
 pub(crate) struct Constant {
     pub(crate) bytes: Vec<u8>,
     pub(crate) links: Vec<GlobalLink>,
+}
+
+impl Constant {
+    /// `size` bytes that are zeros, and no reference.
+    pub(crate) fn zeroed(size: u64) -> Self {
+        let size = usize::try_from(size).expect("data fits the memory of the machine");
+        Self {
+            bytes: vec![0; size],
+            links: Vec::new(),
+        }
+    }
+
+    /// Writes `value`, one a type can name, `at` bytes into the data.
+    pub(crate) fn write_value(&mut self, program: &Program, at: u64, value: Value) {
+        match value {
+            Value::Str(text) => {
+                self.reference(at, LinkTarget::Text(text));
+                self.len(at, program.text_len(text));
+            }
+            value => self.put(at, value.scalar().size(), value.bits()),
+        }
+    }
+
+    /// Writes a reference to the start of `target`.
+    pub(crate) fn reference(&mut self, at: u64, target: LinkTarget) {
+        self.links.push(GlobalLink {
+            at,
+            target,
+            offset: 0,
+        });
+    }
+
+    /// Writes the second word of the reference `at`, the number of values it refers to.
+    pub(crate) fn len(&mut self, at: u64, len: u64) {
+        self.put(at + Repr::PAIR_SECOND, Layout::POINTER.size, len);
+    }
+
+    /// Writes the low `size` bytes of `bits`, the low byte first.
+    pub(crate) fn put(&mut self, at: u64, size: u64, bits: u64) {
+        for (at, byte) in (at..at + size).zip(bits.to_le_bytes()) {
+            self.bytes[usize::try_from(at).expect("inside the value's bytes")] = byte;
+        }
+    }
 }
 
 /// The data of a [`Global`].

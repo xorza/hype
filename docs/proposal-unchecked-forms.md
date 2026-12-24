@@ -76,29 +76,6 @@ impl[T] Bus[T] { fn send(self: &mut Self, x: T) { self.sink.put(x.move()) } }
   program is compiled at once. So a program with none pays nothing. My own choice. Refused: in every table.
 - One of a trait that is not built on is a mismatch, and says so.
 
-### 7. A constant in an `impl`
-
-**Decided: built.** `Member`:
-
-```
-impl Player {
-    pub comptime HP_MAX = 100_i32
-    fn full(self: &Self) -> bool { self.hp == Self.HP_MAX }
-}
-```
-
-- **It is a `comptime` binding, named after its type**: all that one of a module may be, but for the name of a type, which stays
-  [a module's](DESIGN.md#names-for-types). `&Player.TABLE` refers to its data, and a `comptime` binding that a function computes with a
-  heap may stand there. As in [Rust](https://doc.rust-lang.org/reference/items/associated-items.html#associated-constants) and
-  [Swift](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/properties/)'s `static let`.
-- **Its name is that of no function and no variant of the type**, as each is named so.
-- **In a block with parameters it is computed for each set of arguments that is used**, and one that depends on them is no argument of
-  a type, `Array[T, Self.WIDE]`, until a program needs it.
-- Refused, until a program needs it: one in a trait, for each impl to state. A trait's function with no `self` does it.
-- Cost: a second way to say what `fn hp_max() -> i32 { 100 }` says.
-
-An associated type outside of a trait and its impls is an error: `comptime Name = ...` of a module names a type.
-
 ## Decisions
 
 Taken as the work was done.
@@ -114,7 +91,6 @@ Taken as the work was done.
 
 ## The order
 
-4. **The constant in an `impl`.**
 5. **The closure in a `let`**, first as a constant, then as a value.
 6. **The `dyn` of a trait taken as one it builds on.**
 7. **The `dyn` of a type parameter.**

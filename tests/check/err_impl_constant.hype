@@ -1,0 +1,143 @@
+//- shapes
+export comptime LIMIT = 4_usize
+
+export struct Point { pub x: i32 }
+
+struct Secret { x: i32 }
+
+impl Point {
+    comptime HIDDEN = 1_usize
+
+    pub comptime SECRET: Option[Secret] = None
+}
+//- main
+use core.marker.Copy
+use core.mem.size_of
+use shapes
+use shapes.Point
+
+struct Player { hp: i32 }
+
+enum Mode { On, Off }
+
+impl Player {
+    comptime WIDE = 4_usize
+
+    comptime SAME = 1_i32
+
+    fn SAME() { }
+
+    comptime name = "a name read of any type"
+
+    comptime Row = Array[u8, 4]
+
+    comptime CYCLE = Self.CYCLE + 1
+
+    comptime WRONG: u8 = true
+
+    comptime FAILS = 1_usize / (Self.WIDE - 4)
+
+    @deprecated("WIDE says it")
+    comptime OLD = 1_u8
+
+    fn use_all(self: &Self) -> usize {
+        self.WIDE.drop()
+        self.WIDE()
+        Self.WIDE()
+        Player.NONE.drop()
+        Player.use_all.drop()
+        let row: Player.Row = [1, 2, 3, 4]
+        Self.WIDE = 5
+        Self.WIDE
+    }
+}
+
+impl Mode {
+    comptime On = 1_u8
+
+    fn is_on(self: &Self) -> bool { self is .On && Mode.NONE == 1 }
+}
+
+fn hidden() -> usize { Point.HIDDEN }
+
+fn old() -> u8 { Player.OLD }
+
+struct Holds { cells: Array[u8, Point.HIDDEN] }
+
+struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+
+impl[T, comptime N: usize] Grid[T, N] {
+    comptime BYTES = N * size_of[T]()
+
+    // It asks what `T` is, and states no type.
+    comptime IS_BYTE = T.name == "u8"
+
+    comptime ZERO = 10_usize / N
+
+    comptime LOOP: usize = Self.LOOP + 1
+
+    comptime ENDLESS: usize = Grid[Array[T, 2], N].ENDLESS
+
+    comptime ITSELF = Self.ITSELF
+
+    comptime OTHER = Grid[T, 3].OTHER
+
+    comptime COPIED: Option[T] = Self.FIRST
+
+    comptime FIRST: Option[T] = None
+
+    comptime WAITS: usize = Self.waits()
+
+    fn waits() -> usize { Self.WAITS + 1 }
+
+    fn sum(self: &Self) -> usize { Self.ZERO + Self.BYTES }
+
+    fn taken() -> Option[T] { Self.FIRST }
+}
+
+impl Grid[u8, 2] { comptime ONLY = 7_usize }
+
+struct Named { cells: Array[u8, Grid[u8, 2].BYTES], more: Array[u8, Grid[u8, 3].ONLY] }
+
+struct Right { cells: Array[u8, Grid[u8, 2].ONLY], none: Array[u8, Player.NONE] }
+
+trait Shown { fn show() }
+
+impl Shown for Array[u8, Player.WIDE] { fn show() { } }
+
+struct Bounded[T: Held[Array[u8, Player.WIDE]]] { t: T }
+
+trait Held[T] { }
+
+fn unknown() -> usize { Grid.BYTES }
+
+fn wrong() -> usize { Grid[u8, 3].ONLY + Grid[u8].BYTES }
+
+fn none() -> usize { Grid[u8, 0].ZERO }
+
+fn looped() -> usize { Grid[u8, 1].LOOP + Grid[u8, 1].ENDLESS }
+
+fn waiting() -> usize { Grid[u8, 1].WAITS }
+
+fn matched(n: usize) -> bool {
+    match n {
+        Player.WIDE => true,
+        _ => false,
+    }
+}
+
+fn of_module(n: usize) -> bool { n is shapes.LIMIT }
+
+fn main() {
+    let grid = Grid(cells: [1_u8])
+    let a = none() + grid.sum()
+}
+
+// What is wrong with a block's type is told once.
+impl[T] Unknown[T] {
+    comptime LOST = Self.OTHER
+
+    comptime OTHER: usize = 1
+}
+
+impl Unknown { comptime LOST = Self.OTHER }

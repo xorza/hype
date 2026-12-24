@@ -36,6 +36,7 @@ use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, tr
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
+use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, own_assoc_ty, trait_written, type_bounds_of}
 use resolve.type_names.{is_wrong_type_name, named_ty}
@@ -680,6 +681,9 @@ pub(parent) fn value_arg(
             }
         },
         .Field(base:, name:) => {
+            if constant_before_dot(resolver, base, name) is Some(named) {
+                return comptime_arg(resolver, named?, node, ty)
+            }
             let module = resolver.module_at(base)?
             let def = resolver.member(module, name)?
             return comptime_arg(resolver, def, node, ty)

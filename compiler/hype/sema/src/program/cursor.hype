@@ -21,7 +21,13 @@ export struct Cursor {
 /// What a name stands in.
 export enum Slot {
     /// After the dot of a value or a type. `variants_of` is the enum, where it is one.
-    Member(fields: Vec[OfferedField], functions: Vec[OfferedFunction], variants_of: Option[DefId]),
+    Member(
+        fields: Vec[OfferedField],
+        /// `comptime` values of the type.
+        constants: Vec[DefId],
+        functions: Vec[OfferedFunction],
+        variants_of: Option[DefId],
+    ),
     /// After the dot of a module.
     Module(module: ModuleId),
     /// In a `use`, after `path`, which is in `package`.

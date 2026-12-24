@@ -11,10 +11,11 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.comptime_error.{ComptimeError, Reflecting}
 use program.error.resolve_error.Expected
+use program.impl_block.OwnerRef
 use program.names.ty_name
 use program.ownership.is_copy
 use program.package.Symbol
-use program.reflected.{FieldsIn, Reflected, reflected_symbol}
+use program.reflected.{FieldsIn, Reflected, is_of_type, reflected_symbol}
 use program.reported.Reported
 use program.shape.{is_derived, shape}
 use program.subst.fill
@@ -68,6 +69,9 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
             }
             Some(Ok(Reflected.Ty(resolver.in_instance(ty))))
         },
+        // What a block of the type declares, or a variant.
+        .Field(base:, name:) if is_known_self(resolver, base) &&
+                !is_of_type(resolver.token_text(name)) => { None },
         .Field(base:, name:) => {
             Some(match reflected(resolver, base)? {
                 Ok(of) => read_of(resolver, of, name),
@@ -75,6 +79,20 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
             })
         },
         _ => None,
+    }
+}
+
+/// Whether `node` is the `Self` of an `impl` block for a type that has blocks of its own.
+fn is_known_self(resolver: &mut Resolver, node: NodeId) -> bool {
+    if resolver.node(node) != Node.Name ||
+            Builtin.from_name(resolver.token_text(resolver.first_token(node))) !=
+                Some(Builtin.SelfType) {
+        return false
+    }
+    match resolver.self_of {
+        Some(Ok(.Ty(_))) => true,
+        Some(Ok(.Impl(ty))) => OwnerRef.of(ty, &mut resolver.program.types) is Some(_),
+        Some(Ok(.Trait) | Err(_)) | None => false,
     }
 }
 

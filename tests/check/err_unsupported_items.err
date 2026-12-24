@@ -58,7 +58,7 @@ src/main.hype:65:5: error: an effect holds functions alone
 src/main.hype:68:1: error: an associated type is a trait's or an impl's of one: `comptime Name = …` names a type
 type Alone
 ^^^^^^^^^^
-src/main.hype:70:13: error: an `impl` block of no trait holds functions alone
+src/main.hype:70:13: error: an `impl` block of no trait holds functions and `comptime` values alone
 impl Held { type Item = i32 }
             ^^^^^^^^^^^^^^^
 src/main.hype:72:6: error: `dyn Sized` takes a method through a trait alone: an `impl` block with no trait is for a struct or an enum of its own module
@@ -73,6 +73,3 @@ impl 1 { }
 src/main.hype:78:6: error: expected a trait or an effect
 impl 1 for Held { }
      ^
-src/main.hype:85:13: error: the compiler does not check this yet: an item of this kind here
-impl Held { comptime WIDE = 1_i32 }
-            ^^^^^^^^^^^^^^^^^^^^^

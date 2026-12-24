@@ -25,13 +25,13 @@ impl[T, U] Pair[T, i32] { fn unused(self: &Self) { } }
 src/main.hype:44:10: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Row[WIDE] { fn wide(self: &Self) { } }
          ^^^^
-src/main.hype:49:31: error: `sum` is a function of `Grid[u8]`, not of `Grid[i32]`
+src/main.hype:49:31: error: `sum` is declared for `Grid[u8]`, not for `Grid[i32]`
     let a = Grid(cell: 1_i32).sum()
                               ^^^
 src/main.hype:8:8: note: declared here
     fn sum(self: &Self) -> u32 { 1 }
        ^^^
-src/main.hype:50:23: error: `zero` is a function of `Grid[u8]`, not of `Grid[u16]`
+src/main.hype:50:23: error: `zero` is declared for `Grid[u8]`, not for `Grid[u16]`
     let b = Grid[u16].zero()
                       ^^^^
 src/main.hype:10:8: note: declared here
@@ -40,19 +40,19 @@ src/main.hype:10:8: note: declared here
 src/main.hype:51:23: error: expected `Grid[u8]`, found `Grid[bool]`
     let c = Grid.sum(&Grid(cell: true))
                       ^^^^^^^^^^^^^^^^
-src/main.hype:53:10: error: `pick` is a function of `Pair[T, T]`, not of `Pair[u8, u16]`
+src/main.hype:53:10: error: `pick` is declared for `Pair[T, T]`, not for `Pair[u8, u16]`
     pair.pick().drop()
          ^^^^
 src/main.hype:32:8: note: declared here
     fn pick(self: &Self) -> &T { &self.a }
        ^^^^
-src/main.hype:54:24: error: `three` is a function of `Row[3]`, not of `Row[2]`
+src/main.hype:54:24: error: `three` is declared for `Row[3]`, not for `Row[2]`
     Row(cells: [1, 2]).three()
                        ^^^^^
 src/main.hype:46:18: note: declared here
 impl Row[3] { fn three(self: &Self) { } }
                  ^^^^^
-src/main.hype:57:45: error: `sum` is a function of `Grid[u8]`, not of `Grid[T]`
+src/main.hype:57:45: error: `sum` is declared for `Grid[u8]`, not for `Grid[T]`
 fn generic[T](grid: &Grid[T]) -> u32 { grid.sum() }
                                             ^^^
 src/main.hype:8:8: note: declared here
@@ -64,7 +64,7 @@ src/main.hype:62:33: error: the result refers to `short`, which ends with the ca
 src/main.hype:64:1: note: it ends here
 }
 ^
-src/main.hype:68:20: error: `sum` is a function of `Grid[u8]`, not of `Grid[u16]`
+src/main.hype:68:20: error: `sum` is declared for `Grid[u8]`, not for `Grid[u16]`
     let sum = made.sum()
                    ^^^
 src/main.hype:8:8: note: declared here

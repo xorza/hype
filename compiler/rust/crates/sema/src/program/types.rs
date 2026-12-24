@@ -109,6 +109,12 @@ impl Types {
         }
     }
 
+    /// Whether each of some arguments is known, and holds no parameter.
+    pub(crate) fn are_concrete(&self, args: ArgsId) -> bool {
+        let args = self.args[args].iter();
+        args.copied().all(|arg| self.arg_facts(arg).is_concrete())
+    }
+
     /// Whether each of some arguments is the generic parameter at its own position.
     pub(crate) fn are_params(&self, args: ArgsId) -> bool {
         (0..).zip(&self.args[args]).all(|(nth, &arg)| match arg {

@@ -121,7 +121,9 @@ pub(crate) enum ResolveError {
     /// at `at`.
     TypeNameCycle { def: DefId, at: Location },
     /// A `comptime` binding of a body that names a type written out.
-    TypeNameInBody { at: Location },
+    TypeNamePlace { at: Location },
+    /// A constant of an `impl` block with parameters, `declared`, given for a value parameter.
+    ConstantOfParams { at: Location, declared: Location },
     /// A default given to a function's or an `impl` block's type parameter.
     DefaultRefused { at: Location },
     /// A parameter without a default after one with one, `default`.
@@ -446,10 +448,20 @@ impl ResolveError {
                 format!("the type `{}` names needs itself", program.name(def)),
                 at,
             ),
-            Self::TypeNameInBody { at } => (
-                String::from("a name for a type is declared in a module, outside its functions"),
+            Self::TypeNamePlace { at } => (
+                String::from(
+                    "a name for a type is declared in a module, outside its functions and its `impl` blocks",
+                ),
                 at,
             ),
+            Self::ConstantOfParams { at, declared } => {
+                notes = note("declared here", declared);
+                let message = String::from(
+                    "this is computed for the arguments of its `impl` block, so it is no argument of \
+                     a type",
+                );
+                (message, at)
+            }
             Self::DefaultRefused { at } => (
                 String::from(
                     "only a struct's or an enum's type parameter takes a default: a function's \
@@ -564,7 +576,9 @@ impl ResolveError {
                         "an associated type is a trait's or an impl's of one: `comptime Name = …` \
                          names a type"
                     }
-                    Holder::Impl => "an `impl` block of no trait holds functions alone",
+                    Holder::Impl => {
+                        "an `impl` block of no trait holds functions and `comptime` values alone"
+                    }
                     Holder::ImplOfTrait => {
                         "an impl of a trait holds the functions and the associated types of the trait"
                     }

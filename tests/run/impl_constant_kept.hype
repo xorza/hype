@@ -1,0 +1,82 @@
+//- package
+name = "corpus.impl_constant_kept"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use std.out.Out
+
+@derive(Copy)
+struct Level { of: u8 }
+
+impl Level {
+    comptime LOWEST = Level(of: 2)
+
+    comptime SIZES: Array[usize, Self.COUNT] = [1, 2]
+
+    comptime COUNT = 2_usize
+
+    fn sum(self: &Self) -> usize {
+        let sizes: Array[usize, Self.COUNT] = Self.SIZES
+        let add = apply(|x| x + Self.COUNT + Self.SIZES[1], 1)
+        add + sizes[0]
+    }
+
+    @when(ON)
+    comptime KNOWN = 5_u8
+
+    fn lowest() -> &Level {
+        &Self.LOWEST
+    }
+
+    fn both() -> &[Level] {
+        &[Self.LOWEST, Level(of: 3)]
+    }
+}
+
+impl Show for Level {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.of} of ${Self.COUNT}")
+    }
+}
+
+fn apply(run: &fn(usize) -> usize, x: usize) -> usize {
+    run(x)
+}
+
+comptime ON = true
+
+struct Bag[T] { items: T }
+
+// Not copied: each name is a value of its own.
+struct Name { text: &Str }
+
+impl[T] Bag[T] {
+    comptime FIRST = Name(text: "first")
+
+    comptime TEXT: &Str = T.name
+
+    comptime PAIR: Option[Name] = Some(Name(text: Self.TEXT))
+
+    fn first() -> Name {
+        Self.FIRST
+    }
+
+    fn text() -> &Str {
+        match &Self.PAIR {
+            Some(name) => name.text,
+            None => "",
+        }
+    }
+}
+
+fn main()
+        uses Out {
+    Out.print("${Level.LOWEST} ${Level(of: 9).sum()} ${Level.lowest().of} ${Level.both()[1].of}")
+    comptime if ON {
+        Out.print("${Level.KNOWN}")
+    }
+    let first = Bag[u8].first()
+    Out.print("${first.text} ${Bag[u8].text()} ${Bag[Level].text()} ${Bag[Bag[i32]].FIRST.text}")
+}

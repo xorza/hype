@@ -208,6 +208,9 @@ pub enum Expr {
     Field(base: ExprId, field: usize),
     /// The data of a `comptime` binding, where it is named.
     Global(global: GlobalId),
+    /// The constant `def` of an `impl` block, where it is named with arguments that hold a parameter
+    /// of the body: what it computes is known in an instance alone.
+    Constant(def: DefId, generics: ArgsId),
     /// `[a, b, c]`: an array of the values in the order written.
     ArrayOf(items: IdList[Expr]),
     /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
@@ -417,6 +420,9 @@ impl Hir {
             .Global(global) => {
                 let def = program.globals[global].def else { panic("a name's data is a binding's") }
                 out.append("Comptime ${def_path(program, def)}")
+            },
+            .Constant(def:, generics:) => {
+                out.append("Comptime ${def_path(program, def)}${args_text(program, generics)}")
             },
             .Binding(id) => out.append("Binding ${binding_name(self, program, id)}"),
             // One that binds a name alone is written as its name.

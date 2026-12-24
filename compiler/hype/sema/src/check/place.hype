@@ -2,6 +2,7 @@
 
 use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
 use check.body_tables.Lending
+use check.call.constant_of
 use check.closure.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.fit.{held_to, known, known_for}
@@ -390,7 +391,7 @@ fn changeable_from(
 /// Whether `expr` is a value known at compile time that a name stands for: a number is written
 /// as one, but where the name is.
 fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
-    checker.body.exprs[expr] is .Global(..) | .Literal(..) &&
+    checker.body.exprs[expr] is .Global(..) | .Constant(..) | .Literal(..) &&
         checker.names.node(checker.node(expr)) is .Name | .Field(..)
 }
 
@@ -422,9 +423,19 @@ pub(parent) fn field(
     }
     // `Shape.Empty`, a variant with no fields.
     if checker.named_before_dot(base) is Some((named:, stated: written)) {
+        if named is Ok(named) &&
+                constant_of(checker, named, written, base, name, node) is Some(constant) {
+            return constant
+        }
         return match named {
             Ok(.Def(def)) => match checker.names.program.defs[def].kind {
                 .Enum => variant_without_fields(checker, def, written, name, node),
+                .Struct => {
+                    let at = checker.names.at_token(name)
+                    let of = FieldsOwner.Def(def)
+                    checker.names.error(SemaError.Check(CheckError.NoConstant(of:, at:))).drop()
+                    checker.error_expr(node)
+                },
                 // An operation is called, and is no value, where the effect alone is one.
                 .Effect => {
                     checker.expected(Expected.Value, base)

@@ -33,7 +33,7 @@ use syntax.tokens.token_text
 @derive(Eq)
 pub struct InstanceErrors { pub(parent) errors: Run, pub(parent) instance: InstanceId }
 
-/// Whether the body of the function `def` asks what a generic parameter in its scope is:
+/// Whether the body of `def`, a function or a constant, asks what a generic parameter in its scope is:
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it
 /// as the program is compiled. Such a body is checked for each instance.
 pub fn reflects(program: &Program, def: DefId) -> bool {
@@ -44,7 +44,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
     let ast = &program.asts[file]
     let text = program.files[file].text()
     let body = match ast.node(program.defs[def].node) {
-        .Fn(body: Some(body), ..) => body,
+        .Fn(body: Some(body), ..) | .ComptimeLet(value: body, ..) => body,
         _ => { return false },
     }
     let params = program.generics[def]

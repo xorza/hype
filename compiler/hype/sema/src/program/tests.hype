@@ -183,6 +183,17 @@ test "an item with a syntax error has no other and the rest has its own" fn(heap
 
                 """,
         ),
+        // A constant of a type likewise.
+        (
+            manifest: named,
+            main: "use b.S\nfn a() -> u8 { S.GONE }\nfn c() -> u8 { S.LOST }",
+            b: "pub struct S { }\nimpl S { pub comptime { GONE } }",
+            told: """
+                main:3:18: error: `S` has no `comptime` value `LOST`
+                b:2:23: error: expected a name, found `{`
+
+                """,
+        ),
         // `two` is there, and `three` is not.
         (
             manifest: named,

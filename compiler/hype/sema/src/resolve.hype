@@ -670,7 +670,7 @@ impl Resolver {
     }
 
     /// The item that `name` stands for in the module, by an item or by a `use`.
-    fn item_known(self: &Self, name: Symbol) -> Option[DefId] {
+    pub fn item_known(self: &Self, name: Symbol) -> Option[DefId] {
         let module = &self.program.modules[self.module]
         if module.items.get(&name) is Some(def) {
             return Some(*def)
@@ -682,7 +682,7 @@ impl Resolver {
     }
 
     /// Whether what is written at `node` names an effect.
-    fn is_effect_named(self: &mut Self, node: NodeId) -> bool {
+    pub fn is_effect_named(self: &mut Self, node: NodeId) -> bool {
         let path = match self.node(node) {
             .Bracket(base:, ..) => base,
             _ => node,
@@ -1072,7 +1072,7 @@ impl Resolver {
             self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
         }
         for def in self.program.defs.ids() {
-            let Def(name:, parent:, ..) = self.program.defs[def]
+            let Def(kind:, name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
             let owner = match self.program.impls[block].of {
                 .Ty(target: .Done(Ok(target)), ..) => target.owner,
@@ -1084,16 +1084,22 @@ impl Resolver {
             }
             let first = match operation {
                 Some(_) => operation,
-                None => self.program.methods.get(&OwnedName(owner:, name:)),
+                None => match self.program.methods.get(&OwnedName(owner:, name:)) {
+                    Some(first) => Some(first),
+                    None => self.program.constants.get(&OwnedName(owner:, name:)),
+                },
             }
             if first is Some(first) {
                 let at = self.program.def_location(def)
                 let first = self.program.def_location(*first)
                 self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
-            } else {
+            } else if kind == DefKind.Fn {
                 self.program.methods.insert(OwnedName(owner:, name:), def).drop()
+            } else {
+                self.program.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
+        self.program.are_members_found = true
     }
 
     /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in

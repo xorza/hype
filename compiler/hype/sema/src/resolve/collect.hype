@@ -20,8 +20,8 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
 use program.package.PackageId
+use program.reflected.is_of_type
 use program.reported.Reported
-use program.unbuilt.Unbuilt
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
 use syntax.token.{TokenId, TokenKind}
@@ -149,12 +149,6 @@ impl Collector {
         self.program.asts[file].list(list)[nth]
     }
 
-    pub(parent) fn unbuilt(self: &mut Self, what: Unbuilt, module: ModuleId, node: NodeId) {
-        let file = self.program.modules[module].file
-        let at = self.program.node_location(file, node)
-        self.program.errors.push(SemaError.Unbuilt(what:, at:))
-    }
-
     /// Reports the item at `node`, of a kind that `holder` holds none of.
     fn misplaced(self: &mut Self, holder: Holder, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file
@@ -234,12 +228,12 @@ impl Collector {
                         .AssocType(..), .Trait(..) => {
                             self.declare(module, member, Parent.Impl(block))
                         },
+                        .ComptimeLet(..), .Ty(..) => {
+                            self.declare(module, member, Parent.Impl(block))
+                        },
                         .Test(name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             self.program.errors.push(SemaError.Marker(MarkerError.TestPlace(at)))
-                        },
-                        .ComptimeLet(..), .Ty(..) => {
-                            self.unbuilt(Unbuilt.Member, module, member)
                         },
                         _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
                         _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
@@ -377,10 +371,12 @@ impl Collector {
         let text = self.program.files[file].text()
         let name_text = token_text(ast.tokens(), text, name)
         // `value.drop()` is the language's on every type, so no type declares it; a lang item
-        // alone declares the name it stands for, and one whose marker is wrong is reported.
+        // alone declares the name it stands for, and one whose marker is wrong is reported. No constant
+        // of a type has the name of what is read of one, as `Self.fields`.
         if lang == Ok(None) &&
                 ((Builtin.from_name(name_text) is Some(_) ||
-                    (parent != Parent.Module && name_text == "drop"))) {
+                    (parent != Parent.Module && name_text == "drop") ||
+                    (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text)))) {
             self.program.errors.push(SemaError.Resolve(ResolveError.ReservedName(at)))
             return
         }

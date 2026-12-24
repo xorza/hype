@@ -13,7 +13,6 @@ use crate::program::error::lang_error::LangError;
 use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
 use crate::program::hint::Hint;
-use crate::program::impl_block::{Owner, OwnerRef};
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
@@ -43,26 +42,7 @@ impl Resolver<'_> {
     fn read_signature(&mut self, def: DefId) -> Result<Signature, Reported> {
         let function = self.program.defs[def];
         let self_of = self.self_of.transpose()?;
-        let declared = self.program.audience_of(def);
-        // A function of a type or of an effect is seen where it, its owner and each type that the
-        // block's header writes are. A built-in type is seen everywhere, and a trait's items where it is.
-        let audience = match self.program.owner_ref(def) {
-            Some(OwnerRef { owner, args }) => {
-                let package = self.program.modules[function.module].package;
-                let audience = match owner {
-                    Owner::Adt(owner) | Owner::Effect(owner) => {
-                        self.program.with_def(declared, owner, package)
-                    }
-                    Owner::Builtin(_)
-                    | Owner::Str
-                    | Owner::Slice
-                    | Owner::Array
-                    | Owner::Ptr(_) => declared,
-                };
-                self.program.with_args(audience, args, package)
-            }
-            None => declared,
-        };
+        let audience = self.program.audience_of_member(def);
         let self_ty = self_of.map(|of| self.self_of_ty(of));
         let Function {
             attributes,

@@ -76,7 +76,13 @@ module.exports = grammar({
         optional(seq(field("label", $.label), ": ")),
         choice(
           seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
-          seq(field("kind", alias("Comptime", $.kind)), " ", field("value", $.path)),
+          // `Comptime main.Grid.WIDE[T]`: one of an `impl` block with parameters.
+          seq(
+            field("kind", alias("Comptime", $.kind)),
+            " ",
+            field("value", $.path),
+            optional($.args),
+          ),
           // `Chosen 1`: which branch of a `comptime if` is compiled.
           seq(field("kind", alias("Chosen", $.kind)), " ", field("nth", alias($._plain_int, $.int))),
           seq(

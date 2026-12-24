@@ -314,9 +314,11 @@ impl Resolver<'_> {
             let (at, first) = (self.at_token(name), self.at_token(first));
             return Err(self.error(SemaError::Resolve(ResolveError::Redeclared { at, first })));
         }
-        // A function of the enum's is named as a variant is: `Shape.Circle`.
-        if let Some(&method) = self.program.methods.get(&(Owner::Adt(owner), symbol)) {
-            let (at, first) = (self.program.def_location(method), self.at_token(name));
+        // A function and a constant of the enum's are named as a variant is: `Shape.Circle`.
+        let member = (Owner::Adt(owner), symbol);
+        let named_so = self.program.methods.get(&member);
+        if let Some(&member) = named_so.or_else(|| self.program.constants.get(&member)) {
+            let (at, first) = (self.program.def_location(member), self.at_token(name));
             self.error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
         }
         let start = index::from_usize(self.fields.len());

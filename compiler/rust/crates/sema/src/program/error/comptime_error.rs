@@ -81,6 +81,9 @@ pub(crate) enum ComptimeError {
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape { at: Location },
+    /// A constant of an `impl` block with parameters that states no type, where what one is decides
+    /// its value. `at` is its name.
+    ConstantUnstated { at: Location },
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
     ComptimeOutOfFuel { def: DefId, fuel: u64 },
     /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
@@ -278,6 +281,13 @@ impl ComptimeError {
             Self::ComptimeFnShape { at } => (
                 String::from(
                     "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
+                ),
+                at,
+            ),
+            Self::ConstantUnstated { at } => (
+                String::from(
+                    "this asks what a parameter of its `impl` block is, so it states its type: \
+                     `comptime NAME: usize = …`",
                 ),
                 at,
             ),

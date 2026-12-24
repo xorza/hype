@@ -13,11 +13,12 @@ use crate::program::error::SemaError;
 use crate::program::error::comptime_error::{ComptimeError, Reflecting};
 use crate::program::error::resolve_error::Expected;
 use crate::program::generic_param::GenericKind;
+use crate::program::impl_block::OwnerRef;
 use crate::program::package::Symbol;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
-use crate::resolve::{Local, Resolver};
+use crate::resolve::{Local, Resolver, SelfOf};
 use crate::value::Value;
 
 /// The turns of a `comptime for`.
@@ -61,11 +62,33 @@ impl Resolver<'_> {
                 };
                 Some(Ok(Reflected::Type(self.in_instance(ty))))
             }
+            // What a block of the type declares, or a variant.
+            Node::Field { base, name }
+                if self.is_known_self(base)
+                    && !Reflected::OF_TYPE.contains(&self.token_text(name)) =>
+            {
+                None
+            }
             Node::Field { base, name } => Some(match self.reflected(base)? {
                 Ok(of) => self.read_of(of, name),
                 Err(reported) => Err(reported),
             }),
             _ => None,
+        }
+    }
+
+    /// Whether `node` is the `Self` of an `impl` block for a type that has blocks of its own.
+    fn is_known_self(&mut self, node: NodeId) -> bool {
+        if self.node(node) != Node::Name
+            || Builtin::from_name(self.token_text(self.first_token(node)))
+                != Some(Builtin::SelfType)
+        {
+            return false;
+        }
+        match self.self_of {
+            Some(Ok(SelfOf::Type(_))) => true,
+            Some(Ok(SelfOf::Impl(ty))) => OwnerRef::of(ty, &mut self.program.types).is_some(),
+            Some(Ok(SelfOf::Trait) | Err(Reported(()))) | None => false,
         }
     }
 

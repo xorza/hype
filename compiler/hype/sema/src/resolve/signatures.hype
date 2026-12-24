@@ -5,7 +5,7 @@ use core.panic.panic
 use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
-use program.audience.{audience_of, with_args, with_def}
+use program.audience.audience_of_member
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
@@ -14,14 +14,12 @@ use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
 use program.hint.{Hint, bare_marker, hint}
-use program.impl_block.OwnerRef
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
 use program.named_values.signature_with_values
-use program.names.owner_ref
 use program.ownership.is_copy
 use program.reported.Reported
 use program.result_source.result_of
@@ -66,22 +64,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         Some(of) => Some(of?),
         None => None,
     }
-    let declared = audience_of(resolver.program, def)
-    // A function of a type or of an effect is seen where it, its owner and each type that the block's
-    // header writes are. A built-in type is seen everywhere, and a trait's items where it is.
-    let audience = match owner_ref(resolver.program, def) {
-        Some(OwnerRef(owner:, args:)) => {
-            let package = resolver.program.modules[function.module].package
-            let audience = match owner {
-                .Adt(owner) | .Effect(owner) => {
-                    with_def(resolver.program, declared, owner, package)
-                },
-                .Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
-            }
-            with_args(resolver.program, audience, args, package)
-        },
-        None => declared,
-    }
+    let audience = audience_of_member(resolver.program, def)
     let self_ty = match self_of {
         Some(of) => Some(resolver.self_of_ty(of)),
         None => None,

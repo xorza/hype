@@ -897,6 +897,7 @@ impl Machine {
                 }
                 self.memory.write(to, result.size(), bits)?
             },
+            .LendConstant(..) => panic("a body that runs names what each constant computed"),
             .Lend(global) => {
                 let at = self.global(program, global)
                 self.memory.write_pointer(to, at)?

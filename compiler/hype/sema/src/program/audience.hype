@@ -4,7 +4,9 @@ use core.cmp.Eq
 use core.marker.Copy
 use program.Program
 use program.def.DefId
+use program.impl_block.OwnerRef
 use program.module.ModuleId
+use program.names.owner_ref
 use program.package.{PackageId, PathId}
 use program.ty.{ArgsId, DynTy, TyId}
 use syntax.node.Visibility
@@ -33,6 +35,20 @@ pub fn audience(program: &Program, module: ModuleId, visibility: Visibility) -> 
 pub fn audience_of(program: &Program, def: DefId) -> Audience {
     let def = program.defs[def]
     audience(program, def.module, def.visibility)
+}
+
+/// Who sees `def`, a function or a constant: one of a type or of an effect, where it, its owner
+/// and each type that its block's header writes are seen. A built-in type is seen everywhere, and a
+/// trait's items where it is.
+pub fn audience_of_member(program: &Program, def: DefId) -> Audience {
+    let declared = audience_of(program, def)
+    let OwnerRef(owner:, args:) = owner_ref(program, def) else { return declared }
+    let package = program.modules[program.defs[def].module].package
+    let audience = match owner {
+        .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),
+        .Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
+    }
+    with_args(program, audience, args, package)
 }
 
 /// Whether code of `from` names what `module` declares with `visibility`.

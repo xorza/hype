@@ -6,7 +6,7 @@ use core.panic.panic
 use core.vec.Vec
 use program.audience.audience_of
 use program.builtin.Builtin
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
@@ -55,9 +55,15 @@ pub fn find_type_names(resolver: &mut Resolver) {
             }
         }
         is_type = is_type || resolver.program.defs[at].kind == DefKind.TypeName
+        if !is_type {
+            continue
+        }
         for named in &on_path {
-            if is_type {
-                resolver.program.defs[*named].kind = DefKind.TypeName
+            resolver.program.defs[*named].kind = DefKind.TypeName
+            if resolver.program.defs[*named].parent != Parent.Module {
+                let at = resolver.program.def_location(*named)
+                resolver.error(SemaError.Resolve(ResolveError.TypeNamePlace(at))).drop()
+                resolver.program.type_names[*named] = Lazy.Done(Err(Reported()))
             }
         }
     }

@@ -262,6 +262,18 @@ impl Checker<'_> {
                     self.push_pat(Pat::Wild, self.error, node)
                 }
             },
+            Node::Field { base, name }
+                if let Some(constant) = self.constant_after_dot(base, name) =>
+            {
+                let at = self.names.at(node);
+                let declared = self.names.program.def_location(constant);
+                self.names
+                    .error(SemaError::Pattern(PatternError::ConstantInPattern {
+                        at,
+                        declared,
+                    }));
+                self.push_pat(Pat::Wild, self.error, node)
+            }
             Node::Field { .. } | Node::VariantName { .. } => {
                 match self.pattern_constructor(node, ty) {
                     Ok(Constructor::Variant {
@@ -396,6 +408,21 @@ impl Checker<'_> {
                     .error(SemaError::Pattern(PatternError::VariantOfNoEnum { ty, at })))
             }
         }
+    }
+
+    /// The `comptime` binding `name` of the module, the type or the effect at `base`, if it is one's.
+    fn constant_after_dot(&mut self, base: NodeId, name: TokenId) -> Option<DefId> {
+        let symbol = self.names.symbol(name);
+        if let Some(module) = self.module_before_dot(base) {
+            let &def = self.names.program.modules[module].items.get(&symbol)?;
+            return (self.names.program.defs[def].kind == DefKind::Comptime).then_some(def);
+        }
+        let (Ok(named), _) = self.named_before_dot(base)? else {
+            return None;
+        };
+        let owner = self.owner_named(named)?;
+        let constants = &self.names.program.constants;
+        constants.get(&(owner, symbol)).copied()
     }
 
     /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,

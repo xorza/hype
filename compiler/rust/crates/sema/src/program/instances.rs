@@ -309,6 +309,7 @@ impl Program {
                 mir.substitute(self, args);
                 mir
             };
+            self.put_constants(&mut mir, def)?;
             self.prepare(&mir, def);
             mir.keep_erased(self);
             self.keep_mir(instance, mir);

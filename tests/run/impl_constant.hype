@@ -1,0 +1,175 @@
+//- package
+name = "corpus.impl_constant"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- shapes
+export struct Point { pub x: i32 }
+
+impl Point {
+    pub comptime ORIGIN = Point(x: 0)
+
+    pub comptime SIDES: usize = 4
+
+    comptime HIDDEN = 1_u8
+}
+//- main
+use core.alloc.Heap
+use core.marker.Copy
+use core.mem.size_of
+use core.string.String
+use core.vec.Vec
+use shapes
+use shapes.Point
+use std.out.Out
+
+struct Player { hp: i32 }
+
+impl Player {
+    pub comptime HP_MAX = 100_i32
+
+    comptime HALF = Self.HP_MAX / 2
+
+    comptime TABLE = [Self.HALF, 2, 3]
+
+    comptime NAME = "player"
+
+    comptime NAMES = fn(heap: Heap) -> &[&Str] {
+        mut names = Vec.new(heap)
+        names.push("a")
+        names.push(Player.NAME)
+        names.into_box().leak()
+    }
+
+    fn full(self: &Self) -> bool {
+        self.hp == Self.HP_MAX
+    }
+
+    fn table() -> &Array[i32, 3] {
+        &Self.TABLE
+    }
+}
+
+// A field of the struct itself takes one.
+struct Packet { bytes: Array[u8, Packet.SIZE], sides: Array[u8, Point.SIDES] }
+
+impl Packet {
+    comptime SIZE = 2_usize + Point.SIDES
+}
+
+comptime Row = Array[u8, shapes.Point.SIDES]
+
+comptime TWICE = Packet.SIZE * 2
+
+enum Mode { On, Off }
+
+impl Mode {
+    comptime FIRST = Mode.On
+
+    comptime COUNT = Self.LIST.len()
+
+    comptime LIST = [Mode.On, Mode.Off]
+}
+
+effect Log {
+    fn add(self: &mut Self, n: u8)
+}
+
+impl Log {
+    comptime LINES_MAX = 80_usize
+}
+
+// One for each list of arguments.
+struct Grid[T, comptime N: usize] { cells: Array[T, N] }
+
+impl[T: Copy, comptime N: usize] Grid[T, N] {
+    pub comptime CELLS = N * N
+
+    comptime BYTES: usize = Self.CELLS * size_of[T]()
+
+    comptime EMPTY: Option[T] = None
+
+    comptime SPAN = [N, Self.CELLS, Grid[T, N].BYTES]
+
+    // What it asks of `T` is known in an instance.
+    comptime IS_BYTE: bool = T.name == "u8"
+
+    comptime LABEL: &Str = if Self.IS_BYTE { "bytes" } else { T.name }
+
+    comptime STEPS = fn(heap: Heap) -> &[usize] {
+        mut steps = Vec.new(heap)
+        for nth in 0..N {
+            steps.push(nth * size_of[T]())
+        }
+        steps.into_box().leak()
+    }
+
+    fn bytes(self: &Self) -> usize {
+        Self.BYTES + self.cells.len()
+    }
+
+    fn span() -> &[usize] {
+        &Self.SPAN
+    }
+
+    fn last(self: &Self) -> usize {
+        Self.SPAN[2]
+    }
+
+    fn steps() -> usize {
+        mut sum = 0_usize
+        for step in Self.STEPS {
+            sum += *step
+        }
+        sum
+    }
+
+    fn none() -> bool {
+        Self.EMPTY is None
+    }
+
+    fn by_closure() -> usize {
+        apply(|n| n + Self.CELLS + Self.SPAN[0], 1)
+    }
+
+    fn larger() -> usize {
+        Grid[Array[T, 2], 3].BYTES
+    }
+}
+
+fn apply(run: &fn(usize) -> usize, n: usize) -> usize {
+    run(n)
+}
+
+impl Grid[u8, 1] {
+    comptime ONLY = 7_u8
+}
+
+fn of_any[T: Copy, comptime N: usize](grid: &Grid[T, N]) -> usize {
+    Grid[T, N].CELLS + grid.bytes()
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let player = Player(hp: Player.HP_MAX)
+    Out.print("${player.full()} ${Player.HALF} ${Player.TABLE[0]} ${Player.table().len()}")
+    for name in Player.NAMES {
+        Out.print("${*name}")
+    }
+    let packet = Packet(bytes: Array.filled(1), sides: [0, 0, 0, 0])
+    let row: Row = [0, 1, 2, 3]
+    Out.print(
+        "${packet.bytes.len()} ${row.len()} ${TWICE} ${Point.ORIGIN.x} ${shapes.Point.ORIGIN.x}",
+    )
+    Out.print(
+        "${Mode.FIRST is .On} ${Mode.COUNT} ${Log.LINES_MAX} ${Player.HP_MAX.wrapping_add(7)}",
+    )
+    let small = Grid(cells: [1_u8, 2])
+    let wide = Grid(cells: [1_u32, 2, 3])
+    Out.print("${small.bytes()} ${wide.bytes()} ${of_any(&small)} ${of_any(&wide)}")
+    Out.print("${Grid[u16, 5].CELLS} ${Grid[u16, 5].BYTES} ${Grid[u16, 5].SPAN[2]} ${Grid.ONLY}")
+    Out.print("${Grid[u8, 2].LABEL} ${Grid[u16, 2].LABEL} ${Grid[u8, 2].IS_BYTE}")
+    Out.print(
+        "${Grid[u32, 4].steps()} ${Grid[u8, 1].none()} ${Grid[u8, 3].span()[1]} ${wide.last()}",
+    )
+    Out.print("${Grid[u8, 3].larger()} ${Grid[u8, 3].by_closure()}")
+}

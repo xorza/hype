@@ -25,7 +25,7 @@ src/main.hype:17:20: error: `self` is a method's first parameter, and a `Self`, 
 src/main.hype:18:22: error: an `impl` block holds no external function: the function's name is its C symbol, which its type's would not be part of
     unsafe extern fn open(fd: i32) -> i32
                      ^^^^
-src/main.hype:19:5: error: an `impl` block of no trait holds functions alone
+src/main.hype:19:5: error: an `impl` block of no trait holds functions and `comptime` values alone
     struct Inner { }
     ^^^^^^^^^^^^^^^^
 src/main.hype:23:8: error: `hp` is already declared

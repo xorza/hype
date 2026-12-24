@@ -102,7 +102,9 @@ pub enum ResolveError {
     /// at `at`.
     TypeNameCycle(def: DefId, at: Location),
     /// A `comptime` binding of a body that names a type written out.
-    TypeNameInBody(at: Location),
+    TypeNamePlace(at: Location),
+    /// A constant of an `impl` block with parameters, `declared`, given for a value parameter.
+    ConstantOfParams(at: Location, declared: Location),
     /// A default given to a function's or an `impl` block's type parameter.
     DefaultRefused(at: Location),
     /// A parameter without a default after one with one, `default`.
@@ -438,13 +440,21 @@ impl ResolveError {
                 ),
                 location: at,
             ),
-            .TypeNameInBody(at) => (
+            .TypeNamePlace(at) => (
                 message: String.from(
                     program.heap,
-                    "a name for a type is declared in a module, outside its functions",
+                    "a name for a type is declared in a module, outside its functions and its `impl` blocks",
                 ),
                 location: at,
             ),
+            .ConstantOfParams(at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let message = String.from(
+                    program.heap,
+                    "this is computed for the arguments of its `impl` block, so it is no argument of a type",
+                )
+                (message: message.move(), location: at)
+            },
             .DefaultRefused(at) => (
                 message: String.from(
                     program.heap,
@@ -563,7 +573,8 @@ impl ResolveError {
                 let what = match holder {
                     .Module =>
                         "an associated type is a trait's or an impl's of one: `comptime Name = …` names a type",
-                    .Impl => "an `impl` block of no trait holds functions alone",
+                    .Impl =>
+                        "an `impl` block of no trait holds functions and `comptime` values alone",
                     .ImplOfTrait =>
                         "an impl of a trait holds the functions and the associated types of the trait",
                     .Trait => "a trait holds functions and associated types alone",

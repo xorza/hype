@@ -15,8 +15,8 @@ use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
 use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
+use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
-use crate::program::unbuilt::Unbuilt;
 
 /// The first pass: every module's items become definitions, each under its name, and the
 /// functions of its `impl` blocks with them. A package comes after those it depends on, so of two
@@ -124,12 +124,6 @@ impl Collector<'_> {
         self.program.asts[file].list(list)[index::to_usize(nth)]
     }
 
-    fn unbuilt(&mut self, what: Unbuilt, module: ModuleId, node: NodeId) {
-        let file = self.program.modules[module].file;
-        let at = self.program.node_location(file, node);
-        self.program.errors.push(SemaError::Unbuilt { what, at });
-    }
-
     /// Reports the item at `node`, of a kind that `holder` holds none of.
     fn misplaced(&mut self, holder: Holder, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file;
@@ -225,7 +219,9 @@ impl Collector<'_> {
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth);
                     match (self.program.asts[file].node(member), of) {
-                        (Node::Fn { .. }, _) | (Node::AssocType { .. }, ImplOf::Trait { .. }) => {
+                        (Node::Fn { .. }, _)
+                        | (Node::AssocType { .. }, ImplOf::Trait { .. })
+                        | (Node::ComptimeLet { .. }, ImplOf::Type { .. }) => {
                             self.declare(module, member, Parent::Impl(block));
                         }
                         (Node::Test { name, .. }, _) => {
@@ -233,9 +229,6 @@ impl Collector<'_> {
                             self.program
                                 .errors
                                 .push(SemaError::Marker(MarkerError::TestPlace { at }));
-                        }
-                        (Node::ComptimeLet { .. }, ImplOf::Type { .. }) => {
-                            self.unbuilt(Unbuilt::Member, module, member);
                         }
                         (_, ImplOf::Type { .. }) => self.misplaced(Holder::Impl, module, member),
                         (_, ImplOf::Trait { .. }) => {
@@ -379,10 +372,14 @@ impl Collector<'_> {
         let text = self.program.files[file].text();
         let name_text = ast.tokens().text(text, name);
         // `value.drop()` is the language's on every type, so no type declares it; a lang item
-        // alone declares the name it stands for, and one whose marker is wrong is reported.
+        // alone declares the name it stands for, and one whose marker is wrong is reported. No constant
+        // of a type has the name of what is read of one, as `Self.fields`.
         if lang == Ok(None)
             && (Builtin::from_name(name_text).is_some()
-                || (parent != Parent::Module && name_text == "drop"))
+                || (parent != Parent::Module && name_text == "drop")
+                || (matches!(parent, Parent::Impl(_))
+                    && kind == DefKind::Comptime
+                    && Reflected::OF_TYPE.contains(&name_text)))
         {
             self.program
                 .errors
@@ -430,7 +427,7 @@ impl Collector<'_> {
             Parent::Trait(owner) => {
                 self.program.trait_items.insert((owner, symbol), def);
             }
-            // A type's functions are found by the type, once it is read.
+            // A type's functions and constants are found by the type, once it is read.
             Parent::Impl(block) => {
                 if matches!(self.program.impls[block].of, ImplOf::Trait { .. }) {
                     self.program.impl_items.insert((block, symbol), def);

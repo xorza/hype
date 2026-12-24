@@ -1159,6 +1159,9 @@ impl Machine {
                 let len = program.array_len(array);
                 self.write_second(to, len.expect("an array states its number of values"))?;
             }
+            Rvalue::LendConstant { .. } => {
+                unreachable!("a body that runs names what each constant computed")
+            }
             Rvalue::Lend(global) => {
                 let at = self.global(program, global);
                 self.memory.write_pointer(to, at)?;

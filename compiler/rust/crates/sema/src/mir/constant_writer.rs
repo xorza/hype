@@ -1,7 +1,5 @@
 //! The bytes of a value that is written as a constant.
 
-use alloc::vec;
-use alloc::vec::Vec;
 use core::ops::Range;
 
 use crate::hir::{Borrow, Expr, ExprId, Hir};
@@ -9,8 +7,7 @@ use crate::program::Program;
 use crate::program::comptime_value::{Constant, GlobalData, GlobalId, GlobalLink, LinkTarget};
 use crate::program::ty::TyKind;
 use crate::value::Value;
-use crate::value::layout::Layout;
-use crate::value::scalar::{Repr, Scalar};
+use crate::value::scalar::Scalar;
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
@@ -55,15 +52,12 @@ impl<'a> ConstantWriter<'a> {
             return None;
         }
         program.fill(ty);
-        let size = usize::try_from(program.layout(ty)?.size).ok()?;
+        let size = program.layout(ty)?.size;
         let mut writer = Self {
             program,
             hir,
             env,
-            value: Constant {
-                bytes: vec![0; size],
-                links: Vec::new(),
-            },
+            value: Constant::zeroed(size),
         };
         writer.expr(expr, 0).ok()?;
         let Self {
@@ -82,12 +76,7 @@ impl<'a> ConstantWriter<'a> {
         match hir.exprs[expr] {
             Expr::Literal(value) => match program.types.values[value] {
                 Value::Param { .. } => return Err(NotConstant),
-                Value::Str(text) => {
-                    let len = program.text_len(text);
-                    self.reference(at, LinkTarget::Text(text));
-                    self.len(at, len);
-                }
-                value => self.put(at, value.scalar().size(), value.bits()),
+                value => self.value.write_value(program, at, value),
             },
             Expr::Global(global) => {
                 let GlobalData { bytes, links, .. } = program.global(global);
@@ -104,7 +93,7 @@ impl<'a> ConstantWriter<'a> {
                 place,
             } => {
                 let global = self.referent(place)?;
-                self.reference(at, LinkTarget::Global(global));
+                self.value.reference(at, LinkTarget::Global(global));
             }
             // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
             Expr::Unsize(array) => {
@@ -117,7 +106,7 @@ impl<'a> ConstantWriter<'a> {
                 let len = program.array_len(pointee);
                 let len = len.expect("an array states its number of values");
                 self.expr(array, at)?;
-                self.len(at, len);
+                self.value.len(at, len);
             }
             // A closure is a struct of what it captures.
             Expr::Struct { .. } if matches!(program.types[ty], TyKind::Closure(_)) => {
@@ -132,7 +121,7 @@ impl<'a> ConstantWriter<'a> {
             }
             Expr::Variant { variant, inits } => {
                 let tag = Scalar::Int(program.tag(ty));
-                self.put(at, tag.size(), u64::from(variant));
+                self.value.put(at, tag.size(), u64::from(variant));
                 for &init in &hir.lists[inits] {
                     let (field, value) = self.init(init);
                     let slot = self.program.variant_field_slot(ty, variant, field);
@@ -159,31 +148,10 @@ impl<'a> ConstantWriter<'a> {
         ConstantWriter::write(self.program, self.hir, env, place).ok_or(NotConstant)
     }
 
-    /// Writes a reference to the start of `target`.
-    fn reference(&mut self, at: u64, target: LinkTarget) {
-        self.value.links.push(GlobalLink {
-            at,
-            target,
-            offset: 0,
-        });
-    }
-
-    /// Writes the second word of the reference `at`, the number of values it refers to.
-    fn len(&mut self, at: u64, len: u64) {
-        self.put(at + Repr::PAIR_SECOND, Layout::POINTER.size, len);
-    }
-
     fn init(&self, init: ExprId) -> (u32, ExprId) {
         let Expr::Init { field, value } = self.hir.exprs[init] else {
             unreachable!("a struct's value is set by its `Init`s");
         };
         (field, value)
-    }
-
-    /// Writes the low `size` bytes of `bits`, the low byte first.
-    fn put(&mut self, at: u64, size: u64, bits: u64) {
-        for (at, byte) in (at..at + size).zip(bits.to_le_bytes()) {
-            self.value.bytes[usize::try_from(at).expect("inside the value's bytes")] = byte;
-        }
     }
 }

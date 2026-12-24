@@ -4,6 +4,7 @@ use syntax::Visibility;
 
 use crate::program::Program;
 use crate::program::def::{Def, DefId};
+use crate::program::impl_block::{Owner, OwnerRef};
 use crate::program::module::ModuleId;
 use crate::program::package::{PackageId, PathId};
 use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
@@ -64,6 +65,24 @@ impl Program {
             }
             false
         });
+    }
+
+    /// Who sees `def`, a function or a constant: one of a type or of an effect, where it, its owner
+    /// and each type that its block's header writes are seen. A built-in type is seen everywhere, and a
+    /// trait's items where it is.
+    pub(crate) fn audience_of_member(&self, def: DefId) -> Audience {
+        let declared = self.audience_of(def);
+        let Some(OwnerRef { owner, args }) = self.owner_ref(def) else {
+            return declared;
+        };
+        let package = self.modules[self.defs[def].module].package;
+        let audience = match owner {
+            Owner::Adt(owner) | Owner::Effect(owner) => self.with_def(declared, owner, package),
+            Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_) => {
+                declared
+            }
+        };
+        self.with_args(audience, args, package)
     }
 
     /// Who of `audience` sees every type that `args` are written with too.

@@ -3,7 +3,9 @@ use borrowck.same_regions.SameRegions
 use check.body_tables.BodyTables
 use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{capture, closure, function_value, settle_closures}
-use check.comptime_value.{comptime_if, comptime_match, comptime_value, is_test_word}
+use check.comptime_value.{
+    comptime_if, comptime_match, comptime_value, constant_body, is_test_word, settle_constant,
+}
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
@@ -52,6 +54,7 @@ use program.error.pattern_error.PatternError
 use program.error.place_error.{CaptureWhy, PlaceError, Through}
 use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
+use program.impl_constant.constant_ty
 use program.instance.Instance
 use program.layouts.prepare
 use program.lazy.Lazy
@@ -306,6 +309,12 @@ impl Checker {
     pub fn definition(self: &mut Self, def: DefId) {
         match self.names.program.defs[def].kind {
             .Fn | .ExternFn => self.function(def),
+            .Comptime if !self.names.program.generics[def].is_empty() => {
+                let at = self.names.program.def_location(def)
+                // What is wrong with it is reported.
+                let _ty = constant_ty(self.names.program, def, at)
+                self.function(def)
+            },
             .Comptime => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
@@ -323,8 +332,8 @@ impl Checker {
         checker.function(def)
     }
 
-    /// Checks the function `def`, where it is not checked yet: its signature, and its body,
-    /// which becomes its `Mir` where nothing is wrong with it.
+    /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
+    /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
     pub fn function(self: &mut Self, def: DefId) {
         if self.names.program.bodies[def] != Lazy.Pending {
             return
@@ -337,7 +346,11 @@ impl Checker {
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len()
-        self.body(def, kind, node, error_count, dyn_count)
+        if kind == DefKind.Comptime {
+            constant_body(self, def)
+        } else {
+            self.body(def, kind, node, error_count, dyn_count)
+        }
         let closures = self.end_body().closure_defs.move()
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
@@ -483,7 +496,7 @@ impl Checker {
 
     /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
     /// it has no generic parameters, or of the instance whose body it is.
-    fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
+    pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
         let program = &mut *self.names.program
         if program.generics[def].is_empty() {
             let instance = match program.specialized.get(&def) {
@@ -526,6 +539,13 @@ impl Checker {
                         },
                         Err(_) => self.body.tys[expr] = self.error,
                     }
+                },
+                .Constant(def:, generics:) => match self.resolved_args(generics) {
+                    Ok(generics) => {
+                        self.body.exprs[expr] = Expr.Constant(def:, generics:)
+                        settle_constant(self, expr, def, generics)
+                    },
+                    Err(_) => self.body.tys[expr] = self.error,
                 },
                 _ => { },
             }

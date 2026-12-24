@@ -16,6 +16,7 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
 use program.frame.names_room
+use program.impl_constant.put_constants
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
 use program.lazy.Lazy
@@ -400,6 +401,7 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
             mir.substitute(program, args)
             mir.move()
         }
+        put_constants(program, &mut mir, def)?
         prepare(program, &mir, def)
         mir.keep_erased(program)
         program.keep_mir(instance, mir.move())

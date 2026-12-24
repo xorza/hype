@@ -326,10 +326,14 @@ pub fn variant(
         let first = resolver.at_token(first)
         fail resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
     }
-    // A function of the enum's is named as a variant is: `Shape.Circle`.
-    if resolver.program.methods.get(&OwnedName(owner: Owner.Adt(owner), name: symbol)) is
-            Some(method) {
-        let at = resolver.program.def_location(*method)
+    // A function and a constant of the enum's are named as a variant is: `Shape.Circle`.
+    let member = OwnedName(owner: Owner.Adt(owner), name: symbol)
+    let named_so = match resolver.program.methods.get(&member) {
+        Some(method) => Some(method),
+        None => resolver.program.constants.get(&member),
+    }
+    if named_so is Some(member) {
+        let at = resolver.program.def_location(*member)
         let first = resolver.at_token(name)
         resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
     }

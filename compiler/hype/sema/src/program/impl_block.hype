@@ -3,6 +3,7 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.panic
+use program.NO_ARGS
 use program.def.DefId
 use program.lazy.Lazy
 use program.module.ModuleId
@@ -65,6 +66,27 @@ export struct OwnerRef {
 }
 
 impl OwnerRef {
+    /// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their
+    /// parameters: `None` of one that has functions of traits alone.
+    pub fn of(ty: TyId, types: &mut Types) -> Option[Self] {
+        let (owner:, args:) = match types[ty] {
+            .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
+            .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
+            .ArrayTy(elem:, len:) => {
+                let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
+                (owner: Owner.ArrayTy, args:)
+            },
+            .Slice(elem) => (owner: Owner.Slice, args: types.args.intern(&[Arg.Ty(elem)])),
+            .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
+            .Ptr(mutability:, pointee:) => (
+                owner: Owner.Ptr(mutability),
+                args: types.args.intern(&[Arg.Ty(pointee)]),
+            ),
+            _ => return None,
+        }
+        Some(OwnerRef(owner:, args:))
+    }
+
     pub fn ty(self: Self, types: &mut Types) -> TyId {
         let OwnerRef(owner:, args:) = self
         let kind = match owner {

@@ -1,15 +1,13 @@
 use collections.id.Run
 use core.cmp.Ord
 use core.panic.panic
-use core.vec.Vec
 use hir.{ExprId, Hir}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
-use value.layout.POINTER
-use value.scalar.{PAIR_SECOND, Scalar, bits_of, scalar_of}
+use value.scalar.Scalar
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
 /// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
@@ -44,10 +42,9 @@ pub(parent) fn constant_data(
         return None
     }
     fill(program, ty)
-    let size = usize.from(layout(program, ty)?.size)
+    let size = layout(program, ty)?.size
     mut value = {
-        let heap = program.heap
-        let value = Constant(bytes: Vec.filled(heap, size, 0), links: Vec.new(heap))
+        let value = Constant.zeroed(program.heap, size)
         mut writer = ConstantWriter(program:, hir:, env:, value: value.move())
         if writer.write(expr, 0) is Err(_) {
             return None
@@ -67,12 +64,7 @@ impl ConstantWriter {
         match hir.exprs[expr] {
             .Literal(value) => match self.program.types.values[value] {
                 .Param(..) => { fail NotConstant() },
-                .Text(text) => {
-                    let len = self.program.text_len(text)
-                    self.reference(at, LinkTarget.Text(text))
-                    self.len(at, len)
-                },
-                value => self.put(at, scalar_of(value).size(), bits_of(value)),
+                value => self.value.write_value(self.program, at, value),
             },
             .Global(global) => {
                 let (bytes:, links:, ..) = self.program.global(global)
@@ -86,7 +78,7 @@ impl ConstantWriter {
             },
             .Ref(borrow: .Shared, place:) => {
                 let global = self.referent(place)?
-                self.reference(at, LinkTarget.Global(global))
+                self.value.reference(at, LinkTarget.Global(global))
             },
             // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
             .Unsize(array) => {
@@ -101,7 +93,7 @@ impl ConstantWriter {
                     panic("an array states its number of values")
                 }
                 self.write(array, at)?
-                self.len(at, len)
+                self.value.len(at, len)
             },
             .Struct(inits) => {
                 // A closure is a struct of what it captures.
@@ -114,7 +106,7 @@ impl ConstantWriter {
                 }
             },
             .Variant(variant:, inits:) => {
-                self.put(at, Scalar.Int(tag(self.program, ty)).size(), u64.from(variant))
+                self.value.put(at, Scalar.Int(tag(self.program, ty)).size(), u64.from(variant))
                 for init in hir.lists.get(inits) {
                     let (field:, value:) = self.init(*init)
                     self.write(
@@ -142,29 +134,10 @@ impl ConstantWriter {
         Ok(constant_data(self.program, self.hir, self.env, place) else { fail NotConstant() })
     }
 
-    /// Writes a reference to the start of `target`.
-    fn reference(self: &mut Self, at: u64, target: LinkTarget) {
-        self.value.links.push(GlobalLink(at:, target:, offset: 0))
-    }
-
-    /// Writes the second word of the reference `at`, the number of values it refers to.
-    fn len(self: &mut Self, at: u64, len: u64) {
-        self.put(at + PAIR_SECOND, POINTER.size, len)
-    }
-
     fn init(self: &Self, init: ExprId) -> (field: usize, value: ExprId) {
         match self.hir.exprs[init] {
             .Init(field:, value:) => (field:, value:),
             _ => panic("a struct's value is set by its `Init`s"),
-        }
-    }
-
-    /// Writes the low `size` bytes of `bits`, the low byte first.
-    fn put(self: &mut Self, at: u64, size: u64, bits: u64) {
-        mut left = bits
-        for at in at..at + size {
-            self.value.bytes[usize.from(at)] = u8.from(left & 0xff)
-            left = left >> 8
         }
     }
 }

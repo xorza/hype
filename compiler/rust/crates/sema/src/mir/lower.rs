@@ -21,7 +21,6 @@ use crate::mir::{
     Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
-use crate::program::comptime_value::GlobalId;
 use crate::program::def::DefId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
@@ -736,13 +735,25 @@ impl<'a> Lowerer<'a> {
         self.program.is_copy(ty, self.env.clone())
     }
 
-    /// The place of the program's data `global`.
-    fn data(&mut self, global: GlobalId, node: NodeId) -> Place {
-        let ty = self.program.global(global).ty;
+    /// The place of the program's data that `expr` names.
+    fn named_data(&mut self, expr: ExprId) -> Place {
+        let lent = match self.hir.exprs[expr] {
+            Expr::Global(global) => Rvalue::Lend(global),
+            Expr::Constant { def, generics } => Rvalue::LendConstant {
+                def,
+                args: generics,
+            },
+            other => unreachable!("{other:?} is no name of data"),
+        };
+        self.data(lent, self.ty(expr), self.hir.nodes[expr])
+    }
+
+    /// The place of the program's data of the type `ty` that `lent` refers to.
+    fn data(&mut self, lent: Rvalue, ty: TyId, node: NodeId) -> Place {
         let ty = self.lent_ty(ty);
-        let lent = self.temp(ty, node);
-        self.push(lent, Rvalue::Lend(global), node);
-        self.part(lent, Projection::Deref)
+        let place = self.temp(ty, node);
+        self.push(place, lent, node);
+        self.part(place, Projection::Deref)
     }
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
@@ -776,7 +787,7 @@ impl<'a> Lowerer<'a> {
             | Expr::Deref(_)
             | Expr::Index { .. }
             | Expr::Move(_) => true,
-            Expr::Global(_) => self.is_copy(self.ty(expr)),
+            Expr::Global(_) | Expr::Constant { .. } => self.is_copy(self.ty(expr)),
             _ => false,
         }
     }
@@ -792,6 +803,7 @@ impl<'a> Lowerer<'a> {
             | Expr::Own(_)
             | Expr::Field { .. }
             | Expr::Global(_)
+            | Expr::Constant { .. }
             | Expr::Index { .. }
             | Expr::Len(_)
             | Expr::Unsize(_)
@@ -837,13 +849,17 @@ impl<'a> Lowerer<'a> {
         {
             expr = base;
         }
-        matches!(self.hir.exprs[expr], Expr::Global(_)) && !self.is_read(expr)
+        let is_data = matches!(
+            self.hir.exprs[expr],
+            Expr::Global(_) | Expr::Constant { .. }
+        );
+        is_data && !self.is_read(expr)
     }
 
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
     fn is_path(&self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            Expr::Binding(_) | Expr::Literal(_) | Expr::Global(_) => true,
+            Expr::Binding(_) | Expr::Literal(_) | Expr::Global(_) | Expr::Constant { .. } => true,
             Expr::Field { base, .. } => self.is_path(base),
             Expr::Deref(of) | Expr::Move(of) => self.is_path(of),
             _ => false,
@@ -863,9 +879,9 @@ impl<'a> Lowerer<'a> {
                     self.push(place, Rvalue::Use(Operand::Const(value)), node);
                 }
             }
-            Expr::Global(global) => {
+            Expr::Global(_) | Expr::Constant { .. } => {
                 if let Some(place) = dest.place() {
-                    let data = self.data(global, node);
+                    let data = self.named_data(expr);
                     self.push(place, Rvalue::Use(Operand::Copy(data)), node);
                 }
             }
@@ -1655,7 +1671,9 @@ impl<'a> Lowerer<'a> {
         if intrinsic == Intrinsic::CoreFiles {
             let files = self.program.core_files();
             let files = self.program.push_texts(self.ty(call), &files);
-            return Rvalue::Use(Operand::Copy(self.data(files, self.hir.nodes[call])));
+            let ty = self.program.global(files).ty;
+            let data = self.data(Rvalue::Lend(files), ty, self.hir.nodes[call]);
+            return Rvalue::Use(Operand::Copy(data));
         }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
@@ -2547,7 +2565,9 @@ impl<'a> Lowerer<'a> {
         };
         loop {
             match self.hir.exprs[expr] {
-                Expr::Literal(_) | Expr::Global(_) | Expr::Binding(_) => return true,
+                Expr::Literal(_) | Expr::Global(_) | Expr::Constant { .. } | Expr::Binding(_) => {
+                    return true;
+                }
                 Expr::Field { base, .. } => expr = base,
                 Expr::Deref(reference) => expr = reference,
                 _ => return false,
@@ -2562,7 +2582,7 @@ impl<'a> Lowerer<'a> {
         loop {
             expr = match self.hir.exprs[expr] {
                 Expr::Binding(binding) => return Some(self.binding_place(binding).local),
-                Expr::Global(_) => return None,
+                Expr::Global(_) | Expr::Constant { .. } => return None,
                 Expr::Move(place) => place,
                 Expr::Field { base, .. } => base,
                 Expr::Deref(reference) => reference,
@@ -2662,7 +2682,7 @@ impl<'a> Lowerer<'a> {
                 let step = self.range_of(base, start, end, limits, self.hir.nodes[expr]);
                 self.part(base, step)
             }
-            Expr::Global(global) if self.is_read(expr) => self.data(global, self.hir.nodes[expr]),
+            Expr::Global(_) | Expr::Constant { .. } if self.is_read(expr) => self.named_data(expr),
             _ => {
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr]);
                 self.lower(expr, Dest::Init(value));

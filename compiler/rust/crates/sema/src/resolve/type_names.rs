@@ -7,7 +7,7 @@ use collections::index;
 use syntax::{Node, NodeId, NumberType, TokenId, UnaryOp};
 
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
 use crate::program::error::resolve_error::ResolveError;
 use crate::program::generic_param::GenericKind;
@@ -50,9 +50,15 @@ impl Resolver<'_> {
                     Head::Binding(next) => at = next,
                 }
             };
+            if !is_type {
+                continue;
+            }
             for named in on_path {
-                if is_type {
-                    self.program.defs[named].kind = DefKind::TypeName;
+                self.program.defs[named].kind = DefKind::TypeName;
+                if self.program.defs[named].parent != Parent::Module {
+                    let at = self.program.def_location(named);
+                    self.error(SemaError::Resolve(ResolveError::TypeNamePlace { at }));
+                    self.program.type_names[named] = Lazy::Done(Err(Reported(())));
                 }
             }
         }

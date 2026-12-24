@@ -464,6 +464,7 @@ impl<'a> Borrowck<'a> {
                     | Rvalue::Len(_)
                     | Rvalue::Measure { .. }
                     | Rvalue::Lend(_)
+                    | Rvalue::LendConstant { .. }
                     | Rvalue::MeasureOf { .. }
                     | Rvalue::Distance { .. }
                     | Rvalue::Address(_) => {}
@@ -1489,7 +1490,9 @@ impl<'a> Borrowck<'a> {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }
-                            Rvalue::Measure { .. } | Rvalue::Lend(_) => {}
+                            Rvalue::Measure { .. }
+                            | Rvalue::Lend(_)
+                            | Rvalue::LendConstant { .. } => {}
                             Rvalue::Aggregate { fields, .. } | Rvalue::Variant { fields, .. } => {
                                 let fields = mir.operands(fields).iter().copied();
                                 for (read, kind) in fields.filter_map(read) {

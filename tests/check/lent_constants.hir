@@ -214,6 +214,34 @@ main.generic(t: &T) -> &[u8]
           Ref: &Array[u8, 1]
             Array: Array[u8, 1]
               Literal 1: u8
+main.Grid.SIDES() -> Array[u8, 2]
+  Array: Array[u8, 2]
+    Literal 1: u8
+    Literal 4: u8
+main.Grid.sides() -> &[u8]
+  Block: &[u8]
+    value: Unsize: &[u8]
+      Ref: &Array[u8, 2]
+        Comptime main.Grid.SIDES[T]: Array[u8, 2]
+main.Grid.side(n: usize) -> u8
+  Block: u8
+    value: Index: u8
+      Comptime main.Grid.SIDES[T]: Array[u8, 2]
+      index: Binding n: usize
+main.Point.ZERO() -> Point
+  Struct: Point
+    x: Literal 0: i32
+    y: Literal 0: i32
+main.of_known() -> &u8
+  Block: &u8
+    value: Ref: &u8
+      Index: u8
+        Comptime main.Grid.SIDES: Array[u8, 2]
+        index: Literal 1: usize
+main.of_type() -> &Point
+  Block: &Point
+    value: Ref: &Point
+      Comptime main.Point.ZERO: Point
 main.changed() -> u32
   Block: u32
     Let mut mine: Array[u32, 4]

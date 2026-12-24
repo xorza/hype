@@ -1,16 +1,16 @@
-src/main.hype:8:23: error: a name for a type is declared in a module, outside its functions
+src/main.hype:8:23: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
     comptime Behind = &T
                       ^^
 src/main.hype:17:13: note: found in the instance `of[Point]`
 fn main() { of(&Point(x: 1)) }
             ^^^^^^^^^^^^^^^^
-src/main.hype:9:20: error: a name for a type is declared in a module, outside its functions
+src/main.hype:9:20: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
     comptime Ids = Id[T]
                    ^^^^^
 src/main.hype:17:13: note: found in the instance `of[Point]`
 fn main() { of(&Point(x: 1)) }
             ^^^^^^^^^^^^^^^^
-src/main.hype:12:27: error: a name for a type is declared in a module, outside its functions
+src/main.hype:12:27: error: a name for a type is declared in a module, outside its functions and its `impl` blocks
         comptime Fields = [Field]
                           ^^^^^^^
 src/main.hype:17:13: note: found in the instance `of[Point]`

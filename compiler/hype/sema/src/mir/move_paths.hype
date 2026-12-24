@@ -249,7 +249,7 @@ impl MovePaths {
                 read(mir, lhs, each)
                 read(mir, rhs, each)
             },
-            .Measure(..) | .Lend(..) => { },
+            .Measure(..) | .Lend(..) | .LendConstant(..) => { },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in mir.operands(fields) {
                     read(mir, *field, each)

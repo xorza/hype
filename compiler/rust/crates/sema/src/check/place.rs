@@ -319,7 +319,9 @@ impl Checker<'_> {
                 Expr::Binding(binding) => return self.capture_changed(binding, at),
                 Expr::Error => return,
                 // A number a name stands for is written as one, but where its name is.
-                Expr::Global(_) | Expr::Literal(_) if !is_through_mut && self.is_name(expr) => {
+                Expr::Global(_) | Expr::Constant { .. } | Expr::Literal(_)
+                    if !is_through_mut && self.is_name(expr) =>
+                {
                     let at = self.names.at(self.node(expr));
                     self.names
                         .error(SemaError::Comptime(ComptimeError::ComptimeChanged { at }));
@@ -381,9 +383,20 @@ impl Checker<'_> {
         }
         // `Shape.Empty`, a variant with no fields.
         if let Some((named, written)) = self.named_before_dot(base) {
+            if let Ok(named) = named
+                && let Some(constant) = self.constant_of(named, written, base, name, node)
+            {
+                return constant;
+            }
             return match named {
                 Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Enum => {
                     self.variant_without_fields(def, written, name, node)
+                }
+                Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Struct => {
+                    let (of, at) = (FieldsOwner::Def(def), self.names.at_token(name));
+                    self.names
+                        .error(SemaError::Check(CheckError::NoConstant { of, at }));
+                    self.error_expr(node)
                 }
                 // An operation is called, and is no value, where the effect alone is one.
                 Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Effect => {

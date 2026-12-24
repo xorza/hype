@@ -24,13 +24,18 @@ pub(crate) enum CheckError {
         ty: TyId,
         at: Location,
     },
+    /// A name after a type and a dot, where a value is, that is none of a constant of the type.
+    NoConstant {
+        of: FieldsOwner,
+        at: Location,
+    },
     /// `at` is the method's name.
     NoMethod {
         of: FieldsOwner,
         at: Location,
     },
-    /// A function of an `impl` for other arguments of the type than those of `ty`: for `header`.
-    /// `at` is its name.
+    /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
+    /// `header`. `at` is its name.
     MethodOfOther {
         header: TyId,
         ty: TyId,
@@ -255,6 +260,14 @@ impl CheckError {
                 };
                 (format!("{what}, and this is {}", program.ty_phrase(ty)), at)
             }
+            Self::NoConstant { of, at } => (
+                format!(
+                    "{} has no `comptime` value `{}`",
+                    of.phrase(program),
+                    text_at(program, at)
+                ),
+                at,
+            ),
             Self::NoMethod { of, at } => (
                 format!(
                     "{} has no method `{}`",
@@ -271,7 +284,7 @@ impl CheckError {
             } => {
                 notes = note("declared here", declared);
                 let message = format!(
-                    "`{}` is a function of `{}`, not of `{}`",
+                    "`{}` is declared for `{}`, not for `{}`",
                     text_at(program, at),
                     program.ty_name(header),
                     program.ty_name(ty)
