@@ -50,7 +50,7 @@ use crate::program::shape::Shape;
 use crate::program::signature::{Arity, Signature};
 use crate::program::solve::{AssocWalk, Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
-use crate::program::trait_ref::{Bound, TraitRef, UnreadBound};
+use crate::program::trait_ref::{Bound, BoundedAssoc, TraitRef, UnreadBound};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId,
 };
@@ -168,6 +168,8 @@ pub struct Program {
     pub(crate) unread_bounds: Vec<UnreadBound>,
     /// The types with arguments named before the bounds they state could be asked for.
     pub(crate) named_types: Vec<NamedType>,
+    /// Each associated type with a bound of its own.
+    pub(crate) bounded_assocs: Vec<BoundedAssoc>,
     /// The types whose fields are being filled in, each held by value by the one before it.
     pub(crate) filling: Vec<TyId>,
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
@@ -392,6 +394,7 @@ impl Program {
             predicates: Vec::new(),
             unread_bounds: Vec::new(),
             named_types: Vec::new(),
+            bounded_assocs: Vec::new(),
             filling: Vec::new(),
             bounds: SideTable::default(),
             impl_bounds: SideTable::default(),

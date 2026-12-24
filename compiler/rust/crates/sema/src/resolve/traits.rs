@@ -24,7 +24,7 @@ use crate::program::named_values::UnsureFn;
 use crate::program::reported::Reported;
 use crate::program::signature::{FnTypes, Signature};
 use crate::program::solve::{Step, Unmet};
-use crate::program::trait_ref::{Bound, BoundsOf, TraitRef, UnreadBound};
+use crate::program::trait_ref::{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::{Behind, Named, Resolver, Wanted};
@@ -293,6 +293,17 @@ impl Resolver<'_> {
                 let Def { kind, parent, .. } = self.program.defs[def];
                 if kind == of && !matches!(parent, Parent::Impl(_)) {
                     self.def_bounds(def);
+                }
+                if kind == of
+                    && kind == DefKind::AssocType
+                    && let Parent::Trait(trait_def) = parent
+                    && !self.program.own_assoc_bounds(def).is_empty()
+                {
+                    let bounded = BoundedAssoc {
+                        trait_def,
+                        item: def,
+                    };
+                    self.program.bounded_assocs.push(bounded);
                 }
             }
         }

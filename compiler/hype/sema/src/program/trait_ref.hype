@@ -20,6 +20,10 @@ pub struct Bound {
     pub node: NodeId,
 }
 
+/// An associated type that its trait, `trait_def`, bounds.
+@derive(Copy, Eq)
+pub struct BoundedAssoc { pub trait_def: DefId, pub item: DefId }
+
 /// A bound that names no trait, which is reported: what it would give the type `ty` is not known.
 @derive(Copy, Eq)
 pub struct UnreadBound { pub of: BoundsOf, pub ty: TyId }

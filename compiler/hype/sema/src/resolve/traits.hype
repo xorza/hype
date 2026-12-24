@@ -34,7 +34,7 @@ use program.solve.{
 }
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_args_in, subst_in}
-use program.trait_ref.{Bound, BoundsOf, TraitRef, UnreadBound}
+use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
@@ -277,6 +277,12 @@ pub fn type_bounds(resolver: &mut Resolver) {
             let Def(kind:, parent:, ..) = resolver.program.defs[def]
             if kind == *of && !(parent is .Impl(..)) {
                 def_bounds(resolver, def)
+            }
+            if kind == *of &&
+                    kind == DefKind.AssocType &&
+                    parent is .Trait(trait_def) &&
+                    !own_assoc_bounds(resolver.program, def).is_empty() {
+                resolver.program.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
             }
         }
     }

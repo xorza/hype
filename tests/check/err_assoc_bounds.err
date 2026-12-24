@@ -1,0 +1,42 @@
+src/main.hype:25:10: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+    type Out = Slot[&i64]
+         ^^^
+src/main.hype:20:15: note: required by this bound
+    type Out: Put[&i64]
+              ^^^^^^^^^
+src/main.hype:30:10: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+    type Out = Slot[&i64]
+         ^^^
+src/main.hype:20:15: note: required by this bound
+    type Out: Put[&i64]
+              ^^^^^^^^^
+src/main.hype:58:34: error: `Slot[&i64]` implements `Put[&i64]` for one reference alone, and a bound that writes a reference asks it of any
+impl Counted for Constant { type Out = Slot[&i64] }
+                                 ^^^
+src/main.hype:57:27: note: required by this bound
+trait Counted { type Out: Numbers }
+                          ^^^^^^^
+src/main.hype:91:28: error: `short` ends while a reference to it is still used
+        keep(&mut written, &short)
+                           ^^^^^^
+src/main.hype:92:5: note: it ends here
+    }
+    ^
+src/main.hype:101:26: error: `short` ends while a reference to it is still used
+        keep(&mut named, &short)
+                         ^^^^^^
+src/main.hype:102:5: note: it ends here
+    }
+    ^
+src/main.hype:111:27: error: `short` ends while a reference to it is still used
+        keep(&mut beside, &short)
+                          ^^^^^^
+src/main.hype:112:5: note: it ends here
+    }
+    ^
+src/main.hype:134:30: error: `short` ends while a reference to it is still used
+        keep_far(&mut outer, &short)
+                             ^^^^^^
+src/main.hype:135:5: note: it ends here
+    }
+    ^

@@ -21,6 +21,13 @@ pub(crate) struct Bound {
     pub(crate) node: NodeId,
 }
 
+/// An associated type that its trait, `trait_def`, bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BoundedAssoc {
+    pub(crate) trait_def: DefId,
+    pub(crate) item: DefId,
+}
+
 /// A bound that names no trait, which is reported: what it would give the type `ty` is not known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct UnreadBound {

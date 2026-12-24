@@ -16,8 +16,8 @@ use source::{FileId, Location};
 use syntax::{Mutability, NodeId};
 
 use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
-pub(crate) use crate::borrowck::same_regions::SameRegions;
-use crate::borrowck::same_regions::{Erased, Same};
+use crate::borrowck::same_regions::Erased;
+pub(crate) use crate::borrowck::same_regions::{Same, SameRegions};
 use crate::hir::Borrow;
 use crate::mir::lower::{GivenAs, Lowered, Root};
 use crate::mir::{
@@ -32,12 +32,10 @@ use crate::program::error::SemaError;
 use crate::program::error::borrow_error::{
     Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy,
 };
-use crate::program::error::trait_error::TraitError;
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::signature::Signature;
-use crate::program::solve::UnmetWhy;
 use crate::program::ty::{Arg, ArgsId, FnTy, TupleField, TyId, TyKind};
 
 mod effects;
@@ -911,18 +909,7 @@ impl<'a> Borrowck<'a> {
     /// Holds each bound of a call that writes a reference to be met for any.
     fn check_same(&self, errors: &mut Vec<SemaError>) {
         let mir = self.mir;
-        let mut check = |same: &Same, node| {
-            if let Some(goal) = same.narrow {
-                errors.push(SemaError::Trait(TraitError::Unmet {
-                    goal,
-                    at: self.location(node),
-                    bound_at: None,
-                    chain_start: 0,
-                    chain_end: 0,
-                    why: UnmetWhy::Narrow,
-                }));
-            }
-        };
+        let mut check = |same: &Same, node| errors.extend(same.error(self.location(node), None));
         for block in mir.blocks.ids() {
             for (nth, &statement) in (0..).zip(mir.statements(block)) {
                 if let Some(erased) = Erased::by(self.program, mir, statement)

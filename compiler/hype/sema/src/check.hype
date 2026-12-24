@@ -1,5 +1,5 @@
 use borrowck.{Body, Borrowck}
-use borrowck.same_regions.SameRegions
+use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables
 use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
@@ -63,9 +63,10 @@ use program.package.Symbol
 use program.record.Meaning
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.normalize_in
+use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
 use program.subst.fill
+use program.trait_ref.BoundedAssoc
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
 use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
@@ -319,7 +320,38 @@ impl Checker {
                 // What is wrong with it is reported.
                 let _value = self.names.program.comptime_value(def, at, &[])
             },
-            .Struct | .Enum | .Trait | .Effect | .AssocType | .TypeName | .Closure => { },
+            .AssocType => self.assoc_type(def),
+            .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
+        }
+    }
+
+    /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
+    /// a reference for any.
+    fn assoc_type(self: &mut Self, def: DefId) {
+        let program = &mut *self.names.program
+        let Def(name:, parent:, ..) = program.defs[def]
+        let block = match parent {
+            .Impl(block) => block,
+            _ => return,
+        }
+        let header = program.impls[block].header() else { return }
+        let ty = match program.assoc_values.get(&def) {
+            Some(.Done(Ok(ty))) => *ty,
+            _ => return,
+        }
+        for nth in 0..program.bounded_assocs.len() {
+            let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
+            if trait_def != header.def || program.defs[item].name != name {
+                continue
+            }
+            for bound in own_assoc_bounds(program, item) {
+                let bound = program.predicates[bound]
+                let same = Same.of_assoc(program, header, ty, bound.trait_ref)
+                let bound_at = program.location(trait_def, bound.node)
+                if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
+                    program.errors.push(error)
+                }
+            }
         }
     }
 

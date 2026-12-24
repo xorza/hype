@@ -1,7 +1,7 @@
 use collections.all_below.all_below
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.hash.Hash
 use core.iter.Iterator
 use core.map.Map
@@ -727,7 +727,8 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
         return NO_RUN
     }
     let run = program.bounds[item]
-    Run.new(run.start() + program.bounds[owner].len() + 1, run.end())
+    // A trait with an error in its parameters is no bound of `Self`.
+    Run.new(min(run.start() + program.bounds[owner].len() + 1, run.end()), run.end())
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.

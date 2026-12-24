@@ -34,7 +34,6 @@ use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{Access, BorrowError, Ended, Lent, Outlived, ResultRule, StoredBy}
-use program.error.trait_error.TraitError
 use program.generic_param.ParamOrigin
 use program.ownership.has_destructor
 use program.package.Symbol
@@ -44,7 +43,6 @@ use program.regions.{
 }
 use program.result_source.{ResultSource, is_by_rule, past_captures, result_of}
 use program.signature.Signature
-use program.solve.UnmetWhy
 use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
@@ -936,18 +934,9 @@ impl Borrowck {
     }
 
     fn check_narrow(self: &Self, same: &Same, node: NodeId, errors: &mut Vec[SemaError]) {
-        let goal = same.narrow else { return }
-        let error = SemaError.Trait(
-            TraitError.Unmet(
-                goal:,
-                at: self.location(node),
-                bound_at: None,
-                chain_start: 0,
-                chain_end: 0,
-                why: UnmetWhy.Narrow,
-            ),
-        )
-        errors.push(error)
+        if same.error(self.location(node), None) is Some(error) {
+            errors.push(error)
+        }
     }
 
     /// Holds each region of a parameter to what the signature states: one that outlives the

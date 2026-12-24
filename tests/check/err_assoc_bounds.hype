@@ -1,0 +1,162 @@
+// What an impl gives for an associated type is held to the bounds the trait states of it for
+// any reference, and a call by the impl to what they say of the references of its header.
+use core.marker.Copy
+
+trait Put[T] { fn put(self: &mut Self, x: T) }
+
+// Keeps what it is given.
+struct Slot[T] { value: T }
+impl[X] Put[X] for Slot[X] { fn put(self: &mut Self, x: X) { self.value = x.move() } }
+
+// Keeps nothing.
+struct Sum { total: i64 }
+impl Put[&i64] for Sum { fn put(self: &mut Self, x: &i64) { self.total += *x } }
+
+comptime ONE: i64 = 1
+fn last(x: &i64) { }
+
+// A bound that writes a reference asks for any: the error is at what the impl gives, and at no call.
+trait Makes {
+    type Out: Put[&i64]
+    fn out(self: &Self) -> Self.Out
+}
+struct Constant { }
+impl Makes for Constant {
+    type Out = Slot[&i64]
+    fn out(self: &Self) -> Slot[&i64] { Slot(value: &ONE) }
+}
+struct Lent[T] { value: T }
+impl Makes for Lent[&i64] {
+    type Out = Slot[&i64]
+    fn out(self: &Self) -> Slot[&i64] { Slot(value: self.value) }
+}
+struct Counts { }
+impl Makes for Counts {
+    type Out = Sum
+    fn out(self: &Self) -> Sum { Sum(total: 0) }
+}
+
+fn made[M: Makes](m: &M) -> M.Out {
+    let own = 1_i64
+    mut out = m.out()
+    out.put(&own)
+    out.move()
+}
+
+fn all_made() {
+    let one = 1_i64
+    last(made(&Constant()).value)
+    last(made(&Lent(value: &one)).value)
+    let _ = made(&Counts()).total
+}
+
+// By a trait the bound's builds on, and by one that the bound of its associated type leads to.
+trait Numbers: Put[&i64] { }
+impl Numbers for Slot[&i64] { }
+impl Numbers for Sum { }
+trait Counted { type Out: Numbers }
+impl Counted for Constant { type Out = Slot[&i64] }
+impl Counted for Counts { type Out = Sum }
+
+// A bound of the trait's own parameter holds the references of the header that the type may
+// have to it, where a call goes by the impl: `keep` stores what no result shows.
+trait Reaches[T] {
+    type Out: Put[T]
+    fn out(self: &mut Self) -> &mut Self.Out
+}
+struct Written[T] { slot: Slot[T] }
+impl Reaches[&i64] for Written[&i64] {
+    type Out = Slot[&i64]
+    fn out(self: &mut Self) -> &mut Slot[&i64] { &mut self.slot }
+}
+struct Named[T] { slot: Slot[T] }
+impl[X] Reaches[X] for Named[X] {
+    type Out = Slot[X]
+    fn out(self: &mut Self) -> &mut Slot[X] { &mut self.slot }
+}
+struct Beside[T, U] { slot: Slot[T], other: U }
+impl[U: Copy] Reaches[&i64] for Beside[&i64, U] {
+    type Out = Slot[&i64]
+    fn out(self: &mut Self) -> &mut Slot[&i64] { &mut self.slot }
+}
+
+fn keep[R: Reaches[T], T](r: &mut R, x: T) { r.out().put(x.move()) }
+
+fn kept() {
+    let long = 1_i64
+    mut written = Written(slot: Slot(value: &long))
+    keep(&mut written, &long)
+    {
+        let short = 2_i64
+        keep(&mut written, &short)
+    }
+    last(written.slot.value)
+}
+
+fn kept_named() {
+    let long = 1_i64
+    mut named = Named(slot: Slot(value: &long))
+    {
+        let short = 2_i64
+        keep(&mut named, &short)
+    }
+    last(named.slot.value)
+}
+
+fn kept_beside[U: Copy](u: U) {
+    let long = 1_i64
+    mut beside = Beside(slot: Slot(value: &long), other: u)
+    {
+        let short = 2_i64
+        keep(&mut beside, &short)
+    }
+    last(beside.slot.value)
+}
+
+// Through the associated type of an associated type.
+trait Leads[T] {
+    type Next: Reaches[T]
+    fn next(self: &mut Self) -> &mut Self.Next
+}
+struct Outer[T] { inner: Written[T] }
+impl Leads[&i64] for Outer[&i64] {
+    type Next = Written[&i64]
+    fn next(self: &mut Self) -> &mut Written[&i64] { &mut self.inner }
+}
+
+fn keep_far[L: Leads[T], T](l: &mut L, x: T) { keep(l.next(), x.move()) }
+
+fn kept_far() {
+    let long = 1_i64
+    mut outer = Outer(inner: Written(slot: Slot(value: &long)))
+    {
+        let short = 2_i64
+        keep_far(&mut outer, &short)
+    }
+    last(outer.inner.slot.value)
+}
+
+// Bounded by the trait it is of, and by one that says nothing of its references: two that the
+// header writes stay two.
+trait Tree { type Child: Tree }
+struct Both[A, B] { a: A, b: B }
+impl Tree for Both[&i64, &i64] { type Child = Both[&i64, &i64] }
+
+trait Shown { type As: Copy }
+impl Shown for Both[&i64, &i64] { type As = &i64 }
+
+fn seen[T: Tree + Shown](t: &mut T) { }
+
+fn both() {
+    let long = 1_i64
+    mut both = Both(a: &long, b: &long)
+    mut kept = &long
+    {
+        let short = 2_i64
+        mut both = Both(a: &long, b: &short)
+        seen(&mut both)
+        kept = both.a
+    }
+    seen(&mut both)
+    last(kept)
+}

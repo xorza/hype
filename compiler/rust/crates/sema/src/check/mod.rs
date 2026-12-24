@@ -6,7 +6,7 @@ use collections::{BitSet, IdList, index};
 use source::Location;
 use syntax::{Function, Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
-use crate::borrowck::{Body, Borrowck, SameRegions};
+use crate::borrowck::{Body, Borrowck, Same, SameRegions};
 use crate::check::body_tables::{BodyTables, Matched};
 use crate::check::flow::Flow;
 use crate::check::statement::ArmValues;
@@ -34,6 +34,7 @@ use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
+use crate::program::trait_ref::BoundedAssoc;
 use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind};
 use crate::program::types::NODES_MAX;
 use crate::program::used_effect::Passing;
@@ -293,16 +294,45 @@ impl<'p> Checker<'p> {
                     // What is wrong with it is reported.
                     let _value = self.names.program.comptime(def, at, &[]);
                 }
+                DefKind::AssocType => self.assoc_type(def),
                 DefKind::Struct
                 | DefKind::Enum
                 | DefKind::Trait
                 | DefKind::Effect
-                | DefKind::AssocType
                 | DefKind::TypeName
                 | DefKind::Closure => {}
             }
         }
         self.markers();
+    }
+
+    /// Holds what an impl gives for an associated type, `def`, to each bound of the trait's that writes
+    /// a reference for any.
+    fn assoc_type(&mut self, def: DefId) {
+        let program = &mut *self.names.program;
+        let Def { name, parent, .. } = program.defs[def];
+        let Parent::Impl(block) = parent else {
+            return;
+        };
+        let (Some(header), Some(&Lazy::Done(Ok(ty)))) = (
+            program.impls[block].header(),
+            program.assoc_values.get(&def),
+        ) else {
+            return;
+        };
+        for nth in 0..program.bounded_assocs.len() {
+            let BoundedAssoc { trait_def, item } = program.bounded_assocs[nth];
+            if trait_def != header.def || program.defs[item].name != name {
+                continue;
+            }
+            for bound in program.own_assoc_bounds(item) {
+                let bound = program.predicates[index::to_usize(bound)];
+                let same = Same::of_assoc(program, header, ty, bound.trait_ref);
+                let bound_at = program.location(trait_def, bound.node);
+                let error = same.error(program.def_location(def), Some(bound_at));
+                program.errors.extend(error);
+            }
+        }
     }
 
     /// Checks the body of the function `def` with a checker of its own, where a comptime

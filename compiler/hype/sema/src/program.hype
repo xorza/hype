@@ -60,7 +60,7 @@ use program.signature.{Arity, Signature}
 use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.{Bound, UnreadBound}
+use program.trait_ref.{Bound, BoundedAssoc, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
@@ -144,6 +144,8 @@ export struct Program {
     /// The types named with arguments before every declaration is read, which are still to be held to
     /// the bounds they state.
     pub named_types: Vec[NamedType],
+    /// Each associated type with a bound of its own.
+    pub bounded_assocs: Vec[BoundedAssoc],
     /// The types whose fields are being filled in, each held by value by the one before it.
     pub filling: Vec[TyId],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
@@ -407,6 +409,7 @@ impl Program {
             predicates: Vec.new(heap),
             unread_bounds: Vec.new(heap),
             named_types: Vec.new(heap),
+            bounded_assocs: Vec.new(heap),
             filling: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
