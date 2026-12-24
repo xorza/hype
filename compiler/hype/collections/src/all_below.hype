@@ -1,0 +1,11 @@
+//! What holds of each of several lists at one position.
+
+/// Whether `holds` is true of every number below `count`, asked of each up to the first it is not of.
+export fn all_below(count: usize, mut holds: &mut fn(usize) -> bool) -> bool {
+    for nth in 0..count {
+        if !holds(nth) {
+            return false
+        }
+    }
+    true
+}

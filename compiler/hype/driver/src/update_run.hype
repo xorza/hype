@@ -6,7 +6,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.map.Map
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -18,21 +18,29 @@ use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}
 use manifest.release.{At, Origin}
 use manifest.version.Version
+use package_files.{of_path, read_text}
 use reader.Reader
 use releases.Releases
 use source.span.Span
 use std.clock.Clock
 use std.env.Env
-use std.fs.Fs
+use std.fs.{Fs, OpenMode}
 use std.out.Out
 use std.process.Processes
-use streams.{print_all, tell}
+use streams.{Printed, print_all, tell}
+use whole_file
 
 /// A dependency that may move: one of a repository, at a tag.
 struct Candidate { label: String, name: String, at: Span, origin: Origin, version: Version }
 
 /// What a file's text becomes.
-struct Edited { path: String, before: String, text: String }
+struct Edited {
+    path: String,
+    before: String,
+    text: String,
+    /// What it says of each dependency that moves.
+    moves: String,
+}
 
 /// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
 /// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
@@ -53,12 +61,12 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
     mut newest: Map[String, Option[Version]] = Map.new(heap)
     mut hashes: Map[String, ContentHash] = Map.new(heap)
     mut edited: Vec[Edited] = Vec.new(heap)
-    mut moves = String.new(heap)
     mut stays = String.new(heap)
     for nth in 0..listing.files.len() {
         let file = listing.files[nth]
         let path = listing.path(heap, file)
         mut moved: Vec[Moved] = Vec.new(heap)
+        mut told = String.new(heap)
         for one in candidates(heap, &listing, file, labels, &mut stays) {
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
             let repository = origin.repository.as_str()
@@ -95,24 +103,48 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
                     ),
                 )
             }
-            moves.append("${path}: ${label} v${version} -> v${latest} of `${origin.repository}`\n")
+            told.append("${path}: ${label} v${version} -> v${latest} of `${origin.repository}`\n")
             moved.push(Moved(at:, version: latest, hash:))
         }
         if !moved.is_empty() {
             let before = String.from(heap, listing.text(file))
             let text = with_releases(heap, before.as_str(), moved.as_slice())
-            edited.push(Edited(path: path.move(), before: before.move(), text: text.move()))
+            edited.push(
+                Edited(
+                    path: path.move(),
+                    before: before.move(),
+                    text: text.move(),
+                    moves: told.move(),
+                ),
+            )
         }
-    }
-    for one in &edited {
-        write_formatted(heap, one.path.as_str(), one.before.as_str(), one.text.as_str())?
     }
     tell(stays.as_str())
     if edited.is_empty() {
         tell("no dependency has a newer version\n")
     }
-    print_all(moves.as_str())
-    Ok(())
+    write_all(heap, edited.as_slice())
+}
+
+/// Writes each manifest, and prints what moves in those that are written: one that is not leaves those
+/// before it as they are now.
+fn write_all(heap: Heap, edited: &[Edited]) -> Result[(), LoadError]
+        uses Clock, Fs, Out {
+    mut moves = String.new(heap)
+    mut failed: Option[LoadError] = None
+    for one in edited {
+        let path = one.path.as_str()
+        if write_formatted(heap, path, one.before.as_str(), one.text.as_str()) is Err(error) {
+            failed = Some(error.move())
+            break
+        }
+        moves.append(one.moves.as_str())
+    }
+    let printed = print_all(heap, moves.as_str())
+    if failed.move() is Some(error) {
+        fail error.move()
+    }
+    printed.move()
 }
 
 /// The dependencies that a file states and `labels` name, those that may move. What stays is told to
@@ -165,4 +197,49 @@ fn candidates(
         }
     }
     candidates
+}
+
+test "what is written before a manifest that cannot be is told of" fn(
+    heap: Heap,
+) -> Result[(), LoadError]
+        uses Clock, Fs {
+    let folder = "build/update-test"
+    of_path(heap, folder, Fs.make_folders(folder))?
+    mut edited: Vec[Edited] = Vec.new(heap)
+    // The second was written since it was read.
+    for (name:, before:) in &[
+        (name: "a", before: "// a\n"),
+        (name: "b", before: "// before\n"),
+        (name: "c", before: "// c\n"),
+    ] {
+        let path = String.from(heap, "${folder}/${*name}")
+        let held = String.from(heap, "// ${*name}\n")
+        of_path(
+            heap,
+            path.as_str(),
+            whole_file.create(path.as_str(), held.as_str().as_bytes(), OpenMode.Write),
+        )?
+        edited.push(
+            Edited(
+                path: path.move(),
+                before: String.from(heap, *before),
+                text: String.from(heap, "// new\n"),
+                moves: String.from(heap, "${*name}\n"),
+            ),
+        )
+    }
+    let printed = Printed.new(heap)
+    with Out = &printed {
+        assert(write_all(heap, edited.as_slice()) is Err(.WrittenSince(..)))
+    }
+    printed.text.lock(|text| assert(text.as_str() == "a\n"))
+    for (one:, text:) in &[
+        (one: 0_usize, text: "// new\n"),
+        (one: 1, text: "// b\n"),
+        (one: 2, text: "// c\n"),
+    ] {
+        let path = edited[*one].path.as_str()
+        let found = of_path(heap, path, read_text(heap, path))?
+        assert(found.as_str() == *text)
+    }
 }

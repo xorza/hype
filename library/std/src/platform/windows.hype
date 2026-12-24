@@ -5,7 +5,7 @@
 @when(target.os == Os.Windows) module
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, Ordering}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
@@ -14,7 +14,10 @@ use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
 use fs.{File, Fs, OpenMode}
-use intrinsics.{heap_alloc, heap_free, out_of_memory, thread_entry}
+use intrinsics.{
+    atomic_compare_swap, atomic_load, atomic_store, heap_alloc, heap_free, out_of_memory,
+    thread_entry,
+}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
 use platform.system.Moved
@@ -72,39 +75,52 @@ pub(parent) unsafe fn unmap(pointer: *mut u8) {
     unsafe { kernel32.VirtualFree(pointer.address(), 0, MEM_RELEASE) }.drop()
 }
 
+/// The first word of those a program starts with, while a thread makes them.
+comptime MAKING: u64 = !0
+
 /// Writes the first three of the words a program starts with, where that is still to be done: the
-/// system leaves them zero.
+/// system leaves them zero. The first thread to ask makes them, and one that asks meanwhile waits. The
+/// first, how many arguments there are, is at least 1 once they are made: the program's own name.
 pub(parent) unsafe fn fill_start(words: *mut usize) {
     unsafe {
-        let count = words
-        let args: *mut *mut *mut u8 = words.add(1).cast()
-        let vars: *mut *mut *mut u8 = words.add(2).cast()
-        if words.add(1).read() != 0 {
-            return
+        let count: *mut u64 = words.cast()
+        loop {
+            let found = atomic_load(count)
+            if found != 0 && found != MAKING {
+                return
+            }
+            if found == 0 && atomic_compare_swap(count, 0, MAKING) == 0 {
+                break
+            }
+            kernel32.Sleep(0)
         }
         let texts = windows_start.args_of(kernel32.GetCommandLineW())
-        count.write(texts.count)
-        vars.write(windows_start.vars_of(kernel32.GetEnvironmentStringsW()))
-        args.write(texts.starts)
+        assert(texts.count > 0)
+        words.add(1).cast().write(texts.starts)
+        words.add(2).cast().write(windows_start.vars_of(kernel32.GetEnvironmentStringsW()))
+        atomic_store(count, u64.from(texts.count))
     }
 }
 
-/// Whether the system takes two names, of a byte or more each, for one: whatever case their
-/// letters are in.
+/// Whether the system takes two names, the first of a byte or more, for one.
 pub(parent) fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
-    if b.is_empty() {
-        return false
-    }
+    !b.is_empty() && variable_order(a, b) == Ordering.Equal
+}
+
+/// The order the system has two names in, of a byte or more each: whatever case their letters are in.
+pub(parent) fn variable_order(a: &[u8], b: &[u8]) -> Ordering {
     let a = new_wide(a)
     let b = new_wide(b)
-    // `CSTR_EQUAL`.
-    let is_same = unsafe {
+    let order = unsafe {
         kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
-    } ==
-        2
+    }
     a.free()
     b.free()
-    is_same
+    match order {
+        1 => Ordering.Less,
+        2 => Ordering.Equal,
+        _ => Ordering.Greater,
+    }
 }
 
 /// A text as UTF-16, on the heap.

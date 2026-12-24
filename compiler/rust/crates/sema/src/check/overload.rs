@@ -270,7 +270,7 @@ impl Checker<'_> {
     /// What the operand after `Self` takes where the program has one impl for `ty` of the
     /// trait of `method` that states that parameter as a type `fits`, by which of the library's
     /// ranges it is, takes: so `grid[0]` indexes by the `usize` of `Index[usize]`, as Rust infers
-    /// a trait's parameter from its one impl. Else nothing, and a literal is an `i32`.
+    /// a trait's parameter from its one impl. Else nothing: a literal is told its type by something else.
     fn rhs_hint(&self, method: DefId, ty: TyId, fits: impl Fn(Option<LangItem>) -> bool) -> Expect {
         let program = &*self.names.program;
         let Parent::Trait(trait_def) = program.defs[method].parent else {

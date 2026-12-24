@@ -90,11 +90,11 @@ pub(crate) enum UnmetWhy {
 struct Search {
     env: Range<u32>,
     chain: Vec<Step>,
-    /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
-    /// holds itself is so unless something else in it is not, as rustc's
-    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
-    /// goal that does not hold ends the search.
-    asked: IndexMap<TraitRef, ()>,
+    /// Each goal that holds, found once however many ways lead to it: one that does not ends the
+    /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
+    /// so unless something else in it is not, like rustc's
+    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html).
+    held: IndexMap<TraitRef, ()>,
 }
 
 impl Search {
@@ -166,7 +166,7 @@ impl Program {
         let mut search = Search {
             env,
             chain: Vec::new(),
-            asked: IndexMap::new(),
+            held: IndexMap::new(),
         };
         let found = self.solve_at(goal, 0, &mut search);
         // What a variable stands for changes as its body is checked.
@@ -174,6 +174,15 @@ impl Program {
             self.solutions.insert(key, found.clone());
         }
         found
+    }
+
+    /// That `goal`, which another of the search asks, holds.
+    fn holds(&mut self, goal: TraitRef, depth: u32, search: &mut Search) -> Result<(), Unmet> {
+        if !search.held.contains_key(&goal) {
+            self.solve_at(goal, depth, search)?;
+            search.held.insert(goal, ());
+        }
+        Ok(())
     }
 
     fn solve_at(
@@ -211,7 +220,7 @@ impl Program {
                     def: bound.def,
                     args: self.subst_args(bound.args, goal.args),
                 };
-                self.solve_at(sub, depth + 1, search)?;
+                self.holds(sub, depth + 1, search)?;
             }
             return Ok(Source::Builtin);
         }
@@ -232,26 +241,28 @@ impl Program {
         &mut self,
         goal: TraitRef,
         depth: u32,
-        search: &Search,
+        search: &mut Search,
     ) -> Option<Result<Source, Unmet>> {
         let def = self.lang.get(LangItem::Iterator)?;
         let ty = self.self_arg(goal);
         let is_open = matches!(self.types[ty], TyKind::Param(_) | TyKind::Assoc(_));
-        if !is_open && !self.is_iterator(ty) {
-            return None;
+        let args = goal.args;
+        let goal = TraitRef { def, args };
+        if !is_open {
+            return self.is_iterator(ty).then(|| {
+                self.holds(goal, depth + 1, search)
+                    .map(|()| Source::Builtin)
+            });
         }
         // One of its own, as `search` goes on where this one fails.
         let mut own = Search {
             env: search.env.clone(),
             chain: search.chain.clone(),
-            asked: IndexMap::new(),
+            held: IndexMap::new(),
         };
-        let args = goal.args;
-        match self.solve_at(TraitRef { def, args }, depth + 1, &mut own) {
-            Ok(_) => Some(Ok(Source::Builtin)),
-            Err(_) if is_open => None,
-            Err(unmet) => Some(Err(unmet)),
-        }
+        self.solve_at(goal, depth + 1, &mut own)
+            .is_ok()
+            .then_some(Ok(Source::Builtin))
     }
 
     /// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
@@ -288,7 +299,7 @@ impl Program {
                 def: bound.def,
                 args: self.subst_args(bound.args, args),
             };
-            self.solve_at(sub, depth + 1, search)?;
+            self.holds(sub, depth + 1, search)?;
         }
         search.chain.pop();
         Ok(Source::Impl { block, args })
@@ -304,9 +315,7 @@ impl Program {
         depth: u32,
         search: &mut Search,
     ) -> Result<Source, Unmet> {
-        if search.asked.insert(goal, ()).is_some() {
-            return Ok(Source::Builtin);
-        }
+        search.held.insert(goal, ());
         let part = |ty| Part {
             step: None,
             which,
@@ -410,7 +419,7 @@ impl Program {
                 continue;
             };
             search.chain.extend(step);
-            self.solve_at(sub, depth + 1, search)?;
+            self.holds(sub, depth + 1, search)?;
             if step.is_some() {
                 search.chain.pop();
             }
@@ -570,7 +579,7 @@ impl Program {
                 def: goal.def,
                 args,
             };
-            if let Err(unmet) = self.solve_at(sub, depth + 1, search) {
+            if let Err(unmet) = self.holds(sub, depth + 1, search) {
                 return Some(Err(unmet));
             }
         }

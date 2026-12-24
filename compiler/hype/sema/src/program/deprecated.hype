@@ -93,7 +93,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
 /// editor, and where it is deprecated.
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let node = NodeKey(file: program.def_file(owner), node: of)
-    program.note(at.file, at.span.start, Meaning.Declared(node))
+    program.note(at.file, at.span.start(), Meaning.Declared(node))
     let text = program.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))

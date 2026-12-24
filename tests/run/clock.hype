@@ -39,5 +39,9 @@ fn main()
         say(elapsed(start).ns)
         say((elapsed(start) + elapsed(start)).ns)
         say((start - Clock.now()).ns)
+        // A moment is after another by its number alone.
+        say(if start < start + Duration(ns: 1) { 1 } else { 0 })
+        say(if start < start { 1 } else { 0 })
+        say(if start == start + Duration(ns: 0) { 1 } else { 0 })
     }
 }

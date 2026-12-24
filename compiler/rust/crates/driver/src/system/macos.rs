@@ -1,14 +1,13 @@
 //! The functions of macOS's library.
 
 use std::io::Write;
-use std::path::Path;
 
 use sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
 use syntax::{BitWidth, IntType, Signedness};
 
 use crate::host;
 use crate::system::open_flags::OpenFlags;
-use crate::system::{System, Unanswered};
+use crate::system::{Opened, System, Unanswered};
 
 impl<W: Write> System<'_, W> {
     const CLOCK_UPTIME_RAW: u64 = 8;
@@ -36,7 +35,10 @@ impl<W: Write> System<'_, W> {
         }
         let ty = match (name, arity) {
             ("clock_gettime_nsec_np", Arity::Fixed) => U64,
-            ("close" | "closedir" | "mkdir" | "readdir_r" | "stat" | "unlink", Arity::Fixed)
+            (
+                "close" | "closedir" | "fstat" | "mkdir" | "readdir_r" | "stat" | "unlink",
+                Arity::Fixed,
+            )
             | ("open", Arity::Variadic) => I32,
             ("opendir" | "realpath", Arity::Fixed) => IntType::Usize,
             ("read" | "write", Arity::Fixed) => IntType::Isize,
@@ -53,8 +55,16 @@ impl<W: Write> System<'_, W> {
             }
             ("close", &[file]) => self.close(Self::number(file)?),
             ("open", &[path, flags, mode]) => {
-                let options = OpenFlags::MACOS.read(Self::number(flags)?, Self::number(mode)?);
-                Self::path(machine, path).and_then(|path| Ok(self.open(&path, &options?)?))
+                let (flags, mode) = (Self::number(flags)?, Self::number(mode)?);
+                Self::path(machine, path).and_then(|path| {
+                    Ok(
+                        if flags == OpenFlags::MACOS.close_on_exec && path.is_dir() {
+                            self.open_folder(&path)?
+                        } else {
+                            self.open(&path, &OpenFlags::MACOS.read(flags, mode)?)?
+                        },
+                    )
+                })
             }
             ("closedir", &[folder]) => self.close(Self::number(folder)?),
             ("mkdir", &[path, _]) => {
@@ -73,8 +83,13 @@ impl<W: Write> System<'_, W> {
                 // Where it was put, of which a program asks no more than whether it is null.
                 Ok(1)
             }),
-            ("stat", &[path, into]) => {
-                Self::path(machine, path).and_then(|path| Self::stat(machine, &path, into))
+            ("stat", &[path, into]) => Self::path(machine, path).and_then(|path| {
+                let is_folder = Self::at_path(&path, path.metadata())?.is_dir();
+                Self::stat(machine, is_folder, into)
+            }),
+            ("fstat", &[file, into]) => {
+                let is_folder = matches!(self.opened(Self::number(file)?)?, Opened::Folder(_));
+                Self::stat(machine, is_folder, into)
             }
             ("unlink", &[path]) => {
                 Self::path(machine, path).and_then(|path| Ok(Self::remove(&path)?))
@@ -123,9 +138,8 @@ impl<W: Write> System<'_, W> {
         Ok(0)
     }
 
-    /// Writes the start of a `struct stat`: a device's number, and the kind of what is at `path`.
-    fn stat(machine: &mut Machine, path: &Path, into: ExternArg) -> Result<u64, Unanswered> {
-        let is_folder = Self::at_path(path, path.metadata())?.is_dir();
+    /// Writes the start of a `struct stat`: a device's number, and the kind of a file or a folder.
+    fn stat(machine: &mut Machine, is_folder: bool, into: ExternArg) -> Result<u64, Unanswered> {
         let mode: u16 = if is_folder { 0o040_000 } else { 0o100_000 };
         let [low, high] = mode.to_le_bytes();
         machine.fill(Self::pointer(into)?, &[0, 0, 0, 0, low, high])?;

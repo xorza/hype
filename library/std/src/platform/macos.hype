@@ -9,7 +9,7 @@ use core.target
 use core.target.Os
 use fs.OpenMode
 use intrinsics.thread_entry
-use platform.buffer.new_buffer
+use platform.buffer.{Buffer, new_buffer}
 use platform.{c, posix}
 use platform.system.Moved
 
@@ -61,11 +61,31 @@ pub(parent) unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
-        .Read => open_by(path, 0, MODE),
+        .Read => open_to_read(path),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
+}
+
+/// Opens a file, and no folder, which the system opens too.
+fn open_to_read(path: &Str) -> Result[i32, IoError] {
+    let file = open_by(path, 0, MODE)?
+    mut buffer = new_buffer()
+    let is_told = unsafe { done(c.fstat(file, buffer.as_mut_slice().as_mut_ptr())) }
+    let why = match is_told {
+        Err(why) => why,
+        Ok(_) if is_of_folder(&buffer) => IoError.IsAFolder,
+        Ok(_) => return Ok(file),
+    }
+    unsafe { close(file) }
+    fail why
+}
+
+/// Whether a `struct stat`, 144 bytes, is a folder's: the kind is in the high bits of the two bytes from
+/// the fifth on.
+fn is_of_folder(stat: &Buffer) -> bool {
+    stat.as_slice()[5] & 0xf0 == 0x40
 }
 
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
@@ -76,10 +96,9 @@ fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
 
 pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     let path = posix.zero_ended(path)
-    // A `struct stat`, 144 bytes, with the file's kind in the high bits of the two from the fifth on.
     mut buffer = new_buffer()
     unsafe { done(c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr())) }?
-    Ok(buffer.as_slice()[5] & 0xf0 == 0x40)
+    Ok(is_of_folder(&buffer))
 }
 
 /// Whether this program may run the file at a path.

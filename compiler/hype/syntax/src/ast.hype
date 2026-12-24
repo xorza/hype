@@ -96,13 +96,13 @@ impl Ast {
     /// Takes `items`, which hold an error themselves, in any order.
     pub fn set_broken(self: &mut Self, items: Vec[Span]) {
         mut items = items.move()
-        items.as_mut_slice().sort_by(|a, b| match a.start.cmp(&b.start) {
-            .Equal => b.end.cmp(&a.end),
+        items.as_mut_slice().sort_by(|a, b| match a.start().cmp(&b.start()) {
+            .Equal => b.end().cmp(&a.end()),
             order => order,
         })
         for item in items.move() {
             // Items are in one another or apart, so what starts in the last one ends in it.
-            if self.broken.is_empty() || self.broken[self.broken.len() - 1].end <= item.start {
+            if self.broken.is_empty() || self.broken[self.broken.len() - 1].end() <= item.start() {
                 self.broken.push(item)
             }
         }
@@ -113,13 +113,13 @@ impl Ast {
     export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
         mut names = Vec.new(heap)
         for item in &self.broken {
-            for nth in self.tokens.at(item.start).index()..self.tokens.count() {
+            for nth in self.tokens.at(item.start()).index()..self.tokens.count() {
                 let id = TokenId.new(nth)
                 let token = self.tokens.get(id)
-                if token.start >= item.end {
+                if token.start >= item.end() {
                     break
                 }
-                if token.start >= item.start && token.kind == TokenKind.Ident {
+                if token.start >= item.start() && token.kind == TokenKind.Ident {
                     names.push(token_text(&self.tokens, text, id))
                 }
             }
@@ -129,7 +129,7 @@ impl Ast {
 
     /// Whether what `node` holds before its `body` has an error, as the head of a function may.
     export fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
-        let start = self.span(text, node).start
+        let start = self.span(text, node).start()
         // What is missing at the end of the head is told at the token after it, and that nothing closes
         // the body at its `{`.
         let after = match body {
@@ -140,9 +140,9 @@ impl Ast {
         self.errors
             .iter()
             .any(
-                |error| start <= error.at.start &&
-                    (error.at.start < end ||
-                        error.at.start == end && error.kind != SyntaxErrorKind.Unclosed),
+                |error| start <= error.at.start() &&
+                    (error.at.start() < end ||
+                        error.at.start() == end && error.kind != SyntaxErrorKind.Unclosed),
             )
     }
 
@@ -152,9 +152,9 @@ impl Ast {
         mut high = self.broken.len()
         while low < high {
             let middle = low + (high - low) / 2
-            if self.broken[middle].end < at.end { low = middle + 1 } else { high = middle }
+            if self.broken[middle].end() < at.end() { low = middle + 1 } else { high = middle }
         }
-        low < self.broken.len() && self.broken[low].start <= at.start
+        low < self.broken.len() && self.broken[low].start() <= at.start()
     }
 
     pub fn push_error(self: &mut Self, error: SyntaxError) {
@@ -212,9 +212,9 @@ impl Ast {
 
     /// Where a node is in `text`, the text this tree was parsed from.
     export fn span(self: &Self, text: &Str, id: NodeId) -> Span {
-        Span(
-            start: self.tokens.get(self.first_token(id)).start,
-            end: self.tokens.span(text, self.last_token(id)).end,
+        Span.new(
+            self.tokens.get(self.first_token(id)).start,
+            self.tokens.span(text, self.last_token(id)).end(),
         )
     }
 
@@ -329,7 +329,7 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) {
         let start = text.find(*broken) else { panic("it is a part of the text") }
         for at in 0..text.len() {
             let is_in = start <= at && at < start + broken.len()
-            assert(ast.is_broken(Span(start: at, end: at + 1)) == is_in)
+            assert(ast.is_broken(Span.new(at, at + 1)) == is_in)
         }
     }
 }

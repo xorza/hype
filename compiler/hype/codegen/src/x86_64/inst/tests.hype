@@ -420,8 +420,6 @@ test "an operation is of 64 bits" fn(heap: Heap) {
     )
     encodes(heap, Inst.Imul(rd: RAX, rn: R15), "imul rax, r15", "49 0f af c7")
     encodes(heap, Inst.Imul(rd: R15, rn: RAX), "imul r15, rax", "4c 0f af f8")
-    encodes(heap, Inst.Unary(op: UnaryOp.Not, rd: RAX), "not rax", "48 f7 d0")
-    encodes(heap, Inst.Unary(op: UnaryOp.Not, rd: R15), "not r15", "49 f7 d7")
     encodes(heap, Inst.Unary(op: UnaryOp.Neg, rd: RAX), "neg rax", "48 f7 d8")
     encodes(heap, Inst.Unary(op: UnaryOp.Neg, rd: R15), "neg r15", "49 f7 df")
     encodes(heap, Inst.Unary(op: UnaryOp.Mul, rd: RAX), "mul rax", "48 f7 e0")

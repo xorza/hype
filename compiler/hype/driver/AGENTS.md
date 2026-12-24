@@ -24,7 +24,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   library has none of, and which a run that was killed leaves. On Windows the move is tried again for 2 seconds, as a
   program that looks for viruses holds new files open, which
   [Go met](https://github.com/golang/go/issues/36568).
-- **No repository is kept**, but the answers to which commit has which in its history, which never change. Refused: a bare
+- **No repository is kept**, but the answers to which commit has which in its history, by the hashes of what they hold as
+  well as their names, as a tag may be moved. Refused: a bare
   repository beside the packages, which two runs would write to at once. Cost: commits of one repository are fetched anew
   for each new question.
 - **Bytes come from `git show` of the objects' ids**, never from a checkout or an archive, whose bytes depend on the

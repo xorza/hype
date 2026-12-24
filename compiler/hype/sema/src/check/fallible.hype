@@ -11,6 +11,7 @@ use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
+use collections.all_below.all_below
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
@@ -188,21 +189,13 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
         },
         .Tuple(fields), .Tuple(other) => {
             let len = checker.names.program.types.tuples.get(fields).len()
-            len == checker.names.program.types.tuples.get(other).len() && {
-                mut is_every = true
-                for nth in 0..len {
-                    if !({
-                        let program = &*checker.names.program
-                        let a = program.types.tuples.get(fields)[nth]
-                        let b = program.types.tuples.get(other)[nth]
-                        a.name == b.name && could_be(checker, a.ty, b.ty)
-                    }) {
-                        is_every = false
-                        break
-                    }
-                }
-                is_every
-            }
+            len == checker.names.program.types.tuples.get(other).len() &&
+                all_below(len, |nth| {
+                    let program = &*checker.names.program
+                    let a = program.types.tuples.get(fields)[nth]
+                    let b = program.types.tuples.get(other)[nth]
+                    a.name == b.name && could_be(checker, a.ty, b.ty)
+                })
         },
         _, _ => false,
     }

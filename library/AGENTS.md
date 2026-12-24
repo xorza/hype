@@ -331,7 +331,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   several children in one loop, beside the one of `Tasks`. Cost: several children at once are read by a thread
   each.
 - A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile,
-  where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
+  where Rust's runs on. One that may not be killed, as a program that runs for another user, comes back in the error of
+  `stop`, so it is still waited for. Refused: to wait for it unasked, which may last for ever. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
   running.
 - `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another.
   Refused: a file for each output, where reading one to its end leaves the other's pipe full. `wait` drops what is left,

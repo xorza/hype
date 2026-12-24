@@ -157,6 +157,7 @@ fn write_move(next: Move, scratch: Scratch, out: &mut Vec[Action]) {
     }
 }
 
+@when(test)
 fn r(number: u8) -> AnyReg {
     AnyReg.general(Reg(number:))
 }
@@ -245,6 +246,7 @@ fn runs(heap: Heap, moves: &[(to: To, from: From)], count: usize) {
     assert(actions.len() == count)
 }
 
+@when(test)
 fn reg(number: u8) -> To {
     To.Reg(r(number))
 }

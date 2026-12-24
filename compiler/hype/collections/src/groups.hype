@@ -1,0 +1,81 @@
+//! Items in runs by a key.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+
+/// The items of each key below a count, in one buffer, those of one key in the order they came in.
+export struct Groups[T] {
+    items: Vec[T],
+    /// Where in the items those of each key start, and after them where the last end, twice.
+    starts: Vec[u32],
+}
+
+impl[T: Copy] Groups[T] {
+    export fn new(heap: Heap) -> Groups[T] {
+        Groups(items: Vec.new(heap), starts: Vec.new(heap))
+    }
+
+    /// Takes the items in place of those it has, for the keys below `count`. `each` gives every item with
+    /// its key to what it is called with, and is called twice: to count them, and to place them. `blank`
+    /// is any item.
+    export fn fill(self: &mut Self, count: usize, blank: T, mut each: &mut fn(&mut fn(usize, T))) {
+        // How many each key has, two places on, so that the sums are where they start, a place on.
+        let starts = &mut self.starts
+        starts.clear()
+        starts.resize(count + 2, 0)
+        each(|key, _| starts[key + 2] += 1)
+        for nth in 2..count + 2 {
+            let before = starts[nth - 1]
+            starts[nth] += before
+        }
+        let items = &mut self.items
+        items.clear()
+        items.resize(usize.from(starts[count + 1]), blank)
+        // Each start is moved to the end of its own, where the next one's is.
+        each(|key, item| {
+            let at = starts[key + 1]
+            items[usize.from(at)] = item
+            starts[key + 1] = at + 1
+        })
+    }
+
+    /// How many keys there are.
+    export fn count(self: &Self) -> usize {
+        if self.starts.is_empty() { 0 } else { self.starts.len() - 2 }
+    }
+
+    export fn of(self: &Self, key: usize) -> &[T] {
+        &self.items[usize.from(self.starts[key])..usize.from(self.starts[key + 1])]
+    }
+}
+
+test "items are in runs by their keys, in the order they came in" fn(heap: Heap) {
+    mut groups: Groups[char] = Groups.new(heap)
+    assert(groups.count() == 0)
+    let first: &[(key: usize, item: char)] = &[
+        (key: 3, item: 'a'),
+        (key: 0, item: 'b'),
+        (key: 3, item: 'c'),
+        (key: 1, item: 'd'),
+        (key: 0, item: 'e'),
+    ]
+    groups.fill(5, ' ', |give| {
+        for (key:, item:) in first {
+            give(*key, *item)
+        }
+    })
+    assert(groups.count() == 5)
+    assert(groups.of(0) == ['b', 'e'].as_slice())
+    assert(groups.of(1) == ['d'].as_slice())
+    assert(groups.of(2).is_empty())
+    assert(groups.of(3) == ['a', 'c'].as_slice())
+    assert(groups.of(4).is_empty())
+    // What it had is gone.
+    groups.fill(1, ' ', |give| give(0, 'f'))
+    assert(groups.count() == 1)
+    assert(groups.of(0) == ['f'].as_slice())
+    groups.fill(0, ' ', |_| { })
+    assert(groups.count() == 0)
+}

@@ -81,7 +81,7 @@ impl Program {
         InstancePath {
             program: self,
             instance,
-            naming: Naming::Path,
+            naming: Naming::Symbol,
         }
     }
 
@@ -421,6 +421,8 @@ enum Naming {
     Name,
     /// The module's path before the name.
     Path,
+    /// The path, and of a `fn` what no program writes, so two types have two texts.
+    Symbol,
 }
 
 impl Naming {
@@ -428,7 +430,7 @@ impl Naming {
     fn def(self, program: &Program, def: DefId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Name => f.write_str(&program.symbols[program.defs[def].name]),
-            Self::Path => {
+            Self::Path | Self::Symbol => {
                 let naming = self;
                 let path = DefPath {
                     program,
@@ -579,7 +581,7 @@ impl fmt::Display for TyName<'_> {
                 params,
                 ret,
                 given,
-                ..
+                given_params,
             }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
@@ -634,7 +636,21 @@ impl fmt::Display for TyName<'_> {
                     f.write_str(if nth == 0 { " uses " } else { ", " })?;
                     self.part(program.pointee(pair)).fmt(f)?;
                 }
-                threads.fmt(f)
+                threads.fmt(f)?;
+                if self.naming == Naming::Symbol {
+                    for (start, regions) in
+                        [(" given result(", given), (" given params(", given_params)]
+                    {
+                        let regions = &program.positions[regions];
+                        for (nth, region) in regions.iter().enumerate() {
+                            write!(f, "{}{region}", if nth == 0 { start } else { ", " })?;
+                        }
+                        if !regions.is_empty() {
+                            f.write_str(")")?;
+                        }
+                    }
+                }
+                Ok(())
             }
             TyKind::Closure(ClosureTy { def, args }) => {
                 let (program, naming) = (self.program, self.naming);

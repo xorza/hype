@@ -22,9 +22,9 @@ pub fn position(file: &SourceFile, offset: usize, encoding: Encoding) -> Positio
     let line = file.line_col(offset).line
     let at = file.line_span(line)
     mut units = 0_usize
-    mut start = at.start
+    mut start = at.start()
     // What ends the line counts too.
-    for c in file.text()[at.start..].chars() {
+    for c in file.text()[at.start()..].chars() {
         let end = start + bytes_of(c)
         if end > offset {
             break
@@ -44,7 +44,7 @@ pub fn offset(file: &SourceFile, at: Position, encoding: Encoding) -> usize {
     }
     let line = file.line_span(at.line)
     mut units = 0_usize
-    mut offset = line.start
+    mut offset = line.start()
     for c in file.slice(line).chars() {
         units += units_of(c, encoding)
         if units > at.character {
@@ -58,7 +58,10 @@ pub fn offset(file: &SourceFile, at: Position, encoding: Encoding) -> usize {
 /// Writes a `Range` of the protocol.
 pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut JsonWriter) {
     json.open_object()
-    for (name:, offset:) in &[(name: "start", offset: at.start), (name: "end", offset: at.end)] {
+    for (name:, offset:) in &[
+        (name: "start", offset: at.start()),
+        (name: "end", offset: at.end()),
+    ] {
         json.name(*name)
         write_position(file, *offset, encoding, json)
     }

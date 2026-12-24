@@ -56,7 +56,7 @@ impl Ord for Place {
             .Span(at), .File(file) => first_of(at.file.cmp(&file), Ordering.Greater),
             .Span(at), .Span(to) => first_of(
                 at.file.cmp(&to.file),
-                first_of(at.span.start.cmp(&to.span.start), at.span.end.cmp(&to.span.end)),
+                first_of(at.span.start().cmp(&to.span.start()), at.span.end().cmp(&to.span.end())),
             ),
         }
     }
@@ -122,20 +122,20 @@ impl Diagnostic {
 }
 
 fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: &mut String) {
-    out.append("${file.position(span.start)}: ${label}: ")
+    out.append("${file.position(span.start())}: ${label}: ")
     push_line(message, out)
 
-    let line_span = file.line_span(file.line_col(span.start).line)
+    let line_span = file.line_span(file.line_col(span.start()).line)
     let line = file.slice(line_span)
     push_line(line, out)
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
     // stops.
-    let start = if span.start < line_span.end { span.start } else { line_span.end } -
-        line_span.start
-    let last = if span.end < line_span.end { span.end } else { line_span.end }
-    let end = if last < line_span.start + start { start } else { last - line_span.start }
-    push_carets(line, Span(start:, end:), out)
+    let start = if span.start() < line_span.end() { span.start() } else { line_span.end() } -
+        line_span.start()
+    let last = if span.end() < line_span.end() { span.end() } else { line_span.end() }
+    let end = if last < line_span.start() + start { start } else { last - line_span.start() }
+    push_carets(line, Span.new(start, end), out)
 }
 
 /// Appends the carets under the bytes `marked` of `line`, and a line end.
@@ -155,8 +155,8 @@ fn push_carets(line: &Str, marked: Span, out: &mut String) {
         }
         let group_end = line.len() - chars.as_str().len()
         // A group the span starts inside is marked whole.
-        let is_before = group_end <= marked.start
-        if !is_before && group_start >= marked.end {
+        let is_before = group_end <= marked.start()
+        if !is_before && group_start >= marked.end() {
             break
         }
         for _ in 0..cells(c) {
@@ -207,7 +207,7 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     let diagnostic = Diagnostic(
         severity: Severity.Error,
         message: String.from(heap, "the number has no digit"),
-        place: Place.Span(Location(file:, span: Span(start:, end:))),
+        place: Place.Span(Location(file:, span: Span.new(start, end))),
         notes: Vec.new(heap),
     )
     mut out = String.new(heap)
@@ -270,7 +270,7 @@ test "a caret stands under its character" fn(heap: Heap) {
 test "a note follows with a place or without" fn(heap: Heap) {
     mut files = Table.new(heap)
     let file = files.push(file_of(heap, "ab\ncd\n"))
-    let at = Location(file:, span: Span(start: 3, end: 5))
+    let at = Location(file:, span: Span.new(3, 5))
     let diagnostic = Diagnostic(
         severity: Severity.Warning,
         message: String.from(heap, "one\ttwo\x1b"),

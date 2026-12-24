@@ -37,7 +37,7 @@ impl InferTable {
         value: ValueId,
     ) -> Result<ValueId, Reported> {
         let mut end = value;
-        // Each step is to a variable bound later than the one before, so it ends.
+        // A variable is bound to the end of another's steps, never to itself, so they end.
         while let Value::Infer { index, .. } = values[end]
             && let Some(next) = self.values[index::to_usize(index)]
         {

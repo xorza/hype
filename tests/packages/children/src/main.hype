@@ -97,8 +97,8 @@ fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
         }
     }
     let ended = child.wait()?
-    let output = String.from_utf8(output.move()) else panic("the output is not UTF-8")
-    let error = String.from_utf8(error.move()) else panic("the error is not UTF-8")
+    let output = String.from_bytes(output.move()) else panic("the output is not UTF-8")
+    let error = String.from_bytes(error.move()) else panic("the error is not UTF-8")
     Ok(Given(output: output.move(), error: error.move(), ended:))
 }
 
@@ -182,7 +182,7 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
         )
         match Child.start(&command) {
             Ok(child) => {
-                child.stop().drop()
+                stopped(child.move()).drop()
                 panic("no such variable")
             },
             Err(why) => assert(why == IoError.InvalidArgument),
@@ -240,7 +240,7 @@ fn late(this: &Str) -> Result[(), IoError]
     let passed = Clock.now() - start_at
     // It is late again at once.
     let is_still_late = child.read(&mut room, Some(until)) == Ok(ChildRead.Late)
-    let ended = child.stop()?
+    let ended = stopped(child.move())?
     assert(is_late)
     assert(is_still_late)
     assert(passed >= Duration(ns: 50_000_000))
@@ -250,10 +250,22 @@ fn late(this: &Str) -> Result[(), IoError]
     // One that has ended is stopped as well.
     mut child = start(this, &["status", "5"], None, Streams.Read)?
     let read = child.read(&mut room, None)
-    let ended = child.stop()?
+    let ended = stopped(child.move())?
     assert(read == Ok(ChildRead.Ended))
     assert(ended == Ended.Exited(5))
     Out.print("late, and stopped")
+}
+
+fn stopped(child: Child) -> Result[Ended, IoError]
+        uses Processes {
+    match child.stop() {
+        Ok(ended) => Ok(ended),
+        Err(.Lost(why)) => fail why,
+        Err(.NotKilled(child:, why:)) => {
+            child.wait().drop()
+            fail why
+        },
+    }
 }
 
 comptime KILLED = if target.os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
@@ -335,7 +347,7 @@ fn why_not(program: &Str, args: &[&Str], folder: Option[&Str], streams: Streams)
         uses Processes {
     match start(program, args, folder, streams) {
         Ok(child) => {
-            child.stop().drop()
+            stopped(child.move()).drop()
             panic("`${program}` has started")
         },
         Err(why) => why,

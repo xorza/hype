@@ -92,7 +92,7 @@ fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec[
 fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) -> Option[FoldKind] {
     let at = file.line_span(line)
     let text = file.slice(at)
-    let start = at.start + text.len() - text.trim_start().len()
+    let start = at.start() + text.len() - text.trim_start().len()
     // The last token that starts at the line's first letter or before it.
     while *next + 1 < tokens.count() && tokens.get(TokenId.new(*next + 1)).start <= start {
         *next += 1
@@ -106,8 +106,8 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
             _ => None,
         }
     }
-    let is_comment = file.text()[start..at.end].starts_with("//") &&
-        (token.start > start || tokens.span(file.text(), id).end <= start)
+    let is_comment = file.text()[start..at.end()].starts_with("//") &&
+        (token.start > start || tokens.span(file.text(), id).end() <= start)
     is_comment.then(|| FoldKind.Comment)
 }
 

@@ -190,7 +190,7 @@ impl Lexer {
 
     fn error(self: &mut Self, kind: SyntaxErrorKind, start: usize, end: usize) {
         if &mut self.whole is Some(whole) {
-            whole.errors.push(SyntaxError(kind:, at: Span(start:, end:)))
+            whole.errors.push(SyntaxError(kind:, at: Span.new(start, end)))
         }
     }
 
@@ -331,8 +331,8 @@ impl Lexer {
         let open = self.pos
         let opened = Block.open(self.text, open)
         let stray = opened.stray
-        if stray.start < stray.end {
-            self.error(SyntaxErrorKind.TextAfterBlockStart, stray.start, stray.end)
+        if stray.start() < stray.end() {
+            self.error(SyntaxErrorKind.TextAfterBlockStart, stray.start(), stray.end())
         }
         self.pos = opened.first
         match opened.block {
@@ -506,7 +506,7 @@ impl Lexer {
         if byte.is_ascii_digit() {
             let number = Number.scan(self.text, start)
             if number.error is Some(error) {
-                self.error(error.kind, error.at.start, error.at.end)
+                self.error(error.kind, error.at.start(), error.at.end())
             }
             self.pos = number.end
             return number.kind

@@ -1,0 +1,6 @@
+2
+1
+0
+--- stderr
+src/main.hype:5:5: panic: integer overflow
+--- status 101

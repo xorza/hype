@@ -255,12 +255,12 @@ impl Choice {
     }
 
     /// Reads each package asked for, and what those ask for, and chooses among them. `read` gives a
-    /// package, which the manifest at its second argument asks for, and `holds` whether the commit of a package has another in its history, which
-    /// that manifest asks for as well.
+    /// package, which the manifest at its second argument asks for, and `holds` whether the commit of
+    /// the first package has that of the second in its history.
     export fn settle[E](
         self: &mut Self,
         read: &mut fn(&Origin, &Str) -> Result[Fetched, E],
-        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
     ) -> Result[(), Unchosen[E]] {
         mut next = 0_usize
         while next < self.nodes.len() {
@@ -343,7 +343,7 @@ impl Choice {
         self: &Self,
         name: &String,
         nodes: &[usize],
-        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
     ) -> Result[usize, Unchosen[E]] {
         mut best = nodes[0]
         for node in &nodes[1..] {
@@ -370,12 +370,13 @@ impl Choice {
         self: &Self,
         node: usize,
         other: usize,
-        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
     ) -> Result[bool, Unchosen[E]] {
         let Node(origin:, by:, ..) = &self.nodes[node]
-        match origin.at, self.nodes[other].origin.at {
+        let other = &self.nodes[other].origin
+        match origin.at, other.at {
             .Tag(version), .Tag(other) => Ok(version > other),
-            _, other => match holds(origin, other, by.as_str()) {
+            _, _ => match holds(origin, other, by.as_str()) {
                 Ok(is_later) => Ok(is_later),
                 Err(error) => fail Unchosen.Unread(error.move()),
             },

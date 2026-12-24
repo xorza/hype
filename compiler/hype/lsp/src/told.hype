@@ -88,11 +88,11 @@ impl Told {
     }
 }
 
-fn text_of(text: &Option[String]) -> Option[&Str] {
+pub fn text_of(text: &Option[String]) -> Option[&Str] {
     Some(text.as_ref()?.as_str())
 }
 
-fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
+pub fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
     Some(String.from(heap, text?))
 }
 

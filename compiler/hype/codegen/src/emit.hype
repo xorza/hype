@@ -88,7 +88,7 @@ impl[M: Machine] Emitter[M] {
             }
         }
         let own = self.program.instances[function.origins[OWN].instance].def
-        let source = self.program.def_location(own).span.start
+        let source = self.program.def_location(own).span.start()
         self.asm.code_mut().row(CodePlace(call: None, source:))
         self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
         for block in function.blocks.ids() {
@@ -156,7 +156,7 @@ impl[M: Machine] Emitter[M] {
     fn place(self: &mut Self, origin: Id[Origin]) -> CodePlace {
         let program = self.program
         let Origin(instance:, node:, inlined_at:) = self.function.origins[origin]
-        let source = program.step_location(program.instances[instance].def, node).span.start
+        let source = program.step_location(program.instances[instance].def, node).span.start()
         let at = inlined_at else { return CodePlace(call: None, source:) }
         let key = CallKey(at:, instance:)
         if self.buffers.calls.get(&key) is Some(call) {

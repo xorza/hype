@@ -158,9 +158,17 @@ fn depth_of(line: &Str) -> usize {
     line.len() - line.trim_start().len()
 }
 
-/// Every comment, in one order.
+/// Every comment as they stand, but those among neighbouring `use` lines, which move with them, in
+/// one order.
 fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
     let tokens = ast.tokens()
+    let items = match ast.node(ast.root()) {
+        .File(items:, ..) => ast.list(items),
+        _ => &[],
+    }
+    mut item = 0_usize
+    // Where the comments of the run of `use` lines here start.
+    mut run_start: Option[usize] = None
     mut comments: Vec[&Str] = Vec.new(heap)
     mut gap = Gap.new(heap)
     mut end = 0_usize
@@ -169,14 +177,27 @@ fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
             continue
         }
         let at = tokens.span(text, id)
-        gap.read(text, end, at.start)
+        gap.read(text, end, at.start())
         loop {
             let comment = gap.take() else { break }
-            comments.push(&text[comment.at.start..comment.at.end])
+            comments.push(&text[comment.at.start()..comment.at.end()])
         }
-        end = at.end
+        end = at.end()
+        if item < items.len() && ast.first_token(items[item]) == id {
+            if ast.node(items[item]) is .Use(..) {
+                if run_start is None {
+                    run_start = Some(comments.len())
+                }
+            } else if run_start is Some(start) {
+                comments[start..].sort()
+                run_start = None
+            }
+            item += 1
+        }
     }
-    comments.as_mut_slice().sort()
+    if run_start is Some(start) {
+        comments[start..].sort()
+    }
     comments
 }
 
@@ -200,5 +221,19 @@ test "only the layout and the order of uses may differ" fn(heap: Heap) {
     ]
     for (after:, expected:) in &others {
         assert(difference(heap, &ast, before, *after) == Some(*expected))
+    }
+}
+
+test "a comment moves with its use alone" fn(heap: Heap) {
+    let before = "// 1\nuse b // 3\nuse a // 2\nfn f() { } // 5\nfn g() { } // 4"
+    let ast = Ast.parse(heap, before)
+    let moved = "// 1\nuse a // 2\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4"
+    assert(difference(heap, &ast, before, moved) is None)
+    let others = [
+        "// 1\nuse a // 2\nuse b // 3\nfn f() { } // 4\nfn g() { } // 5",
+        "// 2\nuse a // 1\nuse b // 3\nfn f() { } // 5\nfn g() { } // 4",
+    ]
+    for after in &others {
+        assert(difference(heap, &ast, before, *after) == Some("other comments"))
     }
 }

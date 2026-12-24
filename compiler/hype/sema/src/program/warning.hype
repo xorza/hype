@@ -56,8 +56,8 @@ pub(parent) fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
     for warning in &program.warnings {
         if !leaving.iter().any(|of| {
             of.file == warning.at.file &&
-                of.span.start <= warning.at.span.start &&
-                warning.at.span.end <= of.span.end
+                of.span.start() <= warning.at.span.start() &&
+                warning.at.span.end() <= of.span.end()
         }) {
             found.push(
                 Diagnostic(

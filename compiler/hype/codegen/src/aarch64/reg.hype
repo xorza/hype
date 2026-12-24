@@ -12,16 +12,6 @@ pub(parent) comptime X1: Reg = Reg(number: 1)
 
 pub(parent) comptime X2: Reg = Reg(number: 2)
 
-pub(parent) comptime X3: Reg = Reg(number: 3)
-
-pub(parent) comptime X4: Reg = Reg(number: 4)
-
-pub(parent) comptime X5: Reg = Reg(number: 5)
-
-pub(parent) comptime X6: Reg = Reg(number: 6)
-
-pub(parent) comptime X7: Reg = Reg(number: 7)
-
 /// Where a caller passes the address of a result that is returned in memory, and the
 /// number of a system call.
 pub(parent) comptime X8: Reg = Reg(number: 8)
@@ -32,10 +22,6 @@ pub(parent) comptime X9: Reg = Reg(number: 9)
 pub(parent) comptime X10: Reg = Reg(number: 10)
 
 pub(parent) comptime X11: Reg = Reg(number: 11)
-
-pub(parent) comptime X12: Reg = Reg(number: 12)
-
-pub(parent) comptime X13: Reg = Reg(number: 13)
 
 pub(parent) comptime X14: Reg = Reg(number: 14)
 

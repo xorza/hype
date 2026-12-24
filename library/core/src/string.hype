@@ -24,7 +24,7 @@ impl[A: Alloc] String[A] {
     }
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
-    export fn from_utf8(bytes: Vec[u8, A]) -> Option[String[A]] {
+    export fn from_bytes(bytes: Vec[u8, A]) -> Option[String[A]] {
         if Str.from_bytes(bytes.as_slice()) is None {
             return None
         }

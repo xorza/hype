@@ -191,3 +191,24 @@ fn reaches[T: Top](x: &T) {
     x.reach()
     reached(x)
 }
+
+// Two traits that each ask for both of what a type holds: each is asked once a level.
+trait Near { }
+
+trait Far { }
+
+impl Near for u8 { }
+
+impl Far for u8 { }
+
+struct Deep[T] { value: T }
+
+impl[T: Near + Far] Near for Deep[T] { }
+
+impl[T: Near + Far] Far for Deep[T] { }
+
+fn near[T: Near]() { }
+
+fn deep() {
+    near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]()
+}

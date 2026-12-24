@@ -262,7 +262,7 @@ impl ResolveError {
             }
             Self::LayoutField { at } => (
                 String::from(
-                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer, an array of them or a `@layout(c)` struct",
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a type with a size, an array of them or a `@layout(c)` struct",
                 ),
                 at,
             ),

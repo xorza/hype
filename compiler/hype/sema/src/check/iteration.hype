@@ -204,11 +204,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through]
         .Ref(mutability:, pointee:) => {
             match checker.kind(pointee) {
                 .ArrayTy(elem:, ..) | .Slice(elem) => {
-                    let borrow = match mutability {
-                        .Shared => Borrow.Shared,
-                        .Mutable => Borrow.Mutable,
-                    }
-                    return Some(Through.Items(elem:, borrow:))
+                    return Some(Through.Items(elem:, borrow: Borrow.of(mutability)))
                 },
                 _ => { },
             }
@@ -392,11 +388,7 @@ fn positions(
     let base = checker.push(Expr.Deref(base), pointee, node)
     let index = checker.push(Expr.Binding(position), usize_ty, node)
     let place = checker.push(Expr.Index(base:, index:), elem, node)
-    let mutability = match borrow {
-        .Shared => Mutability.Shared,
-        .Mutable | .TwoPhase => Mutability.Mutable,
-    }
-    let item_ty = checker.names.intern(TyKind.Ref(mutability:, pointee: elem))
+    let item_ty = checker.names.intern(TyKind.Ref(mutability: borrow.mutability(), pointee: elem))
     let item = checker.push(Expr.Ref(borrow:, place:), item_ty, node)
     let item = loop_let(checker, pattern, item, node)
     let place = checker.push(Expr.Binding(position), usize_ty, node)

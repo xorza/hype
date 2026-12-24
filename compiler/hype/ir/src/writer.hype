@@ -1,4 +1,4 @@
-use bounds
+use bounds.{Bounds, KnownBounds}
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
-use known.Known
+use known.KnownValues
 use memory.{Memory, Written}
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
@@ -26,8 +26,8 @@ pub struct Writer {
     pub out: Function,
     /// What each leads to is as `finish` is told.
     blocks: Vec[Block],
-    known: Known,
-    bounds: bounds.Known,
+    known: KnownValues,
+    bounds: KnownBounds,
     pub memory: Memory,
     /// Where what is written now was in the program.
     pub origin: Id[Origin],
@@ -61,8 +61,8 @@ impl Writer {
         Writer(
             out: Function.new(heap),
             blocks: Vec.new(heap),
-            known: Known.new(heap),
-            bounds: bounds.Known.new(heap),
+            known: KnownValues.new(heap),
+            bounds: KnownBounds.new(heap),
             memory: Memory.new(heap),
             origin: Id.new(0),
             stands: Vec.new(heap),
@@ -91,8 +91,8 @@ impl Writer {
     }
 
     /// The block written now.
-    pub fn block(self: &Self) -> usize {
-        self.blocks.len() - 1
+    pub fn block(self: &Self) -> BlockId {
+        BlockId.new(self.blocks.len() - 1)
     }
 
     /// Begins the next block, with a parameter for each class, and gives the first.
@@ -115,8 +115,8 @@ impl Writer {
 
     /// Ends the block begun last.
     pub fn end(self: &mut Self, end: End) {
-        let block = self.block()
-        let block = &mut self.blocks[block]
+        let last = self.blocks.len() - 1
+        let block = &mut self.blocks[last]
         block.insts = Run.new(block.insts.start(), self.out.insts.len())
         block.end = end
         block.origin = self.origin
@@ -372,7 +372,7 @@ impl Writer {
                 .Test(_) => value,
             }
         }
-        let bounds.Bounds(least:, most:) = self.bounds.of(&self.out, value)
+        let Bounds(least:, most:) = self.bounds.of(&self.out, value)
         if least == most { self.constant(least, Class.Word) } else { value }
     }
 

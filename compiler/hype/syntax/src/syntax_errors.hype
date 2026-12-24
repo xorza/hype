@@ -3,6 +3,7 @@
 use ast.Ast
 use collections.table.Table
 use core.alloc.Heap
+use core.cmp.Ord
 use core.string.String
 use core.vec.Vec
 use error.SyntaxError
@@ -30,23 +31,11 @@ export fn render_errors(
 }
 
 /// The errors by where they start and then where they end, those of one place as they were found.
-/// What the lexer found and what the parser did are each nearly so already, which an insertion sort
-/// is quick on.
 export fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
-    mut sorted = Vec.new(heap)
-    for error in errors {
-        sorted.push(*error)
-        mut at = sorted.len() - 1
-        while at > 0 && is_before(error, &sorted[at - 1]) {
-            let earlier = sorted[at - 1]
-            sorted[at] = earlier
-            at -= 1
-        }
-        sorted[at] = *error
-    }
+    mut sorted = Vec.from_slice(heap, errors)
+    sorted.as_mut_slice().sort_by(|a, b| match a.at.start().cmp(&b.at.start()) {
+        .Equal => a.at.end().cmp(&b.at.end()),
+        order => order,
+    })
     sorted
-}
-
-fn is_before(a: &SyntaxError, b: &SyntaxError) -> bool {
-    a.at.start < b.at.start || a.at.start == b.at.start && a.at.end < b.at.end
 }

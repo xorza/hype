@@ -84,6 +84,7 @@ impl<'a> Runtime<'a> {
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
     pub(crate) fn panic(&mut self, lock: Option<SymbolRef>) {
+        self.asm.enter(0);
         if let Some(lock) = lock {
             let (rt, rt2, base) = (Reg::X0, Reg::X1, Reg::SP);
             self.asm.push(Inst::StpPre {
@@ -291,6 +292,18 @@ mod tests {
             },
         ];
         let before_write = [
+            Inst::StpPre {
+                rt: Reg::FP,
+                rt2: Reg::LR,
+                base: Reg::SP,
+                offset: -16,
+            },
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd: Reg::FP,
+                rn: Reg::SP,
+                imm: 0,
+            },
             Inst::mov(bytes, Reg::X0),
             Inst::mov(len, Reg::X1),
             Inst::mov(Reg::X1, bytes),
@@ -469,7 +482,9 @@ mod tests {
                 offset: 16,
             },
         ];
-        let expected = [words(&locked), written(None)].concat();
+        // After the frame, of two instructions.
+        let mut expected = written(None);
+        expected.splice(2..2, words(&locked));
         assert_eq!(written(Some(MAIN)), expected);
     }
 
@@ -502,9 +517,9 @@ mod tests {
         let expected = [panic(&call_import()), exit(101)].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
         // `write` is the second import, and `_exit` is still the first: an import is one,
-        // however many functions call it. The write's address is the sixth instruction's,
-        // and the exit's the sixteenth's: after the write's four, five more and the status.
-        let links = [import_links(20, 1), import_links(60, 0)].concat();
+        // however many functions call it. The write's address is the eighth instruction's,
+        // and the exit's the eighteenth's: after the write's four, five more and the status.
+        let links = [import_links(28, 1), import_links(68, 0)].concat();
         assert_eq!(runtime.asm.code.links(), links);
     }
 }

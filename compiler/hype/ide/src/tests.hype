@@ -53,7 +53,7 @@ pub comptime MAIN: FileId = FileId.new(1)
 fn append_places(program: &Program, places: &[Location], out: &mut String) {
     for place in places {
         let source = &program.files()[place.file]
-        let at = source.line_col(place.span.start)
+        let at = source.line_col(place.span.start())
         out.append(" ")
         if place.file != MAIN {
             out.append("${source.name()} ")
@@ -73,15 +73,15 @@ fn declared(program: &Program) -> String {
             continue
         }
         let at = tokens.span(source.text(), token)
-        if source.line_col(at.start).line + 1 != line {
-            line = source.line_col(at.start).line + 1
+        if source.line_col(at.start()).line + 1 != line {
+            line = source.line_col(at.start()).line + 1
             if !out.is_empty() {
                 out.append("\n")
             }
             out.append("${line}:")
         }
         out.append(" ${source.slice(at)}")
-        let places = definitions(program, MAIN, at.start)
+        let places = definitions(program, MAIN, at.start())
         if places.is_empty() {
             out.append(" -")
         }
@@ -389,7 +389,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
     mut lines = String.new(heap)
     mut line = 0_usize
     for color in &colors(&program, MAIN) {
-        let at = source.line_col(color.at.start)
+        let at = source.line_col(color.at.start())
         if at.line + 1 != line {
             line = at.line + 1
             lines.append("\n${line}:")
@@ -458,7 +458,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         fn main() { each(&Pair(a: 1_u8, b: true)) }
         """
     let program = program(heap, main, shapes)
-    let whole = Span(start: 0, end: main.len())
+    let whole = Span.new(0, main.len())
     // None of `right:`, which is short for a field, and of `v`, which is of another type at each turn.
     let all = """
         3     let a: u8
@@ -475,7 +475,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         """
     assert(hinted(&program, whole).as_str() == all)
     // From a name's first letter up to another's.
-    let part = Span(start: offset_of(main, "c = ", 0), end: offset_of(main, "e, right", 0))
+    let part = Span.new(offset_of(main, "c = ", 0), offset_of(main, "e, right", 0))
     assert(hinted(&program, part).as_str() == "5     mut c: &Point\n7     let Point(x: d: u8\n")
 }
 
@@ -485,7 +485,7 @@ fn hinted(program: &Program, within: Span) -> String {
     mut lines = String.new(program.heap)
     for hint in &hints(program, MAIN, within) {
         let line = source.line_col(hint.at).line
-        let before = source.line_span(line).start
+        let before = source.line_span(line).start()
         lines.append("${line + 1} ${&source.text()[before..hint.at]}${hint.text}")
         if &hint.ty is Some(ty) {
             lines.append(" = ${ty}")

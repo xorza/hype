@@ -161,16 +161,7 @@ pub(parent) fn tuple_value(
                     _ => unreachable(),
                 }
                 let fields = checker.names.program.types.tuples.get(fields)
-                match {
-                    mut found = None
-                    for field in fields {
-                        if field.name == symbol {
-                            found = Some(field)
-                            break
-                        }
-                    }
-                    found
-                } {
+                match fields.iter().find(|field| field.name == symbol) {
                     Some(field) => Some(field.ty),
                     None => None,
                 }
@@ -350,7 +341,7 @@ pub(parent) fn field_position(
         },
         .Tuple(..) => {
             if name.is_written {
-                program.note(name.at.file, name.at.span.start, Meaning.Undeclared)
+                program.note(name.at.file, name.at.span.start(), Meaning.Undeclared)
             }
             return position
         },

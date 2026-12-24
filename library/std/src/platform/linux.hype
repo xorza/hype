@@ -109,11 +109,23 @@ pub(parent) unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
-        .Read => open_by(path, 0, MODE),
+        .Read => open_to_read(path),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
+}
+
+/// Opens a file, and no folder, which the system opens too.
+fn open_to_read(path: &Str) -> Result[i32, IoError] {
+    let file = open_by(path, 0, MODE)?
+    // Asked for no entry, so what is no folder is told from one and nothing is read.
+    let listed = result(unsafe { syscall(GETDENTS64, usize.from(file), 0, 0, 0, 0, 0) })
+    if listed == Err(IoError.NotAFolder) {
+        return Ok(file)
+    }
+    unsafe { close(file) }
+    fail IoError.IsAFolder
 }
 
 fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {

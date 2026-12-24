@@ -140,10 +140,12 @@ fn integer(number: u8) -> ArgLoc {
     ArgLoc.Reg(AnyReg.general(Reg(number:)))
 }
 
+@when(test)
 fn float(number: u8) -> ArgLoc {
     ArgLoc.Reg(AnyReg.float(FpReg(number:)))
 }
 
+@when(test)
 fn stack(offset: u64, bytes: u64) -> ArgLoc {
     ArgLoc.Stack(offset:, bytes:)
 }

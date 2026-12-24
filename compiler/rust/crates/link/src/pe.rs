@@ -451,7 +451,6 @@ mod tests {
             offset,
             kind: RelocationKind::Rel32,
             target,
-            addend: 0,
         }
     }
 

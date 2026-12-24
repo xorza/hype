@@ -109,7 +109,7 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
         file: program.packages[package].manifest_file,
         node: program.defs[def].node,
     )
-    program.note(file, option.at.start, Meaning.Declared(declared))
+    program.note(file, option.at.start(), Meaning.Declared(declared))
     if program.options.set.get(&def) is Some(first) {
         let first = first.at
         program.errors.push(SemaError.Package(PackageError.OptionTwice(at:, first:)))

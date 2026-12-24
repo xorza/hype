@@ -139,11 +139,11 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
             }
             tokens.get(TokenId.new(after)).start
         },
-        None => whole.start,
+        None => whole.start(),
     }
     let end = match body {
         Some(body) => tokens.get(body).start,
-        None => whole.end,
+        None => whole.end(),
     }
     // Lines below stand as deep as the first is.
     let line = match text[..start].rfind('\n') {

@@ -14,7 +14,7 @@ use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}
 use joins.Joins
 use live.Live
-use memory.{Known, NOTHING}
+use memory.{Cells, NOTHING}
 use order.Order
 use pieces.{Piece, Pieces}
 use preds.Preds
@@ -83,7 +83,7 @@ struct Way {
     /// The block it is from goes on as the one it leads to.
     is_open: bool,
     /// What is known to be in memory as it is taken.
-    memory: Known,
+    memory: Cells,
     next: Option[usize],
 }
 
@@ -294,7 +294,7 @@ impl Rewriter {
             nth += 1
         }
         if first.is_open {
-            self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+            self.blocks[id.index()] = Some(self.writer.block())
             self.assign(id, 0)
         } else {
             self.params(old, id)
@@ -388,7 +388,7 @@ impl Rewriter {
             nth += 1
         }
         let start = self.writer.start(self.classes.as_slice())
-        self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+        self.blocks[id.index()] = Some(self.writer.block())
         self.assign(id, start)
     }
 
@@ -590,7 +590,7 @@ impl Rewriter {
         let is_yes_split = self.is_taking(yes)
         let is_no_split = self.is_taking(no)
         // Those come next, by their place past every old one.
-        let next = old.blocks.len() + self.writer.block() + 1
+        let next = old.blocks.len() + self.writer.block().index() + 1
         let to_yes = if is_yes_split { BlockId.new(next) } else { yes }
         let next = if is_yes_split { next + 1 } else { next }
         let to_no = if is_no_split { BlockId.new(next) } else { no }

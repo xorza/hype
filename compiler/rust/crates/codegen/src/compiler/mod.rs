@@ -149,7 +149,6 @@ impl<M: MacroAssembler> Compiler<M> {
                 offset: start + link.at,
                 kind: link.kind,
                 target: link.target,
-                addend: 0,
             });
         }
     }

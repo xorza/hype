@@ -8,3 +8,5 @@
   says that `paired` is not of the shape its trait declares.
 - A call whose generic argument the place states, but whose own argument is of a wrong type, is told of twice: with `struct Of[T, comptime N: usize]`,
   `let x: Of[u8, 2] = Of.new(true)` says that nothing states `N` as well as that a `bool` is no `u8`.
+- A bound that names no trait is told of three times: `fn f[T: Missing](t: T.Item) { t.go() }` says that `Missing` is not declared, that `T` has no associated
+  type `Item`, and that `T` has no method `go`.

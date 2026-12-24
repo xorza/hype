@@ -12,7 +12,7 @@ use core.cmp.{Eq, max}
 use core.float.f64_of
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hir.{Expr, Pat, PatId}
@@ -185,6 +185,32 @@ impl Usefulness {
     }
 }
 
+/// Rows of patterns, a pattern for each column.
+struct Rows { flats: Vec[usize], width: usize, count: usize }
+
+impl Rows {
+    fn new(heap: Heap, width: usize) -> Rows {
+        Rows(flats: Vec.new(heap), width:, count: 0)
+    }
+
+    fn row(self: &Self, nth: usize) -> &[usize] {
+        &self.flats[nth * self.width..(nth + 1) * self.width]
+    }
+
+    /// Adds a row of `first`, then `rest`.
+    fn push(self: &mut Self, first: &[usize], rest: &[usize]) {
+        assert(first.len() + rest.len() == self.width)
+        self.flats.push_all(first)
+        self.flats.push_all(rest)
+        self.count += 1
+    }
+
+    fn truncate(self: &mut Self, count: usize) {
+        self.flats.truncate(count * self.width)
+        self.count = count
+    }
+}
+
 impl Check {
     fn check(
         self: &mut Self,
@@ -205,13 +231,13 @@ impl Check {
         let cases = Cases(arms:, alternatives: alternatives.move(), runs: runs.move())
         // Whether each case is useful after those before it that keep values from it.
         mut is_useful: Vec[bool] = Vec.new(self.heap)
-        mut rows: Vec[Vec[usize]] = Vec.new(self.heap)
+        mut rows = Rows.new(self.heap, tys.len())
         for nth in 0..arms.len() {
-            let before = rows.len()
+            let before = rows.count
             for case in cases.runs[nth] {
                 let flats = cases.alternatives[case].flats.as_slice()
-                is_useful.push(self.useful(rows.as_slice(), flats)? is Some(_))
-                rows.push(Vec.from_slice(self.heap, flats))
+                is_useful.push(self.useful(&rows, flats)? is Some(_))
+                rows.push(flats, &[])
             }
             // What its guard refuses is left to the arms after it.
             if arms[nth].is_guarded {
@@ -237,7 +263,7 @@ impl Check {
         for ty in tys {
             wilds.push(self.flat(*ty, FlatKind.Wild))
         }
-        if self.useful(rows.as_slice(), wilds.as_slice())? is Some(witness) {
+        if self.useful(&rows, wilds.as_slice())? is Some(witness) {
             mut value = String.new(self.heap)
             mut grows: Option[DefId] = None
             for back in 0..witness.len() {
@@ -303,15 +329,14 @@ impl Check {
         for case in of {
             let flats = cases.alternatives[*case].flats.as_slice()
             // Useful after no rows, and after all before it not.
-            mut rows: Vec[Vec[usize]] = Vec.new(self.heap)
+            mut rows = Rows.new(self.heap, flats.len())
             for before in 0..*case {
                 let arm = cases.arm_of(before)
                 if arm != own && cases.arms[arm].is_guarded {
                     continue
                 }
-                let row = cases.alternatives[before].flats.as_slice()
-                rows.push(Vec.from_slice(self.heap, row))
-                if self.useful(rows.as_slice(), flats)? is None {
+                rows.push(cases.alternatives[before].flats.as_slice(), &[])
+                if self.useful(&rows, flats)? is None {
                     last = max(last, before)
                     break
                 }
@@ -430,11 +455,11 @@ impl Check {
         Ok(cases.move())
     }
 
-    /// Whether a pattern is useful after `rows`, all of one width: where it is, the value it
-    /// matches and they do not, column by column, the last first.
+    /// Whether a pattern is useful after `rows`: where it is, the value it matches and they do not,
+    /// column by column, the last first.
     fn useful(
         self: &mut Self,
-        rows: &[Vec[usize]],
+        rows: &Rows,
         pattern: &[usize],
     ) -> Result[Option[Vec[Witness]], TooComplex] {
         self.steps += 1
@@ -442,7 +467,7 @@ impl Check {
             fail TooComplex()
         }
         if pattern.is_empty() {
-            if rows.is_empty() {
+            if rows.count == 0 {
                 return Some(Vec.new(self.heap))
             }
             return Ok(None)
@@ -457,8 +482,8 @@ impl Check {
             .Wild => { },
         }
         mut seen: Vec[Ctor] = Vec.new(self.heap)
-        for row in rows {
-            match self.flats[row[0]].kind {
+        for nth in 0..rows.count {
+            match self.flats[rows.row(nth)[0]].kind {
                 .Ctor(ctor:, ..) => {
                     if !seen.contains(&ctor) {
                         seen.push(ctor)
@@ -487,13 +512,14 @@ impl Check {
                 Witness.Ctor(ctor:, ty:, fields: fields.move())
             },
         }
-        mut others: Vec[Vec[usize]] = Vec.new(self.heap)
-        for row in rows {
+        mut others = Rows.new(self.heap, rest.len())
+        for nth in 0..rows.count {
+            let row = rows.row(nth)
             if self.flats[row[0]].kind is .Wild {
-                others.push(Vec.from_slice(self.heap, &row[1..]))
+                others.push(&row[1..], &[])
             }
         }
-        mut witness = self.useful(others.as_slice(), rest)? else { return Ok(None) }
+        mut witness = self.useful(&others, rest)? else { return Ok(None) }
         witness.push(missing.move())
         Ok(Some(witness.move()))
     }
@@ -502,7 +528,7 @@ impl Check {
     /// useful after `rows`.
     fn useful_as(
         self: &mut Self,
-        rows: &[Vec[usize]],
+        rows: &Rows,
         ty: TyId,
         ctor: Ctor,
         mut first: Vec[usize],
@@ -511,9 +537,7 @@ impl Check {
         let arity = first.len()
         first.push_all(rest)
         let specialized = self.specialize(rows, ty, ctor)
-        mut witness = self.useful(specialized.as_slice(), first.as_slice())? else {
-            return Ok(None)
-        }
+        mut witness = self.useful(&specialized, first.as_slice())? else { return Ok(None) }
         mut fields: Vec[Witness] = Vec.new(self.heap)
         for _ in 0..arity {
             fields.push(witness.pop() else { panic("a witness has a value for each column") })
@@ -524,10 +548,11 @@ impl Check {
 
     /// The rows whose first pattern matches a value of `ctor`, that pattern taken apart into
     /// its fields' before the rest.
-    fn specialize(self: &mut Self, rows: &[Vec[usize]], ty: TyId, ctor: Ctor) -> Vec[Vec[usize]] {
+    fn specialize(self: &mut Self, rows: &Rows, ty: TyId, ctor: Ctor) -> Rows {
         let wilds = self.wilds(ty, ctor)
-        mut specialized: Vec[Vec[usize]] = Vec.new(self.heap)
-        for row in rows {
+        mut specialized = Rows.new(self.heap, wilds.len() + rows.width - 1)
+        for nth in 0..rows.count {
+            let row = rows.row(nth)
             let fields = match self.flats[row[0]].kind {
                 .Wild => wilds.as_slice(),
                 .Ctor(ctor: other, fields:) => if other == ctor {
@@ -536,11 +561,9 @@ impl Check {
                     continue
                 },
             }
-            mut whole = Vec.from_slice(self.heap, fields)
-            whole.push_all(&row[1..])
-            specialized.push(whole.move())
+            specialized.push(fields, &row[1..])
         }
-        specialized
+        specialized.move()
     }
 
     /// How the constructors `seen` in a column of `ty` split its values.

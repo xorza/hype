@@ -739,7 +739,7 @@ impl Server {
         let name = document.get("uri")?.text()?
         match method {
             "textDocument/didOpen" => {
-                let version = document.get("version")?.number()?
+                let version = version_of(document)
                 let text = document.get("text")?.text()?
                 self.end_questions(name, out)
                 self.documents.insert(name, Document.new(self.heap, name, version, text)?)
@@ -747,7 +747,7 @@ impl Server {
                 self.tell_alone(name, out)
             },
             "textDocument/didChange" => {
-                let version = document.get("version")?.number()?
+                let version = version_of(document)
                 // Each is the whole text, so the last is what counts.
                 mut text: Option[&Str] = None
                 for change in params.get("contentChanges")?.items() {
@@ -894,7 +894,7 @@ fn completion_in(
     let file = file_at(program, uri)?
     program.complete_at(CURSOR_NAME)
     program.read_program(RUN)
-    check_cursor(program, file, asked.word.start)
+    check_cursor(program, file, asked.word.start())
     completion(program, file, asked, document.source.text())
 }
 
@@ -949,4 +949,11 @@ fn tells_files(params: Option[Value]) -> Option[()] {
 fn redraws(params: Option[Value], what: &Str) -> Option[()] {
     let workspace = params?.get("capabilities")?.get("workspace")?
     workspace.get(what)?.get("refreshSupport")?.is_true().then(|| ())
+}
+
+/// The editor's number for the text of a document: some say `null`, as
+/// [the protocol once let them](https://microsoft.github.io/language-server-protocol/specifications/specification-3-15/#versionedTextDocumentIdentifier),
+/// and the text is new all the same.
+fn version_of(document: Value) -> Option[&Str] {
+    document.get("version")?.number()
 }

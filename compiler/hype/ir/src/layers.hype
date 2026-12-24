@@ -1,3 +1,4 @@
+use collections.groups.Groups
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.panic.assert
@@ -6,9 +7,8 @@ use core.vec.Vec
 /// The order functions are finished in, so that each has those it calls ready: layer by layer, where
 /// one calls only what is in the layers before its own, and itself or others of its ring.
 pub struct Layers {
-    /// The functions, by their places in the program, in runs by the layer.
-    list: Vec[usize],
-    starts: Vec[usize],
+    /// The functions of each, by their places in the program and in their order.
+    of: Groups[usize],
     /// Whether each calls itself, by itself or through others.
     are_rings: Vec[bool],
 }
@@ -130,38 +130,22 @@ impl Layers {
                 layer_count = max(layer_count, layer + 1)
             }
         }
-        Layers.sorted(heap, layer_of.as_slice(), layer_count, are_rings.move())
-    }
-
-    /// Those of each layer in the order of their places.
-    fn sorted(heap: Heap, layer_of: &[usize], layer_count: usize, are_rings: Vec[bool]) -> Self {
-        // How many each has, two places on, so that the sums are where they start, a place on.
-        mut starts: Vec[usize] = Vec.filled(heap, layer_count + 2, 0_usize)
-        for layer in layer_of {
-            starts[*layer + 2] += 1
-        }
-        for nth in 2..layer_count + 2 {
-            let before = starts[nth - 1]
-            starts[nth] += before
-        }
-        mut list: Vec[usize] = Vec.filled(heap, layer_of.len(), 0_usize)
-        // Each start is moved to the end of its own, where the next one's is.
-        for function in 0..layer_of.len() {
-            let layer = layer_of[function]
-            let at = starts[layer + 1]
-            list[at] = function
-            starts[layer + 1] = at + 1
-        }
-        Layers(list: list.move(), starts: starts.move(), are_rings: are_rings.move())
+        mut of: Groups[usize] = Groups.new(heap)
+        of.fill(layer_count, 0, |give| {
+            for function in 0..layer_of.len() {
+                give(layer_of[function], function)
+            }
+        })
+        Layers(of: of.move(), are_rings: are_rings.move())
     }
 
     pub fn count(self: &Self) -> usize {
-        self.starts.len() - 2
+        self.of.count()
     }
 
     /// The functions of a layer.
     pub fn of(self: &Self, layer: usize) -> &[usize] {
-        &self.list[self.starts[layer]..self.starts[layer + 1]]
+        self.of.of(layer)
     }
 
     /// Whether a function calls itself, by itself or through others.

@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use codegen::CodegenError;
 use sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program};
 use source::Severity;
-use target::{Os, Target};
+use target::{Arch, Os, Target};
 
 use crate::destination;
 use crate::error::{BuildError, InterpretError, LoadError};
@@ -173,7 +173,12 @@ impl Session {
                 )
             }
             BuildError::Codegen(CodegenError::FunctionTooLarge { instance }) => {
-                format!("error: `{}` is more than 1 MiB of code", path(*instance))
+                // As far as a branch of it reaches.
+                let most = match self.program.target().arch {
+                    Arch::Aarch64 => "1 MiB",
+                    Arch::X86_64 => "2 GiB",
+                };
+                format!("error: `{}` is more than {most} of code", path(*instance))
             }
             BuildError::Link(error) => format!("error: {error}"),
             BuildError::Output { path, source } => {

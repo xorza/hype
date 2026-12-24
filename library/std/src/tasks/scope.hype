@@ -1,6 +1,9 @@
 //! What is stopped as one.
 
+use core.panic.assert
+use core.ptr.from_address
 use core.sync.Atomic
+use erased.Erased
 use tasks.group.Group
 use tasks.task.{Task, is_at}
 
@@ -85,6 +88,58 @@ impl Scope {
                 scope = if is_at(last, at) { None } else { (*at).outer }
             }
             Task.call(task)
+        }
+    }
+}
+
+test "a stop reaches what the scope waits for, and nothing around it" {
+    unsafe {
+        // Each is in a queue already, so a call does nothing, and no turn is taken: any word is a
+        // scheduler and a worker.
+        let job = Erased.new("")
+        mut tasks = [
+            Task.new(from_address(8), from_address(8), job, None, 0),
+            Task.new(from_address(8), from_address(8), job, None, 1),
+            Task.new(from_address(8), from_address(8), job, None, 2),
+            Task.new(from_address(8), from_address(8), job, None, 3),
+            Task.new(from_address(8), from_address(8), job, None, 4),
+        ]
+        for nth in 0..5_usize {
+            let task: *mut Task = &mut tasks[nth]
+            (*task).scope = &mut (*task).whole
+            (*task).whole.task = task
+        }
+        let root: *mut Task = &mut tasks[0]
+        // The whole of the first waits for the second, and a part of it for the third and the fourth, of
+        // which the third waits for the fifth.
+        mut whole = Group.new(root, None, false)
+        Group.open(&mut whole)
+        mut part = Scope.new(root, Some((*root).scope))
+        (*root).scope = &mut part
+        mut inner = Group.new(root, None, false)
+        Group.open(&mut inner)
+        mut below = Group.new(&mut tasks[2], None, false)
+        Group.open(&mut below)
+        let groups: Array[*mut Group, 5] = [
+            &mut whole,
+            &mut whole,
+            &mut inner,
+            &mut inner,
+            &mut below,
+        ]
+        for nth in 1..5_usize {
+            tasks[nth].group = Some(groups[nth])
+            Group.add(groups[nth], &mut tasks[nth])
+        }
+
+        Scope.stop(&mut part)
+        assert(part.is_stopped.load())
+        for nth in 0..5_usize {
+            assert(tasks[nth].whole.is_stopped.load() == (nth >= 2))
+        }
+        Scope.stop(&mut tasks[0].whole)
+        for nth in 0..5_usize {
+            assert(tasks[nth].whole.is_stopped.load())
         }
     }
 }

@@ -592,7 +592,7 @@ impl Resolver {
     pub fn at_run(self: &Self, first: NodeId, last: NodeId) -> Location {
         let first = self.at(first)
         let last = self.at(last)
-        Location(file: first.file, span: Span(start: first.span.start, end: last.span.end))
+        Location(file: first.file, span: Span.new(first.span.start(), last.span.end()))
     }
 
     pub fn at_token(self: &Self, token: TokenId) -> Location {
@@ -837,6 +837,11 @@ impl Resolver {
         let gathered = replace(&mut self.gathered, None) else { panic("set above") }
         self.program.conditions.set_impl(block, gathered)
         result
+    }
+
+    /// Whether the header of an `impl` block is being read, before the bounds of its parameters are.
+    pub fn is_in_header(self: &Self) -> bool {
+        self.gathered is Some(_)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named

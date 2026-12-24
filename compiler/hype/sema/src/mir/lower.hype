@@ -474,17 +474,7 @@ impl Lowerer {
 
     /// Where a binding is: its local, or where a closure being lowered holds it.
     fn binding_place(self: &Self, binding: BindingId) -> Place {
-        match {
-            mut found = None
-            for item in &self.elsewhere {
-                let (binding: held, ..) = item
-                if held == &binding {
-                    found = Some(item)
-                    break
-                }
-            }
-            found
-        } {
+        match self.elsewhere.iter().find(|held| held.binding == binding) {
             Some((place:, ..)) => *place,
             None => Place.whole(self.local(binding)),
         }
@@ -1812,7 +1802,7 @@ impl Lowerer {
     fn hold(self: &mut Self, subjects: &[Subject], held: &mut Vec[Held]) {
         for subject in subjects {
             if subject.taking == Taking.Read {
-                let lent = self.shared_ref(subject.ty)
+                let lent = self.lent_ty(subject.ty)
                 let lent = self.flag_local(lent)
                 self.lend_to(lent, subject.place, subject.read_node, subject.read_node)
                 held.push(Held(lent:, subject: *subject))
@@ -1822,14 +1812,10 @@ impl Lowerer {
 
     fn release(self: &mut Self, held: &[Held]) {
         for Held(lent:, subject:) in held {
-            let read = self.shared_ref(subject.ty)
+            let read = self.lent_ty(subject.ty)
             let read = self.flag_local(read)
             self.push(read, Rvalue.Use(Operand.Copy(*lent)), subject.read_node)
         }
-    }
-
-    fn shared_ref(self: &mut Self, pointee: TyId) -> TyId {
-        self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
     }
 
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
@@ -1983,7 +1969,7 @@ impl Lowerer {
             let place = if pats.iter().any(|pat| self.is_lent(*pat, binding)) {
                 self.flag_local(ty)
             } else {
-                let lent = self.shared_ref(ty)
+                let lent = self.lent_ty(ty)
                 let lent = self.flag_local(lent)
                 self.part(lent, Projection.Deref)
             }
@@ -2271,7 +2257,7 @@ impl Lowerer {
         node: NodeId,
     ) -> Place {
         let text_ty = self.program.types.intern(TyKind.StrTy)
-        let reference = self.shared_ref(text_ty)
+        let reference = self.lent_ty(text_ty)
         let bool_ty = self.program.types.intern(TyKind.Bool)
         let lent = self.flag_local(reference)
         self.lend_to(lent, place, read_node, node)

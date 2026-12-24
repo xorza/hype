@@ -126,22 +126,27 @@ impl Releases {
         Ok(hash)
     }
 
-    /// Whether the commit of `origin` has `other`, of the same repository, in its history. `by` is the
-    /// manifest that asks for the first.
-    pub fn holds(self: &mut Self, origin: &Origin, other: At, by: &Str) -> Result[bool, LoadError]
+    /// Whether the commit of `origin` has that of `other`, of the same repository, in its history. `by` is
+    /// the manifest that asks for the first.
+    pub fn holds(
+        self: &mut Self,
+        origin: &Origin,
+        other: &Origin,
+        by: &Str,
+    ) -> Result[bool, LoadError]
             uses Clock, Env, Fs, Processes {
         let heap = self.heap
         let repository = origin.repository.as_str()
-        if self.open_cache()?.history(repository, origin.at, other) is Some(holds) {
+        if self.open_cache()?.history(origin, other) is Some(holds) {
             return Ok(holds)
         }
         self.may_fetch(origin, by)?
         let (cache:, git:) = self.fetching()?
         cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
-            match git.holds(place.as_str(), repository, origin.at, other) {
+            match git.holds(place.as_str(), repository, origin.at, other.at) {
                 Ok(holds) => {
-                    cache.keep_history(scratch, repository, origin.at, other, holds)?
+                    cache.keep_history(scratch, origin, other, holds)?
                     Ok(holds)
                 },
                 Err(cause) => fail unusable(heap, by, repository, Some(origin.at), cause.move()),

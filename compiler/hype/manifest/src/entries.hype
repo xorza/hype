@@ -94,7 +94,7 @@ impl Reader {
             }
             if pieces.len() == 1 && self.ast.node(pieces[0]) == Node.StrText {
                 let span = self.ast.span(self.text, pieces[0])
-                return Some(&self.text[span.start..span.end])
+                return Some(&self.text[span.start()..span.end()])
             }
         }
         self.expected(Form.Text, value)

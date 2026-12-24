@@ -1762,10 +1762,7 @@ impl Borrowck {
                 None => None,
             },
             at: self.location(self.node(at)),
-            mutability: match borrow {
-                .Shared => Mutability.Shared,
-                .Mutable | .TwoPhase => Mutability.Mutable,
-            },
+            mutability: borrow.mutability(),
         )
     }
 

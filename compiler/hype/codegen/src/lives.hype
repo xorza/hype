@@ -1,3 +1,4 @@
+use collections.groups.Groups
 use collections.id.items_of
 use core.alloc.Heap
 use core.cmp.max
@@ -23,12 +24,10 @@ use x86_64.assembler.X64Assembler
 /// A place in the function is a number: an instruction's index and its block's together, and a block's
 /// end is one past its last instruction's, so each has its own.
 pub struct Lives {
-    /// The places a value is read at, in runs by its index, in their order.
-    reads: Vec[Read],
-    starts: Vec[u32],
-    /// The values given in another block that each block holds as it begins, in runs by its index.
-    entering: Vec[ValueId],
-    entering_starts: Vec[u32],
+    /// The places each value is read at, by its index, in their order.
+    reads: Groups[Read],
+    /// The values given in another block that each block holds as it begins, by its index.
+    entering: Groups[ValueId],
     /// The last place each value is held at in the blocks' order, by its index.
     reach: Vec[u32],
     /// The same as `entering`, by value.
@@ -55,10 +54,8 @@ pub fn end_place(function: &Function, block: BlockId) -> u32 {
 impl Lives {
     pub fn new(heap: Heap) -> Self {
         Lives(
-            reads: Vec.new(heap),
-            starts: Vec.new(heap),
-            entering: Vec.new(heap),
-            entering_starts: Vec.new(heap),
+            reads: Groups.new(heap),
+            entering: Groups.new(heap),
             reach: Vec.new(heap),
             found: Vec.new(heap),
             seen: Vec.new(heap),
@@ -67,7 +64,11 @@ impl Lives {
     }
 
     pub fn find(self: &mut Self, function: &Function, selected: &Selected, preds: &Preds) {
-        self.find_reads(function, selected)
+        self.reads.fill(function.insts.len(), Read(at: 0, block: ENTRY), |give| {
+            each_read(function, selected, |value, at, block| {
+                give(value.index(), Read(at:, block:))
+            })
+        })
         self.found.clear()
         self.seen.clear()
         self.seen.resize(function.blocks.len(), None)
@@ -82,37 +83,22 @@ impl Lives {
                 }
             }
         }
-
-        // By block: how many each has, a place on, so that the sums are where they start.
-        let count = function.blocks.len()
-        self.entering_starts.clear()
-        self.entering_starts.resize(count + 2, 0)
-        for (block:, ..) in &self.found {
-            self.entering_starts[block.index() + 2] += 1
-        }
-        for nth in 2..count + 2 {
-            let before = self.entering_starts[nth - 1]
-            self.entering_starts[nth] += before
-        }
-        self.entering.clear()
-        self.entering.resize(self.found.len(), ValueId.new(0))
-        for (block:, value:) in &self.found {
-            let at = self.entering_starts[block.index() + 1]
-            self.entering[usize.from(at)] = *value
-            self.entering_starts[block.index() + 1] = at + 1
-        }
+        let found = &self.found
+        self.entering.fill(function.blocks.len(), ValueId.new(0), |give| {
+            for (block:, value:) in found {
+                give(block.index(), *value)
+            }
+        })
     }
 
     /// The values given in another block that a block holds as it begins.
     pub fn entering(self: &Self, block: BlockId) -> &[ValueId] {
-        let start = usize.from(self.entering_starts[block.index()])
-        &self.entering[start..usize.from(self.entering_starts[block.index() + 1])]
+        self.entering.of(block.index())
     }
 
     /// Where a value is read, in the blocks' order.
     pub fn reads(self: &Self, value: ValueId) -> &[Read] {
-        let start = usize.from(self.starts[value.index()])
-        &self.reads[start..usize.from(self.starts[value.index() + 1])]
+        self.reads.of(value.index())
     }
 
     /// The last place a value is held at.
@@ -120,32 +106,12 @@ impl Lives {
         self.reach[value.index()]
     }
 
-    fn find_reads(self: &mut Self, function: &Function, selected: &Selected) {
-        let count = function.insts.len()
-        self.starts.clear()
-        self.starts.resize(count + 2, 0)
-        each_read(function, selected, |value, _, _| self.starts[value.index() + 2] += 1)
-        for nth in 2..count + 2 {
-            let before = self.starts[nth - 1]
-            self.starts[nth] += before
-        }
-        self.reads.clear()
-        self.reads.resize(usize.from(self.starts[count + 1]), Read(at: 0, block: ENTRY))
-        each_read(function, selected, |value, at, block| {
-            let to = self.starts[value.index() + 1]
-            self.reads[usize.from(to)] = Read(at:, block:)
-            self.starts[value.index() + 1] = to + 1
-        })
-    }
-
     /// Finds where a value that `given` gives is held: in each block between that and a block that
     /// reads it.
     fn hold(self: &mut Self, function: &Function, preds: &Preds, value: ValueId, given: BlockId) {
-        let start = usize.from(self.starts[value.index()])
-        let end = usize.from(self.starts[value.index() + 1])
         mut reach = 0_u32
-        for nth in start..end {
-            let Read(at:, block:) = self.reads[nth]
+        for read in self.reads.of(value.index()) {
+            let Read(at:, block:) = *read
             reach = max(reach, at)
             self.waiting.push(block)
             // Each block holds the value as it begins once.

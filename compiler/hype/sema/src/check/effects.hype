@@ -98,20 +98,14 @@ pub(parent) fn in_force(
         .Comptime => EffectUser.Comptime,
         _ => EffectUser.Function(function),
     }
-    let found = {
-        mut found = None
-        for back in 0..checker.walk.in_force.len() {
-            let in_force = &checker.walk.in_force[checker.walk.in_force.len() - 1 - back]
-            if in_force.effect_def == effect_def {
-                found = Some(in_force)
-                break
+    if user is .Function(..) {
+        let in_force = checker.walk.in_force.as_slice()
+        for back in 0..in_force.len() {
+            let InForce(effect_def: of, binding:, ..) = in_force[in_force.len() - 1 - back]
+            if of == effect_def {
+                return binding
             }
         }
-        found
-    }
-    match user, found {
-        .Function(..), Some(in_force) => { return in_force.binding },
-        _, _ => { },
     }
     let at = checker.names.at(node)
     fail checker.names.error(

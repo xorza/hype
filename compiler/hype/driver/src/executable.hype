@@ -132,7 +132,12 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
         },
         .FunctionTooLarge(instance) => {
             let instance = instance_name(program, program.instances[instance])
-            String.from(heap, "error: `${instance}` is more than 1 MiB of code")
+            // As far as a branch of it reaches.
+            let most = match program.target.arch {
+                .Aarch64 => "1 MiB",
+                .X86_64 => "2 GiB",
+            }
+            String.from(heap, "error: `${instance}` is more than ${most} of code")
         },
     }
 }

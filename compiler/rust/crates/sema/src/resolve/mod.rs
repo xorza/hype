@@ -723,6 +723,11 @@ impl<'p> Resolver<'p> {
         result
     }
 
+    /// Whether the header of an `impl` block is being read, before the bounds of its parameters are.
+    pub(crate) const fn is_in_header(&self) -> bool {
+        self.gathered.is_some()
+    }
+
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
     /// at `at`, where it is deprecated.
     pub(crate) fn used_variant(&mut self, def: DefId, variant: u32, at: Location) {

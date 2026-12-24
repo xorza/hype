@@ -54,7 +54,7 @@ impl AskedText {
             return None
         }
         let asked = String.from(heap, "${&text[..start]}${CURSOR_NAME}${&text[end..]}")
-        Some(AskedText(text: asked.move(), word: Span(start:, end:), cursor:))
+        Some(AskedText(text: asked.move(), word: Span.new(start, end), cursor:))
     }
 }
 
@@ -145,8 +145,8 @@ export fn completion(
 ) -> Option[Completion] {
     let slot = program.cursor.as_ref()?.slot.as_ref()?
     let module = program.file_modules[file]?
-    let typed = &text[asked.word.start..asked.cursor]
-    let after = &text[asked.word.end..]
+    let typed = &text[asked.word.start()..asked.cursor]
+    let after = &text[asked.word.end()..]
     mut offers = Offers(
         program:,
         module:,
@@ -157,7 +157,7 @@ export fn completion(
             program.heap,
             program.ast(file),
             asked.text.as_str(),
-            asked.word.start,
+            asked.word.start(),
         ),
         items: Vec.new(program.heap),
         away_count: 0,

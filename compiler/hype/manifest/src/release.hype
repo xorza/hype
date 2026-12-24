@@ -239,14 +239,16 @@ fn read_field[T](
 /// [no address has](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
 comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', '}']
 
-/// Whether `text` is an address by a transport that no one between can change what is read by. So none
-/// starts with a `-`, which `git` would take for an option.
+/// Whether `text` is an address by a transport that no one between can change what is read by. Neither it
+/// nor its host starts with a `-`, which `git`, or the `ssh` it runs, would take for
+/// [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117).
 export fn is_repository(text: &Str) -> bool {
     let rest = text.strip_prefix("https://") else {
         text.strip_prefix("ssh://") else { return false }
     }
     !rest.is_empty() &&
         !rest.starts_with('/') &&
+        !rest.starts_with('-') &&
         // What an address is written with, so it stands in a string as it is.
         rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
         !NO_ADDRESS.iter().any(|no| rest.contains(*no))

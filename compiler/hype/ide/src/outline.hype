@@ -128,9 +128,10 @@ impl Outline {
         kind: SymbolKind,
         inner: Option[NodeList],
     ) {
-        mut at = self.ast.span(self.text, id)
-        if self.ast.list(docs).first() is Some(first) {
-            at.start = self.ast.span(self.text, *first).start
+        let item = self.ast.span(self.text, id)
+        let at = match self.ast.list(docs).first() {
+            Some(first) => Span.new(self.ast.span(self.text, *first).start(), item.end()),
+            None => item,
         }
         let place = self.symbols.len()
         self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))
@@ -145,7 +146,7 @@ impl Outline {
     fn append(self: &Self, node: NodeId, out: &mut String) {
         let at = self.ast.span(self.text, node)
         mut is_first = true
-        for word in self.text[at.start..at.end].split_whitespace() {
+        for word in self.text[at.start()..at.end()].split_whitespace() {
             if !is_first {
                 out.append(" ")
             }
@@ -169,8 +170,8 @@ fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
             lines.append("  ")
         }
         let symbol = &symbols[nth]
-        let name = &text[symbol.name_at.start..symbol.name_at.end]
-        lines.append("${symbol.name} [${name}] ${symbol.at.start}..${symbol.at.end}\n")
+        let name = &text[symbol.name_at.start()..symbol.name_at.end()]
+        lines.append("${symbol.name} [${name}] ${symbol.at.start()}..${symbol.at.end()}\n")
         ends.push(symbol.end)
     }
     assert(lines.as_str() == expected)

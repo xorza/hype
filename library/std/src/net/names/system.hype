@@ -6,17 +6,18 @@
 use core.alloc.Heap
 use core.marker.Sync
 use core.mem.{align_of, size_of}
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
 use core.vec.Vec
 use intrinsics.heap_alloc
-use net.address.Ip
+use net.address.{Address, Ip}
 use net.calls.{libsystem, windows, ws2_32}
 use net.net_error.NetError
-use net.raw_address.RawAddress
+use net.raw_address.{RawAddress, family_number}
 use tasks.pool.{Block, Request}
+use tasks.source.Family
 use tasks.task.{Task, this_task}
 use threads.ThreadWork
 
@@ -128,9 +129,10 @@ impl Lookup {
             mut next = first
             while next != 0 && self.count < self.ips.len() {
                 let info: *Info = from_address(next)
-                let raw = RawAddress.read((*info).address, (*info).size)
-                self.ips[self.count] = raw.address().ip
-                self.count += 1
+                if ip_of(&*info) is Some(ip) {
+                    self.ips[self.count] = ip
+                    self.count += 1
+                }
                 next = (*info).next
             }
             comptime if target.os == Os.Windows {
@@ -143,6 +145,15 @@ impl Lookup {
             self.error = Some(NetError.NameNotFound)
         }
     }
+}
+
+/// The address of one of a system's answers, where it is of a kind this library has.
+unsafe fn ip_of(info: &Info) -> Option[Ip] {
+    let is_ip = info.family == family_number(Family.V4) || info.family == family_number(Family.V6)
+    if !is_ip {
+        return None
+    }
+    Some(unsafe { RawAddress.read(info.address, info.size) }.address().ip)
 }
 
 unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
@@ -176,4 +187,23 @@ fn error(code: i32) -> NetError {
             _ => NetError.NoAnswer,
         }
     }
+}
+
+test "an address that is none of IPv4 or IPv6 is passed over" {
+    let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0)
+    mut raw = RawAddress.of(v4, Family.V4)
+    mut info = Info(
+        flags: 0,
+        family: family_number(Family.V4),
+        kind: SOCK_STREAM,
+        protocol: 0,
+        size: raw.len,
+        rest: 0,
+        name: from_address(0),
+        address: raw.pointer(),
+        next: 0,
+    )
+    assert(unsafe { ip_of(&info) } == Some(v4.ip))
+    info.family = family_number(Family.Unix)
+    assert(unsafe { ip_of(&info) } is None)
 }

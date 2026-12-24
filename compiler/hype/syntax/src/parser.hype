@@ -15,6 +15,7 @@ use node.{
 }
 use parser.expression
 use parser.unclosed.Unclosed
+use source.hidden_char.is_control
 use source.span.Span
 use token.{TokenId, TokenKind}
 use tokens.token_text
@@ -561,7 +562,7 @@ impl Parser {
             return
         }
         if !self.unclosed.is_known {
-            self.broken.push(Span(start: 0, end: self.text.len()))
+            self.broken.push(Span.new(0, self.text.len()))
             return
         }
         // Where each error starts that no item so far holds. An item is after those in it, so the
@@ -570,12 +571,12 @@ impl Parser {
         mut nth = 0_usize
         for item in &self.items {
             let span = self.ast.span(self.text, *item)
-            while nth < count && self.ast.errors()[nth].at.start < span.end {
-                open.push(self.ast.errors()[nth].at.start)
+            while nth < count && self.ast.errors()[nth].at.start() < span.end() {
+                open.push(self.ast.errors()[nth].at.start())
                 nth += 1
             }
             let before = open.len()
-            while !open.is_empty() && open[open.len() - 1] >= span.start {
+            while !open.is_empty() && open[open.len() - 1] >= span.start() {
                 open.pop().drop()
             }
             if open.len() < before {
@@ -1053,7 +1054,7 @@ impl Parser {
     fn is_plain(self: &Self, at: usize) -> bool {
         token_text(self.ast.tokens(), self.text, TokenId.new(at))
             .chars()
-            .all(|c| c != '\\' && c >= ' ' && !(c >= '\x7f' && c <= '\u{9f}'))
+            .all(|c| c != '\\' && !is_control(c))
     }
 
     /// Whether the token here is the last of the parameters.

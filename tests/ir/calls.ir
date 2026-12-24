@@ -3,6 +3,7 @@ main.main
     s1: 8 align 8
     s2: 8 align 8
     s3: 8 align 8
+    s4: 0 align 1
 b0:
     Store[word](s0, 5)
     Store[word](s1, 3)
@@ -14,6 +15,7 @@ b0:
     v20: word = Load[word](s0)
     branch v20 != 6, b1, b2
 b1:
+    v27: word = Call main.both(s4, table main.main.{closure#2} as fn(&i64))
     return
 b2:
     Call main.halt()
@@ -61,8 +63,34 @@ main.once
 b0(v0: word, v1: word):
     v4: word = Call slot 1 of v1(v0, 3)
     return v4
+hype.core/ptr.*mut T.drop_in_place[main.main.{closure#2}]
+b0(v0: word):
+    return
+main.main.{closure#2}
+b0(v0: word, v1: word):
+    return
+main.both
+b0(v0: word, v1: word):
+    v3: word = Call main.any(v0, v1)
+    v5: word = Call main.one(v0, v1)
+    v6: word = Add[usize](v3, v5)
+    return v6
 main.halt
 b0:
     jump b1
 b1:
     jump b1
+main.any
+b0(v0: word, v1: word):
+    v3: word = Call main.size[&fn(&i64)](v0, v1)
+    return v3
+main.one
+b0(v0: word, v1: word):
+    v3: word = Call main.size[&fn(&i64) given params(0)](v0, v1)
+    return v3
+main.size[&fn(&i64)]
+b0(v0: word, v1: word):
+    return 8
+main.size[&fn(&i64) given params(0)]
+b0(v0: word, v1: word):
+    return 8

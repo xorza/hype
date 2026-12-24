@@ -78,8 +78,8 @@ export fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
         colors.push(NameColor(at:, kind:, is_declaration:, is_deprecated:))
     }
     colors.as_mut_slice().sort_by(|a, b| {
-        if a.at.start != b.at.start {
-            a.at.start.cmp(&b.at.start)
+        if a.at.start() != b.at.start() {
+            a.at.start().cmp(&b.at.start())
         } else if a.kind == b.kind {
             Ordering.Equal
         } else if a.kind == NameKind.Field {

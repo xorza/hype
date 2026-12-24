@@ -125,3 +125,18 @@ fn of_two[A: Iterator + Walk, B: Both, C: Same[i32] + Same[u8], D: IntoIterator,
     d: D.IntoIter.Item,
     e: E.Item,
 ) { }
+
+// The header of an impl is read before the bounds of its parameters.
+struct Held[T] { value: T }
+
+trait Holds[T] { }
+
+impl[I: Iterator] Holds[I.Item] for Held[I] { }
+
+impl[I: Iterator] Held[I.Item] { }
+
+// A trait with a parameter that is wrong bounds nothing, so it alone is reported.
+trait Sized[comptime N: Missing] {
+    type Item
+    fn first(self: &Self) -> Self.Item
+}

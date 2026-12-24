@@ -953,17 +953,10 @@ fn bind(
         let frame = &checker.walk.or_frames[checker.walk.or_frames.len() - 1 - back]
         let end = frame.first_end else { continue }
         let at = checker.names.at_token(token)
-        let found = {
-            mut found = None
-            for at in frame.first..end {
-                if checker.walk.or_names[at].name == name {
-                    found = Some(at)
-                    break
-                }
-            }
-            found
-        }
-        let slot = found else {
+        let found = checker.walk.or_names[frame.first..end]
+            .iter()
+            .position(|held| held.name == name)
+        let nth = found else {
             checker.names
                 .error(
                     SemaError.Pattern(PatternError.OrBinding(name:, differs: OrDiffers.Extra, at:)),
@@ -971,6 +964,7 @@ fn bind(
                 .drop()
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
+        let slot = frame.first + nth
         let OrName(binding: first, seen:, ..) = checker.walk.or_names[slot]
         if seen is Some(seen) {
             let first = checker.names.at_token(seen)

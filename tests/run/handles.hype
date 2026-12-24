@@ -173,9 +173,13 @@ impl Processes for Scripted {
         Ok(Ended.Exited(self.status))
     }
 
-    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+    // One that starts with a status of 5 or more may not be killed.
+    fn kill(self: &Self, child: &ChildFiles) -> Result[(), IoError] {
         self.stopped.add(self.status).drop()
-        Ok(Ended.Killed(9))
+        if self.status >= 5 {
+            fail IoError.NoPermission
+        }
+        Ok(())
     }
 }
 
@@ -195,8 +199,18 @@ fn children() -> Result[(), IoError]
         let two = started()
         with Processes = Scripted(status: 4, waited: &waited, stopped: &stopped) {
             let ended = one.wait()
-            let stopped = two.stop()
-            Out.print("${ended?}, ${stopped?}")
+            let stopped = match two.stop() {
+                Ok(stopped) => stopped,
+                Err(.NotKilled(child:, ..)) => child.wait()?,
+                Err(.Lost(why)) => fail why,
+            }
+            Out.print("${ended?}, ${stopped}")
+        }
+    }
+    with Processes = Scripted(status: 5, waited: &waited, stopped: &stopped) {
+        match started().stop() {
+            Err(.NotKilled(child:, why:)) => Out.print("${why}, ${child.wait()?}"),
+            Ok(_) | Err(.Lost(_)) => panic("it may not be killed"),
         }
     }
     Out.print("waited ${waited.load()}, stopped ${stopped.load()}")

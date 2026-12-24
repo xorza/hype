@@ -53,7 +53,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     }
     // Where it is declared, nothing calls it.
     let place = definitions(program, file, at)[0]
-    if place.file == file && place.span.start == at {
+    if place.file == file && place.span.start() == at {
         return None
     }
     let of = program.ast(node.file)
@@ -101,7 +101,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
         }
         let start = head.len()
         head.append(in_one_line(heap, said.as_str()).as_str())
-        all.push(Span(start:, end: head.len()))
+        all.push(Span.new(start, head.len()))
     }
     head.append(")")
     if ret is Some(ret) {

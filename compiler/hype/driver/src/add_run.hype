@@ -104,8 +104,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
             "added ${label}: ${name} ${at.shown(heap)} of `${origin.repository}`\n",
         ),
     }
-    print_all(told.as_str())
-    Ok(())
+    print_all(heap, told.as_str())
 }
 
 /// The folder of the package that is meant where none is named: the root, or the only one there is.

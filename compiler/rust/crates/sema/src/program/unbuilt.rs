@@ -47,6 +47,8 @@ pub(crate) enum Unbuilt {
     AssocThroughAssoc,
     /// An associated type of a type that is no parameter.
     AssocOfType,
+    /// An associated type in the header of an impl, whose bounds are read after it.
+    AssocInHeader,
     /// A default that gives or takes a parameter through a `fn`, in the type of a field.
     DefaultHoldsFn,
     /// A comptime value as an argument in the type of a field.
@@ -87,6 +89,7 @@ impl Unbuilt {
             Self::Block => "an `impl` block of this type, or of some arguments of it alone",
             Self::AssocThroughAssoc => "an associated type stated through another",
             Self::AssocOfType => "an associated type of a type that is known",
+            Self::AssocInHeader => "an associated type in the header of an impl",
             Self::DefaultHoldsFn => {
                 "a default with a `fn` of the type's parameter, in the type of a field"
             }

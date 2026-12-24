@@ -130,7 +130,7 @@ impl Dependency {
             _ => None,
         }
         let is_shared = reader.ast.node(value) == Node.Name &&
-            &reader.text[value_at.start..value_at.end] == SHARED
+            &reader.text[value_at.start()..value_at.end()] == SHARED
         match if is_shared { standing } else { None } {
             Some(.Alone) => reader.error(ManifestError.NoWorkspace(value_at)),
             Some(.Member(Some(_))) => if shared is None {

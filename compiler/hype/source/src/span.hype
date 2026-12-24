@@ -4,11 +4,27 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.hash.Hash
 use core.marker.Copy
+use core.panic.assert
 use source_file.FileId
 
 /// A run of bytes of a text, from `start` up to `end`.
 @derive(Copy, Eq, Hash, Show)
-export struct Span { export start: usize, export end: usize }
+export struct Span { start: usize, end: usize }
+
+impl Span {
+    export fn new(start: usize, end: usize) -> Span {
+        assert(start <= end)
+        Span(start:, end:)
+    }
+
+    export fn start(self: Self) -> usize {
+        self.start
+    }
+
+    export fn end(self: Self) -> usize {
+        self.end
+    }
+}
 
 /// A span and the file it is in.
 @derive(Copy, Eq, Hash, Show)

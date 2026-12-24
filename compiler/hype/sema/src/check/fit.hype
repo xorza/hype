@@ -8,6 +8,7 @@ use check.fallible.{is_err_returned, wrapped}
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.crosses
+use collections.all_below.all_below
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
@@ -507,20 +508,12 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bo
             is_same(checker, found, expected),
         .Tuple(found), .Tuple(expected) => {
             let count = checker.names.program.types.tuples.get(found).len()
-            count == checker.names.program.types.tuples.get(expected).len() && {
-                mut is_every = true
-                for nth in 0..count {
-                    if !({
-                        let found = checker.names.program.types.tuples.get(found)[nth]
-                        let expected = checker.names.program.types.tuples.get(expected)[nth]
-                        found.name == expected.name && is_same(checker, found.ty, expected.ty)
-                    }) {
-                        is_every = false
-                        break
-                    }
-                }
-                is_every
-            }
+            count == checker.names.program.types.tuples.get(expected).len() &&
+                all_below(count, |nth| {
+                    let found = checker.names.program.types.tuples.get(found)[nth]
+                    let expected = checker.names.program.types.tuples.get(expected)[nth]
+                    found.name == expected.name && is_same(checker, found.ty, expected.ty)
+                })
         },
         .Adt(def: found_def, args: found), .Adt(def: expected_def, args: expected) => found_def ==
             expected_def &&
@@ -550,21 +543,12 @@ pub(parent) fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: F
     let count = checker.names.program.types.lists.get(found.params).len()
     found.head.asyncness == expected.head.asyncness &&
         count == checker.names.program.types.lists.get(expected.params).len() &&
-        {
-            mut is_every = true
-            for nth in 0..count {
-                if !({
-                    let program = &checker.names.program
-                    let found = program.types.lists.get(found.params)[nth]
-                    let expected = program.types.lists.get(expected.params)[nth]
-                    is_same(checker, found, expected)
-                }) {
-                    is_every = false
-                    break
-                }
-            }
-            is_every
-        } &&
+        all_below(count, |nth| {
+            let program = &checker.names.program
+            let found = program.types.lists.get(found.params)[nth]
+            let expected = program.types.lists.get(expected.params)[nth]
+            is_same(checker, found, expected)
+        }) &&
         is_same(checker, found.ret, expected.ret)
 }
 
@@ -590,23 +574,14 @@ fn settled_given_params(checker: &mut Checker, fn_ty: FnTy) -> PositionsId {
 /// can as [`is_same`](Self::is_same) does.
 fn is_same_args(checker: &mut Checker, found: ArgsId, expected: ArgsId) -> bool {
     let count = checker.names.program.types.args.get(found).len()
-    {
-        mut is_every = true
-        for nth in 0..count {
-            if !({
-                let program = &checker.names.program
-                match program.types.args.get(found)[nth], program.types.args.get(expected)[nth] {
-                    .Ty(found), .Ty(expected) => is_same(checker, found, expected),
-                    .Value(found), .Value(expected) => is_same_value(checker, found, expected),
-                    _, _ => panic("one parameter takes one kind of argument"),
-                }
-            }) {
-                is_every = false
-                break
-            }
+    all_below(count, |nth| {
+        let program = &checker.names.program
+        match program.types.args.get(found)[nth], program.types.args.get(expected)[nth] {
+            .Ty(found), .Ty(expected) => is_same(checker, found, expected),
+            .Value(found), .Value(expected) => is_same_value(checker, found, expected),
+            _, _ => panic("one parameter takes one kind of argument"),
         }
-        is_every
-    }
+    })
 }
 
 /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`

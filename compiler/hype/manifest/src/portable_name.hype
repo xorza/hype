@@ -117,7 +117,7 @@ fn lowercase(heap: Heap, text: &Str) -> String {
     for byte in text.as_bytes() {
         folded.push(lowered(*byte))
     }
-    String.from_utf8(folded.move()) else { panic("a letter for a letter") }
+    String.from_bytes(folded.move()) else { panic("a letter for a letter") }
 }
 
 test "a path is one file on every system" fn(heap: Heap) {

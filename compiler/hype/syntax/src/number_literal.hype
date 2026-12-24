@@ -30,14 +30,14 @@ impl NumberLiteral {
         if number.error is Some(_) {
             return None
         }
-        let digits = &text[number.digits.start..number.digits.end]
+        let digits = &text[number.digits.start()..number.digits.end()]
         Some(
             NumberLiteral(
                 base: number.base,
                 // The underscore before a suffix is the suffix's.
                 digits: if digits.ends_with("_") { &digits[..digits.len() - 1] } else { digits },
                 has_point_or_exponent: number.kind == TokenKind.Float,
-                suffix: NumberType.from_name(&text[number.digits.end..]),
+                suffix: NumberType.from_name(&text[number.digits.end()..]),
             ),
         )
     }
@@ -75,6 +75,7 @@ impl NumberLiteral {
     }
 }
 
+@when(test)
 fn read(text: &Str) -> NumberLiteral {
     NumberLiteral.read(text) else { panic("a number with nothing wrong") }
 }

@@ -11,7 +11,7 @@ use function.Function
 use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.int
-use simplify.{bound, largest}
+use simplify.{bound, largest_word}
 use syntax.number_type.IntType
 
 /// Numbers without a sign, both ends among them.
@@ -21,16 +21,16 @@ pub struct Bounds { pub least: u64, pub most: u64 }
 comptime ALL: Bounds = Bounds(least: 0, most: 0xffff_ffff_ffff_ffff)
 
 /// What is known of each value, but what the instruction that gives it says.
-pub struct Known {
+pub struct KnownBounds {
     /// By the value's index, as far as any was learned.
     list: Vec[Bounds],
     /// What was known before each that was learned.
     before: Vec[(value: ValueId, bounds: Bounds)],
 }
 
-impl Known {
+impl KnownBounds {
     pub fn new(heap: Heap) -> Self {
-        Known(list: Vec.new(heap), before: Vec.new(heap))
+        KnownBounds(list: Vec.new(heap), before: Vec.new(heap))
     }
 
     pub fn clear(self: &mut Self) {
@@ -125,7 +125,7 @@ impl Known {
         }
         let a = self.of(function, lhs)
         let b = self.of(function, rhs)
-        let most = largest(ty)
+        let most = largest_word(ty)
         match op {
             .Add | .AddWrapping if op == BinOp.Add || fits(a.most, b.most, most) => {
                 // Where no run comes, a word may be known to be more than its type holds.
@@ -196,7 +196,7 @@ impl Known {
         let a = self.of(function, lhs)
         let b = self.of(function, rhs)
         match op {
-            .Add if fits(a.most, b.most, largest(ty)) => Some(BinOp.AddWrapping),
+            .Add if fits(a.most, b.most, largest_word(ty)) => Some(BinOp.AddWrapping),
             .Sub if a.least >= b.most => Some(BinOp.SubWrapping),
             _ => None,
         }
@@ -226,7 +226,7 @@ fn sum_up_to(a: u64, b: u64, most: u64) -> u64 {
 
 /// A function that loads a byte, and what a test of it with each of two numbers says.
 @when(test)
-struct Tried { function: Function, known: Known, byte: ValueId }
+struct Tried { function: Function, known: KnownBounds, byte: ValueId }
 
 impl Tried {
     fn new(heap: Heap) -> Self {
@@ -235,7 +235,7 @@ impl Tried {
         let base = function.insts.push(Inst(op: Op.Param, class: Class.Word, origin:))
         let load = Op.Load(access: Access.U8, from: Address.of(base))
         let byte = function.insts.push(Inst(op: load, class: Class.Word, origin:))
-        Tried(function: function.move(), known: Known.new(heap), byte:)
+        Tried(function: function.move(), known: KnownBounds.new(heap), byte:)
     }
 
     fn push(self: &mut Self, op: Op) -> ValueId {

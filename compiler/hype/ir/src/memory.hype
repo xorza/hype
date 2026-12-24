@@ -6,25 +6,27 @@ use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.panic.assert
 use core.vec.Vec
 use function.{Function, Slot}
-use inst.{Access, Address, ValueId}
+use inst.{Access, Address, Class, Inst, Op, Scaled, ValueId}
+use name.Name
 
 pub struct Memory {
     /// Every one known somewhere, in lists that go on from the last to the first, which places share.
     cells: Vec[Cell],
     /// What is known where the walk is.
-    pub now: Known,
+    pub now: Cells,
     /// Those of a list that are kept, from the last on.
     kept: Vec[Cell],
 }
 
 /// What is known at a place: a list of cells.
 @derive(Copy, Eq)
-pub struct Known { last: Option[usize], count: usize }
+pub struct Cells { last: Option[usize], count: usize }
 
 /// What is known at a place that is come to by a way not seen yet.
-pub comptime NOTHING: Known = Known(last: None, count: 0)
+pub comptime NOTHING: Cells = Cells(last: None, count: 0)
 
 @derive(Copy)
 struct Cell { at: Address, has: Has, next: Option[usize] }
@@ -174,7 +176,7 @@ impl Memory {
     }
 
     /// Knows what is known at two places, by both of which the walk comes here.
-    pub fn meet(self: &mut Self, a: Known, b: Known) {
+    pub fn meet(self: &mut Self, a: Cells, b: Cells) {
         self.now = a
         if a != b {
             // What is given before both is given before here.
@@ -192,7 +194,7 @@ impl Memory {
         }
     }
 
-    fn has(self: &Self, known: Known, cell: Cell) -> bool {
+    fn has(self: &Self, known: Cells, cell: Cell) -> bool {
         mut next = known.last
         // The cells of one list.
         while next is Some(nth) {
@@ -237,7 +239,7 @@ impl Memory {
         mut cell = cell
         cell.next = self.now.last
         self.cells.push(cell)
-        self.now = Known(last: Some(self.cells.len() - 1), count: self.now.count + 1)
+        self.now = Cells(last: Some(self.cells.len() - 1), count: self.now.count + 1)
     }
 }
 
@@ -279,4 +281,73 @@ fn is_apart(function: &Function, params: usize, a: Written, b: Written) -> bool 
         .Given | .Constant, .Slot(_) => true,
         _, _ => false,
     }
+}
+
+/// The instructions of the test, by what an address of each is of.
+@when(test)
+comptime GIVEN: usize = 0
+
+@when(test)
+comptime ALSO_GIVEN: usize = 1
+
+@when(test)
+comptime UNKNOWN: usize = 2
+
+@when(test)
+comptime SLOT: usize = 3
+
+@when(test)
+comptime OTHER_SLOT: usize = 4
+
+@when(test)
+comptime DATA: usize = 5
+
+@when(test)
+fn bytes(base: usize, offset: i32, size: u64) -> Written {
+    Written(to: Address(base: ValueId.new(base), index: None, offset:), size:)
+}
+
+test "two runs of bytes are apart where no byte can be in both" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    let slot = function.slots.push(Slot(size: 16, align: 8))
+    let other_slot = function.slots.push(Slot(size: 16, align: 8))
+    // The third is the parameter of a later block.
+    let ops = [
+        Op.Param,
+        Op.Param,
+        Op.Param,
+        Op.Slot(slot),
+        Op.Slot(other_slot),
+        Op.Name(Name.Text(Id.new(0))),
+    ]
+    for op in &ops {
+        function.insts.push(Inst(op: *op, class: Class.Word, origin: Id.new(0))).drop()
+    }
+    let cases = [
+        // Of one address, by where they are.
+        (a: bytes(GIVEN, 0, 8), b: bytes(GIVEN, 8, 8), is_apart: true),
+        (a: bytes(GIVEN, 0, 8), b: bytes(GIVEN, 7, 1), is_apart: false),
+        (a: bytes(GIVEN, 0, 8), b: bytes(GIVEN, 0, 8), is_apart: false),
+        (a: bytes(GIVEN, -4, 4), b: bytes(GIVEN, 0, 8), is_apart: true),
+        (a: bytes(GIVEN, -4, 5), b: bytes(GIVEN, 0, 8), is_apart: false),
+        // Of two, by what they are of, wherever in it.
+        (a: bytes(SLOT, 0, 8), b: bytes(OTHER_SLOT, 0, 8), is_apart: true),
+        (a: bytes(SLOT, 0, 8), b: bytes(GIVEN, 0, 8), is_apart: true),
+        (a: bytes(SLOT, 0, 8), b: bytes(DATA, 0, 8), is_apart: true),
+        (a: bytes(SLOT, 0, 8), b: bytes(UNKNOWN, 64, 8), is_apart: false),
+        (a: bytes(GIVEN, 0, 8), b: bytes(ALSO_GIVEN, 64, 8), is_apart: false),
+        (a: bytes(GIVEN, 0, 8), b: bytes(DATA, 64, 8), is_apart: false),
+        (a: bytes(UNKNOWN, 0, 8), b: bytes(DATA, 64, 8), is_apart: false),
+    ]
+    for (a:, b:, is_apart: expected) in &cases {
+        assert(is_apart(&function, 2, *a, *b) == *expected)
+        assert(is_apart(&function, 2, *b, *a) == *expected)
+    }
+    // Where the function is given one, the second is as the third.
+    assert(!is_apart(&function, 1, bytes(SLOT, 0, 8), bytes(ALSO_GIVEN, 0, 8)))
+    // An index may lead anywhere in the slot.
+    mut indexed = bytes(SLOT, 0, 8)
+    indexed.to.index = Some(Scaled(value: ValueId.new(GIVEN), by: 1))
+    assert(!is_apart(&function, 2, indexed, bytes(SLOT, 8, 8)))
+    assert(is_apart(&function, 2, indexed, bytes(OTHER_SLOT, 8, 8)))
 }

@@ -333,15 +333,15 @@ pub comptime INSTANCE_DEPTH_MAX: usize = 128
 pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
 
 /// The arguments of a definition with no generic parameters: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_ARGS: ArgsId = Id.new(0)
 
 /// The effects of a function that uses none: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_EFFECTS: EffectsId = Id.new(0)
 
 /// The given regions of a `fn` type as it is written: the first list, as
-/// [`check_into`](Self::check_into) interns it first.
+/// [`read_program`](read_program) interns it first.
 pub comptime NO_POSITIONS: PositionsId = Id.new(0)
 
 /// How many comptime values wait on each other at most: as deep as instances are made,

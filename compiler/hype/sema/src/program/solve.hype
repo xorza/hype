@@ -1,3 +1,4 @@
+use collections.all_below.all_below
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.Eq
@@ -91,11 +92,11 @@ pub struct Goal { pub(parent) trait_ref: TraitRef, pub(parent) env: Run }
 struct Search {
     pub(parent) env: Run,
     chain: Vec[Step],
-    /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
-    /// holds itself is so unless something else in it is not, as rustc's
-    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
-    /// goal that does not hold ends the search.
-    pub(parent) asked: Map[TraitRef, ()],
+    /// Each goal that holds, found once however many ways lead to it: one that does not ends the
+    /// search. One of `Send` or `Sync` is here as soon as it is asked, as a type that holds itself is
+    /// so unless something else in it is not, like rustc's
+    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html).
+    held: Map[TraitRef, ()],
 }
 
 /// How many steps of a search past one of its bounds are told: they go round.
@@ -161,7 +162,7 @@ pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, 
     if program.solutions.get(&key) is Some(found) {
         return kept(program.heap, found)
     }
-    mut search = Search(env:, chain: Vec.new(program.heap), asked: Map.new(program.heap))
+    mut search = Search(env:, chain: Vec.new(program.heap), held: Map.new(program.heap))
     let found = solve_at(program, goal, 0, &mut search)
     // What a variable stands for changes as its body is checked.
     if !program.types.args_facts(goal.args).holds_infer {
@@ -180,6 +181,20 @@ fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
             fail Unmet(goal: unmet.goal, chain: chain.move(), why: unmet.why)
         },
     }
+}
+
+/// That `goal`, which another of the search asks, holds.
+fn holds(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &mut Search,
+) -> Result[(), Unmet] {
+    if !search.held.contains(&goal) {
+        solve_at(program, goal, depth, search)?.drop()
+        search.held.insert(goal, ()).drop()
+    }
+    Ok(())
 }
 
 fn solve_at(
@@ -218,7 +233,7 @@ fn solve_at(
         for nth in program.bounds[goal.def] {
             let bound = program.predicates[nth].trait_ref
             let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, goal.args))
-            solve_at(program, sub, depth + 1, search)?.drop()
+            holds(program, sub, depth + 1, search)?
         }
         return Source.Builtin
     }
@@ -242,21 +257,28 @@ fn solve_iterator(
     program: &mut Program,
     goal: TraitRef,
     depth: usize,
-    search: &Search,
+    search: &mut Search,
 ) -> Option[Result[Source, Unmet]] {
     let def = program.lang.get(LangItem.Iterator)?
     let ty = self_arg(program, goal)
     let is_open = program.types[ty] is .Param(..) | .Assoc(..)
-    if !is_open && !is_iterator(program, ty) {
-        return None
+    let goal = TraitRef(def:, args: goal.args)
+    if !is_open {
+        if !is_iterator(program, ty) {
+            return None
+        }
+        return Some(match holds(program, goal, depth + 1, search) {
+            Ok(_) => Ok(Source.Builtin),
+            Err(unmet) => Err(unmet.move()),
+        })
     }
     // One of its own, as `search` goes on where this one fails.
     let heap = program.heap
     let chain = Vec.from_slice(heap, search.chain.as_slice())
-    mut own = Search(env: search.env, chain: chain.move(), asked: Map.new(heap))
-    match solve_at(program, TraitRef(def:, args: goal.args), depth + 1, &mut own) {
+    mut own = Search(env: search.env, chain: chain.move(), held: Map.new(heap))
+    match solve_at(program, goal, depth + 1, &mut own) {
         Ok(_) => Some(Ok(Source.Builtin)),
-        Err(unmet) => if is_open { None } else { Some(Err(unmet.move())) },
+        Err(_) => None,
     }
 }
 
@@ -292,7 +314,7 @@ fn solve_impl(
     for nth in bounds {
         let bound = program.predicates[nth].trait_ref
         let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, args))
-        solve_at(program, sub, depth + 1, search)?.drop()
+        holds(program, sub, depth + 1, search)?
     }
     search.chain.pop().drop()
     Ok(Source.Impl(block:, args:))
@@ -308,9 +330,7 @@ fn solve_thread(
     depth: usize,
     search: &mut Search,
 ) -> Result[Source, Unmet] {
-    if search.asked.insert(goal, ()) is Some(_) {
-        return Source.Builtin
-    }
+    search.held.insert(goal, ()).drop()
     let ty = self_arg(program, goal)
     let kind = program.types[ty]
     let parts = match kind {
@@ -354,19 +374,9 @@ fn solve_thread(
             fill_closure(program, ty)
             let effects = program.closure_effects.get(&closure)
             let effects = effects else { panic("a closure's captures are settled") }
-            if {
-                mut found = None
-                for item in effects {
-                    let (effect_def:, ..) = item
-                    if !is_shared_effect(program, *effect_def) {
-                        found = Some(item)
-                        break
-                    }
-                }
-                found
-            } is
-                    Some((effect_def:, ..)) {
-                fail search.unmet(program.heap, goal, UnmetWhy.Uses(*effect_def))
+            if effects.iter().find(|used| !is_shared_effect(program, used.effect_def)) is
+                    Some(used) {
+                fail search.unmet(program.heap, goal, UnmetWhy.Uses(used.effect_def))
             }
             // What is passed for an effect made for sharing is so, whatever its type.
             match program.types[captures(program, ty)] {
@@ -412,7 +422,7 @@ fn solve_thread(
         if step is Some(step) {
             search.chain.push(step)
         }
-        solve_at(program, sub, depth + 1, search)?.drop()
+        holds(program, sub, depth + 1, search)?
         if step is Some(_) {
             search.chain.pop().drop()
         }
@@ -589,7 +599,7 @@ fn builtin_copy(
     for part in parts.move() {
         let args = program.types.args.intern(&[Arg.Ty(part)])
         let sub = TraitRef(def: goal.def, args:)
-        match solve_at(program, sub, depth + 1, search) {
+        match holds(program, sub, depth + 1, search) {
             Err(unmet) => { return Some(Err(unmet.move())) },
             _ => { },
         }
@@ -753,18 +763,12 @@ fn match_args(
     target: &[Arg],
     bindings: &mut [Option[Arg]],
 ) -> bool {
-    pattern.len() == target.len() && {
-        mut is_every = true
-        for nth in 0..pattern.len() {
+    pattern.len() == target.len() &&
+        all_below(pattern.len(), |nth| {
             let pattern = pattern[nth]
             let target = target[nth]
-            if !(match_arg(program, pattern, target, bindings)) {
-                is_every = false
-                break
-            }
-        }
-        is_every
-    }
+            match_arg(program, pattern, target, bindings)
+        })
 }
 
 fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option[Arg]]) -> bool {
@@ -839,20 +843,11 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
             let count = program.types.lists.get(declared.params).len()
             declared.head == fn_ty.head &&
                 count == program.types.lists.get(fn_ty.params).len() &&
-                {
-                    mut is_every = true
-                    for nth in 0..count {
-                        if !({
-                            let param = program.types.lists.get(declared.params)[nth]
-                            let to = program.types.lists.get(fn_ty.params)[nth]
-                            match_ty(program, param, to, bindings)
-                        }) {
-                            is_every = false
-                            break
-                        }
-                    }
-                    is_every
-                } &&
+                all_below(count, |nth| {
+                    let param = program.types.lists.get(declared.params)[nth]
+                    let to = program.types.lists.get(fn_ty.params)[nth]
+                    match_ty(program, param, to, bindings)
+                }) &&
                 match_ty(program, declared.ret, fn_ty.ret, bindings) &&
                 given_in(program, declared.ret, declared.given, fn_ty.ret).as_slice() ==
                     program.positions.get(fn_ty.given) &&
@@ -873,18 +868,12 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
         .Tuple(fields), .Tuple(to) => {
             let fields = program.types.tuples.get(fields)
             let to = program.types.tuples.get(to)
-            fields.len() == to.len() && {
-                mut is_every = true
-                for nth in 0..fields.len() {
+            fields.len() == to.len() &&
+                all_below(fields.len(), |nth| {
                     let field = &fields[nth]
                     let to = &to[nth]
-                    if !(field.name == to.name && match_ty(program, field.ty, to.ty, bindings)) {
-                        is_every = false
-                        break
-                    }
-                }
-                is_every
-            }
+                    field.name == to.name && match_ty(program, field.ty, to.ty, bindings)
+                })
         },
         .ArrayTy(elem:, len:), .ArrayTy(elem: to, len: to_len) => match_ty(
             program,
@@ -905,18 +894,12 @@ pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count
     let of = Sides(program:, a: Side.A, b: Side.B)
     let a = program.types.args.get(a)
     let b = program.types.args.get(b)
-    a.len() == b.len() && {
-        mut is_every = true
-        for nth in 0..a.len() {
+    a.len() == b.len() &&
+        all_below(a.len(), |nth| {
             let a = a[nth]
             let b = b[nth]
-            if !(of.unify(a, b, &mut holes, 0)) {
-                is_every = false
-                break
-            }
-        }
-        is_every
-    }
+            of.unify(a, b, &mut holes, 0)
+        })
 }
 
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written

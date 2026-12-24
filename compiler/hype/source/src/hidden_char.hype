@@ -41,11 +41,16 @@ export fn put_hidden(c: char, out: &mut Writer) {
     out.put("}")
 }
 
+/// Whether `c` is a control character
+/// ([`Cc`](https://www.unicode.org/reports/tr44/#General_Category_Values)), of which there are no more.
+export fn is_control(c: char) -> bool {
+    c < ' ' || c >= '\x7f' && c <= '\u{9f}'
+}
+
 /// Whether nobody sees `c` where it stands, or a terminal acts on it: a byte order mark, a control
 /// character, and one that turns the direction of text.
 export fn is_hidden(c: char) -> bool {
-    let is_control = c < ' ' || c >= '\x7f' && c <= '\u{9f}'
-    is_control || c == BYTE_ORDER_MARK || turns_direction(c)
+    is_control(c) || c == BYTE_ORDER_MARK || turns_direction(c)
 }
 
 /// Whether `c` is one of the nine that embed, override or isolate the direction of the text after

@@ -430,6 +430,16 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 - **`finish()` where the other end is gone is no error**, as
   [tokio](https://github.com/tokio-rs/tokio/blob/tokio-1.48.0/tokio/src/net/tcp/stream.rs) has it for TCP: there is none to be told. Refused: the
   systems' own answers, by which one program fails on macOS and not on Linux.
+- **`any`, `all`, `position` and `find` of an iterator take a `&mut fn`**, as Rust's take an
+  [`FnMut`](https://doc.rust-lang.org/std/iter/trait.Iterator.html#method.all): it is called many times and one at a time, and a closure that changes what
+  is around it fits. Refused: a `&fn`, by which a check that notes what it found is a loop written by hand.
+- **A range is no iterator, so what holds of several lists at one position is asked by `all_below`** of `collections`. Refused: an `Iterator` for
+  `Range`, which `DESIGN.md` leaves a pair of a start and an end.
+- **A folder opened to be read is `IsAFolder` on every system.** Refused: the systems' own answer, by which the open is right and the first read fails.
+- **`Child.stop` gives a child back that may not be killed**: `StopError.NotKilled` holds it, and `Lost` is what no one can wait for any more. Refused:
+  an error alone, after which nobody waits for a child that runs on.
+- **A host that starts with a `-` is no repository's**, as `git` has it since
+  [CVE-2017-1000117](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117): the program it runs for `ssh` takes it for an option.
 
 ## Changed
 
@@ -475,47 +485,17 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
   UTF-16 on Windows is an array of `u16`. `()` has all four traits, `Ord` and `Hash` too.
 - **`finish()` of a stream whose other end is gone** is no error, on every system: the first run on macOS told so.
 
+- **What a search for an impl has found** is kept for the search, for every trait and not for `Send` alone: `Send` was no slower for a part named
+  twice, and two traits that ask each other were, by a power of two for each level. An answer that hangs on an open one is no danger, as a goal that does
+  not hold ends the search.
+- **The answers of a repository's history** go by the hash of what each commit holds and not by the commit, which only the server knows of a tag.
+- **`String.from_utf8`** is `String.from_bytes`, by the name `Str` has for it, and stays: it takes the memory, which `Str.from_bytes` does not.
+- **The three `Known`** are `KnownValues`, `KnownBounds` and `Cells`; the sort into runs, `Groups`, is what `codegen` puts reads and entering values in
+  order by too. `Span` has no public field, so `Span.new` is the only way to one, and a range that an editor gives the wrong way round is empty.
+- **A must-close value captured** was told right already, by the reasons a type is refused for.
+
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
 
-### 9. Smaller
-
-What a program or a person meets:
-
-- [ ] `library/std/src/fs.hype:192`: `File.open` of a folder to read is `Ok` on Linux and macOS and `IsAFolder` on Windows. `IsAFolder` on each.
-- [ ] `library/std/src/process.hype:288`: where a child may not be killed, `Child.stop` has taken it and nobody waits for it. The error gives it back.
-- [ ] `library/std/src/platform/windows.hype:73`: two threads that start the first child at once both fill the start's texts. One `compare_swap`, as
-      `runtime.started`. `platform/windows_command.hype:56`: a child's variables are not sorted, which
-      `CreateProcessW` asks.
-- [ ] `library/std/src/net/names/system.hype:177`: an address of a family that is neither IPv4 nor IPv6 is an assert. It is passed over.
-- [ ] `library/std/src/tasks/scheduler.hype:403`: `share` calls another worker for the one task that this one runs next. It asks once that one is taken out.
-- [ ] `library/std/src/net/names/resolver.hype:328`: a test gives each server 20 ms, and fails on a loaded machine. Only the one that is silent has so little.
-- [ ] `library/core/src/arena.hype:55`: a run doubles with no bound. 2 MiB more at most, or what is asked.
-- [ ] `sema/resolve/adts.hype:221`: a `@layout(c)` struct takes a `*Str`, two words. `is_unsized` of what it points to.
-- [ ] `sema/check/fit.hype:190`, `resolve/traits.hype:140`, `:263`: errors that say another thing than what is wrong: a must-close value captured, an associated type
-      in an impl's header, and a second error for a trait with a wrong value parameter.
-- [ ] `sema/program/solve.hype:148`: `Send` of a type that names one part twice at each level is solved anew each time. The answer of an inner question is kept
-      where it hangs on none that is open.
-- [ ] `sema/program/names.hype:60`: two instances that differ in a `fn` type's `given_params` alone share a symbol (*likely*). It is printed.
-- [ ] `driver/streams.hype:16`: `check --dump` to a full disk ends with 0. `lsp/server.hype:739`: a change whose `version` is `null` is dropped.
-      `driver/update_run.hype:115`: a write that fails after others does not say what is changed. `driver/cache.hype:100`: a tag that is moved keeps its old
-      answer: answers go by commits.
-- [ ] `manifest/release.hype:248`: a host that starts with a `-` passes, which `git` itself refuses. Refused here.
-
-Code, by package, each with no change of what it does:
-
-- [ ] `sema`: one conversion of `Mutability` (`hir.hype:124`); `node` (`borrowck.hype:1623`) and `shared_ref` (`mir/lower.hype:1794`), copies of what is there; the loops that
-      `iter().all` and `position` say (`check/fit.hype:485`); `rows` in one flat buffer (`check/usefulness.hype:182`); an enum for the `bool` of
-      `program/regions.hype:258`; the false comments of `check/overload.hype:249`, `check/infer.hype:49`, `check/call.hype:50`, `program.hype:332`.
-- [ ] `ir`: one name each for the two `largest` and the three `Known`; one type in `collections` for a sort into runs (`layers.hype:138`, `preds.hype:19`); a `BlockId` from
-      `writer.hype:94`; a table of pairs as the test of `memory.hype`.
-- [ ] `codegen`, `link`: registers and an operator that nothing names (`aarch64/reg.hype:15`, `x86_64/inst.hype:224`); `is_held` (`aarch64/assembler.hype:517`); a frame record in
-      aarch64's `panic` (`aarch64/runtime.hype:66`), in both compilers.
-- [ ] `syntax`, `source`, `manifest`, `fmt`: one `is_control`; `Span.new` that is checked; `sort_by` for `syntax_errors.hype:35`; one `Line` for `Derive` and `UseLine`;
-      comments held in their order (`fmt/same.hype:162`).
-- [ ] `lsp`, `driver`: `Value.count` and `Value.is_null`, which only tests use; one place that takes the byte order mark off.
-- [ ] `core`, `std`: `each`, `for_each` and `from_utf8`, second ways to `for` and `from_bytes`; `last_mut`; `Eq` and `Ord` of `Instant`; `replace` for a must-close value;
-      `SystemPages`, written twice; `Queue.count`; a test of `Arena` and of `Scope.stop`.
-- [ ] `compiler/rust`: `Relocation::addend`, always 0; the message of a function's size, wrong on x86-64; the command and its options as enums (`driver/src/command.rs:87`).
-- [ ] What is `@when(test)` in all but name: `syntax/number_literal.hype:78`, `sema/value/conversion.hype:156`, `codegen/moves.hype:160`, `library/std/src/platform/windows_start.hype:166`.
+Every item has its outcome.

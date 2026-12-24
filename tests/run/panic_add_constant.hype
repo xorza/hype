@@ -1,0 +1,18 @@
+//- package
+name = "corpus.panic_add_constant"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+// The number is 2^64 - 16, which an instruction holds as the other operator's 16.
+fn of(a: u64) -> u64 {
+    a + 18446744073709551600
+}
+
+fn main()
+        uses Out {
+    for a in 14_u64..18 {
+        Out.print("${of(a)}")
+    }
+}

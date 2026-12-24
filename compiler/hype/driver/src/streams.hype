@@ -1,5 +1,12 @@
 //! What the compiler prints.
 
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.string.String
+use core.sync.Mutex
+use load_error.LoadError
+use package_files.of_path
 use std.out.Out
 
 /// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
@@ -9,8 +16,59 @@ pub fn tell(text: &Str)
     Out.write_error(text).drop()
 }
 
-/// Writes `text` to the standard output, as [`tell`] does to the error.
-pub fn print_all(text: &Str)
+/// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
+pub fn print_all(heap: Heap, text: &Str) -> Result[(), LoadError]
         uses Out {
-    Out.write(text).drop()
+    of_path(heap, "<stdout>", Out.write(text))
+}
+
+/// Keeps what is printed.
+@when(test)
+pub struct Printed { pub text: Mutex[String] }
+
+@when(test)
+impl Printed {
+    pub fn new(heap: Heap) -> Printed {
+        Printed(text: Mutex.new(String.new(heap)))
+    }
+
+    fn keep(self: &Self, text: &Str) {
+        self.text.lock(|all| all.append(text))
+    }
+}
+
+impl Out for &Printed {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        Ok(self.keep(text))
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        Ok(self.keep(text))
+    }
+}
+
+/// The streams of a program whose disk is full.
+@when(test)
+struct Full { }
+
+impl Out for Full {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        fail IoError.NoSpace
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        fail IoError.NoSpace
+    }
+}
+
+test "what is not printed is an error" fn(heap: Heap) {
+    with Out = Full() {
+        match print_all(heap, "a") {
+            Err(.Io(path:, cause:)) => {
+                assert(path.as_str() == "<stdout>")
+                assert(cause == IoError.NoSpace)
+            },
+            _ => assert(false),
+        }
+    }
 }

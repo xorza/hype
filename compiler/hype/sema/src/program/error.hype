@@ -121,7 +121,7 @@ impl FieldsOwner {
 
 /// What the source says at a place.
 pub(parent) fn text_at(program: &Program, at: Location) -> &Str {
-    &program.files()[at.file].text()[at.span.start..at.span.end]
+    &program.files()[at.file].text()[at.span.start()..at.span.end()]
 }
 
 pub(parent) fn note(program: &Program, message: &Str, location: Location) -> Vec[Note] {

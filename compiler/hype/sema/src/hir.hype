@@ -121,20 +121,19 @@ export enum Borrow {
     TwoPhase,
 }
 
-impl From[Mutability] for Borrow {
-    fn from(mutability: Mutability) -> Self {
-        match mutability {
-            .Shared => Borrow.Shared,
-            .Mutable => Borrow.Mutable,
-        }
-    }
-}
-
 impl Borrow {
     pub fn of(mutability: Mutability) -> Borrow {
         match mutability {
             .Shared => Borrow.Shared,
             .Mutable => Borrow.Mutable,
+        }
+    }
+
+    /// Of the reference that lends so.
+    pub fn mutability(self: Self) -> Mutability {
+        match self {
+            .Shared => Mutability.Shared,
+            .Mutable | .TwoPhase => Mutability.Mutable,
         }
     }
 }

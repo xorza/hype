@@ -85,7 +85,7 @@ fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
     }
     program.complete_at(CURSOR_NAME)
     program.read_program(RUN)
-    check_cursor(&mut program, MAIN, asked.word.start)
+    check_cursor(&mut program, MAIN, asked.word.start())
     completion(&program, MAIN, &asked, text.as_str())
 }
 
@@ -217,7 +217,7 @@ test "what is not seen here is not offered" fn(heap: Heap) {
 test "an item tells what it is" fn(heap: Heap) {
     let text = "use shapes.Point\nfn f(p: &Point) {\n    p.ar|e\n}\n"
     let completion = completed(heap, text) else { panic("a value's") }
-    assert(completion.at == Span(start: 41, end: 44))
+    assert(completion.at == Span.new(41, 44))
     assert(!completion.is_incomplete)
     let field = &completion.items[0]
     assert(field.kind == ItemKind.Field)
@@ -229,7 +229,7 @@ test "an item tells what it is" fn(heap: Heap) {
     let away = &completion.items[3]
     assert(away.from == Some(String.from(heap, "shapes.Area")))
     let used = away.used.as_ref() else { panic("its trait is not in scope") }
-    assert(used.at == Span(start: 0, end: 17))
+    assert(used.at == Span.new(0, 17))
     assert(used.text.as_str() == "use shapes.{Area, Point}\n")
 
     // Another letter may bring in what no letter asks for.
@@ -280,9 +280,9 @@ test "a call tells what it takes" fn(heap: Heap) {
         if parameters(&program, MAIN, cursor) is Some(parameters) {
             for nth in 0..parameters.all.len() {
                 let at = parameters.all[nth]
-                let before = if nth == 0 { 0 } else { parameters.all[nth - 1].end }
-                said.append(&parameters.head.as_str()[before..at.start])
-                let param = &parameters.head.as_str()[at.start..at.end]
+                let before = if nth == 0 { 0 } else { parameters.all[nth - 1].end() }
+                said.append(&parameters.head.as_str()[before..at.start()])
+                let param = &parameters.head.as_str()[at.start()..at.end()]
                 if parameters.active == Some(nth) {
                     said.append("[${param}]")
                 } else {
@@ -290,7 +290,7 @@ test "a call tells what it takes" fn(heap: Heap) {
                 }
             }
             let end = match parameters.all.last() {
-                Some(last) => last.end,
+                Some(last) => last.end(),
                 None => 0,
             }
             said.append(&parameters.head.as_str()[end..])

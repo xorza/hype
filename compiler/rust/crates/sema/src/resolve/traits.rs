@@ -1155,6 +1155,14 @@ impl Resolver<'_> {
     /// associated type's, of the trait that one of its bounds leads to.
     pub(crate) fn assoc_ty(&mut self, base: TyId, name: TokenId, node: NodeId) -> TyId {
         let bounds = match self.program.types[base] {
+            TyKind::Param(_) | TyKind::Assoc(_) if self.is_in_header() => {
+                let at = self.at(node);
+                self.error(SemaError::Unbuilt {
+                    what: Unbuilt::AssocInHeader,
+                    at,
+                });
+                return self.intern(TyKind::Error);
+            }
             TyKind::Param(_) | TyKind::Assoc(_) => self.stated_bounds(base),
             TyKind::Error => return base,
             _ => {
@@ -1213,10 +1221,17 @@ impl Resolver<'_> {
         bounds
     }
 
-    /// Reports that `ty` has no associated type `name`.
+    /// Reports that `ty` has no associated type `name`. Where a value parameter in scope has an
+    /// error, which is reported, a trait it is of bounds nothing.
     fn no_assoc_ty(&mut self, ty: TyId, name: TokenId) -> TyId {
-        let at = self.at_token(name);
-        self.error(SemaError::Trait(TraitError::NoAssocType { ty, at }));
+        let is_in_doubt = self.generic_scope.clone().any(|param| {
+            let kind = self.program.generic_params[index::to_usize(param)].kind;
+            matches!(kind, GenericKind::Value(Err(_)))
+        });
+        if !is_in_doubt {
+            let at = self.at_token(name);
+            self.error(SemaError::Trait(TraitError::NoAssocType { ty, at }));
+        }
         self.intern(TyKind::Error)
     }
 }

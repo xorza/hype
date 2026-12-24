@@ -91,6 +91,7 @@ pub(parent) unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
 pub(parent) unsafe extern fn renamex_np(from: *u8, to: *u8, flags: u32) -> i32
 pub(parent) unsafe extern fn rmdir(path: *u8) -> i32
 pub(parent) unsafe extern fn signal(signal: i32, action: usize) -> usize
+pub(parent) unsafe extern fn fstat(file: i32, into: *mut u8) -> i32
 pub(parent) unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub(parent) unsafe extern fn sysconf(name: i32) -> isize
 pub(parent) unsafe extern fn unlink(path: *u8) -> i32

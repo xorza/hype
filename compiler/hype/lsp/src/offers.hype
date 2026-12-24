@@ -161,8 +161,8 @@ pub fn write_parameters(parameters: &Parameters, json: &mut JsonWriter) {
         json.name("label")
         json.open_list()
         // The protocol counts these in units of UTF-16 whatever its places are counted in.
-        json.plain(units(&head[..at.start], Encoding.Utf16))
-        json.plain(units(&head[..at.end], Encoding.Utf16))
+        json.plain(units(&head[..at.start()], Encoding.Utf16))
+        json.plain(units(&head[..at.end()], Encoding.Utf16))
         json.close_list()
         json.close_object()
     }

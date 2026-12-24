@@ -63,7 +63,7 @@ pub fn move_to(new: &Str, place: &Str) -> Result[(), IoError]
     let end = Clock.now() + MOVE_MAX
     loop {
         let moved = Fs.rename(new, place)
-        if moved != Err(IoError.NoPermission) || (end - Clock.now()).ns <= 0 {
+        if moved != Err(IoError.NoPermission) || Clock.now() >= end {
             return moved.move()
         }
     }

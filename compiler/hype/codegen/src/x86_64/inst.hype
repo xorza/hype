@@ -221,7 +221,6 @@ pub(parent) enum BinaryOp {
 /// An operation of one operand.
 @derive(Copy, Eq)
 pub(parent) enum UnaryOp {
-    Not,
     /// The carry flag is set but where the operand is zero.
     Neg,
     /// `rdx:rax = rax * rd`, and the carry flag where the high half is not zero.
@@ -277,7 +276,6 @@ impl UnaryOp {
     /// The number its instruction names it by.
     fn number(self: Self) -> u8 {
         match self {
-            .Not => 2,
             .Neg => 3,
             .Mul => 4,
             .Div => 6,

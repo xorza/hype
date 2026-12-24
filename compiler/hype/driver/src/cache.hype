@@ -15,7 +15,7 @@ use load_error.LoadError
 use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
 use manifest.hex
-use manifest.release.At
+use manifest.release.Origin
 use package_files.{exists, of_path}
 use std.clock.Clock
 use std.env.Env
@@ -114,10 +114,11 @@ impl Cache {
         Ok(folder.move())
     }
 
-    /// Whether a commit has another in its history, where it was asked before: that never changes.
-    pub fn history(self: &Self, repository: &Str, at: At, other: At) -> Option[bool]
+    /// Whether the commit of `origin` has that of `other`, of the same repository, in its history, where
+    /// it was asked before. A tag may be moved, so a question is of what the commits hold too.
+    pub fn history(self: &Self, origin: &Origin, other: &Origin) -> Option[bool]
             uses Fs {
-        let place = self.place("histories", self.history_name(repository, at, other).as_str())
+        let place = self.place("histories", self.history_name(origin, other).as_str())
         let file = File.open(place.as_str(), OpenMode.Read) catch _ { return None }
         let text = file.read_text(self.heap)
         file.close()
@@ -131,16 +132,15 @@ impl Cache {
     pub fn keep_history(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
-        at: At,
-        other: At,
+        origin: &Origin,
+        other: &Origin,
         holds: bool,
     ) -> Result[(), LoadError]
             uses Clock, Fs {
         let new = join(self.heap, scratch, "history")
         let text = if holds { YES } else { NO }
         self.write(new.as_str(), text.as_bytes())?
-        let name = self.history_name(repository, at, other)
+        let name = self.history_name(origin, other)
         self.keep(new.as_str(), "histories", name.as_str())
     }
 
@@ -185,8 +185,11 @@ impl Cache {
         String.from(self.heap, "${self.root}/${kind}/${name}")
     }
 
-    fn history_name(self: &Self, repository: &Str, at: At, other: At) -> String {
-        let asked = String.from(self.heap, "${repository}\n${at}\n${other}")
+    fn history_name(self: &Self, origin: &Origin, other: &Origin) -> String {
+        let asked = String.from(
+            self.heap,
+            "${origin.repository}\n${origin.at} ${origin.hash}\n${other.at} ${other.hash}",
+        )
         mut bytes = Vec.new(self.heap)
         digest(self.heap, asked.as_str().as_bytes(), &mut bytes)
         String.from(self.heap, Digits(bytes: bytes.as_slice()))

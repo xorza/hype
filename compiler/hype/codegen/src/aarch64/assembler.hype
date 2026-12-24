@@ -532,13 +532,9 @@ impl Machine for A64Assembler {
 /// Whether an instruction of an operator holds its right operand.
 fn is_held(op: BinOp, ty: IntType, rhs: u64) -> bool {
     match op {
-        // A checked sum of 64 bits without a sign panics by the carry, which the other operator turns.
-        .Add | .Sub => if ty.bits() < 64 || is_signed(ty) {
-            is_imm_either(rhs)
-        } else {
-            is_imm(rhs)
-        },
-        .AddWrapping | .SubWrapping => is_imm_either(rhs),
+        // The other operator leaves the same carry, by which a checked one without a sign panics: both
+        // say whether `lhs + rhs` is 2^64 or more.
+        .Add | .Sub | .AddWrapping | .SubWrapping => is_imm_either(rhs),
         .BitAnd | .BitOr => Mask.new(rhs) is Some(_),
         .BitXor => rhs == 0xffff_ffff_ffff_ffff || Mask.new(rhs) is Some(_),
         .Shl | .Shr => rhs < ty.bits(),
@@ -1174,6 +1170,7 @@ fn held(bits: u64) -> Mask {
 }
 
 /// Holds what was written to a list of instructions.
+@when(test)
 fn holds(asm: &A64Assembler, expected: &[Inst]) {
     let bytes = asm.code.bytes.as_slice()
     assert(bytes.len() == 4 * expected.len())

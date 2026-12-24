@@ -212,11 +212,8 @@ impl Resolver<'_> {
     /// pointer, an array of them or a struct marked `@layout(c)`.
     fn is_c_field(&self, ty: TyId) -> bool {
         match self.program.types[ty] {
-            TyKind::Bool
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Ptr { .. }
-            | TyKind::Error => true,
+            TyKind::Bool | TyKind::Int(_) | TyKind::Float(_) | TyKind::Error => true,
+            TyKind::Ptr { pointee, .. } => !self.program.is_unsized(pointee),
             TyKind::Array { elem, .. } => self.is_c_field(elem),
             TyKind::Adt { def, .. } => self.program.has_c_layout(def),
             _ => false,

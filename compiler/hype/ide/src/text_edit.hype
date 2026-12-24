@@ -48,7 +48,7 @@ pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
         }
     }
     let end = old.len() - kept
-    Some(TextEdit(at: Span(start:, end:), text: String.from(heap, &new[start..new.len() - kept])))
+    Some(TextEdit(at: Span.new(start, end), text: String.from(heap, &new[start..new.len() - kept])))
 }
 
 comptime LINE_END: u8 = 0x0a
@@ -70,7 +70,7 @@ test "a change is of the lines that differ" fn(heap: Heap) {
     ]
     for case in &cases {
         let edit = difference(heap, case.old, case.new) else { panic("they differ") }
-        assert(edit.at == Span(start: case.start, end: case.end))
+        assert(edit.at == Span.new(case.start, case.end))
         assert(edit.text.as_str() == case.text)
     }
     assert(difference(heap, "a\n", "a\n") is None)
@@ -80,6 +80,6 @@ test "a text is brought into the one style" fn(heap: Heap) {
     let text = "fn a() { }\nfn b( ) { }\nfn c() { }\n"
     let edit = format(heap, &Ast.parse(heap, text), text) else { panic("it changes") }
     // The second line alone.
-    assert(edit.at == Span(start: 11, end: 23))
+    assert(edit.at == Span.new(11, 23))
     assert(edit.text.as_str() == "fn b() { }\n")
 }

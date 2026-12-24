@@ -1155,6 +1155,11 @@ pub(parent) fn own_assoc_ty(
 /// associated type's, of the trait that one of its bounds leads to.
 pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
     let bounds = match resolver.program.types[base] {
+        .Param(..) | .Assoc(..) if resolver.is_in_header() => {
+            let at = resolver.at(node)
+            resolver.error(SemaError.Unbuilt(what: Unbuilt.AssocInHeader, at:)).drop()
+            return resolver.intern(TyKind.Error)
+        },
         .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
         .Error => return base,
         _ => {
@@ -1199,8 +1204,14 @@ fn stated_bounds(resolver: &mut Resolver, ty: TyId) -> Vec[TraitRef] {
     bounds
 }
 
-/// Reports that `ty` has no associated type `name`.
+/// Reports that `ty` has no associated type `name`. Where a value parameter in scope has an error,
+/// which is reported, a trait it is of bounds nothing.
 fn no_assoc_ty(resolver: &mut Resolver, ty: TyId, name: TokenId) -> TyId {
+    for param in resolver.generic_scope {
+        if resolver.program.generic_params[param].kind is .Value(Err(_)) {
+            return resolver.intern(TyKind.Error)
+        }
+    }
     let at = resolver.at_token(name)
     resolver.error(SemaError.Trait(TraitError.NoAssocType(ty:, at:))).drop()
     resolver.intern(TyKind.Error)

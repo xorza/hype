@@ -44,7 +44,7 @@ impl InferTable {
         value: ValueId,
     ) -> Result[ValueId, Reported] {
         mut end = value
-        // Each step is to a variable bound later than the one before, so it ends.
+        // A variable is bound to the end of another's steps, never to itself, so they end.
         loop {
             match values[end] {
                 .Infer(index:, ..) if self.values[index] is Some(next) => { end = next? },

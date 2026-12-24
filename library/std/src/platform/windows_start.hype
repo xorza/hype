@@ -164,6 +164,7 @@ fn block(size: usize, align: usize) -> *mut u8 {
 }
 
 /// Whether the texts from `starts` on are `wanted`, `None` for one that is no UTF-8.
+@when(test)
 fn are(starts: *mut *mut u8, wanted: &[Option[&Str]]) -> bool {
     for nth in 0..wanted.len() {
         let start = unsafe { starts.add(nth).read() }

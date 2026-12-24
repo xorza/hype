@@ -243,8 +243,16 @@ fn given_on(f: &mut fn(&i64), x: &i64) {
     f(x)
 }
 
+fn for_all[T](values: &Vec[T], f: &mut fn(&T)) {
+    for value in values {
+        f(value)
+    }
+}
+
 fn each_text(texts: &Vec[&Str], f: &fn(&&Str)) {
-    texts.each(f)
+    for text in texts {
+        f(text)
+    }
 }
 
 fn taken_references(heap: Heap)
@@ -259,13 +267,13 @@ fn taken_references(heap: Heap)
     say(sum)
     mut texts = Vec.from(heap, ["a", "bc"])
     mut len = 0_usize
-    texts.for_each(|text| len += text.len())
+    for_all(&texts, |text| len += text.len())
     for text in texts.iter_mut() {
         change(|at| *at = "def", text)
     }
     // def def
     each_text(&texts, |text| Out.print(*text))
-    texts.for_each(|text| len += text.len())
+    for_all(&texts, |text| len += text.len())
     // 1 + 2 + 3 + 3 = 9
     say(i64.from(len))
 }

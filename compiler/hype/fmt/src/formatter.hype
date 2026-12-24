@@ -99,7 +99,7 @@ impl Formatter {
 
     /// Goes past the next token, which something else is written for.
     pub fn pass(self: &mut Self) {
-        self.end = self.ast.tokens().span(self.text, self.next).end
+        self.end = self.ast.tokens().span(self.text, self.next).end()
         self.reach(self.next.index() + 1)
     }
 

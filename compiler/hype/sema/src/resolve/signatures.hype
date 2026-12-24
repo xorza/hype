@@ -109,18 +109,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         if hint(resolver.program, file, marker) is Some(hint) {
             if body is None {
                 refuse_marker(resolver, marker)
-            } else if {
-                mut found = None
-                for item in &hints {
-                    let (hint: of, ..) = item
-                    if of == &hint {
-                        found = Some(item)
-                        break
-                    }
-                }
-                found
-            } is
-                    Some((node: first, ..)) {
+            } else if hints.iter().find(|held| held.hint == hint) is Some((node: first, ..)) {
                 let at = resolver.at(marker)
                 let first = resolver.at(*first)
                 resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:))).drop()

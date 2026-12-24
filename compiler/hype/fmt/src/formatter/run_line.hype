@@ -1,0 +1,50 @@
+use core.iter.Iterator
+use core.vec.Vec
+use formatter.Formatter
+use layout.Op
+
+/// One of neighbouring lines that may be put in another order, as it is written in the text.
+pub(parent) struct RunLine {
+    ops: Vec[Op],
+    /// The comment after it.
+    trailing: Vec[Op],
+}
+
+impl RunLine {
+    /// Takes what was laid out from `start` on as the line, and the comment that is next in the text.
+    pub(parent) fn take(f: &mut Formatter, start: usize) -> Self {
+        mut ops = Vec.new(f.heap)
+        f.layout.take_from(start, &mut ops)
+        f.trailing()
+        mut trailing = Vec.new(f.heap)
+        f.layout.take_from(start, &mut trailing)
+        RunLine(ops: ops.move(), trailing: trailing.move())
+    }
+
+    /// Whether it stays a line of its own: a comment is of what it stands beside.
+    pub(parent) fn is_alone(self: &Self) -> bool {
+        !self.trailing.is_empty() || self.is_commented()
+    }
+
+    /// Whether a comment is in it, which keeps the order of what it names.
+    pub(parent) fn is_commented(self: &Self) -> bool {
+        self.ops.iter().any(|op| *op is .Comment(..) | .Trailing(..))
+    }
+
+    /// Writes it as it is in the text where a comment is in it, else by `write`, then the comment after
+    /// it.
+    pub(parent) fn write(self: &Self, f: &mut Formatter, mut write: &mut fn(&mut Formatter)) {
+        if self.is_commented() {
+            push_all(f, self.ops.as_slice())
+        } else {
+            write(f)
+        }
+        push_all(f, self.trailing.as_slice())
+    }
+}
+
+fn push_all(f: &mut Formatter, ops: &[Op]) {
+    for op in ops {
+        f.layout.push(*op)
+    }
+}

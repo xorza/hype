@@ -10,7 +10,9 @@ use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
 use load_error.LoadError
-use package_files.{exists, folder_of, manifest, modules, of_path, read, replace, source, workspace}
+use package_files.{
+    exists, folder_of, manifest, modules, of_path, read, replace, source, unmarked, workspace,
+}
 use reader.Reader
 use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
@@ -45,11 +47,13 @@ fn push(
     files: &mut Table[SourceFile],
     rows: &mut Vec[Row],
 ) -> Result[(), LoadError] {
-    let bare = file.text().strip_prefix(BYTE_ORDER_MARK)
-    rows.push(Row(is_manifest:, is_marked: bare is Some(_)))
-    let file = match bare {
-        Some(text) => source(heap, String.from(heap, file.name()), String.from(heap, text))?,
-        None => file.move(),
+    let bare = unmarked(file.text())
+    let is_marked = bare.len() < file.text().len()
+    rows.push(Row(is_manifest:, is_marked:))
+    let file = if is_marked {
+        source(heap, String.from(heap, file.name()), String.from(heap, bare))?
+    } else {
+        file.move()
     }
     files.push(file.move()).drop()
 }
@@ -117,10 +121,11 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
         }
         names.append("${one.path}\n")
     }
-    print_all(names.as_str())
+    let printed = print_all(heap, names.as_str())
     if failed.move() is Some(error) {
         fail error.move()
     }
+    printed.move()?
     if mode == FormatMode.Write || changed.is_empty() {
         return Ok(report.is_empty())
     }
@@ -140,8 +145,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         uses In, Out {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
-    let bare = text.as_str().strip_prefix(BYTE_ORDER_MARK) else text.as_str()
-    let bare = String.from(heap, bare)
+    let bare = String.from(heap, unmarked(text.as_str()))
     let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()
     let module = Ast.parse(heap, text)
@@ -156,7 +160,7 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         return Ok(false)
     }
     // An editor puts what it is given in the place of the text, so a part of it is no success.
-    of_path(heap, "<stdout>", Out.write(format(heap, ast, text).as_str()))?
+    print_all(heap, format(heap, ast, text).as_str())?
     Ok(true)
 }
 
@@ -164,8 +168,8 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
 fn first_error(ast: &Ast, text: &Str) -> usize {
     mut first = text.len() + 1
     for error in ast.errors() {
-        if error.at.start < first {
-            first = error.at.start
+        if error.at.start() < first {
+            first = error.at.start()
         }
     }
     first

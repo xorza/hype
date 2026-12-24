@@ -215,3 +215,8 @@ vec.reaches(x: &T) -> ()
       Binding x: &T
     value: Call reached[T]: ()
       Binding x: &T
+vec.near() -> ()
+  Block: ()
+vec.deep() -> ()
+  Block: ()
+    value: Call near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]: ()

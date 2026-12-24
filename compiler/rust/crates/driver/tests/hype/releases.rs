@@ -802,6 +802,60 @@ fn of_two_commits_the_one_with_the_other_in_its_history_is_taken() {
     assert_eq!(run(&second, &first), (2, String::new()));
 }
 
+/// What was asked of a history is asked again where a tag is moved to other files.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_tag_that_is_moved_has_another_history() {
+    let remotes = Remotes::new("moved");
+    let tagged = |value: &str| {
+        let files = [
+            ("package.hype", &*manifest("a", "1.0.0", "")),
+            ("src/number.hype", &number(value)),
+        ];
+        remotes.release("a", "v1.0.0", &files)
+    };
+    let root = remotes.commit("a", &[("package.hype", "name = \"mona.a\"\n")]);
+    let folder = remotes.root.join("remotes/a");
+    let commit = remotes.commit(
+        "a",
+        &[
+            ("package.hype", "name = \"mona.a\"\n"),
+            ("src/number.hype", &number("1")),
+        ],
+    );
+    let run = |hash: &str| {
+        let lib = format!(
+            "name = \"mona.lib\"\ndependencies = (a: (git: \"https://example.org/a\", name: \
+             \"mona.a\", commit: \"{}\", hash: \"{}\"))\n",
+            commit.id, commit.hash
+        );
+        let a = format!("a: {}, lib: (path: \"../lib\")", entry("a", "v1.0.0", hash));
+        remotes.write(&[
+            ("lib/package.hype", &lib),
+            ("lib/src/lib.hype", ""),
+            ("app/package.hype", &app(&a, "")),
+            ("app/src/main.hype", MAIN),
+        ]);
+        remotes.hype(&["run", "app"])
+    };
+    let after = tagged("2");
+    assert_eq!(run(&after).status, Some(2));
+    remotes.git(
+        &folder,
+        &["checkout", "--quiet", "--force", "-b", "side", &root.id],
+    );
+    let beside = tagged("3");
+    let found = run(&beside);
+    assert_eq!(found.status, Some(1));
+    assert!(
+        found
+            .stderr
+            .ends_with("and neither has the other in its history\n"),
+        "{}",
+        found.stderr
+    );
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn builds_at_once_fetch_a_release_side_by_side() {

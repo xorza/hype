@@ -122,7 +122,7 @@ impl<W: Write> System<'_, W> {
                 return Err(Errno::NotAFolder.into());
             }
             self.open_path(path)?
-        } else if flags == folder {
+        } else if flags == folder || flags == 0 && path.is_dir() {
             self.open_folder(&path)?
         } else {
             self.open(&path, &OpenFlags::LINUX.read(flags, mode)?)?

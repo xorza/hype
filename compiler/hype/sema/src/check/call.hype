@@ -53,8 +53,6 @@ use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId
 use value.ValueId
 
-/// Whether an `extern` function takes a value of the type, called as C calls a function:
-/// with what a register holds. A type that is an error passes, as its error is reported.
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
 /// pointer.
@@ -88,6 +86,8 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
     }
 }
 
+/// Whether an `extern` function takes a value of the type, called as C calls a function:
+/// with what a register holds. A type that is an error passes, as its error is reported.
 pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Bool | .Int(..) | .Float(..) | .Error => true,

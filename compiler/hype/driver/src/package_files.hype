@@ -161,10 +161,15 @@ pub fn read_as(
         Some(text) => String.from(heap, text),
         None => of_path(heap, path, read_text(heap, path))?,
     }
-    if reader is .Formatter && text.as_str().strip_prefix(BYTE_ORDER_MARK) is Some(bare) {
-        return source(heap, shown.move(), String.from(heap, bare))
+    if reader is .Formatter {
+        return source(heap, shown.move(), String.from(heap, unmarked(text.as_str())))
     }
     source(heap, shown.move(), text.move())
+}
+
+/// `text` without the byte order mark it starts with, where it does: the one style has none.
+pub fn unmarked(text: &Str) -> &Str {
+    text.strip_prefix(BYTE_ORDER_MARK) else text
 }
 
 /// The source file `text`, named `path`.
@@ -175,7 +180,7 @@ pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, Load
     }
 }
 
-fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
+pub fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()

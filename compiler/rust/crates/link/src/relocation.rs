@@ -8,8 +8,6 @@ pub struct Relocation {
     pub offset: u32,
     pub kind: RelocationKind,
     pub target: SymbolRef,
-    /// Added to the target's address.
-    pub addend: i64,
 }
 
 /// A place in a datum that the linker fills in.
@@ -74,7 +72,7 @@ pub enum RelocationKind {
 
 impl RelocationKind {
     /// The four bytes, as a number low byte first, with the address in them. `place` is where
-    /// they are as the program runs and `target` the address they name, the addend added.
+    /// they are as the program runs and `target` the address they name.
     pub(crate) fn patch(self, instruction: u32, place: u64, target: u64) -> Result<u32, LinkError> {
         if self != Self::Rel32 {
             assert_eq!(place % 4, 0, "an instruction is at a multiple of 4");

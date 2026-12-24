@@ -38,7 +38,7 @@ export fn run_file(program: &Program, file: FileId) -> RunFile {
 /// A place in a function that ran, as all that is said of a run names it:
 /// `path:line:col`.
 pub fn run_place(program: &Program, at: Location) -> RunPlace {
-    RunPlace(file: run_file(program, at.file), at: program.files[at.file].line_col(at.span.start))
+    RunPlace(file: run_file(program, at.file), at: program.files[at.file].line_col(at.span.start()))
 }
 
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
@@ -64,7 +64,7 @@ export fn test_name(program: &Program, def: DefId) -> TestName {
 /// path where two names meet alone, as a function's name would tell what else is there; a
 /// number, which no one reads.
 export fn instance_path(program: &Program, instance: Instance) -> InstancePath {
-    InstancePath(program:, instance:, naming: Naming.Path)
+    InstancePath(program:, instance:, naming: Naming.Symbol)
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
@@ -332,6 +332,8 @@ enum Naming {
     Name,
     /// The module's path before the name.
     Path,
+    /// The path, and of a `fn` what no program writes, so two types have two texts.
+    Symbol,
 }
 
 impl Naming {
@@ -339,7 +341,7 @@ impl Naming {
     fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
             .Name => out.put(program.symbols.text(program.defs[def].name)),
-            .Path => DefPath(program:, def:, naming: self).show(out),
+            .Path | .Symbol => DefPath(program:, def:, naming: self).show(out),
         }
     }
 }
@@ -442,7 +444,13 @@ impl Show for TyName {
                 }
             },
             .Fn(
-                FnTy(head: FnHead(asyncness:, result_from:, threads:), params:, ret:, given:, ..),
+                FnTy(
+                    head: FnHead(asyncness:, result_from:, threads:),
+                    params:,
+                    ret:,
+                    given:,
+                    given_params:,
+                ),
             ) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
@@ -508,6 +516,20 @@ impl Show for TyName {
                     self.part(program.pointee(pair)).show(out)
                 }
                 threads.show(out)
+                if self.naming == Naming.Symbol {
+                    for (start:, regions:) in &[
+                        (start: " given result(", regions: given),
+                        (start: " given params(", regions: given_params),
+                    ] {
+                        let regions = program.positions.get(*regions)
+                        for nth in 0..regions.len() {
+                            out.write("${if nth == 0 { *start } else { ", " }}${regions[nth]}")
+                        }
+                        if !regions.is_empty() {
+                            out.put(")")
+                        }
+                    }
+                }
             },
             .Closure(ClosureTy(def:, args:)) => {
                 let path = DefPath(program: self.program, def:, naming: self.naming)

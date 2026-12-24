@@ -3,7 +3,7 @@
 use core.alloc.{Alloc, Heap}
 use core.io_error.IoError
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.path
 use core.string.String
 use core.vec.Vec
@@ -270,6 +270,13 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     // A file takes the place of a file, and nothing that of a folder.
     Fs.rename("build/fs-test/a/one", "build/fs-test/b/one")?
     assert(read_whole(heap, "build/fs-test/b/one")?.as_str() == "1")
+    match File.open("build/fs-test/b", OpenMode.Read) {
+        Ok(file) => {
+            file.close()
+            panic("a folder is no file")
+        },
+        Err(why) => assert(why == IoError.IsAFolder),
+    }
     let there = Err(IoError.AlreadyExists)
     assert(Fs.rename("build/fs-test/b/one", "build/fs-test/a") == there)
     assert(Fs.rename("build/fs-test/a", "build/fs-test/b/one") == there)

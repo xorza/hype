@@ -313,16 +313,7 @@ impl Machine {
                         Ok((bits:, ..)) => bits,
                         Err(what) => return undefined(program, frame, block, what),
                     }
-                    let case = {
-                        mut found = None
-                        for case in mir.cases.get(cases) {
-                            if case.value == value {
-                                found = Some(case)
-                                break
-                            }
-                        }
-                        found
-                    }
+                    let case = mir.cases.get(cases).iter().find(|case| case.value == value)
                     block_id = match case {
                         Some(case) => case.target,
                         None => otherwise,

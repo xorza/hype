@@ -66,9 +66,16 @@ fn values(heap: Heap)
     }
     Out.print(v.pop() else 0)
     mut sum = 0_i64
-    v.for_each(|x| sum += *x)
+    for x in &v {
+        sum += *x
+    }
     Out.print(sum)
-    v.each(|x| Out.print(*x))
+    if v.last_mut() is Some(last) {
+        *last += 100
+    }
+    if v[1..1].last_mut() is None {
+        Out.print(v[v.len() - 1])
+    }
     v.clear()
     Out.print(if v.is_empty() && v.pop() is None { 1_i64 } else { 0 })
 }
@@ -154,6 +161,8 @@ fn counted(heap: Heap)
             b.push(n * 2)
         }
         Out.print(a[999] + b[999])
+        // Of 40, 80 and on to 10240 bytes each: where the arena is, 32, and runs of 4096 to 32768.
+        Out.print(unsafe { *alloc.held })
         // A block larger than any run, and one of another alignment.
         let large = arena.alloc(100000, 1)
         let paged = arena.alloc(8, 1024)
@@ -162,6 +171,12 @@ fn counted(heap: Heap)
             paged.write(8)
             Out.print(i64.from(large.add(99999).read()) + i64.from(paged.read()))
         }
+        // A run is twice the one before, and 2 MiB larger at most: 32 bytes of each are its own.
+        let before = unsafe { *alloc.held }
+        arena.alloc(0x40_0000, 1).drop()
+        Out.print(unsafe { *alloc.held } - before)
+        arena.alloc(1, 1).drop()
+        Out.print(unsafe { *alloc.held } - before - 0x40_0020)
         // The list's bytes are given to the arena, which holds them until it ends.
         Out.print(if unsafe { *alloc.held } > 100000 { 1_i64 } else { 0 })
     }

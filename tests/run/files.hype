@@ -146,6 +146,14 @@ fn main(heap: Heap)
         Ok(_) => Out.print("saved"),
         Err(e) => Out.print(name(e)),
     }
+    // Not even one opened for reading.
+    match File.open("files", OpenMode.Read) {
+        Ok(folder) => {
+            folder.close()
+            Out.print("opened")
+        },
+        Err(e) => Out.print(name(e)),
+    }
     show(heap, "files/\0")
     show(heap, long.as_str())
 

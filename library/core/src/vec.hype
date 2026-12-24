@@ -85,6 +85,10 @@ impl[T, A: Alloc] Vec[T, A] {
         self.as_slice().last()
     }
 
+    export fn last_mut(self: &mut Self) -> Option[&mut T] {
+        self.as_mut_slice().last_mut()
+    }
+
     /// Ends every value, the first first, and keeps the memory.
     export fn clear(self: &mut Self) {
         self.truncate(0)
@@ -154,20 +158,6 @@ impl[T, A: Alloc] Vec[T, A] {
 
     export fn iter_mut(self: &mut Self) -> IterMut[T] {
         self.as_mut_slice().iter_mut()
-    }
-
-    /// Gives each value to `f`, which may read what is around it.
-    export fn each(self: &Self, f: &fn(&T)) {
-        for value in self.as_slice() {
-            f(value)
-        }
-    }
-
-    /// Gives each value to `f`, which may change what is around it.
-    export fn for_each(self: &Self, f: &mut fn(&T)) {
-        for value in self.as_slice() {
-            f(value)
-        }
     }
 }
 

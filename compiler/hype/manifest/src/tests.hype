@@ -97,6 +97,14 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         ),
         (git: "git: \"-u\"", name:, at: tag, hash:, form: Form.Repository, value: "\"-u\""),
         (
+            git: "git: \"ssh://-oProxyCommand=x/json\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"ssh://-oProxyCommand=x/json\"",
+        ),
+        (
             git: "git: \"ext::sh\"",
             name:,
             at: tag,
@@ -149,7 +157,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         let lines = String.from(heap, "dependencies = (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
         let start = lines.as_str().find(case.value) else { panic("the value") }
-        let at = Span(start:, end: start + case.value.len())
+        let at = Span.new(start, start + case.value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: case.form, at:)])
     }
     // One missing, one twice, one of no meaning, a tag and a commit.
@@ -165,7 +173,7 @@ test "each wrong field of a release is an error" fn(heap: Heap) {
         let lines = String.from(heap, "dependencies = (a: ${entry})")
         let (errors:, ..) = read(heap, lines.as_str())
         // The entry is from byte 19 on.
-        let at = Span(start: 19, end: 19 + entry.len())
+        let at = Span.new(19, 19 + entry.len())
         assert(errors.as_slice() == &[ManifestError.ReleaseFields(at)])
     }
 }
@@ -174,7 +182,7 @@ test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
         let lines = String.from(heap, "version = ${*value}")
         let (errors:, ..) = read(heap, lines.as_str())
-        let at = Span(start: 10, end: 10 + value.len())
+        let at = Span.new(10, 10 + value.len())
         assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Version, at:)])
     }
 }
@@ -193,29 +201,29 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
     assert(workspace.pins()[0].source == path)
     // A pin is of a package, never the word for one of the workspace's own.
     let (errors:, ..) = read(heap, "pins = (std: workspace)")
-    let at = Span(start: 13, end: 22)
+    let at = Span.new(13, 22)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
     // With a field that has no name nothing more of an entry is read.
     let (errors:, ..) = read(heap, "dependencies = (a: (1, options: (x: \"t\")))")
-    let at = Span(start: 19, end: 41)
+    let at = Span.new(19, 41)
     assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
     // Nor does it set the options of one, which the entry of the package does.
     let (errors:, ..) = read(heap, "pins = (std: (path: \"../std\", options: (a: true)))")
-    assert(errors.as_slice() == &[ManifestError.PinOptions(Span(start: 8, end: 11))])
+    assert(errors.as_slice() == &[ManifestError.PinOptions(Span.new(8, 11))])
 }
 
 test "a member is a folder on every system" fn(heap: Heap) {
     let cases = [
-        (text: "members = [\"aux\"]", error: ManifestError.MemberForm(Span(start: 11, end: 16))),
-        (text: "members = [\"a./b\"]", error: ManifestError.MemberForm(Span(start: 11, end: 17))),
-        (text: "members = [\"../a\"]", error: ManifestError.MemberForm(Span(start: 11, end: 17))),
+        (text: "members = [\"aux\"]", error: ManifestError.MemberForm(Span.new(11, 16))),
+        (text: "members = [\"a./b\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
+        (text: "members = [\"../a\"]", error: ManifestError.MemberForm(Span.new(11, 17))),
         (
             text: "members = [\"b\", \"B/c\"]",
-            error: ManifestError.DuplicateMember(Span(start: 16, end: 21)),
+            error: ManifestError.DuplicateMember(Span.new(16, 21)),
         ),
         (
             text: "members = [\"b/c\", \"b/c\"]",
-            error: ManifestError.DuplicateMember(Span(start: 18, end: 23)),
+            error: ManifestError.DuplicateMember(Span.new(18, 23)),
         ),
     ]
     for (text:, error:) in &cases {
@@ -233,7 +241,7 @@ fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> String {
     for error in errors {
         let diagnostic = error.diagnostic(heap, FileId.new(0))
         if diagnostic.place is .Span(location) {
-            told.append("${text[location.span.start..location.span.end]}: ")
+            told.append("${text[location.span.start()..location.span.end()]}: ")
         }
         told.append("${diagnostic.message}\n")
     }
