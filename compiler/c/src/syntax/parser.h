@@ -13,6 +13,7 @@ typedef struct {
 } Cut;
 typedef struct {
     Syntax *s;
+    const Token *block_end;
     const Token *at, *limit, *last_error, *sure_end, *cut_at;
     Cut *cuts;
     unsigned depth;
@@ -68,6 +69,7 @@ Node *marks(Parser *p);
 Node *statement(Parser *p);
 Node *expression(Parser *p);
 Node *ty(Parser *p);
+void refuse_unit(Parser *p, const Node *ret);
 Node *postfix(Parser *p);
 Node *string_literal(Parser *p);
 Node *block(Parser *p);

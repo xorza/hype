@@ -57,14 +57,72 @@ static const Operator operators[T_CARET + 1] = {[T_STAR] = {PRODUCT, V_MUL},
 
 static Node *primary(Parser *p);
 static Node *binary(Parser *p, Power min);
+
+static bool is_block(const Node *n) {
+    switch (n->kind) {
+    case N_IF:
+    case N_MATCH:
+    case N_FOR:
+    case N_WHILE:
+    case N_LOOP:
+    case N_WITH:
+    case N_BLOCK:
+    case N_COMPTIME:
+        return true;
+    default:
+        return false;
+    }
+}
+static bool last_comma(const Parser *p) {
+    return p->at - p->s->tokens >= 2 && p->at[-1].kind == T_RP && p->at[-2].kind == T_COMMA;
+}
+static Node *part(Parser *p, Power min) {
+    Node *n = binary(p, min);
+    if (n->kind == N_PAREN && !last_comma(p)) {
+        const Node *inner = required(n, R_INNER);
+        if (inner->kind != N_ELSE && inner->kind != N_CATCH && inner->kind != N_PAREN &&
+            !is_block(inner)) {
+            problem(p, n->first, ERR_NEEDLESS_PARENS);
+        }
+    }
+    return n;
+}
 static Node *pattern(Parser *p) {
-    return binary(p, BIT_OR);
+    return part(p, BIT_OR);
 }
 Node *ty(Parser *p) {
-    return binary(p, RANGE);
+    return part(p, RANGE);
+}
+void refuse_unit(Parser *p, const Node *ret) {
+    if (ret && ret->kind == N_UNIT) {
+        problem(p, ret->first, ERR_UNIT_RESULT);
+    }
+}
+static Node *assignment(Parser *p, Node *lhs) {
+    const Operator op = operators[bump(p)->kind];
+    Node *rhs = binary(p, FALLBACK);
+    return MAKE(p, lhs->first, BINARY, TAG_OF(OP, op.op), CHILD_OF(LHS, lhs), CHILD_OF(RHS, rhs));
+}
+static Node *refuse_assignment(Parser *p, Node *value) {
+    while (operators[peek(p)].power == ASSIGNMENT) {
+        problem(p, p->at, ERR_ASSIGNMENT_AS_VALUE);
+        value = assignment(p, value);
+    }
+    return value;
+}
+static Node *action(Parser *p) {
+    Node *lhs = binary(p, FALLBACK);
+    if (operators[peek(p)].power == ASSIGNMENT) {
+        lhs = assignment(p, lhs);
+    }
+    return refuse_assignment(p, lhs);
 }
 Node *expression(Parser *p) {
-    return binary(p, ASSIGNMENT);
+    Node *value = binary(p, FALLBACK);
+    return refuse_assignment(p, value);
+}
+static bool suffix(Kind k) {
+    return k == T_DOT || k == T_LP || k == T_LB || k == T_QUESTION;
 }
 
 static Node *unary(Parser *p) {
@@ -89,6 +147,12 @@ static Node *unary(Parser *p) {
     default:
         return postfix(p);
     }
+    if (k == T_MINUS && (nth(p, 1) == T_INT || nth(p, 1) == T_FLOAT) && suffix(nth(p, 2))) {
+        problem(p, start, ERR_MINUS_BEFORE_NUMBER);
+    }
+    if ((k == T_MINUS || k == T_BANG) && nth(p, 1) == k) {
+        problem(p, start, ERR_OPERATOR_TWICE);
+    }
     bump(p);
     if (op == V_DEREF_MUT || op == V_REF_MUT) {
         bump(p);
@@ -112,7 +176,7 @@ static Node *unary(Parser *p) {
 }
 
 static bool open_end(const Parser *p) {
-    return peek(p) == T_DOTS && nth(p, 1) == T_RB;
+    return peek(p) == T_DOTS && (nth(p, 1) == T_RB || nth(p, 1) == T_COMMA);
 }
 
 static Node *binary(Parser *p, Power min) {
@@ -121,6 +185,13 @@ static Node *binary(Parser *p, Power min) {
     }
     Node *lhs = unary(p);
     while (operators[peek(p)].power >= min && !open_end(p)) {
+        if (p->block_end == p->at) {
+            problem(p, p->at, ERR_AFTER_BLOCK);
+        }
+        if (operators[peek(p)].power == COMPARE && lhs->kind == N_UNARY &&
+            tag_of(lhs, R_OP) == V_NOT) {
+            problem(p, lhs->first, ERR_NOT_BEFORE_COMPARISON);
+        }
         const Token *start = lhs->first;
         const Kind k = bump(p)->kind;
         const Operator op = operators[k];
@@ -133,12 +204,16 @@ static Node *binary(Parser *p, Power min) {
                 }
             }
             Node *handler = block(p);
+            p->block_end = p->at;
             lhs = MAKE(p, start, CATCH, CHILD_OF(VALUE, lhs), TOKEN_OF(NAME, binding),
                        CHILD_OF(HANDLER, handler));
         } else {
-            const Power tighter = op.power <= FALLBACK ? op.power : (Power)(op.power + 1);
+            const Power tighter = op.power == FALLBACK ? op.power : (Power)(op.power + 1);
             Node *rhs = binary(p, tighter);
             if (k == T_ELSE) {
+                if (rhs->kind == N_BINARY || rhs->kind == N_RANGE || rhs->kind == N_IS) {
+                    problem(p, rhs->first, ERR_LONG_FALLBACK);
+                }
                 lhs = MAKE(p, start, ELSE, CHILD_OF(VALUE, lhs), CHILD_OF(OTHERWISE, rhs));
             } else if (k == T_IS) {
                 lhs = MAKE(p, start, IS, CHILD_OF(VALUE, lhs), CHILD_OF(PATTERN, rhs));
@@ -149,6 +224,9 @@ static Node *binary(Parser *p, Power min) {
                 lhs = MAKE(p, start, BINARY, TAG_OF(OP, op.op), CHILD_OF(LHS, lhs),
                            CHILD_OF(RHS, rhs));
             }
+        }
+        if (op.power == RANGE && operators[peek(p)].power == RANGE) {
+            problem(p, p->at, ERR_CHAINED_RANGE);
         }
         if (op.power == COMPARE && operators[peek(p)].power == COMPARE) {
             problem(p, p->at, ERR_CHAINED_COMPARISON);
@@ -201,7 +279,13 @@ static Node *call_arg(Parser *p) {
 Node *postfix(Parser *p) {
     const Token *start = p->at;
     Node *node = primary(p);
+    if (is_block(node)) {
+        p->block_end = p->at;
+    }
     for (;;) {
+        if (suffix(peek(p)) && p->at == p->block_end) {
+            problem(p, p->at, ERR_AFTER_BLOCK);
+        }
         if (eat(p, T_LP)) {
             Node *args = commas(p, T_RP, call_arg);
             node = MAKE(p, start, CALL, CHILD_OF(CALLEE, node), LIST_OF(ARGS, args));
@@ -283,11 +367,11 @@ Node *statement(Parser *p) {
         return item(p);
     }
     if (eat(p, T_DEFER)) {
-        Node *value = expression(p);
+        Node *value = action(p);
         return MAKE(p, start, DEFER, CHILD_OF(VALUE, value));
     }
     if (k != T_LET && k != T_MUT) {
-        return expression(p);
+        return action(p);
     }
     bump(p);
     Node *binding = NULL;
@@ -298,6 +382,9 @@ Node *statement(Parser *p) {
         }
         binding = MAKE(p, start, MUT_BIND, TOKEN_OF(NAME, id));
     } else {
+        if (peek(p) == T_MUT) {
+            problem(p, p->at, ERR_LET_MUT);
+        }
         binding = pattern(p);
     }
     Node *type = eat(p, T_COLON) ? ty(p) : NULL;
@@ -402,14 +489,14 @@ static Node *for_loop(Parser *p, Body body) {
     Node *binding = pattern(p);
     expect(p, T_IN);
     Node *iterable = ty(p);
-    Node *action = body_of(p, body);
+    Node *loop_body = body_of(p, body);
     return MAKE(p, start, FOR, CHILD_OF(PATTERN, binding), CHILD_OF(ITERABLE, iterable),
-                CHILD_OF(BODY, action));
+                CHILD_OF(BODY, loop_body));
 }
 static Node *terms(Parser *p, Power min) {
     List list = {0};
     do {
-        add(&list, binary(p, min));
+        add(&list, part(p, min));
     } while (eat(p, T_COMMA));
     return list.head;
 }
@@ -421,7 +508,7 @@ static Node *arm(Parser *p) {
     Node *patterns = terms(p, BIT_OR);
     Node *guard = eat(p, T_IF) ? condition(p) : NULL;
     expect(p, T_FAT_ARROW);
-    Node *value = expression(p);
+    Node *value = action(p);
     return MAKE(p, start, ARM, LIST_OF(PATTERNS, patterns), CHILD_OF(GUARD, guard),
                 CHILD_OF(VALUE, value));
 }
@@ -481,6 +568,7 @@ static Node *function_expression(Parser *p) {
     if (eat(p, T_FN)) {
         Node *params = expect(p, T_LP) ? commas(p, T_RP, fn_type_param) : NULL;
         Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
+        refuse_unit(p, ret);
         Node *from = borrowed(p, ret);
         Node *effects = uses(p, FN_TYPE);
         Node *traits = marks(p);
@@ -496,7 +584,7 @@ static Node *function_expression(Parser *p) {
         }
         params = commas(p, T_PIPE, closure_param);
     }
-    Node *body = expression(p);
+    Node *body = action(p);
     return MAKE(p, start, CLOSURE, TAG_OF(ASYNCNESS, asyncness), TAG_OF(CAPTURE, capture),
                 LIST_OF(PARAMS, params), CHILD_OF(BODY, body));
 }
@@ -579,8 +667,10 @@ static Node *primary(Parser *p) {
         }
         Node *fields = commas(p, T_RP, argument);
         if (fields && !fields->next && fields->kind != N_LABELED && fields->kind != N_REST) {
-            if (p->at - start >= 2 && p->at[-1].kind == T_RP && p->at[-2].kind == T_COMMA) {
+            if (last_comma(p)) {
                 problem(p, p->at - 2, ERR_COMMA_IN_PARENS);
+            } else if (fields->kind == N_PAREN) {
+                problem(p, start, ERR_NEEDLESS_PARENS);
             }
             return MAKE(p, start, PAREN, CHILD_OF(INNER, fields));
         }
@@ -596,6 +686,9 @@ static Node *primary(Parser *p) {
     case T_UNSAFE: {
         bump(p);
         Node *test = k == T_WHILE ? condition(p) : NULL;
+        if (test && test->kind == N_TRUE) {
+            problem(p, start, ERR_WHILE_TRUE);
+        }
         Node *body = block(p);
         if (k == T_WHILE) {
             return MAKE(p, start, WHILE, CHILD_OF(CONDITION, test), CHILD_OF(BODY, body));

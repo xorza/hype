@@ -72,7 +72,7 @@ fn main() -> u8 {
     if 64_u7 << 1 != 0 { return 4 }
     if 18446744073709551615_u64 < 2 { return 5 }
     if (3_u8 | 8) ^ 1 != 10 { return 6 }
-    if !0_u7 != 127 { return 7 }
+    if (!0_u7) != 127 { return 7 }
     fib(10)
 }
 ]=])
@@ -113,6 +113,12 @@ fn main() -> u8 {
     if f32.from(-3_i7) != -3.0 || i7.from(-64.75_f32) != -64 { return 11 }
     if f32.from(0.25_f64) != 0.25 || f64.from(0.75_f32) != 0.75 { return 12 }
     if u8.from(-0.99_f64) != 0 || i64.from(-9223372036854775808_f64) != -9223372036854775808 { return 13 }
+    let last = 340282356779733623858607532500980858880.0_f64
+    if f32.from(last) != 340282346638528859811704183484516925440.0_f32 { return 14 }
+    if f32.from(-last) != -340282346638528859811704183484516925440.0_f32 { return 15 }
+    if f32.from(1.0_f64 / 0.0) != 1.0_f32 / 0.0 { return 16 }
+    let nan = f32.from(0.0_f64 / 0.0)
+    if nan == nan { return 17 }
     u8.from(u32.from(char.from(65_i8)))
 }
 ]=])
@@ -157,7 +163,10 @@ elseif(name STREQUAL "conversion_errors")
         run_both(101 "src/main.hype:1:13: panic: number is not a character\n")
     endforeach()
 
-    set(operations "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
+    set(operations
+            "f32.from(340282356779733661637539395458142568448.0_f64)"
+            "f32.from(-340282356779733661637539395458142568448.0_f64)"
+            "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
             "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
 elseif(name STREQUAL "integer_errors")
     set(operations

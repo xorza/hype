@@ -4,7 +4,7 @@
 typedef struct Quote Quote;
 struct Quote {
     Quote *outer;
-    size_t start, quotes, close, indent, subst, depth;
+    size_t start, close, close_line, model, indent, subst, depth;
     bool in_expression;
 };
 typedef struct {
@@ -184,7 +184,7 @@ static Kind number(Lexer *l) {
         l->pos += 2;
     }
     bool any = false;
-    bool exponent = false;
+    size_t exponent = SIZE_MAX, whole_end = start;
     Kind kind = T_INT;
     size_t bad = SIZE_MAX;
     for (;;) {
@@ -199,7 +199,10 @@ static Kind number(Lexer *l) {
             }
             ++l->pos;
         }
-        if (base != 10 || exponent) {
+        if (from == start) {
+            whole_end = l->pos;
+        }
+        if (base != 10 || exponent != SIZE_MAX) {
             break;
         }
         if (kind == T_INT && current(l) == '.' && digit(byte(l, l->pos + 1))) {
@@ -212,8 +215,8 @@ static Kind number(Lexer *l) {
             if (!digit(byte(l, next))) {
                 break;
             }
+            exponent = l->pos;
             l->pos = next;
-            exponent = true;
         } else {
             break;
         }
@@ -227,6 +230,11 @@ static Kind number(Lexer *l) {
         error(l, ERR_NO_DIGITS, start, l->pos);
     } else if (bad != SIZE_MAX) {
         error(l, ERR_MISPLACED_UNDERSCORE, bad, bad + 1);
+    } else if (base == 10 && byte(l, start) == '0' &&
+               whole_end > start + (byte(l, start + 1) == '_' ? 2U : 1U)) {
+        error(l, ERR_LEADING_ZERO, start, whole_end);
+    } else if (exponent != SIZE_MAX && (byte(l, exponent) == 'E' || byte(l, exponent + 1) == '+')) {
+        error(l, ERR_EXPONENT_FORM, exponent, rest);
     } else if (rest != l->pos) {
         const Text suffix = {l->text.data + rest, l->pos - rest};
         if (!alpha(byte(l, rest))) {
@@ -256,89 +264,104 @@ static size_t quotes(const Lexer *l, size_t at) {
     return at - start;
 }
 
+static bool blank(const Lexer *l, size_t at) {
+    return at == l->text.length || byte(l, at) == '\n' ||
+           (byte(l, at) == '\r' && byte(l, at + 1) == '\n');
+}
 static void settle(Lexer *l) {
-    const Quote *const q = l->quote;
-    const size_t last = q->close - q->indent;
-    if ((l->pos + 1 == last && current(l) == '\n') || (l->pos + 2 == last && pair(l, '\r', '\n'))) {
+    const Quote *q = l->quote;
+    if (l->pos < q->close_line &&
+        (l->pos + 1 == q->close_line || (l->pos + 2 == q->close_line && pair(l, '\r', '\n')))) {
         l->pos = q->close;
     }
 }
 
 static void block_line(Lexer *l, size_t start) {
-    const Quote *const q = l->quote;
+    const Quote *q = l->quote;
     const size_t space = spaces(l, start) - start;
     l->pos = start + (space < q->indent ? space : q->indent);
     settle(l);
-    if (l->pos != q->close && current(l) != '\n' && !pair(l, '\r', '\n') &&
-        (space < q->indent ||
-         memcmp(l->text.data + start, l->text.data + q->close - q->indent, q->indent) != 0)) {
+    if (l->pos != q->close && !blank(l, l->pos) &&
+        memcmp(l->text.data + start, l->text.data + q->model, q->indent) != 0) {
         error(l, ERR_BLOCK_INDENT, l->pos, line_stop(l, l->pos));
     }
 }
-
-static void begin_string(Lexer *l) {
+static void triple(Lexer *l, size_t after) {
+    const size_t start = l->pos;
+    const size_t limit =
+        !l->quote && blank(l, spaces(l, after)) ? l->text.length : line_break(l, after);
+    l->pos = after;
+    for (size_t i = after; i < limit;) {
+        const size_t count = quotes(l, i);
+        if (count >= 3) {
+            l->pos = i + count;
+            break;
+        }
+        i += count ? count : 1;
+    }
+    error(l, ERR_TRIPLE_QUOTES, start, start + 3);
+    emit(l, T_INVALID, start, l->pos);
+}
+static bool begin_string(Lexer *l) {
     const size_t start = l->pos;
     const size_t count = quotes(l, start);
-    if (count >= 3 && l->quote) {
-        l->pos += count;
-        error(l, ERR_BLOCK_IN_SUBST, start, l->pos);
-        emit(l, T_INVALID, start, l->pos);
-        return;
+    if (count >= 3) {
+        triple(l, start + count);
+        return false;
     }
     Quote *q = NEW(l->syntax->arena, Quote, 1);
-    *q = (Quote){.outer = l->quote, .start = start};
+    *q = (Quote){.outer = l->quote, .start = start, .indent = SIZE_MAX};
     l->quote = q;
-    if (count < 3) {
-        l->pos++;
+    ++l->pos;
+    if (q->outer || !blank(l, spaces(l, l->pos))) {
         emit(l, T_STR_START, start, l->pos);
-        return;
+        return false;
     }
-    q->quotes = count;
-    l->pos += count;
     emit(l, T_BLOCK_START, start, l->pos);
-    const size_t end = line_break(l, l->pos);
-    const size_t first = spaces(l, l->pos);
-    size_t stop = trim_cr(l, end);
-    while (stop > first && (byte(l, stop - 1) == ' ' || byte(l, stop - 1) == '\t')) {
-        --stop;
+    size_t line = start;
+    while (line && byte(l, line - 1) != '\n') {
+        --line;
     }
-    for (size_t i = first; i < stop;) {
-        const size_t n = quotes(l, i);
-        if (n >= count) {
-            error(l, ERR_TEXT_AFTER_BLOCK_START, first, i == first ? i + count : i);
-            q->close = i;
-            l->pos = i;
-            return;
+    const size_t margin = spaces(l, line) - line;
+    const size_t first = line_break(l, start) + 1;
+    size_t next = l->text.length;
+    for (size_t at = first; at < l->text.length; at = line_break(l, at) + 1) {
+        const size_t content = spaces(l, at);
+        if (blank(l, content)) {
+            continue;
         }
-        i += n ? n : 1;
-    }
-    if (first < stop) {
-        error(l, ERR_TEXT_AFTER_BLOCK_START, first, stop);
-    }
-    for (size_t line = end + 1; line < l->text.length; line = line_break(l, line) + 1) {
-        const size_t close = spaces(l, line);
-        if (quotes(l, close) >= count) {
-            q->close = close;
-            q->indent = close - line;
-            block_line(l, end + 1);
-            return;
+        const size_t width = content - at;
+        if (width <= margin) {
+            if (byte(l, content) != '"') {
+                next = at - 1;
+                break;
+            }
+            if (width != margin || memcmp(l->text.data + line, l->text.data + at, margin) != 0) {
+                error(l, ERR_UNTERMINATED_BLOCK, start, start + 1);
+            }
+            q->close = content;
+            q->close_line = at;
+            block_line(l, first);
+            return false;
+        }
+        if (q->indent == SIZE_MAX) {
+            q->model = at;
+        }
+        if (width < q->indent) {
+            q->indent = width;
         }
     }
-    error(l, ERR_UNTERMINATED_BLOCK, start, l->pos);
-    l->pos = l->text.length;
+    error(l, ERR_UNTERMINATED_BLOCK, start, start + 1);
     l->quote = NULL;
+    l->pos = next;
+    return true;
 }
-
 static void piece(Lexer *l) {
     Quote *q = l->quote;
     const size_t start = l->pos;
-    if (q->quotes ? start == q->close : current(l) == '"') {
-        const size_t count = q->quotes ? quotes(l, start) : 1;
-        l->pos += count;
-        if (q->quotes && count > q->quotes) {
-            error(l, ERR_QUOTES_IN_BLOCK, start, l->pos);
-        }
-        emit(l, q->quotes ? T_BLOCK_END : T_STR_END, start, l->pos);
+    if (q->close ? start == q->close : current(l) == '"') {
+        ++l->pos;
+        emit(l, q->close ? T_BLOCK_END : T_STR_END, start, l->pos);
         l->quote = q->outer;
     } else if (pair(l, '$', '{')) {
         q->in_expression = true;
@@ -346,30 +369,23 @@ static void piece(Lexer *l) {
         q->depth = 0;
         l->pos += 2;
         emit(l, T_OPEN, start, l->pos);
-    } else if (!q->quotes) {
-        while (!line_end(l) && current(l) != '"' && !pair(l, '$', '{')) {
-            if (current(l) == '\\') {
-                escape(l);
-            } else {
-                ++l->pos;
-            }
-        }
-        emit(l, T_STR_TEXT, start, l->pos);
-    } else if (current(l) == '\n' || pair(l, '\r', '\n')) {
+    } else if (q->close && blank(l, l->pos)) {
         const size_t end = start + (current(l) == '\n' ? 1U : 2U);
         emit(l, T_BLOCK_LINE, start, end);
         block_line(l, end);
     } else {
-        while (l->pos < q->close && current(l) != '\n' && !pair(l, '\r', '\n') &&
-               !pair(l, '$', '{')) {
-            const size_t n = quotes(l, l->pos);
-            if (n >= q->quotes) {
-                error(l, ERR_QUOTES_IN_BLOCK, l->pos, l->pos + n);
+        while (!pair(l, '$', '{') &&
+               (q->close ? !blank(l, l->pos) : !line_end(l) && current(l) != '"')) {
+            if (current(l) == '\\') {
+                (void)escape(l);
+            } else {
+                ++l->pos;
             }
-            l->pos += n ? n : 1;
         }
-        emit(l, T_BLOCK_TEXT, start, l->pos);
-        settle(l);
+        emit(l, q->close ? T_BLOCK_TEXT : T_STR_TEXT, start, l->pos);
+        if (q->close) {
+            settle(l);
+        }
     }
 }
 
@@ -469,7 +485,7 @@ static void substitution(Lexer *l) {
         ++l->pos;
         emit(l, T_CLOSE, start, l->pos);
         q->in_expression = false;
-        if (q->quotes) {
+        if (q->close) {
             settle(l);
         }
     } else if (!q->depth && current(l) == ':') {
@@ -504,7 +520,7 @@ void lex(Syntax *s) {
     size_t line = 0;
     for (;;) {
         if (l->quote && !l->quote->in_expression) {
-            if (l->quote->quotes || !line_end(l)) {
+            if (l->quote->close || !line_end(l)) {
                 piece(l);
                 continue;
             }
@@ -529,7 +545,7 @@ void lex(Syntax *s) {
                 l->quote = l->quote->outer;
             }
             const size_t end = nl == SIZE_MAX ? l->pos : nl;
-            if (l->quote->quotes) {
+            if (l->quote->close) {
                 l->pos = trim_cr(l, end);
                 error(l, ERR_UNTERMINATED_SUBST, l->quote->subst, l->pos);
                 l->quote->in_expression = false;
@@ -573,7 +589,7 @@ void lex(Syntax *s) {
                 emit(l, documentation, start, l->pos);
             }
         } else if (current(l) == '"') {
-            begin_string(l);
+            cut = begin_string(l);
         } else if (l->quote) {
             substitution(l);
         } else {

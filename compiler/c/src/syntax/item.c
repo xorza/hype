@@ -187,7 +187,12 @@ static Node *use_path(Parser *p, const Token *start) {
                 expected(p, EXPECT_TOKEN, T_IDENT);
                 bump(p);
             } else {
+                const Token *open = p->at;
+                const size_t errors = p->s->problem_count;
                 names = braces(p, bare);
+                if (names && !names->next && p->s->problem_count == errors) {
+                    problem(p, open, ERR_ONE_IN_BRACES);
+                }
             }
             break;
         }
@@ -361,6 +366,7 @@ static Node *function(Parser *p, const Token *start, Marks m, Words w) {
     const Token *variadic = NULL;
     Node *params = expect(p, T_LP) ? sequence(p, COMMA_LIST, T_RP, param, &variadic) : NULL;
     Node *ret = eat(p, T_ARROW) ? ty(p) : NULL;
+    refuse_unit(p, ret);
     Node *from = borrowed(p, ret);
     Node *effects = uses(p, FUNCTION);
     Node *body = peek(p) == T_LC ? block(p) : NULL;

@@ -32,7 +32,7 @@ bool parse_float(unsigned width, const char *digits, uint64_t *bits) {
         return !*end && *bits < UINT32_C(0x7f800000);
     }
     *bits = pack64(strtod(digits, &end));
-    return !*end && *bits < UINT64_C(0x7ff0000000000000);
+    return !*end && *bits < F64_INFINITY;
 }
 #define FLOAT_OPERATIONS(a, b, pack)                                                               \
     switch (op) {                                                                                  \
@@ -206,12 +206,18 @@ bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
             *bits = value;
         } else if (to.bits == 64) {
             *bits = pack64(x);
-        } else if (x >= 0x1.ffffffp127) {
-            *bits = UINT32_C(0x7f800000);
-        } else if (x <= -0x1.ffffffp127) {
-            *bits = UINT32_C(0xff800000);
         } else {
-            *bits = pack32((float)x);
+            const uint64_t magnitude = value & (UINT64_MAX >> 1U);
+            if (magnitude >= F32_OVERFLOW && magnitude < F64_INFINITY) {
+                return false;
+            }
+            if (magnitude < F64_INFINITY && x > 0x1.fffffep127) {
+                *bits = UINT32_C(0x7f7fffff);
+            } else if (magnitude < F64_INFINITY && x < -0x1.fffffep127) {
+                *bits = UINT32_C(0xff7fffff);
+            } else {
+                *bits = pack32((float)x);
+            }
         }
         return true;
     }

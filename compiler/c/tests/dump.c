@@ -1,4 +1,5 @@
 #include "dump.h"
+#include <string.h>
 
 static const char *const nodes[] = {
     [N_FILE] = "File",
@@ -219,7 +220,15 @@ static void show(const Syntax *s, const Node *node, Buffer *out, size_t depth) {
     const Kind k = node->first->kind;
     if (!node->count && node->first == node->last && k != T_NL && k != T_BLOCK_LINE && k != T_EOF) {
         write_string(out, " ");
-        append(out, spelling(s, node->first));
+        Text token = spelling(s, node->first);
+        const char *nl = memchr(token.data, '\n', token.length);
+        if (nl) {
+            token.length = (size_t)(nl - token.data);
+            if (token.length && token.data[token.length - 1] == '\r') {
+                --token.length;
+            }
+        }
+        append(out, token);
     }
     write_string(out, "\n");
     for (size_t i = 0; i < node->count; i++) {

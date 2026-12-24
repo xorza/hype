@@ -1,4 +1,5 @@
 #include "image.h"
+#include "sema/float.h"
 #include <stdlib.h>
 
 #define BYTES(out, code) append((out), (Text){(code), sizeof(code) - 1})
@@ -292,6 +293,16 @@ static void convert(Emitter *e, const Instruction *i) {
         if (to.kind != FLOAT) {
             float_to_int(e, i, to);
         } else if (from.bits != to.bits) {
+            if (to.bits == 32) {
+                // Reject the unsigned interval [F32_OVERFLOW, infinity)
+                // after clearing the sign. NaNs and infinities pass through.
+                BYTES(out, "\x48\x0f\xba\xf0\x3f\x48\xb9");
+                little(out, F32_OVERFLOW, 8);
+                BYTES(out, "\x48\x29\xc8\x48\xb9");
+                little(out, F64_INFINITY - F32_OVERFLOW, 8);
+                BYTES(out, "\x48\x39\xc8");
+                trap_if(e, i, 0x82, OVERFLOW);
+            }
             little(out, from.bits == 32 ? 0xf3U : 0xf2U, 1);
             BYTES(out, "\x0f\x5a\xc0");
             if (to.bits == 32) {

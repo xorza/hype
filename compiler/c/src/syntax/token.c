@@ -168,13 +168,13 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_INVALID_CHARACTER] = "no token starts with this character",
         [ERR_UNTERMINATED_STRING] = "the string is not closed on its line",
         [ERR_UNTERMINATED_BLOCK] =
-            "the block is not closed: its closing quotes stand first on a line of their own",
-        [ERR_TEXT_AFTER_BLOCK_START] = "the text of a block starts on the line below its quotes",
-        [ERR_QUOTES_IN_BLOCK] = "a block that holds this many quotes takes more of them around it",
+            "the text is not closed: the `\"` that closes it starts a line as far in as this one",
         [ERR_BLOCK_INDENT] =
-            "a line of a block starts with the white space that stands before its closing quotes",
+            "the lines of a text start with the same white space, of spaces or of tabs",
         [ERR_UNTERMINATED_SUBST] = "the substitution is not closed on its line",
-        [ERR_BLOCK_IN_SUBST] = "a substitution stands on one line, and holds no block",
+        [ERR_TRIPLE_QUOTES] =
+            ("a text of several lines starts after a `\"` that ends its line, and "
+             "a `\"` that starts a line as far in closes it"),
         [ERR_STRAY_DOC] =
             "`///` stands right before an item, a field or a variant, above its attributes",
         [ERR_DOC_AFTER_CODE] = "documentation stands on a line of its own",
@@ -226,6 +226,30 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_AWAIT_OF_NO_CALL] =
             "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
         [ERR_CHAINED_COMPARISON] = "comparisons do not chain: put one of them in parentheses",
+        [ERR_LET_MUT] = "a variable is declared by `mut` alone, as `mut n = 1`",
+        [ERR_ARM_GOES_ON] =
+            "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it",
+        [ERR_CHAINED_RANGE] = "ranges do not chain: put one of them in parentheses",
+        [ERR_MINUS_BEFORE_NUMBER] = ("a `-` before a number that something follows takes "
+                                     "parentheses: `(-2.5).floor()` or `-(2.5.floor())`"),
+        [ERR_ASSIGNMENT_AS_VALUE] =
+            "an assignment gives no value: it is a statement, or all that an arm or a closure does",
+        [ERR_AFTER_BLOCK] =
+            ("nothing goes on after the `}` of an expression: put the expression in "
+             "parentheses, or give it a name"),
+        [ERR_LONG_FALLBACK] =
+            "a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`",
+        [ERR_NOT_BEFORE_COMPARISON] =
+            "a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`",
+        [ERR_OPERATOR_TWICE] =
+            "`--` and `!!` are no operators, and two that undo each other say nothing",
+        [ERR_NEEDLESS_PARENS] = "these parentheses hold nothing apart: leave them out",
+        [ERR_WHILE_TRUE] = "a loop with no condition is `loop { … }`",
+        [ERR_UNIT_RESULT] = "a function that returns nothing has no `-> ()`",
+        [ERR_ONE_IN_BRACES] = "one name is used with no braces, as `use core.vec.Vec`",
+        [ERR_LEADING_ZERO] =
+            "a number starts with no `0` before its digits: one in base 8 is `0o17`",
+        [ERR_EXPONENT_FORM] = "an exponent is written `1e5` or `1e-5`",
         [ERR_TOO_DEEP] =
             "nested deeper than 256 levels, a chain of operators counted by its length",
     };

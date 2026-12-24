@@ -304,7 +304,11 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
         }
         if (mode == BRACE_LIST) {
             if (!eat(p, T_COMMA) && !ends_block(list.tail) && !last_entry(p)) {
-                expected(p, EXPECT_COMMA_OR, close);
+                if (peek(p) == T_FAT_ARROW && list.tail && list.tail->kind == N_ARM) {
+                    problem(p, p->at, ERR_ARM_GOES_ON);
+                } else {
+                    expected(p, EXPECT_COMMA_OR, close);
+                }
                 recover(p, SKIP_BRACE);
                 eat(p, T_COMMA);
             }
