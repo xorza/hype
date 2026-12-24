@@ -9,7 +9,7 @@ File
               pieces:
                 StrText {
                 LineEnd
-                StrText     "path": "C:\new",
+                StrText     "path": "C:\\new",
                 LineEnd
                 StrText   "cost": $5
                 LineEnd
@@ -30,14 +30,16 @@ File
                 args:
                   Str
                     pieces:
-                      StrText Three """ are text here, and "" too.
+                      StrText Three """ are text here, and "" too: \${a}.
+                      LineEnd
+                      StrText   "
           Let
             pattern: Name none
             value: Str
               pieces:
-                StrText at the margin
+                StrText as near as
                 LineEnd
-                StrText     in
+                StrText it gets
           Let
             pattern: Name filled
             value: Str
@@ -54,6 +56,9 @@ File
                 LineEnd
                 Subst
                   value: Name last
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=of_tabs
+      body: Block
+        statements:
           Let
             pattern: Name tabs
             value: Str

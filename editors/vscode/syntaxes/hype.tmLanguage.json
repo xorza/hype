@@ -4,6 +4,9 @@
   "scopeName": "source.hype",
   "patterns": [
     {
+      "include": "#block"
+    },
+    {
       "include": "#code"
     }
   ],
@@ -12,9 +15,6 @@
       "patterns": [
         {
           "include": "#comment"
-        },
-        {
-          "include": "#block"
         },
         {
           "include": "#string"
@@ -74,22 +74,52 @@
       ]
     },
     "block": {
-      "begin": "(\"{3,})",
-      "beginCaptures": {
-        "0": {
-          "name": "punctuation.definition.string.begin.hype"
-        }
-      },
-      "end": "^\\s*(\\1\"*)",
+      "comment": "A text of several lines, in the line that opens it: from a `\"` that ends the line to one that starts a line as far in.",
+      "begin": "^([ \\t]*)(?=(?:[^\"'/\\\\]|/(?!/)|'(?:[^'\\\\]|\\\\.)+'|\"(?:[^\"\\\\]|\\\\.)*\")*\"[ \\t]*$)",
+      "end": "^\\1(\")",
       "endCaptures": {
+        "0": {
+          "name": "string.quoted.double.hype"
+        },
         "1": {
           "name": "punctuation.definition.string.end.hype"
         }
       },
-      "name": "string.quoted.triple.hype",
       "patterns": [
         {
-          "include": "#substitution"
+          "begin": "(\")[ \\t]*$",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.string.begin.hype"
+            }
+          },
+          "end": "^(?=[ \\t]*\")",
+          "name": "string.quoted.double.hype",
+          "patterns": [
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#substitution"
+            }
+          ]
+        },
+        {
+          "comment": "A line of the text that starts with a quote.",
+          "begin": "^[ \\t]*\"",
+          "end": "^(?=[ \\t]*\")",
+          "name": "string.quoted.double.hype",
+          "patterns": [
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#substitution"
+            }
+          ]
+        },
+        {
+          "include": "#code"
         }
       ]
     },

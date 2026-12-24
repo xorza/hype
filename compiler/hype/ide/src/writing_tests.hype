@@ -15,7 +15,7 @@ use sema.program.progress.check_cursor
 use source.span.Span
 use tests.{MAIN, file, unchecked}
 
-comptime SHAPES: &Str = """
+comptime SHAPES: &Str = "
     /// A place.
     pub struct Point {
         /// Across.
@@ -38,7 +38,7 @@ comptime SHAPES: &Str = """
     pub fn free(a: u8) { }
     fn own() { }
     pub comptime SIDE = 4_u8
-    """
+"
 
 /// The text with no mark, and where it was.
 pub fn unmarked(heap: Heap, text: &Str) -> (text: String, cursor: usize) {
@@ -64,7 +64,7 @@ fn add_lib(heap: Heap, program: &mut Program) {
 }
 
 /// With no mark, what is not offered.
-comptime API: &Str = """
+comptime API: &Str = "
     export struct Api { export wide: u8, pub here: u8, own: u8 }
     impl Api {
         export fn new() -> Api { Api(wide: 1, here: 1, own: 1) }
@@ -74,7 +74,7 @@ comptime API: &Str = """
     }
     export fn make() -> Api { Api.new() }
     pub fn inner() { }
-    """
+"
 
 fn completed(heap: Heap, marked: &Str) -> Option[Completion] {
     let (text:, cursor:) = unmarked(heap, marked)

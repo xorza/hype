@@ -24,18 +24,14 @@ pub enum SyntaxErrorKind {
     InvalidCharacter,
     /// A string still open where its line ends.
     UnterminatedString,
-    /// A block with no quotes that close it, or a string's three quotes that open one.
+    /// A `"` that ends its line, with none that starts a line as far in, at the first.
     UnterminatedBlock,
-    /// Text on the line of the quotes that open a block.
-    TextAfterBlockStart,
-    /// As many quotes as open a block, or more, inside its text or where it closes.
-    QuotesInBlock,
-    /// A line of a block that does not start with the white space before the closing quotes.
+    /// A line of a block that does not start with the white space the first one starts with.
     BlockIndent,
     /// A substitution of a block still open where its line ends.
     UnterminatedSubst,
-    /// The quotes of a block in a substitution.
-    BlockInSubst,
+    /// `"""`.
+    TripleQuotes,
     /// A `///` with nothing below it that is documented.
     StrayDoc,
     /// A `///` or a `//!` after something else on its line.
@@ -187,17 +183,16 @@ impl SyntaxErrorKind {
             Self::InvalidCharacter => "no token starts with this character",
             Self::UnterminatedString => "the string is not closed on its line",
             Self::UnterminatedBlock => {
-                "the block is not closed: its closing quotes stand first on a line of their own"
-            }
-            Self::TextAfterBlockStart => "the text of a block starts on the line below its quotes",
-            Self::QuotesInBlock => {
-                "a block that holds this many quotes takes more of them around it"
+                "the text is not closed: the `\"` that closes it starts a line as far in as this one"
             }
             Self::BlockIndent => {
-                "a line of a block starts with the white space that stands before its closing quotes"
+                "the lines of a text start with the same white space, of spaces or of tabs"
             }
             Self::UnterminatedSubst => "the substitution is not closed on its line",
-            Self::BlockInSubst => "a substitution stands on one line, and holds no block",
+            Self::TripleQuotes => {
+                "a text of several lines starts after a `\"` that ends its line, and a `\"` that \
+                 starts a line as far in closes it"
+            }
             Self::StrayDoc => {
                 "`///` stands right before an item, a field or a variant, above its attributes"
             }

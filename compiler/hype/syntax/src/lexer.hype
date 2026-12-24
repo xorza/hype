@@ -10,7 +10,7 @@ use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
 use hidden.{Hidden, hidden_at}
 use lexer.block
-use lexer.block.Block
+use lexer.block.{Block, Opened}
 use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK
@@ -23,6 +23,9 @@ pub struct Lexer {
     text: &Str,
     pos: usize,
     mode: Mode,
+    /// A text was cut off at its line's end, which closes the statement it is in, whatever its last
+    /// token, so the next line is read as a new one.
+    is_cut: bool,
     /// `None` where a token is lexed again: what is wrong with it was reported the first time.
     whole: Option[Whole],
 }
@@ -62,19 +65,17 @@ impl Lexer {
             text:,
             pos: 0,
             mode: Mode.Code,
+            is_cut: false,
             whole: Some(Whole(enclosing: Vec.new(heap), errors:)),
         )
         lexer.report_hidden()
         mut tokens = Tokens.new(heap)
-        // A string cut off at its line's end closes the statement it is in, whatever its last
-        // token, so the next line is read as a new one.
-        mut is_string_cut = false
         // Every turn but the one that cuts a string off takes a byte or ends the loop.
         loop {
             match lexer.mode {
                 .Text(.Line(open)) => {
                     if lexer.is_at_line_end() {
-                        is_string_cut = lexer.cut(Quoted.Line(open), open, lexer.pos)
+                        lexer.cut(Quoted.Line(open), open, lexer.pos)
                         continue
                     }
                 },
@@ -84,17 +85,17 @@ impl Lexer {
                     if passed is Some(_) || lexer.is_at_end() {
                         let line_end = passed else text.len()
                         if lexer.mode is .Subst(Subst(of:, open:, ..)) {
-                            is_string_cut = lexer.cut(of, open, line_end)
-                            if !is_string_cut {
+                            lexer.cut(of, open, line_end)
+                            if !lexer.is_cut {
                                 continue
                             }
                         }
                     }
                     if passed is Some(line_end) &&
-                            (is_string_cut || ends_statement(&tokens) && !lexer.continues_line()) {
+                            (lexer.is_cut || ends_statement(&tokens) && !lexer.continues_line()) {
                         tokens.push(TokenKind.Newline, line_end)
                     }
-                    is_string_cut = false
+                    lexer.is_cut = false
                     if lexer.is_at_end() {
                         tokens.push(TokenKind.Eof, text.len())
                         return tokens
@@ -136,23 +137,20 @@ impl Lexer {
         let start = token.start
         let mode = match token.kind {
             .Eof => return start,
-            .Newline | .StrStart | .StrEnd | .SubstClose => return start + 1,
-            .SubstOpen => return start + 2,
-            .BlockStart | .BlockEnd => return block.quotes_end(text, start),
-            .BlockText => return block.text_end(text, start),
-            .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
-            .Invalid => {
-                // The quotes of a block in a substitution.
-                if scan.is_at(text, start, '"') {
-                    return block.quotes_end(text, start)
-                }
-                Mode.Code
+            .Newline | .StrStart | .StrEnd | .BlockStart | .BlockEnd | .SubstClose => {
+                return start + 1
             },
+            .SubstOpen => return start + 2,
+            .BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
             .StrText => Mode.Text(Quoted.Line(0)),
             .FmtSpec => Mode.Subst(Subst(of: Quoted.Line(0), open: 0, depth: 0)),
             _ => Mode.Code,
         }
-        mut lexer = Lexer(text:, pos: start, mode:, whole: None)
+        mut lexer = Lexer(text:, pos: start, mode:, is_cut: false, whole: None)
+        if token.kind == TokenKind.BlockText {
+            lexer.text_run(|lexer| lexer.is_at_block_line_end())
+            return lexer.pos
+        }
         assert(lexer.token() == token.kind)
         lexer.pos
     }
@@ -195,9 +193,9 @@ impl Lexer {
     }
 
     /// Ends what the line's end at `line_end` cuts: a string or a substitution of `of`, opened at
-    /// `open`, and each that it stands in on the line. The outermost is reported. Returns whether
-    /// code goes on there, and not the text of a block.
-    fn cut(self: &mut Self, of: Quoted, open: usize, line_end: usize) -> bool {
+    /// `open`, and each that it stands in on the line. The outermost is reported. Code goes on there,
+    /// or the text of a block.
+    fn cut(self: &mut Self, of: Quoted, open: usize, line_end: usize) {
         mut outer = Subst(of:, open:, depth: 0)
         if &mut self.whole is Some(whole) {
             if !whole.enclosing.is_empty() {
@@ -209,14 +207,13 @@ impl Lexer {
             .Line(quote) => {
                 self.error(SyntaxErrorKind.UnterminatedString, quote, line_end)
                 self.mode = Mode.Code
-                true
+                self.is_cut = true
             },
             .Block(within) => {
                 let end = block.line_text_end(self.text, line_end)
                 self.error(SyntaxErrorKind.UnterminatedSubst, outer.open, end)
                 self.mode = Mode.Text(outer.of)
                 self.pos = within.settled(self.text, end)
-                false
             },
         }
     }
@@ -312,7 +309,9 @@ impl Lexer {
             .Code => {
                 if !self.is_at(0, '"') {
                     self.code()
-                } else if block.quotes_end(self.text, self.pos) - self.pos >= block.QUOTES_MIN {
+                } else if self.is_at_triple() {
+                    self.triple()
+                } else if block.opens_at(self.text, self.pos) {
                     self.block()
                 } else {
                     self.mode = Mode.Text(Quoted.Line(self.pos))
@@ -326,63 +325,60 @@ impl Lexer {
         }
     }
 
-    /// The quotes that open a block, and the way to its first piece.
+    fn is_at_subst(self: &Self) -> bool {
+        self.is_at(0, '$') && self.is_at(1, '{')
+    }
+
+    fn is_at_triple(self: &Self) -> bool {
+        self.is_at(0, '"') && self.is_at(1, '"') && self.is_at(2, '"')
+    }
+
+    /// Three quotes, and the text up to three more, as another language has it.
+    fn triple(self: &mut Self) -> TokenKind {
+        let start = self.pos
+        self.pos = block.triple_end(self.text, start)
+        self.error(SyntaxErrorKind.TripleQuotes, start, start + block.TRIPLE.len())
+        TokenKind.Invalid
+    }
+
+    /// The quote that opens a block, and the way to its first piece.
     fn block(self: &mut Self) -> TokenKind {
         let open = self.pos
         let opened = Block.open(self.text, open)
-        let stray = opened.stray
-        if stray.start() < stray.end() {
-            self.error(SyntaxErrorKind.TextAfterBlockStart, stray.start(), stray.end())
+        if !(opened is .Closed(_)) {
+            self.error(SyntaxErrorKind.UnterminatedBlock, open, open + 1)
         }
-        self.pos = opened.first
-        match opened.block {
-            Some(within) => {
+        match opened {
+            .Closed(within) | .Misplaced(within) => {
                 self.mode = Mode.Text(Quoted.Block(within))
+                self.pos = within.line_start(self.text, block.line_break(self.text, open) + 1)
                 self.check_block_line(within)
             },
-            None => {
-                self.error(
-                    SyntaxErrorKind.UnterminatedBlock,
-                    open,
-                    block.quotes_end(self.text, open),
-                )
+            .Open(next) => {
+                self.pos = if next > open { next } else { open + 1 }
+                self.is_cut = true
             },
         }
         TokenKind.BlockStart
     }
 
     fn block_piece(self: &mut Self, within: Block) -> TokenKind {
-        let start = self.pos
-        if start == within.close {
-            self.pos = block.quotes_end(self.text, start)
-            if self.pos - start > within.quotes {
-                self.error(SyntaxErrorKind.QuotesInBlock, start, self.pos)
-            }
+        if self.pos == within.close {
+            self.pos += 1
             self.mode = Mode.Code
             return TokenKind.BlockEnd
         }
         if self.is_at_block_line_end() {
-            let line_end = if self.is_at(0, '\r') { start + 1 } else { start }
+            let line_end = if self.is_at(0, '\r') { self.pos + 1 } else { self.pos }
             self.pos = within.line_start(self.text, line_end + 1)
             self.check_block_line(within)
             return TokenKind.BlockLine
         }
-        if self.is_at(0, '$') && self.is_at(1, '{') {
+        if self.is_at_subst() {
             return self.open_subst(Quoted.Block(within))
         }
-        let end = block.text_end(self.text, start)
-        mut at = start
-        while at < end {
-            let quotes = scan.end_while(self.text, at, |byte| byte != '"')
-            if quotes >= end {
-                break
-            }
-            at = block.quotes_end(self.text, quotes)
-            if at - quotes >= within.quotes {
-                self.error(SyntaxErrorKind.QuotesInBlock, quotes, at)
-            }
-        }
-        self.pos = within.settled(self.text, end)
+        self.text_run(|lexer| lexer.is_at_block_line_end())
+        self.pos = within.settled(self.text, self.pos)
         TokenKind.BlockText
     }
 
@@ -408,24 +404,18 @@ impl Lexer {
             }
             return TokenKind.StrEnd
         }
-        if self.is_at(0, '$') && self.is_at(1, '{') {
+        if self.is_at_subst() {
             return self.open_subst(Quoted.Line(open))
         }
-        // A brace and a `$` alone are text.
-        while !self.is_at_line_end() {
-            match self.byte() {
-                Some('"') => break,
-                Some('$') => {
-                    if self.is_at(1, '{') {
-                        break
-                    }
-                    self.pos += 1
-                },
-                Some('\\') => self.escape(),
-                _ => self.pos += 1,
-            }
-        }
+        self.text_run(|lexer| lexer.is_at_line_end() || lexer.is_at(0, '"'))
         TokenKind.StrText
+    }
+
+    /// Takes text up to a substitution or where `ends` says. A brace and a `$` alone are text.
+    fn text_run(self: &mut Self, ends: &fn(&Lexer) -> bool) {
+        while !ends(self) && !self.is_at_subst() {
+            if self.is_at(0, '\\') { self.escape() } else { self.pos += 1 }
+        }
     }
 
     fn escape(self: &mut Self) {
@@ -481,20 +471,16 @@ impl Lexer {
         self.mode = Mode.Subst(Subst(of: within.of, open: within.open, depth:))
     }
 
-    /// The `"` in a substitution, which opens a string there, or the quotes of a block, which its
-    /// one line does not hold.
+    /// The `"` in a substitution, which opens a string there wherever it stands, as a substitution
+    /// is on one line.
     fn quote_in_subst(self: &mut Self, within: Subst) -> TokenKind {
-        let start = self.pos
-        let end = block.quotes_end(self.text, start)
-        if end - start >= block.QUOTES_MIN {
-            self.pos = end
-            self.error(SyntaxErrorKind.BlockInSubst, start, end)
-            return TokenKind.Invalid
+        if self.is_at_triple() {
+            return self.triple()
         }
         if &mut self.whole is Some(whole) {
             whole.enclosing.push(within)
         }
-        self.mode = Mode.Text(Quoted.Line(start))
+        self.mode = Mode.Text(Quoted.Line(self.pos))
         self.pos += 1
         TokenKind.StrStart
     }

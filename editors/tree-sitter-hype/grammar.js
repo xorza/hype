@@ -147,18 +147,21 @@ module.exports = grammar({
 
   // `src/scanner.c`: the line end that closes a statement, and the comma that goes on the `uses`
   // list of a function type, where the list around it has commas of its own. Then the tokens of
-  // a block, whose closing quotes say what white space its lines start with.
+  // a block, a text of several lines, and every other line end, as a block ends by how far in the line
+  // stands that opens it.
   externals: ($) => [
     $._newline,
     $._effect_comma,
     $._block_start,
     $._block_text,
     $._block_line,
+    $._block_escape,
     $._block_subst,
     $._block_end,
+    $._line_break,
   ],
 
-  extras: ($) => [/[ \t\r\n]/, $.comment],
+  extras: ($) => [/[ \t\r]/, $._line_break, $.comment],
 
   word: ($) => $._word,
 
@@ -843,7 +846,7 @@ module.exports = grammar({
             field(
               "pieces",
               choice(
-                alias($._block_text, $.str_text),
+                alias($._block_str_text, $.str_text),
                 alias($._block_line, $.line_end),
                 alias($._block_subst_whole, $.subst),
               ),
@@ -860,6 +863,9 @@ module.exports = grammar({
           choice(token.immediate(prec(1, /[^"\\$\n\r]+/)), token.immediate("$"), $.escape),
         ),
       ),
+
+    _block_str_text: ($) =>
+      prec.right(repeat1(choice($._block_text, alias($._block_escape, $.escape)))),
 
     subst: ($) =>
       seq(

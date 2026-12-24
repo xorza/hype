@@ -41,8 +41,8 @@ Decisions:
   `check_grammars.py` names, as each writes its own C.
 - **The scanner is C**, the one language Zed compiles a grammar's code from. It reads the two
   tokens the compiler tells apart by looking past the next one, the line end that closes a
-  statement and the comma that goes on a function type's `uses` list, and the parts of a text
-  block, whose indentation its last line says.
+  statement and the comma that goes on a function type's `uses` list, and the parts of a text of
+  several lines, which ends at a line as far in as the one that opens it.
 - **`extension.toml` pins the commit of the grammars' last change**, which Zed fetches from GitHub:
   a change to a grammar is pushed, then the pin moves to its commit. Until it does, Zed refuses a language
   whose queries name a new node, so `check_grammars.py` fails on a pin that is not pushed or whose parsers

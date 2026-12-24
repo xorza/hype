@@ -184,7 +184,9 @@ impl Ast {
             TokenKind::Newline | TokenKind::BlockLine | TokenKind::Eof
         );
         if !has_field && first == last && is_shown {
-            out.extend([" ", self.tokens.text(text, first)]);
+            // The text of what starts no token may go on over lines, and this is one.
+            out.push(' ');
+            out.extend(self.tokens.text(text, first).lines().next());
         }
         out.push('\n');
 

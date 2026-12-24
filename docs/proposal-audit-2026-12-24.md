@@ -48,37 +48,6 @@ Nothing gives it: `(*b).move()` is an error and `into_parts` is `pub`. [Destruct
 - An error, as the statement `save()` is.
 - A warning at any binding that is not read, as Rust: it is told too of what is kept for its end alone.
 
-### 9. Text of several lines
-
-`"""` opens a second kind of string, with rules of its own: no escapes, so no way to write `${` as text, and quotes counted. It goes.
-
-- **A `"` that ends its line opens a text, and a `"` closes it as a `}` does, at the indentation of the line that opened it (*decided*).** The lines between stand deeper, and what
-  white space they share at their start is taken off, as [Nix](https://nix.dev/manual/nix/2.28/language/string-literals) and
-  [Julia](https://docs.julialang.org/en/v1/manual/strings/) do. Escapes and `${}` are those of every string. A `"` between needs no escape, as only one at the opening line's
-  indentation closes. My own design.
-
-  ```
-  let usage = "
-      Usage: ${name} "file"
-        -h   help
-  "
-  ```
-
-- A string runs to the next `"` on any line, as in [Rust](https://doc.rust-lang.org/reference/tokens.html): every quote in it is escaped, 166 in the blocks of today, and the indentation
-  is part of the text.
-- A mark for a raw text beside it: a second kind again, for three blocks.
-- `"""` as it is, or `$"""` to substitute.
-
-What follows from it:
-
-- The first line that is not empty and not deeper than the opening line closes the text or is the error, which is told at the opening quote, and reading goes on after that line's end. So a quote
-  too many at the end of a line is found a line later at the median and 5 lines at the ninetieth of a hundred, in 3,137 tries on the files here. By Rust's rule the text
-  would run 23 and 123.
-- There is no line end after the last line, as today: an empty line before the closing quote gives one. Lines that all start with white space of their own write the first as `\x20`.
-- A line whose white space is not that of the others, a tab against spaces, is an error, as today. A substitution ends on its line and holds no such text, as today.
-- `"""` is an error that says how a text is written now. A string that is open at the end of its line, with text after its quote, is the error it is today.
-- All 49 blocks outside `tests/syntax` keep their text, by a model of the rule, with 3 backslashes doubled. The lexers, the formatter, the grammars of `editors/` and the fixtures of the tests change.
-
 ### 11. Three modules whose last names are one
 
 `east.log`, `west.log` and `north.log` cannot all be used in one file. [Modules](DESIGN.md#modules) refuses a new name on import, so that a search finds every use.
@@ -152,11 +121,10 @@ Not taken: errors of the compiler as JSON, as an editor reads them by LSP.
 
 ## The order
 
-1. The rules that a program written today may break by: decision 9.
-2. The cost of the check.
-3. The library: decisions 3, 6 and 12, the copy and `find`.
-4. Decision 2, and the warning of decision 8.
-5. The document, the errors and the examples.
+1. The cost of the check.
+2. The library: decisions 3, 6 and 12, the copy and `find`.
+3. Decision 2, and the warning of decision 8.
+4. The document, the errors and the examples.
 
 ## Changed
 

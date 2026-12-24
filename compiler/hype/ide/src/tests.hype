@@ -92,7 +92,7 @@ fn declared(program: &Program) -> String {
 }
 
 test "each name is declared at one place" fn(heap: Heap) {
-    let shapes = """
+    let shapes = "
         pub struct Point { pub x: u8, pub y: u8 }
         impl Point {
             pub fn sum(self: &Self) -> u8 { self.x }
@@ -102,8 +102,8 @@ test "each name is declared at one place" fn(heap: Heap) {
             type Unit
             fn area(self: &Self) -> u8
         }
-        """
-    let main = """
+    "
+    let main = "
         use shapes
         use shapes.{Area, Point, Shape}
         comptime SIZE = 2_u8
@@ -138,7 +138,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         enum Side { Left }
         impl Log { fn twice(by: u8) uses Log { Log.add(by) } }
         fn logged() uses Log { Log.twice(2) }
-        """
+    "
     let program = program(heap, main, shapes)
     mut errors = String.new(heap)
     for diagnostic in &program.diagnostics() {
@@ -148,7 +148,7 @@ test "each name is declared at one place" fn(heap: Heap) {
     assert(errors.as_str().lines().next() == Some(missing))
     let declared = declared(&program)
     // `x` of `Point(x:)` is the field and the parameter. A tuple's names and the language's declare nothing.
-    let expected = """
+    let expected = "
         1: shapes shapes 1:1,
         2: shapes shapes 1:1, Area shapes 6:11, Point shapes 1:12, Shape shapes 5:10,
         3: SIZE 3:10,
@@ -179,7 +179,7 @@ test "each name is declared at one place" fn(heap: Heap) {
         32: Side 32:6, Left 32:13,
         33: Log 5:8, twice 33:15, by 33:21, u8 -, Log 5:8, Log 5:8, add 5:17, by 33:21,
         34: logged 34:4, Log 5:8, Log 5:8, twice 33:15,
-        """
+    "
     assert(declared.as_str() == expected)
 }
 
@@ -189,7 +189,7 @@ fn offset_of(text: &Str, part: &Str, after: usize) -> usize {
 }
 
 test "a hover shows what is declared" fn(heap: Heap) {
-    let shapes = """
+    let shapes = "
         //! Shapes.
         /// A place.
         ///
@@ -208,8 +208,8 @@ test "a hover shows what is declared" fn(heap: Heap) {
         }
         pub trait Area[T]: Show { fn area(self: &Self) -> T }
         pub trait Show { }
-        """
-    let main = """
+    "
+    let main = "
         use shapes.{Area, Point}
         fn f[comptime N: u8](mut at: Point, on: &Point) {
             let m = at.go(on.x) + N
@@ -217,9 +217,9 @@ test "a hover shows what is declared" fn(heap: Heap) {
             let x = 1_u8
             Point(x:)
         }
-        """
+    "
     let program = program(heap, main, shapes)
-    let point = """
+    let point = "
         ```hype
         pub struct Point {
             /// Across.
@@ -230,7 +230,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         A place.
 
         In the plane.
-        """
+    "
     let cases = [
         (part: "shapes.", after: 2_usize, shown: "```hype\nshapes\n```\n\nShapes."),
         (part: "Point}", after: 0, shown: point),
@@ -242,7 +242,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
         (part: "on.x", after: 3, shown: "```hype\npub x: u8\n```\n\nAcross."),
         (part: "m =", after: 0, shown: "```hype\nm: u8\n```"),
         (part: "N\n", after: 0, shown: "```hype\ncomptime N: u8\n```"),
-        (part: "go", after: 0, shown: """
+        (part: "go", after: 0, shown: "
             ```hype
             pub fn go(
                 self: &mut Self,
@@ -251,8 +251,8 @@ test "a hover shows what is declared" fn(heap: Heap) {
             ```
 
             Moves.
-            """),
-        (part: "x:)", after: 0, shown: """
+        "),
+        (part: "x:)", after: 0, shown: "
             ```hype
             pub x: u8
             ```
@@ -264,7 +264,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
             ```hype
             x: u8
             ```
-            """),
+        "),
     ]
     for one in &cases {
         let hover = hover(&program, MAIN, offset_of(main, one.part, one.after)) else {
@@ -285,7 +285,7 @@ test "a hover shows what is declared" fn(heap: Heap) {
 
 test "a type is found behind a value" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n"
-    let main = """
+    let main = "
         use shapes.{Dot, Point}
         fn dot(of: &Point) -> &Dot { unread() }
         fn f(at: &mut Point, n: u8) {
@@ -293,7 +293,7 @@ test "a type is found behind a value" fn(heap: Heap) {
             let m = at.next
             let k = n
         }
-        """
+    "
     let program = program(heap, main, shapes)
     let cases = [
         (part: "at:", places: " shapes 1:12"),
@@ -314,7 +314,7 @@ test "a type is found behind a value" fn(heap: Heap) {
 
 test "the uses in a file are those of one thing" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
-    let main = """
+    let main = "
         use shapes.Point
         fn main() { let p = f[Point](1) }
         fn f[T](x: u8) -> Point {
@@ -323,7 +323,7 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
             let x = p.x
             Point(x:, y: 1)
         }
-        """
+    "
     let program = program(heap, main, shapes)
     let cases = [
         (part: "Point", places: " 1:12 2:23 3:19 5:13 7:5"),
@@ -348,7 +348,7 @@ test "the uses in a file are those of one thing" fn(heap: Heap) {
 }
 
 test "each name is shown as what it is" fn(heap: Heap) {
-    let shapes = """
+    let shapes = "
         pub struct Point { pub x: u8, @deprecated("no") pub y: u8 }
         pub enum Shape { Dot, Line(to: u8) }
         pub trait Area { type Unit
@@ -358,8 +358,8 @@ test "each name is shown as what it is" fn(heap: Heap) {
         pub fn free() { }
         pub comptime Alias = Point
         pub comptime COUNT = 2_u8
-        """
-    let main = """
+    "
+    let main = "
         use shapes
         use shapes.{Alias, Area, COUNT, Log, Point, Shape, free}
         fn f[T: Area, comptime N: u8](p: Point, t: T.Unit) uses Log {
@@ -383,7 +383,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         impl Equal for Num { fn eq(self: &Self, other: &Self) -> bool { true } }
         @lang(eq)
         trait Equal { fn eq(self: &Self, other: &Self) -> bool }
-        """
+    "
     let program = program(heap, main, shapes)
     let source = &program.files()[MAIN]
     mut lines = String.new(heap)
@@ -398,7 +398,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         let is_deprecated = if color.is_deprecated { "-" } else { "" }
         lines.append(" ${source.slice(color.at)}=${color.kind}${is_declaration}${is_deprecated}")
     }
-    let expected = """
+    let expected = "
 
         1: shapes=Module
         2: shapes=Module Alias=TypeName Area=Interface COUNT=Constant Log=Interface Point=Struct Shape=Enum free=Function-
@@ -420,12 +420,12 @@ test "each name is shown as what it is" fn(heap: Heap) {
         20: Num=Struct+
         21: Equal=Interface Num=Struct eq=Method+ other=Parameter+
         23: Equal=Interface+ eq=Method+ other=Parameter+
-        """
+    "
     assert(lines.as_str() == expected)
 }
 
 test "a binding with no type has a hint" fn(heap: Heap) {
-    let shapes = """
+    let shapes = "
         @derive(Copy)
         pub struct Point { pub x: u8 }
         @derive(Copy)
@@ -433,8 +433,8 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         @lang(option)
         pub enum Option[T] { Some(it: T), None }
         pub trait Copy { }
-        """
-    let main = """
+    "
+    let main = "
         use shapes.{Pair, Point}
         fn f(p: Point, maybe: Option[u8], pair: Pair[Point, Pair[Point, Point]]) {
             let a = p.x
@@ -456,11 +456,11 @@ test "a binding with no type has a hint" fn(heap: Heap) {
             let w = 1_u8
         } }
         fn main() { each(&Pair(a: 1_u8, b: true)) }
-        """
+    "
     let program = program(heap, main, shapes)
     let whole = Span.new(0, main.len())
     // None of `right:`, which is short for a field, and of `v`, which is of another type at each turn.
-    let all = """
+    let all = "
         3     let a: u8
         5     mut c: &Point
         7     let Point(x: d: u8
@@ -472,7 +472,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
         14     let n: u8
         19     let w: u8
 
-        """
+    "
     assert(hinted(&program, whole).as_str() == all)
     // From a name's first letter up to another's.
     let part = Span.new(offset_of(main, "c = ", 0), offset_of(main, "e, right", 0))

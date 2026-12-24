@@ -168,7 +168,7 @@ test "a test that takes long is named once" fn(heap: Heap)
             assert(run(heap, &[package.move()], 2, Some(1)) is Ok(false))
         }
     }
-    let expected = """
+    let expected = "
         test a has run for 60 s
         test a ... ok
         test b has run for 60 s
@@ -178,6 +178,6 @@ test "a test that takes long is named once" fn(heap: Heap)
 
         1 of 3 tests failed, 2 not run
 
-        """
+    "
     printed.text.lock(|text| assert(text.as_str() == expected))
 }

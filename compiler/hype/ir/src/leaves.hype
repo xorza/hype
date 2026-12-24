@@ -150,7 +150,7 @@ impl Leaves {
 }
 
 @when(test)
-comptime TYPES: &Str = """
+comptime TYPES: &Str = "
     struct Pair { a: u8, b: i64 }
     struct Nothing { }
     struct Wide { a: Pair, b: (x: f32, y: char), c: &Str }
@@ -184,7 +184,7 @@ comptime TYPES: &Str = """
         let n = 5_i32
         once(|| n).drop()
     }
-    """
+"
 
 @when(test)
 fn leaf(offset: u64, access: Access) -> Leaf {

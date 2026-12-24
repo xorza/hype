@@ -9,7 +9,7 @@ use std::slice;
 use corpus::{
     Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };
-use syntax::Ast;
+use syntax::{Ast, TokenKind};
 
 use crate::run::{Run, fed, gave, printed};
 use crate::self_hosted::{COMPILER, first_difference, hype};
@@ -23,13 +23,24 @@ struct Source {
 }
 
 impl Source {
-    fn parses(&self) -> bool {
-        let ast = if self.is_manifest {
+    fn ast(&self) -> Ast {
+        if self.is_manifest {
             Ast::parse_manifest(&self.text)
         } else {
             Ast::parse(&self.text)
-        };
-        ast.errors().is_empty()
+        }
+    }
+
+    fn parses(&self) -> bool {
+        self.ast().errors().is_empty()
+    }
+
+    /// Whether a text of several lines is in it.
+    fn has_block(&self) -> bool {
+        let ast = self.ast();
+        let tokens = ast.tokens();
+        let mut kinds = tokens.ids().map(|id| tokens.get(id).kind);
+        kinds.any(|kind| kind == TokenKind::BlockStart)
     }
 }
 
@@ -179,7 +190,7 @@ fn a_file_is_formatted_to_one_text_whatever_its_layout() {
     for (path, text) in every_file() {
         for source in sources_of(&path, &text) {
             // A line of a string of several is no code.
-            let is_code = source.parses() && !source.text.contains("\"\"\"");
+            let is_code = source.parses() && !source.has_block();
             for layout in layouts.iter().filter(|_| is_code) {
                 let lines = source.text.split_inclusive('\n').map(|line| {
                     // A line end in one of these is another text.

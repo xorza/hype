@@ -702,7 +702,7 @@ impl Placing {
 }
 
 @when(test)
-comptime WAITS: &Str = """
+comptime WAITS: &Str = "
     struct Large { words: Array[u64, 20] }
 
     async fn leaf() { }
@@ -770,7 +770,7 @@ comptime WAITS: &Str = """
         mut sum = 0_u64
         hold(async || { sum += made().await() })
     }
-    """
+"
 
 test "a frame holds what is there at a wait, once" fn(heap: Heap) {
     let of = Checked.new(heap, WAITS)

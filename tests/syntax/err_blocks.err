@@ -1,107 +1,147 @@
-err_blocks.hype:1:17: error: the text of a block starts on the line below its quotes
-let after = """ text
-                ^^^^
-err_blocks.hype:4:14: error: the text of a block starts on the line below its quotes
-let one = """one line"""
-             ^^^^^^^^
-err_blocks.hype:5:17: error: the text of a block starts on the line below its quotes
-let none = """  """
-                ^^^
-err_blocks.hype:8:3: error: a line of a block starts with the white space that stands before its closing quotes
-  does not
-  ^^^^^^^^
-err_blocks.hype:9:2: error: a line of a block starts with the white space that stands before its closing quotes
-    a tab
-    ^^^^^
-err_blocks.hype:12:7: error: a block that holds this many quotes takes more of them around it
-    a """ and """" b
-      ^^^
-err_blocks.hype:12:15: error: a block that holds this many quotes takes more of them around it
-    a """ and """" b
-              ^^^^
-err_blocks.hype:13:5: error: a block that holds this many quotes takes more of them around it
-    """"
-    ^^^^
-err_blocks.hype:15:5: error: the substitution is not closed on its line
-    ${a
-    ^^^
-err_blocks.hype:16:9: error: expected `}` of a substitution, found a string
-    ${b "text" }
-        ^
-err_blocks.hype:17:19: error: expected `}` of a substitution, found a name
-    ${"text"} ${c d}
+err_blocks.hype:2:15: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+    let old = """
+              ^^^
+err_blocks.hype:5:16: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+    let line = """one line"""
+               ^^^
+err_blocks.hype:9:7: error: the lines of a text start with the same white space, of spaces or of tabs
+                        a tab
+                        ^^^^^
+err_blocks.hype:11:19: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+    let in_text = "
                   ^
-err_blocks.hype:18:5: error: the substitution is not closed on its line
-    ${f("${a", b)
-    ^^^^^^^^^^^^^
-err_blocks.hype:18:13: error: expected `}` of a substitution, found a string
-    ${f("${a", b)
+err_blocks.hype:15:15: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+    let far = "
+              ^
+err_blocks.hype:19:16: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+    let near = "
+               ^
+err_blocks.hype:22:22: error: expected `,` or `)`, found a string
+    let stray = f("a"", b)
+                     ^
+err_blocks.hype:22:22: error: the string is not closed on its line
+    let stray = f("a"", b)
+                     ^^^^^
+err_blocks.hype:22:27: error: expected `)`, found the end of the line
+    let stray = f("a"", b)
+                          ^
+err_blocks.hype:24:9: error: the substitution is not closed on its line
+        ${a
+        ^^^
+err_blocks.hype:25:13: error: expected `}` of a substitution, found a string
+        ${b "text" }
             ^
-err_blocks.hype:18:18: error: expected `,` or `)`, found a block's text
-    ${f("${a", b)
+err_blocks.hype:26:23: error: expected `}` of a substitution, found a name
+        ${"text"} ${c d}
+                      ^
+err_blocks.hype:27:9: error: the substitution is not closed on its line
+        ${f("${a", b)
+        ^^^^^^^^^^^^^
+err_blocks.hype:27:17: error: expected `}` of a substitution, found a string
+        ${f("${a", b)
+                ^
+err_blocks.hype:27:22: error: expected `,` or `)`, found a block's text
+        ${f("${a", b)
+                     ^
+err_blocks.hype:28:11: error: a text of several lines starts after a `"` that ends its line, and a `"` that starts a line as far in closes it
+        ${"""} \q
+          ^^^
+err_blocks.hype:28:16: error: no escape has this name
+        ${"""} \q
+               ^^
+err_blocks.hype:31:18: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+    let quote = b"
                  ^
-err_blocks.hype:22:12: error: the block is not closed: its closing quotes stand first on a line of their own
-let open = """
-           ^^^
+err_blocks.hype:31:18: error: expected the end of the line, found a block of text
+    let quote = b"
+                 ^
+err_blocks.hype:34:12: error: the text is not closed: the `"` that closes it starts a line as far in as this one
+let open = "
+           ^
 
 File
   items:
-    Let
-      pattern: Name after
-      value: Str
-        pieces:
-          StrText below
-    Let
-      pattern: Name one
-      value: Str
-    Let
-      pattern: Name none
-      value: Str
-    Let
-      pattern: Name less
-      value: Str
-        pieces:
-          StrText fits
-          LineEnd
-          StrText does not
-          LineEnd
-          StrText a tab
-    Let
-      pattern: Name more
-      value: Str
-        pieces:
-          StrText a """ and """" b
-    Let
-      pattern: Name subst
-      value: Str
-        pieces:
-          Subst
-            value: Name a
-          LineEnd
-          Subst
-            value: Name b
-          LineEnd
-          Subst
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name old
+            value: Error """
+          Let
+            pattern: Name line
+            value: Error """one line"""
+          Let
+            pattern: Name less
+            value: Str
+              pieces:
+                StrText   fits
+                LineEnd
+                StrText does too
+                LineEnd
+                StrText a tab
+          Let
+            pattern: Name in_text
+            value: Str
+          Let
+            pattern: Name next
+            value: Int 1
+          Let
+            pattern: Name far
+            value: Str
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+      body: Block
+        statements:
+          Let
+            pattern: Name near
             value: Str
               pieces:
                 StrText text
-          StrText  
-          Subst
-            value: Name c
-          LineEnd
-          Subst
+          Let
+            pattern: Name stray
             value: Call
               callee: Name f
               args:
                 Str
                   pieces:
-                    Subst
-                      value: Name a
-          LineEnd
-          StrText end
-    Let
-      pattern: Name good
-      value: Int 1
+                    StrText a
+          Let
+            pattern: Name subst
+            value: Str
+              pieces:
+                Subst
+                  value: Name a
+                LineEnd
+                Subst
+                  value: Name b
+                LineEnd
+                Subst
+                  value: Str
+                    pieces:
+                      StrText text
+                StrText  
+                Subst
+                  value: Name c
+                LineEnd
+                Subst
+                  value: Call
+                    callee: Name f
+                    args:
+                      Str
+                        pieces:
+                          Subst
+                            value: Name a
+                LineEnd
+                Subst
+                  value: Error """
+                StrText  \q
+                LineEnd
+                StrText end
+          Let
+            pattern: Name quote
+            value: Name b
+          Let
+            pattern: Name good
+            value: Int 1
     Let
       pattern: Name open
       value: Str

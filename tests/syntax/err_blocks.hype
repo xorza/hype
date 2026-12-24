@@ -1,24 +1,36 @@
-let after = """ text
-    below
-    """
-let one = """one line"""
-let none = """  """
-let less = """
-    fits
-  does not
-	a tab
-    """
-let more = """
-    a """ and """" b
-    """"
-let subst = """
-    ${a
-    ${b "text" }
-    ${"text"} ${c d}
-    ${f("${a", b)
-    end
-    """
-let good = 1
-let open = """
+fn f() {
+    let old = """
+        a "text"
+        """
+    let line = """one line"""
+    let less = "
+        fits
+      does too
+						a tab
+    "
+    let in_text = "
+        text
+        "
+    let next = 1
+    let far = "
+        text
+}
+fn g() {
+    let near = "
+        text
+  "
+    let stray = f("a"", b)
+    let subst = "
+        ${a
+        ${b "text" }
+        ${"text"} ${c d}
+        ${f("${a", b)
+        ${"""} \q
+        end
+    "
+    let quote = b"
+    let good = 1
+}
+let open = "
     never closed
     let x = 1

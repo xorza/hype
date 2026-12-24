@@ -1,31 +1,34 @@
 fn main() {
-    let json = """
+    let json = "
         {
-            "path": "C:\new",
+            "path": "C:\\new",
           "cost": $5
 
         }
-        """
-    let empty = """
-        """
-    let one_line_end = """
+    "
+    let empty = "
+    "
+    let one_line_end = "
 
 
-        """
-    print(""""   
-        Three """ are text here, and "" too.
-        """").len()
-    let none = """
-at the margin
-    in
-"""
-    let filled = """
+    "
+    print("
+        Three """ are text here, and "" too: \${a}.
+          "
+    ").len()
+    let none = "
+     as near as
+     it gets
+    "
+    let filled = "
         ${a}${b:.2}
         Dear ${name},
         ${last}
-        """
-    let tabs = """
-	a
-		b
-	"""
+    "
+}
+fn of_tabs() {
+	let tabs = "
+		a
+			b
+	"
 }

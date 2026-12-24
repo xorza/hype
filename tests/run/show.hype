@@ -72,10 +72,10 @@ fn main(heap: Heap)
     let at = Vec2(x: 1.5, y: -2.0)
     say(heap, "${at} ${&at}")
     let player = Player(name: String.from(heap, "Ann"), at: Vec2(x: 0.5, y: 3.0), hp: 3)
-    say(heap, """
+    say(heap, "
         ${player.name}: ${player.hp} hp
           at ${player.at}
-        """)
+    ")
     generic(heap, 5_u8)
     generic(heap, 2.0_f32)
     generic(heap, 'x')

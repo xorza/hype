@@ -640,17 +640,15 @@ fn string(f: &mut Formatter, pieces: NodeList) -> Option[Mark] {
     }
     f.take(TokenKind.BlockStart)
     let mark = f.open()
-    f.indent()
+    f.layout.push(Op.TextStart)
     if !pieces.is_empty() {
         f.layout.push(Op.TextLine)
     }
     for one in pieces {
         piece(f, *one)
     }
-    // The line end before the closing quotes is none of the text's.
-    f.layout.push(Op.TextLine)
-    f.take(TokenKind.BlockEnd)
-    f.dedent()
+    f.layout.push(Op.TextEnd)
+    f.pass()
     f.close(mark, None)
     Some(mark)
 }

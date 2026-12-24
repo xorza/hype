@@ -1,10 +1,10 @@
 test "" { }
 test "a ${name}" { }
 test "a tab\tin it" { }
-test """
+test "
     of two
     lines
-    """ { }
+" { }
 pub test "seen" { }
 test "generic" fn[T]() { }
 test "no body"

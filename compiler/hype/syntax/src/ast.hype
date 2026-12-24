@@ -258,7 +258,8 @@ impl Ast {
         let first = self.first_token(id)
         let is_shown = !(self.tokens.get(first).kind is .Newline | .BlockLine | .Eof)
         if !has_field && first == self.last_token(id) && is_shown {
-            out.append(" ${token_text(&self.tokens, text, first)}")
+            // The text of what starts no token may go on over lines, and this is one.
+            out.append(" ${token_text(&self.tokens, text, first).lines().next() else ""}")
         }
         out.append("\n")
 
