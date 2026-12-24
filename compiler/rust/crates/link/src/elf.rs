@@ -551,6 +551,12 @@ mod tests {
         object.add_function("start", &RET);
         let text = object.add_datum(b"abc", 1, DatumKind::ReadOnly);
         let table = object.add_datum(&[0; 24], 8, DatumKind::Addresses);
+        // The distance to the text in the first four bytes.
+        object.add_data_relocation(DataRelocation {
+            datum: table,
+            offset: 0,
+            target: DataTarget::DatumDistance(text),
+        });
         for (at, datum, offset) in [(8, text, 1), (16, table, 8)] {
             object.add_data_relocation(DataRelocation {
                 datum: table,
@@ -572,7 +578,9 @@ mod tests {
             (0x1_0000, 8),
         ]);
         assert_eq!(file[64 + 2 * 56..64 + 3 * 56], segment);
-        let expected = le(&[(0, 8), (0x41_0125, 8), (0x42_0130, 8)]);
+        // From the table to the text, at 0x41_0124.
+        let distance = u64::from((-0x1_0004_i32).cast_unsigned());
+        let expected = le(&[(distance, 4), (0, 4), (0x41_0125, 8), (0x42_0130, 8)]);
         assert_eq!(file[0x128..0x140], expected);
     }
 

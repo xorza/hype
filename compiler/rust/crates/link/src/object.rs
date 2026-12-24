@@ -252,28 +252,31 @@ impl Object {
         text: u64,
         data: impl Fn(DatumKind) -> u64,
     ) -> Result<(), LinkError> {
+        let start_of = |layout: &DataLayout, datum: DatumId| {
+            data(self.datums[datum].kind) + layout.offsets[index::to_usize(datum.index())]
+        };
         for relocation in &self.data_relocations {
             let kind = self.datums[relocation.datum].kind;
             let start = layout.offsets[index::to_usize(relocation.datum.index())];
             let at = usize::try_from(start + u64::from(relocation.offset))
                 .expect("a datum's bytes are in memory");
-            match relocation.target {
+            let target = match relocation.target {
                 DataTarget::Distance(function) => {
-                    let target = text + u64::from(self.functions[function].code.start);
-                    // Both are addresses of one executable, far below 2^63.
-                    let distance = target.cast_signed() - (data(kind) + start).cast_signed();
-                    let distance = i32::try_from(distance).map_err(|_| LinkError::TooLarge)?;
-                    let bytes = &mut layout.data_mut(kind).bytes[at..at + 4];
-                    bytes.copy_from_slice(&distance.to_le_bytes());
+                    text + u64::from(self.functions[function].code.start)
                 }
+                DataTarget::DatumDistance(datum) => start_of(layout, datum),
                 DataTarget::Address { datum, offset } => {
-                    let target = data(self.datums[datum].kind)
-                        + layout.offsets[index::to_usize(datum.index())]
-                        + u64::from(offset);
+                    let target = start_of(layout, datum) + u64::from(offset);
                     let bytes = &mut layout.data_mut(kind).bytes[at..at + 8];
                     bytes.copy_from_slice(&target.to_le_bytes());
+                    continue;
                 }
-            }
+            };
+            // Both are addresses of one executable, far below 2^63.
+            let distance = target.cast_signed() - (data(kind) + start).cast_signed();
+            let distance = i32::try_from(distance).map_err(|_| LinkError::TooLarge)?;
+            let bytes = &mut layout.data_mut(kind).bytes[at..at + 4];
+            bytes.copy_from_slice(&distance.to_le_bytes());
         }
         Ok(())
     }

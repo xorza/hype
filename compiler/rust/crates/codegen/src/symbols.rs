@@ -268,9 +268,15 @@ impl Symbols {
         datum
     }
 
+    /// Where a slot of a table is, in bytes past its start.
+    pub(crate) fn slot_offset(slot: u32) -> u64 {
+        u64::from(Self::SLOTS + slot * Self::SLOT_SIZE)
+    }
+
     /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
     /// then four bytes a slot, each the distance from the table's start to the function it
-    /// calls, which a call adds to the table's address. One datum, however many places make it.
+    /// calls, which a call adds to the table's address, or to the table of a `dyn` that this one's
+    /// is taken as. One datum, however many places make it.
     pub(crate) fn table(&mut self, program: &Program, table: VTableId) -> DatumId {
         if let Some(&datum) = self.tables.get(&table) {
             return datum;
@@ -279,18 +285,29 @@ impl Symbols {
         let layout = program
             .layout(program.vtable_ty(table))
             .expect("a type a table is of has its layout");
-        let size = Self::SLOTS + index::from_usize(instances.len()) * Self::SLOT_SIZE;
+        let upcasts: Vec<VTableId> = program.vtable_upcasts(table).collect();
+        let size =
+            Self::SLOTS + index::from_usize(instances.len() + upcasts.len()) * Self::SLOT_SIZE;
         let mut bytes = Vec::with_capacity(index::to_usize(size));
         bytes.extend_from_slice(&layout.size.to_le_bytes());
         bytes.extend_from_slice(&layout.align.to_le_bytes());
         bytes.resize(index::to_usize(size), 0);
         let datum = self.object.add_datum(&bytes, 8, DatumKind::ReadOnly);
-        for (nth, &instance) in (0..).zip(instances) {
-            let target = self.function(Item::Instance(instance));
+        let mut targets = Vec::with_capacity(instances.len() + upcasts.len());
+        for &instance in instances {
+            targets.push(DataTarget::Distance(
+                self.function(Item::Instance(instance)),
+            ));
+        }
+        // Of a trait that this one's builds on, so no table leads back to itself.
+        for upcast in upcasts {
+            targets.push(DataTarget::DatumDistance(self.table(program, upcast)));
+        }
+        for (nth, target) in (0..).zip(targets) {
             self.object.add_data_relocation(DataRelocation {
                 datum,
                 offset: Self::SLOTS + nth * Self::SLOT_SIZE,
-                target: DataTarget::Distance(target),
+                target,
             });
         }
         self.tables.insert(table, datum);

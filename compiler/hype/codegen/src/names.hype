@@ -65,12 +65,6 @@ pub struct NamedLine {
     pub len: u64,
 }
 
-/// The bytes of a slot of a table.
-pub comptime SLOT_SIZE: usize = 4
-
-/// Where a table's slots begin.
-pub comptime TABLE_SLOTS: usize = 16
-
 impl Names {
     pub fn new(heap: Heap) -> Self {
         Names(list: Vec.new(heap), text: String.new(heap))

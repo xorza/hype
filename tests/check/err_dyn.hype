@@ -1,6 +1,10 @@
 // A `dyn` of a trait a table cannot hold every function of; one of a type that does not
-// implement the trait; and what the check does not take yet: a `dyn` held by value, one of
-// arguments with a reference, one taken as a `dyn` of a trait it builds on.
+// implement the trait; one held by value; one taken as a `dyn` of a trait it does not build on; and
+// what the check does not take yet: one of arguments with a reference.
+use core.alloc.Alloc
+use core.box.Box
+use core.marker.Send
+
 trait Shape {
     fn area(self: &Self) -> i64
     fn consume(self: Self) -> i64
@@ -67,10 +71,42 @@ fn unmet(value: &i64, square: &Square) {
 
 fn unsupported(shape: dyn Shape) { }
 
+// One is taken as one of a trait it builds on: not down, not aside, not with a mark it lacks, and
+// not as one that changes. What it refers to lives as long.
 trait Area: Shape { }
+trait Other { }
 
-fn upcast(area: &dyn Area) {
+fn upcast(area: &dyn Area, shape: &dyn Shape, other: &dyn Other) {
+    let up: &dyn Shape = area
+    let down: &dyn Area = shape
+    let aside: &dyn Shape = other
+    let marked: &(dyn Shape + Send) = area
+    let changed: &mut dyn Shape = area
+}
+
+impl Area for Square { }
+
+// Nor as one that the trait it builds on is not with those arguments, or in a `Box` of another
+// allocator.
+trait Puts[T] { fn put(self: &Self, x: T) }
+trait Numbers: Puts[i64] { }
+
+fn puts(numbers: &dyn Numbers) {
+    let taken: &dyn Puts[i64] = numbers
+    let other: &dyn Puts[u8] = numbers
+}
+
+fn boxed[A: Alloc, B: Alloc](area: Box[dyn Area, A], other: Box[dyn Area, A], down: Box[dyn Shape]) {
+    let taken: Box[dyn Shape, A] = area.move()
+    let moved: Box[dyn Shape, B] = other.move()
+    let narrowed: Box[dyn Area] = down.move()
+}
+
+fn outlived_upcast() -> &dyn Shape {
+    let square = Square(side: 1)
+    let area: &dyn Area = &square
     let shape: &dyn Shape = area
+    shape
 }
 
 // A `dyn` lives no longer than what it refers to.

@@ -924,7 +924,12 @@ impl Machine {
                 let reference = self.place(program, mir, locals, reference)?
                 let pointer = self.memory.read_pointer(reference.at)?
                 self.memory.write_pointer(to, pointer)?
-                let table = vtable(program, program.pointee(reference.ty), ty)
+                let from = program.pointee(reference.ty)
+                let of = match program.types[from] {
+                    .Dyn(..) => program.tables[self.table_at(reference.at)?].ty,
+                    _ => from,
+                }
+                let table = vtable(program, of, ty)
                 self.write_second(to, u64.from(table.index()))?
             },
             .Own(place:, ty:) => {
@@ -1218,7 +1223,13 @@ impl Machine {
             .Copy(reference) | .Move(reference) => reference,
             _ => { panic("a reference to a `dyn` is no constant") },
         }
-        mut second = self.place(program, mir, locals, reference)?.at
+        let at = self.place(program, mir, locals, reference)?.at
+        self.table_at(at)
+    }
+
+    /// The table the second word of a reference to a `dyn`, which lies at `reference`, names.
+    fn table_at(self: &Self, reference: Pointer) -> Result[VTableId, Undefined] {
+        mut second = reference
         second.offset += PAIR_SECOND
         Ok(Machine.table(self.memory.read(second, USIZE.size())?))
     }

@@ -586,13 +586,17 @@ impl MacroAssembler for Assembler {
         self.push(Inst::Blr { rn: address });
     }
 
-    fn call_slot(&mut self, offset: u64) {
+    fn slot(&mut self, offset: u64) {
         let slot = Mem {
             base: Self::TABLE,
             offset,
         };
         self.load(Width::W, Extension::Sign, Self::TO, slot);
         self.arith(BinaryOp::Add, Self::TO, Self::TABLE, Self::TO);
+    }
+
+    fn call_slot(&mut self, offset: u64) {
+        self.slot(offset);
         self.push(Inst::Blr { rn: Self::TO });
     }
 

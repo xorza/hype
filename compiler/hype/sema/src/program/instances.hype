@@ -26,7 +26,7 @@ use program.signature.Signature
 use program.solve.{Called, builtin_operator, instance_of}
 use program.specialize.{reflects, signature_with, specialize}
 use program.subst.{fill, is_broken, subst}
-use program.ty.{Arg, ArgsId, ClosureTy, FnHead, FnTy, TyId, TyKind, TysId}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
 use program.types.NODES_MAX
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
@@ -71,9 +71,11 @@ pub struct Reach {
     queued: Map[InstanceId, ()],
     run_by: RunBy,
     reached: Result[(), Reported],
-    /// What the body being walked calls, the tables it makes, and the instances of both.
+    /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
+    /// its own builds on, and the instances of all.
     calls: Vec[(block: BlockId, callee: Callee, node: NodeId)],
     tables: Vec[(ty: TyId, of: TyId, node: NodeId)],
+    upcasts: Vec[(from: DynTy, to: TyId, node: NodeId)],
     reaches: Vec[(instance: InstanceId, node: NodeId)],
     /// What the table being made calls.
     slots: Vec[InstanceId],
@@ -97,6 +99,7 @@ impl Reach {
             reached: Ok(()),
             calls: Vec.new(program.heap),
             tables: Vec.new(program.heap),
+            upcasts: Vec.new(program.heap),
             reaches: Vec.new(program.heap),
             slots: Vec.new(program.heap),
         )
@@ -119,6 +122,7 @@ impl Reach {
             self.cursor += 1
             self.calls.clear()
             self.tables.clear()
+            self.upcasts.clear()
             self.reaches.clear()
             let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
             // One of a type that holds an error, which the body itself has not.
@@ -150,6 +154,10 @@ impl Reach {
                             }
                             let reference = mir.place_ty(program, place)
                             let from = program.pointee(reference)
+                            if program.types[from] is .Dyn(from) {
+                                self.upcasts.push((from: from.unmarked(), to: ty, node:))
+                                continue
+                            }
                             // The table takes the place of a second word.
                             assert(!is_unsized(program, from))
                             self.tables.push((ty: from, of: ty, node:))
@@ -200,30 +208,41 @@ impl Reach {
                     .Virtual(..) => { },
                 }
             }
-            // A table calls each instance it holds wherever it is made.
-            for (ty:, of:, node:) in &self.tables {
-                let table = VTable(ty: *ty, of: *of)
+            for (from:, to:, node:) in &self.upcasts {
+                let count = first_slot(program) + dyn_slots(program, *from).len()
+                let types = &program.types
+                for ty in program.tables.add_upcast(program.heap, types, *from, *to, count) {
+                    self.tables.push((ty:, of: *to, node: *node))
+                }
+            }
+            // A table calls each instance it holds wherever it is made. One made here puts those it
+            // names after it.
+            mut next = 0_usize
+            while next < self.tables.len() {
+                let (ty:, of:, node:) = self.tables[next]
+                next += 1
+                let table = VTable(ty:, of:)
                 if program.tables.get(&table) is Some(made) {
                     for instance in program.tables.slots(made) {
-                        self.reaches.push((instance: *instance, node: *node))
+                        self.reaches.push((instance: *instance, node:))
                     }
                     continue
                 }
                 self.slots.clear()
                 mut is_whole = true
                 if drop_in_place(program) is Some(def) {
-                    let args = program.types.args.intern(&[Arg.Ty(*ty)])
-                    let instance = reached_by(program, Instance(def:, args:), caller, *node)
+                    let args = program.types.args.intern(&[Arg.Ty(ty)])
+                    let instance = reached_by(program, Instance(def:, args:), caller, node)
                     self.slots.push(instance)
                 }
-                let dyn_ty = match program.types[*of] {
+                let dyn_ty = match program.types[of] {
                     .Dyn(dyn_ty) => Some(dyn_ty),
                     .Fn(..) => {
-                        let (def:, args:) = match program.types[*ty] {
+                        let (def:, args:) = match program.types[ty] {
                             .Closure(ClosureTy(def:, args:)) => (def:, args:),
                             _ => { panic("a `fn` is made of a closure") },
                         }
-                        let instance = reached_by(program, Instance(def:, args:), caller, *node)
+                        let instance = reached_by(program, Instance(def:, args:), caller, node)
                         self.slots.push(instance)
                         None
                     },
@@ -235,9 +254,9 @@ impl Reach {
                 }
                 for (def:, args: trait_args) in trait_slots.move() {
                     mut args = Vec.from_slice(program.heap, program.types.args.get(trait_args))
-                    args[0] = Arg.Ty(*ty)
+                    args[0] = Arg.Ty(ty)
                     let args = program.types.args.intern(args.as_slice())
-                    let called = match called_of(program, def, args, caller, *node) {
+                    let called = match called_of(program, def, args, caller, node) {
                         Ok(.Instance(called)) => called,
                         Ok(.Virtual(..)) => {
                             panic("a `dyn` is made of a type with a table of its own")
@@ -249,14 +268,17 @@ impl Reach {
                             continue
                         },
                     }
-                    let instance = reached_by(program, called, caller, *node)
+                    let instance = reached_by(program, called, caller, node)
                     self.slots.push(instance)
                 }
                 for instance in &self.slots {
-                    self.reaches.push((instance: *instance, node: *node))
+                    self.reaches.push((instance: *instance, node:))
                 }
                 if is_whole {
                     program.tables.push(table, self.slots.as_slice())
+                    for to in program.tables.upcasts(&program.types, of) {
+                        self.tables.push((ty:, of: *to, node:))
+                    }
                 }
             }
             for reach in &self.reaches {

@@ -1,0 +1,176 @@
+//- package
+name = "corpus.dyn_upcasts"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `dyn` of a trait taken as one of a trait it builds on: by `&`, `&mut` and in a `Box`, one trait
+// up and more, in steps and at once, by either way of two, in a generic function, and in a value
+// that is computed.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.ops.Destroy
+use std.out.Out
+
+trait Base {
+    fn id(self: &Self) -> i64
+}
+trait Named: Base {
+    fn name(self: &Self) -> i64
+}
+trait Sized2: Base {
+    fn size(self: &Self) -> i64
+}
+trait Solid: Named + Sized2 {
+    fn mass(self: &Self) -> i64
+    fn grow(self: &mut Self, by: i64)
+}
+
+struct Cube { side: i64 }
+impl Base for Cube {
+    fn id(self: &Self) -> i64 {
+        100 + self.side
+    }
+}
+impl Named for Cube {
+    fn name(self: &Self) -> i64 {
+        200 + self.side
+    }
+}
+impl Sized2 for Cube {
+    fn size(self: &Self) -> i64 {
+        300 + self.side
+    }
+}
+impl Solid for Cube {
+    fn mass(self: &Self) -> i64 {
+        400 + self.side
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.side += by
+    }
+}
+
+// Of another size, and with an end of its own.
+struct Ball { pad: u8, radius: i64, ends: *mut i64 }
+impl Base for Ball {
+    fn id(self: &Self) -> i64 {
+        1000 + self.radius
+    }
+}
+impl Named for Ball {
+    fn name(self: &Self) -> i64 {
+        2000 + self.radius
+    }
+}
+impl Sized2 for Ball {
+    fn size(self: &Self) -> i64 {
+        3000 + self.radius
+    }
+}
+impl Solid for Ball {
+    fn mass(self: &Self) -> i64 {
+        4000 + self.radius
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.radius += by
+    }
+}
+impl Destroy for Ball {
+    fn destroy(self: &mut Self) {
+        unsafe { *self.ends += self.radius }
+    }
+}
+
+trait Changes {
+    fn change(self: &mut Self)
+}
+trait Twice: Changes {
+    fn twice(self: &mut Self)
+}
+impl Changes for i64 {
+    fn change(self: &mut Self) {
+        *self += 1
+    }
+}
+impl Twice for i64 {
+    fn twice(self: &mut Self) {
+        *self *= 2
+    }
+}
+
+fn id_of(base: &dyn Base) -> i64 {
+    base.id()
+}
+fn name_of(named: &dyn Named) -> i64 {
+    named.name() + id_of(named)
+}
+fn at_once(solid: &dyn Solid) -> i64 {
+    id_of(solid)
+}
+fn in_steps(solid: &dyn Solid) -> i64 {
+    let named: &dyn Named = solid
+    let base: &dyn Base = named
+    base.id()
+}
+fn other_way(solid: &dyn Solid) -> i64 {
+    let sized: &dyn Sized2 = solid
+    let base: &dyn Base = sized
+    sized.size() + base.id()
+}
+fn as_base(solid: &dyn Solid) -> &dyn Base {
+    solid
+}
+fn unmarked(solid: &(dyn Solid + Send + Sync)) -> i64 {
+    let marked: &(dyn Named + Send) = solid
+    let named: &dyn Named = solid
+    marked.name() + id_of(named)
+}
+fn first[T](values: &[&dyn Base], other: &T) -> i64 {
+    values[0].id()
+}
+fn change_twice(twice: &mut dyn Twice) {
+    twice.twice()
+    let changes: &mut dyn Changes = twice
+    changes.change()
+}
+fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base] {
+    solid
+}
+fn never_made(twice: &dyn Twice) {
+    let changes: &dyn Changes = twice
+}
+
+comptime COMPUTED: i64 = {
+    let cube = Cube(side: 7)
+    in_steps(&cube) + at_once(&cube)
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let cube = Cube(side: 2)
+    mut ends = 0_i64
+    let ball = Ball(pad: 1, radius: 5, ends: &mut ends)
+    // 102 and 1005, each way.
+    Out.print("${at_once(&cube)} ${in_steps(&cube)} ${as_base(&cube).id()}")
+    Out.print("${at_once(&ball)} ${in_steps(&ball)} ${as_base(&ball).id()}")
+    // 302 + 102 and 3005 + 1005.
+    Out.print("${other_way(&cube)} ${other_way(&ball)}")
+    // 202 + 102 and 2005 + 1005.
+    Out.print("${name_of(&cube)} ${name_of(&ball)}")
+    Out.print("${unmarked(&cube)}")
+    let solids: Array[&dyn Solid, 2] = [&ball, &cube]
+    Out.print("${first(&[solids[1]], &1_u8)} ${first(&[solids[0], solids[1]], &true)}")
+    // 3 * 2 + 1.
+    mut number = 3_i64
+    change_twice(&mut number)
+    Out.print("${number}")
+    // 107 + 107.
+    Out.print("${COMPUTED}")
+    let small: Box[dyn Solid] = Box.new(heap, Ball(pad: 0, radius: 20, ends: &mut ends))
+    let base = boxed(small.move())
+    Out.print("${base.id()} ${ends}")
+    base.drop()
+    Out.print("${ends}")
+}

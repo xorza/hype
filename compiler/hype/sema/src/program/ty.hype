@@ -97,6 +97,13 @@ pub enum VarKind {
 @derive(Copy, Eq, Hash, Show)
 export struct DynTy { export def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
 
+impl DynTy {
+    /// The `dyn` with no marks of threads, whose tables are its own too.
+    pub fn unmarked(self: Self) -> Self {
+        DynTy(def: self.def, args: self.args, threads: NO_THREADS)
+    }
+}
+
 /// What a `fn` type says beside the types it takes and returns: two that differ in it are two
 /// types, whatever is put in for their parameters.
 @derive(Copy, Eq, Hash, Show)

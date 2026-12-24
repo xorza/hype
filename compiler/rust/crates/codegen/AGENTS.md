@@ -48,6 +48,9 @@ Decisions of the backend, and of the files `link` writes for it.
 - **Only what `main` reaches is compiled, in the order first named**, so two builds give the same bytes.
 - **A slot of a table is a distance from the table**, as in Swift's metadata. Refused: addresses, each a
   fixup for the loader in an executable that lies anywhere.
+- **A table holds a slot for the table of a trait it builds on only where the program takes one `dyn` as the
+  other**, as the whole program is compiled at once. So a program with none pays nothing. Refused: in every
+  table.
 - **The linker writes ELF, Mach-O and PE itself, the signature too**, as Go's does. Refused: each system's
   own linker, which no other system has, so no other machine could build for it.
 - **On macOS the program calls `libSystem`**, never the kernel, whose calls are no interface Apple keeps.

@@ -128,8 +128,9 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// A call of a function of the system's library, through the eight bytes the loader wrote
     /// its address to.
     fn call_import(&mut self, import: ImportId);
-    /// A call of the function whose distance from `TABLE` is in the four bytes `offset` past
-    /// it.
+    /// `TO` is `TABLE` with the distance added that is in the four bytes `offset` past it.
+    fn slot(&mut self, offset: u64);
+    /// A call of the function that a slot of `TABLE`, `offset` past it, leads to.
     fn call_slot(&mut self, offset: u64);
     fn syscall(&mut self);
     /// What follows a system call of Linux that started a thread: where it gave 0, the new thread

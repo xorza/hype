@@ -14,7 +14,7 @@ use float_bounds.FloatBounds
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use leaves.{Leaves, Passed}
-use name.{Name, TABLE_ALIGN, TABLE_SIZE}
+use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
 use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
 use sema.program.Program
@@ -26,7 +26,7 @@ use sema.program.layouts.{
     variant_field_slot,
 }
 use sema.program.ty.TyId
-use sema.program.vtable.vtable
+use sema.program.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
@@ -818,8 +818,18 @@ impl Building {
             },
             .Erase(operand:, ty:) => {
                 let pointee = self.pointee_of(operand)
-                let first = self.first_word(operand)
-                let table = self.table(pointee, ty)
+                let (first:, second: table) = match upcast_slot(program, pointee, ty) {
+                    // The table there is as far from this one as the slot says.
+                    Some(slot) => {
+                        let (first:, second:) = self.pair(operand)
+                        let distance = self.load_at(second, slot_offset(slot), Access.I32)
+                        (first:, second: self.int(BinOp.AddWrapping, second, distance))
+                    },
+                    None => {
+                        let first = self.first_word(operand)
+                        (first:, second: self.table(pointee, ty))
+                    },
+                }
                 self.write_pair(place, first, table)
             },
             // Where the closure is, and its table.

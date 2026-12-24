@@ -55,6 +55,7 @@ impl Program {
             queue.iter().map(|&(root, _)| (root, ())).collect();
         let mut calls = Vec::new();
         let mut tables = Vec::new();
+        let mut upcasts = Vec::new();
         let mut reaches = Vec::new();
         let mut slots = Vec::new();
         let mut cursor = 0;
@@ -62,6 +63,7 @@ impl Program {
             cursor += 1;
             calls.clear();
             tables.clear();
+            upcasts.clear();
             reaches.clear();
             let mir = self.mirs.get(&caller).expect("walked as it has a body");
             // One of a type that holds an error, which the body itself has not.
@@ -86,6 +88,10 @@ impl Program {
                             };
                             let reference = mir.place_ty(self, place);
                             let from = self.pointee(reference);
+                            if let TyKind::Dyn(from) = self.types[from] {
+                                upcasts.push((from.unmarked(), ty, node));
+                                continue;
+                            }
                             // The table takes the place of a second word.
                             debug_assert!(!self.is_unsized(from));
                             tables.push((from, ty, node));
@@ -134,8 +140,19 @@ impl Program {
                     Callee::Virtual { .. } => {}
                 }
             }
-            // A table calls each instance it holds wherever it is made.
-            for &(ty, of, node) in &tables {
+            for &(from, to, node) in &upcasts {
+                let function_count =
+                    self.first_slot() + index::from_usize(self.dyn_slots(from).len());
+                let made = self
+                    .tables
+                    .add_upcast(&self.types, from, to, function_count);
+                tables.extend(made.into_iter().map(|ty| (ty, to, node)));
+            }
+            // A table calls each instance it holds wherever it is made. One made here puts those it
+            // names after it.
+            let mut next = 0;
+            while let Some(&(ty, of, node)) = tables.get(next) {
+                next += 1;
                 let table = VTable { ty, of };
                 if let Some(made) = self.tables.get(table) {
                     reaches.extend(self.tables.slots(made).iter().map(|&it| (it, node)));
@@ -181,6 +198,8 @@ impl Program {
                 reaches.extend(slots.iter().map(|&it| (it, node)));
                 if is_whole {
                     self.tables.push(table, &slots);
+                    let taken_as = self.tables.upcasts(&self.types, of);
+                    tables.extend(taken_as.iter().map(|&to| (ty, to, node)));
                 }
             }
             for &(instance, node) in &reaches {

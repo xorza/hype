@@ -9,6 +9,7 @@ use syntax::{Mutability, NodeId};
 use crate::check::body_tables::{Asked, PutOff, Question};
 use crate::check::{Change, Checker, Expect, Reach, Use};
 use crate::hir::{Borrow, Env, Expr, ExprId};
+use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
 use crate::program::error::place_error::PlaceError;
@@ -436,22 +437,19 @@ impl Checker<'_> {
             // One being inferred is not known to implement the trait.
             (TyKind::Infer(_), TyKind::Dyn(_)) => false,
             // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
-            // tell is that it lacks one. One taken as a `dyn` of a trait it builds on is not
-            // checked yet.
-            (TyKind::Dyn(from), TyKind::Dyn(to)) if (from.def, from.args) == (to.def, to.args) => {
+            // tell is that it lacks one. One of another trait is taken as one it builds on.
+            (TyKind::Dyn(from), TyKind::Dyn(to))
+                if (from.def, from.args) == (to.def, to.args) || !self.builds_on(from, to.def) =>
+            {
                 false
             }
-            (TyKind::Dyn(_), TyKind::Dyn(_)) => {
-                let at = self.names.at(at);
-                self.names.error(SemaError::Unbuilt {
-                    what: Unbuilt::DynOfOther,
-                    at,
-                });
-                true
+            // Another value of no size the type states has no table of it, and a reference to it no
+            // room for one: its second word is its own.
+            (kind, TyKind::Dyn(_))
+                if self.names.program.is_unsized(pointee) && !matches!(kind, TyKind::Dyn(_)) =>
+            {
+                false
             }
-            // A value of no size the type states has no table of it, and a reference to it no room
-            // for one: its second word is its own.
-            (_, TyKind::Dyn(_)) if self.names.program.is_unsized(pointee) => false,
             (_, TyKind::Dyn(dyn_ty)) => {
                 self.crosses(pointee, dyn_ty.threads, at);
                 let at = self.names.at(at);
@@ -465,6 +463,12 @@ impl Checker<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether the trait of `dyn_ty` builds on another, `def`, through any number of them.
+    fn builds_on(&mut self, dyn_ty: DynTy, def: DefId) -> bool {
+        let traits = self.names.program.dyn_traits(dyn_ty);
+        traits[1..].iter().any(|held| held.def == def)
     }
 
     /// Whether `found` is `expected` but for what the `fn` or the `dyn` that it refers to, or a

@@ -4,8 +4,6 @@ use core.marker.Copy
 /// What a program may write and the compiler does not check yet.
 @derive(Copy, Eq)
 pub enum Unbuilt {
-    /// A `dyn` of one trait where a `dyn` of another is stated.
-    DynOfOther,
     /// A `dyn` of a trait whose arguments hold a reference or a type parameter.
     DynArgs,
 }
@@ -13,7 +11,6 @@ pub enum Unbuilt {
 impl Unbuilt {
     pub(parent) fn phrase(self: Self) -> &Str {
         match self {
-            .DynOfOther => "a `dyn` taken as one of another trait",
             .DynArgs => "a `dyn` whose arguments hold a reference or a type parameter",
         }
     }

@@ -425,7 +425,8 @@ fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
         .Name(.Function(instance)) |
         .Name(.ThreadEntry(instance)) |
         .Syscall(run: Some(instance), ..) => then(instance),
-        // Those of a table are its slots', whichever of them are called.
+        // Those of a table are its slots', whichever of them are called. A table it names calls
+        // some of the same.
         .Name(.Table(table)) => for instance in program.tables.slots(table) {
             then(*instance)
         },

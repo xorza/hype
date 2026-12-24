@@ -571,13 +571,17 @@ impl MacroAssembler for Assembler {
         self.push_linked(Inst::CallRip, SymbolRef::Import(import));
     }
 
-    fn call_slot(&mut self, offset: u64) {
+    fn slot(&mut self, offset: u64) {
         let slot = Mem {
             base: Self::TABLE,
             offset,
         };
         self.load(Width::W, Extension::Sign, Self::TO, slot);
         self.arith(BinaryOp::Add, Self::TO, Self::TABLE);
+    }
+
+    fn call_slot(&mut self, offset: u64) {
+        self.slot(offset);
         self.push(Inst::CallReg { rn: Self::TO });
     }
 

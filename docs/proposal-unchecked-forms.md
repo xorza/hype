@@ -31,17 +31,6 @@ impl[T] Bus[T] { fn send(self: &mut Self, x: T) { self.sink.put(x.move()) } }
 - Cost: likely the largest item here, as the borrow check has to carry the lifetimes in a `dyn`'s arguments. Its size is not
   known, so it is taken last.
 
-### 5. A `dyn` of one trait taken as one of a trait it builds on
-
-**Decided: built.** `DynOfOther`: a `&dyn Solid` is taken where a `&dyn Shape` is, with `trait Solid: Shape`.
-
-- **It goes up, through any number of traits, and never down**: a `&mut dyn Solid` as a `&mut dyn Shape`, and a `Box[dyn Solid]` as a
-  `Box[dyn Shape]` with the same allocator. The marks `+ Send` and `+ Sync` may be dropped on the way, as they may today. As in Rust
-  since [1.86](https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/).
-- **A table names that of a trait it builds on, for the same type, only where the program takes one `dyn` as the other**, as the whole
-  program is compiled at once. So a program with none pays nothing. My own choice. Refused: in every table.
-- One of a trait that is not built on is a mismatch, and says so.
-
 ## Decisions
 
 Taken as the work was done.
@@ -63,9 +52,10 @@ Taken as the work was done.
 - **What a `fn` held by value captured ends with it**, where nothing called it. It did not end at all, so `let f: fn() = …` of a closure
   that captures is an error now, which asks for a name.
 - **What a `comptime for` gives a member is held to a bound in each type of the struct**, as the body of a function that reflects is.
+- **A table names that of a trait it builds on, for the same type, only where the program takes one `dyn` as the other**, as the whole
+  program is compiled at once. So a program with none pays nothing. My own choice. Refused: in every table.
 
 ## The order
 
-6. **The `dyn` of a trait taken as one it builds on.**
 7. **The `dyn` of a type parameter.**
 8. **`Unbuilt` goes**.

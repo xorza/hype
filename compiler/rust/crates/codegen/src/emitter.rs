@@ -534,9 +534,15 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     unreachable!("a reference made a `dyn`'s is no constant");
                 };
                 let pointee = program.pointee(mir.place_ty(program, reference));
-                let table = self.symbols.table(program, program.vtable(pointee, ty));
-                self.operand(operand, M::LHS);
-                self.asm.address_of(M::RHS, SymbolRef::Datum(table));
+                if let Some(slot) = program.upcast_slot(pointee, ty) {
+                    self.pair(operand, [M::LHS, M::TABLE]);
+                    self.asm.slot(Symbols::slot_offset(slot));
+                    self.asm.mov(M::RHS, M::TO);
+                } else {
+                    let table = self.symbols.table(program, program.vtable(pointee, ty));
+                    self.operand(operand, M::LHS);
+                    self.asm.address_of(M::RHS, SymbolRef::Datum(table));
+                }
                 let (to, _) = self.place(place, M::TO);
                 let table = Scalar::Int(IntType::Usize);
                 self.store_pair([(Scalar::Pointer, M::LHS), (table, M::RHS)], to);
@@ -1065,8 +1071,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             // in its slot to the function, added to it.
             Target::Slot(slot) => {
                 self.pair(args[0], [M::LHS, M::TABLE]);
-                let offset = Symbols::SLOTS + slot * Symbols::SLOT_SIZE;
-                self.asm.call_slot(u64::from(offset));
+                self.asm.call_slot(Symbols::slot_offset(slot));
             }
         }
         let scalar = match result {

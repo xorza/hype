@@ -109,6 +109,16 @@ pub struct DynTy {
     pub(crate) threads: ThreadMarks,
 }
 
+impl DynTy {
+    /// The `dyn` with no marks of threads, whose tables are its own too.
+    pub(crate) const fn unmarked(self) -> Self {
+        Self {
+            threads: ThreadMarks::NONE,
+            ..self
+        }
+    }
+}
+
 /// What a `fn` type says beside the types it takes and returns: two that differ in it are two
 /// types, whatever is put in for their parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

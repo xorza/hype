@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 use core::ops::{Index, Range};
 
-use collections::{Id, Interner, SideTable, index};
+use collections::{Id, IndexMap, Interner, SideTable, index};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
@@ -12,6 +12,7 @@ use crate::program::lazy::Lazy;
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
+use crate::program::types::Types;
 
 pub type VTableId = Id<VTable>;
 
@@ -19,14 +20,25 @@ pub type VTableId = Id<VTable>;
 /// word of a reference to the `dyn`, or of the `fn`, names. The first ends a value of the type,
 /// where the library declares `drop_in_place`, whose instance it is: no other code ends one so
 /// hidden. After it a `dyn`'s slots are the functions of its trait, and of those it builds on,
-/// that take `self` by reference, each filled with the type's instance; a `fn`'s one is its
-/// closure's function.
+/// that take `self` by reference, each filled with the type's instance, and then the tables of
+/// the type for each `dyn` that the program takes this one as; a `fn`'s one is its closure's
+/// function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct VTable {
     /// The type the value has, which holds no parameter: one that implements the trait, or
     /// a closure.
     pub(crate) ty: TyId,
+    /// With no marks of threads, where it is a `dyn`: one with fewer is no other table.
     pub(crate) of: TyId,
+}
+
+/// What the `dyn` of a trait is taken as in the program, each one of a trait that its own builds on.
+#[derive(Debug)]
+struct Upcasts {
+    /// The slot of the first in a table, after those of its functions.
+    first: u32,
+    /// In the order of their slots.
+    to: Vec<TyId>,
 }
 
 /// The tables of a program, each with every instance it calls: one of which some instance could
@@ -37,9 +49,46 @@ pub(crate) struct Tables {
     /// Each table's run of `slots`.
     runs: SideTable<VTable, Range<u32>>,
     slots: Vec<InstanceId>,
+    /// Each for a `dyn` with no marks of threads. A table of it has all of them.
+    upcasts: IndexMap<DynTy, Upcasts>,
 }
 
 impl Tables {
+    /// Notes that a `from`, whose tables call `function_count` functions, is taken as a `to`, and
+    /// gives the types whose tables of `from` are made already, where that is new: each needs one
+    /// of `to`.
+    pub(crate) fn add_upcast(
+        &mut self,
+        types: &Types,
+        from: DynTy,
+        to: TyId,
+        function_count: u32,
+    ) -> Vec<TyId> {
+        if self.upcasts.get(&from).is_none() {
+            let upcasts = Upcasts {
+                first: function_count,
+                to: Vec::new(),
+            };
+            self.upcasts.insert(from, upcasts);
+        }
+        let upcasts = self.upcasts.get_mut(&from).expect("added where it was not");
+        if upcasts.to.contains(&to) {
+            return Vec::new();
+        }
+        upcasts.to.push(to);
+        let tables = self.ids.iter();
+        let of_from = tables.filter(|table| types[table.of] == TyKind::Dyn(from));
+        of_from.map(|table| table.ty).collect()
+    }
+
+    /// What a `of` is taken as, in the order of the slots of its tables.
+    pub(crate) fn upcasts(&self, types: &Types, of: TyId) -> &[TyId] {
+        match types[of] {
+            TyKind::Dyn(dyn_ty) => self.upcasts.get(&dyn_ty).map_or(&[], |upcasts| &upcasts.to),
+            _ => &[],
+        }
+    }
+
     /// Where `table` is, if it is made.
     pub(crate) fn get(&self, table: VTable) -> Option<VTableId> {
         self.ids.get(&table)
@@ -202,6 +251,26 @@ impl Program {
         let slot = slots.iter().position(|&slot| slot == (def, args));
         let slot = slot.expect("a function called through a `dyn` is in its table");
         self.first_slot() + index::from_usize(slot)
+    }
+
+    /// The slot of the tables of the `dyn` `from` that holds the table of the same type for the
+    /// `dyn` `to`, which it is taken as; `None` where `from` is another type.
+    pub fn upcast_slot(&self, from: TyId, to: TyId) -> Option<u32> {
+        let TyKind::Dyn(from) = self.types[from] else {
+            return None;
+        };
+        let reached = "an upcast of a body that runs is reached with it";
+        let upcasts = self.tables.upcasts.get(&from.unmarked()).expect(reached);
+        let nth = upcasts.to.iter().position(|&ty| ty == to).expect(reached);
+        Some(upcasts.first + index::from_usize(nth))
+    }
+
+    /// The tables that a table names, each of the same type, in the order of their slots, which
+    /// follow those of its instances.
+    pub fn vtable_upcasts(&self, table: VTableId) -> impl Iterator<Item = VTableId> {
+        let VTable { ty, of } = self.tables[table];
+        let upcasts = self.tables.upcasts(&self.types, of);
+        upcasts.iter().map(move |&to| self.vtable(ty, to))
     }
 
     /// The type a table is of.

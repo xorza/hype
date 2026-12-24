@@ -1322,9 +1322,13 @@ impl<'a> Lowerer<'a> {
     }
 
     /// The reference or the pointer `reference` as one to `pointee`, a type of no size.
-    fn unsized_as(&self, reference: Operand, pointee: TyId) -> Rvalue {
+    fn unsized_as(&mut self, reference: Operand, pointee: TyId) -> Rvalue {
         match self.program.types[pointee] {
-            TyKind::Dyn(_) | TyKind::Fn(_) => Rvalue::Erase {
+            TyKind::Dyn(dyn_ty) => Rvalue::Erase {
+                operand: reference,
+                ty: self.program.types.intern(TyKind::Dyn(dyn_ty.unmarked())),
+            },
+            TyKind::Fn(_) => Rvalue::Erase {
                 operand: reference,
                 ty: pointee,
             },

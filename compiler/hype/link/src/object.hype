@@ -386,20 +386,23 @@ impl Object {
             let kind = self.datums[relocation.datum].kind
             let start = layout.offsets[relocation.datum.index()]
             let at = start + relocation.offset
-            match relocation.target {
-                .Distance(function) => {
-                    let target = addrs.text + self.functions[function].code.start()
-                    let distance = distance(addrs.data(kind) + start, target, 32)?
-                    put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
-                },
+            let target = match relocation.target {
+                .Distance(function) => addrs.text + self.functions[function].code.start(),
+                .DatumDistance(datum) => self.datum_address(layout, addrs, datum),
                 .Address(datum:, offset:) => {
-                    let start = layout.offsets[datum.index()]
-                    let target = addrs.data(self.datums[datum].kind) + start + offset
+                    let target = self.datum_address(layout, addrs, datum) + offset
                     put_u64_at(layout.data_mut(kind).bytes.as_mut_slice(), at, target)
+                    continue
                 },
             }
+            let distance = distance(addrs.data(kind) + start, target, 32)?
+            put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
         }
         Ok(())
+    }
+
+    fn datum_address(self: &Self, layout: &DataLayout, addrs: Addresses, datum: DatumId) -> usize {
+        addrs.data(self.datums[datum].kind) + layout.offsets[datum.index()]
     }
 
     /// The code with every address in it.
@@ -413,7 +416,7 @@ impl Object {
         for relocation in &self.relocations {
             let target = match relocation.target {
                 .Function(id) => addrs.text + self.functions[id].code.start(),
-                .Datum(id) => addrs.data(self.datums[id].kind) + layout.offsets[id.index()],
+                .Datum(id) => self.datum_address(layout, addrs, id),
                 .Import(id) => addrs.slots[id.index()],
             }
             let at = relocation.offset

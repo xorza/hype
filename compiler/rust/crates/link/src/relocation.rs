@@ -26,6 +26,8 @@ pub enum DataTarget {
     /// holds relative pointers
     /// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
     Distance(FunctionId),
+    /// Four bytes: the distance from the datum's start to another's, with a sign.
+    DatumDistance(DatumId),
     /// Eight bytes, at a multiple of 8 of a datum of [`DatumKind::Addresses`]: the address
     /// `offset` bytes into a datum, which a program reads as a pointer of its own.
     ///
@@ -37,7 +39,7 @@ impl DataTarget {
     /// How many bytes are filled in.
     pub(crate) const fn size(self) -> u32 {
         match self {
-            Self::Distance(_) => 4,
+            Self::Distance(_) | Self::DatumDistance(_) => 4,
             Self::Address { .. } => 8,
         }
     }

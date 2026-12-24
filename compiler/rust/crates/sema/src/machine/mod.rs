@@ -1140,7 +1140,13 @@ impl Machine {
                 let reference = self.place(program, mir, locals, reference)?;
                 let pointer = self.memory.read_pointer(reference.at)?;
                 self.memory.write_pointer(to, pointer)?;
-                let table = program.vtable(program.pointee(reference.ty), ty);
+                let from = program.pointee(reference.ty);
+                let of = if let TyKind::Dyn(_) = program.types[from] {
+                    program.vtable_ty(self.table_at(reference.at)?)
+                } else {
+                    from
+                };
+                let table = program.vtable(of, ty);
                 self.write_second(to, u64::from(table.index()))?;
             }
             Rvalue::Own { place, ty } => {
@@ -1449,7 +1455,13 @@ impl Machine {
         let (Operand::Copy(reference) | Operand::Move(reference)) = reference else {
             unreachable!("a reference to a `dyn` is no constant");
         };
-        let mut second = self.place(program, mir, locals, reference)?.at;
+        let at = self.place(program, mir, locals, reference)?.at;
+        self.table_at(at)
+    }
+
+    /// The table the second word of a reference to a `dyn`, which lies at `reference`, names.
+    fn table_at(&self, reference: Pointer) -> Result<VTableId, Undefined> {
+        let mut second = reference;
         second.offset += Repr::PAIR_SECOND;
         Ok(Self::table(self.memory.read(second, Self::USIZE.size())?))
     }

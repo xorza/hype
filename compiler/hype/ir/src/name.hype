@@ -32,6 +32,16 @@ pub comptime TABLE_SIZE: u64 = 0
 
 pub comptime TABLE_ALIGN: u64 = 8
 
+/// Where a table's slots begin, four bytes each.
+comptime TABLE_SLOTS: u64 = 16
+
+comptime SLOT_SIZE: u64 = 4
+
+/// Where a slot of a table is.
+export fn slot_offset(slot: usize) -> u64 {
+    TABLE_SLOTS + u64.from(slot) * SLOT_SIZE
+}
+
 /// Where the table of an `async fn` holds how far from the closure the room of its run starts, in eight
 /// bytes: past its slots.
 export comptime TABLE_ROOM: u64 = 24

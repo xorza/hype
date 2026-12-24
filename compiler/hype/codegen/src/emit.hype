@@ -11,8 +11,9 @@ use core.vec.Vec
 use frame.Frame
 use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
+use ir.name.slot_offset
 use machine.{BranchStep, Machine, Place, Places, Step}
-use names.{Item, Names, SLOT_SIZE, TABLE_SLOTS}
+use names.{Item, Names}
 use plan.{Action, Plan, Reads}
 use registers.{Need, Needs, Registers}
 use rows.{CodeCall, CodePlace}
@@ -223,8 +224,7 @@ impl[M: Machine] Emitter[M] {
                 },
                 .Slot(slot:, ..) => {
                     let table = reads[0] else { panic("the table is in a register") }
-                    let offset = TABLE_SLOTS + usize.from(slot) * SLOT_SIZE
-                    self.asm.call_slot(table.reg(), u64.from(offset))
+                    self.asm.call_slot(table.reg(), slot_offset(usize.from(slot)))
                 },
             },
             .Given(..) => { },
