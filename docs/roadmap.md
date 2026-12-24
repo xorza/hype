@@ -12,19 +12,21 @@ proposal when it is next, which takes over what stands here, and it leaves this 
    null comes with it, before the first release, as unsafe code relies on it.
 3. **What a dependency may use**, `Fs` or `Net`, stated in the manifest beside `allow_unsafe`, by its [proposal](proposal-dependency-effects.md). Before the
    first release, as it stops a program from compiling until its list is written.
-4. **The first release**, the tag `v0.1.0` by which a program elsewhere takes the library, with a rule for a version before
+4. **A `with` answers only for what is made under it**, so a function that uses its caller's file says so, by its [proposal](proposal-handles.md).
+   Before the first release, as it refuses programs that are taken today.
+5. **The first release**, the tag `v0.1.0` by which a program elsewhere takes the library, with a rule for a version before
    `1.0.0` that breaks, and executables of `hype` to download, which CI builds on each system.
-5. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
-6. **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value
+6. **VS Code starts `hype lsp`**, as Zed does, by the `hype` that a release has.
+7. **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value
    that must be closed. There are `DESIGN.md`, which gives reasons, and two examples. With it a command that makes a new package, whose
    manifest a person writes by hand now, the line that allows `std` its `unsafe` code among it.
-7. **Documentation made from a package**, in Markdown, of what it exports.
-8. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name
+8. **Documentation made from a package**, in Markdown, of what it exports.
+9. **The language server offers to write what is missing**, as the `use` of a name or an arm for each variant left out, **and finds a name
    in the whole workspace**.
-9. **Parameters, locals and their types in the debug info.**
-10. **Tests by properties**: a rule held to many made values, and a failing one made smaller. The values are made by reflection, as `Show`
+10. **Parameters, locals and their types in the debug info.**
+11. **Tests by properties**: a rule held to many made values, and a failing one made smaller. The values are made by reflection, as `Show`
    is derived.
-11. **A scheduler of tasks that runs by a seed**, with a clock that is not real, so a test repeats an order exactly. `Tasks` and `Clock` are
+12. **A scheduler of tasks that runs by a seed**, with a clock that is not real, so a test repeats an order exactly. `Tasks` and `Clock` are
    effects, so a test gives its own.
 
 ## Waits for closer research
