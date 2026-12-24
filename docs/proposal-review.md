@@ -163,19 +163,6 @@ impl Tables {
 - Whether a trait has a `dyn` is asked where the type is written: `resolve/types.hype` notes each, `struct DynWritten { ty: DynTy, at: Location }`,
   and the end of the signatures' pass asks `dyn_refusal`. What comes after may rely on it.
 
-### A body's tables: `sema/check/body.hype`, new
-
-```
-/// What is known of the body being checked.
-pub struct Body { exprs, tys, bindings, pats, matched, infer, asked, obligations, crossings, closures, captures, lendings, turn_count }
-/// Where in it the check stands, which a closure has of its own.
-pub struct Flow { ret: TyId, loops: Vec[LoopFrame], defer_loops: Option[usize], guards, unsafe_depth: usize, condition }
-pub struct Checker { pub names: Resolver, pub body: Body, pub flow: Flow, pub scratch: Scratch, in_force }
-```
-
-- The end of a body is `replace(&mut self.body, Body.new(heap))`, and a closure's `Flow` is put in and taken out whole. Today 58 fields are
-  cleared, asserted and put back by three lists written by hand. The field types are those `Checker` has.
-
 ### Addresses in the backend: `codegen/`
 
 ```
@@ -446,6 +433,9 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 ## Changed
 
+- **A body's tables** are `BodyTables`, as the borrow check has a `Body` of its own. What the check is in the middle of, empty between two bodies, is a third
+  struct, `Walk`, and a closure's `Flow` is what it had: the result and the loops. An `unsafe` block, a guard and an effect in force are the closure's too.
+  What a body's moves and borrows break is found and told by one function, and is no field.
 - **An error's file** is of what it is wrong with and not of its stage, as most are found by two: twelve enums, `package`, `marker`, `pattern` and
   `place` beside those planned. Each gives its `Diagnostic` itself, as `Told` would hold the same fields. `SemaError.Unbuilt(what, at)` stands beside
   them, as every stage has one, and the enum itself is the list of what is not built. Arguments of what takes none, written in a pattern or twice, are the
@@ -489,7 +479,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 
 ### 8. Shape
 
-- [ ] `sema/check/body.hype`: `Body` and `Flow`.
 - [ ] `sema/borrowck.hype:1336`, `:1482`: each point goes through every loan: 1.0 s for 8,000 lines that lend, against 0.07 s, and 36% of
       the 1.57 s that a check of `sema` takes. The set bits alone, and the loans of a local by the local.
 - [ ] `sema/check/traits.hype:143`: each method call goes through every impl of the program, 10.6% of a check of `sema`. In `Program`, made once the

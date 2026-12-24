@@ -1,7 +1,8 @@
 //! What the checker reads of traits: the method a trait gives a type, a function named
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
-use check.{Checker, Crossing, Inference, Obligation}
+use check.{Checker, Inference}
+use check.body_tables.{Crossing, Obligation}
 use check.call.{push_args, take_args}
 use check.fit.dyn_made
 use collections.id.Run
@@ -70,14 +71,14 @@ pub(parent) fn trait_method(
     let at = checker.names.at_token(name)
     checker.names.used(def, at)
     let trait_params = checker.names.program.generics[first.def]
-    let mark = checker.arg_stack.len()
+    let mark = checker.walk.arg_stack.len()
     let inference = if first.args is Some(args) {
         let args = checker.names.args_in_instance(args)
         let args = Vec.from_slice(checker.heap, checker.names.program.types.args.get(args))
-        checker.arg_stack.push_all(args.as_slice())
+        checker.walk.arg_stack.push_all(args.as_slice())
         Ok(Inference.NothingLeft)
     } else {
-        checker.arg_stack.push(Arg.Ty(ty))
+        checker.walk.arg_stack.push(Arg.Ty(ty))
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
         push_args(checker, first.def, rest, None, node)
     }
@@ -270,7 +271,7 @@ pub(parent) fn trait_call(
     }
     checker.names.used(def, at)
     let params = checker.names.program.generics[trait_def]
-    let mark = checker.arg_stack.len()
+    let mark = checker.walk.arg_stack.len()
     let inference = match push_args(
         checker,
         trait_def,
@@ -287,7 +288,7 @@ pub(parent) fn trait_call(
                 node,
             )
             if rest is Err(_) {
-                checker.arg_stack.truncate(mark)
+                checker.walk.arg_stack.truncate(mark)
             }
             match rest {
                 Ok(rest) => Ok(own.or(rest)),
@@ -312,7 +313,7 @@ fn own_args(
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
-    let pushed = checker.arg_stack.len() - mark
+    let pushed = checker.walk.arg_stack.len() - mark
     let own = match inference {
         Ok(inference) => {
             let rest = push_args(
@@ -332,7 +333,7 @@ fn own_args(
     match own {
         Ok(inference) => Ok(take_args(checker, def, mark, inference, node)),
         Err(reported) => {
-            checker.arg_stack.truncate(mark)
+            checker.walk.arg_stack.truncate(mark)
             fail reported
         },
     }
@@ -342,7 +343,7 @@ fn own_args(
 /// the body's types are known.
 pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
     for nth in checker.names.program.bounds[def] {
-        checker.obligations.push(Obligation(bound: nth, callee: def, args:, node:))
+        checker.body.obligations.push(Obligation(bound: nth, callee: def, args:, node:))
     }
 }
 
@@ -350,7 +351,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
 /// of the function being checked hold.
 pub(parent) fn settle_obligations(checker: &mut Checker) {
     let env = checker.names.env()
-    let obligations = replace(&mut checker.obligations, Vec.new(checker.heap))
+    let obligations = replace(&mut checker.body.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
         // An argument that is an error is reported.
         let args = checker.resolved_args(obligation.args) catch _ { continue }
@@ -390,22 +391,22 @@ pub(parent) fn settle_obligations(checker: &mut Checker) {
             _ => { },
         }
     }
-    checker.obligations = obligations.move()
-    checker.obligations.clear()
+    checker.body.obligations = obligations.move()
+    checker.body.obligations.clear()
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
 pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
     if threads != NO_THREADS {
-        checker.crossings.push(Crossing(ty:, threads:, node:))
+        checker.body.crossings.push(Crossing(ty:, threads:, node:))
     }
 }
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
 pub(parent) fn settle_crossings(checker: &mut Checker) {
     let env = checker.names.env()
-    for nth in 0..checker.crossings.len() {
-        let Crossing(ty:, threads:, node:) = checker.crossings[nth]
+    for nth in 0..checker.body.crossings.len() {
+        let Crossing(ty:, threads:, node:) = checker.body.crossings[nth]
         let ty = checker.resolved(ty)
         let listed = [ThreadTrait.Send, ThreadTrait.Sync]
         for which in &listed {
@@ -425,7 +426,7 @@ pub(parent) fn settle_crossings(checker: &mut Checker) {
             }
         }
     }
-    checker.crossings.clear()
+    checker.body.crossings.clear()
 }
 
 /// Whether the trait `def` has a function `name`.

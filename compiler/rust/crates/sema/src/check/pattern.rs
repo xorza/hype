@@ -91,10 +91,10 @@ pub(super) enum Constructor {
 
 impl Checker<'_> {
     pub(super) fn push_pat(&mut self, pat: Pat, ty: TyId, node: NodeId) -> PatId {
-        let id = self.pats.push(pat);
-        let ty_row = self.pat_tys.push(ty);
+        let id = self.body.pats.push(pat);
+        let ty_row = self.body.pat_tys.push(ty);
         debug_assert_eq!(ty_row, id);
-        let node_row = self.pat_nodes.push(node);
+        let node_row = self.body.pat_nodes.push(node);
         debug_assert_eq!(node_row, id);
         id
     }
@@ -102,22 +102,22 @@ impl Checker<'_> {
     /// Checks the whole pattern of a `let` against `part`, the value it matches. What it binds is
     /// visible from here on, until the block it is in ends.
     pub(super) fn pattern_top(&mut self, node: NodeId, part: Part) -> PatId {
-        let mark = self.pat_names.len();
+        let mark = self.walk.pat_names.len();
         let pat = self.pattern_beside(node, part);
-        self.pat_names.truncate(mark);
+        self.walk.pat_names.truncate(mark);
         pat
     }
 
     /// Checks a pattern of an arm, which binds no name the ones before it do.
     pub(super) fn pattern_beside(&mut self, node: NodeId, part: Part) -> PatId {
-        debug_assert!(self.or_frames.is_empty());
+        debug_assert!(self.walk.or_frames.is_empty());
         let part = Part {
             ty: self.resolved(part.ty),
             ..part
         };
         let pat = self.pattern(node, part);
-        debug_assert!(self.or_frames.is_empty());
-        debug_assert!(self.or_names.is_empty());
+        debug_assert!(self.walk.or_frames.is_empty());
+        debug_assert!(self.walk.or_names.is_empty());
         pat
     }
 
@@ -177,7 +177,7 @@ impl Checker<'_> {
     ) -> PatId {
         for &layer in layers.iter().rev() {
             // What is wrong inside is so of the whole.
-            let is_known = self.pat_tys[pat] != self.error;
+            let is_known = self.body.pat_tys[pat] != self.error;
             let ty = if is_known { layer } else { self.error };
             pat = self.push_pat(Pat::Deref(pat), ty, node);
         }
@@ -529,7 +529,7 @@ impl Checker<'_> {
             return self.push_pat(Pat::Wild, self.error, node);
         };
         // A literal with a substitution is a `Fmt`, which is no type a value is matched as.
-        let Expr::Literal(text) = self.exprs[literal] else {
+        let Expr::Literal(text) = self.body.exprs[literal] else {
             unreachable!("a `&Str` is a literal's here");
         };
         let str_ty = self.names.intern(TyKind::Str);
@@ -563,7 +563,7 @@ impl Checker<'_> {
                     at,
                 }));
                 self.fits(found, self.error);
-                self.tys[literal] = self.error;
+                self.body.tys[literal] = self.error;
                 self.error
             }
         };
@@ -613,12 +613,13 @@ impl Checker<'_> {
             } else {
                 self.pattern(field, field_part)
             };
-            let fields = self.pat_lists.push(&[pat]);
+            let fields = self.body.pat_lists.push(&[pat]);
             return self.push_pat(Pat::Variant { variant, fields }, ty, node);
         }
         let count = self.fields_len(of);
-        let slots = self.pat_slots.len();
-        self.pat_slots
+        let slots = self.walk.pat_slots.len();
+        self.walk
+            .pat_slots
             .resize(slots + index::to_usize(count.unwrap_or(0)), None);
         let mut is_whole = count.is_some();
         // Whether every pattern says which field it is, so the fields left out are known.
@@ -660,7 +661,7 @@ impl Checker<'_> {
             }
             let ty = field_ty.unwrap_or(self.error);
             let pat = self.pattern(pattern, Part { ty, lent });
-            let slot = &mut self.pat_slots[slots + index::to_usize(position)];
+            let slot = &mut self.walk.pat_slots[slots + index::to_usize(position)];
             if slot.replace(pat).is_some() {
                 let (name, at) = (name.symbol, name.at);
                 self.names
@@ -674,7 +675,7 @@ impl Checker<'_> {
         {
             for position in 0..count {
                 let slot = slots + index::to_usize(position);
-                if self.pat_slots[slot].is_some() {
+                if self.walk.pat_slots[slot].is_some() {
                     continue;
                 }
                 let symbol = self.field_symbol(of, position);
@@ -698,15 +699,15 @@ impl Checker<'_> {
                     is_whole = false;
                     break;
                 };
-                self.pat_slots[slot] = Some(self.push_pat(Pat::Wild, ty, rest));
+                self.walk.pat_slots[slot] = Some(self.push_pat(Pat::Wild, ty, rest));
             }
         }
-        let mark = self.pat_stack.len();
-        for slot in self.pat_slots.drain(slots..) {
-            self.pat_stack.extend(slot);
+        let mark = self.walk.pat_stack.len();
+        for slot in self.walk.pat_slots.drain(slots..) {
+            self.walk.pat_stack.extend(slot);
         }
-        let list = self.pat_lists.push(&self.pat_stack[mark..]);
-        self.pat_stack.truncate(mark);
+        let list = self.body.pat_lists.push(&self.walk.pat_stack[mark..]);
+        self.walk.pat_stack.truncate(mark);
         if !is_whole {
             return self.push_pat(Pat::Wild, self.error, node);
         }
@@ -731,7 +732,7 @@ impl Checker<'_> {
         part: Part,
         node: NodeId,
     ) -> PatId {
-        self.loop_variants += 1;
+        self.body.loop_variants += 1;
         let arg = (args.len() == 1).then(|| self.names.nth(args, 0));
         let bound = match arg.map(|arg| (arg, self.names.node(arg))) {
             Some((_, Node::Wildcard)) => None,
@@ -749,7 +750,7 @@ impl Checker<'_> {
         };
         if let Some((token, _)) = bound {
             let at = self.names.at_token(token);
-            if !self.or_frames.is_empty() {
+            if !self.walk.or_frames.is_empty() {
                 self.names
                     .error(SemaError::Comptime(ComptimeError::PayloadInOr { at }));
                 return self.push_pat(Pat::Wild, self.error, node);
@@ -758,12 +759,12 @@ impl Checker<'_> {
             if self.names.is_constant_refused(token) || self.is_redeclared(name, token) {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            self.pat_names.push(PatName { name, token });
+            self.walk.pat_names.push(PatName { name, token });
         }
         let ty = self.pattern_ty(of, part.ty, node);
         let fields = FieldsIn::Variant { of, nth: variant };
-        let first = BindingId::new(self.bindings.len());
-        let mark = self.pat_stack.len();
+        let first = BindingId::new(self.body.bindings.len());
+        let mark = self.walk.pat_stack.len();
         let count = self.names.program.variant_fields(of, variant).len();
         for nth in 0..index::from_usize(count) {
             let field = Part {
@@ -777,7 +778,7 @@ impl Checker<'_> {
             } else {
                 self.push_pat(Pat::Wild, field.ty, node)
             };
-            self.pat_stack.push(pat);
+            self.walk.pat_stack.push(pat);
         }
         if let Some((token, _)) = bound
             && self.names.declarable(token).is_ok()
@@ -786,8 +787,8 @@ impl Checker<'_> {
             let of = fields;
             self.names.declare_local(name, Local::Payload { of, first });
         }
-        let fields = self.pat_lists.push(&self.pat_stack[mark..]);
-        self.pat_stack.truncate(mark);
+        let fields = self.body.pat_lists.push(&self.walk.pat_stack[mark..]);
+        self.walk.pat_stack.truncate(mark);
         self.push_pat(Pat::Variant { variant, fields }, ty, node)
     }
 
@@ -814,7 +815,7 @@ impl Checker<'_> {
 
     /// Whether the pattern being checked bound `name` before `token`, which is reported.
     fn is_redeclared(&mut self, name: Symbol, token: TokenId) -> bool {
-        let first = self.pat_names.iter().find(|bound| bound.name == name);
+        let first = self.walk.pat_names.iter().find(|bound| bound.name == name);
         let Some(&PatName { token: first, .. }) = first else {
             return false;
         };
@@ -839,7 +840,7 @@ impl Checker<'_> {
 
     /// `A | B | C`: each side matches `part`, and binds what the first binds.
     fn or_pattern(&mut self, node: NodeId, part: Part) -> PatId {
-        let mark = self.pat_stack.len();
+        let mark = self.walk.pat_stack.len();
         let mut side = node;
         // The sides, last first: `|` groups to the left.
         let mut sides = 0_usize;
@@ -849,37 +850,37 @@ impl Checker<'_> {
             rhs,
         } = self.names.node(side)
         {
-            self.side_nodes.push(rhs);
+            self.walk.side_nodes.push(rhs);
             sides += 1;
             side = lhs;
         }
-        self.side_nodes.push(side);
+        self.walk.side_nodes.push(side);
         sides += 1;
-        let nodes_start = self.side_nodes.len() - sides;
-        self.side_nodes[nodes_start..].reverse();
-        let first = self.or_names.len();
-        self.or_frames.push(OrFrame {
+        let nodes_start = self.walk.side_nodes.len() - sides;
+        self.walk.side_nodes[nodes_start..].reverse();
+        let first = self.walk.or_names.len();
+        self.walk.or_frames.push(OrFrame {
             first,
             first_end: None,
         });
         for nth in 0..sides {
-            let side = self.side_nodes[nodes_start + nth];
+            let side = self.walk.side_nodes[nodes_start + nth];
             if nth > 0 {
-                for name in &mut self.or_names[first..] {
+                for name in &mut self.walk.or_names[first..] {
                     name.seen = None;
                 }
             }
             let pat = self.pattern(side, part);
-            self.pat_stack.push(pat);
+            self.walk.pat_stack.push(pat);
             if nth == 0 {
-                let frame = self.or_frames.last_mut().expect("pushed above");
-                frame.first_end = Some(self.or_names.len());
+                let frame = self.walk.or_frames.last_mut().expect("pushed above");
+                frame.first_end = Some(self.walk.or_names.len());
                 continue;
             }
-            let end = self.or_frames.last().and_then(|frame| frame.first_end);
+            let end = self.walk.or_frames.last().and_then(|frame| frame.first_end);
             let end = end.expect("set after the first side");
             for at in first..end {
-                let OrName { name, seen, .. } = self.or_names[at];
+                let OrName { name, seen, .. } = self.walk.or_names[at];
                 if seen.is_none() {
                     let at = self.names.at(side);
                     self.names
@@ -891,21 +892,22 @@ impl Checker<'_> {
                 }
             }
         }
-        self.side_nodes.truncate(nodes_start);
-        self.or_frames.pop();
+        self.walk.side_nodes.truncate(nodes_start);
+        self.walk.or_frames.pop();
         // The names stay for a side being bound that is the first of an `|` around this.
         let is_kept = self
+            .walk
             .or_frames
             .last()
             .is_some_and(|frame| frame.first_end.is_none());
         if !is_kept {
-            self.or_names.truncate(first);
+            self.walk.or_names.truncate(first);
         }
-        let list = self.pat_lists.push(&self.pat_stack[mark..]);
-        let is_whole = self.pat_stack[mark..]
+        let list = self.body.pat_lists.push(&self.walk.pat_stack[mark..]);
+        let is_whole = self.walk.pat_stack[mark..]
             .iter()
-            .all(|&side| self.kind(self.pat_tys[side]) != TyKind::Error);
-        self.pat_stack.truncate(mark);
+            .all(|&side| self.kind(self.body.pat_tys[side]) != TyKind::Error);
+        self.walk.pat_stack.truncate(mark);
         let ty = if is_whole { part.ty } else { self.error };
         self.push_pat(Pat::Or(list), ty, node)
     }
@@ -921,12 +923,12 @@ impl Checker<'_> {
         let (lent, ty) = self.bound_ty(token, mutability, part);
         // The innermost `|` past its first side decides what the name is.
         let mut binding = None;
-        for frame in self.or_frames.iter().rev() {
+        for frame in self.walk.or_frames.iter().rev() {
             let Some(end) = frame.first_end else {
                 continue;
             };
             let at = self.names.at_token(token);
-            let found = (frame.first..end).find(|&at| self.or_names[at].name == name);
+            let found = (frame.first..end).find(|&at| self.walk.or_names[at].name == name);
             let Some(slot) = found else {
                 self.names
                     .error(SemaError::Pattern(PatternError::OrBinding {
@@ -940,15 +942,15 @@ impl Checker<'_> {
                 binding: first,
                 seen,
                 ..
-            } = self.or_names[slot];
+            } = self.walk.or_names[slot];
             if let Some(seen) = seen {
                 let first = self.names.at_token(seen);
                 self.names
                     .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            self.or_names[slot].seen = Some(token);
-            if self.bindings[first].mutability != mutability {
+            self.walk.or_names[slot].seen = Some(token);
+            if self.body.bindings[first].mutability != mutability {
                 self.names
                     .error(SemaError::Pattern(PatternError::OrBinding {
                         name,
@@ -956,7 +958,7 @@ impl Checker<'_> {
                         at,
                     }));
             }
-            let expected = self.resolved(self.bindings[first].ty);
+            let expected = self.resolved(self.body.bindings[first].ty);
             if !self.fits(ty, expected) {
                 self.names.error(SemaError::Check(CheckError::Mismatch {
                     expected,
@@ -973,16 +975,17 @@ impl Checker<'_> {
             if self.is_redeclared(name, token) {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
-            self.pat_names.push(PatName { name, token });
+            self.walk.pat_names.push(PatName { name, token });
             self.declare(token, ty, mutability)
         };
         // The first side of each `|` it is in binds it for the sides after.
         if self
+            .walk
             .or_frames
             .last()
             .is_some_and(|frame| frame.first_end.is_none())
         {
-            self.or_names.push(OrName {
+            self.walk.or_names.push(OrName {
                 name,
                 binding,
                 seen: None,
@@ -994,9 +997,9 @@ impl Checker<'_> {
     /// Whether a pattern takes its value apart: names a struct, a tuple or a variant, on
     /// every side of an `|` or some.
     pub(super) fn destructures(&self, pat: PatId) -> bool {
-        match self.pats[pat] {
+        match self.body.pats[pat] {
             Pat::Fields(_) | Pat::Variant { .. } => true,
-            Pat::Or(sides) => self.pat_lists[sides]
+            Pat::Or(sides) => self.body.pat_lists[sides]
                 .iter()
                 .any(|&side| self.destructures(side)),
             Pat::Wild
@@ -1012,7 +1015,7 @@ impl Checker<'_> {
     /// where it matches others whole and the type is must-close, as one that holds nothing to
     /// close may end. Of any value else.
     pub(super) fn rest_of(&mut self, pat: PatId, node: NodeId) -> PatId {
-        let ty = self.pat_tys[pat];
+        let ty = self.body.pat_tys[pat];
         let mut named = Vec::new();
         let is_split = self.names.program.is_must_close(ty) && self.names_whole(pat, &mut named);
         let TyKind::Adt { def, args } = self.kind(ty) else {
@@ -1022,46 +1025,46 @@ impl Checker<'_> {
             return self.push_pat(Pat::Wild, ty, node);
         }
         let count = index::from_usize(self.names.program.variants(def).len());
-        let sides = self.pat_stack.len();
+        let sides = self.walk.pat_stack.len();
         for variant in (0..count).filter(|variant| !named.contains(variant)) {
-            let fields = self.pat_stack.len();
+            let fields = self.walk.pat_stack.len();
             for nth in 0..self.names.program.variant_fields(ty, variant).len() {
                 let field = self.names.program.variant_fields(ty, variant)[nth].ty;
                 let field = self.declared(field, args);
                 let field = self.push_pat(Pat::Wild, field, node);
-                self.pat_stack.push(field);
+                self.walk.pat_stack.push(field);
             }
-            let list = self.pat_lists.push(&self.pat_stack[fields..]);
-            self.pat_stack.truncate(fields);
+            let list = self.body.pat_lists.push(&self.walk.pat_stack[fields..]);
+            self.walk.pat_stack.truncate(fields);
             let side = Pat::Variant {
                 variant,
                 fields: list,
             };
             let side = self.push_pat(side, ty, node);
-            self.pat_stack.push(side);
+            self.walk.pat_stack.push(side);
         }
-        let rest = match self.pat_stack[sides..] {
+        let rest = match self.walk.pat_stack[sides..] {
             [] => self.push_pat(Pat::Wild, ty, node),
             [side] => side,
             _ => {
-                let list = self.pat_lists.push(&self.pat_stack[sides..]);
+                let list = self.body.pat_lists.push(&self.walk.pat_stack[sides..]);
                 self.push_pat(Pat::Or(list), ty, node)
             }
         };
-        self.pat_stack.truncate(sides);
+        self.walk.pat_stack.truncate(sides);
         rest
     }
 
     /// Whether a pattern matches some variants and every value of each, which `named` gets.
     fn names_whole(&self, pat: PatId, named: &mut Vec<u32>) -> bool {
-        match self.pats[pat] {
+        match self.body.pats[pat] {
             Pat::Variant { variant, fields } => {
                 named.push(variant);
-                let mut fields = self.pat_lists[fields].iter();
+                let mut fields = self.body.pat_lists[fields].iter();
                 fields.all(|&field| self.is_total(field))
             }
             Pat::Or(sides) => {
-                let mut sides = self.pat_lists[sides].iter();
+                let mut sides = self.body.pat_lists[sides].iter();
                 sides.all(|&side| self.names_whole(side, named))
             }
             _ => false,
@@ -1070,11 +1073,11 @@ impl Checker<'_> {
 
     /// Whether a pattern matches every value by its form: no literal, variant or `|` is in it.
     fn is_total(&self, pat: PatId) -> bool {
-        match self.pats[pat] {
+        match self.body.pats[pat] {
             Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => true,
             Pat::Deref(inner) => self.is_total(inner),
             Pat::Fields(fields) => {
-                let mut fields = self.pat_lists[fields].iter();
+                let mut fields = self.body.pat_lists[fields].iter();
                 fields.all(|&field| self.is_total(field))
             }
             Pat::Variant { .. } | Pat::Or(_) | Pat::Literal(_) | Pat::Text { .. } => false,
@@ -1084,11 +1087,11 @@ impl Checker<'_> {
     /// The names a pattern binds, after those in `bound`. The sides of an `|` may bind a name each
     /// in its own way.
     pub(super) fn bound_by(&self, pat: PatId, bound: &mut Vec<Bound>) {
-        let found = match self.pats[pat] {
+        let found = match self.body.pats[pat] {
             Pat::Wild | Pat::Literal(_) | Pat::Text { .. } => return,
             Pat::Deref(pat) => return self.bound_by(pat, bound),
             Pat::Fields(parts) | Pat::Variant { fields: parts, .. } | Pat::Or(parts) => {
-                for &part in &self.pat_lists[parts] {
+                for &part in &self.body.pat_lists[parts] {
                     self.bound_by(part, bound);
                 }
                 return;
@@ -1123,7 +1126,7 @@ impl Checker<'_> {
             .iter()
             .find(|bound| bound.lent == Some(Mutability::Mutable));
         if let Some(&Bound { binding, .. }) = lent_mut {
-            let token = self.binding_tokens[index::to_usize(binding.index())];
+            let token = self.body.binding_tokens[index::to_usize(binding.index())];
             self.changeable_through(scrutinee, self.names.at_token(token));
         }
         let Some(reach) = self.reach(scrutinee) else {
@@ -1140,8 +1143,8 @@ impl Checker<'_> {
             if lent.is_some() {
                 continue;
             }
-            let ty = self.resolved(self.bindings[binding].ty);
-            let token = self.binding_tokens[index::to_usize(binding.index())];
+            let ty = self.resolved(self.body.bindings[binding].ty);
+            let token = self.body.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
             let _is_allowed = self.allowed(ty, at, Use::Bound(reach));
         }

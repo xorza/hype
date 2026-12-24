@@ -1,6 +1,7 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
-use check.{Asked, Change, Checker, Expect, Question, Reach, Use}
+use check.{Change, Checker, Expect, Reach, Use}
+use check.body_tables.{Asked, Question}
 use check.call.forget_ty
 use check.closure.{is_closure_of, out_of_capture}
 use check.fallible.{is_err_returned, wrapped}
@@ -77,7 +78,7 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
         return taken(checker, expr)
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(reach)) {
-        checker.tys[expr] = checker.error
+        checker.body.tys[expr] = checker.error
     }
     expr
 }
@@ -100,7 +101,7 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
         return expr
     }
     if !allowed(checker, ty, checker.names.at(node), Use.Given(from)) {
-        checker.tys[expr] = checker.error
+        checker.body.tys[expr] = checker.error
     }
     expr
 }
@@ -155,7 +156,7 @@ fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaEr
 /// body's end, where an argument in it is not known yet.
 fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
     if is_open(checker, ty) {
-        checker.asked.push(Asked(ty:, at:, what:))
+        checker.body.asked.push(Asked(ty:, at:, what:))
     }
 }
 
@@ -177,14 +178,14 @@ pub(parent) fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
     }
     let at = checker.names.at(node)
     checker.names.error(SemaError.Check(CheckError.TypeNotKnown(at))).drop()
-    checker.infer.bind(var, checker.error)
+    checker.body.infer.bind(var, checker.error)
     checker.error
 }
 
 /// Asks each question of the body again, of the types as they are known now.
 pub(parent) fn settle_asked(checker: &mut Checker) {
-    for nth in 0..checker.asked.len() {
-        let Asked(ty:, at:, what:) = checker.asked[nth]
+    for nth in 0..checker.body.asked.len() {
+        let Asked(ty:, at:, what:) = checker.body.asked[nth]
         let ty = checker.resolved(ty)
         if ty == checker.error {
             continue
@@ -192,10 +193,10 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
         let error = match what {
             .Moved(moved) => {
                 if is_copy(checker.names.program, ty, checker.names.env()) {
-                    match checker.exprs[moved] {
+                    match checker.body.exprs[moved] {
                         .Move(place) => {
-                            let taken = checker.exprs[place]
-                            checker.exprs[moved] = taken
+                            let taken = checker.body.exprs[place]
+                            checker.body.exprs[moved] = taken
                         },
                         _ => { },
                     }
@@ -211,7 +212,7 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
         }
         checker.names.error(error).drop()
     }
-    checker.asked.clear()
+    checker.body.asked.clear()
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
@@ -271,7 +272,7 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
         },
     }
     checker.names.error(error).drop()
-    checker.tys[expr] = checker.error
+    checker.body.tys[expr] = checker.error
     expr
 }
 
@@ -466,8 +467,8 @@ pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool 
 /// becomes the other: a literal's where that is a number of its kind, a generic
 /// argument's where that does not hold it.
 pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
-    mut found = checker.infer.resolve(&checker.names.program.types, found)
-    mut expected = checker.infer.resolve(&checker.names.program.types, expected)
+    mut found = checker.body.infer.resolve(&checker.names.program.types, found)
+    mut expected = checker.body.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
         .Assoc(..) => { found = checker.resolved(found) },
         _ => { },
@@ -488,11 +489,11 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bo
         return bind_any(checker, var.index, expected, found)
     }
     if found_var is Some(var) && stands_for(var.kind, checker.kind(expected)) {
-        checker.infer.bind(var, expected)
+        checker.body.infer.bind(var, expected)
         return true
     }
     if expected_var is Some(var) && stands_for(var.kind, checker.kind(found)) {
-        checker.infer.bind(var, found)
+        checker.body.infer.bind(var, found)
         return true
     }
     match checker.kind(found), checker.kind(expected) {
@@ -618,7 +619,7 @@ fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId) -> bool {
         .Infer(var) => var,
         _ => { panic("a variable is bound") },
     }
-    checker.infer.bind(var, ty)
+    checker.body.infer.bind(var, ty)
     true
 }
 
@@ -627,7 +628,7 @@ fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) 
     if !checker.names.program.types.facts(ty).holds_infer {
         return false
     }
-    let ty = checker.infer.resolve(&checker.names.program.types, ty)
+    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         .Infer(var) => is_sought(var),
         .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .ArrayTy(elem: pointee, ..) | .Slice(pointee) =>
@@ -686,8 +687,8 @@ fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) 
 /// other.
 fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId) -> bool {
     let values = &checker.names.program.types.values
-    let (found:, expected:) = match checker.infer.resolve_value(values, found),
-            checker.infer.resolve_value(values, expected) {
+    let (found:, expected:) = match checker.body.infer.resolve_value(values, found),
+            checker.body.infer.resolve_value(values, expected) {
         Ok(found), Ok(expected) => (found:, expected:),
         _, _ => { return true },
     }
@@ -695,8 +696,8 @@ fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId) -> bo
         return true
     }
     match values[found], values[expected] {
-        .Infer(index:, ..), _ => checker.infer.bind_value(index, Ok(expected)),
-        _, .Infer(index:, ..) => checker.infer.bind_value(index, Ok(found)),
+        .Infer(index:, ..), _ => checker.body.infer.bind_value(index, Ok(expected)),
+        _, .Infer(index:, ..) => checker.body.infer.bind_value(index, Ok(found)),
         _, _ => return false,
     }
     true

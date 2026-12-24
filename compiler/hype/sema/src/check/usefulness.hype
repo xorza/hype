@@ -25,9 +25,10 @@ use program.def.{DefId, DefKind}
 use program.package.PackageId
 use program.ty.TyId
 use syntax.number_type.{FloatType, IntType}
-use value
 use value.{ValueId, int}
 use value.int.Number
+
+use value
 
 /// The most cases the sides of `|` in one pattern make, each a choice of a side of every
 /// `|` in it: past it the pattern is refused, as rustc refuses a match past its

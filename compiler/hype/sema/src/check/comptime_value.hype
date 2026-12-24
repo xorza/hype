@@ -1,4 +1,5 @@
-use check.{Checker, Expect, LoopFrame, Marks}
+use check.{Checker, Expect, Marks}
+use check.flow.LoopFrame
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
@@ -56,7 +57,7 @@ pub fn evaluate(
             checker.names.declare_local(*name, *local)
         }
         let lowered = comptime_body(&mut checker, def)
-        checker.end_body()
+        checker.end_body().drop()
         lowered.move()?
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
@@ -150,7 +151,7 @@ pub fn evaluate(
 fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
     let node = checker.names.program.defs[def].node
     let audience = audience_of(checker.names.program, def)
-    checker.function = Some(def)
+    checker.body.function = Some(def)
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
     let dyn_count = checker.names.program.dyns_written.len()
@@ -185,9 +186,9 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         _ => panic("it computes no comptime value"),
     }
     if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
-        checker.condition = Some(value)
+        checker.walk.condition = Some(value)
     }
-    checker.ret = stated else checker.unit
+    checker.flow.ret = stated else checker.unit
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
         .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {
@@ -205,7 +206,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         None => root,
     }
     checker.settle_body()
-    let ty = stated else checker.tys[root]
+    let ty = stated else checker.body.tys[root]
     let program = &mut *checker.names.program
     let signature = Signature(
         params: program.types.lists.intern(params.as_slice()),
@@ -298,7 +299,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
     checker.names.file = own
-    match checker.exprs[root] {
+    match checker.body.exprs[root] {
         .Literal(value) => {
             let value = checker.names.program.types.values[value]
             constant(checker, value, ty, node)
@@ -311,7 +312,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
 /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,
 /// or one side of an operator that a condition is told through.
 pub(parent) fn is_test_word(checker: &Checker, node: NodeId) -> bool {
-    let condition = checker.condition else { return false }
+    let condition = checker.walk.condition else { return false }
     checker.names.token_text(checker.names.first_token(node)) == "test" &&
         is_told_through(checker, condition, node)
 }
@@ -371,7 +372,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
             return constant(checker, Value.Unit, checker.unit, node)
         }
     }
-    let owner = checker.function else { panic("a body is being checked") }
+    let owner = checker.body.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.known)
     let at = checker.names.at_token(name)
     checker.names.outer_scope(&mut checker.scope)
@@ -473,7 +474,7 @@ fn chosen_of(
     let is_alone = is_chosen_alone(checker)
     mut expect = if has_else { expect } else { Expect.Discard }
     mut ty = None
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     let around = checker.names.known
     for nth in 0..branches.len() {
         if is_alone && chosen != Some(nth) {
@@ -497,14 +498,14 @@ fn chosen_of(
         let value = if has_else {
             value
         } else {
-            let stmts = checker.lists.push(&[value])
+            let stmts = checker.body.lists.push(&[value])
             checker.push(Expr.Block(stmts:, tail: None), checker.unit, branch)
         }
-        checker.stack.push(value)
+        checker.walk.stack.push(value)
     }
     if !has_else && (chosen is None || !is_alone) {
         let nothing = constant(checker, Value.Unit, checker.unit, node)
-        checker.stack.push(nothing)
+        checker.walk.stack.push(nothing)
     }
     let nth = if is_alone { 0 } else { chosen else branches.len() }
     let branches = checker.take_list(mark)
@@ -518,8 +519,8 @@ fn chosen_of(
 /// Whether the body asks what a type is: it is checked for each instance of a function that
 /// reflects, and for each turn of a `comptime for`.
 fn is_chosen_alone(checker: &Checker) -> bool {
-    let owner = checker.function else { panic("a body is being checked") }
-    checker.loops.contains(&LoopFrame.Unrolled) ||
+    let owner = checker.body.function else { panic("a body is being checked") }
+    checker.flow.loops.contains(&LoopFrame.Unrolled) ||
         checker.names.program.specialized.contains(&owner)
 }
 
@@ -567,7 +568,7 @@ fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool,
 /// `node`, to be computed where the names of the scope are declared.
 fn picking(checker: &mut Checker, node: NodeId) -> DefId {
     let keyword = checker.names.symbol(checker.names.first_token(node))
-    let owner = checker.function else { panic("a body is being checked") }
+    let owner = checker.body.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.known)
     checker.names.outer_scope(&mut checker.scope)
     def

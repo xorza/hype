@@ -1,6 +1,7 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
-use check.{BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Reach, StatedArgs, Use}
+use check.{BeforeDot, Change, Checker, Expect, Inference, Reach, StatedArgs, Use}
+use check.body_tables.Inferred
 use check.closure.{call_fn, out_of_capture}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
@@ -16,6 +17,7 @@ use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
 use check.traits.{has_bound_method, oblige, trait_call, trait_candidates, trait_method}
+use check.walk.Called
 use collections.id.Run
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
@@ -57,8 +59,8 @@ use value.ValueId
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
 /// pointer.
 pub(parent) fn check_variadic(checker: &mut Checker) {
-    for expr in checker.exprs.ids() {
-        let (callee:, args:) = match checker.exprs[expr] {
+    for expr in checker.body.exprs.ids() {
+        let (callee:, args:) = match checker.body.exprs[expr] {
             .Call(callee:, args:, ..) => (callee:, args:),
             _ => { continue },
         }
@@ -67,9 +69,9 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
             continue
         }
         let named = checker.names.program.types.lists.get(signature.params).len()
-        for nth in named..checker.lists.get(args).len() {
-            let arg = checker.lists.get(args)[nth]
-            let ty = checker.tys[arg]
+        for nth in named..checker.body.lists.get(args).len() {
+            let arg = checker.body.lists.get(args)[nth]
+            let ty = checker.body.tys[arg]
             let is_taken = match checker.kind(ty) {
                 // `isize` and `usize` are 64 bits.
                 .Int(int) => int.bits() is 32 | 64,
@@ -134,7 +136,7 @@ pub(parent) fn item_args(
         .Own(args) => return args,
         .First(..) => { },
     }
-    let mark = checker.arg_stack.len()
+    let mark = checker.walk.arg_stack.len()
     let pushed = push_args(checker, def, params, written.first(), node)
     Ok(take_args(checker, def, mark, pushed?, node))
 }
@@ -172,7 +174,7 @@ fn method_args(
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks != type_marks {
                     let at = checker.names.at(node)
-                    checker.held.push(
+                    checker.body.held.push(
                         MarkedArg(ty:, of: ArgOf.Param(def:, name: of_impl.name), marks:, at:),
                     )
                 }
@@ -183,14 +185,14 @@ fn method_args(
     if owned == params.end() - params.start() {
         return owner_args
     }
-    let mark = checker.arg_stack.len()
+    let mark = checker.walk.arg_stack.len()
     for nth in 0..owned {
         let arg = checker.names.program.types.args.get(owner_args)[nth]
-        checker.arg_stack.push(arg)
+        checker.walk.arg_stack.push(arg)
     }
     let own = Run.new(params.start() + owned, params.end())
     let inference = push_args(checker, def, own, None, node) catch reported {
-        checker.arg_stack.truncate(mark)
+        checker.walk.arg_stack.truncate(mark)
         fail reported
     }
     Ok(take_args(checker, def, mark, inference, node))
@@ -206,7 +208,7 @@ pub(parent) fn push_args(
     written: Option[NodeList],
     node: NodeId,
 ) -> Result[Inference, Reported] {
-    let mark = checker.arg_stack.len()
+    let mark = checker.walk.arg_stack.len()
     let count = params.end() - params.start()
     let found = match written {
         Some(each) => each.len(),
@@ -238,9 +240,9 @@ pub(parent) fn push_args(
                     marks.sizing = Sizing.Unsized
                 }
                 let types = &mut checker.names.program.types
-                let ty = checker.infer.fresh(VarKind.Any, types)
+                let ty = checker.body.infer.fresh(VarKind.Any, types)
                 let at = checker.names.at(node)
-                checker.held.push(
+                checker.body.held.push(
                     MarkedArg(ty:, of: ArgOf.Param(def:, name: param.name), marks:, at:),
                 )
                 Ok(Arg.Ty(ty))
@@ -248,18 +250,18 @@ pub(parent) fn push_args(
             None, .Value(ty) => match ty {
                 Ok(ty) => Ok({
                     let values = &mut checker.names.program.types.values
-                    Arg.Value(checker.infer.fresh_value(ty, values))
+                    Arg.Value(checker.body.infer.fresh_value(ty, values))
                 }),
                 Err(reported) => Err(reported),
             },
         }
         match arg {
-            Ok(arg) => checker.arg_stack.push(arg),
+            Ok(arg) => checker.walk.arg_stack.push(arg),
             Err(reported) => result = Err(reported),
         }
     }
     if result is Err(_) {
-        checker.arg_stack.truncate(mark)
+        checker.walk.arg_stack.truncate(mark)
     }
     result
 }
@@ -273,10 +275,10 @@ pub(parent) fn take_args(
     inference: Inference,
     node: NodeId,
 ) -> ArgsId {
-    let args = checker.names.program.types.args.intern(&checker.arg_stack[mark..])
-    checker.arg_stack.truncate(mark)
+    let args = checker.names.program.types.args.intern(&checker.walk.arg_stack[mark..])
+    checker.walk.arg_stack.truncate(mark)
     if inference == Inference.SomeLeft {
-        checker.inferred.push(Inferred(def:, args:, node:))
+        checker.body.inferred.push(Inferred(def:, args:, node:))
     }
     args
 }
@@ -294,9 +296,9 @@ pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
 
 /// As [`forget_args`](forget_args), of each variable in `ty`.
 pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
-    let ty = checker.infer.resolve(&checker.names.program.types, ty)
+    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
-        .Infer(var) => checker.infer.bind(var, checker.error),
+        .Infer(var) => checker.body.infer.bind(var, checker.error),
         .Ref(pointee: inner, ..) | .Ptr(pointee: inner, ..) | .Slice(inner) => {
             forget_ty(checker, inner)
         },
@@ -330,11 +332,11 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
 
 fn forget_value(checker: &mut Checker, value: ValueId) {
     let values = &checker.names.program.types.values
-    match match checker.infer.resolve_value(values, value) {
+    match match checker.body.infer.resolve_value(values, value) {
         Ok(value) => Ok(values[value]),
         Err(reported) => Err(reported),
     } {
-        Ok(.Infer(index:, ..)) => checker.infer.bind_value(index, Err(Reported())),
+        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(index, Err(Reported())),
         _ => { },
     }
 }
@@ -633,12 +635,12 @@ fn array_args(
         .Own(args), _ => return Ok(args),
         .Unstated, Some(def) => {
             let types = &mut checker.names.program.types
-            let elem = checker.infer.fresh(VarKind.Any, types)
-            let len = checker.infer.fresh_value(IntType.Usize, &mut types.values)
+            let elem = checker.body.infer.fresh(VarKind.Any, types)
+            let len = checker.body.infer.fresh_value(IntType.Usize, &mut types.values)
             let args = types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])
-            checker.inferred.push(Inferred(def:, args:, node: base))
+            checker.body.inferred.push(Inferred(def:, args:, node: base))
             let at = checker.names.at(base)
-            checker.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+            checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
             return Ok(args)
         },
         _, _ => array_ty(&mut checker.names, written.first(), Audience.Module, base),
@@ -961,7 +963,7 @@ pub(parent) fn call_function(
     }
     match signature {
         Ok(Signature(safety: .Unsafe, ..)) => {
-            if checker.unsafe_depth == 0 {
+            if checker.walk.unsafe_depth == 0 {
                 let at = checker.names.at(node)
                 checker.names.error(SemaError.Check(CheckError.UnsafeCall(at))).drop()
             }
@@ -1017,10 +1019,10 @@ pub(parent) fn call_function(
         },
         Err(_) => None,
     }
-    let around = replace(&mut checker.called, called)
-    let mark = checker.stack.len()
+    let around = replace(&mut checker.walk.called, called)
+    let mark = checker.walk.stack.len()
     if receiver is Some(receiver) {
-        checker.stack.push(receiver)
+        checker.walk.stack.push(receiver)
     }
     for nth in 0..args.len() {
         mut arg = checker.names.nth(args, nth)
@@ -1066,9 +1068,9 @@ pub(parent) fn call_function(
             None, .Fixed => Expect.Ty(checker.error),
         }
         let arg = checker.argument(arg, expect)
-        checker.stack.push(arg)
+        checker.walk.stack.push(arg)
     }
-    checker.called = around
+    checker.walk.called = around
     if signature is Ok(signature) && signature.effects != NO_EFFECTS {
         pass_effects(checker, def, signature.effects, instance, param_count + first, node)
     }
@@ -1163,7 +1165,7 @@ fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
                     .Owned => unreachable(),
                 })
                 .drop()
-            checker.tys[place] = checker.error
+            checker.body.tys[place] = checker.error
             place
         },
     }

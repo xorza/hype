@@ -5,7 +5,8 @@
 //! operators are; any other value is iterated by the library's `Iterator`, or first made one
 //! by its `IntoIterator`.
 
-use check.{Checker, Expect, Matched, statement}
+use check.{Checker, Expect, statement}
+use check.body_tables.Matched
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.known
 use check.literal.constant
@@ -136,12 +137,12 @@ fn range_struct(
     let range = range catch _ { return checker.error_expr(node) }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for field in 0..bounds.len() {
         let value = bounds[field]
         let value_ty = checker.ty(value)
         let init = checker.push(Expr.Init(field:, value:), value_ty, node)
-        checker.stack.push(init)
+        checker.walk.stack.push(init)
     }
     let inits = checker.take_list(mark)
     checker.push(Expr.Struct(inits), ty, node)
@@ -157,7 +158,7 @@ pub(parent) fn for_(
 ) -> ExprId {
     let scope = checker.names.locals_mark()
     let value = checker.expr(iterable, Expect.Anything)
-    let ty = known(checker, checker.tys[value], iterable)
+    let ty = known(checker, checker.body.tys[value], iterable)
     let through = through(checker, ty, iterable)
     let expr = match through {
         Some(.Range(ty: int, limits:)) => {
@@ -251,14 +252,14 @@ fn loop_let(checker: &mut Checker, pattern: NodeId, value: ExprId, node: NodeId)
     let pat = pattern_top(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
     let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.matched.push(Matched.Let(expr))
+    checker.body.matched.push(Matched.Let(expr))
     expr
 }
 
 /// The block of `stmts` with no value.
 fn statements(checker: &mut Checker, stmts: &[ExprId], node: NodeId) -> ExprId {
-    let mark = checker.stack.len()
-    checker.stack.push_all(stmts)
+    let mark = checker.walk.stack.len()
+    checker.walk.stack.push_all(stmts)
     let stmts = checker.take_list(mark)
     checker.push(Expr.Block(stmts:, tail: None), checker.unit, node)
 }
@@ -451,7 +452,7 @@ fn iterate(
     }
     let scope = checker.names.locals_mark()
     let held = pattern_top(checker, pattern, Part.given(option.value))
-    checker.matched.push(Matched.Pat(held))
+    checker.body.matched.push(Matched.Pat(held))
     let present = variant_pat(checker, option, PRESENT, Some(held), node)
     let (expr: body, ..) = loop_body(checker, body)
     checker.names.leave(scope)

@@ -5,7 +5,8 @@ use alloc::vec::Vec;
 use source::Location;
 use syntax::{Mutability, NodeId};
 
-use crate::check::{Asked, Change, Checker, Expect, Question, Reach, Use};
+use crate::check::body_tables::{Asked, Question};
+use crate::check::{Change, Checker, Expect, Reach, Use};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
@@ -58,7 +59,7 @@ impl Checker<'_> {
             return self.taken(expr);
         }
         if !self.allowed(ty, self.names.at(node), Use::Given(reach)) {
-            self.tys[expr] = self.error;
+            self.body.tys[expr] = self.error;
         }
         expr
     }
@@ -82,7 +83,7 @@ impl Checker<'_> {
                 | Reach::Guarded(_)),
             ) => {
                 if !self.allowed(ty, self.names.at(node), Use::Given(reach)) {
-                    self.tys[expr] = self.error;
+                    self.body.tys[expr] = self.error;
                 }
                 expr
             }
@@ -142,7 +143,7 @@ impl Checker<'_> {
     /// body's end, where an argument in it is not known yet.
     fn ask(&mut self, ty: TyId, at: Location, what: Question) {
         if self.is_open(ty) {
-            self.asked.push(Asked { ty, at, what });
+            self.body.asked.push(Asked { ty, at, what });
         }
     }
 
@@ -164,14 +165,14 @@ impl Checker<'_> {
         let at = self.names.at(node);
         self.names
             .error(SemaError::Check(CheckError::TypeNotKnown { at }));
-        self.infer.bind(var, self.error);
+        self.body.infer.bind(var, self.error);
         self.error
     }
 
     /// Asks each question of the body again, of the types as they are known now.
     pub(super) fn settle_asked(&mut self) {
-        for nth in 0..self.asked.len() {
-            let Asked { ty, at, what } = self.asked[nth];
+        for nth in 0..self.body.asked.len() {
+            let Asked { ty, at, what } = self.body.asked[nth];
             let ty = self.resolved(ty);
             if ty == self.error {
                 continue;
@@ -179,9 +180,9 @@ impl Checker<'_> {
             let error = match what {
                 Question::Moved(moved) => {
                     if self.names.program.is_copy(ty, self.names.env())
-                        && let Expr::Move(place) = self.exprs[moved]
+                        && let Expr::Move(place) = self.body.exprs[moved]
                     {
-                        self.exprs[moved] = self.exprs[place];
+                        self.body.exprs[moved] = self.body.exprs[place];
                     }
                     continue;
                 }
@@ -196,7 +197,7 @@ impl Checker<'_> {
             };
             self.names.error(error);
         }
-        self.asked.clear();
+        self.body.asked.clear();
     }
 
     /// The error of a value of `ty` that a statement at `at` would lose.
@@ -260,7 +261,7 @@ impl Checker<'_> {
             },
         };
         self.names.error(error);
-        self.tys[expr] = self.error;
+        self.body.tys[expr] = self.error;
         expr
     }
 
@@ -493,8 +494,8 @@ impl Checker<'_> {
     /// becomes the other: a literal's where that is a number of its kind, a generic
     /// argument's where that does not hold it.
     pub(super) fn is_same(&mut self, found: TyId, expected: TyId) -> bool {
-        let mut found = self.infer.resolve(&self.names.program.types, found);
-        let mut expected = self.infer.resolve(&self.names.program.types, expected);
+        let mut found = self.body.infer.resolve(&self.names.program.types, found);
+        let mut expected = self.body.infer.resolve(&self.names.program.types, expected);
         for ty in [&mut found, &mut expected] {
             if let TyKind::Assoc(_) = self.kind(*ty) {
                 *ty = self.resolved(*ty);
@@ -516,11 +517,11 @@ impl Checker<'_> {
                 self.bind_any(var.index, expected, found)
             }
             (TyKind::Infer(var), other) if takes(var.kind, other) => {
-                self.infer.bind(var, expected);
+                self.body.infer.bind(var, expected);
                 true
             }
             (other, TyKind::Infer(var)) if takes(var.kind, other) => {
-                self.infer.bind(var, found);
+                self.body.infer.bind(var, found);
                 true
             }
             (
@@ -651,7 +652,7 @@ impl Checker<'_> {
         let TyKind::Infer(var) = self.kind(var) else {
             unreachable!("a variable is bound");
         };
-        self.infer.bind(var, ty);
+        self.body.infer.bind(var, ty);
         true
     }
 
@@ -660,7 +661,7 @@ impl Checker<'_> {
         if !self.names.program.types.facts(ty).holds_infer {
             return false;
         }
-        let ty = self.infer.resolve(&self.names.program.types, ty);
+        let ty = self.body.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
             TyKind::Infer(var) => is_sought(var),
             TyKind::Ref { pointee, .. }
@@ -696,8 +697,8 @@ impl Checker<'_> {
     fn is_same_value(&mut self, found: ValueId, expected: ValueId) -> bool {
         let values = &self.names.program.types.values;
         let (Ok(found), Ok(expected)) = (
-            self.infer.resolve_value(values, found),
-            self.infer.resolve_value(values, expected),
+            self.body.infer.resolve_value(values, found),
+            self.body.infer.resolve_value(values, expected),
         ) else {
             return true;
         };
@@ -705,8 +706,8 @@ impl Checker<'_> {
             return true;
         }
         match (values[found], values[expected]) {
-            (Value::Infer { index, .. }, _) => self.infer.bind_value(index, Ok(expected)),
-            (_, Value::Infer { index, .. }) => self.infer.bind_value(index, Ok(found)),
+            (Value::Infer { index, .. }, _) => self.body.infer.bind_value(index, Ok(expected)),
+            (_, Value::Infer { index, .. }) => self.body.infer.bind_value(index, Ok(found)),
             _ => return false,
         }
         true

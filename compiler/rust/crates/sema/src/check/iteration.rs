@@ -7,9 +7,10 @@
 
 use syntax::{IntType, Mutability, NodeId, RangeLimits};
 
+use crate::check::body_tables::Matched;
 use crate::check::fallible::{ABSENT, PRESENT};
 use crate::check::pattern::Part;
-use crate::check::{Checker, Expect, Matched};
+use crate::check::{Checker, Expect};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat};
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
@@ -139,11 +140,11 @@ impl Checker<'_> {
         };
         let args = self.names.program.types.args.intern(&[Arg::Ty(bound)]);
         let ty = self.names.intern(TyKind::Adt { def: range, args });
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for (field, &value) in (0..).zip(bounds) {
             let value_ty = self.ty(value);
             let init = self.push(Expr::Init { field, value }, value_ty, node);
-            self.stack.push(init);
+            self.walk.stack.push(init);
         }
         let inits = self.take_list(mark);
         self.push(Expr::Struct { inits }, ty, node)
@@ -159,7 +160,7 @@ impl Checker<'_> {
     ) -> ExprId {
         let scope = self.names.locals_mark();
         let value = self.expr(iterable, Expect::None);
-        let ty = self.known(self.tys[value], iterable);
+        let ty = self.known(self.body.tys[value], iterable);
         let through = self.through(ty, iterable);
         let expr = match through {
             Some(Through::Range(int, limits)) => {
@@ -262,14 +263,14 @@ impl Checker<'_> {
         let pat = self.pattern_top(pattern, Part::given(ty));
         let value = self.scrutinee(value, &[pat]);
         let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.matched.push(Matched::Let(expr));
+        self.body.matched.push(Matched::Let(expr));
         expr
     }
 
     /// The block of `stmts` with no value.
     fn statements(&mut self, stmts: &[ExprId], node: NodeId) -> ExprId {
-        let mark = self.stack.len();
-        self.stack.extend_from_slice(stmts);
+        let mark = self.walk.stack.len();
+        self.walk.stack.extend_from_slice(stmts);
         let stmts = self.take_list(mark);
         self.push(Expr::Block { stmts, tail: None }, self.unit, node)
     }
@@ -472,7 +473,7 @@ impl Checker<'_> {
         };
         let scope = self.names.locals_mark();
         let held = self.pattern_top(pattern, Part::given(option.value));
-        self.matched.push(Matched::Pat(held));
+        self.body.matched.push(Matched::Pat(held));
         let present = self.variant_pat(option, PRESENT, Some(held), node);
         let (body, _) = self.loop_body(body);
         self.names.leave(scope);

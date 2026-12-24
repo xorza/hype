@@ -92,7 +92,7 @@ impl Checker<'_> {
     /// such type but the value's: a value that fits the result is returned as it is, and
     /// any other wrapped once. `None` where it is not wrapped.
     pub(super) fn wrapped(&mut self, expr: ExprId, found: TyId, expected: TyId) -> Option<ExprId> {
-        let ret = self.resolved(self.ret);
+        let ret = self.resolved(self.flow.ret);
         if expected != ret {
             return None;
         }
@@ -111,12 +111,12 @@ impl Checker<'_> {
     /// result, which `fail` returns.
     pub(super) fn is_err_returned(&mut self, expr: ExprId, expected: TyId) -> bool {
         matches!(
-            self.exprs[expr],
+            self.body.exprs[expr],
             Expr::Variant {
                 variant: ABSENT,
                 ..
             }
-        ) && expected == self.resolved(self.ret)
+        ) && expected == self.resolved(self.flow.ret)
             && self
                 .fallible(expected)
                 .is_some_and(|ret| ret.item == LangItem::Result)
@@ -130,7 +130,7 @@ impl Checker<'_> {
             return Expect::None;
         };
         if let Expect::Returned(_) = expect
-            && self.resolved(ty) == self.resolved(self.ret)
+            && self.resolved(ty) == self.resolved(self.flow.ret)
             && let Some(fallible) = self.fallible(ty)
         {
             return Expect::Type(fallible.value);
@@ -242,8 +242,8 @@ impl Checker<'_> {
             Some(value) => {
                 let ty = self.ty(value);
                 let init = self.push(Expr::Init { field: 0, value }, ty, node);
-                let mark = self.stack.len();
-                self.stack.push(init);
+                let mark = self.walk.stack.len();
+                self.walk.stack.push(init);
                 self.take_list(mark)
             }
             None => IdList::default(),
@@ -293,10 +293,10 @@ impl Checker<'_> {
         token: TokenId,
         other: impl FnOnce(Location) -> SemaError,
     ) -> Option<Fallible> {
-        let ret = self.fallible(self.ret).filter(|ret| ret.item == item);
+        let ret = self.fallible(self.flow.ret).filter(|ret| ret.item == item);
         if ret.is_none() {
             let at = self.names.at_token(token);
-            let ty = self.resolved(self.ret);
+            let ty = self.resolved(self.flow.ret);
             self.names.error(match self.kind(ty) {
                 TyKind::Infer(_) => SemaError::Check(CheckError::ClosureResult { at }),
                 _ => other(at),
@@ -355,7 +355,7 @@ impl Checker<'_> {
     /// either, as `form` takes. `None` where it is no such value, which is reported.
     fn taken_apart(&mut self, value: NodeId, form: FallibleForm) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
-        let ty = self.known(self.tys[scrutinee], value);
+        let ty = self.known(self.body.tys[scrutinee], value);
         // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
         let fallible = self.fallible(ty);
         let takes = form.takes();
@@ -458,7 +458,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> PatId {
         let fields = match held {
-            Some(held) => self.pat_lists.push(&[held]),
+            Some(held) => self.body.pat_lists.push(&[held]),
             None => IdList::default(),
         };
         self.push_pat(Pat::Variant { variant, fields }, fallible.ty, node)

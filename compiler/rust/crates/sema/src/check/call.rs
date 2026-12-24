@@ -6,9 +6,9 @@ use core::ops::Range;
 use collections::index;
 use syntax::{FloatType, IntType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
-use crate::check::{
-    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Reach, StatedArgs, Use,
-};
+use crate::check::body_tables::Inferred;
+use crate::check::walk::Called;
+use crate::check::{BeforeDot, Change, Checker, Expect, Inference, Reach, StatedArgs, Use};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
 use crate::program::audience::Audience;
@@ -38,8 +38,8 @@ impl Checker<'_> {
     /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
     /// pointer.
     pub(super) fn check_variadic(&mut self) {
-        for expr in self.exprs.ids() {
-            let Expr::Call { callee, args, .. } = self.exprs[expr] else {
+        for expr in self.body.exprs.ids() {
+            let Expr::Call { callee, args, .. } = self.body.exprs[expr] else {
                 continue;
             };
             let Ok(signature) = self.names.signature(callee) else {
@@ -49,9 +49,9 @@ impl Checker<'_> {
                 continue;
             }
             let named = self.names.program.types.lists[signature.params].len();
-            for nth in named..self.lists[args].len() {
-                let arg = self.lists[args][nth];
-                let ty = self.tys[arg];
+            for nth in named..self.body.lists[args].len() {
+                let arg = self.body.lists[args][nth];
+                let ty = self.body.tys[arg];
                 let is_taken = match self.kind(ty) {
                     // `isize` and `usize` are 64 bits.
                     TyKind::Int(int) => matches!(int.bits(), 32 | 64),
@@ -117,7 +117,7 @@ impl Checker<'_> {
             StatedArgs::Own(args) => return Ok(args),
             StatedArgs::None | StatedArgs::First(_) => {}
         }
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let pushed = self.push_args(def, params, written.first(), node);
         Ok(self.take_args(def, mark, pushed?, node))
     }
@@ -166,7 +166,7 @@ impl Checker<'_> {
             ) && marks != type_marks
             {
                 let at = self.names.at(node);
-                self.held.push(MarkedArg {
+                self.body.held.push(MarkedArg {
                     ty,
                     of: ArgOf::Param {
                         def,
@@ -180,14 +180,14 @@ impl Checker<'_> {
         if owned == params.end - params.start {
             return Ok(owner_args);
         }
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         for nth in 0..index::to_usize(owned) {
             let arg = self.names.program.types.args[owner_args][nth];
-            self.arg_stack.push(arg);
+            self.walk.arg_stack.push(arg);
         }
         let own = params.start + owned..params.end;
         let inference = self.push_args(def, own, None, node).inspect_err(|_| {
-            self.arg_stack.truncate(mark);
+            self.walk.arg_stack.truncate(mark);
         })?;
         Ok(self.take_args(def, mark, inference, node))
     }
@@ -202,7 +202,7 @@ impl Checker<'_> {
         written: Option<NodeList>,
         node: NodeId,
     ) -> Result<Inference, Reported> {
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let count = params.end - params.start;
         let found = written.map_or(0, NodeList::len);
         // What stands for an effect's implementation is no argument written.
@@ -239,9 +239,9 @@ impl Checker<'_> {
                         marks.sizing = Sizing::Unsized;
                     }
                     let types = &mut self.names.program.types;
-                    let ty = self.infer.fresh(VarKind::Any, types);
+                    let ty = self.body.infer.fresh(VarKind::Any, types);
                     let at = self.names.at(node);
-                    self.held.push(MarkedArg {
+                    self.body.held.push(MarkedArg {
                         ty,
                         of: ArgOf::Param {
                             def,
@@ -254,16 +254,16 @@ impl Checker<'_> {
                 }
                 (_, GenericKind::Value(ty)) => ty.map(|ty| {
                     let values = &mut self.names.program.types.values;
-                    Arg::Value(self.infer.fresh_value(ty, values))
+                    Arg::Value(self.body.infer.fresh_value(ty, values))
                 }),
             };
             match arg {
-                Ok(arg) => self.arg_stack.push(arg),
+                Ok(arg) => self.walk.arg_stack.push(arg),
                 Err(reported) => result = Err(reported),
             }
         }
         if result.is_err() {
-            self.arg_stack.truncate(mark);
+            self.walk.arg_stack.truncate(mark);
         }
         result
     }
@@ -282,10 +282,10 @@ impl Checker<'_> {
             .program
             .types
             .args
-            .intern(&self.arg_stack[mark..]);
-        self.arg_stack.truncate(mark);
+            .intern(&self.walk.arg_stack[mark..]);
+        self.walk.arg_stack.truncate(mark);
         if inference == Inference::Some {
-            self.inferred.push(Inferred { def, args, node });
+            self.body.inferred.push(Inferred { def, args, node });
         }
         args
     }
@@ -303,9 +303,9 @@ impl Checker<'_> {
 
     /// As [`forget_args`](Self::forget_args), of each variable in `ty`.
     pub(super) fn forget_ty(&mut self, ty: TyId) {
-        let ty = self.infer.resolve(&self.names.program.types, ty);
+        let ty = self.body.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
-            TyKind::Infer(var) => self.infer.bind(var, self.error),
+            TyKind::Infer(var) => self.body.infer.bind(var, self.error),
             TyKind::Ref { pointee: inner, .. }
             | TyKind::Ptr { pointee: inner, .. }
             | TyKind::Slice(inner) => self.forget_ty(inner),
@@ -341,9 +341,9 @@ impl Checker<'_> {
 
     fn forget_value(&mut self, value: ValueId) {
         let values = &self.names.program.types.values;
-        let resolved = self.infer.resolve_value(values, value);
+        let resolved = self.body.infer.resolve_value(values, value);
         if let Ok(Value::Infer { index, .. }) = resolved.map(|value| values[value]) {
-            self.infer.bind_value(index, Err(Reported(())));
+            self.body.infer.bind_value(index, Err(Reported(())));
         }
     }
 
@@ -574,15 +574,18 @@ impl Checker<'_> {
             (StatedArgs::Own(args), _) => return Ok(args),
             (StatedArgs::None, Some(def)) => {
                 let types = &mut self.names.program.types;
-                let elem = self.infer.fresh(VarKind::Any, types);
-                let len = self.infer.fresh_value(IntType::Usize, &mut types.values);
+                let elem = self.body.infer.fresh(VarKind::Any, types);
+                let len = self
+                    .body
+                    .infer
+                    .fresh_value(IntType::Usize, &mut types.values);
                 let args = types.args.intern(&[Arg::Ty(elem), Arg::Value(len)]);
-                self.inferred.push(Inferred {
+                self.body.inferred.push(Inferred {
                     def,
                     args,
                     node: base,
                 });
-                self.held.push(MarkedArg {
+                self.body.held.push(MarkedArg {
                     ty: elem,
                     of: ArgOf::Element,
                     marks: Marks::NONE,
@@ -934,7 +937,7 @@ impl Checker<'_> {
             safety: Safety::Unsafe,
             ..
         }) = signature
-            && self.unsafe_depth == 0
+            && self.walk.unsafe_depth == 0
         {
             let at = self.names.at(node);
             self.names
@@ -985,9 +988,9 @@ impl Checker<'_> {
             }
             _ => None,
         };
-        let around = mem::replace(&mut self.called, called);
-        let mark = self.stack.len();
-        self.stack.extend(receiver);
+        let around = mem::replace(&mut self.walk.called, called);
+        let mark = self.walk.stack.len();
+        self.walk.stack.extend(receiver);
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
             let mut param = signature.ok().and_then(|signature| {
@@ -1015,9 +1018,9 @@ impl Checker<'_> {
                 (None, Arity::Fixed) => Expect::Type(self.error),
             };
             let arg = self.argument(arg, expect);
-            self.stack.push(arg);
+            self.walk.stack.push(arg);
         }
-        self.called = around;
+        self.walk.called = around;
         if let Ok(signature) = signature
             && signature.effects != Program::NO_EFFECTS
         {
@@ -1113,7 +1116,7 @@ impl Checker<'_> {
                     }
                     Reach::Owned => unreachable!("matched above"),
                 });
-                self.tys[place] = self.error;
+                self.body.tys[place] = self.error;
                 place
             }
         }

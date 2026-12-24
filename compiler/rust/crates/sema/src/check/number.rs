@@ -193,8 +193,8 @@ impl Checker<'_> {
             otherwise: Some(none),
         };
         let tail = self.push(expr, option.ty, node);
-        let mark = self.stack.len();
-        self.stack.push(bound);
+        let mark = self.walk.stack.len();
+        self.walk.stack.push(bound);
         let stmts = self.take_list(mark);
         let block = Expr::Block {
             stmts,
@@ -247,7 +247,7 @@ impl Checker<'_> {
                 let at = self.names.at(self.node(value));
                 self.names
                     .error(SemaError::Check(CheckError::LiteralWithoutType { at }));
-                self.infer.bind(var, self.error);
+                self.body.infer.bind(var, self.error);
                 return self.error_expr(node);
             }
             _ => unreachable!("an integer has the function"),

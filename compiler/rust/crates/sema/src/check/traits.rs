@@ -6,7 +6,8 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{NodeId, NodeList, TokenId};
 
-use crate::check::{Checker, Crossing, Inference, Obligation};
+use crate::check::body_tables::{Crossing, Obligation};
+use crate::check::{Checker, Inference};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::check_error::CheckError;
@@ -61,14 +62,14 @@ impl Checker<'_> {
         let at = self.names.at_token(name);
         self.names.used(def, at);
         let trait_params = self.names.program.generics[first.def].clone();
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let inference = if let Some(args) = first.args {
             let args = self.names.args_in_instance(args);
             let args = self.names.program.types.args[args].to_vec();
-            self.arg_stack.extend(args);
+            self.walk.arg_stack.extend(args);
             Ok(Inference::None)
         } else {
-            self.arg_stack.push(Arg::Ty(ty));
+            self.walk.arg_stack.push(Arg::Ty(ty));
             let rest = trait_params.start + 1..trait_params.end;
             self.push_args(first.def, rest, None, node)
         };
@@ -256,13 +257,13 @@ impl Checker<'_> {
         };
         self.names.used(def, at);
         let params = self.names.program.generics[trait_def].clone();
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let inference = self
             .push_args(trait_def, params.start..params.start + 1, None, node)
             .and_then(|own| {
                 let rest = self.push_args(trait_def, params.start + 1..params.end, written, node);
                 if rest.is_err() {
-                    self.arg_stack.truncate(mark);
+                    self.walk.arg_stack.truncate(mark);
                 }
                 rest.map(|rest| own.or(rest))
             });
@@ -280,7 +281,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let pushed = index::from_usize(self.arg_stack.len() - mark);
+        let pushed = index::from_usize(self.walk.arg_stack.len() - mark);
         let own = inference.and_then(|inference| {
             let rest = self.push_args(def, params.start + pushed..params.end, None, node);
             rest.map(|rest| inference.or(rest))
@@ -288,7 +289,7 @@ impl Checker<'_> {
         match own {
             Ok(inference) => Ok(self.take_args(def, mark, inference, node)),
             Err(reported) => {
-                self.arg_stack.truncate(mark);
+                self.walk.arg_stack.truncate(mark);
                 Err(reported)
             }
         }
@@ -298,7 +299,7 @@ impl Checker<'_> {
     /// the body's types are known.
     pub(super) fn oblige(&mut self, def: DefId, args: ArgsId, node: NodeId) {
         for nth in self.names.program.bounds[def].clone() {
-            self.obligations.push(Obligation {
+            self.body.obligations.push(Obligation {
                 bound: nth,
                 callee: def,
                 args,
@@ -311,7 +312,7 @@ impl Checker<'_> {
     /// of the function being checked hold.
     pub(super) fn settle_obligations(&mut self) {
         let env = self.names.env();
-        let obligations = core::mem::take(&mut self.obligations);
+        let obligations = core::mem::take(&mut self.body.obligations);
         for obligation in &obligations {
             // An argument that is an error is reported.
             let Ok(args) = self.resolved_args(obligation.args) else {
@@ -344,22 +345,22 @@ impl Checker<'_> {
                 self.names.unmet(unmet, at, bound_at);
             }
         }
-        self.obligations = obligations;
-        self.obligations.clear();
+        self.body.obligations = obligations;
+        self.body.obligations.clear();
     }
 
     /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
     pub(super) fn crosses(&mut self, ty: TyId, threads: ThreadMarks, node: NodeId) {
         if threads != ThreadMarks::NONE {
-            self.crossings.push(Crossing { ty, threads, node });
+            self.body.crossings.push(Crossing { ty, threads, node });
         }
     }
 
     /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
     pub(super) fn settle_crossings(&mut self) {
         let env = self.names.env();
-        for nth in 0..self.crossings.len() {
-            let Crossing { ty, threads, node } = self.crossings[nth];
+        for nth in 0..self.body.crossings.len() {
+            let Crossing { ty, threads, node } = self.body.crossings[nth];
             let ty = self.resolved(ty);
             for which in [ThreadTrait::Send, ThreadTrait::Sync] {
                 let program = &mut *self.names.program;
@@ -374,6 +375,6 @@ impl Checker<'_> {
                 }
             }
         }
-        self.crossings.clear();
+        self.body.crossings.clear();
     }
 }

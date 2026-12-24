@@ -1,7 +1,8 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
-use check.{Change, Checker, Expect, Lending}
+use check.{Change, Checker, Expect}
+use check.body_tables.Lending
 use check.call.declared
 use check.fit.{given, held_to}
 use check.iteration.{range_index, range_item, range_of}
@@ -184,7 +185,7 @@ pub(parent) fn index_trait(
     let args = [Arg.Ty(ty), Arg.Ty(checker.ty(index))]
     let lent = borrowed(checker, base)
     let call = lang_call(checker, def, &args, &[lent, index], node)
-    checker.lendings.insert(call, Lending.Index).drop()
+    checker.body.lendings.insert(call, Lending.Index).drop()
     let ty = checker.ty(call)
     match checker.kind(ty) {
         .Ref(pointee:, ..) => checker.push(Expr.Deref(call), pointee, node),
@@ -216,20 +217,20 @@ pub(parent) fn lent_mut(
     checker: &mut Checker,
     call: ExprId,
 ) -> Option[(place: ExprId, of: Lending)] {
-    let of = *checker.lendings.get(&call)?
+    let of = *checker.body.lendings.get(&call)?
     let ty = checker.ty(call)
     if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
         return None
     }
-    let (generics:, args:) = match checker.exprs[call] {
+    let (generics:, args:) = match checker.body.exprs[call] {
         .Call(generics:, args:, ..) => (generics:, args:),
         _ => panic("the compiler wrote a call"),
     }
-    let base = match checker.exprs[checker.lists.get(args)[0]] {
+    let base = match checker.body.exprs[checker.body.lists.get(args)[0]] {
         .Ref(place: base, ..) => base,
         _ => { panic("what is indexed, or the `Box`, is lent to the call") },
     }
-    let lent = checker.lists.get(args)[0]
+    let lent = checker.body.lists.get(args)[0]
     let node = checker.node(call)
     let def = match of {
         .Box => {
@@ -242,11 +243,11 @@ pub(parent) fn lent_mut(
     let def = def catch _ { return Some(lending) }
     let signature = signature(&mut checker.names, def) catch _ { return Some(lending) }
     let ty = checker.ty(base)
-    checker.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
-    checker.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
-    checker.exprs[call] = Expr.Call(callee: def, generics:, args:)
+    checker.body.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
+    checker.body.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
+    checker.body.exprs[call] = Expr.Call(callee: def, generics:, args:)
     let ty = declared(checker, signature.ret, generics)
-    checker.tys[call] = ty
+    checker.body.tys[call] = ty
     oblige(checker, def, generics, node)
     Some(lending)
 }
@@ -362,13 +363,13 @@ pub(parent) fn lang_call(
     assert(checker.names.program.generics[def].len() == args.len())
     assert(params.len() == operands.len())
     let instance = checker.names.program.types.args.intern(args)
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for nth in 0..operands.len() {
         let operand = operands[nth]
         let param = &params[nth]
         let param = declared(checker, *param, instance)
         let operand = held_to(checker, operand, Expect.Ty(param))
-        checker.stack.push(operand)
+        checker.walk.stack.push(operand)
     }
     let args = checker.take_list(mark)
     let ty = declared(checker, signature.ret, instance)

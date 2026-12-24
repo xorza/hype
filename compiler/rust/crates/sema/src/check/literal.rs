@@ -5,7 +5,9 @@ use core::mem;
 use collections::index;
 use syntax::{Node, NodeId, NodeList, NumberLiteral, NumberType, Signedness};
 
-use crate::check::{Checker, Expect, Inferred, Literal, Marks};
+use crate::check::body_tables::Inferred;
+use crate::check::walk::Literal;
+use crate::check::{Checker, Expect, Marks};
 use crate::hir::{Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::error::check_error::CheckError;
@@ -71,13 +73,13 @@ impl Checker<'_> {
                 match (kind, stated.map(|ty| (ty, self.kind(ty)))) {
                     (VarKind::Int, Some((ty, TyKind::Int(_))))
                     | (VarKind::Float, Some((ty, TyKind::Float(_)))) => ty,
-                    _ => self.infer.fresh(kind, &mut self.names.program.types),
+                    _ => self.body.infer.fresh(kind, &mut self.names.program.types),
                 }
             }
         };
         // The value until the statement ends; an assignment to it is one to a value.
         let expr = self.constant(Value::Unit, ty, node);
-        self.literals.push(Literal {
+        self.walk.literals.push(Literal {
             expr,
             node: literal,
             is_negative,
@@ -92,20 +94,20 @@ impl Checker<'_> {
 
     pub(super) const fn marks(&self) -> Marks {
         Marks {
-            literals: self.literals.len(),
-            negations: self.negations.len(),
+            literals: self.walk.literals.len(),
+            negations: self.walk.negations.len(),
         }
     }
 
     /// Ends a statement that began at `marks`: each of its literals has its type by now, or
     /// is reported, and has its value read.
     pub(super) fn settle(&mut self, marks: Marks) {
-        for nth in marks.literals..self.literals.len() {
+        for nth in marks.literals..self.walk.literals.len() {
             let Literal {
                 expr,
                 node,
                 is_negative,
-            } = self.literals[nth];
+            } = self.walk.literals[nth];
             let ty = self.ty(expr);
             let value = match self.kind(ty) {
                 TyKind::Int(ty) => self
@@ -125,17 +127,17 @@ impl Checker<'_> {
                     let at = self.names.at(self.node(expr));
                     self.names
                         .error(SemaError::Check(CheckError::LiteralWithoutType { at }));
-                    self.infer.bind(var, self.error);
-                    self.exprs[expr] = Expr::Error;
+                    self.body.infer.bind(var, self.error);
+                    self.body.exprs[expr] = Expr::Error;
                     continue;
                 }
                 TyKind::Error => {
-                    self.exprs[expr] = Expr::Error;
+                    self.body.exprs[expr] = Expr::Error;
                     continue;
                 }
                 other => unreachable!("a literal is no {other:?}"),
             };
-            self.exprs[expr] = match value {
+            self.body.exprs[expr] = match value {
                 Ok(value) => Expr::Literal(self.names.program.types.values.intern(value)),
                 Err(ty) => {
                     let at = self.names.at(self.node(expr));
@@ -145,10 +147,10 @@ impl Checker<'_> {
                 }
             };
         }
-        self.literals.truncate(marks.literals);
+        self.walk.literals.truncate(marks.literals);
 
-        for nth in marks.negations..self.negations.len() {
-            let operand = self.negations[nth];
+        for nth in marks.negations..self.walk.negations.len() {
+            let operand = self.walk.negations[nth];
             let ty = self.ty(operand);
             if let TyKind::Int(int) = self.kind(ty)
                 && int.signedness() == Signedness::Unsigned
@@ -158,22 +160,22 @@ impl Checker<'_> {
                     .error(SemaError::Check(CheckError::Operand { ty, at }));
             }
         }
-        self.negations.truncate(marks.negations);
+        self.walk.negations.truncate(marks.negations);
     }
 
     /// Ends the body: each generic argument it left out is stated by now, or is reported,
     /// and is held to its parameter's marks.
     pub(super) fn settle_inferred(&mut self) {
-        for nth in 0..self.inferred.len() {
-            let Inferred { def, args, node } = self.inferred[nth];
+        for nth in 0..self.body.inferred.len() {
+            let Inferred { def, args, node } = self.body.inferred[nth];
             let start = self.names.program.generics[def].start;
             for position in 0..self.names.program.types.args[args].len() {
                 let is_free = match self.names.program.types.args[args][position] {
                     Arg::Ty(ty) => {
-                        let ty = self.infer.resolve(&self.names.program.types, ty);
+                        let ty = self.body.infer.resolve(&self.names.program.types, ty);
                         match self.kind(ty) {
                             TyKind::Infer(var) if var.kind == VarKind::Any => {
-                                self.infer.bind(var, self.error);
+                                self.body.infer.bind(var, self.error);
                                 true
                             }
                             _ => false,
@@ -182,12 +184,13 @@ impl Checker<'_> {
                     Arg::Value(value) => {
                         let values = &self.names.program.types.values;
                         match self
+                            .body
                             .infer
                             .resolve_value(values, value)
                             .map(|value| values[value])
                         {
                             Ok(Value::Infer { index, .. }) => {
-                                self.infer.bind_value(index, Err(Reported(())));
+                                self.body.infer.bind_value(index, Err(Reported(())));
                                 true
                             }
                             _ => false,
@@ -203,13 +206,13 @@ impl Checker<'_> {
                 }
             }
         }
-        self.inferred.clear();
+        self.body.inferred.clear();
         // One left free is the error by now.
-        for nth in 0..self.held.len() {
-            let mut held = self.held[nth];
+        for nth in 0..self.body.held.len() {
+            let mut held = self.body.held[nth];
             held.ty = self.resolved(held.ty);
             self.names.marked_arg(held);
         }
-        self.held.clear();
+        self.body.held.clear();
     }
 }

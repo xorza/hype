@@ -79,7 +79,7 @@ impl Checker<'_> {
         };
         let hint = self.operand_hint(expect);
         let value = self.infer_expr(operand, hint);
-        let ty = self.known(self.tys[value], operand);
+        let ty = self.known(self.body.tys[value], operand);
         if op == UnOp::Neg && !self.is_builtin_operand(ty) {
             return self.negation_trait(value, node);
         }
@@ -92,7 +92,7 @@ impl Checker<'_> {
             (UnOp::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (UnOp::Neg, TyKind::Infer(_)) => {
                 // Whether it has a sign is known when the statement ends.
-                self.negations.push(value);
+                self.walk.negations.push(value);
                 true
             }
             (UnOp::Not, TyKind::Infer(var)) => var.kind == VarKind::Int,
@@ -125,7 +125,7 @@ impl Checker<'_> {
                 // An operator reads its operands where they stand: none takes a value that is
                 // not copied yet.
                 let left = self.infer_expr(lhs, hint);
-                let left_ty = self.known(self.tys[left], lhs);
+                let left_ty = self.known(self.body.tys[left], lhs);
                 // A trait's operator gives a type of its own, which the place states nothing of.
                 if !self.is_builtin_operand(left_ty) {
                     return self.binary_trait(op, left, rhs, node);
@@ -220,7 +220,7 @@ impl Checker<'_> {
             }
         }
         self.changeable(place, Change::Assign);
-        if let Expr::Deref(_) | Expr::Slice { .. } = self.exprs[place]
+        if let Expr::Deref(_) | Expr::Slice { .. } = self.body.exprs[place]
             && self.names.program.is_unsized(ty)
         {
             let at = self.names.at(lhs);

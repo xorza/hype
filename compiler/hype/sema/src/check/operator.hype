@@ -91,7 +91,7 @@ pub(parent) fn unary(
     }
     let hint = operand_hint(checker, expect)
     let value = checker.infer_expr(operand, hint)
-    let ty = known(checker, checker.tys[value], operand)
+    let ty = known(checker, checker.body.tys[value], operand)
     if op == UnOp.Neg && !is_builtin_operand(checker, ty) {
         return negation_trait(checker, value, node)
     }
@@ -104,7 +104,7 @@ pub(parent) fn unary(
         .Neg, .Int(int) => int.signedness() == Signedness.Signed,
         .Neg, .Infer(..) => {
             // Whether it has a sign is known when the statement ends.
-            checker.negations.push(value)
+            checker.walk.negations.push(value)
             true
         },
         .Not, .Infer(var) => var.kind == VarKind.Int,
@@ -136,7 +136,7 @@ pub(parent) fn binary(
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)
-            let left_ty = known(checker, checker.tys[left], lhs)
+            let left_ty = known(checker, checker.body.tys[left], lhs)
             // A trait's operator gives a type of its own, which the place states nothing of.
             if !is_builtin_operand(checker, left_ty) {
                 return binary_trait(checker, op, left, rhs, node)
@@ -227,7 +227,7 @@ fn assign(
         }
     }
     changeable(checker, place, Change.Assign)
-    match checker.exprs[place] {
+    match checker.body.exprs[place] {
         .Deref(..) | .Slice(..) => {
             if is_unsized(checker.names.program, ty) {
                 let at = checker.names.at(lhs)

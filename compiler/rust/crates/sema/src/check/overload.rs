@@ -3,7 +3,8 @@
 
 use syntax::{Mutability, Node, NodeId};
 
-use crate::check::{Change, Checker, Expect, Lending};
+use crate::check::body_tables::Lending;
+use crate::check::{Change, Checker, Expect};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
 use crate::program::error::SemaError;
@@ -185,7 +186,7 @@ impl Checker<'_> {
         let args = [Arg::Ty(ty), Arg::Ty(self.ty(index))];
         let lent = self.borrowed(base);
         let call = self.lang_call(def, &args, &[lent, index], node);
-        self.lendings.insert(call, Lending::Index);
+        self.body.lendings.insert(call, Lending::Index);
         let ty = self.ty(call);
         match self.kind(ty) {
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(call), pointee, node),
@@ -218,8 +219,8 @@ impl Checker<'_> {
     /// one of `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
     /// `&mut`, and returns that place; `None` where `call` is no such call, or lends so already.
     pub(super) fn lent_mut(&mut self, call: ExprId) -> Option<Lent> {
-        let of = *self.lendings.get(&call)?;
-        let Expr::Call { generics, args, .. } = self.exprs[call] else {
+        let of = *self.body.lendings.get(&call)?;
+        let Expr::Call { generics, args, .. } = self.body.exprs[call] else {
             unreachable!("the compiler wrote a call");
         };
         let ty = self.ty(call);
@@ -230,10 +231,10 @@ impl Checker<'_> {
         {
             return None;
         }
-        let Expr::Ref { place, .. } = self.exprs[self.lists[args][0]] else {
+        let Expr::Ref { place, .. } = self.body.exprs[self.body.lists[args][0]] else {
             unreachable!("what is indexed, or the `Box`, is lent to the call");
         };
-        let lent = self.lists[args][0];
+        let lent = self.body.lists[args][0];
         let node = self.node(call);
         let def = match of {
             Lending::Box => {
@@ -251,17 +252,17 @@ impl Checker<'_> {
             return Some(Lent { place, of });
         };
         let ty = self.ty(place);
-        self.exprs[lent] = Expr::Ref {
+        self.body.exprs[lent] = Expr::Ref {
             borrow: Borrow::TwoPhase,
             place,
         };
-        self.tys[lent] = self.names.reference(Mutability::Mutable, ty);
-        self.exprs[call] = Expr::Call {
+        self.body.tys[lent] = self.names.reference(Mutability::Mutable, ty);
+        self.body.exprs[call] = Expr::Call {
             callee: def,
             generics,
             args,
         };
-        self.tys[call] = self.declared(signature.ret, generics);
+        self.body.tys[call] = self.declared(signature.ret, generics);
         self.oblige(def, generics, node);
         Some(Lent { place, of })
     }
@@ -364,11 +365,11 @@ impl Checker<'_> {
         debug_assert_eq!(self.names.program.generics[def].len(), args.len());
         debug_assert_eq!(params.len(), operands.len());
         let instance = self.names.program.types.args.intern(args);
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for (&operand, param) in operands.iter().zip(params) {
             let param = self.declared(param, instance);
             let operand = self.held_to(operand, Expect::Type(param));
-            self.stack.push(operand);
+            self.walk.stack.push(operand);
         }
         let args = self.take_list(mark);
         let ty = self.declared(signature.ret, instance);

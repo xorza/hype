@@ -9,7 +9,9 @@ use collections::index;
 use source::Location;
 use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility};
 
-use crate::check::{Called, Checker, Expect, LoopFrame, Reach, StatedArgs, Use};
+use crate::check::flow::Flow;
+use crate::check::walk::Called;
+use crate::check::{Checker, Expect, Reach, StatedArgs, Use};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
@@ -86,7 +88,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         }
         let ret = self.stated_result(taken.fn_ty.ret, body);
-        let first = self.bindings.len();
+        let first = self.body.bindings.len();
         let outer = self.enter_closure(
             ClosureFrame {
                 first,
@@ -121,9 +123,9 @@ impl Checker<'_> {
             let token = self.names.first_token(pattern);
             self.declare(token, declared, Mutability::Shared);
         }
-        let in_force = self.in_force.len();
+        let in_force = self.walk.in_force.len();
         self.enter_fn_effects(taken.fn_ty, node);
-        let params = first..self.bindings.len();
+        let params = first..self.body.bindings.len();
         let expect = if ret == self.unit {
             Expect::Discard
         } else {
@@ -131,7 +133,7 @@ impl Checker<'_> {
         };
         let root = self.expr(body, expect);
         self.names.leave(scope);
-        self.in_force.truncate(in_force);
+        self.walk.in_force.truncate(in_force);
         let frame = self.leave_closure(outer);
         self.closure_value(node, taken, frame, params, root)
     }
@@ -186,7 +188,7 @@ impl Checker<'_> {
         if !self.borrows_within(signature, taken.fn_ty) {
             return self.other_fn(found, taken.fn_ty, node);
         }
-        let first = self.bindings.len();
+        let first = self.body.bindings.len();
         let frame = ClosureFrame {
             first,
             env: taken.env,
@@ -194,32 +196,32 @@ impl Checker<'_> {
             captures: Vec::new(),
         };
         let token = self.names.first_token(node);
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for nth in 0..count {
             let ty = self.names.program.types.lists[signature.params][nth];
             let name = self.names.program.symbols.intern(&format!("arg{nth}"));
-            let binding = self.bindings.push(Binding {
+            let binding = self.body.bindings.push(Binding {
                 name,
                 ty,
                 mutability: Mutability::Shared,
                 role: Role::Named,
             });
-            self.binding_tokens.push(token);
+            self.body.binding_tokens.push(token);
             let arg = self.push(Expr::Binding(binding), ty, node);
-            self.stack.push(arg);
+            self.walk.stack.push(arg);
         }
-        let in_force = self.in_force.len();
+        let in_force = self.walk.in_force.len();
         self.enter_fn_effects(taken.fn_ty, node);
-        let params = first..self.bindings.len();
-        self.closure_frames.push(frame);
+        let params = first..self.body.bindings.len();
+        self.walk.closure_frames.push(frame);
         let generics = match self.item_args(def, StatedArgs::None, node) {
             Ok(generics) => generics,
             Err(Reported(())) => unreachable!("an effect's argument is always inferred"),
         };
         let first = index::from_usize(count);
         self.pass_effects(def, signature.effects, generics, first, node);
-        let frame = self.closure_frames.pop().expect("pushed above");
-        self.in_force.truncate(in_force);
+        let frame = self.walk.closure_frames.pop().expect("pushed above");
+        self.walk.in_force.truncate(in_force);
         let args = self.take_list(mark);
         let call = Expr::Call {
             callee: def,
@@ -325,7 +327,8 @@ impl Checker<'_> {
     /// Whether a closure may be written in the body being checked: a function's, as a
     /// comptime value's is lowered by no batch yet.
     fn closures_allowed(&self) -> bool {
-        self.function
+        self.body
+            .function
             .is_some_and(|function| self.names.program.defs[function].kind == DefKind::Fn)
     }
 
@@ -365,23 +368,18 @@ impl Checker<'_> {
     }
 
     /// Starts the body of the closure `frame`, which `return`, `?` and `fail` in it leave with a
-    /// `ret`.
-    fn enter_closure(&mut self, frame: ClosureFrame, ret: TyId) -> Saved {
-        self.closure_frames.push(frame);
-        Saved {
-            loops: mem::take(&mut self.loops),
-            defer_loops: self.defer_loops.take(),
-            ret: mem::replace(&mut self.ret, ret),
-        }
+    /// `ret`, and gives where the check stands in the body around it.
+    fn enter_closure(&mut self, frame: ClosureFrame, ret: TyId) -> Flow {
+        self.walk.closure_frames.push(frame);
+        mem::replace(&mut self.flow, Flow::new(ret))
     }
 
-    fn leave_closure(&mut self, saved: Saved) -> ClosureFrame {
-        debug_assert!(self.loops.is_empty());
-        debug_assert_eq!(self.defer_loops, None);
-        self.loops = saved.loops;
-        self.defer_loops = saved.defer_loops;
-        self.ret = saved.ret;
-        self.closure_frames
+    fn leave_closure(&mut self, outer: Flow) -> ClosureFrame {
+        debug_assert!(self.flow.loops.is_empty());
+        debug_assert_eq!(self.flow.defer_loops, None);
+        self.flow = outer;
+        self.walk
+            .closure_frames
             .pop()
             .expect("a closure is being checked")
     }
@@ -396,19 +394,22 @@ impl Checker<'_> {
         params: Range<u32>,
         root: ExprId,
     ) -> ExprId {
-        let owner = self.function.expect("a closure is written in a function");
+        let owner = self
+            .body
+            .function
+            .expect("a closure is written in a function");
         let def = self.closure_def(owner, node);
         // In the order of the fields of the tuple of them, by name.
         let program = &*self.names.program;
         frame
             .captures
             .sort_unstable_by(|a, b| program.symbols[a.name].cmp(&program.symbols[b.name]));
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for (field, capture) in (0..).zip(&frame.captures) {
             let &Capture {
                 binding, by, node, ..
             } = capture;
-            let ty = self.resolved(self.bindings[binding].ty);
+            let ty = self.resolved(self.body.bindings[binding].ty);
             let place = self.push(Expr::Binding(binding), ty, node);
             let value = match by {
                 CaptureBy::Ref | CaptureBy::Mut => {
@@ -426,7 +427,7 @@ impl Checker<'_> {
                 CaptureBy::Value => self.error_expr(node),
             };
             let init = self.push(Expr::Init { field, value }, ty, node);
-            self.stack.push(init);
+            self.walk.stack.push(init);
         }
         let inits = self.take_list(mark);
         let closure_ty = match self.identity_args(owner) {
@@ -458,10 +459,10 @@ impl Checker<'_> {
             }
             (Some(taken_ty), Env::Owned) => self.push(Expr::Own(value), taken_ty, node),
         };
-        let start = index::from_usize(self.captures.len());
-        self.captures.append(&mut frame.captures);
-        let captures = start..index::from_usize(self.captures.len());
-        self.closures.push(ClosureBody {
+        let start = index::from_usize(self.body.captures.len());
+        self.body.captures.append(&mut frame.captures);
+        let captures = start..index::from_usize(self.body.captures.len());
+        self.body.closures.push(ClosureBody {
             def,
             ty: closure_ty,
             root,
@@ -479,7 +480,7 @@ impl Checker<'_> {
     /// generic parameters and their bounds.
     fn closure_def(&mut self, owner: DefId, node: NodeId) -> DefId {
         let program = &mut *self.names.program;
-        let name = format!("{{closure#{}}}", self.closures.len());
+        let name = format!("{{closure#{}}}", self.body.closures.len());
         let name = program.symbols.intern(&name);
         let module = program.defs[owner].module;
         let def = program.push_def(Def {
@@ -498,13 +499,13 @@ impl Checker<'_> {
         debug_assert_eq!(row, def);
         // Checked with its function, which says how it ends.
         program.bodies[def] = Lazy::Running;
-        self.closure_defs.push(def);
+        self.body.closure_defs.push(def);
         def
     }
 
     /// Whether the closure `def`, written in the body, is one of `fn_ty`.
     pub(super) fn is_closure_of(&mut self, def: DefId, fn_ty: FnTy) -> bool {
-        let Some(closure) = self.closures.iter().find(|closure| closure.def == def) else {
+        let Some(closure) = self.body.closures.iter().find(|closure| closure.def == def) else {
             return false;
         };
         let (params, ret) = (closure.params.clone(), closure.ret);
@@ -512,7 +513,7 @@ impl Checker<'_> {
         let count = index::to_usize(params.end - params.start);
         self.names.program.types.lists[fn_ty.params].len() == count
             && params.zip(0..count).all(|(binding, nth)| {
-                let found = self.bindings[BindingId::new(binding)].ty;
+                let found = self.body.bindings[BindingId::new(binding)].ty;
                 let expected = self.names.program.types.lists[fn_ty.params][nth];
                 self.is_same(found, expected)
             })
@@ -539,25 +540,25 @@ impl Checker<'_> {
         why: CaptureWhy,
         at: Location,
     ) -> SemaError {
-        let name = self.bindings[binding].name;
+        let name = self.body.bindings[binding].name;
         SemaError::Place(PlaceError::MoveOutOfCapture { name, why, at })
     }
 
     /// Notes that the code being checked uses a binding: each closure around it that the binding
     /// is declared outside of captures it, as one holds what the ones inside it do.
     pub(super) fn capture(&mut self, binding: BindingId, node: NodeId) {
-        for nth in (0..self.closure_frames.len()).rev() {
-            let frame = &mut self.closure_frames[nth];
+        for nth in (0..self.walk.closure_frames.len()).rev() {
+            let frame = &mut self.walk.closure_frames[nth];
             if binding.index() >= frame.first || frame.captured(binding).is_some() {
                 return;
             }
             // What is passed for an effect is copied, whatever a `move` says.
-            let by = match (frame.written, self.bindings[binding].role) {
+            let by = match (frame.written, self.body.bindings[binding].role) {
                 (Written::ByRef, Role::Named) => CaptureBy::Ref,
                 _ => CaptureBy::Value,
             };
             let name = self.capture_name(binding);
-            self.closure_frames[nth].captures.push(Capture {
+            self.walk.closure_frames[nth].captures.push(Capture {
                 binding,
                 by,
                 node,
@@ -572,7 +573,7 @@ impl Checker<'_> {
     fn stated_result(&mut self, ret: TyId, body: NodeId) -> TyId {
         let ret = self.resolved(ret);
         if let TyKind::Infer(_) = self.kind(ret)
-            && let Some(Called { ty, expected }) = self.called
+            && let Some(Called { ty, expected }) = self.walk.called
             && self.has_exit(body)
             && self.could_be(ty, expected)
         {
@@ -597,7 +598,7 @@ impl Checker<'_> {
     /// How a place whose binding is `binding` is reached in the closure being checked, where
     /// the closure captures it and does not own it.
     pub(super) fn captured_reach(&self, binding: BindingId) -> Option<Reach> {
-        let frame = self.closure_frames.last()?;
+        let frame = self.walk.closure_frames.last()?;
         let capture = frame
             .captures
             .iter()
@@ -615,13 +616,13 @@ impl Checker<'_> {
     /// Each closure around it that captures it, up to one that holds a value of its own, is
     /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
     pub(super) fn capture_changed(&mut self, binding: BindingId, at: Location) {
-        for frame in self.closure_frames.iter_mut().rev() {
+        for frame in self.walk.closure_frames.iter_mut().rev() {
             let env = frame.env;
             let Some(capture) = frame.captured(binding) else {
                 return;
             };
             if env == Env::Shared {
-                let name = self.bindings[binding].name;
+                let name = self.body.bindings[binding].name;
                 self.names
                     .error(SemaError::Place(PlaceError::ClosureChanges { name, at }));
                 return;
@@ -647,7 +648,7 @@ impl Checker<'_> {
         while let Some(value) = self.box_get(place) {
             place = value;
         }
-        let ty = self.known(self.tys[place], callee);
+        let ty = self.known(self.body.tys[place], callee);
         let fn_ty = match self.kind(ty) {
             TyKind::Ref { pointee, .. } => match self.kind(pointee) {
                 TyKind::Fn(fn_ty) => Some(fn_ty),
@@ -680,7 +681,7 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         }
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
             let mut param =
@@ -692,7 +693,7 @@ impl Checker<'_> {
                 (arg, param) = (value, None);
             }
             let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));
-            self.stack.push(arg);
+            self.walk.stack.push(arg);
         }
         for nth in index::to_usize(count)..self.names.program.types.lists[fn_ty.params].len() {
             let ty = self.names.program.types.lists[fn_ty.params][nth];
@@ -709,7 +710,7 @@ impl Checker<'_> {
     pub(super) fn settle_closures(&mut self) {
         let mut fields = Vec::new();
         let mut tys = Vec::new();
-        for nth in 0..self.closures.len() {
+        for nth in 0..self.body.closures.len() {
             let ClosureBody {
                 def,
                 ty,
@@ -724,18 +725,18 @@ impl Checker<'_> {
                 result_from,
                 given,
                 ..
-            } = self.closures[nth];
+            } = self.body.closures[nth];
             let given = self.settled_given(ret, given);
             let ret = self.resolved(ret);
-            self.closures[nth].ret = ret;
-            self.closures[nth].given = given;
+            self.body.closures[nth].ret = ret;
+            self.body.closures[nth].given = given;
             fields.clear();
             let mut held = Vec::new();
             for nth in index::to_usize(first)..index::to_usize(last) {
                 let Capture {
                     binding, by, name, ..
-                } = self.captures[nth];
-                let Binding { ty, role, .. } = self.bindings[binding];
+                } = self.body.captures[nth];
+                let Binding { ty, role, .. } = self.body.bindings[binding];
                 if let Role::Effect(effect) = role {
                     held.push((name, effect));
                 }
@@ -752,7 +753,7 @@ impl Checker<'_> {
                 Env::Owned => ty,
             };
             tys.clear();
-            tys.extend((start..end).map(|binding| self.bindings[BindingId::new(binding)].ty));
+            tys.extend((start..end).map(|binding| self.body.bindings[BindingId::new(binding)].ty));
             let program = &mut *self.names.program;
             let passed = tys.iter().filter_map(|&ty| program.effect_of_pair(ty));
             let passed: Vec<UsedEffect> = passed
@@ -784,12 +785,4 @@ impl Checker<'_> {
             }));
         }
     }
-}
-
-/// What the body around a closure holds that its own body starts over.
-#[derive(Debug)]
-pub(super) struct Saved {
-    loops: Vec<LoopFrame>,
-    defer_loops: Option<usize>,
-    ret: TyId,
 }

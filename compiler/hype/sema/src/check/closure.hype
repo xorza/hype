@@ -1,12 +1,14 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.{Called, Change, Checker, Expect, LoopFrame, Reach, StatedArgs, Use}
+use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fallible.could_be
 use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
+use check.flow.Flow
 use check.place.{box_get, changeable}
 use check.traits.crosses
+use check.walk.Called
 use collections.id.Run
 use core.cmp.Ord
 use core.iter.Iterator
@@ -107,7 +109,7 @@ pub(parent) fn closure(
         return checker.error_expr(node)
     }
     let ret = stated_result(checker, taken.fn_ty.ret, body)
-    let first = checker.bindings.len()
+    let first = checker.body.bindings.len()
     let outer = enter_closure(
         checker,
         ClosureFrame(first:, asyncness:, env: taken.env, written:, captures: Vec.new(checker.heap)),
@@ -140,13 +142,13 @@ pub(parent) fn closure(
         let token = checker.names.first_token(pattern)
         checker.declare(token, declared, Mutability.Shared).drop()
     }
-    let in_force = checker.in_force.len()
+    let in_force = checker.walk.in_force.len()
     enter_fn_effects(checker, taken.fn_ty, node)
-    let params = Run.new(first, checker.bindings.len())
+    let params = Run.new(first, checker.body.bindings.len())
     let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
     let root = checker.expr(body, expect)
     checker.names.leave(scope)
-    checker.in_force.truncate(in_force)
+    checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
     closure_value(checker, node, taken, frame.move(), params, root)
 }
@@ -198,7 +200,7 @@ pub(parent) fn function_value(
     if !borrows_within(checker, signature, taken.fn_ty) {
         return other_fn(checker, found, taken.fn_ty, node)
     }
-    let first = checker.bindings.len()
+    let first = checker.body.bindings.len()
     let frame = ClosureFrame(
         first:,
         asyncness: signature.asyncness,
@@ -207,31 +209,31 @@ pub(parent) fn function_value(
         captures: Vec.new(checker.heap),
     )
     let token = checker.names.first_token(node)
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for nth in 0..count {
         let ty = checker.names.program.types.lists.get(signature.params)[nth]
         let name = checker.names.program.symbols.intern(
             String.from(checker.heap, "arg${nth}").as_str(),
         )
-        let binding = checker.bindings.push(
+        let binding = checker.body.bindings.push(
             Binding(name:, ty:, mutability: Mutability.Shared, role: Role.Named),
         )
-        checker.binding_tokens.push(token)
+        checker.body.binding_tokens.push(token)
         let arg = checker.push(Expr.Binding(binding), ty, node)
-        checker.stack.push(arg)
+        checker.walk.stack.push(arg)
     }
-    let in_force = checker.in_force.len()
+    let in_force = checker.walk.in_force.len()
     enter_fn_effects(checker, taken.fn_ty, node)
-    let params = Run.new(first, checker.bindings.len())
-    checker.closure_frames.push(frame.move())
+    let params = Run.new(first, checker.body.bindings.len())
+    checker.walk.closure_frames.push(frame.move())
     let generics = match item_args(checker, def, StatedArgs.Unstated, node) {
         Ok(generics) => generics,
         Err(_) => panic("an effect's argument is always inferred"),
     }
     let first = count
     pass_effects(checker, def, signature.effects, generics, first, node)
-    let frame = checker.closure_frames.pop() else unreachable()
-    checker.in_force.truncate(in_force)
+    let frame = checker.walk.closure_frames.pop() else unreachable()
+    checker.walk.in_force.truncate(in_force)
     let args = checker.take_list(mark)
     let call = Expr.Call(callee: def, generics:, args:)
     let root = checker.push(call, signature.ret, node)
@@ -346,7 +348,7 @@ fn not_taken(checker: &mut Checker, expect: Expect, node: NodeId) -> ExprId {
 /// Whether a closure may be written in the body being checked: a function's, as a
 /// comptime value's is lowered by no batch yet.
 fn closures_allowed(checker: &Checker) -> bool {
-    match checker.function {
+    match checker.body.function {
         Some(function) => checker.names.program.defs[function].kind == DefKind.Fn,
         None => false,
     }
@@ -379,23 +381,18 @@ fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
     Some(Taken(env:, fn_ty:, ty: Some(ty)))
 }
 
-/// Starts the body of the closure `frame`, which `return`, `?` and `fail` in it leave with a `ret`.
-fn enter_closure(checker: &mut Checker, frame: ClosureFrame, ret: TyId) -> Saved {
-    checker.closure_frames.push(frame.move())
-    Saved(
-        loops: replace(&mut checker.loops, Vec.new(checker.heap)),
-        defer_loops: replace(&mut checker.defer_loops, None),
-        ret: replace(&mut checker.ret, ret),
-    )
+/// Starts the body of the closure `frame`, which `return`, `?` and `fail` in it leave with a `ret`,
+/// and gives where the check stands in the body around it.
+fn enter_closure(checker: &mut Checker, frame: ClosureFrame, ret: TyId) -> Flow {
+    checker.walk.closure_frames.push(frame.move())
+    replace(&mut checker.flow, Flow.new(checker.heap, ret))
 }
 
-fn leave_closure(checker: &mut Checker, saved: Saved) -> ClosureFrame {
-    assert(checker.loops.is_empty())
-    assert(checker.defer_loops == None)
-    checker.loops = saved.loops.move()
-    checker.defer_loops = saved.defer_loops
-    checker.ret = saved.ret
-    checker.closure_frames.pop() else { panic("a closure is being checked") }
+fn leave_closure(checker: &mut Checker, outer: Flow) -> ClosureFrame {
+    assert(checker.flow.loops.is_empty())
+    assert(checker.flow.defer_loops == None)
+    checker.flow = outer.move()
+    checker.walk.closure_frames.pop() else { panic("a closure is being checked") }
 }
 
 /// The closure whose body `root` is, of the parameters `params`, as a value of the
@@ -408,20 +405,20 @@ fn closure_value(
     params: Run,
     root: ExprId,
 ) -> ExprId {
-    let owner = checker.function else { panic("a closure is written in a function") }
+    let owner = checker.body.function else { panic("a closure is written in a function") }
     let def = closure_def(checker, owner, node)
     // In the order of the fields of the tuple of them, by name.
     let program = &*checker.names.program
     frame.captures
         .as_mut_slice()
         .sort_by(|a, b| program.symbols.text(a.name).cmp(program.symbols.text(b.name)))
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for field in 0..frame.captures.len() {
         let capture = &frame.captures[field]
         let Captured(binding:, by:, node:, ..) = capture
         let (value:, ty:) = captured_value(checker, *binding, *by, *node)
         let init = checker.push(Expr.Init(field:, value:), ty, *node)
-        checker.stack.push(init)
+        checker.walk.stack.push(init)
     }
     let inits = checker.take_list(mark)
     let closure_ty = match identity_args(checker, owner) {
@@ -446,10 +443,10 @@ fn closure_value(
         },
         Some(taken_ty), .Owned => checker.push(Expr.Own(value), taken_ty, node),
     }
-    let start = checker.captures.len()
-    checker.captures.push_all(frame.captures.as_slice())
-    let captures = Run.new(start, checker.captures.len())
-    checker.closures.push(
+    let start = checker.body.captures.len()
+    checker.body.captures.push_all(frame.captures.as_slice())
+    let captures = Run.new(start, checker.body.captures.len())
+    checker.body.closures.push(
         ClosureBody(
             def:,
             ty: closure_ty,
@@ -473,7 +470,7 @@ fn captured_value(
     by: CaptureBy,
     node: NodeId,
 ) -> (value: ExprId, ty: TyId) {
-    let ty = checker.resolved(checker.bindings[binding].ty)
+    let ty = checker.resolved(checker.body.bindings[binding].ty)
     let place = checker.push(Expr.Binding(binding), ty, node)
     let value = match by {
         .Ref | .Mut => {
@@ -498,7 +495,7 @@ fn captured_value(
 /// generic parameters and their bounds.
 fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     let program = &mut *checker.names.program
-    let name = String.from(checker.heap, "{closure#${checker.closures.len()}}")
+    let name = String.from(checker.heap, "{closure#${checker.body.closures.len()}}")
     let name = program.symbols.intern(name.as_str())
     let module = program.defs[owner].module
     let def = program.push_def(
@@ -519,20 +516,22 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
     assert(row == def)
     // Checked with its function, which says how it ends.
     program.bodies[def] = Lazy.Running
-    checker.closure_defs.push(def)
+    checker.body.closure_defs.push(def)
     def
 }
 
 /// Whether the closure `def`, written in the body, is one of `fn_ty`.
 pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> bool {
-    let nth = checker.closures.iter().position(|closure| closure.def == def) else { return false }
-    let closure = checker.closures[nth]
+    let nth = checker.body.closures.iter().position(|closure| closure.def == def) else {
+        return false
+    }
+    let closure = checker.body.closures[nth]
     let count = closure.params.end() - closure.params.start()
     if checker.names.program.types.lists.get(fn_ty.params).len() != count {
         return false
     }
     for nth in 0..count {
-        let found = checker.bindings[BindingId.new(closure.params.start() + nth)].ty
+        let found = checker.body.bindings[BindingId.new(closure.params.start() + nth)].ty
         let expected = checker.names.program.types.lists.get(fn_ty.params)[nth]
         if !is_same(checker, found, expected) {
             return false
@@ -563,26 +562,26 @@ pub(parent) fn out_of_capture(
     why: CaptureWhy,
     at: Location,
 ) -> SemaError {
-    let name = checker.bindings[binding].name
+    let name = checker.body.bindings[binding].name
     SemaError.Place(PlaceError.MoveOutOfCapture(name:, why:, at:))
 }
 
 /// Notes that the code being checked uses a binding: each closure around it that the binding
 /// is declared outside of captures it, as one holds what the ones inside it do.
 pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
-    for back in 0..checker.closure_frames.len() {
-        let nth = checker.closure_frames.len() - 1 - back
-        let frame = &checker.closure_frames[nth]
+    for back in 0..checker.walk.closure_frames.len() {
+        let nth = checker.walk.closure_frames.len() - 1 - back
+        let frame = &checker.walk.closure_frames[nth]
         if (binding.index() >= frame.first || frame.captured(binding) is Some(_)) {
             return
         }
         // What is passed for an effect is copied, whatever a `move` says.
-        let by = match frame.written, checker.bindings[binding].role {
+        let by = match frame.written, checker.body.bindings[binding].role {
             .ByRef, .Named => CaptureBy.Ref,
             _, _ => CaptureBy.Value,
         }
         let name = capture_name(checker, binding)
-        checker.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))
+        checker.walk.closure_frames[nth].captures.push(Captured(binding:, by:, node:, name:))
     }
 }
 
@@ -594,7 +593,7 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     if !(checker.kind(ret) is .Infer(..)) {
         return ret
     }
-    let Called(ty:, expected:) = checker.called else { return ret }
+    let Called(ty:, expected:) = checker.walk.called else { return ret }
     if has_exit(checker, body) && could_be(checker, ty, expected) {
         fits(checker, ty, expected).drop()
     }
@@ -618,7 +617,7 @@ fn has_exit(checker: &Checker, body: NodeId) -> bool {
 /// How a place whose binding is `binding` is reached in the closure being checked, where
 /// the closure captures it and does not own it.
 pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
-    let frame = checker.closure_frames.last()?
+    let frame = checker.walk.closure_frames.last()?
     let nth = frame.captured(binding)?
     match frame.captures[nth].by, frame.env {
         .Value, .Owned => None,
@@ -631,16 +630,16 @@ pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option[R
 /// Each closure around it that captures it, up to one that holds a value of its own, is
 /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
 pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) {
-    for back in 0..checker.closure_frames.len() {
-        let at_frame = checker.closure_frames.len() - 1 - back
-        let nth = checker.closure_frames[at_frame].captured(binding) else { return }
-        if checker.closure_frames[at_frame].env == Env.Shared {
-            let name = checker.bindings[binding].name
+    for back in 0..checker.walk.closure_frames.len() {
+        let at_frame = checker.walk.closure_frames.len() - 1 - back
+        let nth = checker.walk.closure_frames[at_frame].captured(binding) else { return }
+        if checker.walk.closure_frames[at_frame].env == Env.Shared {
+            let name = checker.body.bindings[binding].name
             checker.names.error(SemaError.Place(PlaceError.ClosureChanges(name:, at:))).drop()
             return
         }
-        match checker.closure_frames[at_frame].captures[nth].by {
-            .Ref => { checker.closure_frames[at_frame].captures[nth].by = CaptureBy.Mut },
+        match checker.walk.closure_frames[at_frame].captures[nth].by {
+            .Ref => { checker.walk.closure_frames[at_frame].captures[nth].by = CaptureBy.Mut },
             .Mut => { },
             .Value => return,
         }
@@ -663,7 +662,7 @@ pub(parent) fn call_fn(
         place = value
         is_boxed = true
     }
-    let ty = known(checker, checker.tys[place], callee)
+    let ty = known(checker, checker.body.tys[place], callee)
     let fn_ty = match checker.kind(ty) {
         .Ref(pointee:, ..) => match checker.kind(pointee) {
             .Fn(fn_ty) => Some(fn_ty),
@@ -708,7 +707,7 @@ pub(parent) fn call_fn(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for nth in 0..args.len() {
         mut arg = checker.names.nth(args, nth)
         mut param = Some(checker.names.program.types.lists.get(fn_ty.params)[nth])
@@ -722,7 +721,7 @@ pub(parent) fn call_fn(
             _ => { },
         }
         let arg = checker.argument(arg, Expect.Ty(param else checker.error))
-        checker.stack.push(arg)
+        checker.walk.stack.push(arg)
     }
     for nth in count..checker.names.program.types.lists.get(fn_ty.params).len() {
         let ty = checker.names.program.types.lists.get(fn_ty.params)[nth]
@@ -744,7 +743,7 @@ pub(parent) fn call_fn(
 pub(parent) fn settle_closures(checker: &mut Checker) {
     mut fields = Vec.new(checker.heap)
     mut tys = Vec.new(checker.heap)
-    for nth in 0..checker.closures.len() {
+    for nth in 0..checker.body.closures.len() {
         let ClosureBody(
             def:,
             ty:,
@@ -756,16 +755,16 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
             result_from:,
             given:,
             ..,
-        ) = checker.closures[nth]
+        ) = checker.body.closures[nth]
         let given = settled_given(checker, ret, given)
         let ret = checker.resolved(ret)
-        checker.closures[nth].ret = ret
-        checker.closures[nth].given = given
+        checker.body.closures[nth].ret = ret
+        checker.body.closures[nth].given = given
         fields.clear()
         mut held = Vec.new(checker.heap)
         for nth in captures {
-            let Captured(binding:, by:, name:, ..) = checker.captures[nth]
-            let Binding(ty:, role:, ..) = checker.bindings[binding]
+            let Captured(binding:, by:, name:, ..) = checker.body.captures[nth]
+            let Binding(ty:, role:, ..) = checker.body.bindings[binding]
             match role {
                 .Effect(effect_def) => { held.push((field: name, effect_def:)) },
                 _ => { },
@@ -786,7 +785,7 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
         tys.clear()
         tys.push(env_ty)
         for binding in own {
-            let ty = checker.bindings[BindingId.new(binding)].ty
+            let ty = checker.body.bindings[BindingId.new(binding)].ty
             tys.push(ty)
         }
         let program = &mut *checker.names.program
@@ -823,11 +822,4 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
             ),
         )
     }
-}
-
-/// What the body around a closure holds that its own body starts over.
-pub(parent) struct Saved {
-    pub loops: Vec[LoopFrame],
-    pub defer_loops: Option[usize],
-    pub ret: TyId,
 }

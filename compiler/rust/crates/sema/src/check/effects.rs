@@ -6,7 +6,8 @@ use alloc::string::ToString;
 use collections::index;
 use syntax::{Mutability, NodeId, NodeList, TokenId};
 
-use crate::check::{Checker, Expect, Obligation};
+use crate::check::body_tables::Obligation;
+use crate::check::{Checker, Expect};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role};
 use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
@@ -32,26 +33,26 @@ impl Checker<'_> {
     /// passed. `token` is where an error would show the binding, which no name reaches.
     pub(super) fn enter_effect(&mut self, effect: DefId, ty: TyId, token: TokenId) -> BindingId {
         let binding = self.hidden(Role::Effect(effect), effect, ty, token);
-        self.in_force.push(InForce { effect, binding });
+        self.walk.in_force.push(InForce { effect, binding });
         binding
     }
 
     /// A binding no name in the source reaches, called as `effect` is where an error names it.
     fn hidden(&mut self, role: Role, effect: DefId, ty: TyId, token: TokenId) -> BindingId {
-        let binding = self.bindings.push(Binding {
+        let binding = self.body.bindings.push(Binding {
             name: self.names.program.defs[effect].name,
             ty,
             mutability: Mutability::Shared,
             role,
         });
-        self.binding_tokens.push(token);
+        self.body.binding_tokens.push(token);
         binding
     }
 
     /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
     /// its path, whose dot no binding's name has.
     pub(super) fn capture_name(&mut self, binding: BindingId) -> Symbol {
-        let Binding { name, role, .. } = self.bindings[binding];
+        let Binding { name, role, .. } = self.body.bindings[binding];
         match role {
             Role::Named => name,
             Role::Effect(effect) => {
@@ -71,12 +72,13 @@ impl Checker<'_> {
         callee: EffectCallee,
         node: NodeId,
     ) -> Result<BindingId, Reported> {
-        let function = self.function.expect("a body is being checked");
+        let function = self.body.function.expect("a body is being checked");
         let user = match self.names.program.defs[function].kind {
             DefKind::Comptime => EffectUser::Comptime,
             _ => EffectUser::Function(function),
         };
         let found = self
+            .walk
             .in_force
             .iter()
             .rev()
@@ -104,7 +106,7 @@ impl Checker<'_> {
     ) -> Result<ExprId, Reported> {
         let binding = self.in_force(effect, callee, node)?;
         self.capture(binding, node);
-        Ok(self.push(Expr::Binding(binding), self.bindings[binding].ty, node))
+        Ok(self.push(Expr::Binding(binding), self.body.bindings[binding].ty, node))
     }
 
     /// What the code being checked passes for `effect` as a pair, at `node`.
@@ -131,7 +133,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<(), Reported> {
         let passed = self.effect_pair(effect, callee, node)?;
-        self.stack.push(passed);
+        self.walk.stack.push(passed);
         Ok(())
     }
 
@@ -223,7 +225,7 @@ impl Checker<'_> {
                     if !self.is_same(found, declared) {
                         self.names.program.assert_reported();
                     }
-                    self.stack.push(passed);
+                    self.walk.stack.push(passed);
                 }),
             };
             param += 1;
@@ -312,22 +314,22 @@ impl Checker<'_> {
         let effect = self.names.effect_named(effect, Audience::Module);
         let value_node = value;
         let value = self.expr(value, Expect::None);
-        let ty = self.known(self.tys[value], value_node);
+        let ty = self.known(self.body.tys[value], value_node);
         // A block that has no implementation would say so at each call in it.
         let (Ok(effect), true) = (effect, ty != self.error) else {
             return self.error_expr(node);
         };
         let args = self.names.program.types.args.intern(&[Arg::Ty(ty)]);
         let bound = self.names.program.effect_bounds.get(&effect);
-        self.obligations.push(Obligation {
+        self.body.obligations.push(Obligation {
             bound: *bound.expect("an effect has its bound"),
             callee: effect,
             args,
             node: value_node,
         });
         let token = self.names.first_token(node);
-        let outer = self.in_force.len();
-        let mark = self.stack.len();
+        let outer = self.walk.in_force.len();
+        let mark = self.walk.stack.len();
         let kept = self.hidden(Role::Implementation(effect), effect, ty, token);
         let place = self.push(Expr::Binding(kept), ty, value_node);
         let ty = self.names.reference(Mutability::Shared, ty);
@@ -337,7 +339,7 @@ impl Checker<'_> {
         self.let_hidden(passed, lent, value_node);
         let stmts = self.take_list(mark);
         let tail = self.infer_expr(body, expect);
-        self.in_force.truncate(outer);
+        self.walk.in_force.truncate(outer);
         let ty = self.ty(tail);
         let tail = Some(tail);
         let block = self.push(Expr::Block { stmts, tail }, ty, node);
@@ -346,9 +348,9 @@ impl Checker<'_> {
 
     /// Pushes the statement that gives `binding`, which no name reaches, its value.
     fn let_hidden(&mut self, binding: BindingId, value: ExprId, node: NodeId) {
-        let ty = self.bindings[binding].ty;
+        let ty = self.body.bindings[binding].ty;
         let pat = self.push_pat(Pat::Binding(binding), ty, node);
         let statement = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.stack.push(statement);
+        self.walk.stack.push(statement);
     }
 }

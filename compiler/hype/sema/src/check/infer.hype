@@ -24,10 +24,6 @@ impl InferTable {
     pub(parent) fn new(heap: Heap) -> InferTable {
         InferTable(vars: Vec.new(heap), values: Vec.new(heap))
     }
-    pub(parent) fn clear(self: &mut Self) {
-        self.vars.clear()
-        self.values.clear()
-    }
 
     /// A new free value variable of the integer type `ty`, as a value.
     pub(parent) fn fresh_value(

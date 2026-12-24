@@ -3,7 +3,8 @@
 
 use syntax::{IntType, Node, NodeId, NodeList, TokenId};
 
-use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
+use crate::check::flow::LoopFrame;
+use crate::check::{Checker, Expect, FieldName, FieldsOf};
 use crate::hir::{BindingId, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::error::comptime_error::ComptimeError;
@@ -71,10 +72,10 @@ impl Checker<'_> {
         body: NodeId,
         node: NodeId,
     ) -> ExprId {
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let unrolled = self.each_turn(pattern, iterable, |checker| {
             let turn = checker.expr(body, Expect::Discard);
-            checker.stack.push(turn);
+            checker.walk.stack.push(turn);
         });
         if unrolled.is_err() {
             return self.error_expr(node);
@@ -91,15 +92,17 @@ impl Checker<'_> {
         iterable: NodeId,
         mut turn: impl FnMut(&mut Self),
     ) -> Result<(), Reported> {
-        let turns = self.names.turns(pattern, iterable, &mut self.turn_count);
+        let turns = self
+            .names
+            .turns(pattern, iterable, &mut self.body.turn_count);
         let Turns { name, first, count } = turns?;
         for nth in 0..count {
             let scope = self.names.locals_mark();
             let field = Local::Reflected(first.at_turn(nth));
             self.names.declare_local(name, field);
-            self.loops.push(LoopFrame::Unrolled);
+            self.flow.loops.push(LoopFrame::Unrolled);
             turn(self);
-            self.loops.pop();
+            self.flow.loops.pop();
             self.names.leave(scope);
         }
         Ok(())
@@ -161,7 +164,7 @@ impl Checker<'_> {
             };
             base = value;
         }
-        let found = self.known(self.tys[base], self.node(base));
+        let found = self.known(self.body.tys[base], self.node(base));
         if found == self.error {
             return Some(self.error_expr(node));
         }
@@ -225,7 +228,7 @@ impl Checker<'_> {
         let ty = self.names.field_type(of, nth);
         let binding = BindingId::new(first.index() + nth);
         self.capture(binding, node);
-        let bound = self.bindings[binding].ty;
+        let bound = self.body.bindings[binding].ty;
         let value = self.push(Expr::Binding(binding), bound, node);
         if bound == ty || bound == self.error {
             value
@@ -262,7 +265,7 @@ impl Checker<'_> {
     /// The module whose sight the body being checked has of the fields of a type, which `is_of`
     /// tells.
     pub(super) fn seeing_module(&self, is_of: impl FnOnce(TyId) -> bool) -> ModuleId {
-        let body = self.function.expect("a body is being checked");
+        let body = self.body.function.expect("a body is being checked");
         match self.names.program.sees_as_impl(body) {
             Some((ty, module)) if is_of(ty) => module,
             _ => self.names.module(),
@@ -281,11 +284,11 @@ impl Checker<'_> {
     /// The name of a field that the value written at `name` is, as the program is compiled.
     fn known_field_name(&mut self, name: NodeId) -> Result<FieldName, Reported> {
         let value = self.expr(name, Expect::Type(self.text_ref));
-        if self.tys[value] == self.error {
+        if self.body.tys[value] == self.error {
             return Err(Reported(()));
         }
         let at = self.names.at(name);
-        if let Expr::Literal(value) = self.exprs[value]
+        if let Expr::Literal(value) = self.body.exprs[value]
             && let Value::Str(symbol) = self.names.program.types.values[value]
         {
             return Ok(FieldName {

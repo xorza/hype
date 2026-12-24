@@ -1,23 +1,18 @@
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::mem;
-use core::ops::Range;
-use core::slice;
+use core::{mem, slice};
 
-use collections::{BitSet, IdList, IndexMap, ListPool, SideTable, Table, index};
+use collections::{BitSet, IdList, index};
 use source::Location;
 use syntax::{Function, Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
 use crate::borrowck::{Body, Borrowck, SameRegions};
-use crate::check::closure::ClosureFrame;
-use crate::check::effects::InForce;
-use crate::check::infer::InferTable;
-use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::body_tables::{BodyTables, Matched};
+use crate::check::flow::Flow;
 use crate::check::statement::ArmValues;
 use crate::check::usefulness::{Arm, Finding, Side, Usefulness};
-use crate::hir::{
-    Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
-};
+use crate::check::walk::Walk;
+use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Hir, Role};
 use crate::mir::Mir;
 use crate::mir::dataflow::{Dataflow, MovedUse, Unclosed};
 use crate::mir::elaborate::Elaborator;
@@ -40,15 +35,14 @@ use crate::program::module::ModuleId;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::{
-    Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind,
-};
+use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind};
 use crate::program::types::NODES_MAX;
 use crate::program::unbuilt::Unbuilt;
 use crate::program::used_effect::Passing;
-use crate::resolve::{Local, MarkedArg, Named, Resolver};
+use crate::resolve::{Local, Named, Resolver};
 use crate::value::Value;
 
+mod body_tables;
 mod call;
 mod closure;
 mod comptime_value;
@@ -56,6 +50,7 @@ mod construct;
 mod effects;
 mod fallible;
 mod fit;
+mod flow;
 mod format;
 mod infer;
 mod iteration;
@@ -70,114 +65,23 @@ mod reflection;
 mod statement;
 mod traits;
 mod usefulness;
+mod walk;
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
 /// and holds that to what it moves. One body at a time: the tables below are the body's, and
 /// start over with the next.
 pub(crate) struct Checker<'p> {
     names: Resolver<'p>,
-    exprs: Table<Expr>,
-    tys: SideTable<Expr, TyId>,
-    /// Where each expression is written, in the tree of the function's file.
-    nodes: SideTable<Expr, NodeId>,
-    lists: ListPool<Expr>,
-    bindings: Table<Binding>,
-    /// Where each binding's name is written, by the binding's index.
-    binding_tokens: Vec<TokenId>,
-    pats: Table<Pat>,
-    pat_tys: SideTable<Pat, TyId>,
-    pat_nodes: SideTable<Pat, NodeId>,
-    pat_lists: ListPool<Pat>,
-    /// The patterns of the lists being built, the innermost last.
-    pat_stack: Vec<PatId>,
-    /// The pattern of each field of the struct, variant and tuple patterns being built, the
-    /// innermost last: a run of the fields of each.
-    pat_slots: Vec<Option<PatId>>,
-    /// The names the pattern being checked binds.
-    pat_names: Vec<PatName>,
-    /// How many patterns of a loop's variant, `v(a)`, the body has so far.
-    loop_variants: u32,
-    /// The `A | B` patterns being checked, the innermost last.
-    or_frames: Vec<OrFrame>,
-    /// The names the first sides of `or_frames` bind.
-    or_names: Vec<OrName>,
-    /// The sides of the `A | B` patterns being checked, each one's a run.
-    side_nodes: Vec<NodeId>,
-    /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
-    /// held to what they match once every literal has its value.
-    matched: Vec<Matched>,
-    /// The fields of a tuple being built.
-    tuple_fields: Vec<TupleField>,
-    /// How many loops were around the deferred call being checked, where one is: a jump
-    /// leaves no deferred call.
-    defer_loops: Option<usize>,
-    infer: InferTable,
-    /// The number literals of the statement being checked.
-    literals: Vec<Literal>,
-    /// The generic arguments of the body that were left to infer.
-    inferred: Vec<Inferred>,
-    /// The type arguments of the body that a parameter's marks are asked of once each is
-    /// known: each inferred one, and one a method takes from its receiver.
-    held: Vec<MarkedArg>,
-    /// What was asked of a type of the body that a later statement may state.
-    asked: Vec<Asked>,
-    /// The bounds of the body's calls.
-    obligations: Vec<Obligation>,
-    /// The values taken as ones that go to another thread.
-    crossings: Vec<Crossing>,
-    /// The arguments of the types being resolved, the innermost last.
-    arg_stack: Vec<Arg>,
-    /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
-    /// wrote is in none, and stays what it is.
-    lendings: IndexMap<ExprId, Lending>,
-    /// The operands of `-` in the statement being checked whose type is not stated yet.
-    negations: Vec<ExprId>,
-    /// The bindings of the arm whose guard is being checked, by position, for each guard around
-    /// the place being checked: a guard reads them alone.
-    guards: Vec<Range<u32>>,
-    /// The loops around the place being checked, the innermost last.
-    loops: Vec<LoopFrame>,
-    /// How many turns the `comptime for` loops of the body are unrolled to so far.
-    turn_count: u32,
-    /// How many `unsafe` blocks are around the place being checked.
-    unsafe_depth: u32,
-    /// The effects that may be used at the place being checked, the innermost last.
-    in_force: Vec<InForce>,
-    /// The function, or the comptime value, whose body is being checked.
-    function: Option<DefId>,
+    body: BodyTables,
+    flow: Flow,
+    walk: Walk,
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
     /// them.
     scope: Vec<(Symbol, Local)>,
-    /// The condition of a `comptime if` or an `@when` that is being computed.
-    condition: Option<NodeId>,
-    /// What the function, or the closure of it being checked, returns.
-    ret: TyId,
-    /// The call whose arguments are being checked, the innermost.
-    called: Option<Called>,
-    /// The expressions of the lists being built, the innermost last.
-    stack: Vec<ExprId>,
-    /// Which fields the struct values being built have set, the innermost last.
-    set_fields: Vec<bool>,
     /// What a literal holds as it is read: a float's digits, or a string's text.
     text: String,
-    /// The uses of a body's places after their moves.
-    moved_uses: Vec<MovedUse>,
-    /// Where one body moves a part out of a value with a destructor, and its type.
-    destroyed_moves: Vec<(NodeId, TyId)>,
-    /// The must-close values of a body that end unclosed.
-    unclosed: Vec<Unclosed>,
-    /// What the borrows of a body break.
-    borrow_errors: Vec<SemaError>,
     /// What the calls of the bodies checked so far go by.
     same: SameRegions,
-    /// The closure whose body is being checked.
-    closure_frames: Vec<ClosureFrame>,
-    /// The closures of the body, in the order written.
-    closures: Vec<ClosureBody>,
-    /// What each closure of the body captures, each one's a run.
-    captures: Vec<Capture>,
-    /// The closures of the body, which end as it does.
-    closure_defs: Vec<DefId>,
     unit: TyId,
     bool: TyId,
     never: TyId,
@@ -186,44 +90,12 @@ pub(crate) struct Checker<'p> {
     error: TyId,
 }
 
-/// A loop around the place being checked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LoopFrame {
-    /// One that runs, and whether a `break` leaves it.
-    Runs { has_break: bool },
-    /// A `comptime for`, which is no loop as the program runs.
-    Unrolled,
-}
-
-/// What patterns are held to what they match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Matched {
-    /// A `let`, whose pattern matches every value.
-    Let(ExprId),
-    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
-    /// variant, may each be left with none, by the type.
-    Match { expr: ExprId, looped: Option<usize> },
-    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
-    /// be the only one of its type.
-    Is { expr: ExprId, is_of_loop: bool },
-    /// A pattern that matches every value of its type: a loop's, under `Some`.
-    Pat(PatId),
-}
-
 /// Whether anything reads the names that an `is` binds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Names {
     /// What stands after it in an `&&`, or what its condition guards.
     Read,
     Unread,
-}
-
-/// A call whose arguments are being checked: the type `ty` of its result, as the function declares
-/// it with its parameters inferred, and what the place it is written in takes, `expected`.
-#[derive(Debug, Clone, Copy)]
-struct Called {
-    ty: TyId,
-    expected: TyId,
 }
 
 /// What the place an expression is written in takes.
@@ -304,43 +176,6 @@ enum Change {
     Borrow,
 }
 
-/// A number literal whose value is read at the end of its statement, when its type is known.
-#[derive(Debug, Clone, Copy)]
-struct Literal {
-    expr: ExprId,
-    /// The literal's own node, where `expr` is written as `-` before it.
-    node: NodeId,
-    is_negative: bool,
-}
-
-/// Generic arguments of `def` left to infer where they are written at `node`: each is
-/// stated by the end of the body, or reported.
-#[derive(Debug, Clone, Copy)]
-struct Inferred {
-    def: DefId,
-    args: ArgsId,
-    node: NodeId,
-}
-
-/// What was done with a value whose type, `ty`, had an argument no statement before it states,
-/// taken to be allowed: asked again once the body's types are known.
-#[derive(Debug, Clone, Copy)]
-struct Asked {
-    ty: TyId,
-    at: Location,
-    what: Question,
-}
-
-/// What a type is asked where a value of it is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Question {
-    Allowed(Use),
-    /// Whether the place this expression moves is copied: the move is the place then.
-    Moved(ExprId),
-    /// Whether it is no value, as a statement's is.
-    Discarded,
-}
-
 /// What a value is used for that not every type allows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Use {
@@ -354,15 +189,6 @@ enum Use {
     ErrorDropped,
     /// Held by a closure, which no must-close value is.
     Captured,
-}
-
-/// What a call the compiler wrote lends, as shared until the place is changed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lending {
-    /// What `Index.index` gives of what is indexed.
-    Index,
-    /// The value of a `Box`.
-    Box,
 }
 
 /// The generic arguments an expression states of what it names.
@@ -406,25 +232,6 @@ impl Inference {
     }
 }
 
-/// A bound of a function called, the `bound` of the program's `predicates`, which its
-/// arguments `args` at `node` are held to once the body's types are known.
-#[derive(Debug, Clone, Copy)]
-struct Obligation {
-    bound: u32,
-    callee: DefId,
-    args: ArgsId,
-    node: NodeId,
-}
-
-/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
-/// which it is held to once the body's types are known.
-#[derive(Debug, Clone, Copy)]
-struct Crossing {
-    ty: TyId,
-    threads: ThreadMarks,
-    node: NodeId,
-}
-
 /// What stands before the dot of a call, where a type or a trait does.
 #[derive(Debug, Clone, Copy)]
 enum BeforeDot {
@@ -453,58 +260,12 @@ impl<'p> Checker<'p> {
         let error = names.intern(TyKind::Error);
         Self {
             names,
-            exprs: Table::new(),
-            tys: SideTable::new(),
-            nodes: SideTable::new(),
-            lists: ListPool::new(),
-            bindings: Table::new(),
-            binding_tokens: Vec::new(),
-            pats: Table::new(),
-            pat_tys: SideTable::new(),
-            pat_nodes: SideTable::new(),
-            pat_lists: ListPool::new(),
-            pat_stack: Vec::new(),
-            pat_slots: Vec::new(),
-            pat_names: Vec::new(),
-            loop_variants: 0,
-            or_frames: Vec::new(),
-            or_names: Vec::new(),
-            side_nodes: Vec::new(),
-            matched: Vec::new(),
-            tuple_fields: Vec::new(),
-            defer_loops: None,
-            infer: InferTable::default(),
-            literals: Vec::new(),
-            inferred: Vec::new(),
-            held: Vec::new(),
-            asked: Vec::new(),
-            lendings: IndexMap::new(),
-            obligations: Vec::new(),
-            crossings: Vec::new(),
-            arg_stack: Vec::new(),
-            negations: Vec::new(),
-            guards: Vec::new(),
-            loops: Vec::new(),
-            turn_count: 0,
-            unsafe_depth: 0,
-            in_force: Vec::new(),
-            function: None,
+            body: BodyTables::default(),
+            flow: Flow::new(unit),
+            walk: Walk::default(),
             scope: Vec::new(),
-            condition: None,
-            ret: unit,
-            called: None,
-            stack: Vec::new(),
-            set_fields: Vec::new(),
             text: String::new(),
-            moved_uses: Vec::new(),
-            destroyed_moves: Vec::new(),
-            unclosed: Vec::new(),
-            borrow_errors: Vec::new(),
             same: SameRegions::default(),
-            closure_frames: Vec::new(),
-            closures: Vec::new(),
-            captures: Vec::new(),
-            closure_defs: Vec::new(),
             unit,
             bool,
             never,
@@ -554,7 +315,7 @@ impl<'p> Checker<'p> {
             return;
         }
         self.names.program.bodies[def] = Lazy::Running;
-        self.function = Some(def);
+        self.body.function = Some(def);
         let dyn_count = self.names.program.dyns_written.len();
         let Def { kind, node, .. } = self.names.program.defs[def];
         self.names.enter_function(def);
@@ -562,14 +323,14 @@ impl<'p> Checker<'p> {
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len();
         self.body(def, kind, node, error_count, dyn_count);
-        self.end_body();
+        let closures = self.end_body().closure_defs;
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
         } else {
             Err(Reported(()))
         };
         self.names.program.bodies[def] = Lazy::Done(body);
-        for closure in self.closure_defs.drain(..) {
+        for closure in closures {
             self.names.program.bodies[closure] = Lazy::Done(body);
         }
     }
@@ -641,7 +402,7 @@ impl<'p> Checker<'p> {
             self.names.program.assert_reported();
             return;
         };
-        self.ret = signature.ret;
+        self.flow.ret = signature.ret;
         for nth in 0..params.len() {
             let Node::Param {
                 mutability,
@@ -656,7 +417,7 @@ impl<'p> Checker<'p> {
             // visible here.
             let symbol = self.names.symbol(name);
             if let Some(first) = self.binding_named(symbol) {
-                let first = self.binding_tokens[index::to_usize(first.index())];
+                let first = self.body.binding_tokens[index::to_usize(first.index())];
                 let (at, first) = (self.names.at_token(name), self.names.at_token(first));
                 self.names
                     .error(SemaError::Resolve(ResolveError::Redeclared { at, first }));
@@ -698,7 +459,7 @@ impl<'p> Checker<'p> {
                 self.enter_effect(used.def, ty, token);
             }
             let root = self.expr(body, expect);
-            self.in_force.clear();
+            self.walk.in_force.clear();
             self.settle_body();
             let param_count = self.names.program.types.lists[signature.params].len();
             let param_count = index::from_usize(param_count);
@@ -740,33 +501,33 @@ impl<'p> Checker<'p> {
         self.settle_asked();
         // Every literal and every argument has its type by now, so no type is a variable
         // past this.
-        for expr in self.exprs.ids() {
-            let ty = self.resolved(self.tys[expr]);
-            self.tys[expr] = self.bounded(ty, self.nodes[expr]);
-            debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
-            if let Expr::Call { generics, .. } = self.exprs[expr] {
+        for expr in self.body.exprs.ids() {
+            let ty = self.resolved(self.body.tys[expr]);
+            self.body.tys[expr] = self.bounded(ty, self.body.nodes[expr]);
+            debug_assert!(!matches!(self.kind(self.body.tys[expr]), TyKind::Infer(_)));
+            if let Expr::Call { generics, .. } = self.body.exprs[expr] {
                 match self.resolved_args(generics) {
                     Ok(resolved) => {
-                        let Expr::Call { generics, .. } = &mut self.exprs[expr] else {
+                        let Expr::Call { generics, .. } = &mut self.body.exprs[expr] else {
                             unreachable!("matched above");
                         };
                         *generics = resolved;
                     }
-                    Err(Reported(())) => self.tys[expr] = self.error,
+                    Err(Reported(())) => self.body.tys[expr] = self.error,
                 }
             }
         }
         self.check_variadic();
-        for binding in self.bindings.ids() {
-            self.bindings[binding].ty = self.resolved(self.bindings[binding].ty);
+        for binding in self.body.bindings.ids() {
+            self.body.bindings[binding].ty = self.resolved(self.body.bindings[binding].ty);
         }
-        for pat in self.pats.ids() {
-            self.pat_tys[pat] = self.resolved(self.pat_tys[pat]);
+        for pat in self.body.pats.ids() {
+            self.body.pat_tys[pat] = self.resolved(self.body.pat_tys[pat]);
         }
         self.settle_closures();
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program;
-        for &ty in self.tys.iter().chain(self.pat_tys.iter()) {
+        for &ty in self.body.tys.iter().chain(self.body.pat_tys.iter()) {
             program.fill(ty);
         }
         self.check_matched();
@@ -787,21 +548,7 @@ impl<'p> Checker<'p> {
         dyn_count: usize,
     ) -> Option<Mir> {
         self.names.refuse_dyns(dyn_count);
-        let hir = Hir {
-            exprs: mem::take(&mut self.exprs),
-            tys: mem::take(&mut self.tys),
-            nodes: mem::take(&mut self.nodes),
-            lists: mem::take(&mut self.lists),
-            bindings: mem::take(&mut self.bindings),
-            pats: mem::take(&mut self.pats),
-            pat_tys: mem::take(&mut self.pat_tys),
-            pat_nodes: mem::take(&mut self.pat_nodes),
-            pat_lists: mem::take(&mut self.pat_lists),
-            param_count,
-            root,
-            closures: mem::take(&mut self.closures),
-            captures: mem::take(&mut self.captures),
-        };
+        let hir = self.body.take_hir(param_count, root);
         // Only a body with nothing wrong goes on: one with an error says less than was
         // written.
         let program = &mut *self.names.program;
@@ -842,6 +589,11 @@ impl<'p> Checker<'p> {
         signature: Signature,
     ) -> Option<Mir> {
         let mut lowered_mir = None;
+        let mut moved_uses = Vec::new();
+        // Where the body moves a part out of a value with a destructor, and its type.
+        let mut destroyed_moves = Vec::new();
+        let mut unclosed = Vec::new();
+        let mut borrow_errors = Vec::new();
         let env = self.names.env();
         let program = &mut *self.names.program;
         let file = program.def_file(def);
@@ -852,15 +604,15 @@ impl<'p> Checker<'p> {
         // A body with no end has no drop.
         let mut destroying = BitSet::new(lowered.mir.blocks.len());
         if let Some(flow) = &flow {
-            flow.uses_after_moves(&lowered, &mut self.moved_uses);
-            flow.unclosed(program, &lowered.mir, &mut self.unclosed);
+            flow.uses_after_moves(&lowered, &mut moved_uses);
+            flow.unclosed(program, &lowered.mir, &mut unclosed);
             flow.destroying_drops(program, &lowered.mir, &mut destroying);
-            lowered.moves_out_of_destroyed(program, &mut self.destroyed_moves);
+            lowered.moves_out_of_destroyed(program, &mut destroyed_moves);
         }
         // Borrows are checked on the body as lowered, as rustc checks them before it
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
-        let errors = &mut self.borrow_errors;
+        let errors = &mut borrow_errors;
         let body = Body {
             def,
             root,
@@ -868,10 +620,10 @@ impl<'p> Checker<'p> {
         };
         Borrowck::run(program, &mut self.same, body, &lowered, &destroying, errors);
         // A body with something wrong is not run.
-        if self.moved_uses.is_empty()
-            && self.unclosed.is_empty()
-            && self.destroyed_moves.is_empty()
-            && self.borrow_errors.is_empty()
+        if moved_uses.is_empty()
+            && unclosed.is_empty()
+            && destroyed_moves.is_empty()
+            && borrow_errors.is_empty()
         {
             let (mir, flow) = if lowered.has_unchosen {
                 // What no `comptime` chooses has nothing wrong with it, and is left out.
@@ -887,18 +639,17 @@ impl<'p> Checker<'p> {
                 None => mir,
             });
         }
-        for (node, ty) in self.destroyed_moves.drain(..) {
+        for (node, ty) in destroyed_moves {
             let at = self.names.at(node);
             self.names
                 .error(SemaError::Place(PlaceError::MoveOutOfDestroyed { ty, at }));
         }
-        for MovedUse { used, moved } in self.moved_uses.drain(..) {
+        for MovedUse { used, moved } in moved_uses {
             let (at, moved) = (self.names.at(used), self.names.at(moved));
             self.names
                 .error(SemaError::Place(PlaceError::UseAfterMove { at, moved }));
         }
-        for nth in 0..self.unclosed.len() {
-            let Unclosed { name, ended } = self.unclosed[nth];
+        for Unclosed { name, ended } in unclosed {
             // A scope ends at its last token, `}`.
             let at = match self.names.node(ended) {
                 Node::Block { .. } => {
@@ -911,48 +662,16 @@ impl<'p> Checker<'p> {
             self.names
                 .error(SemaError::Place(PlaceError::NotClosed { name, at }));
         }
-        self.unclosed.clear();
-        self.names.program.errors.append(&mut self.borrow_errors);
+        self.names.program.errors.append(&mut borrow_errors);
         lowered_mir
     }
 
-    /// Clears what one body's check holds, for the next.
-    fn end_body(&mut self) {
-        self.function = None;
+    /// Ends the body checked, and gives what was known of it.
+    fn end_body(&mut self) -> BodyTables {
         self.names.leave(0);
-        self.bindings = Table::new();
-        self.binding_tokens.clear();
-        self.pats = Table::new();
-        self.pat_tys = SideTable::new();
-        self.pat_nodes = SideTable::new();
-        self.pat_lists = ListPool::new();
-        self.matched.clear();
-        self.obligations.clear();
-        self.crossings.clear();
-        self.lendings = IndexMap::new();
-        self.infer.clear();
-        debug_assert!(self.literals.is_empty());
-        debug_assert!(self.inferred.is_empty());
-        debug_assert!(self.held.is_empty());
-        debug_assert!(self.asked.is_empty());
-        debug_assert!(self.arg_stack.is_empty());
-        debug_assert!(self.negations.is_empty());
-        debug_assert!(self.loops.is_empty());
-        debug_assert!(self.stack.is_empty());
-        debug_assert!(self.set_fields.is_empty());
-        debug_assert!(self.pat_stack.is_empty());
-        debug_assert!(self.pat_slots.is_empty());
-        debug_assert!(self.pat_names.is_empty());
-        debug_assert!(self.guards.is_empty());
-        debug_assert!(self.side_nodes.is_empty());
-        debug_assert!(self.tuple_fields.is_empty());
-        debug_assert_eq!(self.defer_loops, None);
-        debug_assert_eq!(self.unsafe_depth, 0);
-        debug_assert!(self.in_force.is_empty());
-        debug_assert!(self.closure_frames.is_empty());
-        self.closures.clear();
-        self.captures.clear();
-        self.turn_count = 0;
+        debug_assert!(self.walk.is_empty());
+        debug_assert!(self.flow.loops.is_empty());
+        mem::take(&mut self.body)
     }
 
     /// Holds the patterns of each `let` and `match` of the body to the values they match:
@@ -960,8 +679,9 @@ impl<'p> Checker<'p> {
     /// what matches it.
     fn check_matched(&mut self) {
         // What is reported states nothing of what is missing.
-        let is_reported = self.exprs.iter().any(|&expr| expr == Expr::Error)
+        let is_reported = self.body.exprs.iter().any(|&expr| expr == Expr::Error)
             || self
+                .body
                 .pat_tys
                 .iter()
                 .any(|&ty| self.kind(ty) == TyKind::Error);
@@ -970,16 +690,16 @@ impl<'p> Checker<'p> {
         }
         let mut findings = Vec::new();
         let mut tys = Vec::new();
-        for nth in 0..self.matched.len() {
+        for nth in 0..self.body.matched.len() {
             tys.clear();
-            let held = self.matched[nth];
+            let held = self.body.matched[nth];
             let alone = match held {
                 Matched::Pat(pat) => Some(pat),
-                Matched::Let(expr) => match self.exprs[expr] {
+                Matched::Let(expr) => match self.body.exprs[expr] {
                     Expr::Let { pat, .. } => Some(pat),
                     _ => unreachable!("pushed as a `let`"),
                 },
-                Matched::Is { expr, .. } => match self.exprs[expr] {
+                Matched::Is { expr, .. } => match self.body.exprs[expr] {
                     Expr::Is { pat, .. } => Some(pat),
                     _ => unreachable!("pushed as an `is`"),
                 },
@@ -990,32 +710,34 @@ impl<'p> Checker<'p> {
                 let Expr::Match {
                     scrutinees,
                     arms: list,
-                } = self.exprs[expr]
+                } = self.body.exprs[expr]
                 else {
                     unreachable!("pushed as a `match`");
                 };
-                let scrutinees = &self.lists[scrutinees];
-                tys.extend(scrutinees.iter().map(|&of| self.tys[of]));
-                for &arm in &self.lists[list] {
-                    let Expr::Arm { pats, guard, .. } = self.exprs[arm] else {
+                let scrutinees = &self.body.lists[scrutinees];
+                tys.extend(scrutinees.iter().map(|&of| self.body.tys[of]));
+                for &arm in &self.body.lists[list] {
+                    let Expr::Arm { pats, guard, .. } = self.body.exprs[arm] else {
                         unreachable!("a match's arms are arms");
                     };
                     arms.push(Arm {
-                        pats: &self.pat_lists[pats],
+                        pats: &self.body.pat_lists[pats],
                         is_guarded: guard.is_some(),
                     });
                 }
                 let (first, last) = (scrutinees[0], scrutinees[scrutinees.len() - 1]);
-                let at = self.names.at_run(self.nodes[first], self.nodes[last]);
+                let at = self
+                    .names
+                    .at_run(self.body.nodes[first], self.body.nodes[last]);
                 (at, looped)
             } else {
                 let pat = alone.as_ref().expect("all but a `match` have one pattern");
-                tys.push(self.pat_tys[*pat]);
+                tys.push(self.body.pat_tys[*pat]);
                 arms.push(Arm {
                     pats: slice::from_ref(pat),
                     is_guarded: false,
                 });
-                (self.names.at(self.pat_nodes[*pat]), None)
+                (self.names.at(self.body.pat_nodes[*pat]), None)
             };
             // No value of `Never` is made.
             let is_held = |&ty: &TyId| !matches!(self.kind(ty), TyKind::Error | TyKind::Never);
@@ -1025,10 +747,10 @@ impl<'p> Checker<'p> {
             let usefulness = Usefulness {
                 program: self.names.program,
                 package: self.names.program.modules[self.names.module()].package,
-                pats: &self.pats,
-                tys: &self.pat_tys,
-                lists: &self.pat_lists,
-                exprs: &self.exprs,
+                pats: &self.body.pats,
+                tys: &self.body.pat_tys,
+                lists: &self.body.pat_lists,
+                exprs: &self.body.exprs,
             };
             usefulness.check(&arms, looped, &tys, &mut findings);
             if let Matched::Is { is_of_loop, .. } = held {
@@ -1058,12 +780,12 @@ impl<'p> Checker<'p> {
                     }
                     Finding::Unreachable { side, covered } => {
                         let at_of = |side: Side| match side {
-                            Side::Pat(pat) => self.names.at(self.pat_nodes[pat]),
+                            Side::Pat(pat) => self.names.at(self.body.pat_nodes[pat]),
                             Side::Arm(nth) => {
                                 let pats = arms[nth].pats;
                                 let (first, last) = (pats[0], pats[pats.len() - 1]);
                                 self.names
-                                    .at_run(self.pat_nodes[first], self.pat_nodes[last])
+                                    .at_run(self.body.pat_nodes[first], self.body.pat_nodes[last])
                             }
                         };
                         SemaError::Pattern(PatternError::Unreachable {
@@ -1094,17 +816,17 @@ impl<'p> Checker<'p> {
 
     fn push(&mut self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
         let ty = self.bounded(ty, node);
-        let id = self.exprs.push(expr);
-        let ty_row = self.tys.push(ty);
+        let id = self.body.exprs.push(expr);
+        let ty_row = self.body.tys.push(ty);
         debug_assert_eq!(ty_row, id);
-        let node_row = self.nodes.push(node);
+        let node_row = self.body.nodes.push(node);
         debug_assert_eq!(node_row, id);
         id
     }
 
     /// Where an expression is written.
     fn node(&self, expr: ExprId) -> NodeId {
-        self.nodes[expr]
+        self.body.nodes[expr]
     }
 
     /// An expression that stands where an error is already reported.
@@ -1119,14 +841,14 @@ impl<'p> Checker<'p> {
 
     /// The list of the expressions pushed on the stack since it was `mark` long.
     fn take_list(&mut self, mark: usize) -> IdList<Expr> {
-        let list = self.lists.push(&self.stack[mark..]);
-        self.stack.truncate(mark);
+        let list = self.body.lists.push(&self.walk.stack[mark..]);
+        self.walk.stack.truncate(mark);
         list
     }
 
     /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
     fn resolved(&mut self, ty: TyId) -> TyId {
-        let ty = self.infer.resolve(&self.names.program.types, ty);
+        let ty = self.body.infer.resolve(&self.names.program.types, ty);
         let facts = self.names.program.types.facts(ty);
         if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
             return ty;
@@ -1161,26 +883,26 @@ impl<'p> Checker<'p> {
                 }
             }
             TyKind::Tuple(fields) => {
-                let mark = self.tuple_fields.len();
+                let mark = self.walk.tuple_fields.len();
                 let mut is_changed = false;
                 for nth in 0..self.names.program.types.tuples[fields].len() {
                     let field = self.names.program.types.tuples[fields][nth];
                     let inner = self.resolved(field.ty);
                     is_changed |= inner != field.ty;
-                    self.tuple_fields.push(TupleField {
+                    self.walk.tuple_fields.push(TupleField {
                         name: field.name,
                         ty: inner,
                     });
                 }
                 let ty = if is_changed {
-                    let mut fields = self.tuple_fields.split_off(mark);
+                    let mut fields = self.walk.tuple_fields.split_off(mark);
                     let ty = self.names.program.tuple(&mut fields);
-                    self.tuple_fields.extend(fields);
+                    self.walk.tuple_fields.extend(fields);
                     ty
                 } else {
                     ty
                 };
-                self.tuple_fields.truncate(mark);
+                self.walk.tuple_fields.truncate(mark);
                 ty
             }
             TyKind::Adt { def, args } => match self.resolved_args(args) {
@@ -1227,7 +949,7 @@ impl<'p> Checker<'p> {
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);
                 let values = &self.names.program.types.values;
-                match self.infer.resolve_value(values, len) {
+                match self.body.infer.resolve_value(values, len) {
                     _ if resolved == self.error => self.error,
                     Ok(resolved_len) if resolved == elem && resolved_len == len => ty,
                     Ok(len) => self.names.intern(TyKind::Array {
@@ -1263,7 +985,7 @@ impl<'p> Checker<'p> {
 
     /// Generic arguments as far as they are known now, each resolved: an error where one is.
     fn resolved_args(&mut self, args: ArgsId) -> Result<ArgsId, Reported> {
-        let mark = self.arg_stack.len();
+        let mark = self.walk.arg_stack.len();
         let mut result = Ok(());
         for nth in 0..self.names.program.types.args[args].len() {
             let arg = match self.names.program.types.args[args][nth] {
@@ -1276,6 +998,7 @@ impl<'p> Checker<'p> {
                 }
                 Arg::Value(value) => {
                     match self
+                        .body
                         .infer
                         .resolve_value(&self.names.program.types.values, value)
                     {
@@ -1287,22 +1010,22 @@ impl<'p> Checker<'p> {
                     }
                 }
             };
-            self.arg_stack.push(arg);
+            self.walk.arg_stack.push(arg);
         }
         let resolved = result.map(|()| {
             self.names
                 .program
                 .types
                 .args
-                .intern(&self.arg_stack[mark..])
+                .intern(&self.walk.arg_stack[mark..])
         });
-        self.arg_stack.truncate(mark);
+        self.walk.arg_stack.truncate(mark);
         resolved
     }
 
     /// The type of an expression, as far as it is known now.
     fn ty(&mut self, expr: ExprId) -> TyId {
-        self.resolved(self.tys[expr])
+        self.resolved(self.body.tys[expr])
     }
 
     fn kind(&self, ty: TyId) -> TyKind {
@@ -1323,7 +1046,7 @@ impl<'p> Checker<'p> {
         let binding = self.push_binding(token, ty, mutability);
         // The language's name stays the language's.
         if self.names.declarable(token).is_ok() {
-            let name = self.bindings[binding].name;
+            let name = self.body.bindings[binding].name;
             self.names.declare_local(name, Local::Binding(binding));
         }
         binding
@@ -1332,8 +1055,8 @@ impl<'p> Checker<'p> {
     /// A binding written at `token`, under no name yet.
     fn push_binding(&mut self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
         let name = self.names.symbol(token);
-        self.binding_tokens.push(token);
-        self.bindings.push(Binding {
+        self.body.binding_tokens.push(token);
+        self.body.bindings.push(Binding {
             name,
             ty,
             mutability,
@@ -1482,7 +1205,7 @@ impl<'p> Checker<'p> {
         match self.names.local(name) {
             Some(Local::Binding(binding)) => {
                 self.capture(binding, node);
-                return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
+                return self.push(Expr::Binding(binding), self.body.bindings[binding].ty, node);
             }
             Some(Local::Payload { .. }) => {
                 let at = self.names.at(node);

@@ -182,8 +182,8 @@ fn checked(
     let none = variant_of(checker, option, ABSENT, None, node)
     let expr = Expr.If(cond: fits, then: some, otherwise: Some(none))
     let tail = checker.push(expr, option.ty, node)
-    let mark = checker.stack.len()
-    checker.stack.push(bound)
+    let mark = checker.walk.stack.len()
+    checker.walk.stack.push(bound)
     let stmts = checker.take_list(mark)
     let block = Expr.Block(stmts:, tail: Some(tail))
     checker.push(block, option.ty, node)
@@ -230,7 +230,7 @@ fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: Nod
         .Infer(var) => {
             let at = checker.names.at(checker.node(value))
             checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
-            checker.infer.bind(var, checker.error)
+            checker.body.infer.bind(var, checker.error)
             return checker.error_expr(node)
         },
         _ => panic("an integer has the function"),

@@ -106,18 +106,18 @@ pub(parent) fn array_value(
         },
         None, _ => {
             let types = &mut checker.names.program.types
-            checker.infer.fresh(VarKind.Any, types)
+            checker.body.infer.fresh(VarKind.Any, types)
         },
     }
-    let mark = checker.stack.len()
+    let mark = checker.walk.stack.len()
     for nth in 0..items.len() {
         let item = checker.names.nth(items, nth)
         let item = checker.expr(item, Expect.Ty(elem))
-        checker.stack.push(item)
+        checker.walk.stack.push(item)
     }
     let items_list = checker.take_list(mark)
     let at = checker.names.at(node)
-    checker.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
+    checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(items.len()))
     let len = checker.names.program.types.values.intern(len)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
@@ -139,8 +139,8 @@ pub(parent) fn tuple_value(
         Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
         _ => None,
     }
-    let mark = checker.stack.len()
-    let tuple_mark = checker.tuple_fields.len()
+    let mark = checker.walk.stack.len()
+    let tuple_mark = checker.walk.tuple_fields.len()
     mut is_whole = true
     for nth in 0..fields.len() {
         let field = checker.names.nth(fields, nth)
@@ -181,7 +181,7 @@ pub(parent) fn tuple_value(
             Some(each) => Expect.Ty(each),
             None => Expect.Anything,
         })
-        if checker.tuple_fields[tuple_mark..checker.tuple_fields.as_slice().len()]
+        if checker.walk.tuple_fields[tuple_mark..checker.walk.tuple_fields.as_slice().len()]
             .iter()
             .any(|field| field.name == symbol) {
             let at = checker.names.at_token(name)
@@ -190,28 +190,28 @@ pub(parent) fn tuple_value(
             continue
         }
         let ty = checker.ty(value)
-        checker.tuple_fields.push(TupleField(name: symbol, ty:))
-        checker.stack.push(value)
+        checker.walk.tuple_fields.push(TupleField(name: symbol, ty:))
+        checker.walk.stack.push(value)
     }
     if !is_whole {
-        checker.tuple_fields.truncate(tuple_mark)
-        checker.stack.truncate(mark)
+        checker.walk.tuple_fields.truncate(tuple_mark)
+        checker.walk.stack.truncate(mark)
         return checker.error_expr(node)
     }
     // Each value's position in the type, which orders its fields by their names.
-    let written = Vec.from_slice(checker.heap, &checker.tuple_fields[tuple_mark..])
+    let written = Vec.from_slice(checker.heap, &checker.walk.tuple_fields[tuple_mark..])
     mut sorted = Vec.from_slice(checker.heap, written.as_slice())
-    checker.tuple_fields.truncate(tuple_mark)
+    checker.walk.tuple_fields.truncate(tuple_mark)
     let ty = checker.names.program.tuple(sorted.as_mut_slice())
     for nth in 0..written.len() {
         let field = &written[nth]
         let position = sorted.iter().position(|sorted| sorted.name == field.name) else {
             panic("the sorted fields are the written ones")
         }
-        let value = checker.stack[mark + nth]
+        let value = checker.walk.stack[mark + nth]
         let init = Expr.Init(field: position, value:)
         let init = checker.push(init, field.ty, checker.node(value))
-        checker.stack[mark + nth] = init
+        checker.walk.stack[mark + nth] = init
     }
     let inits = checker.take_list(mark)
     checker.push(Expr.Struct(inits), ty, node)
@@ -555,8 +555,8 @@ fn inits(
         }
         let value = checker.expr(arg, Expect.Ty(ty))
         let init = checker.push(Expr.Init(field: 0, value:), ty, arg)
-        let mark = checker.stack.len()
-        checker.stack.push(init)
+        let mark = checker.walk.stack.len()
+        checker.walk.stack.push(init)
         return (inits: checker.take_list(mark), is_known: true)
     }
     named_inits(checker, of, args, node)
@@ -570,21 +570,21 @@ fn named_inits(
     node: NodeId,
 ) -> (inits: IdList[Expr], is_known: bool) {
     let field_count = fields_len(checker, of)
-    let set_mark = checker.set_fields.len()
-    checker.set_fields.resize(set_mark + (field_count else 0), false)
-    let mark = checker.stack.len()
+    let set_mark = checker.walk.set_fields.len()
+    checker.walk.set_fields.resize(set_mark + (field_count else 0), false)
+    let mark = checker.walk.stack.len()
     let is_named = init_list(checker, of, set_mark, args) is Ok(_)
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
         for field in 0..field_count {
-            if !checker.set_fields[set_mark + field] {
+            if !checker.walk.set_fields[set_mark + field] {
                 let name = field_symbol(checker, of, field)
                 let at = checker.names.at(node)
                 checker.names.error(SemaError.Check(CheckError.MissingField(name:, at:))).drop()
             }
         }
     }
-    checker.set_fields.truncate(set_mark)
+    checker.walk.set_fields.truncate(set_mark)
     (inits: checker.take_list(mark), is_known: field_count is Some(_))
 }
 
@@ -660,14 +660,14 @@ fn init_node(
     }
     let ty = field_visible_ty(checker, of, field, name) catch _ { checker.error }
     let value = checker.expr(value, Expect.Ty(ty))
-    let is_set = &mut checker.set_fields[set_mark + field]
+    let is_set = &mut checker.walk.set_fields[set_mark + field]
     if replace(is_set, true) {
         let FieldName(symbol: name, at:, ..) = name
         checker.names.error(SemaError.Check(CheckError.SetTwice(name:, at:))).drop()
         return Ok(())
     }
     let init = checker.push(Expr.Init(field:, value:), ty, node)
-    checker.stack.push(init)
+    checker.walk.stack.push(init)
     Ok(())
 }
 
@@ -686,13 +686,13 @@ fn init_if(
         checker.names.known = known
         // What it sets is not set by it, and a field the value has set is set twice there too.
         mut set = Vec.new(checker.heap)
-        set.push_all(&checker.set_fields[set_mark..])
-        let inits = checker.stack.len()
+        set.push_all(&checker.walk.set_fields[set_mark..])
+        let inits = checker.walk.stack.len()
         // One that does not say which field it is is reported.
         let _is_named = init_node(checker, of, set_mark, fields)
-        checker.stack.truncate(inits)
-        checker.set_fields.truncate(set_mark)
-        checker.set_fields.push_all(set.as_slice())
+        checker.walk.stack.truncate(inits)
+        checker.walk.set_fields.truncate(set_mark)
+        checker.walk.set_fields.push_all(set.as_slice())
     }
     let set = match taken {
         Some((node: fields, known:)) => {

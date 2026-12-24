@@ -1,7 +1,9 @@
 //! Literals, and the types a statement settles for them.
 
-use check.{Checker, Expect, Inferred, Literal, Marks}
+use check.{Checker, Expect, Marks}
+use check.body_tables.Inferred
 use check.format.{fmt, is_fmt_expected}
+use check.walk.Literal
 use core.iter.Iterator
 use core.panic.panic
 use hir.{Expr, ExprId}
@@ -78,13 +80,13 @@ pub(parent) fn literal(
             match stated {
                 Some(ty) if kind == VarKind.Int && checker.kind(ty) is .Int(..) => ty,
                 Some(ty) if kind == VarKind.Float && checker.kind(ty) is .Float(..) => ty,
-                _ => checker.infer.fresh(kind, &mut checker.names.program.types),
+                _ => checker.body.infer.fresh(kind, &mut checker.names.program.types),
             }
         },
     }
     // The value until the statement ends; an assignment to it is one to a value.
     let expr = constant(checker, Value.Unit, ty, node)
-    checker.literals.push(Literal(expr:, node: literal, is_negative:))
+    checker.walk.literals.push(Literal(expr:, node: literal, is_negative:))
     expr
 }
 
@@ -98,14 +100,14 @@ fn known(checker: &Checker, literal: NodeId) -> NumberLiteral {
 }
 
 pub fn marks(checker: &Checker) -> Marks {
-    Marks(literals: checker.literals.len(), negations: checker.negations.len())
+    Marks(literals: checker.walk.literals.len(), negations: checker.walk.negations.len())
 }
 
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
 /// is reported, and has its value read.
 pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
-    for nth in marks.literals..checker.literals.len() {
-        let Literal(expr:, node:, is_negative:) = checker.literals[nth]
+    for nth in marks.literals..checker.walk.literals.len() {
+        let Literal(expr:, node:, is_negative:) = checker.walk.literals[nth]
         let ty = checker.ty(expr)
         let value = match checker.kind(ty) {
             .Int(ty) => match match known(checker, node).int_value() {
@@ -125,12 +127,12 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             .Infer(var) => {
                 let at = checker.names.at(checker.node(expr))
                 checker.names.error(SemaError.Check(CheckError.LiteralWithoutType(at))).drop()
-                checker.infer.bind(var, checker.error)
-                checker.exprs[expr] = Expr.Error
+                checker.body.infer.bind(var, checker.error)
+                checker.body.exprs[expr] = Expr.Error
                 continue
             },
             .Error => {
-                checker.exprs[expr] = Expr.Error
+                checker.body.exprs[expr] = Expr.Error
                 continue
             },
             _ => panic("a literal is of a number's type"),
@@ -143,12 +145,12 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
                 Expr.Error
             },
         }
-        checker.exprs[expr] = made
+        checker.body.exprs[expr] = made
     }
-    checker.literals.truncate(marks.literals)
+    checker.walk.literals.truncate(marks.literals)
 
-    for nth in marks.negations..checker.negations.len() {
-        let operand = checker.negations[nth]
+    for nth in marks.negations..checker.walk.negations.len() {
+        let operand = checker.walk.negations[nth]
         let ty = checker.ty(operand)
         match checker.kind(ty) {
             .Int(int) => {
@@ -160,22 +162,22 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             _ => { },
         }
     }
-    checker.negations.truncate(marks.negations)
+    checker.walk.negations.truncate(marks.negations)
 }
 
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
 pub(parent) fn settle_inferred(checker: &mut Checker) {
-    for nth in 0..checker.inferred.len() {
-        let Inferred(def:, args:, node:) = checker.inferred[nth]
+    for nth in 0..checker.body.inferred.len() {
+        let Inferred(def:, args:, node:) = checker.body.inferred[nth]
         let start = checker.names.program.generics[def].start()
         for position in 0..checker.names.program.types.args.get(args).len() {
             let is_free = match checker.names.program.types.args.get(args)[position] {
                 .Ty(ty) => {
-                    let ty = checker.infer.resolve(&checker.names.program.types, ty)
+                    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
                     match checker.kind(ty) {
                         .Infer(var) if var.kind == VarKind.Any => {
-                            checker.infer.bind(var, checker.error)
+                            checker.body.infer.bind(var, checker.error)
                             true
                         },
                         _ => false,
@@ -183,12 +185,12 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
                 },
                 .Value(value) => {
                     let values = &checker.names.program.types.values
-                    match match checker.infer.resolve_value(values, value) {
+                    match match checker.body.infer.resolve_value(values, value) {
                         Ok(value) => Ok(values[value]),
                         Err(reported) => Err(reported),
                     } {
                         Ok(.Infer(index:, ..)) => {
-                            checker.infer.bind_value(index, Err(Reported()))
+                            checker.body.infer.bind_value(index, Err(Reported()))
                             true
                         },
                         _ => false,
@@ -203,12 +205,12 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
             }
         }
     }
-    checker.inferred.clear()
+    checker.body.inferred.clear()
     // One left free is the error by now.
-    for nth in 0..checker.held.len() {
-        mut held = checker.held[nth]
+    for nth in 0..checker.body.held.len() {
+        mut held = checker.body.held[nth]
         held.ty = checker.resolved(held.ty)
         marked_arg(&mut checker.names, held)
     }
-    checker.held.clear()
+    checker.body.held.clear()
 }

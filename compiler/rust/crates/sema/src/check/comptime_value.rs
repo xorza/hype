@@ -4,8 +4,9 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 
+use crate::check::flow::LoopFrame;
 use crate::check::statement::ArmValues;
-use crate::check::{Checker, Expect, LoopFrame, Marks};
+use crate::check::{Checker, Expect, Marks};
 use crate::hir::{Expr, ExprId};
 use crate::machine::{BlockData, ExternCall, Machine, Outcome, Returned, Unkept};
 use crate::mir::Mir;
@@ -156,7 +157,7 @@ impl Checker<'_> {
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, TyId), Reported> {
         let Def { node, .. } = self.names.program.defs[def];
         let audience = self.names.program.audience_of(def);
-        self.function = Some(def);
+        self.body.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
         let dyn_count = self.names.program.dyns_written.len();
@@ -184,9 +185,9 @@ impl Checker<'_> {
             node => unreachable!("{node:?} computes no comptime value"),
         };
         if let Node::Comptime { .. } | Node::If { .. } | Node::When { .. } = self.names.node(node) {
-            self.condition = Some(value);
+            self.walk.condition = Some(value);
         }
-        self.ret = stated.unwrap_or(self.unit);
+        self.flow.ret = stated.unwrap_or(self.unit);
         let root = match self.names.node(node) {
             Node::Attribute { .. } => self.marker_value(value),
             Node::Comptime { inner }
@@ -209,7 +210,7 @@ impl Checker<'_> {
             None => root,
         };
         self.settle_body();
-        let ty = stated.unwrap_or(self.tys[root]);
+        let ty = stated.unwrap_or(self.body.tys[root]);
         let program = &mut *self.names.program;
         let signature = Signature {
             params: program.types.lists.intern(&params),
@@ -309,7 +310,7 @@ impl Checker<'_> {
         let root = self.expr(value, Expect::Type(ty));
         self.settle(ALL);
         self.names.file = own;
-        match self.exprs[root] {
+        match self.body.exprs[root] {
             Expr::Literal(value) => {
                 let value = self.names.program.types.values[value];
                 self.constant(value, ty, node)
@@ -324,7 +325,7 @@ impl Checker<'_> {
     pub(super) fn is_test_word(&self, node: NodeId) -> bool {
         let is_told = |at| self.is_told_through(at, node);
         self.names.token_text(self.names.first_token(node)) == "test"
-            && self.condition.is_some_and(is_told)
+            && self.walk.condition.is_some_and(is_told)
     }
 
     fn is_told_through(&self, at: NodeId, node: NodeId) -> bool {
@@ -395,7 +396,7 @@ impl Checker<'_> {
                 return self.constant(Value::Unit, self.unit, node);
             }
         }
-        let owner = self.function.expect("a body is being checked");
+        let owner = self.body.function.expect("a body is being checked");
         let def = self
             .names
             .program
@@ -496,7 +497,7 @@ impl Checker<'_> {
         let chosen = chosen.or_else(|| has_else.then(|| branches.len() - 1));
         let is_alone = self.is_chosen_alone();
         let (mut expect, mut ty) = (if has_else { expect } else { Expect::Discard }, None);
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let around = self.names.known;
         for (nth, &(branch, known)) in branches.iter().enumerate() {
             if is_alone && chosen != Some(nth) {
@@ -517,14 +518,14 @@ impl Checker<'_> {
             let value = if has_else {
                 value
             } else {
-                let stmts = self.lists.push(&[value]);
+                let stmts = self.body.lists.push(&[value]);
                 self.push(Expr::Block { stmts, tail: None }, self.unit, branch)
             };
-            self.stack.push(value);
+            self.walk.stack.push(value);
         }
         if !has_else && (chosen.is_none() || !is_alone) {
             let nothing = self.constant(Value::Unit, self.unit, node);
-            self.stack.push(nothing);
+            self.walk.stack.push(nothing);
         }
         let nth = if is_alone {
             0
@@ -544,8 +545,8 @@ impl Checker<'_> {
     /// Whether the body asks what a type is: it is checked for each instance of a function that
     /// reflects, and for each turn of a `comptime for`.
     fn is_chosen_alone(&self) -> bool {
-        let owner = self.function.expect("a body is being checked");
-        self.loops.contains(&LoopFrame::Unrolled)
+        let owner = self.body.function.expect("a body is being checked");
+        self.flow.loops.contains(&LoopFrame::Unrolled)
             || self.names.program.specialized.contains_key(&owner)
     }
 
@@ -585,7 +586,7 @@ impl Checker<'_> {
     /// `node`, to be computed where the names of the scope are declared.
     fn picking(&mut self, node: NodeId) -> DefId {
         let keyword = self.names.symbol(self.names.first_token(node));
-        let owner = self.function.expect("a body is being checked");
+        let owner = self.body.function.expect("a body is being checked");
         let def = self
             .names
             .program

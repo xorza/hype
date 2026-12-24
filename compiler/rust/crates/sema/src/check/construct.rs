@@ -92,18 +92,18 @@ impl Checker<'_> {
             }
             (None, _) => {
                 let types = &mut self.names.program.types;
-                self.infer.fresh(VarKind::Any, types)
+                self.body.infer.fresh(VarKind::Any, types)
             }
         };
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for nth in 0..items.len() {
             let item = self.names.nth(items, nth);
             let item = self.expr(item, Expect::Type(elem));
-            self.stack.push(item);
+            self.walk.stack.push(item);
         }
         let items_list = self.take_list(mark);
         let at = self.names.at(node);
-        self.held.push(MarkedArg {
+        self.body.held.push(MarkedArg {
             ty: elem,
             of: ArgOf::Element,
             marks: Marks::NONE,
@@ -125,8 +125,8 @@ impl Checker<'_> {
             Some(ty) if matches!(self.kind(ty), TyKind::Tuple(_)) => Some(ty),
             _ => None,
         };
-        let mark = self.stack.len();
-        let tuple_mark = self.tuple_fields.len();
+        let mark = self.walk.stack.len();
+        let tuple_mark = self.walk.tuple_fields.len();
         let mut is_whole = true;
         for nth in 0..fields.len() {
             let field = self.names.nth(fields, nth);
@@ -147,7 +147,7 @@ impl Checker<'_> {
                     .map(|field| field.ty)
             });
             let value = self.expr(value, hint.map_or(Expect::None, Expect::Type));
-            if self.tuple_fields[tuple_mark..]
+            if self.walk.tuple_fields[tuple_mark..]
                 .iter()
                 .any(|field| field.name == symbol)
             {
@@ -158,29 +158,29 @@ impl Checker<'_> {
                 continue;
             }
             let ty = self.ty(value);
-            self.tuple_fields.push(TupleField { name: symbol, ty });
-            self.stack.push(value);
+            self.walk.tuple_fields.push(TupleField { name: symbol, ty });
+            self.walk.stack.push(value);
         }
         if !is_whole {
-            self.tuple_fields.truncate(tuple_mark);
-            self.stack.truncate(mark);
+            self.walk.tuple_fields.truncate(tuple_mark);
+            self.walk.stack.truncate(mark);
             return self.error_expr(node);
         }
         // Each value's position in the type, which orders its fields by their names.
-        let written = self.tuple_fields[tuple_mark..].to_vec();
-        let mut sorted = self.tuple_fields.split_off(tuple_mark);
+        let written = self.walk.tuple_fields[tuple_mark..].to_vec();
+        let mut sorted = self.walk.tuple_fields.split_off(tuple_mark);
         let ty = self.names.program.tuple(&mut sorted);
         for (nth, field) in written.iter().enumerate() {
             let position = sorted
                 .iter()
                 .position(|sorted| sorted.name == field.name)
                 .expect("the sorted fields are the written ones");
-            let value = self.stack[mark + nth];
+            let value = self.walk.stack[mark + nth];
             let init = Expr::Init {
                 field: index::from_usize(position),
                 value,
             };
-            self.stack[mark + nth] = self.push(init, field.ty, self.node(value));
+            self.walk.stack[mark + nth] = self.push(init, field.ty, self.node(value));
         }
         let inits = self.take_list(mark);
         self.push(Expr::Struct { inits }, ty, node)
@@ -528,8 +528,8 @@ impl Checker<'_> {
             };
             let value = self.expr(arg, Expect::Type(ty));
             let init = self.push(Expr::Init { field: 0, value }, ty, arg);
-            let mark = self.stack.len();
-            self.stack.push(init);
+            let mark = self.walk.stack.len();
+            self.walk.stack.push(init);
             return (self.take_list(mark), true);
         }
         self.named_inits(of, args, node)
@@ -538,17 +538,18 @@ impl Checker<'_> {
     /// As [`inits`](Self::inits), of fields that are all named.
     fn named_inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
         let field_count = self.fields_len(of);
-        let set_mark = self.set_fields.len();
-        self.set_fields
+        let set_mark = self.walk.set_fields.len();
+        self.walk
+            .set_fields
             .resize(set_mark + index::to_usize(field_count.unwrap_or(0)), false);
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let is_named = self.init_list(of, set_mark, args).is_ok();
         // A value that does not say which field it is leaves those left out unknown.
         if let Some(field_count) = field_count
             && is_named
         {
             for field in 0..field_count {
-                if !self.set_fields[set_mark + index::to_usize(field)] {
+                if !self.walk.set_fields[set_mark + index::to_usize(field)] {
                     let name = self.field_symbol(of, field);
                     let at = self.names.at(node);
                     self.names
@@ -556,7 +557,7 @@ impl Checker<'_> {
                 }
             }
         }
-        self.set_fields.truncate(set_mark);
+        self.walk.set_fields.truncate(set_mark);
         (self.take_list(mark), field_count.is_some())
     }
 
@@ -626,7 +627,7 @@ impl Checker<'_> {
         };
         let ty = self.field_visible_ty(of, field, name).unwrap_or(self.error);
         let value = self.expr(value, Expect::Type(ty));
-        let is_set = &mut self.set_fields[set_mark + index::to_usize(field)];
+        let is_set = &mut self.walk.set_fields[set_mark + index::to_usize(field)];
         if mem::replace(is_set, true) {
             let FieldName {
                 symbol: name, at, ..
@@ -636,7 +637,7 @@ impl Checker<'_> {
             return Ok(());
         }
         let init = self.push(Expr::Init { field, value }, ty, node);
-        self.stack.push(init);
+        self.walk.stack.push(init);
         Ok(())
     }
 
@@ -654,12 +655,15 @@ impl Checker<'_> {
         if let Some((fields, known)) = left {
             self.names.known = known;
             // What it sets is not set by it, and a field the value has set is set twice there too.
-            let (set, inits) = (self.set_fields[set_mark..].to_vec(), self.stack.len());
+            let (set, inits) = (
+                self.walk.set_fields[set_mark..].to_vec(),
+                self.walk.stack.len(),
+            );
             // One that does not say which field it is is reported.
             let _is_named = self.init_node(of, set_mark, fields);
-            self.stack.truncate(inits);
-            self.set_fields.truncate(set_mark);
-            self.set_fields.extend(set);
+            self.walk.stack.truncate(inits);
+            self.walk.set_fields.truncate(set_mark);
+            self.walk.set_fields.extend(set);
         }
         let set = match taken {
             Some((fields, known)) => {

@@ -94,7 +94,7 @@ pub(parent) fn wrapped(
     found: TyId,
     expected: TyId,
 ) -> Option[ExprId] {
-    let ret = checker.resolved(checker.ret)
+    let ret = checker.resolved(checker.flow.ret)
     if expected != ret {
         return None
     }
@@ -112,9 +112,9 @@ pub(parent) fn wrapped(
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
 /// result, which `fail` returns.
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
-    checker.exprs[expr] is .Variant(variant:, ..) &&
+    checker.body.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
-        expected == checker.resolved(checker.ret) &&
+        expected == checker.resolved(checker.flow.ret) &&
         fallible(checker, expected) is Some(ret) &&
         ret.item == LangItem.ResultTy
 }
@@ -125,7 +125,7 @@ pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: Ty
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     let ty = expect.ty() else { return Expect.Anything }
     if (expect is .Returned(..) &&
-        checker.resolved(ty) == checker.resolved(checker.ret) &&
+        checker.resolved(ty) == checker.resolved(checker.flow.ret) &&
         fallible(checker, ty) is Some(fallible)) {
         return Expect.Ty(fallible.value)
     }
@@ -226,8 +226,8 @@ pub(parent) fn variant_of(
         Some(value) => {
             let ty = checker.ty(value)
             let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-            let mark = checker.stack.len()
-            checker.stack.push(init)
+            let mark = checker.walk.stack.len()
+            checker.walk.stack.push(init)
             checker.take_list(mark)
         },
         None => no_ids(),
@@ -277,10 +277,10 @@ fn exit_result(
     other: SemaError,
     at: Location,
 ) -> Option[Fallible] {
-    if fallible(checker, checker.ret) is Some(ret) && ret.item == item {
+    if fallible(checker, checker.flow.ret) is Some(ret) && ret.item == item {
         return ret
     }
-    let ty = checker.resolved(checker.ret)
+    let ty = checker.resolved(checker.flow.ret)
     let error = if checker.kind(ty) is .Infer(..) {
         SemaError.Check(CheckError.ClosureResult(at))
     } else {
@@ -335,7 +335,7 @@ fn taken_apart(
     form: FallibleForm,
 ) -> Option[(expr: ExprId, fallible: Fallible)] {
     let scrutinee = place(checker, value, Expect.Anything)
-    let ty = known(checker, checker.tys[scrutinee], value)
+    let ty = known(checker, checker.body.tys[scrutinee], value)
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
@@ -447,7 +447,7 @@ pub(parent) fn variant_pat(
     node: NodeId,
 ) -> PatId {
     let fields = match held {
-        Some(held) => checker.pat_lists.push(&[held]),
+        Some(held) => checker.body.pat_lists.push(&[held]),
         None => no_ids(),
     }
     push_pat(checker, Pat.Variant(variant:, fields:), fallible.ty, node)

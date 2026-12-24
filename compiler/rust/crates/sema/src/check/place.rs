@@ -4,8 +4,9 @@ use collections::index;
 use source::Location;
 use syntax::{IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
+use crate::check::body_tables::Lending;
 use crate::check::overload::Lent;
-use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Lending, Reach};
+use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
 use crate::program::error::check_error::CheckError;
@@ -33,7 +34,7 @@ impl Checker<'_> {
     pub(super) fn reach(&mut self, mut expr: ExprId) -> Option<Reach> {
         let mut is_field = false;
         loop {
-            match self.exprs[expr] {
+            match self.body.exprs[expr] {
                 Expr::Binding(binding) => {
                     let reach = self.captured_reach(binding);
                     let is_guarded = self.is_guarded(binding);
@@ -59,13 +60,13 @@ impl Checker<'_> {
 
     /// Whether the guard being checked, or one around it, is of the arm that binds `binding`.
     fn is_guarded(&self, binding: BindingId) -> bool {
-        let mut guards = self.guards.iter();
+        let mut guards = self.walk.guards.iter();
         guards.any(|guard| guard.contains(&binding.index()))
     }
 
     /// The error of a binding of an arm that its guard takes, at `at`.
     pub(super) fn taken_in_guard(&self, binding: BindingId, at: Location) -> SemaError {
-        let name = self.bindings[binding].name;
+        let name = self.body.bindings[binding].name;
         SemaError::Pattern(PatternError::GuardTakes { name, at })
     }
 
@@ -133,7 +134,7 @@ impl Checker<'_> {
         {
             reference = value;
         }
-        let ty = self.known(self.tys[reference], operand);
+        let ty = self.known(self.body.tys[reference], operand);
         match self.kind(ty) {
             // Where the length of a place of `Str` is, a value of no size its type states, is
             // not decided.
@@ -142,7 +143,7 @@ impl Checker<'_> {
             }
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(reference), pointee, node),
             TyKind::Ptr { pointee, .. } => {
-                if self.unsafe_depth == 0 {
+                if self.walk.unsafe_depth == 0 {
                     let at = self.names.at_token(self.names.first_token(node));
                     self.names
                         .error(SemaError::Check(CheckError::UnsafeDeref { at }));
@@ -200,7 +201,7 @@ impl Checker<'_> {
         let place = self.through_references(expr);
         let lent = self.borrowed(place);
         let call = self.lang_call(def, &args, &[lent], self.node(expr));
-        self.lendings.insert(call, Lending::Box);
+        self.body.lendings.insert(call, Lending::Box);
         Some(call)
     }
 
@@ -272,7 +273,7 @@ impl Checker<'_> {
         at: Location,
     ) {
         let binding = loop {
-            match self.exprs[expr] {
+            match self.body.exprs[expr] {
                 Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
                     expr = base;
                 }
@@ -307,7 +308,7 @@ impl Checker<'_> {
                     (is_through_mut, expr) = (true, reference);
                 }
                 Expr::Binding(binding) if self.is_guarded(binding) => {
-                    let name = self.bindings[binding].name;
+                    let name = self.body.bindings[binding].name;
                     self.names
                         .error(SemaError::Pattern(PatternError::GuardChanges { name, at }));
                     return;
@@ -335,9 +336,9 @@ impl Checker<'_> {
         self.capture_changed(binding, at);
         let Binding {
             name, mutability, ..
-        } = self.bindings[binding];
+        } = self.body.bindings[binding];
         if mutability == Mutability::Shared {
-            let declared = self.binding_tokens[index::to_usize(binding.index())];
+            let declared = self.body.binding_tokens[index::to_usize(binding.index())];
             let declared = self.names.at_token(declared);
             self.names.error(SemaError::Place(PlaceError::NotMutable {
                 name,
@@ -404,7 +405,7 @@ impl Checker<'_> {
             base = value;
         }
         let base = self.through_references(base);
-        let ty = self.known(self.tys[base], self.node(base));
+        let ty = self.known(self.body.tys[base], self.node(base));
         let fields = match self.kind(ty) {
             TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
                 self.struct_fields(def, args, node).ok()
@@ -444,7 +445,7 @@ impl Checker<'_> {
             base = value;
         }
         let base = self.through_references(base);
-        let ty = self.known(self.tys[base], self.node(base));
+        let ty = self.known(self.body.tys[base], self.node(base));
         let usize = self.names.intern(TyKind::Int(IntType::Usize));
         let at = self.names.at(node);
         if args.len() != 1 {

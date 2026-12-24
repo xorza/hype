@@ -22,11 +22,6 @@ pub(super) struct InferTable {
 }
 
 impl InferTable {
-    pub(super) fn clear(&mut self) {
-        self.vars.clear();
-        self.values.clear();
-    }
-
     /// A new free value variable of the integer type `ty`, as a value.
     pub(super) fn fresh_value(&mut self, ty: IntType, values: &mut Interner<Value>) -> ValueId {
         let index = index::from_usize(self.values.len());
@@ -133,10 +128,5 @@ mod tests {
         let f32 = types.intern(TyKind::Float(FloatType::F32));
         table.bind(var(&types, c), f32);
         assert_eq!(table.resolve(&types, c), f32);
-
-        // A cleared table starts its variables over.
-        table.clear();
-        assert_eq!(table.fresh(VarKind::Int, &mut types), a);
-        assert_eq!(table.resolve(&types, a), a);
     }
 }

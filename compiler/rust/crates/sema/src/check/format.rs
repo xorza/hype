@@ -81,7 +81,7 @@ impl Checker<'_> {
         let Ok(fmt) = self.names.lang_def(LangItem::Fmt, LangUse::Literal, at) else {
             return self.error_expr(node);
         };
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         let mut text = String::new();
         let mut is_whole = true;
         for nth in 0..pieces.len() {
@@ -93,18 +93,18 @@ impl Checker<'_> {
             };
             self.text_piece(&mut text, node);
             match self.substitution(value, spec) {
-                Ok(piece) => self.stack.push(piece),
+                Ok(piece) => self.walk.stack.push(piece),
                 Err(Reported(())) => is_whole = false,
             }
         }
         self.text_piece(&mut text, node);
         if !is_whole {
-            self.stack.truncate(mark);
+            self.walk.stack.truncate(mark);
             return self.error_expr(node);
         }
         let len = Value::Int {
             ty: IntType::Usize,
-            bits: index::from_usize(self.stack.len() - mark).into(),
+            bits: index::from_usize(self.walk.stack.len() - mark).into(),
         };
         let items = self.take_list(mark);
         let len = self.names.program.types.values.intern(len);
@@ -116,7 +116,7 @@ impl Checker<'_> {
         let ty = self.names.reference(Mutability::Shared, ty);
         let value = self.push(Expr::Unsize(array), ty, node);
         let init = self.push(Expr::Init { field: 0, value }, ty, node);
-        self.stack.push(init);
+        self.walk.stack.push(init);
         let inits = self.take_list(mark);
         let ty = self.names.intern(TyKind::Adt {
             def: fmt,
@@ -134,7 +134,7 @@ impl Checker<'_> {
         let value = self.constant(Value::Str(value), self.text_ref, node);
         let width = self.format_count(0, node);
         let piece = self.piece(PieceKind::Text, &[value, width], node);
-        self.stack.push(piece);
+        self.walk.stack.push(piece);
     }
 
     /// The piece of `${value}` or `${value:spec}`: one of the language's types is copied into
@@ -143,7 +143,7 @@ impl Checker<'_> {
         let marks = self.marks();
         let value = self.infer_expr(node, Expect::None);
         self.settle(marks);
-        let ty = self.known(self.tys[value], node);
+        let ty = self.known(self.body.tys[value], node);
         if ty == self.error {
             return Err(Reported(()));
         }
@@ -284,11 +284,11 @@ impl Checker<'_> {
 
     /// The library's `Piece` of the variant `kind`, of the values `fields`.
     fn piece(&mut self, kind: PieceKind, fields: &[ExprId], node: NodeId) -> ExprId {
-        let mark = self.stack.len();
+        let mark = self.walk.stack.len();
         for (field, &value) in (0..).zip(fields) {
             let ty = self.ty(value);
             let init = self.push(Expr::Init { field, value }, ty, node);
-            self.stack.push(init);
+            self.walk.stack.push(init);
         }
         let inits = self.take_list(mark);
         let ty = self.lang_ty(LangItem::Piece);
