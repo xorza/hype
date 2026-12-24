@@ -25,3 +25,6 @@ src/main.hype:18:13: error: expected a value
 src/main.hype:19:12: error: expected a type
     let m: map.size = 3_i32
            ^^^^^^^^
+src/main.hype:20:13: error: expected a function
+    let n = map.LIMIT(1_i32)
+            ^^^^^^^^^

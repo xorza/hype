@@ -460,7 +460,10 @@ pub(parent) fn call(
             },
             .Struct => return struct_value(checker, def, written, args, node),
             .Enum | .Trait | .Effect => { checker.expected(Expected.Function, callee) },
-            .Comptime => panic("a comptime binding called is a value"),
+            .Comptime => {
+                let place = place(checker, callee, Expect.Anything)
+                return call_fn(checker, place, callee, args, node)
+            },
             .TypeName => panic("a name for a type is gone through"),
             .AssocType => panic("an associated type is named after its type"),
             .Closure => panic("a closure has no name a program writes"),

@@ -452,7 +452,10 @@ impl Checker<'_> {
                 DefKind::Enum | DefKind::Trait | DefKind::Effect => {
                     self.expected(Expected::Function, callee);
                 }
-                DefKind::Comptime => unreachable!("a comptime binding called is a value"),
+                DefKind::Comptime => {
+                    let place = self.place(callee, Expect::None);
+                    return self.call_fn(place, callee, args, node);
+                }
                 DefKind::TypeName => unreachable!("a name for a type is gone through"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
