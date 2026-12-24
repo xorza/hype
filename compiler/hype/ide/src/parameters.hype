@@ -82,9 +82,11 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
                 }
                 (name:, said: String.from(heap, source.slice(of.span(of_text, *param))))
             },
-            .FieldDecl(name:, ty:, ..) => {
-                let name = source.slice(of.span(of_text, name))
-                (name:, said: String.from(heap, "${name}: ${source.slice(of.span(of_text, ty))}"))
+            // Without its docs, its markers and who sees it.
+            .FieldDecl(name:, ..) => {
+                let name = of.span(of_text, name)
+                let said = Span.new(name.start(), of.span(of_text, *param).end())
+                (name: source.slice(name), said: String.from(heap, source.slice(said)))
             },
             // One that a `comptime` block writes has no name yet.
             _ => continue,

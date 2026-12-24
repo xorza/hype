@@ -279,6 +279,9 @@ test "a call tells what it takes" fn(heap: Heap) {
         (text: "Shape.Line(|)", head: "Line(from: u8, to: u8)"),
         (text: "Shape.Line(to: |)", head: "Line(from: u8, [to: u8])"),
         (text: "Shape.Line(to: 1, from: |)", head: "Line([from: u8], to: u8)"),
+        // One with a default may be left out.
+        (text: "Size(|)", head: "Size(w: u8, h: u8 = 1 + 2)"),
+        (text: "Size(h: |)", head: "Size(w: u8, [h: u8 = 1 + 2])"),
         (text: "g[u8](|)", head: "g([a: &T], b: fn(T) -> T) -> &T"),
         (text: "(1, |)", head: ""),
         (text: "free({ | })", head: ""),
@@ -288,7 +291,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     for case in &cases {
         let marked = String.from(
             heap,
-            "use shapes.{Point, Shape, free}\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
+            "use shapes.{Point, Shape, free}\nstruct Size { w: u8,\n /// Up.\n pub h: u8 = 1 +\n  2 }\nfn g[T](a: &T,\n  b: fn(T) -> T) -> &T from a { a }\nfn f(p: &mut Point) {\n    ${case.text}\n}\n",
         )
         let (text:, cursor:) = unmarked(heap, marked.as_str())
         mut program = unchecked(heap, text.as_str(), SHAPES)

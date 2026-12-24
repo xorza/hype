@@ -149,6 +149,23 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
             renamed:
                 "effect Log { fn add(self: &mut Self) }\nimpl Log { fn both() uses Log { Log.add() } }\nfn f() uses Log { Log.both() }\n--\n",
         ),
+        // What the default of a field names, of a struct with parameters or none, built or not.
+        (
+            text:
+                "use shapes.o|ne\nstruct A { a: u8 = one() }\nstruct B[T] { b: u8 = one() + 1, t: Option[T] = None }\n",
+            shapes: "pub fn one() -> u8 { 1 }\n",
+            name: "two",
+            renamed:
+                "use shapes.two\nstruct A { a: u8 = two() }\nstruct B[T] { b: u8 = two() + 1, t: Option[T] = None }\n--\npub fn two() -> u8 { 1 }\n",
+        ),
+        // The field that has the default is one with its uses.
+        (
+            text: "use shapes.Point\nfn f() -> u8 { Point().x| + Point(x: 2).x }\n",
+            shapes: "pub struct Point { pub x: u8 = 1 }\nimpl Point { comptime O = Self(x: 3) }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f() -> u8 { Point().across + Point(across: 2).across }\n--\npub struct Point { pub across: u8 = 1 }\nimpl Point { comptime O = Self(across: 3) }\n",
+        ),
         // Another binding of the same name stays.
         (
             text: "fn f(a: &u8, b: &u8) -> &u8 from a| { let a = a\n a }\n",
