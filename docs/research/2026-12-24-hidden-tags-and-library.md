@@ -1,0 +1,83 @@
+# Hidden tags in linked nodes, and what the library lacks
+
+2026-12-24, at `dcf5ae84`, on a high-end laptop CPU with x86-64 Linux.
+
+## Layouts
+
+- **A tree of 4 million nodes, each with two pointers and a number**, by `Option[*mut Node]` and by a pointer that is 0 where there is none, as a
+  hidden tag would hold it. The least of 10 walks:
+
+| Node | Bytes | Built | Walked | Memory |
+| --- | --- | --- | --- | --- |
+| Tag beside the pointer | 40 | 112 ms | 28.8 ms | 255 MB |
+| 0 for none | 24 | 81 ms | 16.2 ms | 127 MB |
+
+- To the compiler a hidden tag was [worth 0.9% of its time and 4% of its memory](2026-12-24-linking-layouts-two-compilers.md#layouts): it holds its
+  nodes in tables, by `Id`.
+- **`Box`, `Vec` and `String` hold a `*mut T`**, so whether an `Option` of one shrinks depends on whether a raw pointer may be 0. `DESIGN.md` does
+  not say. `std` and the compiler name an `Option` of a raw pointer on 78 lines, and `std` makes or tests a pointer that is 0 on 11 outside its tests.
+- **[Zig](https://ziglang.org/documentation/master/#Optional-Pointers)**: a pointer cannot be null, and an optional one has its size, null being address 0.
+  **Rust**: `*mut T` may be null, and [`NonNull`](https://doc.rust-lang.org/std/ptr/struct.NonNull.html) beside it may not, by which `Option<Box<T>>` is 8 bytes.
+- **Rust hides no tag [in an `UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html)**: `Option<UnsafeCell<NonNull<u8>>>` is 16 bytes.
+- **Swift** hides [the variants with no data](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeLayout.rst) in values the others never have. Zig
+  [promises no order of fields](https://ziglang.org/documentation/master/#struct), and [Rust neither](https://doc.rust-lang.org/reference/type-layout.html#the-rust-representation).
+- `Mutex` and `Atomic` alone write behind a `&` now. The two other places of `std` found earlier go by a `*mut` since.
+- The debug info has no types yet, so a layout changes nothing there.
+
+## Loops
+
+In the 503 files of the library, the compiler and the examples, 133 thousand lines, by a script that reads the lines:
+
+| Loops | Count |
+| --- | --- |
+| All `for` | 2,174 |
+| Over `0..xs.len()`, with `xs[at]` and `at` itself | 173 |
+| Of these, with a second list by the same `at` | 61 |
+| Whose body only pushes | 175 |
+| Of these, that push the item as it is | 25 |
+| Whose body is one `if` around a push | 59 |
+| Backwards, by `count - 1 - nth` | 38 |
+| That count by hand at their end | 21 |
+
+`Map[_, ()]`, a set, stands on 27 lines.
+
+Iterators written in Hype over 4 million `u64`, built by `hype`, the least of 20:
+
+| Loop | By index or plain | By an iterator |
+| --- | --- | --- |
+| Each with its number | 1.31 ms | 1.95 ms |
+| Two lists | 1.47 ms | 2.42 ms |
+| Backwards | 2.94 ms | 3.01 ms |
+| Mapped by a closure that captures | 1.32 ms | 1.31 ms |
+
+- **An iterator over another is a method of the trait today**, `fn numbered(self: Self) -> Numbered[Self]`, with nothing new in the compiler.
+- **One that holds a closure lives as long as its statement**: `for x in xs.iter().map(|x| x + n)` works, and
+  `mut it = xs.iter().map(|x| x + n)` is an error until the closure has a name.
+- **Go** has [`slices.All` and `slices.Backward`](https://pkg.go.dev/slices), and the proposal of `Map`, `Filter` and the others was
+  [declined as retracted](https://github.com/golang/go/issues/61898).
+
+## Functions of floats
+
+- **[CORE-MATH](https://core-math.gitlabpages.inria.fr/) gives the exact result rounded once**, under the MIT license. glibc
+  [takes functions from it](https://lwn.net/Articles/1055819/), and LLVM's libc
+  [has its own](https://libc.llvm.org/math/) that round so.
+- Lines of C, tables and the license among them, from [a mirror](https://github.com/mockingbirdnest/core-math):
+
+| Function | `f64` | `f32` |
+| --- | --- | --- |
+| `sin`, `cos`, `tan` | 2,057, 2,061, 2,252 | 207, 203, 175 |
+| `exp`, `pow` | 313, 1,717 | 99, 349 |
+| `ln`, `log2`, `log10` | 818, 297, 887 | 131, 138, 137 |
+| `asin`, `acos`, `atan`, `atan2` | 552, 302, 272, 773 | 100, 104, 94, 205 |
+
+- They multiply and add with one rounding, which each processor Hype builds for has.
+- musl's, which are off by less than one place in the last digit, are 70 to 130 lines each and 340 for `pow`, and some 1,300 of tables and reduction between them.
+- Rust calls the system's, and [says](https://doc.rust-lang.org/std/primitive.f64.html) that a result may differ by platform and by version.
+
+## Time and random numbers
+
+- **Go's [`time.Time`](https://pkg.go.dev/time#hdr-Monotonic_Clocks) holds both clocks**, the one that is set and the one that measures. **Rust** has
+  [`SystemTime`](https://doc.rust-lang.org/std/time/struct.SystemTime.html) beside `Instant`, and JavaScript's
+  [Temporal](https://tc39.es/proposal-temporal/docs/) a type each for a moment, a date and one with its zone.
+- **Go's [`math/rand/v2`](https://pkg.go.dev/math/rand/v2)** gives a program numbers from a source it may seed, ChaCha8 or PCG, and `crypto/rand` those for secrets.
+- `getrandom` of 8 bytes takes some 0.1 µs more than the least of system calls.
