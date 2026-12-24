@@ -3,7 +3,8 @@ add_library(checks INTERFACE)
 if(CMAKE_C_COMPILER_ID STREQUAL "TinyCC")
     # CMake's TinyCC module supplies neither the C99 flag nor COMPILE_WARNING_AS_ERROR.
     set(CMAKE_C_COMPILE_OPTIONS_WARNING_AS_ERROR -Werror)
-    target_compile_options(checks INTERFACE -std=c99 -Wall -Wunsupported -Wwrite-strings)
+    # TinyCC 0.9.27 diagnoses glibc's format attributes in <stdio.h> with -Wunsupported.
+    target_compile_options(checks INTERFACE -std=c99 -Wall -Wwrite-strings)
 elseif(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     # GCC limits -Wextra-semi to C++. In C, -Wconversion includes -Wsign-conversion.
     target_compile_options(checks INTERFACE
