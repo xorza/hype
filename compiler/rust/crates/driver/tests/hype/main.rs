@@ -713,6 +713,7 @@ one that leaves another behind
 each that does not start
 a path of any length
 no other file
+an input
 one
 three
 ";
@@ -765,7 +766,7 @@ fn a_child_is_waited_for() {
 use std.process.{Child, Command, Processes, Streams}
 
 fn main() -> Result[(), IoError] uses Processes {
-    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read))?
+    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read(&[])))?
 }
 "#;
     const ERROR: &str = "\

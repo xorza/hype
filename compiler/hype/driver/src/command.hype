@@ -16,6 +16,7 @@ use manifest.folder_path.is_inward
 use manifest.release.{At, CommitId, is_repository}
 use manifest.version.Version
 use target.platform.Target
+use test_run.TestOptions
 
 pub enum Command {
     /// Report every error in a package.
@@ -50,8 +51,7 @@ pub enum Command {
         package: &Str,
         /// What the name of each test to run holds: every test where nothing is given.
         only: Option[&Str],
-        /// How many run at once at most: as many as there are processors where no number is given.
-        jobs: Option[usize],
+        options: TestOptions,
     ),
     /// Make a package of a repository a dependency of what lies in the current folder.
     Add(wanted: Wanted),
@@ -103,8 +103,10 @@ pub enum UsageError {
     NoFolder(folder: &Str),
     /// What follows `--at` and is neither a version's tag nor a commit.
     NoCommit(at: &Str),
-    /// What follows `--jobs` and is no number from 1 on.
-    NoCount(count: &Str),
+    /// What follows `--jobs` or `--times` and is no number from 1 on.
+    NoCount(option: &Str, count: &Str),
+    /// What follows `--seed` and is no number of 64 bits.
+    NoSeed(seed: &Str),
 }
 
 impl Show for UsageError {
@@ -127,7 +129,12 @@ impl Show for UsageError {
             .NoCommit(at) => out.write(
                 "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${at}`",
             ),
-            .NoCount(count) => { out.write("`--jobs` takes a number from 1 on, not `${count}`") },
+            .NoCount(option:, count:) => out.write(
+                "`${option}` takes a number from 1 on, not `${count}`",
+            ),
+            .NoSeed(seed) => out.write(
+                "`--seed` takes a number from 0 to 18446744073709551615, not `${seed}`",
+            ),
         }
     }
 }
@@ -162,6 +169,9 @@ pub comptime USAGE: &Str = "
                               the text
       --jobs <count>          How many run at once at most: no more run than this machine has
                               processors
+      --seed <number>         Where the numbers begin that a test's values and its random numbers
+                              are made of: at one of its own where none is given
+      --times <count>         How many times as many cases a test runs as its `@cases` states
 
     Options of fmt:
       --check                 Write nothing, and fail where a file would change
@@ -194,6 +204,8 @@ struct Arguments {
     is_input: bool,
     only: Option[&Str],
     jobs: Option[usize],
+    seed: Option[u64],
+    times: Option[u32],
     folder: Option[&Str],
     label: Option[&Str],
     at: Option[At],
@@ -247,7 +259,8 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
         "test" => {
             let given = arguments(rest, Kind.Test)?
             let package = given.package else "."
-            Ok(Command.Test(package:, only: given.only, jobs: given.jobs))
+            let options = TestOptions(jobs: given.jobs, seed: given.seed, times: given.times else 1)
+            Ok(Command.Test(package:, only: given.only, options:))
         },
         "add" => {
             let given = arguments(rest, Kind.Add)?
@@ -300,7 +313,7 @@ impl Kind {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
             "--output" | "--strip" | "--verify" => self == Kind.Build,
-            "--only" | "--jobs" => self == Kind.Test,
+            "--only" | "--jobs" | "--seed" | "--times" => self == Kind.Test,
             "--check" | "--stdin" => self == Kind.Format,
             "--as" | "--at" => self == Kind.Add,
             _ => false,
@@ -321,6 +334,8 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         is_input: false,
         only: None,
         jobs: None,
+        seed: None,
+        times: None,
         folder: None,
         label: None,
         at: None,
@@ -376,9 +391,20 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                     "--jobs" => {
                         let count = usize.parse(value) catch _ { 0 }
                         if count == 0 {
-                            fail UsageError.NoCount(value)
+                            fail UsageError.NoCount(option: argument, count: value)
                         }
                         replace(&mut given.jobs, Some(count)) is Some(_)
+                    },
+                    "--times" => {
+                        let count = u32.parse(value) catch _ { 0 }
+                        if count == 0 {
+                            fail UsageError.NoCount(option: argument, count: value)
+                        }
+                        replace(&mut given.times, Some(count)) is Some(_)
+                    },
+                    "--seed" => {
+                        let seed = u64.parse(value) catch _ { fail UsageError.NoSeed(value) }
+                        replace(&mut given.seed, Some(seed)) is Some(_)
                     },
                     _ => {
                         let dump = match value {
@@ -519,7 +545,14 @@ test "a command line that is no command says why" fn(heap: Heap) {
     for count in &["0", "-1", "two", ""] {
         let expected = String.from(heap, "`--jobs` takes a number from 1 on, not `${*count}`")
         refused(heap, &["test", "--jobs", *count], expected.as_str())
+        let expected = String.from(heap, "`--times` takes a number from 1 on, not `${*count}`")
+        refused(heap, &["test", "--times", *count], expected.as_str())
     }
+    refused(
+        heap,
+        &["test", "--seed", "-1"],
+        "`--seed` takes a number from 0 to 18446744073709551615, not `-1`",
+    )
 }
 
 /// Holds a run to the package and the arguments it is of.
@@ -542,25 +575,39 @@ test "what follows two dashes is the program's" {
     runs(&["run", "a", "--", "b", "--", "--jobs"], (package: "a", args: &["b", "--", "--jobs"]))
 }
 
-/// Holds a run of tests to the package, the text and the number it is of.
-fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], jobs: Option[usize])) {
+/// Holds a run of tests to the package, the text and the options it is of.
+@when(test)
+fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], options: TestOptions)) {
     match parse(args) {
-        Ok(.Test(package:, only:, jobs:)) => {
+        Ok(.Test(package:, only:, options:)) => {
             assert(package == expected.package)
             assert(only == expected.only)
-            assert(jobs == expected.jobs)
+            assert(options == expected.options)
         },
         _ => panic("a run of tests is asked for"),
     }
 }
 
-test "a run of tests names them and how many at once" {
-    tests(&["test"], (package: ".", only: None, jobs: None))
+test "a run of tests names them, how many at once and their numbers" {
+    let options = TestOptions(jobs: None, seed: None, times: 1)
+    tests(&["test"], (package: ".", only: None, options:))
+    tests(&["test", "--only", ""], (package: ".", only: Some(""), options:))
     tests(
         &["test", "--only", "map.", "pong", "--jobs", "1"],
-        (package: "pong", only: Some("map."), jobs: Some(1)),
+        (
+            package: "pong",
+            only: Some("map."),
+            options: TestOptions(jobs: Some(1), seed: None, times: 1),
+        ),
     )
-    tests(&["test", "--only", ""], (package: ".", only: Some(""), jobs: None))
+    tests(
+        &["test", "--seed", "18446744073709551615", "--times", "50"],
+        (
+            package: ".",
+            only: None,
+            options: TestOptions(jobs: None, seed: Some(0xffff_ffff_ffff_ffff), times: 50),
+        ),
+    )
 }
 
 test "a package is formatted or held to be" {

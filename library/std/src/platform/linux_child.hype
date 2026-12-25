@@ -39,6 +39,8 @@ comptime CLONE_FLAGS = 0x5111_usize
 comptime STACK = 0x10000_usize
 
 comptime O_CLOEXEC = 0x80000_usize
+comptime O_NONBLOCK = 0x800_usize
+comptime F_SETFL = 4_usize
 comptime F_DUPFD_CLOEXEC = 1030_usize
 comptime FIONREAD = 0x541b_usize
 comptime SIGKILL = 9_usize
@@ -106,6 +108,27 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
         Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
             unsafe { close(ends[0]) }
+            fail why
+        },
+    }
+}
+
+/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
+pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+    mut ends = [0_i32, 0]
+    let at: *mut Array[i32, 2] = &mut ends
+    result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
+    let to = ends[1]
+    let changed = unsafe { syscall(FCNTL, usize.from(to), F_SETFL, O_NONBLOCK, 0, 0, 0) }
+    if result(changed) is Err(why) {
+        unsafe { close(ends[0]) }
+        unsafe { close(to) }
+        fail why
+    }
+    match past_streams(ends[0]) {
+        Ok(from) => Ok(Pipe(from:, to:)),
+        Err(why) => {
+            unsafe { close(to) }
             fail why
         },
     }

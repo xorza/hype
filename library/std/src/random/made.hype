@@ -82,8 +82,14 @@ fn number[T]() -> T
     if size == 0 {
         return ZERO
     }
-    let is_end = size > BITS
-    let magnitude = if is_end { MOST } else { Random.bits() & MOST >> BITS - size }
+    let bits = Random.bits()
+    // One made smaller has low bits, and is a small number, where an end that stays one would hide how small.
+    let is_end = size > BITS && bits >> 32 != 0
+    let magnitude = if is_end {
+        MOST
+    } else {
+        bits & MOST >> if size < BITS { BITS - size } else { 0 }
+    }
     if !IS_SIGNED || Random.below(2_u8) == 0 {
         T.wrapping_from(magnitude)
     } else if is_end {
@@ -349,37 +355,37 @@ test "zeros make the simplest value" fn(heap: Heap) {
 test "a seed makes the same values for good" fn(heap: Heap) {
     assert(made_of[bool](heap, 8, 4).as_str() == "[false, true, true, false]")
     assert(made_of[i8](heap, 8, 12).as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
-    assert(made_of[u8](heap, 8, 8).as_str() == "[1, 20, 0, 255, 3, 0, 4, 6]")
-    assert(made_of[i16](heap, 8, 8).as_str() == "[-1, 32767, 0, -154, 3, 102, -781, 3]")
+    assert(made_of[u8](heap, 8, 8).as_str() == "[1, 20, 0, 255, 12, 4, 6, 4]")
+    assert(made_of[i16](heap, 8, 8).as_str() == "[-1, 32767, -154, 3, 102, -781, 3, 1]")
     assert(made_of[u16](heap, 8, 8).as_str() == "[1, 180, 0, 8346, 108, 356, 6, 20]")
     assert(
         made_of[i32](heap, 8, 8).as_str() ==
-            "[-2147483648, 900532, 120363, -1013868, 13, 2147483647, 1621, -234468]",
+            "[-2147483648, 202, -8346, 962419, 672021094, -29453, 3, 2147483647]",
     )
     assert(made_of[u32](heap, 8, 8).as_str() == "[4028417, 7604, 16, 154, 108, 14270308, 102, 20]")
     assert(
         made_of[i64](heap, 8, 8).as_str() ==
-            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -9561234452, 9223372036854775807, -234468]",
+            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -607992043336461, 396862136323, 9223372036854775807]",
     )
     assert(
         made_of[u64](heap, 8, 8).as_str() ==
-            "[1, 48564, 18446744073709551615, 11, 36714155671795715, 19824985172258675, 952109, 2243727769574]",
+            "[1, 48564, 18446744073709551615, 8346, 1140075252895676524, 638820, 672021094, 7188]",
     )
     assert(
         made_of[isize](heap, 8, 8).as_str() ==
-            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -9561234452, 9223372036854775807, -234468]",
+            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -607992043336461, 396862136323, 9223372036854775807]",
     )
     assert(
         made_of[usize](heap, 8, 8).as_str() ==
-            "[1, 48564, 18446744073709551615, 11, 36714155671795715, 19824985172258675, 952109, 2243727769574]",
+            "[1, 48564, 18446744073709551615, 8346, 1140075252895676524, 638820, 672021094, 7188]",
     )
     assert(
         made_of[f32](heap, 8, 20).as_str() ==
-            "[98991620.0, 120363.08, -638819.8, -29453.0, -234467.66, 12616834.0, -5533543.0, 79.12746, 80496.0, 2147483600.0, -397.74768, 1209.0, 3.0, 2147483600.0, 7.3805593e21, -257211.14, -1556986.4, 0.46612805, inf, -33.0]",
+            "[98991620.0, 120363.08, -638819.8, -29453.0, -234467.66, 12616834.0, -5533543.0, 79.12746, 80496.0, 2147483600.0, 123.0, 1209.0, 3.0, 2147483600.0, 427.67627, 3.7665878e-14, -91.0, 0.46612805, inf, -33.0]",
     )
     assert(
         made_of[f64](heap, 8, 20).as_str() ==
-            "[98991617.0, 120363.08011527837, -638819.8048371964, -29453.0, -234467.6497496972, 12616834.0, -5533542.970502785, 79.12745477206279, 80496.0, 2147483647.405718, -397.7476758749651, 1209.0, 3.0, 2147483647.0, -1.976830434864703e127, -257211.1350702161, -1556986.3518650685, 0.4661280428154684, inf, -33.0]",
+            "[98991617.0, 120363.08011527837, -638819.8048371964, -29453.0, -234467.6497496972, 12616834.0, -5533542.970502785, 79.12745477206279, 80496.0, 2147483647.2673163, 123.0, 1209.0, 3.0, 2147483647.0, 427.6762796792094, 7.352340673184778e301, -91.0, 0.4661280428154684, inf, -33.0]",
     )
     assert(
         made_of[char](heap, 8, 20).as_str() ==
@@ -391,11 +397,11 @@ test "a seed makes the same values for good" fn(heap: Heap) {
     )
     assert(
         made_of[Vec[u8]](heap, 9, 4).as_str() ==
-            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 177, 38, 7, 25]]",
+            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 23]]",
     )
     assert(
         made_of[Deque[u8]](heap, 9, 4).as_str() ==
-            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 177, 38, 7, 25]]",
+            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 23]]",
     )
     assert(
         made_of[Option[u8]](heap, 9, 9).as_str() ==
@@ -424,9 +430,9 @@ test "a small number is as likely as a large one" fn(heap: Heap) {
     assert(counts.iter().all(|count| *count > 0))
     // Each count of bits from 0 to 8 comes 9,000 times, and the end as often. A 0 is all of no bit, 1/2 of one,
     // 1/4 of two, ..., some 9000 * (2 - 1/256) = 17,965, a 200 is 1/256 of 8 bits, 35, and a 255 is the end too, 9,035.
-    assert(counts[0] == 17931)
-    assert(counts[200] == 42)
-    assert(counts[255] == 9093)
+    assert(counts[0] == 17838)
+    assert(counts[200] == 38)
+    assert(counts[255] == 9023)
 }
 
 test "each kind of a float and of a character comes" fn(heap: Heap) {
@@ -447,11 +453,11 @@ test "each kind of a float and of a character comes" fn(heap: Heap) {
         }
     }
     // A sixteenth is an end, of which each is one of six: some 167 are a NaN and 333 infinite.
-    assert(nans == 166)
-    assert(infinite == 332)
+    assert(nans == 165)
+    assert(infinite == 348)
     // Half are made so, and so are 4 of the 6 ends, 667, and half of those of any bits, 500, as they are past 2^53.
-    assert(whole == 9153)
-    assert(negative == 7330)
+    assert(whole == 9183)
+    assert(negative == 7250)
     // Three in four are of a keyboard.
-    assert(lens == [13611, 810, 961, 618])
+    assert(lens == [13612, 765, 981, 642])
 }

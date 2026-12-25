@@ -2,17 +2,20 @@
 //! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
+use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.io_error.IoError
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.{slice, target}
 use core.sync.Atomic
 use core.target.Os
+use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
-use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
+use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
 use time.Time
 
 /// The most bytes of a path, with a zero that ends it.
@@ -632,13 +635,28 @@ pub unsafe fn start_child(
     }
 }
 
-/// A file a child is given as an input that is at its end.
-pub unsafe fn empty_input() -> Result[i32, IoError] {
+/// A file a child is given as an input that has `bytes`, `INPUT_MAX` at most, and then its end.
+pub unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     unsafe {
-        comptime match target.os {
-            .Linux => linux_child.empty_input(),
-            .Macos => macos_child.empty_input(),
-            .Windows => windows_child.empty_input(),
+        if bytes.is_empty() {
+            return comptime match target.os {
+                .Linux => linux_child.empty_input(),
+                .Macos => macos_child.empty_input(),
+                .Windows => windows_child.empty_input(),
+            }
+        }
+        let pipe = comptime match target.os {
+            .Linux => linux_child.input_pipe()?,
+            .Macos => macos_child.input_pipe()?,
+            .Windows => windows_child.input_pipe()?,
+        }
+        defer close(pipe.to)
+        match write(pipe.to, bytes) {
+            Ok(_) => Ok(pipe.from),
+            Err(why) => {
+                close(pipe.from)
+                fail why
+            },
         }
     }
 }
@@ -764,9 +782,28 @@ test "a file is ready where it holds something or is at its end" {
         close(pipe.to)
         assert(ready(pipe.from))
         close(pipe.from)
-        let empty = empty_input() catch _ { panic("the system has one") }
+        let empty = input_of(&[]) catch _ { panic("the system has one") }
         assert(ready(empty))
         close(empty)
+    }
+}
+
+test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
+    for len in &[1_usize, 8, INPUT_MAX - 1, INPUT_MAX] {
+        let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
+        // It waits for nobody to read it.
+        let input = unsafe { input_of(bytes.as_slice()) } catch why { panic("${why}") }
+        mut given = Vec.new(heap)
+        mut room: Array[u8, 5000] = Array.filled(0)
+        loop {
+            match unsafe { read(input, room.as_mut_slice()) } {
+                Ok(0) => break,
+                Ok(count) => given.push_all(&room[..count]),
+                Err(why) => panic("${why}"),
+            }
+        }
+        unsafe { close(input) }
+        assert(given == bytes)
     }
 }
 

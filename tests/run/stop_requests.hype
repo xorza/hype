@@ -136,7 +136,7 @@ async fn kid(this: &Str, name: &Str, signal: &Str) -> u8
             if target.os != Os.Windows {
                 let late = "sleep 0.05; kill -\"$0\" $PPID; sleep 0.05; echo done"
                 let args = ["-c", late, signal]
-                let command = Command(program: "/bin/sh", args: &args, streams: Streams.Read)
+                let command = Command(program: "/bin/sh", args: &args, streams: Streams.Read(&[]))
                 mut child = Child.start(&command) catch _ { panic("not started") }
                 mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
                 let read = child.read(&mut room, None)

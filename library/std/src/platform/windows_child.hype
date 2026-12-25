@@ -17,7 +17,7 @@ use platform.windows.{
     SHARE_ALL, WidePath, error, handle, last_error, new_wide_path, variable_order,
 }
 use platform.windows_command.{WideText, is_batch}
-use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
+use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started, whole_ms}
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32
@@ -31,6 +31,7 @@ comptime PIPE_ACCESS = 0x40080001_u32
 /// Bytes, and of this machine's programs alone.
 comptime PIPE_REJECT_REMOTE_CLIENTS = 8_u32
 comptime PIPE_SIZE = 0x10000_u32
+comptime INPUT_SIZE = u32.from(INPUT_MAX)
 /// How many names are tried: one is taken only where another program guesses it.
 comptime NAMES_MAX = 100_i64
 
@@ -170,6 +171,17 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
 
 pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
     open(WidePath.as_written("NUL").start(), GENERIC_READ)
+}
+
+/// A pipe whose `from` is a child's input, with room for all it may be given. One with no name, as a child reads
+/// its input by calls that wait.
+pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+    mut from = 0_isize
+    mut to = 0_isize
+    if unsafe { kernel32.CreatePipe(&mut from, &mut to, 0, INPUT_SIZE) } == 0 {
+        fail error(unsafe { last_error() })
+    }
+    Ok(Pipe(from: i32.wrapping_from(from), to: i32.wrapping_from(to)))
 }
 
 fn open(path: *u16, access: u32) -> Result[i32, IoError] {

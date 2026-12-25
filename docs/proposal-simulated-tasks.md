@@ -30,12 +30,12 @@ The names are to be settled as it is built. That a closure waits by `Tasks` and 
 ## Mine, to be refused
 
 - **All chance is `Random`'s**, drawn by the loop in `world.run`: which of the tasks that are ready goes on, how late what is sent arrives, and where
-  it is cut in two. So there is no second seed: a test [repeats](proposal-property-tests.md) as it is, and one under `@cases(100)` runs a hundred
+  it is cut in two. So there is no second seed: a test [repeats](DESIGN.md#attributes) as it is, and one under `@cases(100)` runs a hundred
   orders and has one that fails made smaller. Nothing is drawn where one task alone is ready. A turn draws two numbers at most and what is sent three,
   so the 4,096 that a case has by chance are enough for a thousand of each, and after them all goes in line. Refused: a seed of the world's own, and a
   schedule printed to be run again, as Shuttle's.
 - **A zero is the first task in line, with nothing late and nothing cut**, so a smaller failure is nearer to what a real run does. It rests on
-  `Random.below` giving 0 for a zero, which [tests by properties](proposal-property-tests.md) change it to.
+  `Random.below` giving 0 for a zero.
 - **`world.run` is a plain function that ends when its closure does**, and a test that calls it is no `async fn`. It has a `Scheduler` of its own with
   one worker, and whatever waits goes through the task it is in, `Tasks`, `Channel` and all. So `Tasks` needs no other implementation. It gives what
   its closure gives, which need not be `Send`. A second `run` goes on with the same clock and network, and one inside another of the same world is a
@@ -66,7 +66,7 @@ nothing says so. A task that never waits, or is always ready, holds the clock st
 ## Batches
 
 1. The scheduler takes its time from one place, and the loop of one worker. A test that finds all 120 orders of five tasks, and one with an hour's
-   sleep. After [tests by properties](proposal-property-tests.md), which it draws from.
+   sleep.
 2. TCP and names in memory, in a file of `net/`, with what is late, in pieces and cut. The tests of `net/pretended.hype` run in a world, which takes
    their waits away. The file stays, as it says in which order addresses are tried.
 3. UDP and Unix sockets. The cases of `tests/run/` stay, as they hold the real scheduler. `library/AGENTS.md` takes the decisions over, and loses "a

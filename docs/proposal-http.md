@@ -36,7 +36,7 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
   counted whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack named here and in the note is a
   test**, in [a world with its own clock and network](proposal-simulated-tasks.md), so a slow client takes no time. `h2spec` holds the server alone.
-  Parsers are held by [rules over made bytes](proposal-property-tests.md), and may fail but not panic.
+  Parsers are held by [rules over made bytes](DESIGN.md#attributes), and may fail but not panic.
 
 ## Mine, to be refused
 

@@ -38,7 +38,7 @@ world.map: a map is filled      8.31 us ±3%  9 allocations   was  8.29 us ±2% 
 
 ## Mine, to be refused
 
-- **What a bench takes and uses is what `main` may, and a `Bench`**, of `std.bench`. No made values, as a [test](proposal-property-tests.md) has: one
+- **What a bench takes and uses is what `main` may, and a `Bench`**, of `std.bench`. No made values, as a [test](DESIGN.md#attributes) has: one
   name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile, and a bench that ends
   without one has failed. Refused: a `&mut Bench`, which the closure could not use too.
 - **`run` reads the system's clock itself**, so no bench declares `Clock` for it, and one with a clock of its own in the place is timed right.

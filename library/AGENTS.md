@@ -161,6 +161,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   part has it. So a failure is made smaller by lowering the numbers a value was made of, as
   [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/) does, and a type states nothing for it. Refused: a `shrink` for each type,
   as QuickCheck's, which gives values that break the type's own rule.
+- **The numbers of a test follow from its name, and a case has two rows of them**, one for its values and one for what it asks `Random` for itself, so
+  one more of either moves none of the other. Its values are made of 4,096 by chance and then zeros, so one that holds its own type ends, and
+  of more than 65,536 is a panic. The test's own go on by chance. Refused: zeros there too, by which a test that shuffles a long list would
+  shuffle a part of it, and not say so.
+- **What runs the cases is three `@lang` functions of `std.random`**, which the compiler's own start of a test calls, so a test that takes nothing by
+  chance has none of it. What an executable of tests is asked for by its arguments is theirs to read.
 - **A made number has first a count of bits and then those, and is an end of its type one time in ten**, so 3 comes as often as what is past 2^62.
   A list has one value more 7 times in 8. Refused: every number as likely, by which none is ever small.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
@@ -494,8 +500,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   program writes later is not heard.
 - `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read. Refused: a
   `Duration`, which starts again with each piece.
-- `Streams` is `Shared` or `Read`: this program's three streams, or an empty input and both outputs read. Refused: each
-  stream chosen by itself, and writing to a child's input, until a program needs one.
+- `Streams` is `Shared` or `Read(input)`: this program's three streams, or an input of the bytes given and both outputs read. Refused: each
+  stream chosen by itself, and writing to a child's input as it runs, until a program needs one.
+- An input has 65,536 bytes at most, what a pipe holds on [Linux](https://man7.org/linux/man-pages/man7/pipe.7.html) and macOS, and more is an
+  `InvalidArgument`. So all of it is in the pipe before the child starts, and neither `start` nor `read` waits for the child to take it. Refused: the
+  rest written by `read`, which then has the input to keep, and by a thread; a file, as it is written to a disk.
 - A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
 - `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands:
   Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the

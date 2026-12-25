@@ -61,9 +61,31 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
 - Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the
   package's folder, so its output, its status and its crash are its own. Refused: one process started again after a
   panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
+- **A failure of a test with `@cases` is made smaller, by the numbers it was made of and not by its type**: a run of them is left out or one is lowered,
+  and the case runs again, until nothing less that is tried fails, as in
+  [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/). The line names the case, `failed at case 4 of 100`, and under it stands
+  what the smallest one wrote, its values first. [Five wrong rules](../../../docs/research/2026-12-25-addresses-tests-editor-debug.md#tests-by-properties) end at the least
+  value in 36 to 364 tries. Refused: a `shrink` for each type, which gives values that break the type's own rule; the test
+  that makes itself smaller, which a panic ends. Cost: one that passes finds nothing smaller to say of a hand-picked value.
+- **All the cases of a test run in one process, and the one that failed is found by halving them.** Which it is no process tells. Refused: a third
+  output that says it, a new kind of file for a child on each system. Cost: the cases run once more at most.
+- **A try is a process that is handed its numbers as its input**, so a crash and a full stack are made smaller too. Two failures are the same where
+  the process ends alike, by one status or signal, and where that is a panic's, at the place it prints.
+- **Tries run once all the tests have**, one test after another in the order they are declared, 16 at once at most and no more than `--jobs`. Of those the first in order that
+  fails counts, not the first to end, so the end is the same on every machine. A test that uses an effect beside `Random` has one
+  at a time, as two would share a file or a port. Cost: what follows a failure in the list is printed after its search.
+- **The tries of a run take 10 seconds at most, all the failures together, and one that is cut off says so.** Refused: 10 s for each, five minutes where one
+  broken function fails 30 tests; a number of tries, by which a slow test takes far longer.
+- **A test with no `@cases` is printed as it was found**, though its `Random` repeats. So is a case that asks `Random` for more than 4,095 numbers
+  itself and fails for one past them, which are what an input has room for, and it says so; and one that does not fail each time.
+- **`--seed <number>` begins the numbers of every test elsewhere, and a failure names it; `--times <count>` runs that many times the cases each test
+  states.** Refused: `--cases <count>`, one number in the place of those that were chosen. Nothing is kept in a file: the numbers are the same, so a run repeats
+  the failure, and what is worth keeping is written as a test with the value in it. Refused: a folder of failures to commit, as
+  [Proptest](https://proptest-rs.github.io/proptest/proptest/failure-persistence.html)'s and Go's.
 - The status is 0 where every test passed and 1 where one failed.
 - No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes
   with nothing wrong.
 - The executable is `build/<target>/<name>.test`, in the folder where the package's program goes, by the whole name of the
-  package, `mona.app.test`, and its one argument is the name of the test to run, so a debugger is given the same. No
-  executable is named with a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
+  package, `mona.app.test`, and its first argument is the name of the test to run, so a debugger is given the same. By the name alone it runs every case,
+  by `<seed> <first> <end>` after it those cases of a seed, and by `numbers` one case of its input's. No
+  executable is named with a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds these there.

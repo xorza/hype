@@ -173,6 +173,64 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
 }
 
+/// Each wrong rule ends at the least value that breaks it, however many tries run at once.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_failure_is_made_smaller() {
+    let folder = package_beside("tests-smaller", "properties");
+    let expected = "\
+test main: a list is the same backwards ... failed at case 1 of 100
+    list: [1, 0]
+    src/main.hype:67:5: panic: assertion `left == right` failed
+      left:  [1, 0]
+      right: [0, 1]
+test main: a list has fewer than 3 different numbers ... failed at case 1 of 100
+    list: [0, 1, 2]
+    src/main.hype:75:5: panic: assertion `left < right` failed
+      left:  3
+      right: 3
+test main: a number at a place picked in the list is below 1000 ... failed at case 3 of 100
+    list: [1000]
+    at 0
+    src/main.hype:84:9: panic: assertion `left < right` failed
+      left:  1000
+      right: 1000
+test main: no price is below 0 with a tag past 2 bytes ... failed at case 2 of 100
+    order: Order(id: 0, tags: [\"\u{800}\"], price: -1)
+    error: at -1
+test main: a sum with no 0 written as a divisor divides by none ... failed at case 173 of 1000
+    sum: Divide(left: Number(0), right: Add(left: Number(0), right: Number(0)))
+    src/main.hype:101:5: panic: assertion failed
+test main: a wait passes ... failed at case 4 of 50
+    count: 200
+    src/main.hype:108:5: panic: assertion `left < right` failed
+      left:  200
+      right: 200
+test main: an order is itself ... ok
+test main: a throw is the same in each run ... failed
+    src/main.hype:119:5: panic: assertion `left == right` failed
+      left:  16028005419543033415
+      right: 0
+
+7 of 8 tests failed
+";
+    assert_eq!(hype(&folder, &["test"]), gave(1, expected, ""));
+    // Another seed fails in another case, of twice as many.
+    let args = [
+        "test", "--only", "a wait", "--seed", "3", "--times", "2", "--jobs", "1",
+    ];
+    let expected = "\
+test main: a wait passes ... failed at case 12 of 100 with --seed 3
+    count: 200
+    src/main.hype:108:5: panic: assertion `left < right` failed
+      left:  200
+      right: 200
+
+1 of 1 test failed, 7 not run
+";
+    assert_eq!(hype(&folder, &args), gave(1, expected, ""));
+}
+
 /// The executable runs the cases it is asked for, and prints the values of one that runs alone.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

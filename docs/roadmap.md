@@ -10,19 +10,17 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
-   reader of a message from the network are held by such rules.
-2. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
-   After tests by properties, and before TLS and HTTP/2, whose tasks share a connection.
-3. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
-4. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
-5. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
-6. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+1. **[Tasks in an order made by chance](proposal-simulated-tasks.md)**, which a test repeats exactly, with a clock and a network that are not real.
+   Before TLS and HTTP/2, whose tasks share a connection.
+2. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
+3. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
+4. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
+5. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
     AES takes `Simd`.
-7. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-8. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+6. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+7. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-9. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+8. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -41,8 +39,20 @@ Taken as the items were built, where their proposals left them open.
 - **A struct for C is taken apart in `ir`, and its parts are placed in `codegen`**, where the proposal had both in `codegen`: the parts are values of
   the form, which are made before a register is chosen. Refused: a struct as one value of the form until then, a kind of value for one use.
 
+- **A child's input is a part of `Streams.Read`, of 65,536 bytes at most**, where the proposal for tests by properties had an `input` of `Command`: beside
+  `Streams.Shared` it would mean nothing. A pipe [holds as many](https://man7.org/linux/man-pages/man7/pipe.7.html), so the whole of it is there
+  before the child starts. Refused: a second thread, or a `read` that also writes, for more than a program needs.
+- **The search for a smaller failure takes the low bits of a number first, and then halves what is left**, after the unread numbers are
+  cut off. It ends in 36 to 364 tries where the trial took 1,534 to 14,840. Refused: more passes, as
+  [Hypothesis](https://github.com/HypothesisWorks/hypothesis/blob/hypothesis-python-6.122.3/hypothesis-python/src/hypothesis/internal/conjecture/shrinker.py) has, until a failure is found that ends too large.
+
 ## Changed
 
+- **What a test asks `Random` for itself has no bound**, where the proposal had zeros after 4,096 numbers: a test that shuffles a long list would
+  shuffle a part of it. A failure that needs a later one is printed as it was found, and says so.
+- **Failures are made smaller after all the tests ran**, one after another, where the proposal had it beside them: so each has every processor, and
+  the 10 seconds are shared in the order of the report.
+- **A test with no `@cases` that fails by its random numbers is not made smaller**: it runs once by what its author wrote.
 - **A request to stop on macOS** has a handler that does nothing, where the proposal had the signal ignored: a child would be started with it
   ignored.
 

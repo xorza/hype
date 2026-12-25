@@ -49,6 +49,12 @@ pub(parent) unsafe extern fn CreateNamedPipeW(
     timeout_ms: u32,
     security: usize,
 ) -> isize
+pub(parent) unsafe extern fn CreatePipe(
+    from: *mut isize,
+    to: *mut isize,
+    security: usize,
+    size: u32,
+) -> i32
 pub(parent) unsafe extern fn CreateProcessW(
     program: *u16,
     line: *mut u16,

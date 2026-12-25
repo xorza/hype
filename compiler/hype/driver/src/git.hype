@@ -389,7 +389,7 @@ impl Git {
             program: self.program.as_str(),
             args: all.as_slice(),
             vars: vars.as_slice(),
-            streams: Streams.Read,
+            streams: Streams.Read(&[]),
         )
         mut child = Child.start(&command)?
         mut output: Vec[u8] = Vec.new(heap)

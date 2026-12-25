@@ -67,7 +67,12 @@ export struct Tests {
 
 /// A test and how often it runs.
 @derive(Copy)
-export struct Test { export def: DefId, export runs: TestRuns }
+export struct Test {
+    export def: DefId,
+    export runs: TestRuns,
+    /// It uses an effect that is not its own numbers, by which two that run at once may meet.
+    export has_effects: bool,
+}
 
 /// What a `main` or a test returns.
 @derive(Copy)
@@ -94,6 +99,8 @@ struct Started {
     /// `None` where no run ends with what it returns, which is reported.
     result: Option[EntryResult],
     runs: TestRuns,
+    /// As in `Test`.
+    has_effects: bool,
 }
 
 /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
@@ -142,7 +149,7 @@ pub(parent) fn entries(program: &mut Program) {
         let package = program.modules[program.defs[def].module].package
         let made = entry_instance(program, Entry.Test, def)
         match made {
-            Some(Started(instance:, result: Some(ends), runs:)) => {
+            Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
                 if !program.has_error() &&
                         program.packages[package].place.role == Role.Built &&
                         is_test_there(program, def) {
@@ -155,7 +162,8 @@ pub(parent) fn entries(program: &mut Program) {
                         .Drawn => start_cases(program, instance, error, 1),
                         .Cases(count) => start_cases(program, instance, error, count),
                     }
-                    started.push((package:, run: TestRun(test: Test(def:, runs:), start:)))
+                    let test = Test(def:, runs:, has_effects:)
+                    started.push((package:, run: TestRun(test:, start:)))
                 }
             },
             _ => { },
@@ -241,7 +249,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
         )
         return None
     }
-    let (args:, is_drawn:) = default_implementations(program, entry, signature, at)?
+    let (args:, is_drawn:, has_effects:) = default_implementations(program, entry, signature, at)?
     if is_drawn || cases is Some(_) {
         if !has_cases(program, def) {
             return None
@@ -263,21 +271,23 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
         Some(count) => TestRuns.Cases(count),
         None => if is_drawn { TestRuns.Drawn } else { TestRuns.Alike },
     }
-    Some(Started(instance:, result: ends, runs:))
+    Some(Started(instance:, result: ends, runs:, has_effects:))
 }
 
 /// The type of the default implementation of each effect `entry` uses, of `signature`, as the
 /// arguments of its instance: `None` where one has none, which is reported at `at`. A test is given the
-/// numbers of its cases in the place of the system's, and `is_drawn` says whether it uses them.
+/// numbers of its cases in the place of the system's: `is_drawn` says whether it uses them, and
+/// `has_effects` whether anything else.
 fn default_implementations(
     program: &mut Program,
     entry: Entry,
     signature: Signature,
     at: Location,
-) -> Option[(args: ArgsId, is_drawn: bool)] {
+) -> Option[(args: ArgsId, is_drawn: bool, has_effects: bool)] {
     mut args = Vec.new(program.heap)
     mut is_whole = true
     mut is_drawn = false
+    mut has_effects = false
     let cases = match entry {
         .Main => None,
         .Test => cases_ty(program),
@@ -297,6 +307,7 @@ fn default_implementations(
                 continue
             }
         }
+        has_effects = true
         if program.effect_defaults.get(&effect_def) is Some(block) {
             let header = program.impls[*block].header()
             let header = header else { panic("a default's header was read") }
@@ -306,7 +317,7 @@ fn default_implementations(
             is_whole = false
         }
     }
-    is_whole.then(|| (args: program.types.args.intern(args.as_slice()), is_drawn:))
+    is_whole.then(|| (args: program.types.args.intern(args.as_slice()), is_drawn:, has_effects:))
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.

@@ -20,6 +20,8 @@ comptime POSIX_SPAWN_SETSIGDEF = 0x4_i16
 comptime SIGPIPE_ALONE = 0x1000_u32
 comptime F_GETFD = 1_i32
 comptime F_DUPFD_CLOEXEC = 67_i32
+comptime F_SETFL = 4_i32
+comptime O_NONBLOCK = 4_i32
 comptime FIONREAD = 0x4004667f_u64
 comptime SIGKILL = 9_i32
 comptime ESRCH = 3_i32
@@ -146,6 +148,25 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
         Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
             unsafe { macos.close(ends[0]) }
+            fail why
+        },
+    }
+}
+
+/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
+pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+    mut ends = [0_i32, 0]
+    unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
+    let to = ends[1]
+    if unsafe { macos.done(c.fcntl(to, F_SETFL, O_NONBLOCK)) } is Err(why) {
+        unsafe { macos.close(ends[0]) }
+        unsafe { macos.close(to) }
+        fail why
+    }
+    match past_streams(ends[0]) {
+        Ok(from) => Ok(Pipe(from:, to:)),
+        Err(why) => {
+            unsafe { macos.close(to) }
             fail why
         },
     }

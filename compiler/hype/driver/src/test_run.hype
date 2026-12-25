@@ -1,55 +1,88 @@
 //! A run of tests, each in a process of its own.
 
-use child.end
 use core.alloc.Heap
+use core.cmp.{Eq, Ord}
 use core.io_error.IoError
 use core.iter.Iterator
-use core.panic.assert
+use core.marker.Copy
+use core.panic.{assert, panic}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
+use failed_case.{CaseTest, case_args}
 use load_error.LoadError
+use sema.program.cases.TestRuns
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
-use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
+use std.process.{ChildFiles, ChildRead, Command, Ended, Processes}
+use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
 use streams.{Printed, print_all, tell}
-use test_report.{Tail, TestEnd, TestReport}
+use test_process
+use test_process.{Overdue, TestPlace}
+use test_report.{Outcome, SMALLER_S, TestEnd, TestReport}
 
 /// The tests of a package that are to run.
 pub struct PackageTests {
-    pub names: Vec[String],
-    /// Runs the test its one argument names.
+    pub tests: Vec[PackageTest],
+    /// Runs the test its first argument names.
     pub executable: String,
     /// Where each test runs: the package's folder.
     pub folder: String,
 }
 
+pub struct PackageTest {
+    pub name: String,
+    pub runs: TestRuns,
+    /// It uses an effect beside its own numbers, by which two that run at once may meet.
+    pub has_effects: bool,
+}
+
+/// What a run of tests is asked for.
+@derive(Copy, Eq)
+pub struct TestOptions {
+    /// How many run at once at most: as many as there are processors where no number is given.
+    pub jobs: Option[usize],
+    /// Where the numbers of each test begin: at what its name gives where none is given.
+    pub seed: Option[u64],
+    /// How many times the cases that each test states it runs.
+    pub times: u32,
+}
+
 /// How long a test runs before it is named, as Cargo names one.
 comptime SLOW_S = 60_i64
+/// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
+/// run for nothing, so more of them gain little.
+comptime TRIES_MAX = 16_usize
 
-/// Runs the tests of `packages`, `jobs` at once at most where that is given, and reports each as those before it have
+/// Runs the tests of `packages`, and reports each as those before it have
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
 /// Gives whether every one passed.
 pub fn run(
     heap: Heap,
     packages: &[PackageTests],
     left_out: usize,
-    jobs: Option[usize],
+    options: TestOptions,
 ) -> Result[bool, LoadError]
         uses Clock, Out, Processes, Threads {
-    mut tests: Vec[(package: &PackageTests, name: &Str)] = Vec.new(heap)
+    mut tests: Vec[Listed] = Vec.new(heap)
     mut names: Vec[String] = Vec.new(heap)
     for package in packages {
-        for name in &package.names {
-            tests.push((package:, name: name.as_str()))
-            names.push(String.from(heap, name.as_str()))
+        let place = TestPlace(
+            executable: package.executable.as_str(),
+            folder: package.folder.as_str(),
+        )
+        for test in &package.tests {
+            tests.push(Listed(place:, test:))
+            names.push(String.from(heap, test.name.as_str()))
         }
     }
-    let report = Mutex.new(TestReport.new(heap, names.move(), left_out))
+    let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
+    // Those that failed in one of their cases.
+    let failures: Mutex[Vec[(at: usize, first: Outcome)]] = Mutex.new(Vec.new(heap))
     let next = Atomic.new(0_usize)
     let failed: Mutex[Option[LoadError]] = Mutex.new(None)
-    let jobs = jobs else tests.len()
+    let jobs = options.jobs else tests.len()
     let workers = if jobs < tests.len() { jobs } else { tests.len() }
     // Each call takes tests until there is none left, as they may come one after another.
     Threads.run(workers, |_| {
@@ -58,9 +91,14 @@ pub fn run(
             if at >= tests.len() {
                 break
             }
-            let test = &tests[at]
-            let end = match run_test(heap, test.package, test.name, at, &report) {
-                Ok(end) => end.move(),
+            let end = match tests[at].run(heap, options, at, &report) {
+                Ok(outcome) => {
+                    if !outcome.is_passed() && tests[at].test.runs is .Cases(_) {
+                        failures.lock(move |all| all.push((at:, first: outcome.move())))
+                        continue
+                    }
+                    TestEnd.Ran(outcome: outcome.move(), case: None)
+                },
                 Err(cause) => TestEnd.NotRun(cause),
             }
             // Printed inside the lock, so the lines keep their order.
@@ -73,51 +111,80 @@ pub fn run(
             }
         }
     })
-    let report = report.into_value()
+    mut report = report.into_value()
     if failed.into_value() is Some(error) {
         fail error.move()
+    }
+    // One after another, in the order of the report, so each has every processor.
+    mut failures = failures.into_value()
+    failures.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+    mut left = Duration(ns: SMALLER_S * 1_000_000_000)
+    for (at:, first:) in failures.move() {
+        let end = match tests[at].case_test(options).find(heap, first.move(), &mut left) {
+            Ok(end) => end.move(),
+            Err(cause) => TestEnd.NotRun(cause),
+        }
+        print_all(heap, report.ended(at, end.move()).as_str())?
     }
     print_all(heap, report.summary().as_str())?
     Ok(report.is_passed())
 }
 
-/// Runs one test to its end.
-fn run_test(
-    heap: Heap,
-    package: &PackageTests,
-    name: &Str,
-    at: usize,
-    report: &Mutex[TestReport],
-) -> Result[TestEnd, IoError]
-        uses Clock, Out, Processes {
-    let args = [name]
-    let command = Command(
-        program: package.executable.as_str(),
-        args: &args,
-        folder: Some(package.folder.as_str()),
-        streams: Streams.Read,
-    )
-    mut child = Child.start(&command)?
-    mut output = Tail.new(heap)
-    mut error = Tail.new(heap)
-    mut room = Vec.filled(heap, 0x2000, 0_u8)
-    mut until = Some(Clock.now() + Duration(ns: SLOW_S * 1_000_000_000))
-    loop {
-        match child.read(room.as_mut_slice(), until) {
-            Ok(.Output(count)) => output.push(&room[..count]),
-            Ok(.Error(count)) => error.push(&room[..count]),
-            Ok(.Late) => {
-                report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
-                until = None
-            },
-            Ok(.Ended) => break,
-            Err(cause) => {
-                end(child.move())
-                fail cause
-            },
+/// A test and where it runs.
+@derive(Copy)
+struct Listed { place: TestPlace, test: &PackageTest }
+
+impl Listed {
+    /// Runs it to its end, with every case it has.
+    fn run(
+        self: Self,
+        heap: Heap,
+        options: TestOptions,
+        at: usize,
+        report: &Mutex[TestReport],
+    ) -> Result[Outcome, IoError]
+            uses Clock, Out, Processes {
+        let name = self.test.name.as_str()
+        let until = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
+        mut slow = || {
+            report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
+            Overdue.WaitUntil(None)
+        }
+        let words = case_args(heap, self.seed(options), 0, self.count(options))
+        let args = [name, words[0].as_str(), words[1].as_str(), words[2].as_str()]
+        // One that asks for no number is given none.
+        let args = if self.test.runs is .Alike { &args[..1] } else { &args }
+        let given = test_process.run(heap, self.place, args, &[], Some(until), &mut slow)?
+        Ok(given.move() else { panic("nobody has it killed") })
+    }
+
+    fn seed(self: Self, options: TestOptions) -> u64 {
+        options.seed else CaseNumbers.seed(self.test.name.as_str())
+    }
+
+    fn count(self: Self, options: TestOptions) -> u64 {
+        match self.test.runs {
+            .Alike | .Drawn => 1,
+            .Cases(count) => u64.from(count) * u64.from(options.times),
         }
     }
-    Ok(TestEnd.Ran(ended: child.wait()?, output: output.move(), error: error.move()))
+
+    fn case_test(self: Self, options: TestOptions) -> CaseTest {
+        let jobs = options.jobs else TRIES_MAX
+        CaseTest(
+            place: self.place,
+            name: self.test.name.as_str(),
+            seed: self.seed(options),
+            count: self.count(options),
+            width: if self.test.has_effects {
+                1
+            } else if jobs < TRIES_MAX {
+                jobs
+            } else {
+                TRIES_MAX
+            },
+        )
+    }
 }
 
 /// Children that each run for long: a read is late once, and then says that the child has ended.
@@ -153,9 +220,18 @@ impl Processes for Scripted {
 
 test "a test that takes long is named once" fn(heap: Heap)
         uses Clock, Threads {
-    let names = ["a", "b", "c"].iter().map(|name| String.from(heap, *name)).collect(heap)
+    let tests = ["a", "b", "c"]
+        .iter()
+        .map(
+            |name| PackageTest(
+                name: String.from(heap, *name),
+                runs: TestRuns.Alike,
+                has_effects: false,
+            ),
+        )
+        .collect(heap)
     let package = PackageTests(
-        names: names.move(),
+        tests: tests.move(),
         executable: String.from(heap, "x"),
         folder: String.from(heap, "."),
     )
@@ -163,7 +239,8 @@ test "a test that takes long is named once" fn(heap: Heap)
     with Out = &printed {
         with Processes = Scripted() {
             // One at once, so the lines have one order.
-            assert(run(heap, &[package.move()], 2, Some(1)) is Ok(false))
+            let options = TestOptions(jobs: Some(1), seed: None, times: 1)
+            assert(run(heap, &[package.move()], 2, options) is Ok(false))
         }
     }
     let expected = "

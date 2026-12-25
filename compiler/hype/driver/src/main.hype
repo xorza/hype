@@ -38,7 +38,7 @@ use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
-use test_run.PackageTests
+use test_run.{PackageTest, PackageTests, TestOptions}
 use update_run.update
 
 /// The status of a command that failed, and that of a command line that is none.
@@ -60,7 +60,7 @@ fn main(heap: Heap) -> u8
             build(heap, package, target else host(), output, options)
         },
         Ok(.Run(package:, args:)) => run(heap, package, args),
-        Ok(.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
+        Ok(.Test(package:, only:, options:)) => test(heap, package, only, options),
         Ok(.Format(package:, mode:)) => {
             match format_packages(heap, package, mode) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
@@ -268,9 +268,9 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
 comptime CORE_ALONE: &Str =
     "error: `hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too\n"
 
-/// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once at most. The
+/// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
-fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
+fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
     let folders = match asked.packages(heap, folder, Reader.Command) {
         Ok(folders) => folders.move(),
@@ -291,16 +291,18 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
             }
             continue
         }
-        mut names: Vec[String] = Vec.new(heap)
+        mut listed: Vec[PackageTest] = Vec.new(heap)
         for test in &tests.tests {
             let name = String.from(heap, test_name(&session.program, test.def))
             if name.as_str().contains(only else "") {
-                names.push(name.move())
+                let runs = test.runs
+                let has_effects = test.has_effects
+                listed.push(PackageTest(name: name.move(), runs:, has_effects:))
             } else {
                 left_out += 1
             }
         }
-        if names.is_empty() {
+        if listed.is_empty() {
             continue
         }
         let folder = folders[nth].as_str()
@@ -309,7 +311,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         let executable = written.move() else { return FAILURE }
         packages.push(
             PackageTests(
-                names: names.move(),
+                tests: listed.move(),
                 executable: executable.move(),
                 folder: String.from(heap, folder),
             ),
@@ -319,7 +321,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         tell(String.from(heap, "error: no test's name holds `${only}`\n").as_str())
         return FAILURE
     }
-    match test_run.run(heap, packages.as_slice(), left_out, jobs) {
+    match test_run.run(heap, packages.as_slice(), left_out, options) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
         Err(error) => not_read(heap, &error),
     }

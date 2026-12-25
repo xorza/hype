@@ -22,7 +22,7 @@ export enum IoError {
     /// A path that holds a zero byte, or 4096 bytes or more, or what no name has on Windows, as a
     /// `?`.
     InvalidPath,
-    /// An argument of a program that holds a zero byte.
+    /// An argument of a program that holds a zero byte, or an input past what one is given.
     InvalidArgument,
     /// Bytes read as a text that are none.
     NotUtf8,
