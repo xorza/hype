@@ -88,63 +88,66 @@ fn panic_text(text: Str)
 src/main.hype:102:4: error: the compiler supplies `panic_end` as `fn panic_end() -> Never`
 fn panic_end()
    ^^^^^^^^^
-src/main.hype:105:4: error: the compiler supplies `core_files` as `fn core_files() -> &[&Str]`
+src/main.hype:106:11: error: the compiler supplies `start_data` as `unsafe fn start_data() -> *mut Array[usize, 9]`
+unsafe fn start_data() -> *mut Array[usize, 8]
+          ^^^^^^^^^^
+src/main.hype:109:4: error: the compiler supplies `core_files` as `fn core_files() -> &[&Str]`
 fn core_files() -> &[u8]
    ^^^^^^^^^^
-src/main.hype:108:4: error: the compiler supplies `from_address` as `fn from_address[T](address: usize) -> Option[*mut T]`
+src/main.hype:112:4: error: the compiler supplies `from_address` as `fn from_address[T](address: usize) -> Option[*mut T]`
 fn from_address[T](address: usize) -> *T
    ^^^^^^^^^^^^
-src/main.hype:118:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
+src/main.hype:122:8: error: the trait declares this an `unsafe fn`, and the impl writes it `fn`
     fn read(self: &Self) -> i64 { self.value }
        ^^^^
-src/main.hype:111:15: note: declared here
+src/main.hype:115:15: note: declared here
     unsafe fn read(self: &Self) -> i64
               ^^^^
-src/main.hype:119:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
+src/main.hype:123:15: error: the trait declares this a `fn`, and the impl writes it `unsafe fn`
     unsafe fn safe(self: &Self) -> i64 { self.value }
               ^^^^
-src/main.hype:112:8: note: declared here
+src/main.hype:116:8: note: declared here
     fn safe(self: &Self) -> i64
        ^^^^
-src/main.hype:125:8: error: the compiler supplies no function `cast` here: `@intrinsic` marks one it does
+src/main.hype:129:8: error: the compiler supplies no function `cast` here: `@intrinsic` marks one it does
     fn cast[U](self: Self) -> *U
        ^^^^
-src/main.hype:132:13: error: what a pointer points to is read and written in an `unsafe` block
+src/main.hype:136:13: error: what a pointer points to is read and written in an `unsafe` block
     let x = *p
             ^
-src/main.hype:139:5: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:143:5: error: an `unsafe fn` is called in an `unsafe` block
     raw.read() + shown.read() + unsafe { raw.read() }
     ^^^^^^^^^^
-src/main.hype:139:18: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:143:18: error: an `unsafe fn` is called in an `unsafe` block
     raw.read() + shown.read() + unsafe { raw.read() }
                  ^^^^^^^^^^^^
-src/main.hype:145:16: error: what a pointer points to is read and written in an `unsafe` block
+src/main.hype:149:16: error: what a pointer points to is read and written in an `unsafe` block
     let read = *p
                ^
-src/main.hype:146:5: error: what a pointer points to is read and written in an `unsafe` block
+src/main.hype:150:5: error: what a pointer points to is read and written in an `unsafe` block
     *p = 2
     ^
-src/main.hype:146:5: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+src/main.hype:150:5: error: this is behind a `*T`, and only a `*mut T` changes what it points to
     *p = 2
     ^^
-src/main.hype:147:14: error: this is behind a `*T`, and only a `*mut T` changes what it points to
+src/main.hype:151:14: error: this is behind a `*T`, and only a `*mut T` changes what it points to
     unsafe { *p = 3 }
              ^^
-src/main.hype:148:23: error: expected `*mut i64`, found `&i64`
+src/main.hype:152:23: error: expected `*mut i64`, found `&i64`
     let m: *mut i64 = &x
                       ^^
-src/main.hype:152:5: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:156:5: error: an `unsafe fn` is called in an `unsafe` block
     first(p).drop()
     ^^^^^^^^
-src/main.hype:154:9: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
+src/main.hype:158:9: error: an `unsafe fn` is no value of a `fn` type, which is called outside an `unsafe` block
     run(first)
         ^^^^^
-src/main.hype:155:5: error: an `unsafe fn` is called in an `unsafe` block
+src/main.hype:159:5: error: an `unsafe fn` is called in an `unsafe` block
     p.add(1).drop()
     ^^^^^^^^
-src/main.hype:158:26: error: this is behind a pointer, and what is not copyable is not moved out of one
+src/main.hype:162:26: error: this is behind a pointer, and what is not copyable is not moved out of one
     let taken = unsafe { *q }
                          ^^
-src/main.hype:159:13: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
+src/main.hype:163:13: error: `*mut` writes a type: `&mut x` is taken where a `*mut T` is, and `*x` reads what `x` refers to
     let y = *mut x
             ^^^^^^

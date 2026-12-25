@@ -35,9 +35,10 @@ pub unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64
 @intrinsic
 pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
 
-/// The words, each zero but those the system wrote as it started the program.
+/// The words, each zero but those the system wrote as it started the program. A compiler that has another
+/// number of them says so here.
 @intrinsic
-pub unsafe fn start_data() -> *mut usize
+pub unsafe fn start_data() -> *mut Array[usize, 9]
 
 /// Linux's system call `number`, which returns a number below zero for an error.
 @intrinsic

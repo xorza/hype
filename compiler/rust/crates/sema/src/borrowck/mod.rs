@@ -18,6 +18,7 @@ use syntax::{Mutability, Node, NodeId};
 use crate::borrowck::regions::{Element, PlaceRegions, Points, Region, RegionId, Regions};
 use crate::borrowck::same_regions::Erased;
 pub(crate) use crate::borrowck::same_regions::{Same, SameRegions};
+pub(crate) use crate::borrowck::withs::ClosureAsks;
 use crate::hir::Borrow;
 use crate::mir::entry_states::EntryStates;
 use crate::mir::lower::{GivenAs, Lowered, Root};
@@ -45,6 +46,7 @@ mod liveness;
 mod region_values;
 mod regions;
 mod same_regions;
+mod withs;
 
 type LoanId = Id<Loan>;
 
@@ -187,13 +189,15 @@ pub(crate) struct Body {
 }
 
 impl<'a> Borrowck<'a> {
-    /// Checks a body, `lowered`, and adds what is wrong to `errors`.
+    /// Checks a body, `lowered`, and adds what is wrong to `errors`. `closures` holds what each closure
+    /// written in it asks of it, and takes what it asks where it is one.
     pub(crate) fn run(
         program: &'a mut Program,
         same: &'a mut SameRegions,
         body: Body,
         lowered: &'a Lowered,
         destroying: &'a BitSet<Block>,
+        closures: &mut ClosureAsks,
         errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir;
@@ -231,7 +235,12 @@ impl<'a> Borrowck<'a> {
         check.regions.solve(mir, destroying, &check.points);
         check.check_same(errors);
         check.check_signature(errors);
+        let error_count = errors.len();
         check.check_effects(errors);
+        // An implementation that holds what another effect asks through has told it.
+        if errors.len() == error_count {
+            check.check_withs(closures, errors);
+        }
         check.flow();
         check.check_loans(errors);
     }

@@ -76,6 +76,7 @@ pub(crate) mod condition;
 pub(crate) mod def;
 pub(crate) mod deprecated;
 pub(crate) mod destroys;
+pub(crate) mod effect_holds;
 pub(crate) mod entry;
 pub(crate) mod error;
 pub(crate) mod field;

@@ -1,0 +1,165 @@
+// What a `with` answers for with no `uses`: what is made under it, by the function or by a closure of
+// its.
+use files.{Disk, File, Fs, Has, Lock, Reads, over, run, run_mut, under}
+
+fn made() -> i64 {
+    with Fs = Disk(base: 1) {
+        let file = File.open(1)
+        let files = [File.open(2), File.open(3)]
+        file.read() + files[1].read() + Fs.size()
+    }
+}
+
+// A number of the caller's file is no file, nor is what is made by one.
+fn opened_by_number(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let number = &file.number
+        run(|| File.open(file.number).read()) + File.open(*number).read()
+    }
+}
+
+// A closure reads what its writer made, under a `with` of its own too.
+fn in_closures() -> i64 {
+    with Fs = Disk(base: 1) {
+        let file = File.open(1)
+        let read = |given: &File| given.read()
+        let inner = run(|| {
+            with Fs = Disk(base: 2) { file.read() + run(|| File.open(2).read()) }
+        })
+        run_mut(move || File.open(3).close())
+        inner + run(|| run(|| file.read())) + read(&file)
+    }
+}
+
+// Of what a closure is given, what it asks alone counts.
+fn beside_a_callers(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        let own = File.open(1)
+        let f = |a: &File, b: &File| a.read() + b.number
+        f(&own, file)
+    }
+}
+
+// The inner one stands in the outer one, which made the file.
+fn nested() -> i64 {
+    with Fs = Disk(base: 1) {
+        let file = File.open(1)
+        with Fs = Disk(base: 2) { file.read() }
+    }
+}
+
+// A lock gives a closure what its writer put in it.
+fn in_lock() -> i64 {
+    with Fs = Disk(base: 1) {
+        let lock = Lock.new(File.open(1))
+        let read = |file: &File| file.read()
+        lock.with_value(|file| file.read()) + lock.with_value(&read)
+    }
+}
+
+fn in_lock_declared(lock: &Lock[File]) -> i64 uses Fs {
+    with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
+}
+
+// The effect declared, whichever implementation answers.
+fn declared[T: Reads](file: &File, x: T) -> i64 uses Fs {
+    with Fs = Disk(base: 1) { file.read() + x.read_all() + run(|| file.read()) }
+}
+
+fn declared_as_dyn(file: &File) -> i64 uses dyn Fs {
+    with Fs = Disk(base: 1) { file.read() }
+}
+
+// The type of the closure says that it reads what it is given, and what it captured.
+fn given_by_its_caller(file: &File) -> i64 uses Fs {
+    over(file, |given| given.read() + file.read())
+}
+
+// Who calls a closure passes it an implementation, and so it does with one of its own.
+fn given_by_another(f: &fn() -> i64 uses dyn Fs) -> i64 {
+    with Fs = Disk(base: 1) { f() + under(|given| given.read() + f()) }
+}
+
+struct Reader { file: File }
+
+impl Reads for Reader {
+    fn read_all(self: &Self) -> i64 uses dyn Fs { self.file.read() }
+}
+
+fn hidden() -> i64 {
+    with Fs = Disk(base: 1) {
+        let reader = Reader(file: File.open(1))
+        let hidden: &dyn Reads = &reader
+        hidden.read_all() + reader.read_all()
+    }
+}
+
+// What cannot ask the effect: no function of `Named` does, nor gives what may.
+trait Named { fn name(self: &Self) -> i64 }
+
+trait Sees { fn sees(self: &Self, file: &File) -> i64 uses dyn Net }
+
+effect Net { fn send(self: &Self) -> i64 }
+
+fn number_of(named: &dyn Named, f: &fn() -> i64) -> i64 uses Fs { named.name() + f() + Fs.size() }
+
+fn other(named: &dyn Named, f: &fn() -> i64, sees: &dyn Sees, file: &File) -> i64 uses Net {
+    with Fs = Disk(base: 1) { number_of(named, f) + sees.sees(file) }
+}
+
+// Nor does what is given to an operation: no implementation declares an effect.
+effect Log { fn note(self: &Self, file: &File) -> i64 }
+
+struct Notes { }
+
+impl Log for Notes {
+    fn note(self: &Self, file: &File) -> i64 { file.number }
+}
+
+fn noted(file: &File) -> i64 {
+    with Log = Notes() { Log.note(file) }
+}
+//- files
+pub effect Fs {
+    fn close(self: &Self, number: i64) -> i64
+    pub fn size(self: &Self) -> i64
+}
+
+pub struct Disk { pub base: i64 }
+
+impl Fs for Disk {
+    fn close(self: &Self, number: i64) -> i64 { self.base + number }
+    fn size(self: &Self) -> i64 { self.base }
+}
+
+pub struct File { pub number: i64, fs: &dyn Fs }
+
+impl File {
+    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+
+    pub fn read(self: &Self) -> i64 uses Fs { self.fs.size() }
+
+    pub fn close(self: Self) uses Fs { let n = self.fs.close(self.number) }
+}
+
+pub trait Reads { fn read_all(self: &Self) -> i64 uses dyn Fs }
+
+pub trait Has { fn file(self: &Self) -> &File }
+
+pub struct Lock[T] { value: T }
+
+impl[T] Lock[T] {
+    pub fn new(value: T) -> Lock[T] { Lock(value: value.move()) }
+
+    pub fn with_value(self: &Self, f: &fn(&T) -> i64) -> i64 { f(&self.value) }
+}
+
+pub fn run(f: &fn() -> i64) -> i64 { f() }
+
+pub fn run_mut(f: fn()) { f() }
+
+pub fn under(f: &fn(&File) -> i64 uses dyn Fs) -> i64 {
+    with Fs = Disk(base: 1) { f(&File.open(1)) }
+}
+
+pub fn over(file: &File, f: &fn(&File) -> i64 uses dyn Fs) -> i64 uses Fs { f(file) }

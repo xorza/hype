@@ -128,9 +128,10 @@ pub enum Intrinsic {
     Filled,
     /// `fn forget[T](value: T)`: takes `value`, whose destructor does not run.
     Forget,
-    /// `unsafe fn start_data() -> *mut usize`: the words a program starts with, each zero but
+    /// `unsafe fn start_data() -> *mut Array[usize, 9]`: the words a program starts with, each zero but
     /// those the system gave: how many arguments, where their pointers are, and where the
-    /// environment's are. As many as [`Intrinsic::START_WORDS`], the rest the library's own.
+    /// environment's are. The rest are the library's own, whose declaration says how many it uses: one
+    /// that counts on another number than [`Intrinsic::START_WORDS`] is an error, and writes past none.
     StartData,
     /// `fn out_of_memory() -> Never`: panics, where the heap has no more memory to give.
     OutOfMemory,
@@ -156,7 +157,7 @@ pub enum Intrinsic {
 
 impl Intrinsic {
     /// The words `start_data` gives.
-    pub const START_WORDS: u64 = 8;
+    pub const START_WORDS: u64 = 9;
 
     /// What `random_word` gives where no system is asked: the first digits of pi.
     pub const FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3;
@@ -281,7 +282,7 @@ impl Intrinsic {
             Self::RandomWord => "fn random_word() -> u64",
             Self::Filled => "fn filled(value: T) -> Array[T, N]",
             Self::Forget => "fn forget[T](value: T)",
-            Self::StartData => "unsafe fn start_data() -> *mut usize",
+            Self::StartData => "unsafe fn start_data() -> *mut Array[usize, 9]",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
             Self::Unreachable => "fn unreachable() -> Never",
             Self::NotImplemented => "fn not_implemented() -> Never",
@@ -340,6 +341,8 @@ impl Intrinsic {
 
 #[cfg(test)]
 mod tests {
+    use alloc::format;
+
     use super::*;
 
     #[test]
@@ -360,6 +363,8 @@ mod tests {
             Intrinsic::find(None, "start_data"),
             Some(Intrinsic::StartData)
         );
+        let words = format!("Array[usize, {}]", Intrinsic::START_WORDS);
+        assert!(Intrinsic::StartData.form().ends_with(&words));
         assert_eq!(Intrinsic::find(pointer, "add"), Some(Intrinsic::Add));
         assert_eq!(Intrinsic::find(mutable, "add"), Some(Intrinsic::Add));
         assert_eq!(Intrinsic::find(mutable, "sub"), Some(Intrinsic::Sub));

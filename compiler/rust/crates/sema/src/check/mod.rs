@@ -6,7 +6,7 @@ use collections::{BitSet, IdList, index};
 use source::Location;
 use syntax::{Function, Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
-use crate::borrowck::{Body, Borrowck, Same, SameRegions};
+use crate::borrowck::{Body, Borrowck, ClosureAsks, Same, SameRegions};
 use crate::check::body_tables::{BodyTables, Matched};
 use crate::check::flow::Flow;
 use crate::check::statement::ArmValues;
@@ -620,15 +620,18 @@ impl<'p> Checker<'p> {
         if !program.reflects(def) {
             self.warn_unread_results(&hir);
         }
-        let root = Root::Function { ret: signature.ret };
-        let mir = self.lower_checked(def, &hir, root, signature);
+        // A closure before the body it is written in, which answers for what the closure asks.
+        let mut asks = ClosureAsks::new();
         for (nth, closure) in hir.closures.iter().enumerate() {
             let signature = self.names.program.signature(closure.def);
-            if let Some(mir) = self.lower_checked(def, &hir, Root::Closure(nth), signature) {
+            if let Some(mir) =
+                self.lower_checked(def, &hir, Root::Closure(nth), signature, &mut asks)
+            {
                 self.keep_mir(closure.def, mir);
             }
         }
-        mir
+        let root = Root::Function { ret: signature.ret };
+        self.lower_checked(def, &hir, root, signature, &mut asks)
     }
 
     /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
@@ -639,6 +642,7 @@ impl<'p> Checker<'p> {
         hir: &Hir,
         root: Root,
         signature: Signature,
+        asks: &mut ClosureAsks,
     ) -> Option<Mir> {
         let mut lowered_mir = None;
         let mut moved_uses = Vec::new();
@@ -670,7 +674,15 @@ impl<'p> Checker<'p> {
             root,
             signature,
         };
-        Borrowck::run(program, &mut self.same, body, &lowered, &destroying, errors);
+        Borrowck::run(
+            program,
+            &mut self.same,
+            body,
+            &lowered,
+            &destroying,
+            asks,
+            errors,
+        );
         // A body with something wrong is not run.
         if moved_uses.is_empty()
             && unclosed.is_empty()

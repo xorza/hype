@@ -105,6 +105,10 @@ fn panic_text(text: Str)
 @intrinsic
 fn panic_end()
 
+// Of fewer words than there are.
+@intrinsic
+unsafe fn start_data() -> *mut Array[usize, 8]
+
 @intrinsic
 fn core_files() -> &[u8]
 

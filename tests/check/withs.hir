@@ -1,0 +1,588 @@
+main.made() -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let file: File
+              Call File.open[Disk]: File
+                Literal 1: i64
+                Binding Fs#1: &Disk
+            Let files: Array[File, 2]
+              Array: Array[File, 2]
+                Call File.open[Disk]: File
+                  Literal 2: i64
+                  Binding Fs#1: &Disk
+                Call File.open[Disk]: File
+                  Literal 3: i64
+                  Binding Fs#1: &Disk
+            value: Add: i64
+              Add: i64
+                Call File.read[Disk]: i64
+                  Ref: &File
+                    Binding file: File
+                  Binding Fs#1: &Disk
+                Call File.read[Disk]: i64
+                  Ref: &File
+                    Index: File
+                      Binding files: Array[File, 2]
+                      index: Literal 1: usize
+                  Binding Fs#1: &Disk
+              Call Fs.size[Disk]: i64
+                Binding Fs#1: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.opened_by_number(file: &File) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let number: &i64
+              Ref: &i64
+                Field number: i64
+                  Deref: File
+                    Binding file: &File
+            value: Add: i64
+              Call run: i64
+                Unsize: &fn() -> i64
+                  Ref: &main.opened_by_number.{closure#0}
+                    Closure: main.opened_by_number.{closure#0}
+                      file: Ref: &&File
+                        Binding file: &File
+                      files.Fs: Binding Fs#1: &Disk
+              Call File.read[Disk]: i64
+                Ref: &File
+                  Call File.open[Disk]: File
+                    Deref: i64
+                      Binding number: &i64
+                    Binding Fs#1: &Disk
+                Binding Fs#1: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.opened_by_number.{closure#0}() -> i64
+  captures &file, Fs#1
+  Call File.read[Disk]: i64
+    Ref: &File
+      Call File.open[Disk]: File
+        Field number: i64
+          Deref: File
+            Binding file: &File
+        Binding Fs#1: &Disk
+    Binding Fs#1: &Disk
+main.in_closures() -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let file: File
+              Call File.open[Disk]: File
+                Literal 1: i64
+                Binding Fs#1: &Disk
+            Let read: main.in_closures.{closure#0}
+              Closure: main.in_closures.{closure#0}
+                files.Fs: Binding Fs#1: &Disk
+            Let inner: i64
+              Call run: i64
+                Unsize: &fn() -> i64
+                  Ref: &main.in_closures.{closure#2}
+                    Closure: main.in_closures.{closure#2}
+                      file: Ref: &File
+                        Binding file: File
+            Call run_mut: ()
+              Own: fn()
+                Closure: main.in_closures.{closure#3}
+                  files.Fs: Binding Fs#1: &Disk
+            value: Add: i64
+              Add: i64
+                Binding inner: i64
+                Call run: i64
+                  Unsize: &fn() -> i64
+                    Ref: &main.in_closures.{closure#5}
+                      Closure: main.in_closures.{closure#5}
+                        file: Ref: &File
+                          Binding file: File
+                        files.Fs: Binding Fs#1: &Disk
+              CallFn: i64
+                Ref: &File
+                  Binding file: File
+                Unsize: &fn(&File) -> i64
+                  Ref: &main.in_closures.{closure#0}
+                    Binding read: main.in_closures.{closure#0}
+      Struct: Disk
+        base: Literal 1: i64
+main.in_closures.{closure#0}(given: &File) -> i64
+  captures Fs#1
+  Call File.read[Disk]: i64
+    Binding given: &File
+    Binding Fs#1: &Disk
+main.in_closures.{closure#1}() -> i64
+  captures Fs#3
+  Call File.read[Disk]: i64
+    Ref: &File
+      Call File.open[Disk]: File
+        Literal 2: i64
+        Binding Fs#3: &Disk
+    Binding Fs#3: &Disk
+main.in_closures.{closure#2}() -> i64
+  captures &file
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs#2: Disk
+        Block: i64
+          Let Fs#3: &Disk
+            Ref: &Disk
+              Binding Fs#2: Disk
+          value: Block: i64
+            value: Add: i64
+              Call File.read[Disk]: i64
+                Ref: &File
+                  Binding file: File
+                Binding Fs#3: &Disk
+              Call run: i64
+                Unsize: &fn() -> i64
+                  Ref: &main.in_closures.{closure#1}
+                    Closure: main.in_closures.{closure#1}
+                      files.Fs: Binding Fs#3: &Disk
+      Struct: Disk
+        base: Literal 2: i64
+main.in_closures.{closure#3}() -> ()
+  captures Fs#1
+  Call File.close[Disk]: ()
+    Call File.open[Disk]: File
+      Literal 3: i64
+      Binding Fs#1: &Disk
+    Binding Fs#1: &Disk
+main.in_closures.{closure#4}() -> i64
+  captures &file, Fs#1
+  Call File.read[Disk]: i64
+    Ref: &File
+      Binding file: File
+    Binding Fs#1: &Disk
+main.in_closures.{closure#5}() -> i64
+  captures &file, Fs#1
+  Call run: i64
+    Unsize: &fn() -> i64
+      Ref: &main.in_closures.{closure#4}
+        Closure: main.in_closures.{closure#4}
+          file: Ref: &File
+            Binding file: File
+          files.Fs: Binding Fs#1: &Disk
+main.beside_a_callers(file: &File) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let own: File
+              Call File.open[Disk]: File
+                Literal 1: i64
+                Binding Fs#1: &Disk
+            Let f: main.beside_a_callers.{closure#0}
+              Closure: main.beside_a_callers.{closure#0}
+                files.Fs: Binding Fs#1: &Disk
+            value: CallFn: i64
+              Ref: &File
+                Binding own: File
+              Binding file: &File
+              Unsize: &fn(&File, &File) -> i64
+                Ref: &main.beside_a_callers.{closure#0}
+                  Binding f: main.beside_a_callers.{closure#0}
+      Struct: Disk
+        base: Literal 1: i64
+main.beside_a_callers.{closure#0}(a: &File, b: &File) -> i64
+  captures Fs#1
+  Add: i64
+    Call File.read[Disk]: i64
+      Binding a: &File
+      Binding Fs#1: &Disk
+    Field number: i64
+      Deref: File
+        Binding b: &File
+main.nested() -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let file: File
+              Call File.open[Disk]: File
+                Literal 1: i64
+                Binding Fs#1: &Disk
+            value: Match: i64
+              Arm: i64
+                Binding Fs#2: Disk
+                Block: i64
+                  Let Fs#3: &Disk
+                    Ref: &Disk
+                      Binding Fs#2: Disk
+                  value: Block: i64
+                    value: Call File.read[Disk]: i64
+                      Ref: &File
+                        Binding file: File
+                      Binding Fs#3: &Disk
+              Struct: Disk
+                base: Literal 2: i64
+      Struct: Disk
+        base: Literal 1: i64
+main.in_lock() -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let lock: Lock[File]
+              Call Lock.new[File]: Lock[File]
+                Call File.open[Disk]: File
+                  Literal 1: i64
+                  Binding Fs#1: &Disk
+            Let read: main.in_lock.{closure#0}
+              Closure: main.in_lock.{closure#0}
+                files.Fs: Binding Fs#1: &Disk
+            value: Add: i64
+              Call Lock.with_value[File]: i64
+                Ref: &Lock[File]
+                  Binding lock: Lock[File]
+                Unsize: &fn(&File) -> i64
+                  Ref: &main.in_lock.{closure#1}
+                    Closure: main.in_lock.{closure#1}
+                      files.Fs: Binding Fs#1: &Disk
+              Call Lock.with_value[File]: i64
+                Ref: &Lock[File]
+                  Binding lock: Lock[File]
+                Unsize: &fn(&File) -> i64
+                  Ref: &main.in_lock.{closure#0}
+                    Binding read: main.in_lock.{closure#0}
+      Struct: Disk
+        base: Literal 1: i64
+main.in_lock.{closure#0}(file: &File) -> i64
+  captures Fs#1
+  Call File.read[Disk]: i64
+    Binding file: &File
+    Binding Fs#1: &Disk
+main.in_lock.{closure#1}(file#1: &File) -> i64
+  captures Fs#1
+  Call File.read[Disk]: i64
+    Binding file#1: &File
+    Binding Fs#1: &Disk
+main.in_lock_declared(lock: &Lock[File], Fs: &impl Fs) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs#1: Disk
+        Block: i64
+          Let Fs#2: &Disk
+            Ref: &Disk
+              Binding Fs#1: Disk
+          value: Block: i64
+            value: Call Lock.with_value[File]: i64
+              Binding lock: &Lock[File]
+              Unsize: &fn(&File) -> i64
+                Ref: &main.in_lock_declared.{closure#0}[impl Fs]
+                  Closure: main.in_lock_declared.{closure#0}[impl Fs]
+                    files.Fs: Binding Fs#2: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.in_lock_declared.{closure#0}(file: &File) -> i64
+  captures Fs#2
+  Call File.read[Disk]: i64
+    Binding file: &File
+    Binding Fs#2: &Disk
+main.declared(file: &File, x: T, Fs: &impl Fs) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs#1: Disk
+        Block: i64
+          Let Fs#2: &Disk
+            Ref: &Disk
+              Binding Fs#1: Disk
+          value: Block: i64
+            value: Add: i64
+              Add: i64
+                Call File.read[Disk]: i64
+                  Binding file: &File
+                  Binding Fs#2: &Disk
+                Call Reads.read_all[T]: i64
+                  Ref: &T
+                    Binding x: T
+                  Unsize: &dyn Fs
+                    Binding Fs#2: &Disk
+              Call run: i64
+                Unsize: &fn() -> i64
+                  Ref: &main.declared.{closure#0}[T, impl Fs]
+                    Closure: main.declared.{closure#0}[T, impl Fs]
+                      file: Ref: &&File
+                        Binding file: &File
+                      files.Fs: Binding Fs#2: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.declared.{closure#0}() -> i64
+  captures &file, Fs#2
+  Call File.read[Disk]: i64
+    Binding file: &File
+    Binding Fs#2: &Disk
+main.declared_as_dyn(file: &File, Fs: &dyn Fs) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs#1: Disk
+        Block: i64
+          Let Fs#2: &Disk
+            Ref: &Disk
+              Binding Fs#1: Disk
+          value: Block: i64
+            value: Call File.read[Disk]: i64
+              Binding file: &File
+              Binding Fs#2: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.given_by_its_caller(file: &File, Fs: &impl Fs) -> i64
+  Block: i64
+    value: Call over[impl Fs]: i64
+      Binding file: &File
+      Unsize: &fn(&File) -> i64 uses dyn Fs
+        Ref: &main.given_by_its_caller.{closure#0}[impl Fs]
+          Closure: main.given_by_its_caller.{closure#0}[impl Fs]
+            file: Ref: &&File
+              Binding file: &File
+      Binding Fs: &impl Fs
+main.given_by_its_caller.{closure#0}(given: &File, Fs#1: &dyn Fs) -> i64
+  captures &file
+  Add: i64
+    Call File.read[dyn Fs]: i64
+      Binding given: &File
+      Binding Fs#1: &dyn Fs
+    Call File.read[dyn Fs]: i64
+      Binding file: &File
+      Binding Fs#1: &dyn Fs
+main.given_by_another(f: &fn() -> i64 uses dyn Fs) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            value: Add: i64
+              CallFn: i64
+                Unsize: &dyn Fs
+                  Binding Fs#1: &Disk
+                Binding f: &fn() -> i64 uses dyn Fs
+              Call under: i64
+                Unsize: &fn(&File) -> i64 uses dyn Fs
+                  Ref: &main.given_by_another.{closure#0}
+                    Closure: main.given_by_another.{closure#0}
+                      f: Ref: &&fn() -> i64 uses dyn Fs
+                        Binding f: &fn() -> i64 uses dyn Fs
+      Struct: Disk
+        base: Literal 1: i64
+main.given_by_another.{closure#0}(given: &File, Fs#2: &dyn Fs) -> i64
+  captures &f
+  Add: i64
+    Call File.read[dyn Fs]: i64
+      Binding given: &File
+      Binding Fs#2: &dyn Fs
+    CallFn: i64
+      Binding Fs#2: &dyn Fs
+      Binding f: &fn() -> i64 uses dyn Fs
+main.<Reader as Reads>.read_all(self: &Reader, Fs: &dyn Fs) -> i64
+  Block: i64
+    value: Call File.read[dyn Fs]: i64
+      Ref: &File
+        Field file: File
+          Deref: Reader
+            Binding self: &Reader
+      Binding Fs: &dyn Fs
+main.hidden() -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            Let reader: Reader
+              Struct: Reader
+                file: Call File.open[Disk]: File
+                  Literal 1: i64
+                  Binding Fs#1: &Disk
+            Let hidden: &dyn Reads
+              Unsize: &dyn Reads
+                Ref: &Reader
+                  Binding reader: Reader
+            value: Add: i64
+              Call Reads.read_all[dyn Reads]: i64
+                Binding hidden: &dyn Reads
+                Unsize: &dyn Fs
+                  Binding Fs#1: &Disk
+              Call Reads.read_all[Reader]: i64
+                Ref: &Reader
+                  Binding reader: Reader
+                Unsize: &dyn Fs
+                  Binding Fs#1: &Disk
+      Struct: Disk
+        base: Literal 1: i64
+main.number_of(named: &dyn Named, f: &fn() -> i64, Fs: &impl Fs) -> i64
+  Block: i64
+    value: Add: i64
+      Add: i64
+        Call Named.name[dyn Named]: i64
+          Binding named: &dyn Named
+        CallFn: i64
+          Binding f: &fn() -> i64
+      Call Fs.size[impl Fs]: i64
+        Binding Fs: &impl Fs
+main.other(named: &dyn Named, f: &fn() -> i64, sees: &dyn Sees, file: &File, Net: &impl Net) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            value: Add: i64
+              Call number_of[Disk]: i64
+                Binding named: &dyn Named
+                Binding f: &fn() -> i64
+                Binding Fs#1: &Disk
+              Call Sees.sees[dyn Sees]: i64
+                Binding sees: &dyn Sees
+                Binding file: &File
+                Unsize: &dyn Net
+                  Binding Net: &impl Net
+      Struct: Disk
+        base: Literal 1: i64
+main.<Notes as Log>.note(self: &Notes, file: &File) -> i64
+  Block: i64
+    value: Field number: i64
+      Deref: File
+        Binding file: &File
+main.noted(file: &File) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Log: Notes
+        Block: i64
+          Let Log#1: &Notes
+            Ref: &Notes
+              Binding Log: Notes
+          value: Block: i64
+            value: Call Log.note[Notes]: i64
+              Binding Log#1: &Notes
+              Binding file: &File
+      Struct: Notes
+files.<Disk as Fs>.close(self: &Disk, number: i64) -> i64
+  Block: i64
+    value: Add: i64
+      Field base: i64
+        Deref: Disk
+          Binding self: &Disk
+      Binding number: i64
+files.<Disk as Fs>.size(self: &Disk) -> i64
+  Block: i64
+    value: Field base: i64
+      Deref: Disk
+        Binding self: &Disk
+files.File.open(number: i64, Fs: &impl Fs) -> File
+  Block: File
+    value: Struct: File
+      number: Binding number: i64
+      fs: Unmark: &dyn Fs
+        Unsize: &dyn Fs
+          Binding Fs: &impl Fs
+files.File.read(self: &File, Fs: &impl Fs) -> i64
+  Block: i64
+    value: Call Fs.size[dyn Fs]: i64
+      Field fs: &dyn Fs
+        Deref: File
+          Binding self: &File
+files.File.close(self: File, Fs: &impl Fs) -> ()
+  Block: ()
+    Let n: i64
+      Call Fs.close[dyn Fs]: i64
+        Field fs: &dyn Fs
+          Binding self: File
+        Field number: i64
+          Binding self: File
+files.Lock.new(value: T) -> Lock[T]
+  Block: Lock[T]
+    value: Struct: Lock[T]
+      value: Move: T
+        Binding value: T
+files.Lock.with_value(self: &Lock[T], f: &fn(&T) -> i64) -> i64
+  Block: i64
+    value: CallFn: i64
+      Ref: &T
+        Field value: T
+          Deref: Lock[T]
+            Binding self: &Lock[T]
+      Binding f: &fn(&T) -> i64
+files.run(f: &fn() -> i64) -> i64
+  Block: i64
+    value: CallFn: i64
+      Binding f: &fn() -> i64
+files.run_mut(f: fn()) -> ()
+  Block: ()
+    value: CallFn: ()
+      Move: fn()
+        Binding f: fn()
+files.under(f: &fn(&File) -> i64 uses dyn Fs) -> i64
+  Block: i64
+    value: Match: i64
+      Arm: i64
+        Binding Fs: Disk
+        Block: i64
+          Let Fs#1: &Disk
+            Ref: &Disk
+              Binding Fs: Disk
+          value: Block: i64
+            value: CallFn: i64
+              Ref: &File
+                Call File.open[Disk]: File
+                  Literal 1: i64
+                  Binding Fs#1: &Disk
+              Unsize: &dyn Fs
+                Binding Fs#1: &Disk
+              Binding f: &fn(&File) -> i64 uses dyn Fs
+      Struct: Disk
+        base: Literal 1: i64
+files.over(file: &File, f: &fn(&File) -> i64 uses dyn Fs, Fs: &impl Fs) -> i64
+  Block: i64
+    value: CallFn: i64
+      Binding file: &File
+      Unsize: &dyn Fs
+        Binding Fs: &impl Fs
+      Binding f: &fn(&File) -> i64 uses dyn Fs

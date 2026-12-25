@@ -22,6 +22,7 @@ use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{ParamTy, TyId, TyKind};
 use crate::resolve::borrowed_from::{FromOf, FromParams, Returned};
 use crate::resolve::{Resolver, SelfOf};
+use crate::value::Value;
 
 impl Resolver<'_> {
     /// What the declaration of a function states, read once.
@@ -519,11 +520,13 @@ impl Resolver<'_> {
             (Intrinsic::StartData, None) => {
                 generics.is_empty()
                     && params.is_empty()
-                    && program.types[ret]
-                        == TyKind::Ptr {
-                            mutability: Mutability::Mutable,
-                            pointee: usize_ty,
-                        }
+                    && matches!(program.types[ret], TyKind::Ptr {
+                        mutability: Mutability::Mutable,
+                        pointee,
+                    } if matches!(program.types[pointee], TyKind::Array { elem, len }
+                        if elem == usize_ty
+                            && matches!(program.types.values[len], Value::Int { bits, .. }
+                                if bits == Intrinsic::START_WORDS)))
                     && safety == Safety::Unsafe
             }
             (Intrinsic::CoreFiles, None) => {

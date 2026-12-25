@@ -10,6 +10,7 @@ use borrowck.effects.check_effects
 use borrowck.instance.{declared, known_by_params, param_region}
 use borrowck.regions.{CONSTANT, Element, PlaceRegions, Points, Region, RegionId, Regions}
 use borrowck.same_regions.{Erased, Same, SameRegions, erased_by}
+use borrowck.withs.{ClosureAsks, check_withs}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.sparse_map.SparseMap
@@ -57,7 +58,7 @@ comptime LoanId = Id[Loan]
 /// A place a reference is made to, which it forbids others to use as it does while it may
 /// be used.
 @derive(Copy, Eq)
-struct Loan {
+pub struct Loan {
     pub place: Place,
     /// The local the reference is written to, or into.
     holder: LocalId,
@@ -65,7 +66,7 @@ struct Loan {
     /// The statement that makes the reference.
     pub at: Point,
     /// Where the reference may be used.
-    region: RegionId,
+    pub region: RegionId,
 }
 
 /// What a region of the signature is of, as the source names it.
@@ -148,7 +149,7 @@ pub struct Borrowck {
     points: Points,
     pub regions: Regions,
     /// The loans, those of one local a run, in the order of the locals.
-    loans: Table[Loan],
+    pub loans: Table[Loan],
     /// The first loan of each local, by the local's index, then how many there are.
     loan_starts: Vec[usize],
     /// Where a loan is used no more, though it was at the point before: in the order of the
@@ -172,11 +173,11 @@ pub struct Borrowck {
     /// The region of each type parameter the body is lent a value of alone, by the
     /// parameter's position: of what such a value refers to, which the body does not see. It
     /// holds the end of each region of the signature a value is hidden in.
-    lent: Vec[(param: usize, region: RegionId)],
+    pub lent: Vec[(param: usize, region: RegionId)],
     /// The region of each type parameter in scope, by its position: of what a reference that a
     /// call takes out of a value of it refers to. No signature shows that but by a value of the
     /// parameter, or by a `dyn` or a `fn` that may hide one.
-    taken: Vec[(param: usize, region: RegionId)],
+    pub taken: Vec[(param: usize, region: RegionId)],
     /// The type parameters the callee being read is handed a value of.
     handed: Vec[usize],
     /// What the result of the call being read depends on, kept between calls.
@@ -195,13 +196,15 @@ pub struct Body {
 }
 
 impl Borrowck {
-    /// Checks a body, `lowered`, and adds what is wrong to `errors`.
+    /// Checks a body, `lowered`, and adds what is wrong to `errors`. `closures` holds what each closure
+    /// written in it asks of it, and takes what it asks where it is one.
     pub fn run(
         program: &mut Program,
         same: &mut SameRegions,
         body: Body,
         lowered: &Lowered,
         destroying: &BitSet[Block],
+        closures: &mut ClosureAsks,
         errors: &mut Vec[SemaError],
     ) {
         let mir = &lowered.mir
@@ -239,7 +242,12 @@ impl Borrowck {
         check.regions.solve(program.heap, mir, destroying, &check.points)
         check.check_same(errors)
         check.check_signature(program.heap, errors)
+        let error_count = errors.len()
         check_effects(&mut check, program.heap, errors)
+        // An implementation that holds what another effect asks through has told it.
+        if errors.len() == error_count {
+            check_withs(&mut check, program.heap, closures, errors)
+        }
         check.flow(program.heap)
         check.check_loans(program.heap, errors)
     }
@@ -533,7 +541,7 @@ impl Borrowck {
         self.regions.place(self.program, self.mir, place, &mut self.derefs, at)
     }
 
-    fn operand(
+    pub fn operand(
         self: &mut Self,
         operand: Operand,
         at: Point,

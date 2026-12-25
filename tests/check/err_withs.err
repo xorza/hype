@@ -1,0 +1,87 @@
+src/main.hype:7:31: error: `by_reference` does not declare `Fs`, and what `fs` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { fs.size() }
+                              ^^^^^^^^^
+src/main.hype:11:31: error: `by_method` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { file.read() }
+                              ^^^^^^^^^^^
+src/main.hype:15:31: error: `by_value` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { file.close() }
+                              ^^^^^^^^^^^^
+src/main.hype:21:31: error: `by_field` does not declare `Fs`, and what `kept` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { kept.file.read() }
+                              ^^^^^^^^^^^^^^^^
+src/main.hype:27:31: error: `by_function` does not declare `Fs`, and what `files` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { read(&files[0]) }
+                              ^^^^^^^^^^^^^^^
+src/main.hype:31:31: error: `by_param` does not declare `Fs`, and a value of a type parameter may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { x.read_all() }
+                              ^^^^^^^^^^^^
+src/main.hype:35:31: error: `by_dyn` does not declare `Fs`, and what `x` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { x.read_all() }
+                              ^^^^^^^^^^^^
+src/main.hype:39:31: error: `by_what_a_param_gives` does not declare `Fs`, and a value of a type parameter may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { x.file().read() }
+                              ^^^^^^^^^^^^^^^
+src/main.hype:43:31: error: `by_what_a_dyn_gives` does not declare `Fs`, and what `x` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { x.file().read() }
+                              ^^^^^^^^^^^^^^^
+src/main.hype:49:31: error: `by_what_a_fn_gives` does not declare `Fs`, and what `maker` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { (maker.make)().read() }
+                              ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:54:31: error: `by_hidden_param` does not declare `Fs`, and a value of a type parameter may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { hidden.read_all() }
+                              ^^^^^^^^^^^^^^^^^
+src/main.hype:59:38: error: `in_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { run(|| file.read()) }
+                                     ^^^^^^^^^^^
+src/main.hype:63:45: error: `in_closures` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { run(|| run(|| file.read()) + run(|| x.read_all())) }
+                                            ^^^^^^^^^^^
+src/main.hype:63:67: error: `in_closures` does not declare `Fs`, and a value of a type parameter may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { run(|| run(|| file.read()) + run(|| x.read_all())) }
+                                                                  ^^^^^^^^^^^^
+src/main.hype:67:47: error: `in_moved_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { run_mut(move || file.close()) }
+                                              ^^^^^^^^^^^^
+src/main.hype:72:20: error: `in_let_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        let f = || file.read()
+                   ^^^^^^^^^^^
+src/main.hype:79:31: error: `given_to_let_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        let f = |file: &File| file.read()
+                              ^^^^^^^^^^^
+src/main.hype:88:49: error: `given_beside_its_own` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        let f = |a: &File, b: &File| a.number + b.read()
+                                                ^^^^^^^^
+src/main.hype:96:35: error: `Twice.twice` does not declare `Fs`, and a value of a type parameter may ask its caller's, which no `with` replaces
+        with Fs = Disk(base: 1) { self.once() }
+                                  ^^^^^^^^^^^
+src/main.hype:101:75: error: `in_declared_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+fn in_declared_closure(file: &File) -> i64 { under(|given| given.read() + file.read()) }
+                                                                          ^^^^^^^^^^^
+src/main.hype:105:35: error: `in_with_of_closure` does not declare `Fs`, and what `file` holds may ask its caller's, which no `with` replaces
+        with Fs = Disk(base: 1) { file.read() }
+                                  ^^^^^^^^^^^
+src/main.hype:111:54: error: `in_lock` does not declare `Fs`, and what `lock` holds may ask its caller's, which no `with` replaces
+    with Fs = Disk(base: 1) { lock.with_value(|file| file.read()) }
+                                                     ^^^^^^^^^^^
+src/main.hype:116:31: error: `in_let_lock` does not declare `Fs`, and what `lock` holds may ask its caller's, which no `with` replaces
+        let f = |file: &File| file.read()
+                              ^^^^^^^^^^^
+src/main.hype:124:24: error: the `fn` type of this closure does not declare `dyn Fs`, and what `given` holds may ask its caller's
+    over(file, |given| given.read()) + over(file, read)
+                       ^^^^^^^^^^^^
+src/main.hype:124:51: error: the `fn` type of this closure does not declare `dyn Fs`, and what `file` holds may ask its caller's
+    over(file, |given| given.read()) + over(file, read)
+                                                  ^^^^
+src/main.hype:128:28: error: the `fn` type of this closure does not declare `dyn Fs`, and what `given` holds may ask its caller's
+    let f = |given: &File| given.read()
+                           ^^^^^^^^^^^^
+src/main.hype:134:35: error: the `fn` type of this closure does not declare `dyn Fs`, and what `given` holds may ask its caller's
+        with Fs = Disk(base: 1) { given.read() }
+                                  ^^^^^^^^^^^^
+src/main.hype:143:43: error: `<Folder as Destroy>.destroy` does not declare `Fs`, and what `self` holds may ask its caller's, which no `with` replaces
+        with Fs = Disk(base: 1) { let n = self.file.read() }
+                                          ^^^^^^^^^^^^^^^^
+src/main.hype:152:13: error: `both` does not declare `Fs`, and what `a` holds may ask its caller's, which no `with` replaces
+        n + a.read()
+            ^^^^^^^^
