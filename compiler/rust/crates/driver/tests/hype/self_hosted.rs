@@ -1218,6 +1218,43 @@ fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
     hold(&checks);
 }
 
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
+    let entry = "allow_effects = (Net: [\"mona.client\"])";
+    let manifest = "name = \"mona.app\"\n";
+    let package = format!("{manifest}{entry}\n");
+    let group = format!("members = [\"app\"]\n{entry}\n");
+    let main = b"fn main() { let allow_effects = 1_u8 }\n";
+    let root = SCRATCH.folder(
+        "self/effect_lists",
+        &[
+            ("alone/package.hype", package.as_bytes()),
+            ("alone/src/main.hype", main),
+            ("group/workspace.hype", group.as_bytes()),
+            ("group/app/package.hype", manifest.as_bytes()),
+            ("group/app/src/main.hype", main),
+        ],
+    );
+    for (folder, file, kind) in [
+        ("alone", "package", "manifest"),
+        ("group", "workspace", "workspace"),
+    ] {
+        let refused = format!(
+            "{file}.hype:2:1: error: a {kind} has no key of this name\n{entry}\n^^^^^^^^^^^^^\n"
+        );
+        for compiler in checkers() {
+            let expected = if compiler == COMPILER.as_path() {
+                printed("")
+            } else {
+                gave(1, "", &refused)
+            };
+            let run = ended(Command::new(compiler).arg("check"), &root.join(folder));
+            assert_eq!(run, expected, "{compiler:?}, {folder}");
+        }
+    }
+}
+
 /// What a workspace's file gets wrong, and what a member of it does.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

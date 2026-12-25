@@ -1,7 +1,7 @@
 # `hype.crypto` and `hype.tls`
 
-Two packages apart from `std`: cryptography translated line by line from code that was audited, and TLS over it. What was compared and measured is
-[here](research/2026-12-24-cryptography-tls-http.md).
+Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto`, cryptography translated line by line from code that was audited, and
+`library/tls`, TLS over it. What was compared and measured is [here](research/2026-12-24-cryptography-tls-http.md).
 
 ## Decided one by one
 
@@ -20,32 +20,46 @@ Two packages apart from `std`: cryptography translated line by line from code th
 - **macOS and Windows are asked whether a certificate is trusted, and on Linux webpki decides, by the system's list.** So what the machine's owner
   trusts or distrusts counts, as in Go. Refused: the system's lists read and judged by our code, which leave out what is distrusted; a list in the
   package, which ages with the program. Cost: a certificate may pass on one system and not on another.
-- **The two are one repository, apart from this one, and [`hype.http`](proposal-http.md) another**, as the first two change for a mended hole and the
-  third for a feature. A program raises `hype.tls` in its own manifest and waits for no release of `hype.http`. Refused: `library/`, by which a mended
-  hole is a version of `std` too. Cost: a change of `std` that they need is two commits.
+- **The two are in `library/`, and so is [`hype.http`](proposal-http.md).** What they need of `std`, of `core`, of the compiler or of each other is one
+  commit with them, and a change of the compiler by which a secret decides a branch fails the CI of that change. Go has
+  [`crypto/tls`](https://pkg.go.dev/crypto/tls) and [`net/http`](https://pkg.go.dev/net/http) beside its compiler, and Zig its
+  [`std.crypto.tls`](https://ziglang.org/documentation/master/std/). Refused: a repository of the two and another of `hype.http`, by which a change of
+  `std` that they need is two commits, and what the compiler makes of them is seen after its release. Cost: [one tag is the version of
+  all](DESIGN.md#packages), so a mended hole is a release of `std`, of `hype.http` and of the compiler, as Go's [minor
+  ones](https://go.dev/doc/devel/release) are, and who raises `hype.tls` raises all of them that it uses, with what is new in each.
+- **Each is a package, and no part of `std`**, so a program that names neither checks none of their lines.
 - **Every processor that starts a Hype program has AES and the product without carries**, by a [decision of the language](DESIGN.md), so there is one
   AES and no question to the processor. Refused: two operations on plain words, half the speed; none until TLS is measured, 169 MB/s.
 
 ## What makes it as safe as it can be
 
-- **A translation has no audit, and says so.** The README names the source, its commit and its audits, and that nobody has audited the translation.
+- **A translation has no audit, and says so.** The README in each package's folder names the source, its commit and its
+  audits, and that nobody has audited the translation.
 - **It keeps to its source**: the same files, functions, names and order, so a reader compares the two side by side, and a change there is carried
   over. Each file names the commit it is of. What differs, as a slice for a pointer or a named result for two, is listed in one place with its reason.
   Refused: code as Hype would have it, which nobody can compare.
 - **rustls is taken from its newest release when that batch begins**, not from its main branch. Once a day CI lists the changes to each translated
   file since the commit it names, and no version is released while one is neither carried over nor said not to matter. rustls has
-  [advisories](https://github.com/rustls/rustls/security/advisories) of its own each year.
+  [advisories](https://github.com/rustls/rustls/security/advisories) of its own each year. Cost: a change there holds up a release of `std` and of the
+  compiler, until somebody has read it.
 - **It is held to more than its source's tests**: those, NIST's vectors, [Wycheproof](https://github.com/C2SP/wycheproof)'s, and made inputs given to
   it and to the original, whose bytes have to be the same. AES by the processor's instructions is held to the bodies those have in `core`. TLS runs
   BoringSSL's [`bogo`](https://github.com/rustls/rustls/tree/main/bogo), as rustls does, and connects to OpenSSL and Go both ways.
 - **Each function that takes a secret runs under Valgrind with the secret marked as undefined**, as
   [BoringSSL's](https://boringssl.googlesource.com/boringssl/+/a6a049a6fb51a052347611d41583a0622bc89d60) do, so a branch or an address made of it
-  fails CI on Linux. The marks are calls of a C library, in a program of the repository that is no part of either package.
+  fails CI on Linux. The marks are calls of a C library, in a program of this repository that is no part of either package.
 - **Neither package has `unsafe` code but `hype.tls`'s calls of the system for a certificate**, which stand in a module of their own.
 - **A program's keys come from `Random`**, the system's unless its caller put another there, as is [decided](../library/AGENTS.md).
 
 ## Mine, to be refused
 
+- **Their own tests, those of the source and NIST's vectors, run with the workspace's, and the rest in a job of CI apart**: Wycheproof, the bytes of
+  the originals, `bogo`, Valgrind, and OpenSSL and Go at the other end. It runs for every push, as the compiler makes the code they judge. So the
+  gate on a developer's machine needs neither Go nor OpenSSL. Cost: a mistake that only these find is told by CI alone.
+- **What that job compares with is fetched by it, at a commit named here, and not kept in the repository.** Who names `std` fetches every file of a
+  commit, 36 MB before they are packed, and Wycheproof's for these algorithms are 34 MB more. Cost: that job needs the network.
+- **The compiler in Rust is not held to the two**, as it knows [only what the compiler in Hype uses](DESIGN.md), which is neither, nor `async`. It parses
+  them, as it does every file here. Cost: there is no second opinion on their check.
 - **X25519MLKEM768 is there from the start**, as most connections to large sites have it, and what is recorded today is read once a quantum computer
   can. Cost: 1,100 lines, and the 700 of SHA-3.
 - **Left out**: QUIC and ECH of rustls; TLS 1.0 and 1.1, CBC, 3DES, RC4, DSA, P-224 and P-521. MD5 and SHA-1 are there for protocols that name them,
@@ -73,16 +87,19 @@ Two packages apart from `std`: cryptography translated line by line from code th
 - **There are ALPN, a server's name, resumption, and certificates of a client.** The sessions lie in the client's settings, of 256 names at most, as
   rustls'. Left out too: early data, which can be sent again by whoever recorded it, a log of the keys, and compressed certificates.
 - **The licenses are those of the sources**: BSD for Go's part, with fiat-crypto's own notice, MIT for rustls',
-  [ISC](https://raw.githubusercontent.com/rustls/webpki/main/LICENSE) for webpki's. Each folder has its text.
+  [ISC](https://raw.githubusercontent.com/rustls/webpki/main/LICENSE) for webpki's. Each folder has its text, and the
+  README of the repository names them, as it does Unicode's.
 
 ## Batches
 
-1. Hashes, HMAC, HKDF, ChaCha20-Poly1305, and what holds each to its source. The pattern for all others is set here.
+1. `library/crypto`, a member of the workspace: hashes, HMAC, HKDF, ChaCha20-Poly1305, and what holds each to its source. The pattern for all others is
+   set here. That the library is `core` and `std` alone is mended in [`DESIGN.md`](DESIGN.md), the root's `AGENTS.md`, the
+   library's, and the test that adds a release.
 2. X25519, ML-KEM, P-256 and P-384, Ed25519, and RSA.
 3. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
-4. webpki, and the three systems' trust.
+4. `library/tls`, with webpki and the three systems' trust.
 5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
 6. The server of 1.3, resumption and certificates of a client.
 7. TLS 1.2, both sides.
 
-An audit comes before a version `1.0.0`, or the README goes on saying that there was none.
+A version says nothing of an audit, as it is that of `std` and the compiler too: the README of each package says that there was none until there is one.

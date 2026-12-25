@@ -45,6 +45,11 @@ impl Shape for Named {
 
 fn unkept[T: Shape](shape: &T) -> &Str from static { shape.plain() }
 
+fn without_impl[T: Shape](shape: &T) -> &Str from static { Self.name() }
+fn no_receiver[T: Shape](shape: &T) -> &Str from static { T.name() }
+fn self_name[T](item: &T) -> &Str from static { Self.name }
+fn type_name[T](item: &T) -> &Str from static { T.name }
+
 effect Words {
     fn next(self: &mut Self) -> &Str from static
     fn after(self: &mut Self, word: &Str) -> &Str from static
