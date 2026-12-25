@@ -458,7 +458,7 @@ pub(parent) fn call(
             },
             .Struct => return struct_value(checker, def, written, args, node),
             .Enum | .Trait | .Effect => { checker.expected(Expected.Function, callee) },
-            .Comptime => {
+            .Comptime | .ExternLet => {
                 let place = place(checker, callee, Expect.Anything)
                 return call_fn(checker, place, callee, args, node)
             },
@@ -845,7 +845,9 @@ fn type_named(
                 .Fn | .ExternFn => fail nothing_after_dot(checker, base),
                 .Closure => panic("a closure has no name a program writes"),
                 .Effect => Ok((before: BeforeDot.Effect(def), stated: written)),
-                .Comptime => { panic("a comptime binding before a dot is a value") },
+                .Comptime | .ExternLet => {
+                    panic("a constant or a variable before a dot is a value")
+                },
                 .TypeName => panic("a name for a type is gone through"),
                 .AssocType => { panic("an associated type is named after its type") },
             }

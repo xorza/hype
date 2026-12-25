@@ -97,6 +97,21 @@ extern unsafe "a" fn misplaced()
 err_items.hype:46:15: error: expected `fn`, found a string
 extern unsafe "a" fn misplaced()
               ^
+err_items.hype:48:30: error: expected `:`, found the end of the line
+unsafe extern "a" let untyped
+                             ^
+err_items.hype:50:35: error: expected the end of the line, found `=`
+unsafe extern "a" let valued: i32 = 1
+                                  ^
+err_items.hype:52:22: error: expected a name, found `:`
+unsafe extern "a" mut: i32
+                     ^
+err_items.hype:54:25: error: expected `fn`, found `let`
+async unsafe extern "a" let waited: i32
+                        ^^^
+err_items.hype:56:1: error: expected an item, found `unsafe`
+unsafe let own: i32
+^^^^^^
 
 File
   items:
@@ -207,5 +222,12 @@ File
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=put
       ret: Name i32
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=escaped
+    Error
+    Error
+    ExternLet visibility=Private safety=Unsafe library=a mutability=Shared name=untyped
+      ty: Error
+    ExternLet visibility=Private safety=Unsafe library=a mutability=Shared name=valued
+      ty: Name i32
+    Error
     Error
     Error

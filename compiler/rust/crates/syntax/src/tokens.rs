@@ -24,14 +24,18 @@ impl Tokens {
     }
 
     /// Whether a file of the text `text` holds what the compiler in Hype alone checks, one of the
-    /// words `async` and `await` or the library of an `extern`: this one leaves it out of its package.
+    /// words `async` and `await`, the library of an `extern` or a variable of one: this one leaves it out of its package.
     pub fn leaves_out(text: &str) -> bool {
         let kinds = Self::lex(text, &mut Vec::new()).kinds;
         kinds.contains(&TokenKind::KwAsync)
             || kinds.contains(&TokenKind::KwAwait)
-            || kinds
-                .windows(2)
-                .any(|pair| pair == [TokenKind::KwExtern, TokenKind::StrStart])
+            || kinds.windows(2).any(|pair| {
+                pair[0] == TokenKind::KwExtern
+                    && matches!(
+                        pair[1],
+                        TokenKind::StrStart | TokenKind::KwLet | TokenKind::KwMut
+                    )
+            })
     }
 
     pub(crate) const fn new() -> Self {

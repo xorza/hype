@@ -482,13 +482,17 @@ impl Machine for A64Assembler {
         self.push_linked(add, RelocationKind.AddLo12, target)
     }
 
+    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named]) {
+        self.address_of(to, import)
+        self.load(Width.X, Extension.Zero, to, Mem(base: to, offset: 0))
+    }
+
     fn call(self: &mut Self, target: Id[Named]) {
         self.push_linked(Inst.Bl(0), RelocationKind.Call26, target)
     }
 
     fn call_import(self: &mut Self, import: Id[Named], variadic_floats: Option[usize]) {
-        self.address_of(TEMP, import)
-        self.load(Width.X, Extension.Zero, TEMP, Mem(base: TEMP, offset: 0))
+        self.address_of_import(TEMP, import)
         self.push(Inst.Blr(TEMP))
     }
 

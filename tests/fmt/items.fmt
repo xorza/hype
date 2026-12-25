@@ -246,6 +246,10 @@ export struct Seen { pub(parent) a: i32, export b: i32 }
 pub(parent) fn near() { }
 pub(parent) async unsafe fn all() { }
 unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
+/// Of a library.
+@deprecated("x")
+pub(parent) unsafe extern "libc.so.6" mut optind: i32
+unsafe extern let stdout: *mut u8
 pub(parent) comptime NEAR = 1
 
 /// Of a test.

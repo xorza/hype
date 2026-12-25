@@ -388,3 +388,19 @@ File
           ty: Unary op=Deref
             operand: Name u8
       ret: Name i32
+    ExternLet visibility=Parent safety=Unsafe library=libc.so.6 mutability=Shared name=stdout
+      docs:
+        Doc /// A variable of a library.
+      when: When
+        condition: Binary op=Eq
+          lhs: Field name=os
+            base: Name target
+          rhs: Field name=Linux
+            base: Name Os
+      ty: Unary op=DerefMut
+        operand: Name u8
+    ExternLet visibility=Private safety=Unsafe library=libc.so.6 mutability=Mutable name=optind
+      ty: Name i32
+    ExternLet visibility=Private safety=Safe mutability=Shared name=__stdoutp
+      ty: Unary op=DerefMut
+        operand: Name u8

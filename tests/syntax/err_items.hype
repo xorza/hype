@@ -44,3 +44,13 @@ unsafe extern "a\n" fn escaped()
 extern "a" struct Q { }
 
 extern unsafe "a" fn misplaced()
+
+unsafe extern "a" let untyped
+
+unsafe extern "a" let valued: i32 = 1
+
+unsafe extern "a" mut: i32
+
+async unsafe extern "a" let waited: i32
+
+unsafe let own: i32

@@ -90,6 +90,7 @@ fn declared_name(ast: &Ast, node: NodeId) -> TokenId {
         .Effect(name:, ..) |
         .AssocType(name:, ..) |
         .ComptimeLet(name:, ..) |
+        .ExternLet(name:, ..) |
         .Labeled(name:, ..) |
         .TypeParam(name:, ..) |
         .ValueParam(name:, ..) => name,
@@ -125,6 +126,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option[TyId] {
     let def = def_of(program, node)?
     match program.signatures[def], program.defs[def].kind {
         .Done(Ok(signature)), .Fn | .ExternFn => Some(signature.ret),
+        .Done(Ok(signature)), .ExternLet => Some(program.pointee(signature.ret)),
         // Its declaration has something wrong, or it is no function.
         _, _ => None,
     }

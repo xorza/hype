@@ -27,6 +27,8 @@ export enum SymbolKind {
     AssocType,
     Impl,
     Constant,
+    /// Of a library.
+    Variable,
     /// A line of a manifest.
     Entry,
 }
@@ -90,6 +92,9 @@ impl Outline {
             },
             .ComptimeLet(docs:, name:, ..) => {
                 self.named(id, docs, name, SymbolKind.Constant, None)
+            },
+            .ExternLet(docs:, name:, ..) => {
+                self.named(id, docs, name, SymbolKind.Variable, None)
             },
             .Entry(key:, ..) => self.named(id, NO_NODES, key, SymbolKind.Entry, None),
             .Impl(docs:, implemented:, ty:, items:, ..) => {

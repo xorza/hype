@@ -753,7 +753,8 @@ impl Parser {
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
     /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
-    /// and `unsafe` a block. `extern` and `unsafe fn` start nothing else.
+    /// and `unsafe` a block. `extern`, which starts a variable of a library too, and `unsafe fn` start
+    /// nothing else.
     fn at_function(self: &Self) -> bool {
         mut n = 0_usize
         mut is_unsafe = false
@@ -867,9 +868,11 @@ impl Parser {
             Safety.Safe
         }
         let is_type_item = self.at_type_item()
-        let is_statement = self.at(TokenKind.KwUse) ||
-            self.at(TokenKind.KwLet) ||
-            self.at(TokenKind.KwMut)
+        let is_variable = self.at(TokenKind.KwLet) || self.at(TokenKind.KwMut)
+        if is_variable && words.linkage == Linkage.Extern && words.asyncness == Asyncness.Plain {
+            return self.extern_let(start, marks, words)
+        }
+        let is_statement = !has_words && (is_variable || self.at(TokenKind.KwUse))
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
         let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item || self.at_test() {
             visibility != Visibility.Private
@@ -888,7 +891,7 @@ impl Parser {
         if self.at(TokenKind.KwFn) {
             return self.function(start, marks, words)
         }
-        // After `extern`, which starts nothing but a function.
+        // After `extern`, which starts a function or a variable alone.
         if has_words {
             self.expected(Expected.Token(TokenKind.KwFn))
             return self.error_line(start)
@@ -921,6 +924,33 @@ impl Parser {
                 self.error_line(start)
             },
         }
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {
+        let mutability = if self.at(TokenKind.KwMut) {
+            Mutability.Mutable
+        } else {
+            Mutability.Shared
+        }
+        self.skip()
+        let name = self.name() else { return self.error_line(start) }
+        self.expect(TokenKind.Colon).drop()
+        let ty = expression.ty(self)
+        self.finish(
+            start,
+            Node.ExternLet(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                when: marks.when,
+                visibility: words.visibility,
+                safety: words.safety,
+                library: words.library,
+                mutability:,
+                name:,
+                ty:,
+            ),
+        )
     }
 
     /// An `Error` node for an item or a statement that cannot be read: the rest of its line.

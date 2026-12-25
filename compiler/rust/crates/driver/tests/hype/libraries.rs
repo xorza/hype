@@ -199,7 +199,33 @@ int foo_links(const struct link *at) {
     return sum;
 }
 
+int foo_count = 7;
+int *foo_at = &foo_count;
+const double foo_half = 0.5;
+struct link foo_first = {2, NULL, 3};
+const char foo_name[4] = \"abc\";
+
+void foo_more(void) { foo_count += 10; }
+
 void foo_say(int n) { printf(\"said %d\\n\", n); }
+";
+    const OF_WINDOWS: &str = "\
+use std.out.Out
+
+unsafe extern \"msvcrt.dll\" mut _fmode: i32
+unsafe extern \"msvcrt.dll\" fn _set_fmode(mode: i32) -> i32
+unsafe extern \"msvcrt.dll\" fn _get_fmode(mode: *mut i32) -> i32
+
+fn main() uses Out {
+    unsafe {
+        mut found = 1_i32
+        _set_fmode(0x4000).drop()
+        let set = _fmode
+        _fmode = 0x8000
+        _get_fmode(&mut found).drop()
+        Out.print(\"${set} ${found}\")
+    }
+}
 ";
     const PROGRAM: &str = "\
 use std.out.Out
@@ -214,6 +240,12 @@ unsafe extern \"PATH\" fn foo_say(n: i32)
 unsafe extern \"PATH\" fn foo_find(from: *mut i32, count: i32, wanted: i32) -> Option[*mut i32]
 unsafe extern \"PATH\" fn foo_nulls(a: Option[*i32], b: Option[*i32], count: i32, ...) -> i32
 unsafe extern \"PATH\" fn foo_links(at: Option[*Link]) -> i32
+unsafe extern \"PATH\" fn foo_more()
+unsafe extern \"PATH\" mut foo_count: i32
+unsafe extern \"PATH\" let foo_at: *mut i32
+unsafe extern \"PATH\" let foo_half: f64
+unsafe extern \"PATH\" let foo_first: Link
+unsafe extern \"PATH\" let foo_name: Array[u8, 4]
 
 @layout(c)
 struct Link { value: i8, next: Option[*Link], more: i16 }
@@ -244,12 +276,27 @@ fn main() -> u8 uses Out, Threads {
         let first: *Link = &first
         Out.print(\"${foo_links(Some(first))} ${foo_links(None)}\")
     }
+    unsafe {
+        foo_count += 1
+        let before = foo_count
+        foo_more()
+        Out.print(\"${before} ${foo_count}\")
+        *foo_at = 40
+        Out.print(\"${foo_count} ${foo_half} ${foo_first.value} ${foo_first.more} ${foo_name[2]}\")
+    }
     unsafe { foo_say(5) }
     3
 }
 ";
-    // Windows' machine has no `cc`, and its libraries are called in every program there.
+    // Windows' machine has no `cc`, and the functions of its libraries are called in every program there.
     if *HOST == WINDOWS {
+        let program = Program::of_case(
+            "self/library_of_c",
+            "app",
+            &format!("//- package\n{MANIFEST}//- main\n{OF_WINDOWS}"),
+        );
+        let ran = hype(&program.above, &["run", &program.name]);
+        assert_eq!(transcript(ran), "16384 32768\n--- status 0\n");
         return;
     }
     let path = if HOST.ends_with("macos") {
@@ -264,7 +311,8 @@ fn main() -> u8 uses Out, Threads {
     let program = Program::of_case(group, "app", &text);
     // Of the nulls `b` is the second and `None` the fourth: 10 and 1000. 1 and 2, then 3 and 4: 12 * 100 + 34.
     // 5 * 0.5 + (1 + 2 + 3 + 4 + 5), then -1 + 20 - 300 + 4000 + 26 + 90000 - 700000 + 3000000.
-    let expected = "42\n17.5\n2393745\n0\n60 true\n1010\n1234 0\nsaid 5\nended\n";
+    let expected =
+        "42\n17.5\n2393745\n0\n60 true\n1010\n1234 0\n8 18\n40 0.5 2 3 99\nsaid 5\nended\n";
     let hosts = if LINUX_HOSTS.is_empty() {
         &[*HOST][..]
     } else {

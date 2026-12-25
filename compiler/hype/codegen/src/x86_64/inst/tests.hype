@@ -180,6 +180,8 @@ test "an address is a base and an offset in as few bytes as hold it" fn(heap: He
     )
     encodes(heap, Inst.LeaRip(RAX), "lea rax, [rip + 0]", "48 8d 05 00 00 00 00")
     encodes(heap, Inst.LeaRip(R15), "lea r15, [rip + 0]", "4c 8d 3d 00 00 00 00")
+    encodes(heap, Inst.LoadRip(RAX), "mov rax, qword ptr [rip + 0]", "48 8b 05 00 00 00 00")
+    encodes(heap, Inst.LoadRip(R15), "mov r15, qword ptr [rip + 0]", "4c 8b 3d 00 00 00 00")
 }
 
 /// The low bytes of `rsi` and `rdi` are named with a prefix.

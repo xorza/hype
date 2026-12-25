@@ -13,12 +13,13 @@ use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
 use machine.{BranchStep, Machine, Place, Places, Step}
-use names.{Item, Names}
+use names.{Item, Named, Names}
 use plan.{Action, Plan, Reads}
 use registers.{Need, Needs, Registers}
 use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
+use sema.program.def.DefId
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.signature.Arity
 
@@ -182,6 +183,10 @@ impl[M: Machine] Emitter[M] {
                 match inst.op {
                     .Const(bits) => self.asm.constant(to, bits),
                     .Slot(slot) => self.asm.frame_address(to.reg(), self.frame.slot(slot)),
+                    .Name(.Import(def)) => {
+                        let name = self.import(def)
+                        self.asm.address_of_import(to.reg(), name)
+                    },
                     .Name(name) => {
                         let name = self.names.data(name)
                         self.asm.address_of(to.reg(), name)
@@ -190,6 +195,11 @@ impl[M: Machine] Emitter[M] {
                 }
             },
         }
+    }
+
+    /// The function or the variable `def` of a library.
+    fn import(self: &mut Self, def: DefId) -> Id[Named] {
+        self.names.import(self.program.name(def), self.program.library_of(def))
     }
 
     fn moves(self: &mut Self, run: Run) {
@@ -220,7 +230,7 @@ impl[M: Machine] Emitter[M] {
                 },
                 .Extern(callee) => {
                     let def = program.instances[callee].def
-                    let name = self.names.import(program.name(def), program.library_of(def))
+                    let name = self.import(def)
                     let is_variadic = program.arity(def) == Arity.Variadic
                     let passed = self.selected.needs[value.index()].passed
                     let floats = is_variadic.then(|| self.float_count(passed))

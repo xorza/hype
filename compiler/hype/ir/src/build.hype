@@ -18,6 +18,7 @@ use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
 use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
 use sema.program.Program
+use sema.program.def.DefKind
 use sema.program.frame.Frame
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
@@ -1238,6 +1239,11 @@ impl Building {
                     let def = program.instances[called].def
                     if program.target.os == Os.Linux && program.library_of(def) is None {
                         fail Unbuilt.NoExtern(def)
+                    }
+                    if program.defs[def].kind == DefKind.ExternLet {
+                        let address = self.push(Op.Name(Name.Import(def)), Class.Word)
+                        self.write_scalar(dest, Scalar.Pointer, address)
+                        return Ok(())
                     }
                     (callee: Callee.Extern(called), state: None)
                 } else {

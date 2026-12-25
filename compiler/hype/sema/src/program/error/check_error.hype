@@ -124,6 +124,8 @@ pub enum CheckError {
     UnsafeCall(at: Location),
     /// What a pointer points to, read or written outside an `unsafe` block. `at` is the `*`.
     UnsafeDeref(at: Location),
+    /// A variable of a library named outside an `unsafe` block.
+    UnsafeVariable(at: Location),
     /// An `unsafe fn` given where a `fn` type is taken, which is called outside a block.
     UnsafeFnValue(at: Location),
     /// `*mut x`, where a value is. `at` is all of it.
@@ -571,6 +573,13 @@ impl CheckError {
                 message: String.from(
                     program.heap,
                     "what a pointer points to is read and written in an `unsafe` block",
+                ),
+                location: at,
+            ),
+            .UnsafeVariable(at) => (
+                message: String.from(
+                    program.heap,
+                    "a variable of a library is read and written in an `unsafe` block",
                 ),
                 location: at,
             ),

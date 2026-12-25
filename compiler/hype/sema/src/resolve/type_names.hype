@@ -155,7 +155,7 @@ fn item_head(resolver: &Resolver, def: DefId) -> Head {
         // A trait and an effect too, so one is told to be no type.
         .Struct | .Enum | .Trait | .Effect | .TypeName => Head.Ty,
         .Comptime => Head.Binding(def),
-        .Fn | .ExternFn | .AssocType | .Closure => Head.Value,
+        .Fn | .ExternFn | .ExternLet | .AssocType | .Closure => Head.Value,
     }
 }
 

@@ -338,6 +338,12 @@ impl Collector {
                 visibility:,
                 attributes: Some(attributes),
             ),
+            .ExternLet(attributes:, visibility:, name:, ..) => (
+                kind: DefKind.ExternLet,
+                name:,
+                visibility:,
+                attributes: Some(attributes),
+            ),
             .Labeled(name:, ..) => (
                 kind: DefKind.Comptime,
                 name:,

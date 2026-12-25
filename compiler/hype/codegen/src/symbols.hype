@@ -47,7 +47,7 @@ pub struct Symbols {
     heap_state: Option[DatumId],
     /// The words the program's start writes, `start_data`'s.
     start_data: Option[DatumId],
-    /// The functions of the system's library the code calls, by their names.
+    /// What the code names of libraries, by its name and its library's.
     imports: Map[String, ImportId],
     /// The files the functions are written in.
     sources: Map[FileId, Id[Source]],
@@ -88,10 +88,10 @@ impl Symbols {
         id
     }
 
-    /// The function of a library, or of the system's where that is `None`, of the name C has it
-    /// under: imported once, however many calls name it.
+    /// The function or the variable of a library, or of the system's where that is `None`, of the name C
+    /// has it under: imported once, however often it is named.
     fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
-        // No name of a function has a space in it.
+        // No name of either has a space in it.
         let key = String.from(self.heap, "${name} ${library else { "" }}")
         if self.imports.get(key.as_str()) is Some(id) {
             return *id
@@ -123,6 +123,7 @@ impl Symbols {
                 self.object.add_datum(names.text_of(text).as_bytes(), 1, DatumKind.ReadOnly)
             },
             .Data(name) => match name {
+                .Import(..) => panic("what is of a library is no data of the program"),
                 .Text(id) => self.text(program, id),
                 .Global(id) => self.global(program, id),
                 .Table(id) => self.table(program, id),

@@ -109,6 +109,7 @@ fn kind_of(node: Node) -> NameKind {
         .AssocType(..) => NameKind.TypeName,
         .TypeParam(..) => NameKind.TypeParameter,
         .ComptimeLet(..) | .Labeled(..) | .ValueParam(..) => NameKind.Constant,
+        .ExternLet(..) => NameKind.Variable,
         .FieldDecl(..) => NameKind.Field,
         node => panic("${node.name()} declares no name"),
     }

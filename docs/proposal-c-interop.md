@@ -1,6 +1,6 @@
 # The rest of C
 
-A function that C calls back, a struct passed by value and a library's data. Facts and sources are
+A function that C calls back and a struct passed by value. Facts and sources are
 [here](research/2026-12-24-c-musl-paths-case-bench.md#a-struct-passed-by-value). Not here, until a program needs it: a union, which by pointer is an
 array of its size, and a library written in Hype that C loads.
 
@@ -17,13 +17,11 @@ unsafe extern fn by_age(a: *u8, b: *u8) -> i32 {
     let b: *Person = b.cast()
     unsafe { (*a).age - (*b).age }
 }
-
-unsafe extern "libc.so.6" let stdout: *mut u8
 ```
 
 ## Decided
 
-- **All three are built.** Refused: a struct by value once a library needs it, by which raylib and its like take a wrapper in C. Cost: a rule for each
+- **Both are built.** Refused: a struct by value once a library needs it, by which raylib and its like take a wrapper in C. Cost: a rule for each
   of the four targets.
 
 ## A function that C calls
@@ -59,22 +57,9 @@ Mine, to be refused:
 - **It is held to a C compiler**: structs made at random, passed to C and back on each target, their bytes compared. `cc` compiles them, as for the
   test of a library today, and on Windows, which has none, `rustc` does, with `#[repr(C)]` and `extern "C"`.
 
-## A library's data
-
-- **`unsafe extern "lib" let name: T` names a variable of a library**, read in `unsafe` code. `unsafe extern "lib" mut` is one that may be written
-  too. Refused: a function that gives its address, by which the loader is asked at run time.
-- **It is the place a raw pointer points to**, a `*T` by `let` and a `*mut T` by `mut`, so each read asks memory again, as the library may have
-  changed it. `T` is what a field of `@layout(c)` may be. As through a pointer, no effect is stated.
-- **One that a library has for each thread cannot be named**: the loader gives a wrong address and says nothing. `errno` is reached by C's function,
-  `__errno_location` on Linux, `__error` on macOS, `_errno` on Windows.
-- The program reads its address from the loader's table, so nothing is copied into the executable. One name from two libraries is an error, as for
-  functions.
-- `stdout` of glibc is one such, `__stdoutp` of macOS too, and Windows' C library has a function in its place.
-
 ## Batches
 
-1. A library's data.
-2. A function that C calls.
-3. A struct by value.
+1. A function that C calls.
+2. A struct by value.
 
 It is built in the compiler in Hype alone. The one in Rust parses it, and leaves out each file that has it, as it does one that names a library.

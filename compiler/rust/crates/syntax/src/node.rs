@@ -431,6 +431,20 @@ nodes! {
         ty: NodeId,
         items: NodeList,
     },
+    /// `unsafe extern "libc.so.6" let stdout: *mut u8`: a variable of another language's library, which
+    /// `mut` in the place of `let` says may be written.
+    ExternLet {
+        docs: NodeList,
+        attributes: NodeList,
+        when: Option<NodeId>,
+        visibility: Visibility,
+        safety: Safety,
+        /// The text between the quotes after `extern`.
+        library: Option<TokenId>,
+        mutability: Mutability,
+        name: TokenId,
+        ty: NodeId,
+    },
     /// `use world.map`, or `use world.{map, Tile}`, whose `names` stand after `path` each. With no
     /// braces there are none. The path is a `Name`, or `Field`s of one.
     Use { path: NodeId, names: NodeList },

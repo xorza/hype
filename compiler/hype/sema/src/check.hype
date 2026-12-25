@@ -15,7 +15,7 @@ use check.iteration.{for_, range_value}
 use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
 use check.operator.{binary, unary}
-use check.place.{field, index}
+use check.place.{field, index, library_variable}
 use check.reflection.{comptime_for, holds_fields, reflected_value}
 use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
@@ -310,6 +310,7 @@ impl Checker {
     pub fn definition(self: &mut Self, def: DefId) {
         match self.names.program.defs[def].kind {
             .Fn | .ExternFn => self.function(def),
+            .ExternLet => signature(&mut self.names, def).drop(),
             .Comptime if !self.names.program.generics[def].is_empty() => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
@@ -1303,6 +1304,7 @@ impl Checker {
                 .Effect => return reference_to_effect(self, def, node),
                 .Struct | .Enum | .Trait => { },
                 .Comptime => return comptime_value(self, def, node),
+                .ExternLet => return library_variable(self, def, node),
                 .AssocType => panic("an associated type is named after its type"),
                 .Closure => panic("a closure has no name a program writes"),
             },
@@ -1383,15 +1385,14 @@ impl Checker {
     }
 
     /// What a name stands for and the arguments it has by itself, but where it is a `comptime`
-    /// binding, which is a value.
+    /// binding or a variable of a library, which is a value.
     fn with_own(
         self: &Self,
         named: Result[(named: Named, own: Option[ArgsId]), Reported],
     ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
         match named {
-            Ok((named: .Def(def), ..)) if self.names.program.defs[def].kind == DefKind.Comptime => {
-                None
-            },
+            Ok((named: .Def(def), ..)) if self.names.program.defs[def].kind is
+                    .Comptime | .ExternLet => { None },
             Ok((named:, own:)) => Some((named: Ok(named), stated: StatedArgs.own(own))),
             Err(reported) => Some((named: Err(reported), stated: StatedArgs.Unstated)),
         }

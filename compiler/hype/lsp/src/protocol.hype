@@ -66,6 +66,7 @@ pub fn symbol_kind(kind: SymbolKind) -> u8 {
         .Enum => 10,
         .Trait | .Effect => 11,
         .Function => 12,
+        .Variable => 13,
         .Constant => 14,
         .Impl => 19,
         .Variant => 22,

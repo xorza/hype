@@ -287,7 +287,7 @@ impl Reach {
                     continue
                 }
                 let Instance(def:, args:) = program.instances[instance]
-                if program.defs[def].kind == DefKind.ExternFn {
+                if program.is_extern(instance) {
                     continue
                 }
                 let intrinsic = program.intrinsic_of(instance)

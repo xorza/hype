@@ -43,8 +43,8 @@ pub struct LineKey { pub kind: PanicKind, pub file: FileId, pub at: usize }
 @derive(Copy, Eq)
 pub enum Named {
     Function(item: Item),
-    /// The eight bytes that hold the address of a function of a library, both named by a part of
-    /// the text. The system's has no name here.
+    /// The eight bytes that hold the address of a function or a variable of a library, both named by a
+    /// part of the text. The system's has no name here.
     Import(name: Span, library: Option[Span]),
     /// The table that a program for Linux moves its own addresses by.
     Moved,
@@ -106,7 +106,7 @@ impl Names {
         })
     }
 
-    /// The function of `library`, or of the system's where that is `None`, of the name C has it
+    /// The function or the variable of `library`, or of the system's where that is `None`, of the name C has it
     /// under.
     pub fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> Id[Named] {
         let start = self.text.len()

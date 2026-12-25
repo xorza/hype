@@ -77,8 +77,8 @@ export fn renamable(
         if !is_inside(folder, source) {
             fail String.from(heap, "`${name}` is declared outside of this folder, in ${source}")
         }
-        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) {
-            fail String.from(heap, "`${name}` is the name of a function of another language")
+        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) | .ExternLet(..) {
+            fail String.from(heap, "`${name}` is a name of another language")
         }
     }
     let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }

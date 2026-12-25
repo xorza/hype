@@ -34,6 +34,8 @@ pub(parent) enum Inst {
     Lea(rd: Reg, of: Address),
     /// `lea rd, [rip + distance]`, the distance for the linker to fill.
     LeaRip(rd: Reg),
+    /// `mov rd, [rip + distance]`, the distance for the linker to fill.
+    LoadRip(rd: Reg),
     /// `op rd, rn`: `rd` is the first operand and the result.
     Binary(op: BinaryOp, rd: Reg, rn: Reg),
     /// `op rd, imm`, the number extended with its sign from 32 bits.
@@ -462,13 +464,8 @@ impl Inst {
                 }
             },
             .Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
-            .LeaRip(rd) => {
-                out.rex(true, rd.number, 0, false)
-                out.byte(0x8d)
-                // No base: the address of the next instruction, and four bytes.
-                out.byte((rd.number & 7) << 3 | 5)
-                out.imm32(0)
-            },
+            .LeaRip(rd) => out.past_next(0x8d, rd),
+            .LoadRip(rd) => out.past_next(0x8b, rd),
             .Binary(op:, rd:, rn:) => out.reg(true, 8 * op.number() + 1, rn.number, rd.number),
             .Imm(op:, rd:, imm:) => {
                 if is_short(imm) {

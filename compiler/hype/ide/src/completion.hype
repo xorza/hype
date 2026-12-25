@@ -95,6 +95,7 @@ export enum ItemKind {
     Function,
     Method,
     Field,
+    /// A binding, or a variable of a library.
     Variable,
     TypeParam,
     Struct,
@@ -299,6 +300,7 @@ impl Offers {
             .Trait => ItemKind.Trait,
             .Effect => ItemKind.Effect,
             .Comptime => ItemKind.Constant,
+            .ExternLet => ItemKind.Variable,
             .TypeName | .AssocType => ItemKind.TypeName,
             .Closure => panic("a closure has no name"),
         }
@@ -310,7 +312,7 @@ impl Offers {
                 self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
             }
             self.declaration(node)
-        } else if ast.node(of.node) is .ComptimeLet(..) {
+        } else if ast.node(of.node) is .ComptimeLet(..) | .ExternLet(..) {
             self.declaration(node)
         }
         self.document(node)
@@ -424,7 +426,8 @@ impl Offers {
     }
 
     fn may_be(self: &Self, def: DefId, sense: Sense) -> bool {
-        sense == Sense.Any || !(self.program.defs[def].kind is .Fn | .ExternFn | .Comptime)
+        sense == Sense.Any ||
+            !(self.program.defs[def].kind is .Fn | .ExternFn | .ExternLet | .Comptime)
     }
 
     /// The items of a package that a `use` may bring in, whose names the typed letters are in.

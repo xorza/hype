@@ -201,6 +201,7 @@ module.exports = grammar({
         $.effect,
         $.impl,
         $.assoc_type,
+        $.extern_let,
         $.use,
         $.let,
         alias($._item_comptime_let, $.comptime_let),
@@ -258,13 +259,24 @@ module.exports = grammar({
         visibility(),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
-        optional(
-          seq(
-            field("linkage", "extern"),
-            optional(seq('"', field("library", $.str_text), '"')),
-          ),
-        ),
+        optional(seq(field("linkage", "extern"), optional($._library))),
         "fn",
+      ),
+
+    _library: ($) => seq('"', field("library", $.str_text), '"'),
+
+    // A variable of a library.
+    extern_let: ($) =>
+      seq(
+        optional($._above),
+        visibility(),
+        optional(field("safety", "unsafe")),
+        "extern",
+        optional($._library),
+        field("mutability", choice("let", "mut")),
+        field("name", $.name),
+        ":",
+        field("ty", $._operand),
       ),
 
     _params: ($) =>

@@ -1,0 +1,45 @@
+main.reads(at: usize) -> i32
+  Block: i32
+    value: Block: i32
+      Let first: u8
+        Deref: u8
+          Deref: *u8
+            Call foo_name: **u8
+      Assign Add: ()
+        Deref: i32
+          Call foo_count: *mut i32
+        Literal 1: i32
+      Assign: ()
+        Field b: i32
+          Deref: Pair
+            Call foo_pair: *mut Pair
+        Deref: i32
+          Call foo_count: *mut i32
+      Let count: &mut i32
+        Ref mut: &mut i32
+          Deref: i32
+            Call foo_count: *mut i32
+      Assign: ()
+        Deref: i32
+          Binding count: &mut i32
+        Convert Exact to i32: i32
+          Binding first: u8
+      Let pair: *Pair
+        Match: *Pair
+          Arm: *Pair
+            Variant Some: Option[*Pair]
+              value: Binding else: *Pair
+            Binding else: *Pair
+          Arm: Never
+            Variant None: Option[*Pair]
+            Block: Never
+              value: Return: Never
+                Deref: i32
+                  Call foo_count: *mut i32
+          Index: Option[*Pair]
+            Deref: Array[Option[*Pair], 4]
+              Call foo_table: *Array[Option[*Pair], 4]
+            index: Binding at: usize
+      value: Field a: i32
+        Deref: Pair
+          Binding pair: *Pair

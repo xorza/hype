@@ -98,6 +98,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .Effect(docs:, ..) |
         .AssocType(docs:, ..) |
         .ComptimeLet(docs:, ..) |
+        .ExternLet(docs:, ..) |
         .FieldDecl(docs:, ..) => docs,
         _ => NO_NODES,
     }
@@ -126,6 +127,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         .Variant(attributes:, ..) |
         .AssocType(attributes:, ..) |
         .ComptimeLet(attributes:, ..) |
+        .ExternLet(attributes:, ..) |
         .FieldDecl(attributes:, ..) |
         .TypeParam(attributes:, ..) => (attributes:, body: None),
         _ => (attributes: NO_NODES, body: None),

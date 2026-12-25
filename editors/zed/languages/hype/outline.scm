@@ -48,6 +48,12 @@
   "for"? @context
   ty: (_) @name) @item
 
+(extern_let
+  ["export" "pub"]? @context
+  "extern" @context
+  mutability: _ @context
+  name: (name) @name) @item
+
 (comptime_let
   ["export" "pub"]? @context
   "comptime" @context

@@ -199,7 +199,10 @@ pub(parent) fn ty_behind(
         Ok(.Builtin(.Lang(..))) => { panic("the library's items are named as they are") },
         Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
-            .Fn | .ExternFn | .Trait | .Effect | .Comptime => not_a_type(resolver, node),
+            .Fn | .ExternFn | .ExternLet | .Trait | .Effect | .Comptime => not_a_type(
+                resolver,
+                node,
+            ),
             .Struct | .Enum | .TypeName => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
             .AssocType => panic("an associated type is named after its type"),

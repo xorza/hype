@@ -297,6 +297,7 @@ impl Dump {
                 let VTable(ty:, of:, ..) = program.tables[table]
                 self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")
             },
+            .Import(def) => self.out.append("import ${program.name(def)}"),
             .HeapState(..) => self.out.append("heap state"),
             .StartData => self.out.append("start data"),
         }

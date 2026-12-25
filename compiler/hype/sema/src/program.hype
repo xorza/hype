@@ -1321,9 +1321,9 @@ impl Program {
         self.instances.get(&Instance(def:, args: NO_ARGS))
     }
 
-    /// Whether an instance is of an external function, which has no body.
+    /// Whether an instance is of an external function or variable, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
-        self.defs[self.instances[instance].def].kind == DefKind.ExternFn
+        self.defs[self.instances[instance].def].kind is .ExternFn | .ExternLet
     }
 
     /// Whether the function `def`, whose declaration is read, may wait.
@@ -1334,12 +1334,15 @@ impl Program {
         }
     }
 
-    /// The library an external function's declaration names, or `None` for one of the system's.
+    /// The library the declaration of an external function or variable names, or `None` for one of the system's.
     export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
         let def = &self.defs[def]
         let file = self.modules[def.module].file
         let ast = &self.asts[file]
-        let library = function(ast, def.node).library?
+        let library = match ast.node(def.node) {
+            .Fn(library:, ..) | .ExternLet(library:, ..) => library?,
+            _ => panic("another item is of no library"),
+        }
         let source = &self.files[file]
         source.slice(ast.tokens().span(source.text(), library))
     }

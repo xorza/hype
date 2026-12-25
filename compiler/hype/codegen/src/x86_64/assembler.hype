@@ -575,6 +575,10 @@ impl Machine for X64Assembler {
         self.push_linked(Inst.LeaRip(to), target)
     }
 
+    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named]) {
+        self.push_linked(Inst.LoadRip(to), import)
+    }
+
     fn call(self: &mut Self, target: Id[Named]) {
         self.push_linked(Inst.Call, target)
     }

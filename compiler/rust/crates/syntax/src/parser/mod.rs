@@ -626,7 +626,8 @@ impl<'a> Parser<'a> {
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
     /// it, in whatever order. Elsewhere `fn` and `async fn` start a type, `async` a closure
-    /// and `unsafe` a block. `extern` and `unsafe fn` start nothing else.
+    /// and `unsafe` a block. `extern`, which starts a variable of a library too, and `unsafe fn` start
+    /// nothing else.
     fn at_function(&self) -> bool {
         let mut n = 0;
         let mut is_unsafe = false;
@@ -745,10 +746,16 @@ impl<'a> Parser<'a> {
             Safety::Safe
         };
         let kind = self.kind();
+        if matches!(kind, T::KwLet | T::KwMut)
+            && words.linkage == Linkage::Extern
+            && words.asyncness == Asyncness::Plain
+        {
+            return self.extern_let(start, marks, words);
+        }
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
         let unmarkable = match kind {
             T::KwImpl => visibility != Visibility::Private,
-            T::KwUse | T::KwLet | T::KwMut => self.pos > start,
+            T::KwUse | T::KwLet | T::KwMut => !has_words && self.pos > start,
             _ if self.at_type_item() || self.at_test() => visibility != Visibility::Private,
             _ => false,
         };
@@ -759,12 +766,12 @@ impl<'a> Parser<'a> {
         {
             self.error_at(self.ast.token_range(when).0, SyntaxErrorKind::WhenPlace);
         }
-        if matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
+        if !has_words && matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
             self.stray_docs(docs);
         }
         match kind {
             T::KwFn => self.function(start, marks, words),
-            // After `extern`, which starts nothing but a function.
+            // After `extern`, which starts a function or a variable alone.
             _ if has_words => {
                 self.expected(Expected::Token(T::KwFn));
                 self.error_line(start)
@@ -805,6 +812,35 @@ impl<'a> Parser<'a> {
                 self.error_line(start)
             }
         }
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(&mut self, start: u32, marks: Marks, words: Words) -> NodeId {
+        let mutability = if self.at(T::KwMut) {
+            Mutability::Mutable
+        } else {
+            Mutability::Shared
+        };
+        self.bump();
+        let Some(name) = self.name() else {
+            return self.error_line(start);
+        };
+        self.expect(T::Colon);
+        let ty = self.ty();
+        self.finish(
+            start,
+            Node::ExternLet {
+                docs: marks.docs,
+                attributes: marks.attributes,
+                when: marks.when,
+                visibility: words.visibility,
+                safety: words.safety,
+                library: words.library,
+                mutability,
+                name,
+                ty,
+            },
+        )
     }
 
     /// What follows `use`: names with dots between them, the last of which may be several in braces.

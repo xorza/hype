@@ -122,16 +122,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             write_attributes(f, attributes, when)
             let mark = f.open()
             write_visibility(f)
-            while f.kind() != TokenKind.KwFn {
-                f.take_any()
-                f.space()
-                if f.kind() == TokenKind.StrStart {
-                    f.take(TokenKind.StrStart)
-                    f.take(TokenKind.StrText)
-                    f.take(TokenKind.StrEnd)
-                    f.space()
-                }
-            }
+            write_words(f)
             f.word(TokenKind.KwFn)
             f.take(TokenKind.Ident)
             write_generics(f, generics)
@@ -222,7 +213,32 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             f.space()
             assigned(f, TokenKind.Eq, inner).drop()
         },
+        .ExternLet(docs:, attributes:, when:, ty:, ..) => {
+            write_docs(f, docs)
+            write_attributes(f, attributes, when)
+            write_visibility(f)
+            write_words(f)
+            f.take_any()
+            f.space()
+            f.take(TokenKind.Ident)
+            annotation(f, Some(ty))
+        },
         _ => statement(f, id, Place.Statement),
+    }
+}
+
+/// `async`, `unsafe` and `extern "lib"`, before a function's `fn` or a library's variable, with a space
+/// after each.
+fn write_words(f: &mut Formatter) {
+    while !(f.kind() is .KwFn | .KwLet | .KwMut) {
+        f.take_any()
+        f.space()
+        if f.kind() == TokenKind.StrStart {
+            f.take(TokenKind.StrStart)
+            f.take(TokenKind.StrText)
+            f.take(TokenKind.StrEnd)
+            f.space()
+        }
     }
 }
 
@@ -471,5 +487,6 @@ pub(parent) fn is_item(node: Node) -> bool {
             .Impl(..) |
             .AssocType(..) |
             .Use(..) |
-            .ComptimeLet(..)
+            .ComptimeLet(..) |
+            .ExternLet(..)
 }

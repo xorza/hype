@@ -239,9 +239,9 @@ pub(parent) fn each_member(
     result
 }
 
-/// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
+/// Whether a field, or a variable of a library, of the type `ty` lies as C lays it out: a number, `bool`, a raw
 /// pointer of one word or an `Option` of one, an array of them or a struct marked `@layout(c)`.
-fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
+pub(parent) fn is_c_field(resolver: &Resolver, ty: TyId) -> bool {
     match resolver.program.types[ty] {
         .Bool | .Int(..) | .Float(..) | .Error => true,
         .ArrayTy(elem:, ..) => is_c_field(resolver, elem),

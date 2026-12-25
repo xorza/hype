@@ -82,6 +82,9 @@ pub trait Machine {
     /// The address of something of the program.
     fn address_of(self: &mut Self, to: Reg, target: Id[Named])
 
+    /// The address of a variable of a library, out of the eight bytes the loader wrote it to.
+    fn address_of_import(self: &mut Self, to: Reg, import: Id[Named])
+
     /// A call of a function of the program.
     fn call(self: &mut Self, target: Id[Named])
 

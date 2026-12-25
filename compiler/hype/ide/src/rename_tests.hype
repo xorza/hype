@@ -272,7 +272,12 @@ test "a name stays where another would make another program" fn(heap: Heap) {
         (
             text: "unsafe extern fn wri|te(a: u8)\n",
             name: "b",
-            why: "`write` is the name of a function of another language",
+            why: "`write` is a name of another language",
+        ),
+        (
+            text: "unsafe extern let std|out: u8\n",
+            name: "b",
+            why: "`stdout` is a name of another language",
         ),
         // Not all of the program is known.
         (

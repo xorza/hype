@@ -78,7 +78,8 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Enum(when:, ..) |
         .Trait(when:, ..) |
         .Effect(when:, ..) |
-        .ComptimeLet(when:, ..) => when,
+        .ComptimeLet(when:, ..) |
+        .ExternLet(when:, ..) => when,
         _ => None,
     }
     let is_part = match parent {

@@ -387,6 +387,20 @@ export enum Node {
         variants: NodeList,
     ),
     Variant(docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList),
+    /// `unsafe extern "libc.so.6" let stdout: *mut u8`: a variable of another language's library, which
+    /// `mut` in the place of `let` says may be written.
+    ExternLet(
+        docs: NodeList,
+        attributes: NodeList,
+        when: Option[NodeId],
+        visibility: Visibility,
+        safety: Safety,
+        /// The text between the quotes after `extern`.
+        library: Option[TokenId],
+        mutability: Mutability,
+        name: TokenId,
+        ty: NodeId,
+    ),
     /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`. Each impl
     /// of an `unsafe trait` is an `unsafe impl`.
     Trait(

@@ -2,6 +2,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
+use reg.Reg
 use x86_64.inst.{Address, Index}
 use x86_64.reg.RSP
 
@@ -91,6 +92,16 @@ impl Encoding {
     /// second bytes of the first four registers.
     pub(parent) fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
         self.prefix(is_wide, reg, 0, rm, is_byte)
+    }
+
+    /// `code`, of `reg` and a place that a distance past the next instruction says, for the linker to
+    /// fill.
+    pub(parent) fn past_next(self: &mut Self, code: u8, reg: Reg) {
+        self.rex(true, reg.number, 0, false)
+        self.byte(code)
+        // No base: the address of the next instruction, and four bytes.
+        self.byte((reg.number & 7) << 3 | 5)
+        self.imm32(0)
     }
 
     /// As [`rex`](Self::rex), of a register and a place in memory.
