@@ -5,12 +5,14 @@ use core.cmp.Eq
 use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use error.Malformed
 use headers.{Headers, headers_of, is_value}
-use syntax.{decimal, hex, is_blank, is_token, trimmed}
+use method.Method
+use syntax.{SPACE, decimal, hex, is_blank, is_target, is_token, trimmed}
+use url.{Machine, Scheme}
 
 /// Which HTTP/1 the other end speaks. A higher one than 1.1 is read as that, as the
 /// [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-2.5) has it.
@@ -33,6 +35,16 @@ pub enum Folding { Refused, Joined }
 /// The first line of an answer: its version, and its status, which may be one below 200.
 @derive(Copy, Eq)
 pub struct StatusLine { pub version: Version, pub code: u16 }
+
+/// The first line of a request.
+pub struct RequestLine {
+    pub method: Method,
+    /// What it asks for, with no name of a machine: a path and a query, or a `*`.
+    pub target: &Str,
+    /// The machine it names there, as whoever asks a proxy does.
+    pub host: Option[&Str],
+    pub version: Version,
+}
 
 impl Version {
     pub fn parse(text: &[u8]) -> Result[Version, Malformed] {
@@ -61,6 +73,78 @@ impl StatusLine {
         }
         StatusLine(version:, code: u16.wrapping_from(code))
     }
+}
+
+impl RequestLine {
+    pub fn parse(line: &[u8]) -> Result[RequestLine, Malformed] {
+        let first = line.position(&SPACE) else { fail Malformed.BadFirstLine }
+        let rest = &line[first + 1..]
+        let second = rest.position(&SPACE) else { fail Malformed.BadFirstLine }
+        if !is_token(&line[..first]) {
+            fail Malformed.BadFirstLine
+        }
+        let version = Version.parse(&rest[second + 1..])?
+        let method = Method.of_bytes(&line[..first]) else { fail Malformed.UnknownMethod }
+        let target = &rest[..second]
+        if !is_target(target) {
+            fail Malformed.BadTarget
+        }
+        let target = Str.from_bytes(target) else { unreachable() }
+        if target.starts_with("/") || target == "*" && method == Method.Options {
+            return RequestLine(method:, target:, host: None, version:)
+        }
+        // A whole address, which every server takes.
+        let parts = target.split_once("://") else { fail Malformed.BadTarget }
+        if Scheme.of(parts.before) is None {
+            fail Malformed.BadTarget
+        }
+        let end = parts.after.find_where(|c| c == '/' || c == '?') else { parts.after.len() }
+        let path = &parts.after[end..]
+        if path.starts_with("?") {
+            fail Malformed.BadTarget
+        }
+        RequestLine(
+            method:,
+            // By RFC 9112, section 3.2.4.
+            target: if !path.is_empty() {
+                path
+            } else if method == Method.Options {
+                "*"
+            } else {
+                "/"
+            },
+            host: Some(&parts.after[..end]),
+            version:,
+        )
+    }
+}
+
+/// Whom a request is for, as its first line names it, or its headers, which say one thing. It is empty where nobody is named,
+/// as one of 1.0 may leave it out.
+pub fn host_of(
+    line: &RequestLine,
+    headers: &Headers,
+) -> Result[&Str, Malformed] from (line, headers) {
+    mut hosts = headers.all("host")
+    let host = hosts.next() else {
+        if line.version == Version.V11 {
+            fail Malformed.BadHost
+        }
+        return line.host else { "" }
+    }
+    if hosts.next() is Some(_) {
+        fail Malformed.BadHost
+    }
+    if line.host is Some(named) && !named.eq_ignoring_ascii_case(host) {
+        fail Malformed.BadHost
+    }
+    if !host.is_empty() {
+        let machine = Machine.of(host) catch _ { fail Malformed.BadHost }
+        if !machine.has_good_port() {
+            fail Malformed.BadHost
+        }
+    }
+    host
 }
 
 /// Adds the header of a line, which is not empty, or what it adds to the last one.
@@ -99,9 +183,10 @@ pub fn framing(headers: &Headers, version: Version) -> Result[Framing, Malformed
             fail Malformed.LengthBesideChunks
         }
         // One who speaks 1.0 does not know of chunks, so another passed them on unread.
-        if version == Version.V10 ||
-                !coding.eq_ignoring_ascii_case("chunked") ||
-                codings.next() is Some(_) {
+        if version == Version.V10 {
+            fail Malformed.OldCoding
+        }
+        if !coding.eq_ignoring_ascii_case("chunked") || codings.next() is Some(_) {
             fail Malformed.UnknownCoding
         }
         return Framing.Chunks
@@ -184,6 +269,113 @@ test "the first line of an answer has a version and three digits" {
     }
 }
 
+test "the first line of a request has a method, a target and a version" {
+    let get = Method.Get
+    for (line:, method:, target:, host:, version:) in &[
+        (line: "GET / HTTP/1.1", method: get, target: "/", host: "", version: Version.V11),
+        (
+            line: "GET /a/../b?c|d HTTP/1.0",
+            method: get,
+            target: "/a/../b?c|d",
+            host: "",
+            version: Version.V10,
+        ),
+        (
+            line: "OPTIONS * HTTP/1.1",
+            method: Method.Options,
+            target: "*",
+            host: "",
+            version: Version.V11,
+        ),
+        (
+            line: "GET http://a:1/b?c HTTP/1.1",
+            method: get,
+            target: "/b?c",
+            host: "a:1",
+            version: Version.V11,
+        ),
+        (
+            line: "OPTIONS http://a:1 HTTP/1.1",
+            method: Method.Options,
+            target: "*",
+            host: "a:1",
+            version: Version.V11,
+        ),
+        (line: "GET HTTPS://a HTTP/1.1", method: get, target: "/", host: "a", version: Version.V11),
+    ] {
+        let read = RequestLine.parse(line.as_bytes()) catch why { panic("`${*line}`: ${why}") }
+        assert(read.method == *method)
+        assert(read.target == *target)
+        assert((read.host else { "" }) == *host)
+        assert(read.version == *version)
+    }
+    for (line:, why:) in &[
+        (line: "", why: Malformed.BadFirstLine),
+        (line: "GET", why: Malformed.BadFirstLine),
+        (line: "GET /", why: Malformed.BadFirstLine),
+        (line: "GET  / HTTP/1.1", why: Malformed.BadFirstLine),
+        (line: "GET /  HTTP/1.1", why: Malformed.BadFirstLine),
+        (line: "GET / HTTP/1.1 ", why: Malformed.BadFirstLine),
+        (line: " GET / HTTP/1.1", why: Malformed.BadFirstLine),
+        (line: "GET\t/ HTTP/1.1", why: Malformed.BadFirstLine),
+        (line: "G:T / HTTP/1.1", why: Malformed.BadFirstLine),
+        (line: "GET / http/1.1", why: Malformed.BadFirstLine),
+        (line: "GET / HTTP/2.0", why: Malformed.UnknownVersion),
+        (line: "PRI * HTTP/2.0", why: Malformed.UnknownVersion),
+        (line: "CONNECT a:1 HTTP/1.1", why: Malformed.UnknownMethod),
+        (line: "ABCDEFGHIJKLMNOPQRSTUVWXYZ / HTTP/1.1", why: Malformed.UnknownMethod),
+        (line: "GET a HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET * HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET /a\tb HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET /a\rb HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET /é HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET /a#b HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET ftp://a/ HTTP/1.1", why: Malformed.BadTarget),
+        (line: "GET http://a?b HTTP/1.1", why: Malformed.BadTarget),
+    ] {
+        match RequestLine.parse(line.as_bytes()) {
+            Ok(_) => panic("`${*line}` is read"),
+            Err(refused) => assert(refused == *why),
+        }
+    }
+}
+
+test "a request says once whom it is for" fn(heap: Heap) {
+    let plain = "GET / HTTP/1.1"
+    let old = "GET / HTTP/1.0"
+    let whole = "GET http://a:1/ HTTP/1.1"
+    for (line:, headers:, host:) in &[
+        (line: plain, headers: "host: a", host: "a"),
+        (line: plain, headers: "host: a.example:8080", host: "a.example:8080"),
+        (line: plain, headers: "host: [::1]:80", host: "[::1]:80"),
+        (line: plain, headers: "host:", host: ""),
+        (line: old, headers: "a: b", host: ""),
+        (line: old, headers: "host: a", host: "a"),
+        (line: whole, headers: "host: A:1", host: "A:1"),
+    ] {
+        let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
+        assert(host_of(&line, &headers_of(heap, *headers)) == Ok(*host))
+    }
+    for (line:, headers:) in &[
+        (line: plain, headers: "a: b"),
+        (line: whole, headers: "a: b"),
+        (line: whole, headers: "host: a"),
+        (line: whole, headers: "host: b:1"),
+        (line: old, headers: "host: a\nhost: a"),
+        (line: plain, headers: "host: a\nhost: b"),
+        (line: plain, headers: "host: a, b"),
+        (line: plain, headers: "host: a b"),
+        (line: plain, headers: "host: a/b"),
+        (line: plain, headers: "host: a@b"),
+        (line: plain, headers: "host: a:b"),
+        (line: plain, headers: "host: a:99999"),
+        (line: plain, headers: "host: [::1"),
+    ] {
+        let line = RequestLine.parse(line.as_bytes()) catch why { panic("${why}") }
+        assert(host_of(&line, &headers_of(heap, *headers)) == Err(Malformed.BadHost))
+    }
+}
+
 test "a line is one header, or is refused" fn(heap: Heap) {
     mut headers = Headers.new(heap)
     for line in &["A:1", "b: \t2 3 \t", "C:", "d::"] {
@@ -261,7 +453,7 @@ test "headers say one thing of the body's end, or are refused" fn(heap: Heap) {
         assert(framing(&headers_of(heap, *lines), Version.V11) == *said)
     }
     let chunked = headers_of(heap, "transfer-encoding: chunked")
-    assert(framing(&chunked, Version.V10) == Err(Malformed.UnknownCoding))
+    assert(framing(&chunked, Version.V10) == Err(Malformed.OldCoding))
 }
 
 test "a chunk has a size, and what else its line says is passed over" {

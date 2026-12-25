@@ -17,7 +17,7 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
   [build and checks](compiler/c/AGENTS.md). C and Rust are first-class bootstraps on every branch.
   Keep their functionality and diagnostics in agreement. Change both together when the bootstrap
   language, commands or targets change, and cover the change in the shared tests.
-- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto` and `tls`,
+- **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls` and `http`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md).

@@ -1,0 +1,147 @@
+//! Who answers requests.
+
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use error.{HttpError, Malformed, Part}
+use h1.connection.Connection
+use headers.Headers
+use length.Length
+use limits.ServerLimits
+use request.Request
+use status.Status
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpListener, TcpStream}
+use std.net.net_error.NetError
+use std.tasks.Tasks
+use stop.Stop
+use transport.Transport
+
+/// How long nobody is accepted where the system has no more room, as some of those there are will end.
+comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
+
+/// Answers whoever connects to `listener`: `handler` is run with each request, many at once.
+///
+/// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
+/// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
+export async fn serve(
+    heap: Heap,
+    listener: &TcpListener,
+    limits: &ServerLimits,
+    until: &mut async fn() + Send,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+) -> Result[(), NetError]
+        uses Clock, Net, Tasks {
+    let stop = Stop.new(heap)
+    let both = Tasks.race(
+        async || {
+            mut result: Result[(), NetError] = Ok(())
+            Tasks.each(
+                heap,
+                limits.connection_count_max,
+                async || {
+                    loop {
+                        let both = Tasks.race(
+                            async || listener.accept().await(),
+                            async || stop.wait().await(),
+                        ).await()
+                        match both.left {
+                            Ok(tcp) => {
+                                if !stop.is_on() {
+                                    return Some(tcp.move())
+                                }
+                                tcp.close()
+                                return None
+                            },
+                            Err(.Stopped) => return None,
+                            Err(.TooManyOpen) => Tasks.sleep(FULL_WAIT).await().drop(),
+                            // One that left before it was accepted.
+                            Err(.Reset | .Unreachable) => (),
+                            Err(error) => {
+                                result = Err(error)
+                                stop.call()
+                                return None
+                            },
+                        }
+                    }
+                },
+                async |tcp| {
+                    let http = Connection.new(heap, Transport.Plain(tcp.move()), limits.message)
+                    attend(heap, &http, limits, &stop, handler).await()
+                    http.close()
+                },
+            ).await()
+            result
+        },
+        async || {
+            Tasks.race(async || until().await(), async || stop.wait().await()).await().drop()
+            stop.call()
+            Tasks.sleep(limits.grace_time).await().drop()
+        },
+    ).await()
+    both.left
+}
+
+/// Answers one request after another of a connection of HTTP/1.1.
+async fn attend(
+    heap: Heap,
+    http: &Connection,
+    limits: &ServerLimits,
+    stop: &Stop,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+)
+        uses Clock, Net, Tasks {
+    mut is_first = true
+    Tasks.serve(
+        heap,
+        1,
+        async || {
+            if !is_first && !http.is_ready(limits).await() {
+                return None
+            }
+            is_first = false
+            next(heap, http, limits, stop).await()
+        },
+        handler,
+    ).await()
+}
+
+/// The next request, or `None` where none comes that a handler has to answer.
+async fn next(
+    heap: Heap,
+    http: &Connection,
+    limits: &ServerLimits,
+    stop: &Stop,
+) -> Option[Request] from (http, stop)
+        uses Clock, Net, Tasks {
+    if !http.is_asked(limits.quiet_time, stop).await() {
+        return None
+    }
+    match http.request(limits.head_time).await() {
+        Ok(asked) => Some(Request.new(http, stop, asked.move(), Headers.new(heap))),
+        Err(error) => {
+            if status_of(error) is Some(status) {
+                http.end_soon()
+                http
+                    .reply(status, &Headers.new(heap), Length.Known(0), "".as_bytes()).await()
+                    .drop()
+                http.part(limits).await()
+            }
+            None
+        },
+    }
+}
+
+/// What a client is told whose request is none. One that is gone is told nothing.
+fn status_of(error: HttpError) -> Option[Status] {
+    let status = match error {
+        .Malformed(.UnknownMethod | .UnknownCoding) => Status.NOT_IMPLEMENTED,
+        .Malformed(.UnknownVersion) => Status.VERSION_NOT_SUPPORTED,
+        .Malformed(.UnknownExpectation) => Status.EXPECTATION_FAILED,
+        .Malformed(_) => Status.BAD_REQUEST,
+        .TooLong(.FirstLine) => Status.URI_TOO_LONG,
+        .TooLong(_) => Status.HEADERS_TOO_LARGE,
+        .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
+        _ => return None,
+    }
+    Some(status)
+}

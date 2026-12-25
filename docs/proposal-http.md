@@ -58,7 +58,7 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 - **It has no effect of its own: what it asks is `Net`, `Tasks`, `Clock` and `Random`**, and a client of https is lent the
   [`Trust`](../library/tls/AGENTS.md) its program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a
   second way to put something in the place of the same call.
-- **A server is one call, `serve(listener, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
+- **A server is one call, `serve(heap, listener, limits, until, handler)`, whose handler is an `&async fn(Request) + Sync`**, over `Tasks.each`, so
   connections have a bound. A connection of 2 has one task that always reads, beside the `Tasks.each` of its handlers, which reads nothing while its
   places are full. A request keeps its place until its handler has ended, also after a reset, which is what stops Rapid Reset. A handler whose client
   left is told by its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream,
@@ -110,9 +110,26 @@ and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
   waits as a client, for which the plan names no number. Refused: no bound, as Go's, for which a program that forgot one hangs.
 - **A client answers a `Location` that is no address with an error**, `BadRedirect`, and one that is missing is an answer.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
+- **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Tasks`, as the connection is of the `Net` that `serve` was
+  given; [`Tasks.serve`](../library/AGENTS.md#tasks) runs it.
+- **An answer has a `date` where the program gave none**, as the [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1) asks of who has a clock. It is
+  the one header that is added.
+- **What is wrong with a request is told by its status**: 400 for what two programs could read apart, 501 for a method or a coding that is unknown, 505 for a
+  version, 417 for an expectation other than `100-continue`, 414 and 431 for what is too long, 408 for what is late. The connection ends behind it, as nobody
+  knows where the next request starts. Refused: a hook by which the program answers these, until one asks for it.
+- **A connection that ends with something unread is read on for 5 s and 256 KiB at most**, once this end has said that it writes no more, as the last answer
+  is [lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9) otherwise. nginx's
+  [`lingering_close`](https://nginx.org/en/docs/http/ngx_http_core_module.html#lingering_close) waits 5 s for each piece, and 30 s in all.
+- **A request with `expect` whose body nobody read is the last of its connection**, as the client may send the body or
+  [not](https://www.rfc-editor.org/rfc/rfc9110#section-10.1.1).
+- **An answer that starts once the server is to stop says `connection: close`**, and a connection on which nobody asks is closed at once.
+- **A listener that has no more room is asked again 10 ms later, and a connection that was gone before it was taken is passed over**. Any other error stops the
+  server as `until` does, and is what `serve` gives. As Go's [`Server.Serve`](https://github.com/golang/go/blob/go1.23.0/src/net/http/server.go), which
+  waits 5 ms and twice as long each time, up to 1 s.
+- **A target may have any visible ASCII but `#`**, as clients send `|` and `[` unescaped, and a handler gets it as it was sent. What stands for a machine is
+  held to the grammar of a host.
 
 ## Batches
 
-2. The server, its limits, and each attack on 1.1.
 3. TLS under both.
 4. HPACK and the frames of 2 with no network, then the server, the client, `h2spec` and the attacks on 2.

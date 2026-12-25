@@ -1,7 +1,7 @@
 //! Requests, and what is answered.
 
 use answer_head.AnswerHead
-use body.Body
+use body.{Body, Source}
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
@@ -118,8 +118,9 @@ impl Client {
             headers:,
             length:,
         )
-        let stream = Body(connection: self.pool.connection(&url.origin, Choice.Any).await()?)
-        let asked = stream.connection.http().ask(&head, "".as_bytes()).await()
+        let held = self.pool.connection(&url.origin, Choice.Any).await()?
+        let stream = Body.new(Source.Held(held.move()))
+        let asked = stream.http().ask(&head, "".as_bytes()).await()
         asked catch error {
             stream.close()
             fail error
@@ -152,14 +153,15 @@ impl Client {
         )
         mut choice = Choice.Any
         loop {
-            let stream = Body(connection: self.pool.connection(&url.origin, choice).await()?)
-            let error = match ask(self.heap, stream.connection.http(), &head, body).await() {
+            let held = self.pool.connection(&url.origin, choice).await()?
+            let is_worn = held.is_worn()
+            let stream = Body.new(Source.Held(held.move()))
+            let error = match ask(self.heap, stream.http(), &head, body).await() {
                 Ok(head) => return Ok(
                     Answer(status: head.status, headers: head.headers.move(), body: stream.move()),
                 ),
                 Err(error) => error,
             }
-            let is_worn = stream.connection.is_worn()
             stream.close()
             if !is_worn || !error.is_gone() || !method.is_idempotent() {
                 fail error
@@ -207,26 +209,26 @@ impl Exchange {
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.connection.http().write(bytes).await()
+        self.body.http().write(bytes).await()
     }
 
     /// Says that the body is over. `WrongLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.connection.http().finish(None).await()
+        self.body.http().finish(None).await()
     }
 
     /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
     export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
             uses Net, Tasks {
-        self.body.connection.http().finish(Some(trailers)).await()
+        self.body.http().finish(Some(trailers)).await()
     }
 
     /// The start of the answer, once it comes, which may be before the request is over. It is asked for once, and before
     /// `body` is read.
     export async fn answer(self: &Self) -> Result[AnswerHead, HttpError]
             uses Clock, Net, Tasks {
-        self.body.connection.http().answer().await()
+        self.body.http().answer().await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.

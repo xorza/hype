@@ -1,7 +1,7 @@
 //! Work that goes on while other work waits: a task is run by a thread that is free, and holds none while
 //! it waits.
 
-use clock.Duration
+use clock.{Clock, Duration}
 use core.alloc.Heap
 use core.box.Box
 use core.cmp.{Eq, min}
@@ -11,8 +11,9 @@ use core.marker.{Copy, Send, Sync}
 use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
+use net.Net
 use tasks.group.Group
-use tasks.place.Place
+use tasks.place.{Copied, Original, Place}
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
@@ -118,14 +119,32 @@ impl Tasks {
         job: &async fn(T) + Sync,
     )
             uses Tasks {
-        let job = unsafe { Erased.new(job) }
+        let original = unsafe { Original.new(Erased.new(job)) }
         mut places: Vec[Place[T]] = Vec.new(heap)
         Tasks.repeat(heap, at_most, async |nth| {
             let item = next().await()?
             if nth == places.len() {
-                places.push(unsafe { Place.new(heap, job) })
+                places.push(unsafe { Place.new(heap, original) })
             }
             Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+        }).await()
+    }
+
+    /// As `each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
+    /// caller's, and what it is given may ask the clock, the network and the tasks that the library uses. Each run asks for
+    /// a little of `heap`.
+    export async fn serve[@must_close T: Send](
+        heap: Heap,
+        at_most: usize,
+        next: &mut async fn() -> Option[T],
+        job: &async fn(T) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+    )
+            uses Clock, Net, Tasks {
+        let original = unsafe { Original.new(Erased.new(job)) }
+        Tasks.each(heap, at_most, next, async |item| {
+            mut copy: Copied[T] = unsafe { Copied.new(heap, original) }
+            let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Tasks = unsafe { copy.get() }
+            job(item.move()).await()
         }).await()
     }
 

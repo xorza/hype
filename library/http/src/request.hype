@@ -1,0 +1,160 @@
+//! What a server is asked, and what it answers.
+
+use body.{Body, Source}
+use core.string.String
+use error.HttpError
+use h1.connection.Connection
+use h1.reader.Asked
+use h1.writer.PIECE_MAX
+use headers.Headers
+use length.Length
+use method.Method
+use status.Status
+use std.clock.Clock
+use std.net.Net
+use std.net.address.Address
+use std.tasks.Tasks
+use stop.Stop
+
+/// What a client asks, which is answered through it: whole by `answer`, or piece by piece by `start`. One that is closed with
+/// no answer ends the connection, by which the client knows that there is none.
+@must_close
+export struct Request {
+    export method: Method,
+    /// The path as it was sent, neither decoded nor shortened, with the query behind a `?`. A request for what the server can
+    /// do has a `*`.
+    export target: String,
+    /// The machine that the client means, and its port where it names one, as its header `host` or the first line says. It is
+    /// empty where a request of HTTP/1.0 does not say.
+    export host: String,
+    export headers: Headers,
+    export body: Body,
+    /// The headers that the answer will have. Its length and its `date` need not be there.
+    export answer_headers: Headers,
+    stop: &Stop,
+}
+
+/// An answer whose body is written piece by piece. One task may write it as another reads the body of the request. One that is
+/// closed before `finish` ends the connection, by which the client knows that it is not whole.
+@must_close
+export struct Reply {
+    /// What the client sends still.
+    export body: Body,
+}
+
+impl Request {
+    pub fn new(
+        http: &Connection,
+        stop: &Stop,
+        asked: Asked,
+        answer_headers: Headers,
+    ) -> Request from (http, stop) {
+        let Asked(method:, target:, host:, headers:, ..) = asked.move()
+        Request(
+            method:,
+            target: target.move(),
+            host: host.move(),
+            headers: headers.move(),
+            body: Body.new(Source.Lent(http)),
+            answer_headers: answer_headers.move(),
+            stop:,
+        )
+    }
+
+    /// What stands before the `?` of `target`.
+    export fn path(self: &Self) -> &Str {
+        let target = self.target.as_str()
+        let end = target.find("?") else { target.len() }
+        &target[..end]
+    }
+
+    /// What stands behind the `?` of `target`, if there is one.
+    export fn query(self: &Self) -> Option[&Str] {
+        let parts = self.target.as_str().split_once("?")?
+        Some(parts.after)
+    }
+
+    /// The address of the other end, which a proxy is where one passes requests on.
+    export fn peer(self: &Self) -> Address {
+        self.body.http().peer()
+    }
+
+    /// Answers with the whole of a body, which may be empty, and is that of a `Get` where the request is a `Head`: it is
+    /// counted and not sent.
+    export async fn answer(self: Self, status: Status, body: &[u8]) -> Result[(), HttpError]
+            uses Clock, Net, Tasks {
+        let result = self.write_whole(status, body).await()
+        self.close()
+        result
+    }
+
+    async fn write_whole(self: &Self, status: Status, body: &[u8]) -> Result[(), HttpError]
+            uses Clock, Net, Tasks {
+        let http = self.body.http()
+        let length = Length.Known(u64.from(body.len()))
+        let first = &body[..if body.len() <= PIECE_MAX { body.len() } else { 0 }]
+        self.reply(status, length, first).await()?
+        http.write(&body[first.len()..]).await()?
+        http.finish(None).await()
+    }
+
+    /// Sends the start of an answer whose body is written after, `length` bytes of it.
+    export async fn start(self: Self, status: Status, length: Length) -> Result[Reply, HttpError]
+            uses Clock, Net, Tasks {
+        let started = self.reply(status, length, "".as_bytes()).await()
+        let Request(body:, ..) = self.move()
+        started catch error {
+            body.close()
+            fail error
+        }
+        Reply(body: body.move())
+    }
+
+    async fn reply(
+        self: &Self,
+        status: Status,
+        length: Length,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Clock, Net, Tasks {
+        let http = self.body.http()
+        if self.stop.is_on() {
+            http.end_soon()
+        }
+        http.reply(status, &self.answer_headers, length, first).await()
+    }
+
+    /// Ends it with no answer.
+    export fn close(self: Self)
+            uses Net {
+        let Request(body:, ..) = self.move()
+        body.close()
+    }
+}
+
+impl Reply {
+    /// Writes more of the body. It is on its way then, but is not known to have come.
+    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.http().write(bytes).await()
+    }
+
+    /// Says that the body is over. `WrongLength` where that is not where it was said to be.
+    export async fn finish(self: &Self) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.http().finish(None).await()
+    }
+
+    /// As `finish`, with headers behind the body. It is an error of the program's where the length was known.
+    export async fn finish_with(self: &Self, trailers: &Headers) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.body.http().finish(Some(trailers)).await()
+    }
+
+    /// Ends it. It neither waits nor fails.
+    export fn close(self: Self)
+            uses Net {
+        let Reply(body:) = self.move()
+        body.close()
+    }
+}

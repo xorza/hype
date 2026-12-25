@@ -22,7 +22,7 @@ src/main.hype:34:16: note: this closure captures `value`
 src/main.hype:40:5: error: `*u8` does not implement `Send`
     Tasks.join(
     ^^^^^^^^^^^
-../library/std/src/tasks.hype:93:41: note: required by this bound
+../library/std/src/tasks.hype:94:41: note: required by this bound
     export async fn join[@must_close A: Send, @must_close B: Send](
                                         ^^^^
 src/main.hype:51:20: error: `*mut Cursor` does not implement `Sync`
@@ -43,7 +43,7 @@ src/main.hype:57:39: error: a closure that uses `Count` does not implement `Send
 src/main.hype:71:5: error: `*u8` does not implement `Send`
     Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-../library/std/src/tasks.hype:114:41: note: required by this bound
+../library/std/src/tasks.hype:115:41: note: required by this bound
     export async fn each[@must_close T: Send](
                                         ^^^^
 src/main.hype:72:46: error: `*mut Cursor` does not implement `Sync`

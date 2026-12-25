@@ -2,21 +2,30 @@
 
 use answer_head.AnswerHead
 use core.alloc.Heap
+use core.cmp.min
 use core.panic.panic
 use core.sync.Atomic
 use error.HttpError
-use h1.reader.Reader
-use h1.writer.{RequestHead, Writer}
+use h1.head.Version
+use h1.reader.{Asked, Reader}
+use h1.writer.{ReplyHead, RequestHead, Writer}
 use headers.Headers
-use limits.MessageLimits
+use length.Length
+use limits.{MessageLimits, ServerLimits}
+use method.Method
+use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration, Instant}
 use std.net.Net
+use std.net.address.Address
 use std.net.net_error.NetError
 use std.tasks.Tasks
+use stop.Stop
 use transport.Transport
 
 /// A connection that has one message at a time each way. One task may read as another writes.
+///
+/// At a server's end the message that comes is a request, and the one that goes out its answer.
 @must_close
 pub struct Connection {
     transport: Transport,
@@ -33,6 +42,8 @@ pub struct Connection {
     is_writing: Atomic[bool],
     /// Whether no message comes behind the one that is read.
     is_last: Atomic[bool],
+    /// Whether the body of a request comes only once this end has said that it reads it.
+    waits: Atomic[bool],
     /// When something came last.
     heard_at_ns: Atomic[i64],
 }
@@ -52,6 +63,7 @@ impl Connection {
             is_written: Atomic.new(true),
             is_writing: Atomic.new(false),
             is_last: Atomic.new(false),
+            waits: Atomic.new(false),
             heard_at_ns: Atomic.new(0),
         )
     }
@@ -87,9 +99,137 @@ impl Connection {
         }).await()
     }
 
+    /// Whether a request starts to come, before `time` is up or `stop` says that no more are taken.
+    pub async fn is_asked(self: &Self, time: Duration, stop: &Stop) -> bool
+            uses Clock, Net, Tasks {
+        let heard = self.read_by(async |reader| {
+            if !reader.has_more() {
+                Tasks.timeout(
+                    time,
+                    async || Tasks.race(
+                        async || reader.hear(&self.transport).await(),
+                        async || stop.wait().await(),
+                    ).await().left,
+                ).await()?
+            }
+            Ok(reader.has_more())
+        }).await()
+        heard == Ok(true) && !stop.is_on()
+    }
+
+    /// The request that starts to come, up to its body.
+    pub async fn request(self: &Self, time: Duration) -> Result[Asked, HttpError]
+            uses Clock, Net, Tasks {
+        self.is_written.store(false)
+        let asked = self.read_by(
+            async |reader| Tasks.timeout(
+                time,
+                async || reader.request(&self.transport).await(),
+            ).await(),
+        ).await()
+        // Where there is none it is answered too, by what is wrong with it.
+        let (method:, version:) = match &asked {
+            .Ok(asked) => (method: asked.method, version: asked.version),
+            .Err(_) => (method: Method.Get, version: Version.V11),
+        }
+        self.waits.store((&asked) is .Ok(asked) && asked.waits)
+        self.write_by(async |writer| {
+            writer.await_answer(method, version)
+            Ok(())
+        }).await()?
+        asked
+    }
+
+    /// Writes the start of the answer with the first of its body, `PIECE_MAX` bytes at most.
+    pub async fn reply(
+        self: &Self,
+        status: Status,
+        headers: &Headers,
+        length: Length,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Clock, Net, Tasks {
+        // Whether the client sends a body that it was not asked for nobody can tell, so nothing is read behind it.
+        if self.waits.load() {
+            self.is_last.store(true)
+        }
+        let is_last = self.is_last.load()
+        let head = ReplyHead(status:, headers:, length:, is_last:, now: Clock.time())
+        self.write_by(async |writer| writer.answer(&self.transport, &head, first).await()).await()
+    }
+
+    /// Says that no message comes behind the one that is answered.
+    pub fn end_soon(self: &Self) {
+        self.is_last.store(true)
+    }
+
+    /// Whether the next request may be read, once the last was handled: what is left of its body is read, where that is little.
+    pub async fn is_ready(self: &Self, limits: &ServerLimits) -> bool
+            uses Clock, Net, Tasks {
+        if !self.is_written.load() {
+            return false
+        }
+        let is_read = !self.waits.load() && self.read_rest(limits).await()
+        if is_read && !self.is_last.load() {
+            return true
+        }
+        if !is_read || !self.is_read.load() {
+            self.part(limits).await()
+        }
+        false
+    }
+
+    /// Reads what is left of a body that nobody asked for, up to a bound and for so long, and tells whether that was all of it.
+    async fn read_rest(self: &Self, limits: &ServerLimits) -> bool
+            uses Clock, Net, Tasks {
+        let rest = self.read_by(async |reader| {
+            if reader.is_body_read() {
+                return Ok(true)
+            }
+            mut room: Array[u8, 4096] = Array.filled(0)
+            mut left = limits.unread_max
+            Tasks.timeout(limits.unread_time, async || {
+                while !reader.is_body_read() && left > 0 {
+                    let count = min(left, room.len())
+                    left -= reader.read(&self.transport, &mut room.as_mut_slice()[..count]).await()?
+                }
+                Ok(reader.is_body_read())
+            }).await()
+        }).await()
+        rest == Ok(true)
+    }
+
+    /// Says that no more is written, and waits until the client has read it and ends the connection, up to the bounds for a body
+    /// that nobody asked for. The answer of one that is closed with something unread
+    /// [may be lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9).
+    pub async fn part(self: &Self, limits: &ServerLimits)
+            uses Clock, Net, Tasks {
+        self.transport.finish() catch _ { return }
+        mut left = limits.unread_max
+        self
+            .read_by(async |reader| {
+                Tasks.timeout(limits.unread_time, async || {
+                    while left > 0 {
+                        let count = reader.pass_over(&self.transport).await()?
+                        if count == 0 {
+                            break
+                        }
+                        left -= min(left, count)
+                    }
+                    Ok(())
+                }).await()
+            }).await()
+            .drop()
+    }
+
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.
     pub async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Tasks {
+        if self.waits.swap(false) {
+            self.write_by(async |writer| {
+                if writer.awaits_answer() { writer.go_on(&self.transport).await() } else { Ok(()) }
+            }).await()?
+        }
         self.read_by(
             async |reader| self.in_time(
                 async || reader.read(&self.transport, into).await(),
@@ -106,7 +246,9 @@ impl Connection {
         mut reader = self.reading.receive().await()?
         let result = job(&mut reader).await()
         self.is_read.store(reader.is_at_end())
-        self.is_last.store(reader.is_last)
+        if reader.is_last {
+            self.is_last.store(true)
+        }
         self.heard_at_ns.store(Clock.now().ns)
         self.reading.try_send(reader.move()).drop()
         result
@@ -182,6 +324,10 @@ impl Connection {
         ).await()
         self.reading.try_send(reader.move()).drop()
         heard == Err(HttpError.Net(NetError.TimedOut))
+    }
+
+    pub fn peer(self: &Self) -> Address {
+        self.transport.peer()
     }
 
     pub fn close(self: Self)

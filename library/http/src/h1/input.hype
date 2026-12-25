@@ -47,6 +47,12 @@ impl Input {
         self.end += count
     }
 
+    /// Throws away what there is.
+    pub fn clear(self: &mut Self) {
+        self.start = self.end
+        self.scanned = 0
+    }
+
     /// Whether a whole line has come. One that has all the room and no end is `TooLong`.
     pub fn has_line(self: &mut Self) -> Result[bool, HttpError] {
         let bytes = &self.room[self.start..self.end]
@@ -120,6 +126,8 @@ test "a line is given once its end has come" fn(heap: Heap) {
     mut taken = [0_u8, 0, 0]
     assert(input.take(taken.as_mut_slice()) == 1)
     assert(taken == [0x69, 0, 0])
+    put(&mut input, "jk")
+    input.clear()
     assert(input.is_empty())
 }
 

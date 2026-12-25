@@ -2,6 +2,7 @@
 
 use error.HttpError
 use std.net.{Net, TcpStream}
+use std.net.address.Address
 
 /// What a connection's bytes go over: of the several there are each is known here, so nothing above is generic.
 @must_close
@@ -21,6 +22,20 @@ impl Transport {
             uses Net {
         match self {
             .Plain(stream) => stream.write_some(bytes).await()?,
+        }
+    }
+
+    /// Says that no more is written.
+    pub fn finish(self: &Self) -> Result[(), HttpError]
+            uses Net {
+        match self {
+            .Plain(stream) => stream.finish()?,
+        }
+    }
+
+    pub fn peer(self: &Self) -> Address {
+        match self {
+            .Plain(stream) => stream.peer(),
         }
     }
 

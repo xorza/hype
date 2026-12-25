@@ -1,0 +1,570 @@
+//! A server against a client that says what it is told to, over the network of a `World`.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.marker.Sync
+use core.panic.{assert, panic}
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
+use error.HttpError
+use headers.Headers
+use length.Length
+use limits.{MessageLimits, ServerLimits}
+use method.Method
+use request.Request
+use script.{SECOND, Step, follow, heard, mixed}
+use server.serve
+use status.Status
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpStream}
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+
+/// Runs a server of `handler` while a client does all it is told to, one connection after another.
+fn met(
+    heap: Heap,
+    limits: ServerLimits,
+    steps: &[Step],
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+)
+        uses Random, Tasks {
+    // All that goes over one connection does in the second that the world starts at.
+    let weather = Weather(delay_max: Duration(ns: 1_000_000), cuts_max: 0, losses_max: 0)
+    let world = World.new(heap, weather)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                let left: Channel[()] = Channel.new(heap, 0)
+                let both = Tasks.join(
+                    async || serve(
+                        heap,
+                        &listener,
+                        &limits,
+                        async || left.receive().await().drop(),
+                        handler,
+                    ).await(),
+                    async || {
+                        mut done = 0_usize
+                        while done < steps.len() {
+                            let tcp = connected().await()
+                            done += follow(heap, &tcp, &steps[done..]).await()
+                            tcp.close()
+                        }
+                        left.close()
+                    },
+                ).await()
+                assert(both.left == Ok(()))
+                listener.close()
+            })
+        }
+    }
+}
+
+async fn connected() -> TcpStream from Net
+        uses Net {
+    Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port: 80)).await() catch why {
+        panic("${why}")
+    }
+}
+
+/// Answers by the path, and fails where the client does.
+async fn by_path(heap: Heap, request: Request)
+        uses Clock, Net, Tasks {
+    let path = String.from(heap, request.path())
+    match path.as_str() {
+        "/echo" => echo(heap, request.move()).await().drop(),
+        "/stream" => stream(heap, request.move(), Length.Unknown).await().drop(),
+        "/known" => stream(heap, request.move(), Length.Known(3)).await().drop(),
+        "/short" => stream(heap, request.move(), Length.Known(4)).await().drop(),
+        "/none" => request.answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
+        "/silent" => request.close(),
+        "/said" => {
+            let query = request.query() else { "none" }
+            let said = String.from(
+                heap,
+                "${request.method} ${request.target} ${request.host} ${query}",
+            )
+            request.answer(Status.OK, said.as_str().as_bytes()).await().drop()
+        },
+        _ => request.answer(Status.OK, "hello".as_bytes()).await().drop(),
+    }
+}
+
+/// Answers with the body of the request, ten bytes at most, and with what stands behind it as a header.
+async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
+        uses Clock, Net, Tasks {
+    mut request = request.move()
+    let body = request.body.read_all(heap, 10).await() catch error {
+        let status = if error is .TooLong(_) {
+            Status.CONTENT_TOO_LARGE
+        } else {
+            Status.BAD_REQUEST
+        }
+        return request.answer(status, "".as_bytes()).await()
+    }
+    let trailers = request.body.trailers(heap).await() catch error {
+        request.close()
+        fail error
+    }
+    if trailers.get("sum") is Some(sum) {
+        request.answer_headers.add("sum", sum) catch _ { panic("it was one before") }
+    }
+    request.answer(Status.OK, body.as_slice()).await()
+}
+
+/// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
+async fn stream(heap: Heap, request: Request, length: Length) -> Result[(), HttpError]
+        uses Clock, Net, Tasks {
+    let reply = request.start(Status.OK, length).await()?
+    defer reply.close()
+    reply.write("ab".as_bytes()).await()?
+    reply.write("c".as_bytes()).await()?
+    if length == Length.Unknown {
+        mut trailers = Headers.new(heap)
+        trailers.add("sum", "3") catch _ { panic("it is one") }
+        return reply.finish_with(&trailers).await()
+    }
+    reply.finish().await()
+}
+
+comptime ASK = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
+comptime HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\nhello"
+/// The answer behind which the connection ends.
+comptime LAST_HELLO = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\nconnection: close\r\n\r\nhello"
+
+@cases(10)
+test "a request is answered, and the connection is there for the next" fn(heap: Heap)
+        uses Random, Tasks {
+    let cases = [
+        (says: ASK, hears: HELLO),
+        (says: "\r\nGET / HTTP/1.1\r\nhost: a\r\n\r\n", hears: HELLO),
+        (
+            says: "HEAD / HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\n",
+        ),
+        (
+            says: "PROPFIND /said?a=b?c HTTP/1.1\r\nhost: a:80\r\n\r\n",
+            hears:
+                "HTTP/1.1 200 OK\r\nDATEcontent-length: 31\r\n\r\nPROPFIND /said?a=b?c a:80 a=b?c",
+        ),
+        (
+            says: "GET http://A/said HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 16\r\n\r\nGET /said a none",
+        ),
+        (
+            says: "POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\n\r\nabcde",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\nabcde",
+        ),
+        (
+            says:
+                "POST /echo HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n2\r\nab\r\n3;x\r\ncde\r\n0\r\nsum: 5\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nsum: 5\r\nDATEcontent-length: 5\r\n\r\nabcde",
+        ),
+        (
+            says: "GET /stream HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears:
+                "HTTP/1.1 200 OK\r\nDATEtransfer-encoding: chunked\r\n\r\n2\r\nab\r\n1\r\nc\r\n0\r\nsum: 3\r\n\r\n",
+        ),
+        (
+            says: "HEAD /stream HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEtransfer-encoding: chunked\r\n\r\n",
+        ),
+        (
+            says: "GET /known HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 3\r\n\r\nabc",
+        ),
+        (
+            says: "HEAD /short HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 4\r\n\r\n",
+        ),
+        (
+            says: "GET /none HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 204 No Content\r\nDATE\r\n",
+        ),
+        // A body that the handler leaves is read, and what stands behind it is the next request.
+        (says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 9\r\n\r\nGET /none", hears: HELLO),
+    ]
+    mut steps = Vec.new(heap)
+    for (says:, hears:) in &cases {
+        steps.push(Step.Say(*says))
+        steps.push(Step.Hear(*hears))
+    }
+    // All of them at once are answered one after another.
+    steps.push(Step.Close)
+    for (says:, ..) in &cases {
+        steps.push(Step.Say(*says))
+    }
+    for (hears:, ..) in &cases {
+        steps.push(Step.Hear(*hears))
+    }
+    met(heap, ServerLimits(), steps.as_slice(), async |request| {
+        by_path(heap, request.move()).await()
+    })
+}
+
+@cases(5)
+test "a connection ends behind an answer that is its last" fn(heap: Heap)
+        uses Random, Tasks {
+    for (says:, hears:) in &[
+        (says: "GET / HTTP/1.1\r\nhost: a\r\nconnection: x, Close\r\n\r\n", hears: LAST_HELLO),
+        (says: "GET / HTTP/1.0\r\n\r\n", hears: LAST_HELLO),
+        (says: "GET / HTTP/1.0\r\nconnection: keep-alive\r\n\r\n", hears: LAST_HELLO),
+        // One who speaks 1.0 is told the length of a body by its end alone.
+        (
+            says: "GET /stream HTTP/1.0\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEconnection: close\r\n\r\nabc",
+        ),
+        (says: "GET /silent HTTP/1.1\r\nhost: a\r\n\r\n", hears: ""),
+        (
+            says: "GET /short HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 200 OK\r\nDATEcontent-length: 4\r\n\r\nabc",
+        ),
+        // The request behind it is not read.
+        (
+            says: "GET / HTTP/1.1\r\nhost: a\r\nconnection: close\r\n\r\nGET / HTTP/1.1\r\n",
+            hears: LAST_HELLO,
+        ),
+    ] {
+        let steps = [Step.Say(*says), Step.Hear(*hears), Step.Wait]
+        met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
+    }
+}
+
+@cases(5)
+test "what two servers could read apart is refused, and nothing is read behind it" fn(heap: Heap)
+        uses Random, Tasks {
+    let bad = "400 Bad Request"
+    let unknown = "501 Not Implemented"
+    for (says:, status:) in &[
+        (says: "GET / HTTP/1.1\r\n\r\n", status: bad),
+        (says: "GET / HTTP/1.1\r\nhost: a\r\nhost: b\r\n\r\n", status: bad),
+        (says: "GET / HTTP/1.1\nhost: a\n\n", status: bad),
+        (says: "GET / HTTP/1.1\r\nhost: a\r\nx: \ry\r\n\r\n", status: bad),
+        (says: "GET / HTTP/1.1\r\nhost: a\r\nx : y\r\n\r\n", status: bad),
+        (says: "GET / HTTP/1.1\r\nhost: a\r\n x: y\r\n\r\n", status: bad),
+        (
+            says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\ncontent-length: 2\r\n\r\nab",
+            status: bad,
+        ),
+        (says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: +1\r\n\r\na", status: bad),
+        (
+            says:
+                "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 5\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n",
+            status: bad,
+        ),
+        (says: "POST / HTTP/1.0\r\ntransfer-encoding: chunked\r\n\r\n0\r\n\r\n", status: bad),
+        (
+            says: "POST / HTTP/1.1\r\nhost: a\r\ntransfer-encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
+            status: unknown,
+        ),
+        (says: "CONNECT a:1 HTTP/1.1\r\nhost: a:1\r\n\r\n", status: unknown),
+        (says: "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", status: "505 HTTP Version Not Supported"),
+        (
+            says: "POST / HTTP/1.1\r\nhost: a\r\nexpect: tea\r\ncontent-length: 1\r\n\r\n",
+            status: "417 Expectation Failed",
+        ),
+    ] {
+        let hears = String.from(
+            heap,
+            "HTTP/1.1 ${*status}\r\nDATEcontent-length: 0\r\nconnection: close\r\n\r\n",
+        )
+        let steps = [Step.Say(*says), Step.Say(ASK), Step.Hear(hears.as_str()), Step.Wait]
+        met(heap, ServerLimits(), &steps, async |request| {
+            panic("`${request.method} ${request.target}` is read")
+        })
+    }
+}
+
+@cases(5)
+test "a body that is wrong is none, and nothing is read behind it" fn(heap: Heap)
+        uses Random, Tasks {
+    let hears = "HTTP/1.1 400 Bad Request\r\nDATEcontent-length: 0\r\n\r\n"
+    for body in &["g\r\n", "1 \r\na\r\n", "1\r\nab\r\n", "1\na\r\n", "0\r\nhost: b\r\n\r\n"] {
+        let says = String.from(
+            heap,
+            "POST /echo HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n${*body}",
+        )
+        let steps = [Step.Say(says.as_str()), Step.Say(ASK), Step.Hear(hears), Step.Wait]
+        met(heap, ServerLimits(), &steps, async |request| { by_path(heap, request.move()).await() })
+    }
+}
+
+@cases(5)
+test "a request longer than it may be is refused" fn(heap: Heap)
+        uses Random, Tasks {
+    let message = MessageLimits(line_max: 20, headers_max: 85, header_count_max: 2)
+    let limits = ServerLimits(message:, unread_max: 20)
+    let last = "DATEcontent-length: 0\r\nconnection: close\r\n\r\n"
+    let too_long = String.from(heap, "HTTP/1.1 414 URI Too Long\r\n${last}")
+    let too_many = String.from(heap, "HTTP/1.1 431 Request Header Fields Too Large\r\n${last}")
+    let large = "HTTP/1.1 413 Content Too Large\r\nDATEcontent-length: 0\r\n\r\n"
+    let hello = "HTTP/1.1 200 OK\r\nDATEcontent-length: 5\r\n\r\nhello"
+    for (says:, hears:, is_kept:) in &[
+        // 20 bytes, and 21.
+        (says: "GET /234567 HTTP/1.1\r\nhost: a\r\n\r\n", hears: hello, is_kept: true),
+        (
+            says: "GET /2345678 HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: too_long.as_str(),
+            is_kept: false,
+        ),
+        (
+            says: "GET / HTTP/1.1\r\nhost: a\r\nb: 456789012345678901\r\n\r\n",
+            hears: too_many.as_str(),
+            is_kept: false,
+        ),
+        // Of 4 + 1 + 32 bytes, and 1 + 15 + 32, or 16.
+        (
+            says: "GET / HTTP/1.1\r\nhost: a\r\nb: 456789012345678\r\n\r\n",
+            hears: hello,
+            is_kept: true,
+        ),
+        (
+            says: "GET / HTTP/1.1\r\nhost: a\r\nb: 4567890123456789\r\n\r\n",
+            hears: too_many.as_str(),
+            is_kept: false,
+        ),
+        (
+            says: "GET / HTTP/1.1\r\nhost: a\r\nb:\r\nc:\r\n\r\n",
+            hears: too_many.as_str(),
+            is_kept: false,
+        ),
+        // The handler takes 10 bytes, and 20 of what is left are read.
+        (
+            says: "POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 11\r\n\r\n12345678901",
+            hears: large,
+            is_kept: true,
+        ),
+        (
+            says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 20\r\n\r\n12345678901234567890",
+            hears: hello,
+            is_kept: true,
+        ),
+        (
+            says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 21\r\n\r\n123456789012345678901",
+            hears: hello,
+            is_kept: false,
+        ),
+    ] {
+        let steps = [
+            Step.Say(*says),
+            Step.Hear(*hears),
+            if *is_kept { Step.Say(ASK) } else { Step.Wait },
+            Step.Hear(hello),
+        ]
+        met(heap, limits, if *is_kept { &steps } else { &steps[..3] }, async |request| {
+            by_path(heap, request.move()).await()
+        })
+    }
+}
+
+@cases(300)
+test "whatever comes, each answer is one and the connection ends" fn(heap: Heap, picks: Vec[u8])
+        uses Random, Tasks {
+    let says = mixed(heap, picks.as_slice())
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                let left: Channel[()] = Channel.new(heap, 0)
+                let both = Tasks.join(
+                    async || serve(
+                        heap,
+                        &listener,
+                        &ServerLimits(),
+                        async || left.receive().await().drop(),
+                        async |request| by_path(heap, request.move()).await(),
+                    ).await(),
+                    async || {
+                        let tcp = connected().await()
+                        tcp.write(says.as_str().as_bytes()).await().drop()
+                        tcp.finish().drop()
+                        let heard = heard(heap, &tcp, 100_000).await()
+                        assert(heard.as_str().is_empty() || heard.as_str().starts_with("HTTP/1.1 "))
+                        tcp.close()
+                        left.close()
+                    },
+                ).await()
+                assert(both.left == Ok(()))
+                listener.close()
+            })
+        }
+    }
+}
+
+test "a slow client is waited for as long as was said" fn(heap: Heap)
+        uses Random, Tasks {
+    let late =
+        "HTTP/1.1 408 Request Timeout\r\ndate: Sat, 01 Jan 2000 00:00:30 GMT\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+    // It sends a byte each ten seconds, and nothing at all, and nothing after a request.
+    let steps = [
+        Step.Say("GET / HTTP/1.1\r\n"),
+        Step.Pause(10),
+        Step.Say("h"),
+        Step.Pause(10),
+        Step.Say("o"),
+        Step.Hear(late),
+        Step.Wait,
+        Step.Wait,
+        Step.Say(ASK),
+        Step.Hear("HTTP/1.1 200 OK\r\n"),
+        Step.Hear("date: Sat, 01 Jan 2000 00:01:45 GMT\r\ncontent-length: 5\r\n\r\nhello"),
+        Step.Wait,
+    ]
+    met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+}
+
+@cases(10)
+test "a client that waits to be asked for a body is, once somebody reads it" fn(heap: Heap)
+        uses Random, Tasks {
+    let start =
+        "POST /echo HTTP/1.1\r\nhost: a\r\nexpect: 100-Continue\r\ncontent-length: 2\r\n\r\n"
+    let unread = "POST / HTTP/1.1\r\nhost: a\r\nexpect: 100-continue\r\ncontent-length: 2\r\n\r\n"
+    let empty = "GET / HTTP/1.1\r\nhost: a\r\nexpect: 100-continue\r\n\r\n"
+    let steps = [
+        Step.Say(start),
+        Step.Hear("HTTP/1.1 100 Continue\r\n\r\n"),
+        Step.Say("ab"),
+        Step.Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 2\r\n\r\nab"),
+        Step.Say(empty),
+        Step.Hear(HELLO),
+        // Nobody can tell whether the body comes.
+        Step.Say(unread),
+        Step.Hear(LAST_HELLO),
+        Step.Wait,
+    ]
+    met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+}
+
+@cases(20)
+test "a server that is to stop answers those there are, and takes no more" fn(heap: Heap)
+        uses Random, Tasks {
+    for (count_s:, is_answered:) in &[
+        (count_s: 25_i64, is_answered: true),
+        (count_s: 35, is_answered: false),
+    ] {
+        let world = World.new(heap, Weather.USUAL)
+        let stopped: Channel[()] = Channel.new(heap, 0)
+        let is_asked: Channel[()] = Channel.new(heap, 0)
+        let ended_s = with Net = world.net() {
+            with Clock = world.clock() {
+                world.run(async || {
+                    let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                    let both = Tasks.join(
+                        async || {
+                            let result = serve(
+                                heap,
+                                &listener,
+                                &ServerLimits(),
+                                async || stopped.receive().await().drop(),
+                                async |request| {
+                                    is_asked.close()
+                                    Tasks.sleep(Duration(ns: *count_s * SECOND.ns)).await().drop()
+                                    by_path(heap, request.move()).await()
+                                },
+                            ).await()
+                            assert(result == Ok(()))
+                            Clock.now().ns / SECOND.ns
+                        },
+                        async || {
+                            let quiet = connected().await()
+                            let busy = connected().await()
+                            busy.write(ASK.as_bytes()).await().drop()
+                            is_asked.receive().await().drop()
+                            stopped.close()
+                            assert(follow(heap, &quiet, &[Step.Wait]).await() == 1)
+                            assert(Clock.now().ns < SECOND.ns)
+                            if *is_answered {
+                                follow(
+                                    heap,
+                                    &busy,
+                                    &[
+                                        Step.Hear(
+                                            "HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:25 GMT\r\ncontent-length: 5\r\nconnection: close\r\n\r\nhello",
+                                        ),
+                                        Step.Wait,
+                                    ],
+                                ).await().drop()
+                            } else {
+                                follow(heap, &busy, &[Step.Wait]).await().drop()
+                            }
+                            quiet.close()
+                            busy.close()
+                        },
+                    ).await()
+                    listener.close()
+                    both.left
+                })
+            }
+        }
+        assert(ended_s == min(*count_s, 30))
+    }
+}
+
+@cases(10)
+test "no more connections are open at once than was said" fn(heap: Heap)
+        uses Random, Tasks {
+    let count: Atomic[usize] = Atomic.new(0)
+    let most: Mutex[usize] = Mutex.new(0)
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                let left: Channel[()] = Channel.new(heap, 0)
+                Tasks.join(
+                    async || serve(
+                        heap,
+                        &listener,
+                        &ServerLimits(connection_count_max: 2),
+                        async || left.receive().await().drop(),
+                        async |request| {
+                            let now = count.add(1) + 1
+                            most.lock(|most| *most = max(*most, now))
+                            Tasks.sleep(SECOND).await().drop()
+                            count.sub(1).drop()
+                            by_path(heap, request.move()).await()
+                        },
+                    ).await().drop(),
+                    async || {
+                        mut nth = 0_u32
+                        Tasks.each(
+                            heap,
+                            5,
+                            async || {
+                                nth += 1
+                                (nth <= 5).then(|| ())
+                            },
+                            async |_| {
+                                let tcp = connected().await()
+                                follow(
+                                    heap,
+                                    &tcp,
+                                    &[
+                                        Step.Say("GET / HTTP/1.0\r\n\r\n"),
+                                        Step.Hear(
+                                            "HTTP/1.1 200 OK\r\ndate: Sat, 01 Jan 2000 00:00:0",
+                                        ),
+                                    ],
+                                ).await().drop()
+                                tcp.close()
+                            },
+                        ).await()
+                        left.close()
+                    },
+                ).await()
+                    .drop()
+                listener.close()
+            })
+        }
+    }
+    assert(most.lock(|most| *most) == 2)
+}

@@ -1,0 +1,127 @@
+//! One end of a connection that says what it is told to, for the tests of the other.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use std.clock.Duration
+use std.net.{Net, TcpStream}
+use std.net.net_error.NetError
+use std.tasks.Tasks
+
+/// What the end does next with the connection it has, or with the next one that is made.
+@derive(Copy)
+pub enum Step {
+    /// It waits for just this text, in which `DATE` is the header of the hour that a world starts at.
+    Hear(text: &Str),
+    Say(text: &Str),
+    /// It says no more, and reads on.
+    Finish,
+    Close,
+    /// It takes its time.
+    Pause(count_s: i64),
+    /// It waits until the other has closed the connection, or says no more, with nothing before that.
+    Wait,
+}
+
+pub comptime SECOND: Duration = Duration(ns: 1_000_000_000)
+
+/// Takes the steps of one connection, and gives how many there are.
+pub async fn follow(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
+        uses Net, Tasks {
+    mut done = 0_usize
+    mut said = String.new(heap)
+    while done < steps.len() {
+        done += 1
+        match steps[done - 1] {
+            .Hear(text) => {
+                let text = text.replace(heap, "DATE", "date: Sat, 01 Jan 2000 00:00:00 GMT\r\n")
+                let heard = heard(heap, tcp, text.len()).await()
+                if heard != text {
+                    panic("said ${said}\nexpected ${text}\nheard ${heard}")
+                }
+            },
+            .Say(text) => {
+                said.append(text)
+                tcp.write(text.as_bytes()).await().drop()
+            },
+            .Finish => tcp.finish().drop(),
+            .Close => break,
+            .Pause(count_s) => Tasks.sleep(Duration(ns: count_s * SECOND.ns)).await().drop(),
+            .Wait => {
+                let left = heard(heap, tcp, 1000).await()
+                if !left.as_str().is_empty() {
+                    panic("said ${said}\nexpected the end\nheard ${left}")
+                }
+                break
+            },
+        }
+    }
+    done
+}
+
+/// A message, or what is nearly one, of the pieces that `picks` names.
+pub fn mixed(heap: Heap, picks: &[u8]) -> String {
+    mut text = String.new(heap)
+    for pick in picks {
+        text.append(PIECES[usize.from(*pick) % PIECES.len()])
+    }
+    text
+}
+
+comptime PIECES: Array[&Str, 32] = [
+    "GET / HTTP/1.1\r\nhost: a\r\n",
+    "POST /echo HTTP/1.1\r\nhost: a\r\n",
+    "HTTP/1.1 200 OK\r\n",
+    "content-length: 3\r\n",
+    "transfer-encoding: chunked\r\n",
+    "expect: 100-continue\r\n",
+    "connection: close\r\n",
+    "\r\n",
+    "\r\n",
+    "\r\n",
+    "3\r\nabc\r\n",
+    "0\r\n",
+    "abc",
+    "GET ",
+    "HEAD ",
+    "*",
+    "http://a",
+    "/",
+    " HTTP/1.1",
+    " HTTP/1.0",
+    " 100 ",
+    " 204 ",
+    "host",
+    "te",
+    ":",
+    " ",
+    "\t",
+    "\n",
+    "\r",
+    "\0",
+    "é",
+    "18446744073709551616",
+]
+
+/// The next bytes, fewer only where the connection ended.
+pub async fn heard(heap: Heap, tcp: &TcpStream, length: usize) -> String
+        uses Net {
+    mut bytes = Vec.filled(heap, length, 0_u8)
+    mut done = 0_usize
+    while done < length {
+        let count = tcp.read(&mut bytes[done..]).await() catch why {
+            assert(why == NetError.Reset)
+            break
+        }
+        if count == 0 {
+            break
+        }
+        done += count
+    }
+    bytes.truncate(done)
+    String.from_bytes(bytes.move()) else { panic("a message is a text") }
+}

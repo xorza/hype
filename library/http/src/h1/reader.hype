@@ -5,8 +5,13 @@ use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.panic.panic
+use core.string.String
+use core.vec.Vec
 use error.{HttpError, Malformed, Part}
-use h1.head.{Folding, Framing, StatusLine, Version, chunk_size, framing, has_bad_trailer, push_line}
+use h1.head.{
+    Folding, Framing, RequestLine, StatusLine, Version, chunk_size, framing, has_bad_trailer,
+    host_of, push_line,
+}
 use h1.input.Input
 use headers.Headers
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
@@ -46,6 +51,17 @@ enum Next {
     Failed(error: HttpError),
 }
 
+/// A request, up to its body.
+pub struct Asked {
+    pub method: Method,
+    pub target: String,
+    pub host: String,
+    pub headers: Headers,
+    pub version: Version,
+    /// Whether the body comes only once this end has said that it reads it.
+    pub waits: bool,
+}
+
 impl Reader {
     pub fn new(heap: Heap, limits: MessageLimits) -> Reader {
         Reader(
@@ -72,6 +88,46 @@ impl Reader {
     pub fn await_answer(self: &mut Self, to: Method) {
         self.next = Next.Answer(to)
         self.trailers.clear()
+    }
+
+    /// Whether something has come that is not read.
+    pub fn has_more(self: &Self) -> bool {
+        !self.input.is_empty()
+    }
+
+    /// The next request, up to its body. After an error none comes.
+    pub async fn request(self: &mut Self, transport: &Transport) -> Result[Asked, HttpError]
+            uses Net {
+        // Some of its lines may be read where it fails.
+        self.next = Next.Failed(HttpError.CutOff)
+        self.trailers.clear()
+        // An empty line may stand before it, as some clients send one behind a body.
+        mut first = Vec.from_slice(self.heap, self.line(transport).await()?)
+        if first.is_empty() {
+            first.push_all(self.line(transport).await()?)
+        }
+        let line = RequestLine.parse(first.as_slice())?
+        let headers = self.headers(transport, Folding.Refused).await()?
+        let host = String.from(self.heap, host_of(&line, &headers)?)
+        let framing = framing(&headers, line.version)?
+        let has_body = framing != Framing.Unsaid && framing != Framing.Length(0)
+        mut waits = false
+        if line.version == Version.V11 && headers.get("expect") is Some(expected) {
+            if !expected.eq_ignoring_ascii_case("100-continue") {
+                fail HttpError.Malformed(Malformed.UnknownExpectation)
+            }
+            waits = has_body
+        }
+        self.is_last = line.version == Version.V10 || headers.lists("connection", "close")
+        self.next = next_of(framing)
+        Asked(
+            method: line.method,
+            target: String.from(self.heap, line.target),
+            host: host.move(),
+            headers: headers.move(),
+            version: line.version,
+            waits:,
+        )
     }
 
     /// The answer, up to its body. It is read once, and after an error not at all.
@@ -193,6 +249,13 @@ impl Reader {
             self.input.filled(count)
         }
         Ok(())
+    }
+
+    /// Throws away what has come, and what comes next, and gives how many bytes that is: 0 where the connection has ended.
+    pub async fn pass_over(self: &mut Self, transport: &Transport) -> Result[usize, HttpError]
+            uses Net {
+        self.input.clear()
+        transport.read(self.input.unfilled()).await()
     }
 
     /// The next of a body that has `left` more: one byte at least, where `into` has room.

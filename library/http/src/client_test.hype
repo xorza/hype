@@ -15,6 +15,7 @@ use headers.Headers
 use length.Length
 use limits.{ClientLimits, MessageLimits}
 use method.Method
+use script.{SECOND, Step, follow, mixed}
 use status.Status
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
@@ -24,21 +25,6 @@ use std.random.Random
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use url.Url
-
-/// What the server does next with the connection it has, or with the next one that is made to it.
-@derive(Copy)
-enum Step {
-    /// It waits for just this text.
-    Hear(text: &Str),
-    Say(text: &Str),
-    Close,
-    /// It takes its time.
-    Pause,
-    /// It waits until the client has closed the connection.
-    Wait,
-}
-
-comptime SECOND: Duration = Duration(ns: 1_000_000_000)
 
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
 /// done all it was told to.
@@ -62,7 +48,7 @@ fn met[R: Send](
                         mut done = 0_usize
                         while done < steps.len() {
                             let tcp = listener.accept().await() catch why { panic("${why}") }
-                            done += attend(heap, &tcp, &steps[done..]).await()
+                            done += follow(heap, &tcp, &steps[done..]).await()
                             tcp.close()
                         }
                     },
@@ -78,50 +64,6 @@ fn met[R: Send](
             })
         }
     }
-}
-
-/// Takes the steps of one connection, and gives how many there are.
-async fn attend(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
-        uses Net, Tasks {
-    mut done = 0_usize
-    loop {
-        done += 1
-        match steps[done - 1] {
-            .Hear(text) => {
-                let heard = heard(heap, tcp, text.len()).await()
-                if heard.as_str() != text {
-                    panic("the server heard ${heard}")
-                }
-            },
-            .Say(text) => tcp.write(text.as_bytes()).await().drop(),
-            .Close => return done,
-            .Pause => Tasks.sleep(SECOND).await().drop(),
-            .Wait => {
-                mut more = [0_u8]
-                match tcp.read(more.as_mut_slice()).await() {
-                    Ok(count) => assert(count == 0),
-                    Err(error) => assert(error == NetError.Reset),
-                }
-                return done
-            },
-        }
-    }
-}
-
-/// The next bytes, fewer only where the client wrote no more.
-async fn heard(heap: Heap, tcp: &TcpStream, length: usize) -> String
-        uses Net {
-    mut bytes = Vec.filled(heap, length, 0_u8)
-    mut done = 0_usize
-    while done < length {
-        let count = tcp.read(&mut bytes[done..]).await() catch why { panic("${why}") }
-        if count == 0 {
-            break
-        }
-        done += count
-    }
-    bytes.truncate(done)
-    String.from_bytes(bytes.move()) else { panic("a request is a text") }
 }
 
 fn url(heap: Heap, text: &Str) -> Url {
@@ -856,7 +798,7 @@ test "a long body goes out whole, unless the server refuses it" fn(heap: Heap)
     met(
         heap,
         ClientLimits(),
-        &[Step.Hear(head), Step.Say(refusal), Step.Pause, Step.Close],
+        &[Step.Hear(head), Step.Say(refusal), Step.Pause(1), Step.Close],
         async |client| {
             assert(
                 text_to(heap, client, Method.Put, "http://a/", body.as_str()).await().as_str() ==
@@ -893,7 +835,7 @@ test "a request waits for its turn where each connection is used" fn(heap: Heap)
     let steps = [
         Step.Hear(ASKED),
         Step.Say("HTTP/1.1 200 OK\r\ncontent-length: 3\r\n\r\n"),
-        Step.Pause,
+        Step.Pause(1),
         Step.Say("one"),
         Step.Wait,
         Step.Hear("GET / HTTP/1.1\r\nhost: b\r\n\r\n"),
@@ -987,5 +929,15 @@ test "however an answer comes in pieces, it is read as one thing or refused as o
                 panic("`${says}` is read and refused")
             }
         },
+    }
+}
+
+@cases(300)
+test "whatever a server says is an answer or an error" fn(heap: Heap, picks: Vec[u8])
+        uses Random, Tasks {
+    let says = mixed(heap, picks.as_slice())
+    let says = String.from(heap, "HTTP/1.1 200 OK\r\n${says}")
+    if read_of(heap, Method.Get, says.as_str()) is Ok(read) {
+        assert(read.status >= 200)
     }
 }

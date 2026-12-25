@@ -41,6 +41,12 @@ export enum Part { FirstLine, Headers, Body }
 export enum Malformed {
     /// The first line is not a request's, or not an answer's.
     BadFirstLine,
+    /// The method is none that `Method` can be.
+    UnknownMethod,
+    /// What is asked for is no path, or has a byte that none has.
+    BadTarget,
+    /// It does not say once whom it is for, or what it says is no name of a machine.
+    BadHost,
     /// The version is not one of HTTP/1.
     UnknownVersion,
     /// A line ends in a `\n` alone.
@@ -56,9 +62,13 @@ export enum Malformed {
     LengthBesideChunks,
     /// The body comes in another form than chunks.
     UnknownCoding,
+    /// The other end speaks HTTP/1.0, which has no codings, and says that its body is in one.
+    OldCoding,
     BadChunk,
     /// A trailer says how the message is to be read, too late.
     BadTrailer,
+    /// The request wants to be told something first that is not `100-continue`.
+    UnknownExpectation,
     /// An answer says that the connection goes on as something else, which nobody asked for, or that it is to come, over and over.
     BadInterim,
 }
@@ -124,6 +134,9 @@ impl Show for Malformed {
     fn show(self: &Self, out: &mut Writer) {
         out.put(match *self {
             .BadFirstLine => "its first line is none",
+            .UnknownMethod => "its method is unknown",
+            .BadTarget => "it asks for what is no path",
+            .BadHost => "it does not say whom it is for",
             .UnknownVersion => "its version is not HTTP/1",
             .BareLineEnd => "a line does not end as one of HTTP",
             .BadHeaderName => "a header has a bad name",
@@ -133,8 +146,10 @@ impl Show for Malformed {
             .TwoLengths => "it has two lengths",
             .LengthBesideChunks => "it has a length and chunks",
             .UnknownCoding => "its body is coded in an unknown way",
+            .OldCoding => "its body is coded, which HTTP/1.0 knows nothing of",
             .BadChunk => "a chunk has a bad size",
             .BadTrailer => "a trailer says how to read it",
+            .UnknownExpectation => "it expects what is unknown",
             .BadInterim => "an answer to come never does",
         })
     }

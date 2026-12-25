@@ -1,0 +1,28 @@
+//! Word to many tasks that a server takes no more.
+
+use core.alloc.Heap
+use core.sync.Atomic
+use std.channel.Channel
+
+/// Whether a server is to stop, and who waits for that.
+pub struct Stop { is_on: Atomic[bool], told: Channel[()] }
+
+impl Stop {
+    pub fn new(heap: Heap) -> Stop {
+        Stop(is_on: Atomic.new(false), told: Channel.new(heap, 0))
+    }
+
+    /// Ends each `wait` there is, and each that comes.
+    pub fn call(self: &Self) {
+        self.is_on.store(true)
+        self.told.close()
+    }
+
+    pub fn is_on(self: &Self) -> bool {
+        self.is_on.load()
+    }
+
+    pub async fn wait(self: &Self) {
+        self.told.receive().await().drop()
+    }
+}

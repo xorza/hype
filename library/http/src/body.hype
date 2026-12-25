@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.cmp.{max, min}
 use core.vec.Vec
 use error.{HttpError, Part}
+use h1.connection.Connection
 use headers.Headers
 use pool.Held
 use std.clock.Clock
@@ -12,14 +13,34 @@ use std.tasks.Tasks
 
 /// What the other end sends behind its headers, read as it comes. One task may read it as another writes.
 @must_close
-export struct Body { pub connection: Held }
+export struct Body { of: Source }
+
+/// The connection it comes over.
+@must_close
+pub enum Source {
+    /// One of a client's, which the body has for itself.
+    Held(held: Held),
+    /// One of a server's, which it reads the next request from.
+    Lent(http: &Connection),
+}
 
 impl Body {
+    pub fn new(of: Source) -> Body {
+        Body(of: of.move())
+    }
+
+    pub fn http(self: &Self) -> &Connection {
+        match &self.of {
+            .Held(held) => held.http(),
+            .Lent(http) => *http,
+        }
+    }
+
     /// Fills `into` from its start with what comes next, once something has, and gives how many bytes that is: 0 at the end
     /// of the body.
     export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, HttpError]
             uses Clock, Net, Tasks {
-        self.connection.http().read(into).await()
+        self.http().read(into).await()
     }
 
     /// All that comes, `TooLong` where that is more than `length_max` bytes.
@@ -51,14 +72,17 @@ impl Body {
 
     /// The headers behind the body, most often none. It is an error of the program's to ask before `read` has given 0.
     export async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
-        self.connection.http().trailers(heap).await()
+        self.http().trailers(heap).await()
     }
 
     /// Ends it, read or not. It neither waits nor fails.
     export fn close(self: Self)
             uses Net {
-        let Body(connection:) = self.move()
-        connection.end()
+        let Body(of:) = self.move()
+        match of.move() {
+            .Held(held) => held.end(),
+            .Lent(_) => (),
+        }
     }
 }
 

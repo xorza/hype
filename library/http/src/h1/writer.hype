@@ -7,22 +7,42 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use date.date_of
 use error.HttpError
-use h1.head.{put_header, put_headers}
+use h1.head.{Version, put_header, put_headers}
 use headers.Headers
 use length.Length
 use limits.MessageLimits
 use method.Method
+use status.Status
 use std.net.Net
 use std.tasks.Tasks
+use std.time.Time
 use transport.Transport
 
 /// Who writes has it, one task at a time.
-pub struct Writer { heap: Heap, limits: MessageLimits, out: Vec[u8], rest: Rest }
+pub struct Writer {
+    heap: Heap,
+    limits: MessageLimits,
+    out: Vec[u8],
+    rest: Rest,
+    /// Whether the body is counted and not sent, as that of an answer to a `Head`.
+    is_silent: bool,
+}
 
 /// What is to be written of the message that goes out.
 @derive(Copy)
-enum Rest { Nothing, Length(left: u64), Chunks }
+enum Rest {
+    Nothing,
+    /// An answer to a request of the method and the version.
+    Answer(to: Method, version: Version),
+    Length(left: u64),
+    Chunks,
+    /// A body whose end is the connection's.
+    ToEnd,
+    /// Nothing, as some of it went out and some did not, for this reason.
+    Failed(error: HttpError),
+}
 
 /// What a request starts with.
 pub struct RequestHead {
@@ -34,12 +54,22 @@ pub struct RequestHead {
     pub length: Length,
 }
 
+/// What an answer starts with.
+pub struct ReplyHead {
+    pub status: Status,
+    pub headers: &Headers,
+    pub length: Length,
+    /// Whether the connection ends behind it.
+    pub is_last: bool,
+    pub now: Time,
+}
+
 /// The most of a body that goes out as one chunk, and that is copied to go with what stands before it.
 pub comptime PIECE_MAX = 16_384_usize
 
 impl Writer {
     pub fn new(heap: Heap, limits: MessageLimits) -> Writer {
-        Writer(heap:, limits:, out: Vec.new(heap), rest: Rest.Nothing)
+        Writer(heap:, limits:, out: Vec.new(heap), rest: Rest.Nothing, is_silent: false)
     }
 
     /// Whether the message was written to its end.
@@ -70,7 +100,67 @@ impl Writer {
             self.put_length(head.length)
         }
         put_text(&mut self.out, "\r\n")
-        self.start_body(head.length)
+        self.rest = match head.length {
+            .Known(count) => Rest.Length(count),
+            .Unknown => Rest.Chunks,
+        }
+        self.put(first)?
+        self.flush(transport).await()
+    }
+
+    /// Says that a request came, so its answer goes out next.
+    pub fn await_answer(self: &mut Self, to: Method, version: Version) {
+        self.rest = Rest.Answer(to:, version:)
+    }
+
+    /// Whether the answer that is awaited has not begun.
+    pub fn awaits_answer(self: &Self) -> bool {
+        self.rest is .Answer(..)
+    }
+
+    /// Says that the body of the request is read, before the answer.
+    pub async fn go_on(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
+            uses Net, Tasks {
+        self.out.clear()
+        put_text(&mut self.out, "HTTP/1.1 100 Continue\r\n\r\n")
+        self.flush(transport).await()
+    }
+
+    /// Writes the start of an answer with the first of its body, `PIECE_MAX` bytes at most, all of which goes out at once.
+    pub async fn answer(
+        self: &mut Self,
+        transport: &Transport,
+        head: &ReplyHead,
+        first: &[u8],
+    ) -> Result[(), HttpError]
+            uses Net, Tasks {
+        let (to: method, version:) = match self.rest {
+            .Answer(to:, version:) => (to:, version:),
+            .Failed(error) => fail error,
+            _ => panic("a request is answered once"),
+        }
+        self.out.clear()
+        let start = String.from(self.heap, "HTTP/1.1 ${head.status} ${head.status.reason()}\r\n")
+        put_text(&mut self.out, start.as_str())
+        put_headers(&mut self.out, head.headers)
+        if head.headers.get("date") is None {
+            put_header(&mut self.out, "date", date_of(self.heap, head.now).as_str())
+        }
+        self.is_silent = method == Method.Head
+        self.rest = match head.length {
+            // Such an answer has no body, whatever its headers say.
+            _ if head.status.is_bare() => Rest.Length(0),
+            .Known(count) => Rest.Length(count),
+            // One who speaks 1.0 does not know of chunks.
+            .Unknown => if version == Version.V10 { Rest.ToEnd } else { Rest.Chunks },
+        }
+        if !head.status.is_bare() && !(self.rest is .ToEnd) {
+            self.put_length(head.length)
+        }
+        if head.is_last {
+            put_header(&mut self.out, "connection", "close")
+        }
+        put_text(&mut self.out, "\r\n")
         self.put(first)?
         self.flush(transport).await()
     }
@@ -82,7 +172,7 @@ impl Writer {
         bytes: &[u8],
     ) -> Result[(), HttpError]
             uses Net, Tasks {
-        if self.rest is .Chunks {
+        if self.rest is .Chunks && !self.is_silent {
             mut done = 0_usize
             while done < bytes.len() {
                 let count = min(bytes.len() - done, PIECE_MAX)
@@ -93,7 +183,12 @@ impl Writer {
             return Ok(())
         }
         self.count(bytes.len())?
-        write_all(transport, bytes, self.limits).await()
+        if self.is_silent {
+            return Ok(())
+        }
+        let result = write_all(transport, bytes, self.limits).await()
+        self.fail_by(result)
+        result
     }
 
     /// Writes the end of the message.
@@ -103,13 +198,16 @@ impl Writer {
         trailers: Option[&Headers],
     ) -> Result[(), HttpError]
             uses Net, Tasks {
-        if trailers is Some(_) && !(self.rest is .Chunks) {
+        if trailers is Some(_) && !(self.rest is .Chunks | .ToEnd | .Failed(_)) {
             panic("headers stand behind a body of unknown length alone")
         }
         match self.rest {
             .Nothing | .Length(0) => (),
+            .Length(_) if self.is_silent => (),
             .Length(_) => fail HttpError.WrongLength,
-            .Chunks => {
+            .Answer(..) => panic("an answer starts before it ends"),
+            .Failed(error) => fail error,
+            .Chunks if !self.is_silent => {
                 put_text(&mut self.out, "0\r\n")
                 if trailers is Some(trailers) {
                     put_headers(&mut self.out, trailers)
@@ -117,8 +215,10 @@ impl Writer {
                 put_text(&mut self.out, "\r\n")
                 self.flush(transport).await()?
             },
+            .Chunks | .ToEnd => (),
         }
         self.rest = Rest.Nothing
+        self.is_silent = false
         Ok(())
     }
 
@@ -132,19 +232,12 @@ impl Writer {
         }
     }
 
-    fn start_body(self: &mut Self, length: Length) {
-        self.rest = match length {
-            .Known(count) => Rest.Length(count),
-            .Unknown => Rest.Chunks,
-        }
-    }
-
     /// Puts some of the body to what goes out next.
     fn put(self: &mut Self, bytes: &[u8]) -> Result[(), HttpError] {
         if bytes.is_empty() {
             return Ok(())
         }
-        if self.rest is .Chunks {
+        if self.rest is .Chunks && !self.is_silent {
             let size = String.from(self.heap, "${bytes.len():x}\r\n")
             put_text(&mut self.out, size.as_str())
             self.out.push_all(bytes)
@@ -152,7 +245,9 @@ impl Writer {
             return Ok(())
         }
         self.count(bytes.len())?
-        self.out.push_all(bytes)
+        if !self.is_silent {
+            self.out.push_all(bytes)
+        }
         Ok(())
     }
 
@@ -160,7 +255,10 @@ impl Writer {
     fn count(self: &mut Self, count: usize) -> Result[(), HttpError] {
         let left = match self.rest {
             .Length(left) => left,
-            .Nothing | .Chunks => 0,
+            .Chunks | .ToEnd => return Ok(()),
+            .Nothing => 0,
+            .Answer(..) => panic("an answer starts before its body"),
+            .Failed(error) => fail error,
         }
         if u64.from(count) > left {
             fail HttpError.WrongLength
@@ -169,12 +267,20 @@ impl Writer {
         Ok(())
     }
 
-    /// Writes what was put. Where it fails some may have gone out, and the connection is of no more use.
+    /// Writes what was put.
     async fn flush(self: &mut Self, transport: &Transport) -> Result[(), HttpError]
             uses Net, Tasks {
         let result = write_all(transport, self.out.as_slice(), self.limits).await()
         self.out.clear()
+        self.fail_by(result)
         result
+    }
+
+    /// Lets nothing go out behind what went out in part.
+    fn fail_by(self: &mut Self, result: Result[(), HttpError]) {
+        if result is .Err(error) {
+            self.rest = Rest.Failed(error)
+        }
     }
 }
 

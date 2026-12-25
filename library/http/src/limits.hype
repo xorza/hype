@@ -28,5 +28,23 @@ export struct ClientLimits {
     export redirect_count_max: usize = 10,
 }
 
+/// What a server holds for those who ask.
+@derive(Copy)
+export struct ServerLimits {
+    export message: MessageLimits = MessageLimits(),
+    /// The connections it has open at once. More wait until one ends.
+    export connection_count_max: usize = 10_000,
+    /// For a request up to its body, from the first byte on.
+    export head_time: Duration = Duration(ns: 30_000_000_000),
+    /// A connection with no request for so long is closed.
+    export quiet_time: Duration = Duration(ns: 75_000_000_000),
+    /// For the requests that are there once the server is to stop.
+    export grace_time: Duration = Duration(ns: 30_000_000_000),
+    /// How much is read of a body that its handler left, so that the answer comes through and the connection is of use again.
+    export unread_max: usize = 262_144,
+    /// And for how long.
+    export unread_time: Duration = Duration(ns: 5_000_000_000),
+}
+
 /// How many answers that say that the answer is still to come are read for one request.
 pub comptime INTERIM_COUNT_MAX = 100_usize

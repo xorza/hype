@@ -60,7 +60,7 @@ impl Scheme {
         }
     }
 
-    fn of(name: &Str) -> Option[Scheme] {
+    pub fn of(name: &Str) -> Option[Scheme] {
         if name.eq_ignoring_ascii_case("http") {
             Some(Scheme.Http)
         } else if name.eq_ignoring_ascii_case("https") {
@@ -232,34 +232,55 @@ fn is_scheme(text: &Str) -> bool {
 comptime HOST_LENGTH_MAX = 254_usize
 
 /// Whom the part between `//` and the path names.
-pub fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result[Origin, UrlError] {
-    if authority.contains("@") {
-        fail UrlError.UserInfo
-    }
-    mut host = String.new(heap)
-    let port = if authority.strip_prefix("[") is Some(inside) {
-        let (before:, after:) = split_at_first(inside, "]")
-        let after = after else { fail UrlError.BadHost }
-        let ip = Ip.parse(before) else { fail UrlError.BadHost }
-        if ip is .V4(_) {
-            fail UrlError.BadHost
-        }
+fn parse_origin(heap: Heap, scheme: Scheme, authority: &Str) -> Result[Origin, UrlError] {
+    let machine = Machine.of(authority)?
+    let host = match machine.host {
         // One address has one text, so one server is one origin.
-        host.append(ip)
-        if after.is_empty() {
-            None
-        } else {
-            Some(after.strip_prefix(":") else { fail UrlError.BadHost })
+        .Address(ip) => String.from(heap, ip),
+        .Name(name) => name.to_ascii_lower(heap),
+    }
+    Origin(scheme:, host: host.move(), port: parse_port(scheme, machine.port)?)
+}
+
+/// A machine as it stands in a `Url`, and in the header `host`.
+pub struct Machine {
+    host: Host,
+    /// A number, or nothing behind a colon.
+    port: Option[&Str],
+}
+
+enum Host { Name(name: &Str), Address(ip: Ip) }
+
+impl Machine {
+    pub fn of(authority: &Str) -> Result[Machine, UrlError] {
+        if authority.contains("@") {
+            fail UrlError.UserInfo
         }
-    } else {
+        if authority.strip_prefix("[") is Some(inside) {
+            let (before:, after:) = split_at_first(inside, "]")
+            let after = after else { fail UrlError.BadHost }
+            let ip = Ip.parse(before) else { fail UrlError.BadHost }
+            if ip is .V4(_) {
+                fail UrlError.BadHost
+            }
+            let port = if after.is_empty() {
+                None
+            } else {
+                Some(after.strip_prefix(":") else { fail UrlError.BadHost })
+            }
+            return Machine(host: Host.Address(ip), port:)
+        }
         let (before:, after:) = split_at_first(authority, ":")
         if before.is_empty() || before.len() > HOST_LENGTH_MAX || !HOST.has_all(before.as_bytes()) {
             fail UrlError.BadHost
         }
-        host = before.to_ascii_lower(heap)
-        after
+        Machine(host: Host.Name(before), port: after)
     }
-    Origin(scheme:, host: host.move(), port: parse_port(scheme, port)?)
+
+    /// Whether the port is one, or there is none.
+    pub fn has_good_port(self: &Self) -> bool {
+        parse_port(Scheme.Http, self.port) is Ok(_)
+    }
 }
 
 /// The port that a text names, or the scheme's own where there is none, or an empty one, as the RFC lets it be.

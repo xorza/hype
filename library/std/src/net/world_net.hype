@@ -1,8 +1,11 @@
 //! The `Net` of a `World`: its tasks wait for the sockets of a network in memory.
 
-use clock.Duration
+use channel.Channel
+use clock.{Clock, Duration}
 use core.alloc.Heap
+use core.marker.Sync
 use core.panic.{assert, panic}
+use core.sync.Atomic
 use core.vec.Vec
 use net.{Net, TcpListener, TcpStream}
 use net.address.{Address, Ip}
@@ -408,6 +411,90 @@ test "what was written before the end is read after it" fn(heap: Heap)
             far.close()
         })
     }
+}
+
+/// Takes three connections, two at a time, and hands each to `job`.
+@when(test)
+async fn hand_out(
+    heap: Heap,
+    listener: &TcpListener,
+    job: &async fn(TcpStream) uses dyn Clock, dyn Net, dyn Tasks + Sync,
+)
+        uses Clock, Net, Tasks {
+    mut left = 3_u32
+    Tasks.serve(
+        heap,
+        2,
+        async || {
+            if left == 0 {
+                return None
+            }
+            left -= 1
+            Some(listener.accept().await() catch why { panic("${why}") })
+        },
+        job,
+    ).await()
+}
+
+test "what a library opened is its caller's to use, in a run for each" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    let now: Atomic[u32] = Atomic.new(0)
+    let sum: Atomic[u32] = Atomic.new(0)
+    let two: Channel[()] = Channel.new(heap, 0)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                defer listener.close()
+                Tasks.join(
+                    async || hand_out(heap, &listener, async |stream| {
+                        // The first two are there at once, each with a stream of its own.
+                        if now.add(1) == 1 {
+                            two.close()
+                        }
+                        two.receive().await().drop()
+                        mut room = [0_u8]
+                        assert(stream.read(&mut room).await() is Ok(1))
+                        assert(stream.write(&[room[0] * 2]).await() is Ok(_))
+                        stream.close()
+                    }).await(),
+                    async || {
+                        mut nth = 0_u8
+                        Tasks.each(
+                            heap,
+                            3,
+                            async || {
+                                nth += 1
+                                (nth <= 3).then(|| nth)
+                            },
+                            async |nth| {
+                                let to = Address(ip: Ip.V4([192, 0, 2, 7]), port: 80)
+                                let read = ask_byte(to, nth).await() catch why { panic("${why}") }
+                                assert(read == nth * 2)
+                                sum.add(u32.from(read)).drop()
+                            },
+                        ).await()
+                    },
+                ).await()
+                    .drop()
+            })
+        }
+    }
+    assert(now.load() == 3)
+    // 2 + 4 + 6
+    assert(sum.load() == 12)
+}
+
+@when(test)
+async fn ask_byte(to: Address, byte: u8) -> Result[u8, NetError]
+        uses Net {
+    let stream = Net.connect_to(to).await()?
+    defer stream.close()
+    stream.write(&[byte]).await()?
+    mut room = [0_u8]
+    stream.read(&mut room).await()?.drop()
+    room[0]
 }
 
 /// How often a message comes that is sent once.

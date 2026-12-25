@@ -71,6 +71,17 @@ pub fn is_of_value(byte: u8) -> bool {
     byte >= SPACE && byte != DEL || byte == TAB
 }
 
+/// Whether bytes may be what a request asks for. Browsers send more there than [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986)
+/// has, as a `|`, so all that is seen may be there, but for a `#`, which no request has.
+pub fn is_target(bytes: &[u8]) -> bool {
+    for byte in bytes {
+        if *byte <= SPACE || *byte >= DEL || *byte == 0x23 {
+            return false
+        }
+    }
+    true
+}
+
 /// `bytes` without the spaces and tabs around them.
 pub fn trimmed(bytes: &[u8]) -> &[u8] {
     mut start = 0_usize

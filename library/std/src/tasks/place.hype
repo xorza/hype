@@ -2,17 +2,36 @@
 
 use core.alloc.{Alloc, Heap}
 use core.box.Box
-use core.marker.Send
+use core.marker.{Copy, Send, Sync}
 use core.mem.{align_of, size_of}
 use core.ops.Destroy
+use core.slice.{from_parts, from_parts_mut}
 use erased.Erased
 
 /// The room of one run after another: a closure runs one call at a time, so each place has a copy of the
-/// one all of them run. What that holds is the original's to end.
-pub struct Place[@must_close T] { given: Given[T], run: Box[async fn() + Send], heap: Heap }
+/// one all of them run.
+pub struct Place[@must_close T] { given: Given[T], run: Box[async fn() + Send], copy: Copied[T] }
 
 /// The item of the next run, and the copy, an `&mut async fn(T)`.
 struct Given[@must_close T] { item: *mut T, job: Erased }
+
+/// The closure that all runs are of, an `&async fn(T) + Sync`, whatever effects its type declares.
+@derive(Copy)
+pub struct Original { job: Erased }
+
+// The closure is `Sync` itself.
+unsafe impl Send for Original { }
+unsafe impl Sync for Original { }
+
+impl Original {
+    /// Who keeps it answers for `job` being such a closure, and there as long as each `Copied` is.
+    pub unsafe fn new(job: Erased) -> Original {
+        Original(job:)
+    }
+}
+
+/// A copy of a closure, for one run after another. What it holds is the original's to end.
+pub struct Copied[@must_close T] { job: Erased, heap: Heap }
 
 // The place writes the item before its task starts, and that alone reaches both from then on. The closure
 // is `Sync`, so to copy it is to share it.
@@ -26,32 +45,40 @@ impl[@must_close T] Given[T] {
     unsafe fn job(self: &Self) -> &mut async fn(T) {
         unsafe { self.job.get() }
     }
+}
 
-    unsafe fn pointer(self: &Self) -> *mut async fn(T) {
+impl[@must_close T] Copied[T] {
+    pub unsafe fn new(heap: Heap, original: Original) -> Copied[T] {
+        unsafe {
+            let at: *mut async fn(T) = original.job.get()
+            let size = at.size_of_value()
+            let copy = heap.alloc(size, at.align_of_value())
+            from_parts_mut(copy, size).copy_from(from_parts(original.job.at(), size))
+            Copied(job: original.job.moved(copy), heap:)
+        }
+    }
+
+    /// An `F` is an `&mut` to the closure, by the type that `original` had.
+    pub unsafe fn get[F](self: &mut Self) -> F {
         unsafe { self.job.get() }
     }
 }
 
 impl[@must_close T: Send] Place[T] {
-    /// One for runs of `original`, an `&async fn(T) + Sync` that is there as long as the place is.
-    pub unsafe fn new(heap: Heap, original: Erased) -> Place[T] {
+    /// One for runs of `original`, an `&async fn(T)`.
+    pub unsafe fn new(heap: Heap, original: Original) -> Place[T] {
         unsafe {
-            let at: *mut async fn(T) = original.get()
-            let size = at.size_of_value()
-            let copy = heap.alloc(size, at.align_of_value())
-            for nth in 0..size {
-                copy.add(nth).write(original.at().add(nth).read())
-            }
+            let copy: Copied[T] = Copied.new(heap, original)
             let item: *mut T = heap.alloc(size_of[T](), align_of[T]()).cast()
-            let given = Given(item:, job: original.moved(copy))
-            let run = Given(item:, job: original.moved(copy))
+            let given = Given(item:, job: copy.job)
+            let run = Given(item:, job: copy.job)
             Place(
                 given: given.move(),
                 run: Box.new(heap, async move || {
                     let job = run.job()
                     job(run.take()).await()
                 }),
-                heap:,
+                copy: copy.move(),
             )
         }
     }
@@ -68,10 +95,15 @@ impl[@must_close T: Send] Place[T] {
 
 impl[@must_close T] Destroy for Place[T] {
     fn destroy(self: &mut Self) {
+        unsafe { self.copy.heap.free(self.given.item.cast(), size_of[T](), align_of[T]()) }
+    }
+}
+
+impl[@must_close T] Destroy for Copied[T] {
+    fn destroy(self: &mut Self) {
         unsafe {
-            let job = self.given.pointer()
-            self.heap.free(self.given.job.at(), job.size_of_value(), job.align_of_value())
-            self.heap.free(self.given.item.cast(), size_of[T](), align_of[T]())
+            let at: *mut async fn(T) = self.job.get()
+            self.heap.free(self.job.at(), at.size_of_value(), at.align_of_value())
         }
     }
 }
