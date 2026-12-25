@@ -11,21 +11,22 @@ use core.alloc.Heap
 use core.cmp.{Ord, min}
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
 use identity.{DebugFile, ID_LEN}
-use object.{Function, FunctionId, Object}
+use object.{FunctionId, Object}
 use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
 use pdb.records.{
-    FIRST_TYPE, HASH_BUCKETS, RECORDS_PER_OFFSET, RECORD_LEN_MAX, Records, begin_record, end_record,
-    name_of_record, record_stream,
+    FIRST_TYPE, HASH_BUCKETS, RECORDS_PER_OFFSET, Records, begin_record, end_record, name_of_record,
+    record_stream,
 }
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.{InlinedCall, Inlinee, Row, Scope, Source, SourcePlace}
+use pdb.symbols.{id_of, put_calls}
+use row.{Source, SourcePlace}
 use scopes.ScopeTree
 
 /// How often the PDB was written since its id was made, which the executable states too.
@@ -72,22 +73,7 @@ comptime S_PROCREF: usize = 0x1125
 
 comptime S_COMPILE3: usize = 0x113c
 
-comptime S_INLINESITE: usize = 0x114d
-
-comptime S_INLINESITE_END: usize = 0x114e
-
 comptime LF_FUNC_ID: usize = 0x1601
-
-/// What a call's symbol tells of its code by, each with a number after it: a step to the next line of
-/// it, how long the code of the last one is, and a step of the line.
-comptime CHANGE_CODE_OFFSET: usize = 3
-
-comptime CHANGE_CODE_LENGTH: usize = 4
-
-comptime CHANGE_LINE_OFFSET: usize = 6
-
-/// Both steps in one number, the code's in its low four bits and the line's in three above.
-comptime CHANGE_CODE_AND_LINE_OFFSET: usize = 11
 
 comptime DEBUG_S_LINES: usize = 0xf2
 
@@ -317,116 +303,6 @@ impl Module {
         }
         let lines = lines(heap, object)
         Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move())
-    }
-}
-
-/// A symbol for each call of a function that what it calls stands in the place of, inside that of the
-/// call it is in, or in the function's at `outside`.
-fn put_calls(
-    heap: Heap,
-    object: &Object,
-    function: &Function,
-    rows: &[Row],
-    scopes: &ScopeTree,
-    outside: usize,
-    symbols: &mut File,
-) {
-    // Where the symbol of each call that is open starts.
-    mut open: Vec[usize] = Vec.new(heap)
-    for step in &scopes.steps {
-        match *step {
-            .Open(scope:, ..) if object.scopes[scope].call() is Some(call) => {
-                let start = begin_record(symbols, S_INLINESITE)
-                symbols.put_u32(*(open.last() else { &outside }))
-                // Where it ends, filled in below.
-                symbols.put_u32(0)
-                symbols.put_u32(id_of(call.function))
-                put_code_of_call(object, function, rows, scopes, (scope:, call:), symbols)
-                // The record ends in zeros, where one is no annotation.
-                end_record(symbols, start, &[])
-                open.push(start)
-            },
-            .Close(scope:, ..) if object.scopes[scope].call() is Some(_) => {
-                let start = open.pop() else { panic("a call is open") }
-                let end = u32.from(symbols.len())
-                put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
-                symbols.put_u16(2)
-                symbols.put_u16(S_INLINESITE_END)
-            },
-            _ => { },
-        }
-    }
-}
-
-/// The number of an inlined function among the ids.
-fn id_of(function: Id[Inlinee]) -> usize {
-    FIRST_TYPE + function.index()
-}
-
-/// The code of a call and its lines, each by its distance from the one before: from the start of the
-/// function, and from the line that declares what is called. As LLVM
-/// [encodes them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/MC/MCCodeView.cpp).
-fn put_code_of_call(
-    object: &Object,
-    function: &Function,
-    rows: &[Row],
-    scopes: &ScopeTree,
-    of: (scope: Id[Scope], call: InlinedCall),
-    symbols: &mut File,
-) {
-    let start = symbols.len()
-    mut offset = function.code.start()
-    mut line = i64.from(object.inlinees[of.call.function].declared.line)
-    for run in scopes.runs_of(function, of.scope) {
-        // A record holds so many bytes: what is past it is of the function around.
-        if symbols.len() - start > RECORD_LEN_MAX / 2 {
-            break
-        }
-        for nth in run.rows.from..run.rows.to {
-            let place = object.place_in(rows[nth], Some(of.scope)) else {
-                panic("a call has a file")
-            }
-            let lines = i64.from(place.line) - line
-            if nth != run.rows.from && lines == 0 {
-                continue
-            }
-            if symbols.len() - start > RECORD_LEN_MAX / 2 {
-                break
-            }
-            // The sign is the lowest bit.
-            let lines = if lines < 0 { usize.from(-lines) << 1 | 1 } else { usize.from(lines) << 1 }
-            let bytes = rows[nth].offset - offset
-            if lines < 8 && bytes < 16 {
-                put_compressed(symbols, CHANGE_CODE_AND_LINE_OFFSET)
-                put_compressed(symbols, lines << 4 | bytes)
-            } else {
-                if lines != 0 {
-                    put_compressed(symbols, CHANGE_LINE_OFFSET)
-                    put_compressed(symbols, lines)
-                }
-                put_compressed(symbols, CHANGE_CODE_OFFSET)
-                put_compressed(symbols, bytes)
-            }
-            offset = rows[nth].offset
-            line = i64.from(place.line)
-        }
-        put_compressed(symbols, CHANGE_CODE_LENGTH)
-        put_compressed(symbols, run.end - offset)
-        offset = run.end
-    }
-}
-
-/// A number in one, two or four bytes, the highest first, whose first bits say how many.
-fn put_compressed(file: &mut File, value: usize) {
-    if value < 0x80 {
-        file.put_u8(u8.from(value))
-    } else if value < 0x4000 {
-        file.put_u8(u8.from(value >> 8) | 0x80)
-        file.put_u8(u8.wrapping_from(value))
-    } else {
-        // The code of a function and the lines of a file are far fewer.
-        assert(value < 0x2000_0000)
-        file.put_u32_be(value | 0xc000_0000)
     }
 }
 
