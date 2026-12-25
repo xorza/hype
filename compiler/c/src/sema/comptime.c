@@ -44,6 +44,14 @@ void collect_constant(Checked *checked, const Item *item) {
     enqueue(checked, f);
 }
 void collect_defaults(Checked *checked, const Record *record) {
+    if (record->invalid_fields) {
+        for (const Item *item = record->defaults; item; item = item->next) {
+            Constant *value = item->value.constant;
+            value->function->invalid = true;
+            value->state = EVALUATED;
+        }
+        return;
+    }
     for (size_t i = 0; i < record->count; i++) {
         const Member *field = &record->members[i];
         if (field->fallback) {
@@ -380,7 +388,11 @@ static void check_value(Checker *c) {
         }
     }
     if (f->result.kind == UNKNOWN) {
-        f->result = f->body->type;
+        if (n->kind == N_FIELD_DECL) {
+            f->invalid = true;
+        } else {
+            f->result = f->body->type;
+        }
     }
     finish_body(c->checked, f);
     if (before != c->syntax->error_count || f->result.kind == UNKNOWN || f->invalid) {

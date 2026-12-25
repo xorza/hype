@@ -67,6 +67,9 @@ static bool permitted(const Implementation *impl) {
         return true;
     }
     for (size_t i = 0; i < header->args.count; ++i) {
+        if (i && header->args.params[i]->node->kind == N_VALUE_PARAM) {
+            continue;
+        }
         Type type = header->args.args[i].type;
         while (reference(type)) {
             assert(element_if_any(type));
@@ -82,24 +85,138 @@ static bool permitted(const Implementation *impl) {
     }
     return false;
 }
-static bool matches_header(Arena *arena, const Implementation *impl, Generics goal) {
-    const Generics pattern = impl->header.args;
-    Generics args = fresh_arguments(arena, impl->generics);
-    for (size_t i = 0; i < pattern.count; ++i) {
-        infer(args, pattern.args[i].type, goal.args[i].type);
+static bool allowed(Checker *c, const Implementation *impl) {
+    const Bound *header = &impl->header;
+    const Trait *trait = header->trait;
+    const Node *at = header->at;
+    if (!permitted(impl)) {
+        trait_error(c, trait, span_of(at),
+                    "an impl of a trait is written in the module of the trait, or of a struct or "
+                    "an enum its header names before any bare parameter");
+        return false;
     }
-    return inferred(args) && same_arguments(goal, substitute_arguments(arena, args, pattern));
+    Generics used = fresh_arguments(c->arena, impl->generics);
+    infer_arguments(used, header->args, header->args);
+    check_impl_parameters(c, used);
+    if (!inferred(used)) {
+        return false;
+    }
+    if (builtin_overlap(impl)) {
+        check_error(c, at,
+                    combine(c->arena, "this impl of `", bound_name(c->arena, header),
+                            "` fits a number or a `bool`, which has the trait from the language"));
+        return false;
+    }
+    return true;
 }
+static void check_overlap(Checker *c, const Implementation *impl) {
+    const Bound *header = &impl->header;
+    const Trait *trait = header->trait;
+    const Type owner = header->args.args[0].type;
+    for (const Implementation *other = trait->impls; other; other = other->next) {
+        const Type peer = other->header.args.args[0].type;
+        if (record_if_any(owner) && record_if_any(peer) &&
+            record_of(owner)->item != record_of(peer)->item) {
+            continue;
+        }
+        if (overlapping_headers(c->arena, other, impl)) {
+            diagnose(
+                c->syntax,
+                (Problem){.span = span_of(header->at),
+                          .text = combine(c->arena, "this impl of `", bound_name(c->arena, header),
+                                          "` overlaps another: some type fits both"),
+                          .note_file = &other->module->syntax.file,
+                          .note_span = span_of(other->header.at),
+                          .note = "the other impl"});
+            break;
+        }
+    }
+}
+static bool already_iterates(Checker *c, const Implementation *impl) {
+    const Bound *header = &impl->header;
+    const Node *at = header->at;
+    const Item *iterator = c->checked->lang.items[LI_ITERATOR];
+    if (header->args.count == 1 && iterator && iterator->value.trait &&
+        iterator->value.trait->generics.count == 1) {
+        for (const Implementation *it = iterator->value.trait->impls; it; it = it->next) {
+            if (overlapping_headers(c->arena, it, impl)) {
+                diagnose(
+                    c->syntax,
+                    (Problem){
+                        .span = span_of(at),
+                        .text = "this impl of `IntoIterator` fits an iterator, which is made one "
+                                "by itself: another way through its values is a method with a name",
+                        .note_file = &it->module->syntax.file,
+                        .note_span = span_of(it->header.at),
+                        .note = "it is an iterator by this"});
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void insert_impl(Checker *c, Implementation *impl) {
+    Trait *trait = impl->header.trait;
+    if (!impl->module->scope->package->embedded) {
+        check_overlap(c, impl);
+    }
+    *trait->impl_tail = impl;
+    trait->impl_tail = &impl->next;
+    trait->solutions = NULL;
+    const Type owner = impl->header.args.args[0].type;
+    if (trait->lang == LI_DESTROY && record_if_any(owner) && record_of(owner)->item) {
+        record_of(owner)->item->value.record->has_destructor = true;
+    }
+}
+
+// A declaration inside a rejected impl is still read, but cannot satisfy a bound.
+static void reject_impl(Implementation **link) {
+    Implementation *impl = *link;
+    for (Association *a = impl->associated; a; a = a->next) {
+        (void)impl_type(impl, a);
+    }
+    *link = impl->next_block;
+}
+void resolve_impls(Checker *c) {
+    Implementation **link = &c->checked->blocks;
+    while (*link) {
+        Implementation *impl = *link;
+        c->module = impl->module;
+        c->syntax = &impl->module->syntax;
+        if (!impl->module->scope->package->embedded && !allowed(c, impl)) {
+            reject_impl(link);
+            continue;
+        }
+        if (impl->header.trait->lang != LI_INTO_ITERATOR) {
+            insert_impl(c, impl);
+        }
+        link = &impl->next_block;
+    }
+
+    // Every Iterator also implements IntoIterator, including those written later.
+    link = &c->checked->blocks;
+    while (*link) {
+        Implementation *impl = *link;
+        if (impl->header.trait->lang == LI_INTO_ITERATOR) {
+            c->module = impl->module;
+            c->syntax = &impl->module->syntax;
+            if (!impl->module->scope->package->embedded && already_iterates(c, impl)) {
+                reject_impl(link);
+                continue;
+            }
+            insert_impl(c, impl);
+        }
+        link = &impl->next_block;
+    }
+    c->checked->block_tail = link;
+}
+
 static void check_header(Checker *c, const Implementation *impl) {
     const Bound *header = &impl->header;
     const Trait *trait = header->trait;
     const Node *at = header->at;
     const Type owner = header->args.args[0].type;
-    if (!permitted(impl)) {
-        trait_error(c, trait, span_of(at),
-                    "an impl of a trait is written in the module of the trait, or of a struct or "
-                    "an enum its header names before any bare parameter");
-    }
     const bool unsafe_impl = impl->node->kind == N_IMPL && tag_of(impl->node, R_SAFETY) == V_UNSAFE;
     if (unsafe_impl != (!is_effect(trait) && tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
         check_error(c, at,
@@ -147,55 +264,6 @@ static void check_header(Checker *c, const Implementation *impl) {
                     combine(c->arena, prefix, trait->item->name,
                             "` takes no such type: a trait that does is marked `@unsized`"));
     }
-    const Item *iterator = c->checked->lang.items[LI_ITERATOR];
-    if (trait->lang == LI_INTO_ITERATOR && iterator && iterator->value.trait &&
-        iterator->value.trait->generics.count == 1) {
-        for (const Implementation *it = iterator->value.trait->impls; it; it = it->next) {
-            if (matches_header(c->arena, it, header->args) ||
-                matches_header(c->arena, impl, it->header.args)) {
-                diagnose(
-                    c->syntax,
-                    (Problem){
-                        .span = span_of(at),
-                        .text = "this impl of `IntoIterator` fits an iterator, which is made one "
-                                "by itself: another way through its values is a method with a name",
-                        .note_file = &it->module->syntax.file,
-                        .note_span = span_of(it->header.at),
-                        .note = "it is an iterator by this"});
-                break;
-            }
-        }
-    }
-    if (builtin_overlap(impl)) {
-        check_error(c, at,
-                    combine(c->arena, "this impl of `", bound_name(c->arena, header),
-                            "` fits a number or a `bool`, which has the trait from the language"));
-    } else {
-        for (const Implementation *other = impl->next; other; other = other->next) {
-            const Type peer = other->header.args.args[0].type;
-            if (record_if_any(owner) && record_if_any(peer) &&
-                record_of(owner)->item != record_of(peer)->item) {
-                continue;
-            }
-            if (matches_header(c->arena, other, header->args) ||
-                matches_header(c->arena, impl, other->header.args)) {
-                diagnose(c->syntax,
-                         (Problem){.span = span_of(at),
-                                   .text = combine(c->arena, "this impl of `", trait->item->name,
-                                                   "` overlaps another: some type fits both"),
-                                   .note_file = &other->module->syntax.file,
-                                   .note_span = span_of(other->header.at),
-                                   .note = "the other impl"});
-                break;
-            }
-        }
-    }
-    Generics used = fresh_arguments(c->arena, impl->generics);
-    for (size_t i = 0; i < header->args.count; ++i) {
-        const Type ty = header->args.args[i].type;
-        infer(used, ty, ty);
-    }
-    check_impl_parameters(c, used);
     for (const Bound *s = trait->supers; s; s = s->next) {
         if (s->inherited) {
             continue;
@@ -204,16 +272,6 @@ static void check_header(Checker *c, const Implementation *impl) {
         need.args = substitute_arguments(c->arena, header->args, s->args);
         (void)check_requirement(c, at, &need);
     }
-}
-static const Node *trait_item(const Trait *trait, const char *name) {
-    const Item *item = trait->item;
-    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
-            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
-            return n;
-        }
-    }
-    return NULL;
 }
 static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
                         const Parameter *right) {

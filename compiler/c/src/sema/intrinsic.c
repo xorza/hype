@@ -350,6 +350,7 @@ void check_intrinsic(Function *f, const Package *core) {
     if (i != NO_INTRINSIC) {
         const Signature *spec = &signatures[i];
         if (!accepts(f, spec)) {
+            f->unread_signature = true;
             const char *prefix = combine(s->arena, "the compiler supplies `", name, "` as `");
             diagnose(s,
                      (Problem){.span = at->span,
@@ -359,6 +360,7 @@ void check_intrinsic(Function *f, const Package *core) {
         }
         return;
     }
+    f->unread_signature = true;
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, "the compiler supplies no function `", name,
                                           "` here: `@intrinsic` marks one it does")});

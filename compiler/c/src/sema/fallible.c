@@ -45,7 +45,8 @@ Expr *fail_expr(Checker *c, const Node *n) {
     if (c->deferred) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
-    } else if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
+    }
+    if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
         const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
@@ -176,9 +177,13 @@ Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
         ((expected.variable || held->type.variable) && equate(expected, held->type))) {
         return held;
     }
-    const Item *item = c->checked->lang.items[LI_FROM];
-    Trait *trait = item ? item->value.trait : NULL;
-    Function *method = trait && trait->generics.count == 2 ? method_of(trait, "from") : NULL;
+    const Item *item =
+        require_lang(c->syntax, &c->checked->lang, LI_FROM, span_of(n), "this operator calls");
+    if (!item) {
+        return held;
+    }
+    Trait *trait = item->value.trait;
+    Function *method = trait->generics.count == 2 ? method_of(trait, "from") : NULL;
     if (method) {
         signature(c->checked, method);
         if (!method->invalid && method->generics.count == 2 && method->arity == 1) {

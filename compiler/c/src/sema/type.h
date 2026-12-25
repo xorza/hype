@@ -252,6 +252,7 @@ bool must_close(Type type);
 bool has_destructor(Type type);
 bool may_destroy(Type type);
 bool unbound_number(Type type);
+const char *nested_type_name(Type type);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);

@@ -61,26 +61,21 @@ Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect) {
                     "nothing states the type of this array's values: state it, as `let a: "
                     "Array[u8, 0] = []`");
     }
-    for (const Node *p = values; p && item.kind == UNKNOWN; p = p->next) {
-        if (p->kind == N_INT || p->kind == N_FLOAT || p->kind == N_CHAR || p->kind == N_NAME ||
-            p->kind == N_CALL) {
-            item = hint(c, p);
-        }
-    }
     Expr *result = make_expr(c, n, ARRAY, unknown, NULL);
     Expr **tail = &result->first;
     size_t length = 0;
-    const Expect usage = expect == INVALID_HINT ? INVALID_HINT : GIVEN;
     for (const Node *p = values; p; p = p->next) {
+        const bool invalid = p != values && resolve_type(c->arena, item).kind == UNKNOWN;
+        const Expect usage = expect == INVALID_HINT || invalid ? INVALID_HINT : GIVEN;
         Expr *value = check_as(c, p, item, usage);
-        if (item.kind == UNKNOWN) {
+        if (p == values && item.kind == UNKNOWN) {
             item = value->type;
         }
         *tail = value;
         tail = &value->next;
         ++length;
     }
-    if (allowed(c, n, item)) {
+    if (allowed(c, n, resolve_type(c->arena, item))) {
         result->type =
             array_of(c->arena, item, (Argument){.type = primitive("usize"), .bits = length});
     }
@@ -97,6 +92,9 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
         base = through_boxes(c, check_as(c, of, unknown, PLACE));
     }
     const Type type = base->type;
+    if (type.kind == UNKNOWN) {
+        return make_expr(c, n, INDEX, unknown, base);
+    }
     if (!arg || arg->next) {
         check_error(c, n,
                     "an array is indexed by one position, as `a[i]`, or one range, as `a[i..j]`");
@@ -107,13 +105,11 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
         if (!builtin_operand(type) && type.kind != STR_TYPE) {
             return index_trait(c, n, base, arg);
         }
-        if (type.kind != UNKNOWN) {
-            const char *subject =
-                unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
-            check_error(c, n,
-                        combine(c->arena, subject,
-                                " is no array or slice, and has no values to index", ""));
-        }
+        const char *subject =
+            unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
+        check_error(
+            c, n,
+            combine(c->arena, subject, " is no array or slice, and has no values to index", ""));
         return make_expr(c, n, INDEX, unknown, base);
     }
     const Type position = primitive("usize");

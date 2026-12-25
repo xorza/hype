@@ -337,25 +337,17 @@ Type read_type(Checker *c, const Node *n) {
     return type;
 }
 static void mismatch(Checker *c, const Node *n, Type want, const char *found) {
-    const char *prefix = combine(c->arena, "expected `", want.name, "`, found ");
+    const char *prefix = is_closure(want) ? "expected a closure, found "
+                                          : combine(c->arena, "expected `", want.name, "`, found ");
     check_error(c, n, combine(c->arena, prefix, found, ""));
 }
 bool require_type(Checker *c, const Node *n, Type want, Type actual) {
     if (actual.kind == UNKNOWN) {
-        if (!unbound_number(want)) {
-            abandon_inference(resolve_type(c->arena, want));
-        }
+        abandon_inference(resolve_type(c->arena, want));
         return true;
     }
     if (actual.kind == NEVER) {
         return true;
-    }
-    if (unbound_number(want) && !unbound_number(actual) && actual.kind != UNKNOWN &&
-        !numeric(actual)) {
-        check_error(c, n,
-                    combine(c->arena, combine(c->arena, "expected ", want.name, ", found `"),
-                            actual.name, "`"));
-        return false;
     }
     if (want.variable || actual.variable) {
         if (equate(want, actual)) {
@@ -367,7 +359,20 @@ bool require_type(Checker *c, const Node *n, Type want, Type actual) {
             delay_type(c, n, want, actual);
             return true;
         }
-        if (actual.kind == ARRAY_TYPE) {
+        if (unbound_number(want)) {
+            const char *found =
+                unbound_number(actual) ? actual.name : combine(c->arena, "`", actual.name, "`");
+            check_error(c, n,
+                        combine(c->arena, combine(c->arena, "expected ", want.name, ", found "),
+                                found, ""));
+            abandon_inference(actual);
+            return false;
+        }
+        // A mismatch in a nested type already explains why its arguments have no type.
+        if (want.kind != INFER_TYPE) {
+            abandon_inference(want);
+        }
+        if (!unbound_number(actual) && actual.kind != INFER_TYPE) {
             abandon_inference(actual);
         }
     }
@@ -522,13 +527,7 @@ static Expr *literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     if (type.kind == UNKNOWN || (type.kind == UNIT && expect == DISCARD) || unbound_number(type)) {
-        if (unbound_number(type) && type.kind != inferred.kind) {
-            check_error(c, n,
-                        combine(c->arena, combine(c->arena, "expected ", type.name, ", found "),
-                                inferred.name, ""));
-            return make_expr(c, n, LITERAL, unknown, NULL);
-        }
-        const Type pending = unbound_number(type) ? type : number_variable(c, n, inferred);
+        const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
         Expr *e = make_expr(c, n, LITERAL, pending, NULL);
         e->value.number.digits = parsed.digits;
         e->value.number.radix = parsed.radix;
@@ -1042,7 +1041,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
     } else {
         note_use(c->module, at, f->module, token_of(f->node, R_NAME));
     }
-    if (!f->result.name) {
+    if (!f->result.name || f->unread_signature) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
     if (base) {
@@ -1954,20 +1953,24 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     }
     return block;
 }
-Binding *bind_local(Checker *c, const Node *pat, Type type) {
-    const Token *at = pat->kind == N_MUT_BIND ? token_of(pat, R_NAME) : pat->first;
-    Binding *b = bind_name(c, at, type);
-    b->mutable = pat->kind == N_MUT_BIND;
-    b->usage = UNREAD_NAME;
-    return b;
-}
-Binding *bind_name(Checker *c, const Token *at, Type type) {
+static Binding *new_binding(Checker *c, const Token *at, Type type) {
     Binding *b = NEW(c->arena, Binding, 1);
     *b = (Binding){
         .function = c->function, .name = text(c, at), .at = at, .type = type, .outer = c->bindings};
-    check_name(c->syntax, at, b->name);
     remember_binding(c, b);
     c->bindings = b;
+    return b;
+}
+Binding *bind_name(Checker *c, const Token *at, Type type) {
+    Binding *b = new_binding(c, at, type);
+    check_name(c->syntax, at, b->name);
+    return b;
+}
+Binding *bind_local(Checker *c, const Node *pat, Type type) {
+    const Token *at = pat->kind == N_MUT_BIND ? token_of(pat, R_NAME) : pat->first;
+    Binding *b = new_binding(c, at, type);
+    b->mutable = pat->kind == N_MUT_BIND;
+    b->usage = UNREAD_NAME;
     return b;
 }
 static bool variant_pattern(Checker *c, const Node *pat) {
@@ -2005,6 +2008,7 @@ Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type 
         return stmt;
     }
     Binding *b = n->kind == N_FOR ? pattern_binding(c, pat, type) : bind_local(c, pat, type);
+    check_name(c->syntax, b->at, b->name);
     Expr *e = make_expr(c, n, LET, unit, value);
     e->value.binding = b;
     return e;
@@ -2111,13 +2115,28 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     case N_BRACKET: {
         const Node *base = required(n, R_BASE);
         const Item *item = path_item(c->module, base);
-        if (item && !local_binding(c, text(c, base->first)) &&
-            (item->node->kind == N_FN || item->node->kind == N_STRUCT ||
-             item->node->kind == N_ENUM || item->node->kind == N_TRAIT ||
-             item->node->kind == N_EFFECT || type_name(item))) {
+        if ((base->kind == N_NAME || item) && !local_binding(c, text(c, base->first))) {
+            const char *name = text(c, base->first);
+            if (!item && (implicit_variant(spelling(c->syntax, base->first)) != LI_NONE ||
+                          turn_named(c, base))) {
+                return index_expr(c, n, want);
+            }
+            if (item && item->node->kind == N_COMPTIME_LET && !type_name(item)) {
+                return index_expr(c, n, want);
+            }
+            if (!item && !strcmp(name, "Self")) {
+                if (type_expression(c, base).kind == UNKNOWN) {
+                    return make_expr(c, n, LITERAL, unknown, NULL);
+                }
+            } else if (!item && primitive(name).kind == UNKNOWN && strcmp(name, "Array") != 0) {
+                item = lookup_item(c->module, base);
+                if (!item || !item->node) {
+                    return make_expr(c, n, LITERAL, unknown, NULL);
+                }
+            }
             check_error(
                 c, n,
-                item->node->kind == N_FN
+                item && item->node->kind == N_FN
                     ? "a function is given as a `fn` by its name alone, which says its arguments, "
                       "or by a closure that calls it"
                     : "expected a value");
@@ -2227,7 +2246,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             if (type_name(resolved) && named_type(c, resolved, n).kind == UNKNOWN) {
                 return make_expr(c, n, LITERAL, unknown, NULL);
             }
-            if (param || resolved || turn_named(c, n) || primitive(name).kind != UNKNOWN) {
+            if (param || resolved || turn_named(c, n) || !strcmp(name, "Array") ||
+                primitive(name).kind != UNKNOWN) {
                 check_error(c, n, "expected a value");
             } else {
                 named(c, n->first, "` is not declared");
@@ -2436,7 +2456,9 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         const Type result = c->function->result;
         Expr *value = NULL;
         if (v) {
-            value = check_as(c, v, result, RETURNED);
+            const Expect usage =
+                result.kind == UNKNOWN && !c->function->enclosing ? INVALID_HINT : RETURNED;
+            value = check_as(c, v, result, usage);
         } else if (result.kind != UNIT && success_type(result).kind == UNIT) {
             check_error(c, n,
                         combine(c->arena, "expected `", result.name,
@@ -2522,14 +2544,15 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
         }
         return e;
     }
+    const Node *at = e->kind == TAKE ? e->node : n;
     if ((expect == DISCARD || (expect == RETURNED && want.kind == UNIT)) && must_close(e->type)) {
-        check_error(c, n, "this value is must-close, and is neither closed nor passed on here");
+        check_error(c, at, "this value is must-close, and is neither closed nor passed on here");
         return e;
     }
     if (expect == DISCARD) {
         if (e->type.kind != UNIT && e->type.kind != UNKNOWN && e->type.kind != NEVER &&
             !unbound_number(e->type)) {
-            check_error(c, n, "this value is not used: `.drop()` discards it");
+            check_error(c, at, "this value is not used: `.drop()` discards it");
         }
         return e;
     }
@@ -2566,7 +2589,7 @@ Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     }
     e = coerce_closure(c, n, e, want);
     e = fit_dynamic(c, n, want, e);
-    if (!require_type(c, e->kind == TAKE ? e->node : n, want, e->type)) {
+    if (!require_type(c, at, want, e->type)) {
         e->type = unknown;
     }
     return e;
@@ -2609,14 +2632,8 @@ static void declare(Checker *c, Function *f) {
                                       .text = "an external function is written `unsafe extern fn`, "
                                               "and one that C calls has a body"});
     }
-    const Node *attributes = child(n, R_ATTRIBUTES);
-    if (test) {
-        for (const Node *a = attributes; a; a = a->next) {
-            check_error(c, a, "a test takes no marker but `@cases(100)`, how many times it runs");
-        }
-    }
     bool intrinsic = false;
-    for (const Node *a = attributes; a; a = a->next) {
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (!test && !intrinsic && mark_named(c->syntax, a, "intrinsic")) {
             intrinsic = true;
         } else if (!lang_marker(c->syntax, a) && !speed_hint(c->syntax, a) &&
@@ -2655,7 +2672,6 @@ static void declare(Checker *c, Function *f) {
                        .outer = i ? &f->params[i - 1] : NULL,
                        .previous = i ? &f->params[i - 1] : NULL,
                        .slot = i + 1};
-        check_name(c->syntax, token, b->name);
         check_receiver(c, f, params, i);
         if (external) {
             external_type(c, required(params, R_TY), b->type);
@@ -2699,10 +2715,17 @@ static void declare(Checker *c, Function *f) {
     if (test || (main_function && !external)) {
         check_entry(c, f, at);
     }
+    const size_t written = f->arity;
     effect_parameters(c, f);
     if (!external && !f->unread_signature && !result_sources(c, f)) {
         f->unread_signature = true;
         f->result = unknown;
+    }
+    if (!f->unread_signature) {
+        for (size_t i = 0; i < written; ++i) {
+            const Binding *b = &f->params[i];
+            check_name(c->syntax, b->at, b->name);
+        }
     }
 }
 
@@ -2766,6 +2789,7 @@ bool check(Checked *checked) {
     }
     // A field can use a constant of its own type or a type supplied by an impl.
     collect_functions(c);
+    resolve_impls(c);
     Function *drop = method_named(checked, (Type){.kind = MUT_PTR}, "drop_in_place");
     if (drop) {
         signature(checked, drop);
@@ -2808,6 +2832,9 @@ bool check(Checked *checked) {
             function_bounds(&header, f);
         }
     }
+    if (!check_lang_shapes(checked)) {
+        return false;
+    }
     for (Package *p = program->first; p; p = p->following) {
         if (p->embedded) {
             continue;
@@ -2824,9 +2851,6 @@ bool check(Checked *checked) {
                 }
             }
         }
-    }
-    if (!check_lang_shapes(checked)) {
-        return false;
     }
     for (Function *f = checked->functions; f; f = f->next) {
         if (f->node->kind != N_COMPTIME_LET && (f->owner.name || f->trait || f->implementation)) {

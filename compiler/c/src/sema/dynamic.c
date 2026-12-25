@@ -112,31 +112,19 @@ static void check_methods(Checker *c, const Node *at, Type object) {
 }
 
 Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
+    ThreadMarks marks = LOCAL_ONLY;
+    const bool valid = thread_marks(c, n, &marks);
     const Node *ty = required(n, R_TY);
-    Trait *trait = trait_at(c, ty);
-    if (!trait) {
+    Bound bound = read_bound(c, unknown, ty, TRAIT_OR_EFFECT);
+    Trait *trait = bound.trait;
+    if (!trait || !valid) {
         return unknown;
     }
-    const Item *item = trait->item;
     if (trait->exclusive) {
         no_reference(c, n, trait);
         return unknown;
     }
-    Generics args = fresh_arguments(c->arena, trait->generics);
-    if (!args.count) {
-        return unknown;
-    }
-    args.args[0].type = unknown;
-    const size_t count = node_count(child(ty, R_ARGS));
-    if (count != args.count - 1) {
-        wrong_generic_count(c, ty, item->name, args.count - 1, args.count - 1, count);
-        return unknown;
-    }
-    if (!read_arguments(c, ty, item->name, args, 1, count)) {
-        return unknown;
-    }
-    const Type type = object_type(c->arena, (Bound){.trait = trait, .args = args});
-    const ThreadMarks marks = thread_marks(c, n);
+    const Type type = object_type(c->arena, bound);
     if (is_effect(trait)) {
         if (outer != SHARED_REF) {
             check_error(

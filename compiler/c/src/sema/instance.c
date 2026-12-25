@@ -36,7 +36,9 @@ bool inferred(Generics g) {
     return true;
 }
 bool same_arguments(Generics a, Generics b) {
-    assert(a.count == b.count);
+    if (a.count != b.count) {
+        return false;
+    }
     for (size_t i = 0; i < a.count; i++) {
         const Argument x = a.args[i], y = b.args[i];
         if (x.bits != y.bits || x.symbol != y.symbol || !same_type(x.type, y.type)) {
@@ -181,14 +183,12 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         const Argument arg = g.args[i];
         if (arg.type.kind == UNKNOWN && !arg.symbol) {
             write_string(&out, "_");
-        } else if (unbound_number(arg.type)) {
-            write_string(&out, arg.type.kind == UNBOUND_INT ? "{integer}" : "{float}");
         } else if (arg.symbol) {
             write_string(&out, arg.symbol->name);
         } else if (g.params[i]->node->kind == N_VALUE_PARAM) {
             show_literal(&out, arg.type, arg.bits);
         } else {
-            write_string(&out, arg.type.name);
+            write_string(&out, nested_type_name(arg.type));
         }
     }
     repeat(&out, ']', 1);
@@ -197,12 +197,12 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
 }
 static void infer_arg(Generics g, const Parameter *p, Argument value) {
     Argument *dest = slot(g, p);
-    if (dest && dest->type.kind == UNKNOWN && value.type.kind != NEVER) {
+    if (dest && dest->type.kind == UNKNOWN) {
         *dest = value;
     }
 }
-void infer(Generics g, Type pattern, Type actual) {
-    if (!g.count || actual.kind == UNKNOWN || actual.kind == NEVER) {
+static void infer_type(Generics g, Type pattern, Type actual) {
+    if (!g.count || actual.kind == UNKNOWN) {
         return;
     }
     if (pattern.kind == TYPE_PARAM) {
@@ -221,15 +221,13 @@ void infer(Generics g, Type pattern, Type actual) {
                                  .bits = array_length(actual),
                                  .symbol = parameter_if_any(actual)});
         }
-        infer(g, *element_of(pattern), *element_of(actual));
+        infer_type(g, *element_of(pattern), *element_of(actual));
         return;
     }
     if (pattern.kind == DYN_TYPE) {
         const Bound *bound = dynamic_bound(actual, object_bound(pattern)->trait);
         if (bound) {
-            for (size_t i = 1; i < bound->args.count; i++) {
-                infer(g, object_bound(pattern)->args.args[i].type, bound->args.args[i].type);
-            }
+            infer_arguments(g, trait_arguments(object_bound(pattern)), trait_arguments(bound));
         }
         return;
     }
@@ -237,9 +235,9 @@ void infer(Generics g, Type pattern, Type actual) {
         const Function *a = signature_of(pattern), *b = signature_of(actual);
         if (a->arity == b->arity) {
             for (size_t i = 0; i < a->arity; i++) {
-                infer(g, a->params[i].type, b->params[i].type);
+                infer_type(g, a->params[i].type, b->params[i].type);
             }
-            infer(g, a->result, b->result);
+            infer_type(g, a->result, b->result);
         }
         return;
     }
@@ -252,17 +250,25 @@ void infer(Generics g, Type pattern, Type actual) {
             const Member *field = &record_of(pattern)->members[i];
             const Member *other = member_of(actual, field->name);
             if (other) {
-                infer(g, field->type, other->type);
+                infer_type(g, field->type, other->type);
             }
         }
         return;
     }
-    const Generics from = record_of(pattern)->generics, to = record_of(actual)->generics;
+    infer_arguments(g, record_of(pattern)->generics, record_of(actual)->generics);
+}
+void infer(Generics g, Type pattern, Type actual) {
+    if (actual.kind != NEVER) {
+        infer_type(g, pattern, actual);
+    }
+}
+void infer_arguments(Generics g, Generics from, Generics to) {
+    assert(from.count == to.count);
     for (size_t i = 0; i < from.count; i++) {
         if (from.args[i].symbol) {
             infer_arg(g, from.args[i].symbol, to.args[i]);
         } else {
-            infer(g, from.args[i].type, to.args[i].type);
+            infer_type(g, from.args[i].type, to.args[i].type);
         }
     }
 }

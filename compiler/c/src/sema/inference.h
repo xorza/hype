@@ -6,6 +6,7 @@ bool infer_missing(Checker *c, const Node *n, Generics args);
 Argument resolve_value(Argument arg);
 Variable *open_argument(Generics args);
 Type resolve_type(Arena *arena, Type type);
+bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
 bool written_alike(Type a, Type b);
 bool could_be(Type expected, Type found);
 bool equate(Type left, Type right);

@@ -19,7 +19,7 @@ bool derive_marker(const Syntax *s, const Node *attr) {
 }
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind) {
     Trait *trait = NEW(arena, Trait, 1);
-    *trait = (Trait){.item = item, .lang = kind};
+    *trait = (Trait){.item = item, .lang = kind, .impl_tail = &trait->impls};
     return trait;
 }
 void define_trait(Checker *c, Item *item) {
@@ -58,58 +58,26 @@ void define_trait(Checker *c, Item *item) {
     self->bounds = NEW(c->arena, Bound, 1);
     *self->bounds = (Bound){.trait = trait, .args = trait->generics, .at = n, .module = c->module};
 }
-static const Node *base_of(const Node *n) {
-    return n->kind == N_BRACKET ? required(n, R_BASE) : n;
-}
-Trait *trait_at(Checker *c, const Node *n) {
-    const Node *name = base_of(n);
-    const bool builtin = name->kind == N_NAME && reserved_name(name_at(c, name->first));
-    if (builtin || (name->kind != N_NAME && name->kind != N_FIELD)) {
-        check_error(c, name, "expected a trait or an effect");
-        return NULL;
-    }
-    const Item *item = lookup_item(c->module, name);
-    if (!item || !item->node) {
-        return NULL;
-    }
-    if (item->node->kind != N_TRAIT && item->node->kind != N_EFFECT) {
-        check_error(c, name, "expected a trait or an effect");
-        return NULL;
-    }
-    check_exposure(c->module, name->last, c->exposure, item);
-    return item->value.trait;
-}
-Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
-    if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
-        type.threads = marks;
-        type.name =
-            combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
-                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
-    }
-    return type;
-}
-ThreadMarks thread_marks(Checker *c, const Node *n) {
-    unsigned marks = 0;
-    for (const Node *a = child(n, R_MARKS); a; a = a->next) {
-        Trait *trait = trait_at(c, a);
-        if (!trait) {
-            continue;
-        }
-        if (trait->lang == LI_SEND) {
-            marks |= (unsigned)CAN_SEND;
-        } else if (trait->lang == LI_SYNC) {
-            marks |= (unsigned)CAN_SHARE;
-        } else {
-            check_error(c, a, "a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone");
+Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
+    const Node *name = n->kind == N_BRACKET ? required(n, R_BASE) : n;
+    const Item *item = NULL;
+    if (name->kind == N_FIELD ||
+        (name->kind == N_NAME && !reserved_name(name_at(c, name->first)))) {
+        item = lookup_item(c->module, name);
+        if (!item || !item->node) {
+            return (Bound){0};
         }
     }
-    return (ThreadMarks)marks;
-}
-static Bound read_bound(Checker *c, Type self, const Node *n) {
-    Trait *trait = trait_at(c, n);
-    if (!trait) {
+    if (!item || !((item->node->kind == N_TRAIT && use != EFFECT_ONLY) ||
+                   (item->node->kind == N_EFFECT && use != TRAIT_ONLY))) {
+        const char *expected = use == TRAIT_ONLY    ? "expected a trait"
+                               : use == EFFECT_ONLY ? "expected an effect"
+                                                    : "expected a trait or an effect";
+        check_error(c, name, expected);
         return (Bound){0};
     }
+    check_exposure(c->module, name->last, c->exposure, item);
+    Trait *trait = item->value.trait;
     const size_t needed = trait->generics.count - 1;
     const size_t written = n->kind == N_BRACKET ? node_count(child(n, R_ARGS)) : 0;
     if (written != needed) {
@@ -122,6 +90,36 @@ static Bound read_bound(Checker *c, Type self, const Node *n) {
         return (Bound){0};
     }
     return (Bound){.trait = trait, .args = args, .at = n, .module = c->module};
+}
+Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
+    if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
+        type.threads = marks;
+        type.name =
+            combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
+                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
+    }
+    return type;
+}
+bool thread_marks(Checker *c, const Node *n, ThreadMarks *out) {
+    bool valid = true;
+    unsigned marks = 0;
+    for (const Node *a = child(n, R_MARKS); a; a = a->next) {
+        Trait *trait = read_bound(c, (Type){0}, a, TRAIT_ONLY).trait;
+        if (!trait) {
+            valid = false;
+            continue;
+        }
+        if (trait->lang == LI_SEND) {
+            marks |= (unsigned)CAN_SEND;
+        } else if (trait->lang == LI_SYNC) {
+            marks |= (unsigned)CAN_SHARE;
+        } else {
+            check_error(c, a, "a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone");
+            valid = false;
+        }
+    }
+    *out = (ThreadMarks)marks;
+    return valid;
 }
 static void append_bound(Arena *arena, Parameter *p, Bound value) {
     Bound **tail = &p->bounds;
@@ -186,12 +184,8 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
     }
     const Node *header = c->reading_header;
     c->reading_header = constraint;
-    Bound b = read_bound(c, type, constraint);
+    Bound b = read_bound(c, type, constraint, TRAIT_ONLY);
     c->reading_header = header;
-    if (is_effect(b.trait)) {
-        check_error(c, constraint, "expected a trait");
-        return;
-    }
     if (b.trait) {
         append_bound(c->arena, p, b);
     } else {
@@ -263,14 +257,27 @@ void nested_test(Checker *c, const Node *n) {
     diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
                                   .text = "a test stands in a module, and in no other item"});
 }
-static bool repeated_method(Checker *c, const Node *node, const Function *methods) {
+const Node *trait_item(const Trait *trait, const char *name) {
+    const Item *item = trait->item;
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        if ((n->kind == N_FN || n->kind == N_ASSOC_TYPE) &&
+            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
+            return n;
+        }
+    }
+    return NULL;
+}
+bool repeated_member(Checker *c, const Node *parent, const Node *node) {
     const Token *at = token_of(node, R_NAME);
     const Text name = spelling(c->syntax, at);
     if (!check_member_name(c->syntax, node, name_at(c, at))) {
         return true;
     }
-    for (const Function *f = methods; f; f = f->next_method) {
-        const Token *other = token_of(f->node, R_NAME);
+    for (const Node *old = child(parent, R_ITEMS); old != node; old = old->next) {
+        if (old->kind != N_FN && (old->kind != N_ASSOC_TYPE || parent->kind == N_EFFECT)) {
+            continue;
+        }
+        const Token *other = token_of(old, R_NAME);
         const Text previous = spelling(c->syntax, other);
         if (name.length == previous.length && !memcmp(name.data, previous.data, name.length)) {
             redeclared(c->syntax, at, name_at(c, at), other);
@@ -294,11 +301,15 @@ void trait_items(Checker *c, Trait *trait) {
             check_error(c, n, "an effect holds functions alone");
             continue;
         }
+        if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
+            check_error(c, n, "a trait holds functions and associated types alone");
+            continue;
+        }
+        if (repeated_member(c, item->node, n)) {
+            continue;
+        }
         if (n->kind == N_ASSOC_TYPE) {
             const Token *at = token_of(n, R_NAME);
-            if (!check_member_name(c->syntax, n, name_at(c, at))) {
-                continue;
-            }
             if (child(n, R_TY)) {
                 diagnose(c->syntax,
                          (Problem){.span = at->span,
@@ -311,13 +322,6 @@ void trait_items(Checker *c, Trait *trait) {
                     refuse_marker(c->syntax, attr);
                 }
             }
-            continue;
-        }
-        if (n->kind != N_FN) {
-            check_error(c, n, "a trait holds functions and associated types alone");
-            continue;
-        }
-        if (repeated_method(c, n, trait->methods)) {
             continue;
         }
         Function *f = new_method(c, n, item->name, g, g.args[0].type);
@@ -337,22 +341,13 @@ Generics trait_arguments(const Bound *bound) {
 }
 static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
     Implementation *impl = NEW(c->arena, Implementation, 1);
-    Trait *trait = header.trait;
-    *impl = (Implementation){.header = header,
-                             .generics = c->generics,
-                             .module = c->module,
-                             .node = n,
-                             .next = trait->impls};
-    trait->impls = impl;
+    *impl =
+        (Implementation){.header = header, .generics = c->generics, .module = c->module, .node = n};
     *c->checked->block_tail = impl;
     c->checked->block_tail = &impl->next_block;
-    const Type type = header.args.args[0].type;
-    if (trait->lang == LI_DESTROY && record_if_any(type) && record_of(type)->item) {
-        record_of(type)->item->value.record->has_destructor = true;
-    }
     return impl;
 }
-void implement(Checker *c, const Node *block) {
+bool implement(Checker *c, const Node *block) {
     const Node *name = required(block, R_IMPLEMENTED);
     const Node *at = required(block, R_TY);
     c->generics = parameters(c, (Generics){0}, block);
@@ -363,12 +358,12 @@ void implement(Checker *c, const Node *block) {
     c->reading_header = name;
     Bound header = {0};
     if (owner.kind != UNKNOWN) {
-        header = read_bound(c, owner, name);
+        header = read_bound(c, owner, name, TRAIT_OR_EFFECT);
     }
     c->indirect = false;
     c->reading_header = NULL;
     if (!header.trait) {
-        return;
+        return false;
     }
     Type bare = owner;
     while (reference(bare)) {
@@ -378,7 +373,7 @@ void implement(Checker *c, const Node *block) {
     if (bare.kind == TUPLE_TYPE) {
         check_error(c, at,
                     "a tuple with fields has no traits and no methods of its own: a struct does");
-        return;
+        return false;
     }
     const char *full = bound_name(c->arena, &header);
     const char *prefix = combine(c->arena, combine(c->arena, "<", owner.name, " as "), full, ">");
@@ -386,16 +381,12 @@ void implement(Checker *c, const Node *block) {
     Function **tail = &impl->methods;
     Association **next_type = &impl->associated;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
-        if (n->kind == N_TEST) {
-            nested_test(c, n);
+        if ((n->kind != N_FN && n->kind != N_ASSOC_TYPE) || repeated_member(c, block, n)) {
             continue;
         }
         if (n->kind == N_ASSOC_TYPE) {
             const Token *token = token_of(n, R_NAME);
             const char *id = name_at(c, token);
-            if (!check_member_name(c->syntax, n, id)) {
-                continue;
-            }
             if (!child(n, R_TY)) {
                 diagnose(
                     c->syntax,
@@ -417,20 +408,12 @@ void implement(Checker *c, const Node *block) {
             next_type = &binding->next;
             continue;
         }
-        if (n->kind != N_FN) {
-            check_error(
-                c, n,
-                "an impl of a trait holds the functions and the associated types of the trait");
-            continue;
-        }
-        if (repeated_method(c, n, impl->methods)) {
-            continue;
-        }
         Function *f = new_method(c, n, prefix, c->generics, owner);
         f->implementation = impl;
         *tail = f;
         tail = &f->next_method;
     }
+    return true;
 }
 void derive(Checker *c, const Item *item) {
     for (const Node *a = child(item->node, R_ATTRIBUTES); a; a = a->next) {
@@ -438,41 +421,31 @@ void derive(Checker *c, const Item *item) {
             continue;
         }
         for (const Node *name = child(required(a, R_VALUE), R_ARGS); name; name = name->next) {
-            Trait *trait = trait_at(c, name);
-            if (!trait) {
+            const Generics g = parameters(c, (Generics){0}, item->node);
+            Generics fields = item->value.record->generics;
+            fields.args = g.args;
+            Type owner = record_instance(c->arena, item->value.record, fields);
+            c->generics = g;
+            Bound header = read_bound(c, owner, name, TRAIT_ONLY);
+            c->generics = (Generics){0};
+            if (!header.trait) {
                 continue;
             }
-            if (is_effect(trait)) {
-                check_error(c, name, "expected a trait");
-                continue;
-            }
-            if (trait->generics.count != 1) {
-                wrong_generic_count(c, name, trait->item->name, trait->generics.count - 1,
-                                    trait->generics.count - 1, 0);
-                continue;
-            }
-            Generics g = parameters(c, (Generics){0}, item->node);
             read_bounds(c, g, 0);
             for (size_t i = 0; i < g.count; ++i) {
                 if (g.params[i]->node->kind != N_TYPE_PARAM) {
                     continue;
                 }
-                Generics args = fresh_arguments(c->arena, trait->generics);
-                args.args[0] = g.args[i];
-                append_bound(
-                    c->arena, g.params[i],
-                    (Bound){.trait = trait, .args = args, .at = name, .module = c->module});
+                // A derive bounds each type parameter by the trait name alone.
+                Bound bound = header;
+                bound.args = header.trait->generics;
+                bound.args.count = 1;
+                bound.args.args = &g.args[i];
+                append_bound(c->arena, g.params[i], bound);
                 inherit(c->arena, g.params[i]);
             }
-            Generics fields = item->value.record->generics;
-            fields.args = g.args;
-            Type owner = record_instance(c->arena, item->value.record, fields);
-            Generics args = fresh_arguments(c->arena, trait->generics);
-            args.args[0].type = owner;
             c->generics = g;
-            (void)register_impl(
-                c, item->node,
-                (Bound){.trait = trait, .args = args, .at = name, .module = c->module});
+            (void)register_impl(c, item->node, header);
             c->generics = (Generics){0};
         }
     }

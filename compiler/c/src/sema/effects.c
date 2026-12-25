@@ -53,27 +53,6 @@ void check_default(Checker *c, Implementation *impl) {
     trait->initial = impl;
 }
 
-static Trait *effect_at(Checker *c, const Node *n) {
-    const Node *base = n->kind == N_BRACKET ? required(n, R_BASE) : n;
-    if (base->kind != N_NAME && base->kind != N_FIELD) {
-        check_error(c, n, "expected an effect");
-        return NULL;
-    }
-    const Item *item = lookup_item(c->module, base);
-    if (!item || !item->node) {
-        return NULL;
-    }
-    if (item->node->kind != N_EFFECT) {
-        check_error(c, n, "expected an effect");
-        return NULL;
-    }
-    if (n != base) {
-        wrong_generic_count(c, n, item->name, 0, 0, node_count(child(n, R_ARGS)));
-        return NULL;
-    }
-    check_exposure(c->module, base->last, c->exposure, item);
-    return item->value.trait;
-}
 static Type erased(Arena *arena, Trait *trait) {
     return object_type(arena, goal_for(arena, trait, unknown));
 }
@@ -143,7 +122,7 @@ void read_effects(Checker *c, Function *f) {
                         "an external function is passed no implementation, and names its effect "
                         "alone, as `uses Out`");
         }
-        Trait *trait = effect_at(c, required(use, R_EFFECT));
+        Trait *trait = read_bound(c, unknown, required(use, R_EFFECT), EFFECT_ONLY).trait;
         if (!trait) {
             f->unread_signature = true;
             continue;
@@ -336,7 +315,7 @@ bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr
 Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     const Node *name = required(n, R_EFFECT);
     const Node *source = required(n, R_VALUE);
-    Trait *effect = effect_at(c, name);
+    Trait *effect = read_bound(c, unknown, name, EFFECT_ONLY).trait;
     Expr *value = check_as(c, source, unknown, GIVEN);
     if (!effect || value->type.kind == UNKNOWN) {
         return make_expr(c, n, LITERAL, unknown, NULL);

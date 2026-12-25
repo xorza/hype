@@ -62,17 +62,15 @@ void check_available(Module *from, const Token *at, const Module *owner, const N
                           .note = "declared here"});
 }
 
-static bool language_name(Module *m, const Node *n) {
-    if (n->kind == N_FN && !strcmp(m->name, "main") &&
-        equals(spelling(&m->syntax, token_of(n, R_NAME)), "main")) {
+bool require_unconditional(Module *m, const Token *at) {
+    if (!known_at(m, at)) {
         return true;
     }
-    for (Lang kind = LI_OPTION; kind < LI_COUNT; ++kind) {
-        const Item *item = m->scope->lang->items[kind];
-        if (item && item->node == n) {
-            return true;
-        }
-    }
+    Syntax *s = &m->syntax;
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, "`", copy_text(s->arena, spelling(s, at)),
+                                          "` is there in every build, as the language names "
+                                          "it, and takes no condition")});
     return false;
 }
 static void forbidden(Module *m, const Node *when) {
@@ -90,14 +88,6 @@ static void annotated(Module *m, const Node *n) {
     }
     if (n->kind == N_TEST) {
         needs = both(m, needs, test_condition(m));
-    }
-    if (needs && language_name(m, n)) {
-        const Token *at = token_of(n, R_NAME);
-        Syntax *s = &m->syntax;
-        diagnose(s, (Problem){.span = at->span,
-                              .text = combine(s->arena, "`", copy_text(s->arena, spelling(s, at)),
-                                              "` is there in every build, as the language names "
-                                              "it, and takes no condition")});
     }
     if (needs != outer) {
         Span span = span_of(n);
@@ -170,6 +160,12 @@ void read_conditions(Checked *checked) {
             }
         }
     }
+    for (Lang kind = LI_OPTION; kind < LI_COUNT; ++kind) {
+        const Item *item = checked->lang.items[kind];
+        if (item) {
+            (void)require_unconditional(item->module, item->at);
+        }
+    }
 }
 
 typedef struct Absent Absent;
@@ -201,7 +197,9 @@ static void compute(Checker *c, const Node *n) {
     }
 }
 void compute_conditions(Checker *c) {
-    for (Package *p = c->checked->program->first; p; p = p->following) {
+    // File conditions belong to modules in load order. Blocks and definitions were
+    // collected with dependencies first.
+    for (Package *p = c->checked->program->packages; p; p = p->next) {
         if (p->embedded) {
             continue;
         }

@@ -1,6 +1,8 @@
 #pragma once
 #include "check.h"
 
+enum { SOLVE_DEPTH_MAX = 128 };
+
 struct Bound {
     Trait *trait;
     Generics args;
@@ -37,7 +39,7 @@ struct Trait {
     Generics generics;
     Bound *supers;
     Function *methods, *functions;
-    Implementation *impls, *initial;
+    Implementation *impls, **impl_tail, *initial;
     ObjectType *objects;
     size_t order;
     bool exclusive;
@@ -56,14 +58,18 @@ typedef struct {
 } Selection;
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind);
 void define_trait(Checker *c, Item *item);
-Trait *trait_at(Checker *c, const Node *n);
+typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT } TraitUse;
+Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
 void nested_test(Checker *c, const Node *n);
+const Node *trait_item(const Trait *trait, const char *name);
+bool repeated_member(Checker *c, const Node *parent, const Node *node);
 void trait_items(Checker *c, Trait *trait);
-void implement(Checker *c, const Node *block);
+bool implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
 bool derive_marker(const Syntax *s, const Node *attr);
+void resolve_impls(Checker *c);
 void verify_traits(Checker *c);
 void require_bounds(Checker *c, const Node *at, Generics args);
 void check_type_uses(Checker *c);
@@ -73,7 +79,7 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
                        const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
-ThreadMarks thread_marks(Checker *c, const Node *n);
+bool thread_marks(Checker *c, const Node *n, ThreadMarks *out);
 bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks);
 bool check_lang_shapes(Checked *checked);
 const char *projection_name(const Parameter *p);

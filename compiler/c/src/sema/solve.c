@@ -5,7 +5,7 @@
 #include <assert.h>
 #include <string.h>
 
-enum { DEPTH_LIMIT = 128, CACHE_BUCKETS = 127 };
+enum { CACHE_BUCKETS = 127 };
 struct Solution {
     Generics goal;
     Selection result;
@@ -146,6 +146,9 @@ bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks) {
 }
 static Selection held_type(Arena *arena, const Checked *checked, Lang which, Type type,
                            size_t depth) {
+    if (type.kind == UNKNOWN) {
+        return (Selection){.kind = BUILT_IN};
+    }
     const Bound goal = thread_goal(arena, checked, which, type);
     if (!goal.trait) {
         return (Selection){.kind = BUILT_IN};
@@ -272,7 +275,8 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     for (const Implementation *impl = goal->trait->impls; impl; impl = impl->next) {
         const Generics header = impl->header.args;
         const Type pattern = header.args[0].type;
-        if (pattern.kind != TYPE_PARAM && pattern.kind != type.kind) {
+        if (header.count != goal->args.count ||
+            (pattern.kind != TYPE_PARAM && pattern.kind != type.kind)) {
             continue;
         }
         if (record_if_any(type) && record_if_any(pattern) &&
@@ -280,9 +284,7 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
             explicit_impl = true;
         }
         Generics args = fresh_arguments(arena, impl->generics);
-        for (size_t i = 0; i < header.count; ++i) {
-            infer(args, header.args[i].type, goal->args.args[i].type);
-        }
+        infer_arguments(args, header, goal->args);
         if (!inferred(args)) {
             continue;
         }
@@ -346,7 +348,7 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     if (known && (!depth || known->kind != MISSING || !known->provisional)) {
         return *known;
     }
-    if (depth > DEPTH_LIMIT) {
+    if (depth > SOLVE_DEPTH_MAX) {
         return (Selection){.reason = TOO_DEEP};
     }
     if (known) {

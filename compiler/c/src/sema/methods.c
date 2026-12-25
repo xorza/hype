@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "effects.h"
 #include "inference.h"
 #include "instance.h"
 #include "traits.h"
@@ -96,16 +97,15 @@ static bool builtin_header(Type type, Generics g, ImplMark mark) {
         return false;
     }
 }
-static void methods(Checker *c, const Node *block) {
+static bool methods(Checker *c, const Node *block) {
     const Node *trait = child(block, R_IMPLEMENTED);
     const bool library = c->module->scope->package->embedded;
     const ImplMark mark = impl_mark(c->syntax, block);
     if (mark == INVALID_IMPL) {
-        return;
+        return false;
     }
     if (trait) {
-        implement(c, block);
-        return;
+        return implement(c, block);
     }
     const Node *ty = required(block, R_TY);
     const bool builtin = mark != UNMARKED_IMPL;
@@ -124,35 +124,35 @@ static void methods(Checker *c, const Node *block) {
     if (effect) {
         if (ty->kind == N_BRACKET) {
             wrong_generic_count(c, ty, target->name, 0, 0, node_count(child(ty, R_ARGS)));
-            return;
+            return false;
         }
         if (c->generics.count) {
             check_error(c, ty,
                         "an `impl` block of an effect takes no generic parameters: each of its "
                         "functions has its own");
-            return;
+            return false;
         }
     } else if (owner.kind == UNKNOWN) {
-        return;
+        return false;
     }
     if (owner.kind == TUPLE_TYPE) {
         check_error(c, ty,
                     "a tuple with fields has no traits and no methods of its own: a struct does");
-        return;
+        return false;
     }
     if (!effect && !record_if_any(owner) && !builtin) {
         check_error(c, ty,
                     combine(c->arena, "`", owner.name,
                             "` takes a method through a trait alone: an `impl` block with no trait "
                             "is for a struct or an enum of its own module"));
-        return;
+        return false;
     }
     const Item *item = effect ? effect->item : record_if_any(owner) ? record_of(owner)->item : NULL;
     if (item && mark == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
                     "or an effect are in a block with no marker");
-        return;
+        return false;
     }
     if (builtin && !builtin_header(owner, c->generics, mark)) {
         check_error(
@@ -160,7 +160,7 @@ static void methods(Checker *c, const Node *block) {
             "a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, "
             "`Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one "
             "marked `@lang(integer)` of its one parameter");
-        return;
+        return false;
     }
     if (item && c->module != item->module) {
         diagnose(
@@ -173,7 +173,7 @@ static void methods(Checker *c, const Node *block) {
                       .note_file = &item->module->syntax.file,
                       .note_span = item->at->span,
                       .note = "declared here"});
-        return;
+        return false;
     }
     Generics used = fresh_arguments(c->arena, c->generics);
     infer(used, owner, owner);
@@ -184,13 +184,7 @@ static void methods(Checker *c, const Node *block) {
                                : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
-        if (n->kind == N_TEST) {
-            nested_test(c, n);
-            continue;
-        }
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
-            check_error(c, n,
-                        "an `impl` block of no trait holds functions and `comptime` values alone");
             continue;
         }
         const Token *at = token_of(n, R_NAME);
@@ -254,8 +248,41 @@ static void methods(Checker *c, const Node *block) {
             enqueue(c->checked, f);
         }
     }
+    return true;
+}
+static void impl_items(Checker *c, const Node *block) {
+    const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
+    const bool resolved = methods(c, block);
+    for (const Node *item = child(block, R_ITEMS); item; item = item->next) {
+        if (!resolved && of_trait && (item->kind == N_ASSOC_TYPE || item->kind == N_FN) &&
+            repeated_member(c, block, item)) {
+            continue;
+        }
+        if (item->kind == N_TEST) {
+            nested_test(c, item);
+        } else if (item->kind == N_FN) {
+            // Bounds and effects do not need the type of Self. Read them even
+            // when there will be no signature to check.
+            if (!resolved) {
+                Generics args = parameters(c, c->generics, item);
+                read_bounds(c, args, c->generics.count);
+                Function f = {.node = item, .module = c->module};
+                read_effects(c, &f);
+            }
+        } else if (of_trait && item->kind != N_ASSOC_TYPE) {
+            check_error(
+                c, item,
+                "an impl of a trait holds the functions and the associated types of the trait");
+        } else if (!of_trait && item->kind != N_COMPTIME_LET) {
+            check_error(c, item,
+                        "an `impl` block of no trait holds functions and `comptime` values alone");
+        }
+    }
 }
 static void collect_test(Checker *c, Package *p, const Node *n) {
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        check_error(c, a, "a test takes no marker but `@cases(100)`, how many times it runs");
+    }
     const Token *at = token_of(n, R_NAME);
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     for (const Node *old = child(c->module->root, R_ITEMS); old != n; old = old->next) {
@@ -293,7 +320,7 @@ void collect_functions(Checker *c) {
                 } else if (n->kind == N_TEST && !p->embedded) {
                     collect_test(c, p, n);
                 } else if (n->kind == N_IMPL) {
-                    methods(c, n);
+                    impl_items(c, n);
                     c->generics = (Generics){0};
                 } else if ((n->kind == N_FN || n->kind == N_COMPTIME_LET) && !p->embedded) {
                     const char *name =

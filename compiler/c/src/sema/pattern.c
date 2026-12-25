@@ -12,7 +12,8 @@ typedef struct {
     const Binding *outer;
     TypeKind via;
     const Expr *source;
-    bool taking, in_alternative, never;
+    enum { NO_ALTERNATIVE, FIRST_SIDE, LATER_SIDE } side;
+    bool taking, never;
 } Pattern;
 
 static Expr *read_pattern(Pattern p, const Node *n, Type type);
@@ -79,6 +80,8 @@ static Expr *bound(Pattern p, const Node *n, Type type) {
     if (old) {
         const bool earlier = old->at->span.start < b->at->span.start;
         redeclared(c->syntax, earlier ? b->at : old->at, b->name, earlier ? old->at : b->at);
+    } else if (p.side != LATER_SIDE) {
+        check_name(c->syntax, b->at, b->name);
     }
     if (p.via == MUT_REF && behind_reference(p.source)) {
         for (const Expr *base = p.source; base; base = base->first) {
@@ -126,10 +129,8 @@ static void share_names(Pattern p, Expr *e, Binding *first, const Binding *outer
             diagnose(p.c->syntax, (Problem){.span = b->at->span,
                                             .text = combine(p.c->arena, "the sides of `|` bind `",
                                                             b->name, "` as `mut` and not")});
-        } else if (!same_type(b->type, other->type)) {
-            const char *head = combine(p.c->arena, "expected `", other->type.name, "`, found `");
-            check_error(p.c, e->node, combine(p.c->arena, head, b->type.name, "`"));
         }
+        (void)require_type(p.c, e->node, other->type, b->type);
         e->value.binding = other;
     }
     for (Expr *child_expr = e->first; child_expr; child_expr = child_expr->next) {
@@ -140,7 +141,9 @@ static bool either(const Node *n) {
     return n->kind == N_BINARY && tag_of(n, R_OP) == V_BIT_OR;
 }
 static Expr *alternatives(Pattern p, const Node *n, Type type) {
-    p.in_alternative = true;
+    if (p.side == NO_ALTERNATIVE) {
+        p.side = FIRST_SIDE;
+    }
     Checker *c = p.c;
     size_t count = 1;
     for (const Node *op = n; either(op); op = required(op, R_LHS)) {
@@ -159,6 +162,7 @@ static Expr *alternatives(Pattern p, const Node *n, Type type) {
     if (before != c->syntax->error_count || e->first->type.kind == UNKNOWN) {
         e->type = (Type){.name = "?"};
     }
+    p.side = LATER_SIDE;
     Binding *first = c->bindings, *after = c->history;
     Expr **tail = &e->first->next;
     for (size_t i = 1; i < count; i++) {
@@ -369,7 +373,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                 c, n, "the pattern of a loop's variant takes one name for all it holds, as `v(a)`");
             return make_expr(c, n, WILD, type, NULL);
         }
-        if (p.in_alternative && pat->kind != N_WILDCARD) {
+        if (p.side != NO_ALTERNATIVE && pat->kind != N_WILDCARD) {
             const Token *at = pat->kind == N_NAME ? pat->first : token_of(pat, R_NAME);
             const char *name = copy_text(c->arena, spelling(c->syntax, at));
             diagnose(c->syntax,
@@ -384,6 +388,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         Expr **tail = &e->first;
         if (!v->count && pat->kind != N_WILDCARD) {
             Binding *name = pattern_binding(c, pat, (Type){.name = "()", .kind = UNIT});
+            check_name(c->syntax, name->at, name->name);
             name->payload = e;
         }
         for (size_t i = 0; i < v->count; ++i) {

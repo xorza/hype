@@ -68,7 +68,7 @@ Type signature_type(Arena *arena, Function *f) {
             label(&name, i);
             write_string(&name, ": ");
         }
-        write_string(&name, p->type.name);
+        write_string(&name, nested_type_name(p->type));
         if (p->type.variable) {
             variable = p->type.variable;
         }
@@ -77,7 +77,7 @@ Type signature_type(Arena *arena, Function *f) {
     repeat(&name, ')', 1);
     if (f->result.kind != UNIT) {
         write_string(&name, " -> ");
-        write_string(&name, f->result.name);
+        write_string(&name, nested_type_name(f->result));
     }
     if (stated) {
         sources(&name, f, count);
@@ -125,13 +125,11 @@ Type function_type(Checker *c, const Node *n) {
     }
     read_effects(c, f);
     effect_parameters(c, f);
-    if (!valid) {
+    ThreadMarks marks = LOCAL_ONLY;
+    if (!thread_marks(c, n, &marks) || !valid || !result_sources(c, f)) {
         return unknown;
     }
-    if (!result_sources(c, f)) {
-        return unknown;
-    }
-    return thread_type(c->arena, signature_type(c->arena, f), thread_marks(c, n));
+    return thread_type(c->arena, signature_type(c->arena, f), marks);
 }
 bool same_signature(const Function *a, const Function *b) {
     if (a == b) {

@@ -153,12 +153,6 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         "`String` keeps the text");
             field_type = unknown;
         }
-        if (record->c_layout && field_type.kind != UNKNOWN && !c_field(field_type)) {
-            check_error(c, c->field,
-                        "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
-                        "type with a size, an `extern fn`, an `Option` of one, an array of them or "
-                        "a `@layout(c)` struct");
-        }
         if (!expansion.selected) {
             continue;
         }
@@ -199,6 +193,18 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
     }
     if (record->count != expected) {
         record->invalid_fields = true;
+    } else if (record->c_layout) {
+        for (size_t i = 0; i < record->count; ++i) {
+            const Member *field = &record->members[i];
+            const Type field_type = field->type;
+            if (field_type.kind != UNKNOWN && !c_field(field_type)) {
+                check_error(
+                    c, required(field->declaration, R_TY),
+                    "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
+                    "type with a size, an `extern fn`, an `Option` of one, an array of them or "
+                    "a `@layout(c)` struct");
+            }
+        }
     }
 }
 static void uses_layout(Generics g, Type type) {
@@ -253,6 +259,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                      .module = item->module,
                      .syntax = &item->module->syntax,
                      .type_depth = c->type_depth + 1};
+    const size_t before = inner.syntax->error_count;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a) ||
             speed_hint(inner.syntax, a) || deprecated_marker(inner.syntax, a) ||
@@ -288,6 +295,19 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         }
     }
     const Tag visibility = exposed_by(inner.module, n, V_EXPORTED);
+    record->invalid_fields = before != inner.syntax->error_count;
+    if (!record->invalid_fields && !inner.module->scope->package->embedded) {
+        const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
+        for (const Node *part = members; part; part = part->next) {
+            check_markers(inner.module, n, part);
+        }
+    }
+    if (record->invalid_fields) {
+        record->layout = (Layout){0, 1};
+        record->state = COMPLETE;
+        fill_instances(c->arena, record);
+        return type;
+    }
     if (n->kind == N_ENUM) {
         const Node *variants = child(n, R_VARIANTS);
         size_t total = 0;

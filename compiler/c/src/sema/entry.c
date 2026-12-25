@@ -28,6 +28,9 @@ static void entry_error(Checker *c, Function *f, Span at, Type error) {
 }
 void check_entry(Checker *c, Function *f, const Token *at) {
     const bool test = f->node->kind == N_TEST;
+    if (!test && !require_unconditional(f->module, at)) {
+        return;
+    }
     const bool heap = f->arity == 1 && is_lang(f->params[0].type, LI_HEAP);
     const bool result = is_lang(f->result, LI_RESULT);
     const Type value = result ? success_type(f->result) : f->result;
@@ -218,17 +221,12 @@ static Operand *test_name(Builder *b, const Function *test, Type type) {
     *arg = operand(b, literal);
     return arg;
 }
-typedef struct Run Run;
-struct Run {
-    Function *start;
-    Run *next;
-};
 typedef struct {
-    Run *first;
-    Run **tail;
+    size_t first, count;
 } TestRuns;
-static void start_tests(Checked *checked, const Run *runs) {
-    Function *first = runs->start;
+
+static void start_tests(Checked *checked, Function *const *runs, size_t count) {
+    Function *first = runs[0];
     const Span span = token_of(first->node, R_NAME)->span;
     const Lang needed[] = {LI_IS_TEST, LI_NO_TEST};
     for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
@@ -249,8 +247,8 @@ static void start_tests(Checked *checked, const Run *runs) {
     Function *start = begin(&b, checked, first, "tests.start");
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);
-    for (const Run *it = runs; it; it = it->next) {
-        Function *test = it->start;
+    for (size_t i = 0; i < count; ++i) {
+        Function *test = runs[i];
         BasicBlock *choose = fresh(&b);
         BasicBlock *run = fresh(&b);
         BasicBlock *next = fresh(&b);
@@ -269,6 +267,9 @@ static void start_tests(Checked *checked, const Run *runs) {
     place(&b, done);
     emit(&b, (Instruction){.kind = RET});
     finish_body(checked, start);
+}
+static bool test_definition(const Function *f) {
+    return f->node->kind == N_TEST && !f->origin && !f->mir;
 }
 void start_entries(Checked *checked) {
     for (Package *p = checked->program->packages; p; p = p->next) {
@@ -291,28 +292,46 @@ void start_entries(Checked *checked) {
     }
     Arena *arena = checked->program->arena;
     const size_t count = checked->program->package_count;
-    TestRuns *runs = NEW(arena, TestRuns, count);
-    for (size_t j = 0; j < count; ++j) {
-        runs[j] = (TestRuns){.tail = &runs[j].first};
-    }
-    Function **end = checked->tail;
-    for (Function **p = &checked->functions; p != end; p = &(*p)->next) {
-        Function *f = *p;
-        if (f->node->kind != N_TEST || f->origin || f->mir) {
-            continue;
-        }
-        Function *start = start_entry(checked, f);
-        if (start) {
-            TestRuns *tests = &runs[f->package->index];
-            Run *run = NEW(arena, Run, 1);
-            *run = (Run){.start = start};
-            *tests->tail = run;
-            tests->tail = &run->next;
+    TestRuns *packages = NEW(arena, TestRuns, count);
+    memset(packages, 0, count * sizeof(*packages));
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (test_definition(f)) {
+            ++packages[f->package->index].count;
         }
     }
-    for (const Package *p = checked->program->first; p; p = p->following) {
-        if (runs[p->index].first) {
-            start_tests(checked, runs[p->index].first);
+    size_t total = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t first = total;
+        total += packages[i].count;
+        packages[i] = (TestRuns){.first = first};
+    }
+    if (!total) {
+        return;
+    }
+    // Starting a test may instantiate more functions. Gather the original tests
+    // first, then visit the modules in package load order.
+    Function **tests = (Function **)NEW(arena, Function *, total);
+    for (Function *f = checked->functions; f; f = f->next) {
+        if (test_definition(f)) {
+            TestRuns *part = &packages[f->package->index];
+            tests[part->first + part->count++] = f;
+        }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        TestRuns *part = &packages[i];
+        size_t kept = 0;
+        for (size_t j = 0; j < part->count; ++j) {
+            Function *start = start_entry(checked, tests[part->first + j]);
+            if (start) {
+                tests[part->first + kept++] = start;
+            }
+        }
+        part->count = kept;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const TestRuns part = packages[i];
+        if (part.count) {
+            start_tests(checked, &tests[part.first], part.count);
         }
     }
 }

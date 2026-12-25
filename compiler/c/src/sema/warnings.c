@@ -109,6 +109,10 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
             }
         }
     }
+    // A marker can make the fields or variants unreadable until their type is resolved.
+    if (n->kind == N_STRUCT || n->kind == N_ENUM) {
+        return;
+    }
     for (size_t i = 0; i < n->count; ++i) {
         const Field field = n->fields[i];
         if ((field.kind == LIST && field.role != R_ATTRIBUTES) ||

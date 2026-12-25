@@ -72,7 +72,7 @@ Type slice_of(Arena *arena, Type element) {
                   .data.element = inner_type(arena, element),
                   .variable = element.variable,
                   .nested = count_nested(0, element),
-                  .name = combine(arena, "[", element.name, "]")};
+                  .name = combine(arena, "[", nested_type_name(element), "]")};
 }
 Type array_of(Arena *arena, Type element, Argument length) {
     if (element.kind == UNKNOWN) {
@@ -80,9 +80,7 @@ Type array_of(Arena *arena, Type element, Argument length) {
     }
     Buffer name = {.arena = arena};
     write_string(&name, "Array[");
-    write_string(&name, element.kind == UNBOUND_INT     ? "{integer}"
-                        : element.kind == UNBOUND_FLOAT ? "{float}"
-                                                        : element.name);
+    write_string(&name, nested_type_name(element));
     write_string(&name, ", ");
     if (length.symbol) {
         write_string(&name, length.symbol->name);
@@ -115,7 +113,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
                   .data.element = inner_type(arena, target),
                   .variable = target.variable,
                   .nested = count_nested(0, target),
-                  .name = combine(arena, prefix, target.name, "")};
+                  .name = combine(arena, prefix, nested_type_name(target), "")};
 }
 bool copyable(Type type) {
     while (type.kind == ARRAY_TYPE) {
@@ -159,6 +157,11 @@ bool needs_drop(Type type) {
     }
     return type.kind == FUNCTION_TYPE || type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE ||
            type.kind == ENUM_TYPE;
+}
+const char *nested_type_name(Type type) {
+    return type.kind == UNBOUND_INT     ? "{integer}"
+           : type.kind == UNBOUND_FLOAT ? "{float}"
+                                        : type.name;
 }
 bool unbound_number(Type type) {
     return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
@@ -279,7 +282,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         }
         write_string(&name, field->name);
         write_string(&name, ": ");
-        write_string(&name, field->type.name);
+        write_string(&name, nested_type_name(field->type));
         record->needs_drop = record->needs_drop || needs_drop(field->type);
         record->holds_ref = record->holds_ref || holds_reference(field->type);
         record->holds_open = record->holds_open || must_close(field->type);

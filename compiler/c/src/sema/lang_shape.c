@@ -551,10 +551,42 @@ static ShapeCheck trait_shape(const Trait *trait, const LangShape *shape) {
     if (trait->generics.count != 1 + parameters_of(shape)) {
         return SHAPE_WRONG;
     }
+    for (size_t i = 0; i < count; ++i) {
+        const Part *part = &shape->parts[i];
+        const Node *n = trait_item(trait, part->name);
+        if (!n) {
+            return SHAPE_WRONG;
+        }
+        if (part->result == FORM_NONE) {
+            if (n->kind != N_ASSOC_TYPE) {
+                return SHAPE_WRONG;
+            }
+            continue;
+        }
+        if (n->kind != N_FN || child(n, R_GENERICS)) {
+            return SHAPE_WRONG;
+        }
+        Function *method = method_of(trait, part->name);
+        if (!method) {
+            return SHAPE_WRONG;
+        }
+        signature(trait->checked, method);
+        if (method->unread_signature) {
+            return SHAPE_UNREAD;
+        }
+        if (!function_shape(method, part, 1)) {
+            return SHAPE_WRONG;
+        }
+    }
+    if (count && !builtin_operator(trait->lang)) {
+        return SHAPE_VALID;
+    }
     const Item *item = trait->item;
-    size_t found = 0;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
+            continue;
+        }
+        if (count && n->kind == N_FN && child(n, R_BODY)) {
             continue;
         }
         const Text name = spelling(&item->module->syntax, token_of(n, R_NAME));
@@ -563,36 +595,10 @@ static ShapeCheck trait_shape(const Trait *trait, const LangShape *shape) {
             ++i;
         }
         if (i == count) {
-            if (!count ||
-                (builtin_operator(trait->lang) && (n->kind != N_FN || !child(n, R_BODY)))) {
-                return SHAPE_WRONG;
-            }
-            continue;
+            return SHAPE_WRONG;
         }
-        const Part *part = &shape->parts[i];
-        if (part->result == FORM_NONE) {
-            if (n->kind != N_ASSOC_TYPE) {
-                return SHAPE_WRONG;
-            }
-        } else {
-            if (n->kind != N_FN || child(n, R_GENERICS)) {
-                return SHAPE_WRONG;
-            }
-            Function *method = method_of(trait, part->name);
-            if (!method) {
-                return SHAPE_WRONG;
-            }
-            signature(trait->checked, method);
-            if (method->unread_signature) {
-                return SHAPE_UNREAD;
-            }
-            if (!function_shape(method, part, 1)) {
-                return SHAPE_WRONG;
-            }
-        }
-        ++found;
     }
-    return found == count ? SHAPE_VALID : SHAPE_WRONG;
+    return SHAPE_VALID;
 }
 static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     const LangShape *shape = &shapes[which];

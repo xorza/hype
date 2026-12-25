@@ -9,6 +9,7 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
 const char *instance_name(Arena *arena, const char *name, Generics g);
 Type substitute(Arena *arena, Generics g, Type pattern);
 void infer(Generics g, Type pattern, Type actual);
+void infer_arguments(Generics g, Generics from, Generics to);
 bool inferred(Generics g);
 bool same_arguments(Generics a, Generics b);
 uint32_t argument_types(Generics g);

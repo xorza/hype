@@ -39,6 +39,15 @@ Type number_variable(Checker *c, const Node *n, Type type) {
     type.variable = new_variable(c, n, NULL);
     return type;
 }
+static Argument open_parameter(Arena *arena, const Parameter *p, Variable *v) {
+    if (p->node->kind == N_VALUE_PARAM) {
+        Parameter *placeholder = NEW(arena, Parameter, 1);
+        *placeholder =
+            (Parameter){.name = "_", .node = p->node, .value_type = p->value_type, .inferred = v};
+        return (Argument){.type = p->value_type, .symbol = placeholder};
+    }
+    return (Argument){.type = {.kind = INFER_TYPE, .name = "_", .variable = v}};
+}
 bool infer_missing(Checker *c, const Node *n, Generics args) {
     if (!c->function) {
         return complete_arguments(c, n, args);
@@ -53,14 +62,7 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
             return false;
         }
         Variable *v = new_variable(c, n, p->name);
-        if (p->node->kind == N_VALUE_PARAM) {
-            Parameter *placeholder = NEW(c->arena, Parameter, 1);
-            *placeholder = (Parameter){
-                .name = "_", .node = p->node, .value_type = p->value_type, .inferred = v};
-            args.args[i] = (Argument){.type = p->value_type, .symbol = placeholder};
-        } else {
-            args.args[i].type = (Type){.kind = INFER_TYPE, .name = "_", .variable = v};
-        }
+        args.args[i] = open_parameter(c->arena, p, v);
     }
     return true;
 }
@@ -70,21 +72,42 @@ Argument resolve_value(Argument arg) {
     }
     return arg;
 }
-typedef enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } Unification;
+typedef struct {
+    Generics left, right;
+} Headers;
+typedef struct {
+    enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } action;
+    const Headers *headers;
+} Unification;
+
+static const Argument *parameter_slot(const Headers *headers, const Parameter *p) {
+    const Argument *slot = argument_for(headers->left, p);
+    return slot ? slot : argument_for(headers->right, p);
+}
+
+static Argument value_of(Argument arg, const Headers *headers) {
+    if (headers && arg.symbol) {
+        const Argument *slot = parameter_slot(headers, arg.symbol);
+        if (slot) {
+            arg = *slot;
+        }
+    }
+    return resolve_value(arg);
+}
 static bool same_value(Argument a, Argument b, Unification mode) {
-    a = resolve_value(a);
-    b = resolve_value(b);
+    a = value_of(a, mode.headers);
+    b = value_of(b, mode.headers);
     if (a.symbol == b.symbol && a.bits == b.bits) {
         return true;
     }
     if (a.symbol && a.symbol->inferred) {
-        if (mode == ASSIGN_TYPES) {
+        if (mode.action == ASSIGN_TYPES) {
             a.symbol->inferred->value = b;
         }
         return true;
     }
     if (b.symbol && b.symbol->inferred) {
-        if (mode == ASSIGN_TYPES) {
+        if (mode.action == ASSIGN_TYPES) {
             b.symbol->inferred->value = a;
         }
         return true;
@@ -114,61 +137,79 @@ static Generics variable_arguments(Type type) {
     }
     return bound_if_any(type) ? object_bound(type)->args : record_of(type)->generics;
 }
-static bool contains(Type type, const Variable *needle, size_t depth) {
-    type = root(type);
-    if (!type.variable) {
+static Type type_of(Type type, const Headers *headers) {
+    if (headers && type.kind == TYPE_PARAM) {
+        const Argument *slot = parameter_slot(headers, type_parameter(type));
+        if (slot) {
+            type = slot->type;
+        }
+    }
+    return root(type);
+}
+
+static bool too_deep(size_t depth, const Headers *headers) {
+    return headers ? depth > SOLVE_DEPTH_MAX : depth >= INFERENCE_LIMIT;
+}
+static bool contains(Type type, const Variable *needle, size_t depth, const Headers *headers) {
+    type = type_of(type, headers);
+    if (!type.variable && !headers) {
         return false;
     }
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return type.variable == needle;
     }
-    if (depth >= INFERENCE_LIMIT) {
+    if (too_deep(depth, headers)) {
         return true;
     }
     if (element_if_any(type)) {
-        return contains(*element_of(type), needle, depth + 1);
+        return contains(*element_of(type), needle, depth + 1, headers);
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = signature_of(type);
         for (size_t i = 0; i < f->arity; i++) {
-            if (contains(f->params[i].type, needle, depth + 1)) {
+            if (contains(f->params[i].type, needle, depth + 1, headers)) {
                 return true;
             }
         }
-        return contains(f->result, needle, depth + 1);
+        return contains(f->result, needle, depth + 1, headers);
     }
     if (type.kind == TUPLE_TYPE) {
         for (size_t i = 0; i < record_of(type)->count; i++) {
-            if (contains(record_of(type)->members[i].type, needle, depth + 1)) {
+            if (contains(record_of(type)->members[i].type, needle, depth + 1, headers)) {
                 return true;
             }
         }
         return false;
     }
+    if (!type.variable && !record_if_any(type) && !bound_if_any(type)) {
+        return false;
+    }
     const Generics g = variable_arguments(type);
     for (size_t i = 0; i < g.count; i++) {
-        if (contains(g.args[i].type, needle, depth + 1)) {
+        if (contains(g.args[i].type, needle, depth + 1, headers)) {
             return true;
         }
     }
     return false;
 }
+static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode);
 static bool unify(Type a, Type b, size_t depth, Unification mode) {
-    if (depth >= INFERENCE_LIMIT) {
+    if (too_deep(depth, mode.headers)) {
         return false;
     }
-    a = root(a);
-    b = root(b);
-    if ((mode != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN)) || same_type(a, b)) {
+    a = type_of(a, mode.headers);
+    b = type_of(b, mode.headers);
+    if ((mode.action != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN)) ||
+        same_type(a, b)) {
         return true;
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
         Variable *v = a.kind == INFER_TYPE ? a.variable : b.variable;
         Type value = a.kind == INFER_TYPE ? b : a;
-        if (mode != ASSIGN_TYPES) {
+        if (mode.action != ASSIGN_TYPES) {
             return true;
         }
-        if (contains(value, v, depth)) {
+        if (contains(value, v, depth, mode.headers)) {
             return false;
         }
         v->assigned = value;
@@ -182,13 +223,13 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
                                           : other.kind != SIGNED && other.kind != UNSIGNED)) {
             return false;
         }
-        if (mode == ASSIGN_TYPES) {
+        if (mode.action == ASSIGN_TYPES) {
             number.variable->assigned = other;
         }
         return true;
     }
     if (a.kind != b.kind || a.threads != b.threads ||
-        (mode != MATCH_WRITTEN && !a.variable && !b.variable)) {
+        (!mode.headers && mode.action != MATCH_WRITTEN && !a.variable && !b.variable)) {
         return false;
     }
     if (element_if_any(a)) {
@@ -236,23 +277,53 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
     }
     const Generics x = bound_if_any(a) ? object_bound(a)->args : record_of(a)->generics;
     const Generics y = bound_if_any(b) ? object_bound(b)->args : record_of(b)->generics;
+    return unify_arguments(x, y, depth + 1, mode);
+}
+
+static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode) {
+    if (x.count != y.count) {
+        return false;
+    }
     for (size_t i = 0; i < x.count; i++) {
         if (!same_value(x.args[i], y.args[i], mode) ||
-            !unify(x.args[i].type, y.args[i].type, depth + 1, mode)) {
+            !unify(x.args[i].type, y.args[i].type, depth, mode)) {
             return false;
         }
     }
     return true;
 }
+
+static Generics open_header(Arena *arena, Generics params) {
+    Generics g = fresh_arguments(arena, params);
+    if (g.count) {
+        Variable *variables = NEW(arena, Variable, g.count);
+        for (size_t i = 0; i < g.count; ++i) {
+            variables[i] = (Variable){0};
+            g.args[i] = open_parameter(arena, g.params[i], &variables[i]);
+        }
+    }
+    return g;
+}
+
+bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b) {
+    // Both sides can bind a parameter, as in Pair[T, u8] and Pair[i32, U].
+    const ArenaMark mark = arena_mark(arena);
+    Headers headers = {.left = open_header(arena, a->generics),
+                       .right = open_header(arena, b->generics)};
+    const Unification mode = {.action = ASSIGN_TYPES, .headers = &headers};
+    const bool overlap = unify_arguments(a->header.args, b->header.args, 0, mode);
+    arena_rewind(arena, mark);
+    return overlap;
+}
 // An impl may spell out references that the trait puts into a `fn` through a type parameter.
 bool written_alike(Type a, Type b) {
-    return unify(a, b, 0, MATCH_WRITTEN);
+    return unify(a, b, 0, (Unification){.action = MATCH_WRITTEN});
 }
 bool could_be(Type expected, Type found) {
-    return found.kind == NEVER || unify(expected, found, 0, COMPATIBLE);
+    return found.kind == NEVER || unify(expected, found, 0, (Unification){.action = COMPATIBLE});
 }
 bool equate(Type left, Type right) {
-    return unify(left, right, 0, ASSIGN_TYPES);
+    return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES});
 }
 
 void type_needed(Checker *c, Type type, const Node *at) {
