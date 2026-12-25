@@ -1,7 +1,6 @@
-// The parser corpus's expectations: a `.ast` file is a tree as `Ast::dump` of
-// `compiler/rust/crates/syntax` writes it, and a `.err` file the diagnostics `Diagnostic::render` of
-// `compiler/rust/crates/source` writes, a blank line, and that tree; the checker's `.err` files of
-// `compiler/rust/crates/sema` hold the diagnostics alone.
+// The parser corpus's expectations: a `.ast` file is a tree as `hype syntax`
+// writes it, and a `.err` file the errors of a text that does not parse, a blank line, and that tree;
+// the checker's `.err` files hold the errors alone.
 //
 // The tree is read a line at a time and not nested: what an editor colors is in the line.
 

@@ -1,6 +1,6 @@
-"""Writes what is taken from the Unicode Character Database: the widths of characters, `table.rs`, which
-`Width::of` reads, and the same for the compiler in Hype, `compiler/hype/source/src/width/table.hype`;
-and upper and lower case for `core`, `library/core/src/unicode.hype`.
+"""Writes what is taken from the Unicode Character Database: the widths of characters, `table.hype` for
+this compiler and `compiler/c/src/source/width.inc` for the bootstrap; and upper and lower case for
+`core`, `library/core/src/unicode.hype`.
 
     python3 table.py <folder>
 
@@ -10,7 +10,7 @@ https://www.unicode.org/Public/<version>/ucd/: `CaseFolding.txt`, `DerivedCorePr
 `extracted/DerivedGeneralCategory.txt`.
 
 The rules of the widths are those of Markus Kuhn's `wcwidth` (https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c),
-which `Width::of` states; the first that holds gives the width.
+which `cells` of `width.hype` states; the first that holds gives the width.
 """
 
 import re
@@ -199,7 +199,7 @@ def unicode(version, cases):
         return ", ".join(f"0x{part:X}" for part in (*to, 0, 0)[:3])
 
     return [
-        f"//! Written by the Rust compiler's `table.py` from the Unicode Character Database {version},",
+        f"//! Written by the compiler's `table.py` from the Unicode Character Database {version},",
         "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
         "use letter_case.{CaseRun, Several}",
@@ -241,27 +241,17 @@ def unicode(version, cases):
     ]
 
 
-def rust(version, runs):
-    names = {0: "Zero", 2: "Two"}
+def c(version, runs):
     return [
-        f"//! Written by `table.py` from the Unicode Character Database {version}, never by hand. The",
-        "//! data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
-        "",
-        "use crate::width::Width;",
-        "",
-        "/// Each run of characters that are not one cell wide, from its first to its last, in order.",
-        "pub(super) const RANGES: &[(char, char, Width)] = &[",
-        *(
-            f"    ('\\u{{{first:X}}}', '\\u{{{last:X}}}', Width::{names[cells]}),"
-            for first, last, cells in runs
-        ),
-        "];",
+        f"// Written by `compiler/hype/source/src/width/table.py` from the Unicode Character Database {version},",
+        "// never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
+        *(f"{{0x{first:X}, 0x{last:X}, {cells}}}," for first, last, cells in runs),
     ]
 
 
 def hype(version, runs):
     return [
-        f"//! Written by the Rust compiler's `table.py` from the Unicode Character Database {version},",
+        f"//! Written by the compiler's `table.py` from the Unicode Character Database {version},",
         "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
         "use width.Run",
@@ -284,10 +274,10 @@ def main():
     for first, last, _ in runs:
         assert last < 0xD800 or first > 0xDFFF, f"{first:X}..{last:X}"
     here = Path(__file__).resolve()
-    root = here.parents[6]
+    root = here.parents[5]
     for path, lines in [
-        (here.with_name("table.rs"), rust(version, runs)),
-        (root / "compiler/hype/source/src/width/table.hype", hype(version, runs)),
+        (here.with_name("table.hype"), hype(version, runs)),
+        (root / "compiler/c/src/source/width.inc", c(version, runs)),
         (root / "library/core/src/unicode.hype", unicode(version, Cases(Path(folder), version))),
     ]:
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")

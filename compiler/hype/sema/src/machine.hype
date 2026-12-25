@@ -43,7 +43,7 @@ use value.undefined.Undefined
 ///
 /// It reads the program and changes nothing in it, and it does nothing outside itself: a call
 /// of an external function ends the run, as comptime, which alone runs here, answers none. The
-/// interpreter that does is the reference compiler's.
+/// interpreter that does is the bootstrap's.
 /// The frames are a list and not the host's stack, so how deep a program recurses is the
 /// machine's to bound.
 pub struct Machine {

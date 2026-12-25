@@ -1,15 +1,15 @@
 # Architecture
 
 What no single file shows: the forms a program goes through, who owns what, and the order the work
-flows in. The crates and the edges between them are in [`AGENTS.md`](AGENTS.md); a crate's own
+flows in. The packages are in [`AGENTS.md`](AGENTS.md); a package's own
 decisions are in its `AGENTS.md`, beside its code.
 
 ## The pipeline
 
 ```text
-text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower→ Mir ─┬→ interpreter (comptime, `interpret`)
+text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower→ Mir ─┬→ interpreter (comptime)
                                                                          ├→ borrow check
-                                                                         └→ machine code ─link→ executable
+                                                                         └→ SSA form ─optimize→ machine code ─link→ executable
 ```
 
 - **`Tokens` and `Ast`** are what was written, a file at a time, from its text alone.
@@ -18,6 +18,7 @@ text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower
   lowering.
 - **`Mir`** is one body as a graph of blocks over places and operands, where moves, drops, `defer` and
   `?` are explicit. It is the one definition of what a program does.
+- **The form of [`ir`](ir/AGENTS.md)** is one instance in SSA, made of its `Mir` for the backend alone.
 - **`Object`** is machine code and data with the places an address goes, and the linker makes the
   executable's bytes of it.
 
@@ -28,7 +29,7 @@ As rustc's AST, THIR and MIR
 
 ```text
 main                                       driver
-└─ Session: one run of `bootstrap`
+└─ Session: one program of a run of `hype`
    └─ Program                              sema
       ├─ files, their trees, packages, modules, definitions
       ├─ interners: names, types, values, instances
@@ -37,8 +38,7 @@ main                                       driver
       └─ every error beyond syntax
 
 Checker (one body)                         borrows &mut Program, owns the body's Hir
-Machine (one comptime value, or one `interpret`)
-                                           borrows &Program, owns its memory and its frames
+Machine (one comptime value)               borrows &Program, owns its memory and its frames
 Compiler (one executable)                  borrows &Program, owns the Object it writes
 ```
 
@@ -49,37 +49,34 @@ its `Machine` dropped.
 ## The order of the work
 
 ```text
-check            Session::load      reads each package asked for, its workspace's file, then each dependency
-                 Program::check     items and imports, then each body on demand: Hir, Mir, moves,
+check            Session.load       reads each package asked for, its workspace's file, then each dependency
+                 Program.check      items and imports, then each body on demand: Hir, Mir, moves,
                                     borrows, drops; then every instance the program reaches
-                 Session::report    every error, by file and position
-interpret        … with no error: Machine runs `main`; at each external call it returns, the driver
-                 answers and resumes it
-build            … with no error: codegen::compile, Object::link, one write
+                 Session.report     every error, by file and position
+build            … with no error: each instance through `ir` and `codegen` on several threads, one link,
+                 the debug file and the executable written
+run, test        … and the executable started
 ```
 
-After `check`, nothing changes the program: the interpreter and the backend read it through a
-`&Program`. A comptime value turns the order into a recursion: checking a type may run a function,
-which is checked, lowered and interpreted first. That is why `sema` is one crate.
+After `check`, nothing changes the program: the backend reads it through a `&Program`. A comptime
+value turns the order into a recursion: checking a type may run a function, which is checked, lowered and
+interpreted first. That is why `sema` is one package.
 
 ## Decisions
 
 - **Every form is flat tables addressed by 32-bit ids**: a node is a row, a child an id, a list of
-  children a run in a side array, as in Zig's compiler. It ports to Hype as written, where a stored
-  reference needs a lifetime. Refused: a tree of boxes, `Rc`, and an arena with its lifetimes.
+  children a run in a side array, as in Zig's compiler. Refused: a tree of boxes, and an arena, whose
+  references each need a lifetime.
 - **Both engines read one `Mir`**, so the order of drops and of `defer` is decided once. Refused: an
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
-- **The compiler in Rust stays the simple one**: its backend is the one pass of `codegen`, and what makes
-  the compiler itself faster is taken where it is basic and leaves the code as plain to read and to port. SSA, a
-  register allocator and inlining are the compiler in Hype's alone, a stage after `Mir` that this one lacks.
-  Refused: optimizing here first, work that is thrown away or kept twice.
-- **The interpreter stays beside the backend**: comptime needs it, it is what a backend is tested
-  against, and it checks `unsafe` code as [Miri](https://github.com/rust-lang/miri) does.
+- **The interpreter is no way to run a program**: comptime needs it, and it checks `unsafe` code there as
+  [Miri](https://github.com/rust-lang/miri) does. The [bootstrap's](../c/AGENTS.md), which reads the same `Mir`, runs
+  whole programs, and is what both backends are tested against.
 - **A test runs as what ships**: the backend's code and never the interpreter. What an executable of tests
   starts at is a body the check makes, as it does for a `main` that returns a `Result`: it asks the
   library's `is_test` for each test in turn, so the library reads the arguments and no backend knows of
-  tests. The check makes it whichever command runs, as nothing changes a program after it, and this compiler
-  prints it alone, where `hype test` runs it. Refused: a check told which command it is for.
+  tests. The check makes it whichever command runs, as nothing changes a program after it.
+  Refused: a check told which command it is for.
 - **Work is driven by demand, one definition at a time, with no query framework**: each result is
   pending, running or done, and asking for a running one is the cycle error. Refused: a fixed order of
   passes, which cannot exist where a type names a comptime value; memoizing queries as rustc's and

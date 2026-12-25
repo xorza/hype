@@ -1,9 +1,39 @@
 # The C bootstrap
 
-`bootstrap-c` builds the compiler in Hype independently of Rust. It implements the same
-[bootstrap language and commands](../../docs/DESIGN.md#implementation) as
-[`bootstrap`](../rust/AGENTS.md). Keep the two in agreement on every branch. A change to either
-belongs in both when it affects the language, diagnostics, dumps or program behavior.
+`bootstrap-c` checks, builds and interprets a package, and builds the first
+[compiler in Hype](../hype/AGENTS.md) from source. It implements the
+[bootstrap language](../../docs/DESIGN.md#implementation), the part of Hype that compiler is written in.
+Keep the two in agreement on every branch. A change to either belongs in both when it affects the
+shared language, its diagnostics, dumps or program behavior. The forms a program goes through are
+[those of Hype](../hype/ARCHITECTURE.md), up to `Mir`.
+
+- **Leave out of its package each file that holds what Hype alone checks**: one of the words `async` and
+  `await`, an `extern` with a library's name, a variable of a library, a function that C calls or its
+  type, the `@cases` of a test, a `bench`, an `f16`. The tokens tell, and the modules in the file's
+  folder go with it, as rustc's library hid what the last compiler lacked behind
+  [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html).
+  So `std` is one package. Refused: a package of such files, to which `std` would export how it asks the
+  system; an older `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown
+  name to every other file, and a struct given by value to a function of the system's library, which no
+  token tells, is an error. The parser takes them all, so `tests/syntax/` holds both compilers to one tree.
+- **Read an `impl` of a trait for `f16` as blank**, as it stands in the file of its trait, which the
+  compiler needs. Refused: the type here too, for what the compiler does not use; an `impl` that may stand
+  elsewhere, a rule of the language bent for a compiler. The files of `core` left out or read in part go
+  whole into the compiler that is built.
+- **Check `core` and `std` alone of the library**, as the compiler in Hype uses no other package of it.
+  Cost: there is no second opinion on the check of `crypto`, `tls` and `http`.
+- **Report `allow_effects` as an error**: the packages built here are one workspace, whose members are in no
+  list. Refused: the key read and not held to, which would take a program that the language refuses with no
+  word.
+- **Have no `run`, `test` or formatter, and write no debug info**: the compiler in Hype has them, and is
+  built without. Cost: the first `hype` is debugged by its functions' names alone.
+- **Generate code in one pass over the `Mir`, every local in the frame**: no SSA form and no register
+  allocator, which are Hype's. The result builds one compiler, and its output is what the optimized one is
+  checked against. Cost: slow code.
+- **Leave what a program for others needs to Hype's backend.** Here `random_word` gives one number,
+  `fault_entry` and `signal_return` give 0, the ELF file stays at one address and no program asks the
+  processor for [what it needs](../../docs/DESIGN.md#implementation). Refused: what each takes of three
+  systems, written a second time. Cost: on an older processor the first `hype` ends by a signal.
 
 - **Use the C99 subset shared by TinyCC, GCC, Clang and MSVC.** [TinyCC](https://bellard.org/tcc/tcc-doc.html)
   has its own assembler and linker and a [bootstrap from source](https://github.com/fosslinux/live-bootstrap/blob/master/parts.rst).
@@ -11,7 +41,7 @@ belongs in both when it affects the language, diagnostics, dumps or program beha
   when a later argument is a conditional expression. Compute the conditional before the call.
 - **Only the host C library and system APIs.** Keep the compiler buildable directly from the checked-in C sources.
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
-- **The driver owns I/O.** As in the [reference](../rust/AGENTS.md#crates), each stage operates
+- **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.**
   [CMake 4.5](https://cmake.org/cmake/help/v4.5/release/4.5.html) also diagnoses directory-wide
@@ -22,19 +52,18 @@ belongs in both when it affects the language, diagnostics, dumps or program beha
   and the [rounding interval](../../library/core/src/float.hype) for output as in core.
   A conversion through a host double can round an f32 twice.
 
-- **Embed only the source bytes of `core` at build time.** As in the [Rust driver](../rust/crates/driver/build.rs),
-  use the library in the checkout so changes reach the executable without keeping another copy.
+- **Embed only the source bytes of `core` at build time.** Use the library in the checkout so changes reach the executable without keeping another copy.
   The small host tool builds with the same C compiler as the driver.
 - **Use UTF-8 inside the driver.** The [Windows argument list](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-commandlinetoargvw)
   and file names cross the host boundary as UTF-16 so a source path need not fit a code page.
-- **Write the executable in memory.** As in the [reference](../rust/crates/codegen/AGENTS.md),
+- **Write the executable in memory.** As in [Hype](../hype/link/AGENTS.md),
   the compiler owns its assembler and linker. The [PE loader](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
   takes base relocations and the [Mach-O loader](https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/fixup-chains.h)
   takes chained fixups. Sign the latter with an [ad hoc CodeDirectory](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h)
   so a cross build requires no host signing tool.
-- **Lower checked expressions once for execution and code generation.** As in the
-  [reference](../rust/ARCHITECTURE.md), using the same basic blocks keeps evaluation order
-  and cleanup independent of the target.
+- **Lower checked expressions once for execution and code generation.** Using the same basic
+  blocks keeps evaluation order and cleanup independent of the target. `interpret` runs a whole program on
+  them, answering the calls it makes of the system, which holds the backend to the checker's meaning.
 
 ## Verification
 
@@ -56,18 +85,8 @@ cmake --workflow release
 Each workflow runs the [shared corpus](../../tests/AGENTS.md). Hype alone runs cases with
 `allow_effects` or files outside the bootstrap language.
 
-Run the driver tests and [self-hosting suite](../rust/AGENTS.md#verification) from `compiler/rust`.
-Use the absolute path of the C executable. For the Clang debug preset the commands are
-
-```sh
-c="$PWD/../c/build/debug/bootstrap-c"
-HYPE_BOOTSTRAP="$c" cargo --locked gate-test &&
-HYPE_BOOTSTRAP="$c" cargo --locked gate-self
-```
-
-The second command starts with C even when a previous build of `hype` is available. It compares
-the resulting compiler byte for byte with the one started by Rust and runs the self-hosting
-tests with it. A failed C build fails the suite.
+Then run the [harness](../../tests/harness/AGENTS.md#verification), which builds the `native` preset and
+holds the bootstrap to the cases, to the programs it builds and to the compiler in Hype.
 
 Run `cmake --workflow asan` for Clang's address and undefined behavior checks and
 `cmake --workflow tsan` for data races. The two runtimes need separate executables.

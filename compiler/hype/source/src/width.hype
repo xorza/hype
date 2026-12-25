@@ -13,7 +13,7 @@ pub struct Run { pub first: char, pub last: char, pub cells: u8 }
 /// Asian wide or fullwidth one, most emoji among them, else one.
 ///
 /// By the rules of Markus Kuhn's [`wcwidth`](https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c), over the
-/// Unicode version the table names. A character is measured alone, as the compiler in Rust does. A
+/// Unicode version the table names. A character is measured alone. A
 /// control character has no width, as a terminal acts on it: it is not asked about.
 export fn cells(c: char) -> usize {
     // Before the table's first run, where most text is.

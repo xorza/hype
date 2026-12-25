@@ -83,7 +83,7 @@ static int split(Fixture *fixture, const char *source) {
             end++;
         }
         const size_t next = end + (end < input.length ? 1U : 0U);
-        // Match the corpus split in compiler/rust/crates/corpus/src/corpus.rs.
+        // Match the split of tests/harness/src/corpus.rs.
         static const char effects[] = "allow_effects =";
         if (end - line >= sizeof effects - 1 &&
             !memcmp(input.data + line, effects, sizeof effects - 1)) {

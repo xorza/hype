@@ -12,13 +12,13 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
   both. Refused: all of them in the one file, by which a program writes `core.intrinsics.size_of` or a name has two homes;
   those of `core` exported for `std`, and so for every program.
 - **An `@intrinsic` of `core` that has a body is an ordinary function a backend may have an instruction for**, as those of
-  `simd.hype`: the interpreter and the compiler in Rust run the body and learn nothing new, and it says what the
+  `simd.hype`: the interpreter and the bootstrap run the body and learn nothing new, and it says what the
   operation gives. As Rust's intrinsics with a [fallback
   body](https://doc.rust-lang.org/unstable-book/language-features/intrinsics.html). Refused: each operation in the
   interpreter too, written twice.
 - **The tests of `core` run with the workspace's**, as what says which test to run is an item of `std`. Refused: a copy of
   it in `core`, which would have to ask the system for its argument.
-- **The benches stand in `std.bench`, those of `core`'s code too**, as `core` cannot name what times one, and the compiler in Rust
+- **The benches stand in `std.bench`, those of `core`'s code too**, as `core` cannot name what times one, and the bootstrap
   leaves out a file that has one. Cost: a private part has none beside it.
 - **What `core` has for `std` alone is an `export`**, as they are two packages:
   `text_buffer.show_buffered`. Refused: a word by which one package shows an item to another it names.
@@ -265,7 +265,7 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
 - **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every
   input](../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test. Refused: the `f32`'s, wrong for 29 of them; code of its own,
   faster, until a program needs it.
-- **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the compiler in Rust](../compiler/rust/AGENTS.md)
+- **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the bootstrap](../compiler/c/AGENTS.md)
   knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer.
 - **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
@@ -387,7 +387,7 @@ and all that waits goes on by `Task.call`.
   [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
   rest at the first error, as Swift's and Trio's groups.
-- **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing
+- **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the bootstrap needs, so it can hold nothing
   `async`; an effect of its own, which a test gives another in the place of.
 - **`Tasks.blocking` has 512 threads at most**, as
   [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They

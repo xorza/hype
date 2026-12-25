@@ -147,7 +147,8 @@ jobs:
           cache-dependency-path: tests/crypto/peer/go.sum
       - name: the compiler
         run: |
-          cargo run --locked --manifest-path compiler/rust/Cargo.toml --bin bootstrap -- build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
       - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() }}

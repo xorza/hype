@@ -168,7 +168,7 @@ static void order_layout(Arena *arena, const Item *root, LayoutOrder *order) {
         }
     }
 }
-// As in the reference's nest, each concrete layout follows those held by value.
+// Each concrete layout follows those held by value.
 // A generic's own field constants wait until the first instance needs them.
 void concrete_layouts(Checker *c, size_t records) {
     LayoutOrder order = {.records = (Record **)NEW(c->arena, Record *, records),

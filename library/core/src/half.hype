@@ -1,4 +1,4 @@
-//! `f16`, IEEE 754's binary16. It stands by itself, as the compiler in Rust knows no such float and leaves out a
+//! `f16`, IEEE 754's binary16. It stands by itself, as the bootstrap knows no such float and leaves out a
 //! file that names it.
 
 use cmp.max

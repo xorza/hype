@@ -1,4 +1,4 @@
-// The bodies `Hir::dump` of `compiler/rust/crates/sema` writes: a function's path, parameters and
+// The bodies `hype check --dump hir` writes: a function's path, parameters and
 // result, what it captures where it is a closure, then its expressions and patterns a line each,
 // indented by depth, each with its type.
 

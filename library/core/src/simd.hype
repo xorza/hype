@@ -676,7 +676,7 @@ impl[T: Part, comptime N: usize] Not for Mask[T, N] {
 }
 
 // What the compiler in Hype writes instructions for. The bodies say what each gives, and are what the
-// interpreter and the compiler in Rust run, and what a processor runs that has no instruction for it.
+// interpreter and the bootstrap run, and what a processor runs that has no instruction for it.
 
 /// One whose every part is `part`.
 @intrinsic

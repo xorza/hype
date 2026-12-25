@@ -1,4 +1,4 @@
-//! The numbers that the system gives. They have a file of their own, as the compiler in Rust leaves out one that names
+//! The numbers that the system gives. They have a file of their own, as the bootstrap leaves out one that names
 //! a library.
 
 use core.panic.{assert, panic}

@@ -9,18 +9,15 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 
 ## Layout
 
-- **`compiler/rust/`** — the Rust bootstrap, `bootstrap`, and the reference for the other compilers.
-  A cargo workspace with an [`AGENTS.md`](compiler/rust/AGENTS.md).
 - **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
   stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
-- **`compiler/c/`** — the independent C bootstrap, `bootstrap-c`, with its own
-  [build and checks](compiler/c/AGENTS.md). C and Rust are first-class bootstraps on every branch.
-  Keep their functionality and diagnostics in agreement. Change both together when the bootstrap
-  language, commands or targets change, and cover the change in the shared tests.
+- **`compiler/c/`** — the C bootstrap, `bootstrap-c`, which builds the first `hype` from source, with its own
+  [build and checks](compiler/c/AGENTS.md). Keep it and the compiler in Hype in agreement: change both
+  together when the bootstrap language or its diagnostics change, and cover the change in the shared tests.
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls` and `http`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
-  [`AGENTS.md`](tests/AGENTS.md).
+  [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.
 - **`examples/`** — packages to try the language on.
 - **`docs/`** — the design of the language, and the notes: issues, roadmap, proposals and research.
 - **`workspace.hype`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
@@ -31,23 +28,22 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
 Decisions:
 
 - **A compiler is a folder of `compiler/`, named by the language it is written in**, with its own
-  build files, so the root is the language's and no one toolchain's. Refused: a cargo workspace at
-  the root, as Rust and Gleam have, which reads as a Rust project; a folder at the root for each compiler.
+  build files, so the root is the language's and no one toolchain's. Refused: a build of one toolchain at
+  the root, as Rust and Gleam have, which reads as a project of its language; a folder at the root for each compiler.
 - **What more than one compiler reads is outside `compiler/`**: the library, the cases and the
   examples.
 
 ## Verification
 
-Run the [Rust gate](compiler/rust/AGENTS.md#verification) and [C gate](compiler/c/AGENTS.md#verification)
-for changes shared by the bootstraps. CI runs the driver tests against each and compares the bytes
-of `hype` built through each bootstrap on every supported host.
+Run the [harness's gate](tests/harness/AGENTS.md#verification) for every change, and the
+[C gate](compiler/c/AGENTS.md#verification) for one of the bootstrap. CI runs both on every supported host.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
   `HYPE_BLESS=1 cargo gate-self` has write it: the library, the compiler, the examples, `tests/run/`,
   `tests/packages/`, `tests/crypto/`, `tests/tls/` and `tests/http/`. The other suites are not: how a case is laid out is what it tests.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
-  holds the decisions its callers share. `compiler/rust/rust-toolchain.toml` pins the Rust compiler
+  holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.
 
 ## Conventions

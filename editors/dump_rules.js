@@ -1,4 +1,4 @@
-// What the bodies `Hir::dump` and `Program::dump_mir` of `compiler/rust/crates/sema` write have alike: the
+// What the bodies of `hype check --dump hir` and `--dump mir` have alike: the
 // types, as `TyName` writes one, and the paths, as `DefPath` and `ItemName` do.
 
 const commas = (rule) => seq(rule, repeat(seq(", ", rule)));

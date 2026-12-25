@@ -17,7 +17,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   compile time is never written. A store through a pointer, a call and an atomic operation end what was known of all other
   memory.
 - **Nothing is taken from a `&` or a `&mut` yet.** What is changed behind a `&` lies in a `Shared`, so it could be. All that
-  references promise is worth 2% to the compiler in Rust, so it is measured in this compiler's own steps first.
+  references promise is worth 2% to the compiler that was written in Rust, so it is measured in this compiler's own steps first.
 - **A NaN is computed where the program runs**, as machines give it different bits, and a build is the same on all.
 
 ## The form

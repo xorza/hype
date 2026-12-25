@@ -1,5 +1,5 @@
 //! An `f16` by its 16 bits, computed with whole numbers and an `f64`, which has the number of each: the machine
-//! that compiles may have no such float, and the compiler in Rust, which builds this one, knows none.
+//! that compiles may have no such float, and the bootstrap, which builds this one, knows none.
 
 use core.cmp.max
 use core.float.{f64_bits, f64_of}

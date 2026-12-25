@@ -1,0 +1,67 @@
+# The harness
+
+The tests of both compilers, in Rust. Each compiler is started as a program, as a user starts it, and is held to the
+cases of [`tests/`](../AGENTS.md), to the other compiler, and to what reads the files it writes. Nothing here is part of
+a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` command runs from this folder.
+
+- **`src/`** — a folder of cases with the expected output beside each, a case split into packages, the changes made to
+  a case, and readers of the executables and the debug info that are written.
+- **`tests/hype/`** — the compilers under test. `main.rs` holds what is of the bootstrap, and the modules what is of the
+  compiler in Hype.
+
+Decisions:
+
+- **It is in Rust, and apart from both compilers.** So a mistake of the compiler in Hype cannot hide itself in the program
+  that looks for it, and what reads an ELF, a Mach-O, a PE, a DWARF or a PDB file shares no code with what wrote it.
+  Refused, for now: the harness in Hype, whose first test would be that it compiles.
+- **It starts from the bootstrap in C**, the one `HYPE_BOOTSTRAP` names or one it has CMake build, by the `native` preset.
+  Refused: a compiler kept in the repository, whose bytes no diff shows.
+- **Thousands of texts are asked of one run of `texts`**, a program the bootstrap's build has beside it. Refused: a run for each,
+  most of whose time is the start of a process on Windows; a second parser here.
+- **No dependency.** CI's `--locked` keeps `Cargo.lock` to this one package. Refused: criterion, and snapshot crates such as
+  insta.
+- **No unsafe code**: `unsafe_code = "forbid"`, which no `allow` lifts.
+
+## Verification
+
+The gate is one chain of the aliases of `.cargo/config.toml`, and CI runs the same lanes on Linux, macOS and Windows:
+
+```sh
+cargo fmt --all && cargo gate-lint && cargo gate-doc && cargo gate-test && cargo gate-self
+```
+
+A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own test shape.
+
+- **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
+  `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
+  The bootstrap writes what both compilers are held to.
+- **A `tests/run/` case runs twice, and the two must agree**: in the bootstrap's interpreter, and as the executable `build`
+  writes, started by the test itself. A machine does both for its own target, and in CI each of the four has one. Refused:
+  every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
+  mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
+- **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
+  functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
+- **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and
+  its tools, to the suites and to the readers of `src/`. It is a lane of its own, as it builds that compiler, twice: what it
+  runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:
+  `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the repository's own code anew.
+- **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is
+  most of what one costs. The cases with the library are checked as one workspace; the debug info is read of the compiler
+  itself and of the tour, not of each case; and a case is built for this machine, where it runs, and for one other target in
+  turn, the compiler itself for all. Refused: every case for every target, which takes the suite past the 30 seconds one may
+  take. Cost: a build that fails for one other target alone may go unseen on this machine.
+- **By default `gate-self` starts at the compiler its last run kept**, in cargo's own folder for what tests write, as what the
+  bootstrap builds is not optimized and is slow to build the next. The build that starts at the bootstrap still runs, beside
+  the tests, and has to give the same bytes; it is also what the tests run where none is kept, or where the kept one does not
+  compile the source.
+- **The changed copies of the cases are checked 64 as one workspace, and the programs made at random built eight as one**, as
+  reading `core` and checking `std` are most of what one alone costs
+  ([measured](../../docs/research/2026-12-25-self-hosting-by-test.md#with-a-kept-compiler-and-batches)). A workspace the
+  compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
+  name and `unsafe`, or that has several packages, stays alone.
+- **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time, side
+  by side, which takes as long, as three of the members each check most of the compiler
+  ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
+- **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and
+  `dbgeng.dll`, of which its debuggers are made, over an executable the compiler in Hype writes, and CI alone runs it: a
+  machine needs none to build the compiler.

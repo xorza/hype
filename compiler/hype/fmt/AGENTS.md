@@ -64,5 +64,5 @@ Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
   [Black](https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html) checks its own. A
   difference is a bug here and panics, before a file is written. Refused: comparing tokens, where a line end
   that became a statement's would pass.
-- **`tests/hype/formatter.rs` of the `driver` in Rust holds it to `tests/fmt/`** and to every text of the repository, in
+- **`formatter.rs` of the [harness](../../../tests/harness/AGENTS.md) holds it to `tests/fmt/`** and to every text of the repository, in
   `cargo gate-self`: one text whatever the layout, and what it says kept, in changed copies too.

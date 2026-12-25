@@ -3,7 +3,7 @@
 #include <assert.h>
 #include <string.h>
 
-// Maranget's usefulness test. Like the reference, bound each query independently
+// Maranget's usefulness test. Bound each query independently
 // so the exponential case cannot consume the rest of the checker's budget.
 enum { MAX_STEPS = 65536, MAX_DEPTH = 1024 };
 typedef struct {

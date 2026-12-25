@@ -1,7 +1,17 @@
 # link
 
-Decisions of the debug info and of the libraries a program names, which this compiler alone writes. How an executable is written otherwise is
-[`codegen`](../../rust/crates/codegen/AGENTS.md)'s.
+Decisions of the files of the three systems, and of the debug info and the libraries a program names, which this compiler alone writes.
+
+## The files
+
+- **The linker writes ELF, Mach-O and PE itself, the signature too**, as Go's does. Refused: each system's
+  own linker, which no other system has, so no other machine could build for it.
+- **A Mach-O file declares macOS 12**, the first whose loader reads chained fixups. Refused: the newest SDK,
+  a number to raise with each system; the older binding opcodes, a second way to bind.
+- **A PE file whose data has no address has no relocation table**, and is moved as it is loaded all the same.
+- **The stack of a PE file is 8 MiB**, as the other systems', so recursion reaches as deep.
+
+## The debug info
 
 - **The backend gives rows with no format in them**, an offset, a file, a line and a column, and `link`
   writes each format's debug info from them. Refused: DWARF from the backend, which would know the file

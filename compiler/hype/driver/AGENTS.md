@@ -4,7 +4,7 @@ The command line, the files, the processes, and the packages of repositories. Wh
 of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it says what it has to read next, and is given it.
 
 - **The graph is made of manifests alone, before a module is read**: which release of a package is taken is known once
-  all are. Where no package is of a repository, a manifest that cannot be read is told in the order the reference tells
+  all are. Where no package is of a repository, a manifest that cannot be read is told in the order the bootstrap tells
   it, when its turn to be loaded comes.
 - **A cache of content, by its hash**: `packages/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where

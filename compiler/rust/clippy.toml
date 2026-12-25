@@ -1,7 +1,0 @@
-allow-print-in-tests = true
-avoid-breaking-exported-api = false
-allowed-wildcard-imports = ["x86_64", "aarch64", "arch"]
-absolute-paths-allowed-crates = ["std", "core", "alloc"]
-disallowed-types = [
-    { path = "std::thread::LocalKey", reason = "state lives on an owner and travels by parameter" },
-]

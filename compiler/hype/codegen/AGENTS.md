@@ -1,8 +1,9 @@
 # codegen
 
-Decisions of how the form of [`ir`](../ir/AGENTS.md) becomes machine code, which this compiler alone does so. What both
-compilers share, the runtime, the data and the systems' conventions, is
-[`codegen`](../../rust/crates/codegen/AGENTS.md)'s of the one in Rust.
+Decisions of how the form of [`ir`](../ir/AGENTS.md) becomes machine code, and of the runtime, the data and the systems'
+conventions, which the [bootstrap](../../c/AGENTS.md) shares.
+
+## The code
 
 - **What an architecture asks is one trait, `Machine`**, and nothing outside its folder names a register or an instruction.
 - **Selection stands beside the form.** `Selected` says which instructions are left and what each asks of the registers, and
@@ -15,7 +16,7 @@ compilers share, the runtime, the data and the systems' conventions, is
   it splits and evicts, better where registers are short and far more to write; graph coloring, to which
   [QBE](https://c9x.me/compile/) calls its own way "simpler and faster".
 - **A constant and an address are made again and never spilled.**
-- **The assembler makes what an instruction does not reach**, a far offset or a large number, as the reference's does. Refused: `ir`
+- **The assembler makes what an instruction does not reach**, a far offset or a large number. Refused: `ir`
   that keeps them short, which would know each processor.
 - **A call keeps `rbx` and `r12` to `r15` on x86-64, and `x19` to `x28` on aarch64**, as each system's own rule. Refused:
   none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
@@ -25,7 +26,7 @@ compilers share, the runtime, the data and the systems' conventions, is
   [Windows](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#callercallee-saved-registers) that is `rdi`, `rsi` and `xmm6` to
   `xmm15` too, saved where it uses one or calls anything. The compiler's own calls of it go by C's rule, so it has one entry. Refused: a second
   function around a plain one, a jump and a move of each argument for each call. A thread's start and the handler of a fault are
-  no such functions and stay the backend's, by which the compiler in Rust learns none of this.
+  no such functions and stay the backend's, by which the bootstrap learns none of this.
 - **A call that does not return loses no register**, as nothing is read after it: the last one of a block that ends so, and
   no other in that block.
 - **Every function keeps its frame record, and saves registers right below it**, those of floats too, so where each is from the
@@ -46,7 +47,7 @@ compilers share, the runtime, the data and the systems' conventions, is
   makes a loop there slower by a third. On aarch64 functions alone, as no such processor was measured.
 - **A program asks the processor before all else**, `cpuid` for AES and each part of x86-64-v3, or Linux for AES, the atomics
   of ARMv8.1 and the arithmetic of 16-bit floats, and says what is lacking, by instructions every processor of the kind has.
-  macOS is asked nothing, as every Mac that runs the program has them. The one in Rust asks nothing, as it builds this compiler alone.
+  macOS is asked nothing, as every Mac that runs the program has them. The bootstrap asks nothing, as it builds this compiler alone.
 - **A program for Linux that loads a library goes through
   [`__libc_start_main`](https://refspecs.linuxbase.org/LSB_5.0.0/LSB-Core-generic/LSB-Core-generic/baselib---libc-start-main-.html)**,
   which sets the libraries up, calls the program's `main` as C's and ends it by `exit`. On macOS a program ends by `exit` too. A panic
@@ -65,8 +66,42 @@ compilers share, the runtime, the data and the systems' conventions, is
 - **The blocks are written in the form's order.** Refused, as
   [measured](../../../docs/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
   all others, for no gain, and a loop's test after its body, for 0.5%.
-- **On x86-64 every branch takes 32 bits here too.** Refused: short ones where they reach, a second pass over the bytes, the
+- **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the bytes, the
   links and the rows of a function, for 5% of the code's size, until a program measures a need.
 - **`build --verify` runs a function's steps on the names of its values**, as [Cranelift's
   checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/), and the gate sets it. It takes what an instruction asks of
   the registers for true, so that is held by tests of its own.
+- **A float is held to an integer's range before it is converted**: `fcvtzs` saturates and `cvttsd2si`
+  gives the least integer, and an `i64` cannot tell `2^63` from its largest value afterwards.
+- **A frame over a page touches every page as it grows**, so none steps over the guard below the stack.
+  Refused: Windows' `__chkstk`, a function for what the loop does.
+- **A frame under 16 MiB and a function under 1 MiB, each an error that names the function.** Refused:
+  offsets built in a register and branches through islands, for sizes no written function has.
+- **Only what `main` reaches is compiled, in the order first named**, so two builds give the same bytes.
+
+## The systems
+
+- **An external function is called by its system's rule, a function of Hype by one of its own.** Apple's
+  packs what it passes on the stack; Microsoft's passes four arguments, by position, and leaves the callee
+  32 bytes.
+- **An atomic operation is of 8 bytes and sequentially consistent, and there are four: a load, a store, a swap and a
+  compare-and-swap**; the library makes the others of them. Refused: a form of 4 bytes, as a system that waits on 4
+  is given the low half; an addition and the like, until a program measures the loop of a compare-and-swap.
+- **A new thread's first instructions are the backend's**: on Linux those after the `clone` call, as the thread has no
+  stack to return on, and on macOS and Windows a function that system calls by its own convention. Both run the
+  library's `runtime_thread` and end the thread. Refused: a function type of C's in the language, for one use.
+- **On macOS the program calls `libSystem`**, never the kernel, whose calls are no interface Apple keeps.
+- **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` that names no library is a function of it. Refused:
+  `ntdll.dll`, whose entry points Microsoft does not promise to keep.
+
+## The data
+
+- **A slot of a table is a distance from the table**, as in Swift's metadata. Refused: addresses, each a
+  fixup for the loader in an executable that lies anywhere.
+- **A table holds a slot for the table of a trait it builds on only where the program takes one `dyn` as the
+  other**, as the whole program is compiled at once. So a program with none pays nothing. Refused: in every
+  table.
+- **Data that refers to data holds addresses**, which the program reads as pointers of its own, so an array
+  of `&Str` is one of any `&Str`. The loader moves them in the Mach-O and the PE file, by the chain that
+  binds the imports and by a relocation table, and [the program itself](../link/AGENTS.md#the-address-of-a-program-for-linux)
+  in the ELF file. Refused: distances, of which a `&Str` in a table is no `&Str`.

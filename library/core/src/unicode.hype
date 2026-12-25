@@ -1,4 +1,4 @@
-//! Written by the Rust compiler's `table.py` from the Unicode Character Database 18.0.0,
+//! Written by the compiler's `table.py` from the Unicode Character Database 18.0.0,
 //! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.
 
 use letter_case.{CaseRun, Several}

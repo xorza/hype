@@ -221,7 +221,7 @@ impl Made for f16 {
                 f16.from(value / 65536.0)
             },
             .Any => {
-                // The compiler in Rust reads the head of this file, and knows no `core.half`.
+                // The bootstrap reads the head of this file, and knows no `core.half`.
                 let bits = u16.wrapping_from(Random.bits())
                 let at: *u16 = &bits
                 let value: *f16 = at.cast()

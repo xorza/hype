@@ -5,12 +5,12 @@ and for the `.hir`, `.mir` and `.err` ones of `sema`: four tree-sitter grammars 
 Zed extension that colors with them, and a VS Code extension of TextMate grammars.
 
 - **`tree-sitter-hype`** — the grammar of a `.hype` file, a source file or a manifest.
-- **`tree-sitter-hype-ast`** — the tree `Ast::dump` writes, under the diagnostics of an `.err`
+- **`tree-sitter-hype-ast`** — the tree `Ast.dump` writes, under the diagnostics of an `.err`
   file, whose quoted source lines it hands to the first grammar; a checker's `.err` file holds
   the diagnostics alone.
-- **`tree-sitter-hype-hir`** — the typed bodies `Hir::dump` writes, with a `test/` file of
+- **`tree-sitter-hype-hir`** — the typed bodies `Hir.dump` writes, with a `test/` file of
   the forms no compiler test prints yet.
-- **`tree-sitter-hype-mir`** — the bodies `Program::dump_mir` writes, with a `test/` file of
+- **`tree-sitter-hype-mir`** — the bodies `Program.dump_mir` writes, with a `test/` file of
   the forms no compiler test prints yet.
 - **`dump_rules.js`** — what the last two grammars share: a type and a path, which both dumps
   write alike.
@@ -29,9 +29,9 @@ Decisions:
   takes an extension from a subfolder (`path` in its `extensions.toml`), and a grammar too
   (`path` in `[grammars.*]`). Refused: repositories of their own, as Gleam's, which split each
   change of syntax across two.
-- **The grammar follows the compiler's tree**: a rule per `Node` of `node.rs`, its name in snake
+- **The grammar follows the compiler's tree**: a rule per `Node` of `node.hype`, its name in snake
   case, its fields under theirs. `check_grammars.py` holds it there: the tree of every case in
-  `tests/` with an `.ast` file is printed as `Ast::dump` prints one and
+  `tests/` with an `.ast` file is printed as `Ast.dump` prints one and
   compared byte for byte. It runs by hand after a change to the syntax or to a grammar, as CI has
   no tree-sitter CLI. Refused: a grammar of tokens alone, which drifts from nothing but cannot
   give an outline or tell a type from a value by its place.
@@ -48,8 +48,8 @@ Decisions:
   whose queries name a new node, so `check_grammars.py` fails on a pin that is not pushed or whose parsers
   are not `HEAD`'s, and on a query that its grammar does not hold.
 - **Zed starts the server, VS Code does not yet.** Zed asks an extension's Rust code for the command, so `zed` has a
-  crate on [`zed_extension_api`](https://docs.rs/zed_extension_api), the one dependency of the repository, in no
-  workspace of the compiler in Rust. It takes the `hype` of the settings, `lsp.hype.binary.path`, or of the project's path.
+  crate on [`zed_extension_api`](https://docs.rs/zed_extension_api), the one dependency of the repository, apart
+  from the package of the tests, which has none. It takes the `hype` of the settings, `lsp.hype.binary.path`, or of the project's path.
   Refused: a `hype` that the extension fetches, until a release has one.
 - **`semantic_token_rules.json` says what Zed's own rules leave out**: a constant is a `variable` that is
   `readonly`, the protocol's word, where Zed's rule looks for `constant`, and a variant has the color the

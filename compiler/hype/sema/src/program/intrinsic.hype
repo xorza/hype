@@ -105,10 +105,10 @@ export enum Intrinsic {
     ThreadEntry,
     /// `fn fault_entry() -> usize`: the address of a function that the system calls where an address is
     /// read or written that the program has no memory at. It runs `@lang(runtime_fault)` with what the system
-    /// says of it. 0 in a program that the compiler in Rust builds, which has no such function.
+    /// says of it. 0 in a program that the bootstrap builds, which has no such function.
     FaultEntry,
     /// `fn signal_return() -> usize`: the address of what the handler of a signal returns to on Linux, which has
-    /// the program go on where it was. 0 in a program that the compiler in Rust builds, which has no handler.
+    /// the program go on where it was. 0 in a program that the bootstrap builds, which has no handler.
     SignalReturn,
     /// `unsafe fn start_run(job: &mut async fn())`: makes the room of a run after the captures of
     /// `job` that of one not begun, which nothing runs. The closure stays where it is until it ends.

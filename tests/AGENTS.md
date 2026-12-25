@@ -1,6 +1,6 @@
 # Tests
 
-The compilers in Rust, C and Hype share these cases. A folder is a suite and a `.hype` file in it
+The bootstrap in C and the compiler in Hype share these cases, which the [harness](harness/AGENTS.md) runs. A folder is a suite and a `.hype` file in it
 is a case. The file beside it holds the expected result, with its extension naming what is checked.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
@@ -16,9 +16,11 @@ is a case. The file beside it holds the expected result, with its extension nami
   what is said of how it ended, and the status.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
-- **`interpret/`** — what the two bootstraps meet in `interpret`, such as the stack limit, `.out`,
+- **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
   for `aarch64-linux`, whose system call numbers a case holds.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
+
+`harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
 
 `crypto/` is no suite of cases: it holds the package [`hype.crypto`](../library/crypto/README.md) to what it is translated of, in a job of
 CI of its own. `compare.py` gives made inputs to Go and to `harness`, a program over the package, and Wycheproof's vectors to the second, and `timing/` is what
@@ -63,11 +65,11 @@ Decisions:
   answer comes back to the program. Refused: a mark in the package, code that every program has for this one.
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the same diagnostic from each compiler that reads the case.
-  C and Hype match the Rust reference's `.ast`, `.hir` and `.mir` dumps.
-- **A case with a file the bootstraps leave out belongs to Hype alone**, as does a case with a manifest that has
+  Both compilers print the same `.ast`, `.hir` and `.mir` dumps, which the bootstrap writes when they are blessed.
+- **A case with a file the bootstrap leaves out belongs to Hype alone**, as does a case with a manifest that has
   `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
-  [`AGENTS.md`](../compiler/rust/AGENTS.md) says.
+  [`AGENTS.md`](../compiler/c/AGENTS.md) says.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. Refused: a
-  folder of the crate that runs them, which another compiler cannot reach for; and `language/`
+  folder of the package that runs them, which another compiler cannot reach for; and `language/`
   beside `compiler/`, which parts a case from one of the files beside it.

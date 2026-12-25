@@ -63,7 +63,7 @@ typedef struct {
 } Classes;
 
 // A cyclic bound can keep manufacturing new types. After the same limit as
-// the reference, all remaining positions must be treated as one.
+// in Hype, all remaining positions must be treated as one.
 enum { GOALS_MAX = 1024 };
 
 static Class *add(Classes *c) {

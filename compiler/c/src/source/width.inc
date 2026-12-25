@@ -1,4 +1,5 @@
-// Unicode Character Database 18.0.0, see LICENSE-UNICODE. Same ranges as source/width/table.rs.
+// Written by `compiler/hype/source/src/width/table.py` from the Unicode Character Database 18.0.0,
+// never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.
 {0x300, 0x36F, 0},
 {0x483, 0x489, 0},
 {0x591, 0x5BD, 0},

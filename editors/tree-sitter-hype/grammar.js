@@ -1,5 +1,5 @@
-// The grammar of a `.hype` file, as `compiler/rust/crates/syntax` reads one: a rule for each `Node` of
-// `node.rs`, under its name in snake_case and with its fields, so a tree here and a tree the
+// The grammar of a `.hype` file, as `compiler/hype/syntax` reads one: a rule for each `Node` of
+// `node.hype`, under its name in snake_case and with its fields, so a tree here and a tree the
 // compiler dumps name the same things. Where the parser calls one function for a type, a pattern
 // and an expression, so does this grammar.
 //
@@ -51,7 +51,7 @@ const BINARY_OPS = [
 
 const ASSIGNMENT_OPS = ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="];
 
-// `TokenKind::is_word`: what a manifest's key may be, beside a name.
+// `TokenKind.is_word`: what a manifest's key may be, beside a name.
 const KEYWORDS = [
   "async",
   "await",
@@ -97,17 +97,17 @@ const EXPONENT = /[eE][+-]?[0-9][0-9_]*/;
 // What follows a number's digits is part of it, so `5u8` is one wrong number.
 const NUMBER_REST = /[0-9a-zA-Z_]*/;
 
-// `Parser::comma_list`, between its brackets.
+// `Parser.comma_list`, between its brackets.
 function commaList(rule) {
   return optional(seq(rule, repeat(seq(",", rule)), optional(",")));
 }
 
-// `Parser::commas`: one item or more, with no brackets.
+// `Parser.commas`: one item or more, with no brackets.
 function beside(rule) {
   return seq(rule, repeat(seq(",", rule)));
 }
 
-// `Parser::brace_list`: items between commas, and blocks that need none after them.
+// `Parser.brace_list`: items between commas, and blocks that need none after them.
 function braceList(name, item, block) {
   const separated = seq(field(name, item), ",");
   const entry =
@@ -115,7 +115,7 @@ function braceList(name, item, block) {
   return seq("{", repeat(entry), optional(field(name, item)), "}");
 }
 
-// `Parser::comma_list` of items beside blocks of more of them, which need no comma after.
+// `Parser.comma_list` of items beside blocks of more of them, which need no comma after.
 function mixedList($, name, item, block) {
   const more = seq(field(name, block), optional($._newline), optional(","));
   return seq(repeat(choice(seq(field(name, item), ","), more)), optional(field(name, item)));
@@ -126,7 +126,7 @@ function lines($, rule) {
   return seq(rule, repeat(seq($._newline, rule)), optional($._newline));
 }
 
-// `Parser::visibility`
+// `Parser.visibility`
 function visibility() {
   const level = choice("export", "pub", seq("pub", "(", "parent", ")"));
   return optional(field("visibility", level));
@@ -308,7 +308,7 @@ module.exports = grammar({
       ),
 
     // Above an array, and its names above names: after `impl`, a `[` opens generics and never a
-    // slice (`Parser::implementation`).
+    // slice (`Parser.implementation`).
     _generics: ($) =>
       prec(1, seq("[", commaList(field("generics", choice($.type_param, $.value_param))), "]")),
 
@@ -348,11 +348,11 @@ module.exports = grammar({
 
     inner: ($) => prec(1, seq("inner", "(", field("param", $.name), ")")),
 
-    // `UsesOf::Function`: every comma goes on.
+    // `UsesOf.Function`: every comma goes on.
     _uses: ($) =>
       seq("uses", field("uses", $.used_effect), repeat(seq(",", field("uses", $.used_effect)))),
 
-    // `UsesOf::FnType`: a comma goes on before `impl` or `dyn`. Right: an effect that is a
+    // `UsesOf.FnType`: a comma goes on before `impl` or `dyn`. Right: an effect that is a
     // function type with effects of its own takes the commas.
     _type_uses: ($) =>
       prec.right(
@@ -482,7 +482,7 @@ module.exports = grammar({
 
     _item_body: ($) => seq("{", optional(lines($, field("items", $._item))), "}"),
 
-    // `Parser::use_path`
+    // `Parser.use_path`
     use: ($) =>
       seq("use", field("path", $._use_path), optional(seq(".", braceList("names", $.name)))),
 
@@ -517,13 +517,13 @@ module.exports = grammar({
 
     defer: ($) => seq("defer", field("value", $._expression)),
 
-    // `Parser::expression`: every operator.
+    // `Parser.expression`: every operator.
     _expression: ($) => choice($._handled, alias($._assignment, $.binary)),
 
     // What a `return` and a `fail` take: all but an assignment.
     _handled: ($) => choice($._operand, $.else, $.catch),
 
-    // `Parser::ty` and `Parser::head`: no assignment, no `else` and no `catch`.
+    // `Parser.ty` and `Parser::head`: no assignment, no `else` and no `catch`.
     _operand: ($) => choice($.binary, $.range, $.is, $._prefixed),
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
@@ -607,7 +607,7 @@ module.exports = grammar({
         seq(field("start", $._operand), choice("..", "..="), field("end", $._operand)),
       ),
 
-    // `Parser::index_argument`: an end of a range in the brackets of an index may be left out.
+    // `Parser.index_argument`: an end of a range in the brackets of an index may be left out.
     _index_argument: ($) => choice($._expression, alias($._open_range, $.range)),
 
     _open_range: ($) =>
@@ -633,7 +633,7 @@ module.exports = grammar({
         ),
       ),
 
-    // Right: a `+` after it is its own and no sum (`Parser::marks`).
+    // Right: a `+` after it is its own and no sum (`Parser.marks`).
     dyn: ($) => prec.right(POWER.PREFIX, seq("dyn", field("ty", $._prefixed), optional($._marks))),
 
     // Above the type it ends, and right, so each `+` after the first goes on with the marks.

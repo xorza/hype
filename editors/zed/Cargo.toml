@@ -1,5 +1,5 @@
-# What starts `hype lsp` in Zed, which compiles it to `wasm32-wasip2`. It is in no workspace of the
-# compiler in Rust, which depends on nothing.
+# What starts `hype lsp` in Zed, which compiles it to `wasm32-wasip2`. It is no part of the
+# package of the tests, which depends on nothing.
 [package]
 name = "zed_hype"
 version = "0.1.0"

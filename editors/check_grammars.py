@@ -8,12 +8,12 @@
   pin, and is pushed, as Zed fetches it. A parser not committed yet is only told of, as no pin can
   name it.
 - No index of a parser's field map is past what its C type holds.
-- The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
-  `grammar.js`, the kinds of `node.rs` with no field in the tree grammar, and the operators of
+- The word lists that copy the compiler's are its lists: the keywords of `token.hype` in
+  `grammar.js`, the kinds of `node.hype` with no field in the tree grammar, and the operators of
   `sema` in the HIR queries.
 - Each `<case>.hype` of `tests` with a `<case>.ast` beside it is parsed by
-  `tree-sitter-hype`, its tree printed as `Ast::dump` prints one, and compared with the
-  `.ast` file byte for byte. The kinds and the order of their fields are read from `node.rs`.
+  `tree-sitter-hype`, its tree printed as `Ast.dump` prints one, and compared with the
+  `.ast` file byte for byte. The kinds and the order of their fields are read from `node.hype`.
 - Every other Hype file of the repository, the library and the compiler among them, is parsed by it
   without an error.
 - Each `.ast` and `.err` file there is parsed by `tree-sitter-hype-ast` without an error, each
@@ -58,18 +58,26 @@ BINARY = {
 }
 
 
-def node_table(node_rs: str) -> dict[str, list[tuple[str, str]]]:
-    """Kind -> [(field, type)], from the `nodes! { ... }` invocation."""
-    body = node_rs[node_rs.index("\nnodes! {") :]
-    body = re.sub(r"//[^\n]*", "", body)
+def between(text: str, start: str, end: str) -> str:
+    """What stands between the first `start` and the `end` after it, without its comments."""
+    at = text.index(start) + len(start)
+    return re.sub(r"//[^\n]*", "", text[at : text.index(end, at)])
+
+
+def node_table(source: str) -> dict[str, list[tuple[str, str]]]:
+    """Kind -> [(field, type)], from the variants of `Node`, each by the name its dump has."""
+    arms = re.findall(r'"(\w+)" => "(\w+)"', between(source, "\nfn label(", "\n}"))
+    assert arms, "label gives names of the dump"
+    label = dict(arms)
     table = {}
-    for name, fields in re.findall(r"\b([A-Z][A-Za-z]*)\s*(?:\{([^}]*)\})?\s*,", body):
-        table[name] = [
-            (field.strip(), ty.strip())
-            for field, ty in (part.split(":", 1) for part in fields.split(",") if part.strip())
+    variants = between(source, "\nexport enum Node {", "\n}")
+    for name, fields in re.findall(r"\b([A-Z][A-Za-z]*)\s*(?:\(([^)]*)\))?\s*,", variants):
+        parts = (part.split(":", 1) for part in fields.split(",") if part.strip())
+        table[label.get(name, name)] = [
+            (label.get(field.strip(), field.strip()), ty.strip()) for field, ty in parts
         ]
-    assert "File" in table, "node.rs declares File"
-    assert "Error" in table, "node.rs declares Error, the last kind"
+    assert "File" in table, "node.hype declares File"
+    assert "Error" in table, "node.hype declares Error, the last kind"
     return table
 
 
@@ -140,7 +148,7 @@ class Dumper:
             if child.get("field") is not None:
                 children.setdefault(child.get("field"), []).append(child)
         known = {name for name, _ in fields}
-        assert set(children) <= known, f"{kind}: fields {set(children) - known} are not in node.rs"
+        assert set(children) <= known, f"{kind}: fields {set(children) - known} are not in node.hype"
         tokens = self.tokens(el)
         # The compiler has a name under a `mut` before its brackets as one with its own.
         if kind == "Name" and word == "mut":
@@ -150,7 +158,7 @@ class Dumper:
 
         line = "  " * indent + (f"{label}: " if label else "") + kind
         for name, ty in fields:
-            if ty in ("TokenId", "Option<TokenId>"):
+            if ty in ("TokenId", "Option[TokenId]"):
                 if name in children:
                     (token,) = children[name]
                     line += f" {name}={self.slice(token)}"
@@ -182,7 +190,7 @@ class Dumper:
                 (op,) = tokens
                 line += f" {name}={BINARY[op]}"
             else:
-                assert ty in ("NodeId", "Option<NodeId>", "NodeList"), f"{kind}.{name}: {ty}"
+                assert ty in ("NodeId", "Option[NodeId]", "NodeList"), f"{kind}.{name}: {ty}"
         if not fields and kind not in ("Unit", "LineEnd"):
             line += " " + self.slice(el)
         self.out.append(line)
@@ -192,7 +200,7 @@ class Dumper:
             # `x:` alone, whose value the compiler has at the token of the name.
             if kind in ("Labeled", "FieldValue") and name == "value" and not nodes:
                 nodes = children["name"]
-            if ty in ("NodeId", "Option<NodeId>"):
+            if ty in ("NodeId", "Option[NodeId]"):
                 assert len(nodes) <= 1, f"{kind}.{name} holds one node"
                 if nodes:
                     self.dump(nodes[0], indent + 1, name, self.word_of(kind, name, el, nodes[0], word))
@@ -306,21 +314,19 @@ def check_pins(editors: Path, root: Path, names: list[str]) -> int:
 
 
 def compiler_words(syntax: Path) -> set[str]:
-    """The words `TokenKind::of_word` takes for no name: the keywords and `_`."""
-    words = quoted((syntax / "src/token.rs").read_text(), "fn of_word", "_ => Self::Ident")
+    """The words `TokenKind.of_word` takes for no name: the keywords and `_`."""
+    words = quoted((syntax / "src/token.hype").read_text(), "fn of_word", "_ => TokenKind.Ident")
     assert "fn" in words and "_" in words, "of_word was read"
     return words
 
 
 def compiler_operators(sema: Path) -> list[str]:
-    """The variants of `BinOp`, `UnOp` and `LogicOp`, which `Hir::dump` writes as kinds."""
+    """The variants of `BinOp`, `UnOp` and `LogicOp`, which `Hir.dump` writes as kinds."""
     found = []
-    files = [("value/bin_op.rs", "BinOp"), ("value/un_op.rs", "UnOp"), ("hir.rs", "LogicOp")]
+    files = [("value/bin_op.hype", "BinOp"), ("value/un_op.hype", "UnOp"), ("hir.hype", "LogicOp")]
     for file, enum in files:
         text = (sema / "src" / file).read_text()
-        body = re.search(rf"enum {enum} \{{(.*?)\n\}}", text, re.S)
-        assert body, f"enum {enum} in {file}"
-        found += re.findall(r"^    ([A-Z][A-Za-z]*),$", body[1], re.M)
+        found += re.findall(r"\b[A-Z]\w*", between(text, f"enum {enum} {{", "}"))
     assert "Add" in found and "Neg" in found and "And" in found, "the operators were read"
     return found
 
@@ -800,8 +806,8 @@ class Corpus:
 
     def __init__(self, root: Path):
         self.root = root
-        self.syntax = root / "compiler/rust/crates/syntax"
-        self.sema = root / "compiler/rust/crates/sema"
+        self.syntax = root / "compiler/hype/syntax"
+        self.sema = root / "compiler/hype/sema"
         self.tests = root / "tests"
         cases = self.tests.glob("*/*.hype")
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())
@@ -836,7 +842,7 @@ def main():
 
     editors = Path(__file__).resolve().parent
     corpus = Corpus(editors.parent)
-    table = node_table((corpus.syntax / "src/node.rs").read_text())
+    table = node_table((corpus.syntax / "src/node.hype").read_text())
     grammars = [f"tree-sitter-hype{suffix}" for suffix in ("", "-ast", "-hir", "-mir")]
     # The slowest check, beside all the others.
     pool = ThreadPoolExecutor()

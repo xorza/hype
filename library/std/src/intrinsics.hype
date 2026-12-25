@@ -87,12 +87,12 @@ pub unsafe fn clone_child(
 pub fn thread_entry() -> usize
 
 /// The address of what the system calls at a fault, which gives what it is told to `runtime_fault`. 0 in a
-/// program that the compiler in Rust builds.
+/// program that the bootstrap builds.
 @intrinsic
 pub fn fault_entry() -> usize
 
 /// The address of what the handler of a signal returns to, for its `SA_RESTORER`. 0 in a program that the
-/// compiler in Rust builds.
+/// bootstrap builds.
 @intrinsic
 @when(target.os == Os.Linux)
 pub fn signal_return() -> usize

@@ -159,7 +159,7 @@ fn parse_number[T](text: &Str) -> Result[T, ParseError] {
     }
     let (is_negative:, start:) = sign_of(text)
     comptime if T.name == "f16" {
-        // By a pointer, as the compiler in Rust reads this file and knows no `f16`.
+        // By a pointer, as the bootstrap reads this file and knows no `f16`.
         let bits = parse_f16_bits(text)?
         let at: *u16 = &bits
         let value: *T = at.cast()

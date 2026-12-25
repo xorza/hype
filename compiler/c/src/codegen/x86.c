@@ -551,7 +551,6 @@ static void forward_copy(Buffer *out, size_t bytes) {
     BYTES(out, "\xf3\xa4");
 }
 static void copy_bytes(Buffer *out, size_t bytes) {
-    // As in the Rust backend, keep short, constant-sized copies straight-line.
     if (bytes > 64) {
         forward_copy(out, bytes);
         return;
