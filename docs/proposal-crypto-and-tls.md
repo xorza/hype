@@ -6,7 +6,7 @@ Two packages apart from `std`: cryptography translated line by line from code th
 ## Decided one by one
 
 - **The cryptography is Go's `crypto`, translated line by line, but for AES and GHASH**, which are written on the [processor's
-  instructions](proposal-simd.md) after Go's assembly for them. Go's was audited in 2025 with one finding of low severity, is in a language that is
+  instructions](DESIGN.md#several-numbers-at-once) after Go's assembly for them. Go's was audited in 2025 with one finding of low severity, is in a language that is
   safe as Hype is, and has all that TLS needs. Its AES and GHASH without assembly look bytes up in tables by the key, which the cache tells. Refused:
   those two without tables, as [BearSSL](https://bearssl.org/)'s, some fifteen times slower and with no audit named, for processors that Hype leaves
   out; HACL* and libcrux, whose proof does not outlive a translation and which lack P-384 or RSA's older signatures. Cost: some hundred lines that are
@@ -25,7 +25,7 @@ Two packages apart from `std`: cryptography translated line by line from code th
   hole is a version of `std` too. Cost: a change of `std` that they need is two commits.
 - **A product of two `u64` in 128 bits, `a.mul_wide(b)`, a `(high:, low:)`, is an operation of the language**, as the curves are made of it. Refused:
   four products of 32 bits, twice the time and no longer the source's lines.
-- **Every processor that starts a Hype program has AES and the product without carries**, by [`Simd`](proposal-simd.md)'s decision, so there is one
+- **Every processor that starts a Hype program has AES and the product without carries**, by a [decision of the language](DESIGN.md), so there is one
   AES and no question to the processor. Refused: two operations on plain words, half the speed; none until TLS is measured, 169 MB/s.
 
 ## What makes it as safe as it can be
@@ -95,7 +95,7 @@ Two packages apart from `std`: cryptography translated line by line from code th
 1. `mul_wide`, `mem.wipe` and `even_timing`, in the compiler in Hype, whose declarations the one in Rust checks, and the promise with its test.
 2. Hashes, HMAC, HKDF, ChaCha20-Poly1305, and what holds each to its source. The pattern for all others is set here.
 3. X25519, ML-KEM, P-256 and P-384, Ed25519, and RSA.
-4. AES-GCM, on [`Simd`](proposal-simd.md).
+4. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
 5. webpki, and the three systems' trust.
 6. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `write_some` in `std` and `TlsStream`.
 7. The server of 1.3, resumption and certificates of a client.

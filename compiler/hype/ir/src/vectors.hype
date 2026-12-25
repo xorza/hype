@@ -1,0 +1,53 @@
+use core.marker.Copy
+use core.panic.panic
+use inst.Access
+use lanes.Lanes
+use sema.program.Program
+use sema.program.layouts.{layout, repr}
+use sema.program.ty.TyId
+use target.platform.Arch
+
+/// The vectors a `Simd` is, one after another: as many registers as hold it, or a part of one.
+@derive(Copy)
+pub struct Vectors { pub lanes: Lanes, pub access: Access, pub count: u64 }
+
+impl Vectors {
+    /// Where one is in the value.
+    pub fn offset(self: Self, nth: u64) -> u64 {
+        nth * self.access.bytes()
+    }
+
+    /// The bytes of the value.
+    pub fn size(self: Self) -> u64 {
+        self.offset(self.count)
+    }
+
+    /// The bytes of the register that each is in.
+    pub fn register(self: Self) -> u64 {
+        self.access.class().bytes()
+    }
+}
+
+/// The vectors that a type is, where it is a `Simd`. One of a number of parts that no value has is a
+/// struct as any other.
+pub fn vectors(program: &Program, ty: TyId) -> Option[Vectors] {
+    let part = program.simd_part(ty)?
+    let part = match repr(program, part) {
+        .Scalar(part) => part,
+        _ => panic("a part is a number"),
+    }
+    let layout = layout(program, ty) else { panic("a type of a checked body has its layout") }
+    let size = layout.size
+    if size < 2 || size.count_ones() != 1 {
+        return None
+    }
+    let register: u64 = match program.target.arch {
+        .X86_64 => 32,
+        .Aarch64 => 16,
+    }
+    if size <= register {
+        return Some(Vectors(lanes: Lanes.of(part), access: Access.vector(size), count: 1))
+    }
+    let count = size / register
+    Some(Vectors(lanes: Lanes.of(part), access: Access.vector(register), count:))
+}

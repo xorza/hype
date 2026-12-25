@@ -1,0 +1,359 @@
+//! The instructions of what is done with vectors. No branch and no address depends on the parts, so
+//! the time it takes says nothing of them.
+
+use aarch64.assembler.{A64Assembler, FP_TEMP, TEMP, TEMP2, word}
+use aarch64.inst.{BinaryOp, Inst, LogicalOp, Mask, MulAddOp}
+use aarch64.reg.{V0, V1, ZR}
+use core.cmp.Eq
+use core.panic.{assert, panic}
+use extension.Extension
+use float.FloatSize
+use ir.inst.Op
+use ir.lanes.{Lanes, VectorOp}
+use machine.{Place, Step, fp, given, given_fp}
+use reg.{FpReg, Reg}
+use sema.value.bin_op.BinOp
+
+comptime ONES: u64 = 0xffff_ffff_ffff_ffff
+
+/// `tbl`, of a table in one register.
+comptime TBL: u64 = 0x4e00_0000
+
+/// `ext`, of the bytes from the first on.
+comptime EXT: u64 = 0x6e00_0000
+
+/// `mov` of 16 bytes, which is an `orr` of a register with itself.
+comptime ORR: u64 = 0x4ea0_1c00
+
+comptime AND: u64 = 0x4e20_1c00
+
+comptime EOR: u64 = 0x6e20_1c00
+
+/// `bsl`, `bit` and `bif`: the first register has the mask, what goes where that is zero, and what
+/// goes where it is one.
+comptime BSL: u64 = 0x6e60_1c00
+
+comptime BIT: u64 = 0x6ea0_1c00
+
+comptime BIF: u64 = 0x6ee0_1c00
+
+/// `aese`: a state with a key added, then the bytes put for others and in other places, and `aesmc`: the
+/// columns mixed.
+comptime AESE: u64 = 0x4e28_4800
+
+comptime AESMC: u64 = 0x4e28_6800
+
+/// `pmull`, of the lower halves.
+comptime PMULL: u64 = 0x0ee0_e000
+
+/// `addp`, of bytes.
+comptime ADDP: u64 = 0x4e20_bc00
+
+/// `umov`, of the low two bytes.
+comptime UMOV: u64 = 0x0e02_3c00
+
+/// Which of 1, 2, 4 and 8 bytes a part takes.
+fn width(lanes: Lanes) -> u64 {
+    u64.from(lanes.bytes().trailing_zeros())
+}
+
+/// An operation on the parts of two registers, by the bit that is most often of numbers without a
+/// sign, by which of the sizes, and by its number.
+fn same(is_unsigned: bool, size: u64, opcode: u64) -> u64 {
+    (if is_unsigned { 0x6e20_0400_u64 } else { 0x4e20_0400 }) | size << 22 | opcode << 11
+}
+
+/// Of floats: the higher bit of the size tells more of the operation.
+fn of_floats(is_unsigned: bool, high: u64, lanes: Lanes, opcode: u64) -> u64 {
+    same(is_unsigned, high << 1 | width(lanes) & 1, opcode)
+}
+
+/// The instruction that is an operator, of its operands in the other order where `is_turned`.
+fn single(op: VectorOp, lanes: Lanes) -> (is_turned: bool, word: u64) {
+    let is_float = lanes.is_float()
+    let is_unsigned = !lanes.is_signed()
+    let size = width(lanes)
+    let is_turned = op is .Lt | .Le
+    let word = match op {
+        .Add if is_float => of_floats(false, 0, lanes, 0b11010),
+        .Sub if is_float => of_floats(false, 1, lanes, 0b11010),
+        .Mul if is_float => of_floats(true, 0, lanes, 0b11011),
+        .Div => of_floats(true, 0, lanes, 0b11111),
+        .Eq if is_float => of_floats(false, 0, lanes, 0b11100),
+        .Lt if is_float => of_floats(true, 1, lanes, 0b11100),
+        .Le => of_floats(true, 0, lanes, 0b11100),
+        // A NaN where either is one, and `-0.0` below `0.0`.
+        .Max if is_float => of_floats(false, 0, lanes, 0b11110),
+        .Min if is_float => of_floats(false, 1, lanes, 0b11110),
+        .Add => same(false, size, 0b10000),
+        .Sub => same(true, size, 0b10000),
+        .Mul => same(false, size, 0b10011),
+        .AddSaturating => same(is_unsigned, size, 0b00001),
+        .SubSaturating => same(is_unsigned, size, 0b00101),
+        .Eq => same(true, size, 0b10001),
+        .Lt => same(is_unsigned, size, 0b00110),
+        .Max => same(is_unsigned, size, 0b01100),
+        .Min => same(is_unsigned, size, 0b01101),
+        .And => AND,
+        .Or => ORR,
+        .Xor => EOR,
+        .MulCarryless => PMULL,
+        .AesRound | .AesLastRound => panic("it is more than one instruction"),
+    }
+    (is_turned:, word:)
+}
+
+/// Writes what is done with the parts of registers.
+struct Writer { asm: &mut A64Assembler }
+
+/// Writes an instruction whose result or first operand is a vector.
+pub(parent) fn write(asm: &mut A64Assembler, step: Step) {
+    let Step(op:, result:, places:, ..) = step
+    mut writer = Writer(asm:)
+    match op {
+        .Vector(op:, lanes:, ..) => {
+            writer.of_two(op, lanes, given_fp(result), fp(places[0]), fp(places[1]))
+        },
+        .VectorShift(op:, lanes:, ..) => {
+            writer.shift(op, lanes, given_fp(result), fp(places[0]), places[1])
+        },
+        .VectorMulAdd(lanes:, ..) => {
+            let (a:, b:, c:) = (a: fp(places[0]), b: fp(places[1]), c: fp(places[2]))
+            writer.mul_add(lanes, given_fp(result), a, b, c)
+        },
+        .Splat(lanes:, ..) => writer.splat(lanes, given_fp(result), places[0]),
+        .Lookup(..) => writer.parts(TBL, given_fp(result), fp(places[0]), fp(places[1])),
+        .Select(..) => {
+            let (mask:, yes:, no:) = (mask: fp(places[0]), yes: fp(places[1]), no: fp(places[2]))
+            writer.select(given_fp(result), mask, yes, no)
+        },
+        .Concat(by:, ..) => {
+            writer.concat(u64.from(by), given_fp(result), fp(places[0]), fp(places[1]))
+        },
+        .Reversed(lanes:, ..) => writer.reversed(lanes, given_fp(result), fp(places[0])),
+        .LaneBits(lanes:, ..) => writer.lane_bits(lanes, given(result), fp(places[0])),
+        _ => panic("it is of no vector"),
+    }
+}
+
+/// `mov` of a whole register to another.
+pub(parent) fn mov_vector(asm: &mut A64Assembler, rd: FpReg, rn: FpReg) {
+    if rd != rn {
+        asm.push(Inst.Parts(word: ORR, rd:, rn:, rm: rn))
+    }
+}
+
+impl Writer {
+    fn parts(self: &mut Self, word: u64, rd: FpReg, rn: FpReg, rm: FpReg) {
+        self.asm.push(Inst.Parts(word:, rd:, rn:, rm:))
+    }
+
+    /// An instruction of one register besides its result.
+    fn part(self: &mut Self, word: u64, rd: FpReg, rn: FpReg) {
+        self.parts(word, rd, rn, V0)
+    }
+
+    fn of_two(self: &mut Self, op: VectorOp, lanes: Lanes, rd: FpReg, lhs: FpReg, rhs: FpReg) {
+        if op is .AesRound | .AesLastRound {
+            // The key of x86-64's round is added last, and this one's first: it is zero.
+            self.asm.push(Inst.MovBytes(rd: FP_TEMP, imm: 0))
+            self.part(AESE, FP_TEMP, lhs)
+            if op == VectorOp.AesRound {
+                self.part(AESMC, FP_TEMP, FP_TEMP)
+            }
+            return self.parts(EOR, rd, FP_TEMP, rhs)
+        }
+        let (is_turned:, word:) = single(op, lanes)
+        if is_turned { self.parts(word, rd, rhs, lhs) } else { self.parts(word, rd, lhs, rhs) }
+    }
+
+    /// By a register, a part is shifted to the left by the low byte of another, or to the right where that
+    /// is below zero.
+    fn shift(self: &mut Self, op: BinOp, lanes: Lanes, rd: FpReg, rn: FpReg, count: Place) {
+        let is_left = op == BinOp.Shl
+        let bits = 8 * lanes.bytes()
+        let is_signed = lanes.is_signed()
+        if count is .Const(by) {
+            if by == 0 {
+                return mov_vector(self.asm, rd, rn)
+            }
+            let word: u64 = if is_left {
+                0x4f00_5400 | (bits + by) << 16
+            } else {
+                (if is_signed { 0x4f00_0400_u64 } else { 0x6f00_0400 }) | (2 * bits - by) << 16
+            }
+            return self.part(word, rd, rn)
+        }
+        mut count = word(count)
+        if !is_left {
+            self.asm.arith(BinaryOp.Sub, TEMP, ZR, count)
+            count = TEMP
+        }
+        self.spread(lanes, FP_TEMP, count)
+        self.parts(same(!is_signed, width(lanes), 0b01000), rd, rn, FP_TEMP)
+    }
+
+    /// `fmla` adds to the register its result is in.
+    fn mul_add(self: &mut Self, lanes: Lanes, rd: FpReg, a: FpReg, b: FpReg, c: FpReg) {
+        let to = if rd == c || rd != a && rd != b { rd } else { FP_TEMP }
+        mov_vector(self.asm, to, c)
+        self.parts(of_floats(false, 0, lanes, 0b11001), to, a, b)
+        mov_vector(self.asm, rd, to)
+    }
+
+    /// Every part of `rd` is a number. `TEMP` is lost where that is a constant.
+    fn splat(self: &mut Self, lanes: Lanes, rd: FpReg, value: Place) {
+        match value {
+            .Const(bits) => {
+                let bits = bits & (ONES >> 64 - 8 * lanes.bytes())
+                let byte = bits & 0xff
+                if bits == byte * 0x0101_0101_0101_0101 & (ONES >> 64 - 8 * lanes.bytes()) {
+                    return self.asm.push(Inst.MovBytes(rd:, imm: byte))
+                }
+                self.asm.mov_imm(TEMP, bits)
+                self.spread(lanes, rd, TEMP)
+            },
+            // `dup`, of the first part.
+            .Reg(reg) if reg.is_float() => {
+                self.part(0x4e00_0400 | lanes.bytes() << 16, rd, reg.fp())
+            },
+            _ => self.spread(lanes, rd, word(value)),
+        }
+    }
+
+    /// `dup`, of the low bytes of a general register.
+    fn spread(self: &mut Self, lanes: Lanes, rd: FpReg, rn: Reg) {
+        self.asm.push(Inst.ToParts(word: 0x4e00_0c00 | lanes.bytes() << 16, rd:, rn:))
+    }
+
+    fn select(self: &mut Self, rd: FpReg, mask: FpReg, yes: FpReg, no: FpReg) {
+        if rd == no {
+            self.parts(BIT, rd, yes, mask)
+        } else if rd == yes {
+            self.parts(BIF, rd, no, mask)
+        } else {
+            mov_vector(self.asm, rd, mask)
+            self.parts(BSL, rd, yes, no)
+        }
+    }
+
+    fn concat(self: &mut Self, by: u64, rd: FpReg, low: FpReg, high: FpReg) {
+        self.parts(EXT | by << 11, rd, low, high)
+    }
+
+    fn reversed(self: &mut Self, lanes: Lanes, rd: FpReg, rn: FpReg) {
+        if lanes.bytes() == 8 {
+            return self.concat(8, rd, rn, rn)
+        }
+        // `rev64`: the parts of each half, which then change places.
+        self.part(0x4e20_0800 | width(lanes) << 22, rd, rn)
+        self.concat(8, rd, rd, rd)
+    }
+
+    fn lane_bits(self: &mut Self, lanes: Lanes, rd: Reg, mask: FpReg) {
+        if lanes.bytes() == 1 {
+            // Each byte of a half has another bit of eight, and three sums of neighbours bring them
+            // together. Shifts that add each part to the one before make no constant, but take longer.
+            self.asm.mov_imm(TEMP, 0x8040_2010_0804_0201)
+            self.spread(Lanes.U64, FP_TEMP, TEMP)
+            self.parts(AND, FP_TEMP, FP_TEMP, mask)
+            for _ in 0..3_usize {
+                self.parts(ADDP, FP_TEMP, FP_TEMP, FP_TEMP)
+            }
+            return self.asm.push(Inst.FromParts(word: UMOV, rd:, rn: FP_TEMP))
+        }
+        // `xtn`: the lower half of each part, all in a general register, a bit of each. The product
+        // brings that of the part `nth` from `step * nth` to `64 - step + nth`, and the others elsewhere.
+        self.part(0x0e21_2800 | width(lanes) - 1 << 22, FP_TEMP, mask)
+        self.asm.push(Inst.FmovFromFp(size: FloatSize.D, rd: TEMP, rn: FP_TEMP))
+        let step = 4 * lanes.bytes()
+        mut lowest = 0_u64
+        mut by = 0_u64
+        for nth in 0..64 / step {
+            lowest |= 1 << step * nth
+            by |= 1 << 64 - step - (step - 1) * nth
+        }
+        let lowest = Mask.new(lowest) else { panic("the bits are as far apart") }
+        self.asm.push(Inst.Logical(op: LogicalOp.And, rd: TEMP, rn: TEMP, mask: lowest))
+        self.asm.mov_imm(TEMP2, by)
+        self.asm.push(Inst.MulAdd(op: MulAddOp.Madd, rd: TEMP, rn: TEMP, rm: TEMP2, ra: ZR))
+        self.asm.push(
+            Inst.Bitfield(extension: Extension.Zero, rd:, rn: TEMP, immr: 64 - step, imms: 63),
+        )
+    }
+}
+
+/// Holds what an operator is of `v0` and `v31`, given in `v1`, to its word.
+@when(test)
+fn encodes(op: VectorOp, lanes: Lanes, expected: u64) {
+    let (is_turned:, word:) = single(op, lanes)
+    let (first:, last:) = (first: V0, last: FP_TEMP)
+    let inst = if is_turned {
+        Inst.Parts(word:, rd: V1, rn: last, rm: first)
+    } else {
+        Inst.Parts(word:, rd: V1, rn: first, rm: last)
+    }
+    assert(u64.from(inst.word()) == expected)
+}
+
+test "an operator is the word an assembler gives" {
+    // The words `llvm-mc` gives.
+    // `add v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.Add, Lanes.I8, 0x4e3f_8401)
+    // `add v1.2d, v0.2d, v31.2d`.
+    encodes(VectorOp.Add, Lanes.U64, 0x4eff_8401)
+    // `fadd v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Add, Lanes.F32, 0x4e3f_d401)
+    // `fadd v1.2d, v0.2d, v31.2d`.
+    encodes(VectorOp.Add, Lanes.F64, 0x4e7f_d401)
+    // `sub v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Sub, Lanes.I32, 0x6ebf_8401)
+    // `fsub v1.2d, v0.2d, v31.2d`.
+    encodes(VectorOp.Sub, Lanes.F64, 0x4eff_d401)
+    // `mul v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Mul, Lanes.U16, 0x4e7f_9c01)
+    // `fmul v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Mul, Lanes.F32, 0x6e3f_dc01)
+    // `fdiv v1.2d, v0.2d, v31.2d`.
+    encodes(VectorOp.Div, Lanes.F64, 0x6e7f_fc01)
+    // `sqadd v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.AddSaturating, Lanes.I8, 0x4e3f_0c01)
+    // `uqadd v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.AddSaturating, Lanes.U16, 0x6e7f_0c01)
+    // `sqsub v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.SubSaturating, Lanes.I16, 0x4e7f_2c01)
+    // `uqsub v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.SubSaturating, Lanes.U8, 0x6e3f_2c01)
+    // `and v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.And, Lanes.U8, 0x4e3f_1c01)
+    // `orr v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.Or, Lanes.U64, 0x4ebf_1c01)
+    // `eor v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.Xor, Lanes.I16, 0x6e3f_1c01)
+    // `cmeq v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Eq, Lanes.U32, 0x6ebf_8c01)
+    // `fcmeq v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Eq, Lanes.F32, 0x4e3f_e401)
+    // `cmgt v1.2d, v31.2d, v0.2d`.
+    encodes(VectorOp.Lt, Lanes.I64, 0x4ee0_37e1)
+    // `cmhi v1.16b, v31.16b, v0.16b`.
+    encodes(VectorOp.Lt, Lanes.U8, 0x6e20_37e1)
+    // `fcmgt v1.2d, v31.2d, v0.2d`.
+    encodes(VectorOp.Lt, Lanes.F64, 0x6ee0_e7e1)
+    // `fcmge v1.4s, v31.4s, v0.4s`.
+    encodes(VectorOp.Le, Lanes.F32, 0x6e20_e7e1)
+    // `smin v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Min, Lanes.I16, 0x4e7f_6c01)
+    // `umin v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Min, Lanes.U32, 0x6ebf_6c01)
+    // `fmin v1.2d, v0.2d, v31.2d`.
+    encodes(VectorOp.Min, Lanes.F64, 0x4eff_f401)
+    // `smax v1.16b, v0.16b, v31.16b`.
+    encodes(VectorOp.Max, Lanes.I8, 0x4e3f_6401)
+    // `umax v1.8h, v0.8h, v31.8h`.
+    encodes(VectorOp.Max, Lanes.U16, 0x6e7f_6401)
+    // `fmax v1.4s, v0.4s, v31.4s`.
+    encodes(VectorOp.Max, Lanes.F32, 0x4e3f_f401)
+    // `pmull v1.1q, v0.1d, v31.1d`.
+    encodes(VectorOp.MulCarryless, Lanes.U64, 0x0eff_e001)
+}

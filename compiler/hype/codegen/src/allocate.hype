@@ -538,7 +538,7 @@ impl Allocating {
     /// Moves a value to a place at the next steps.
     fn move_to(self: &mut Self, to: To, value: ValueId) {
         if self.source(value) is Some(from) {
-            self.by.moves.push(to, from)
+            self.by.moves.push(to, from, self.function.insts[value].class)
         }
     }
 
@@ -569,7 +569,7 @@ impl Allocating {
         let crosses = self.crosses(value)
         let to = self.take(class, taken, self.by.hints[value.index()], crosses)
         if from is Some(from) {
-            self.by.moves.push(To.Reg(to), from)
+            self.by.moves.push(To.Reg(to), from, class)
         }
         if self.by.homes[value.index()] is Some(reg) {
             self.by.release(reg).drop()
@@ -629,7 +629,7 @@ impl Allocating {
             let crosses = self.crosses(value)
             match self.free(inst.class, taken, None, crosses) {
                 Some(to) => {
-                    self.by.moves.push(To.Reg(to), From.Reg(from))
+                    self.by.moves.push(To.Reg(to), From.Reg(from), inst.class)
                     self.by.hold(value, to)
                     self.mark(to)
                     taken.add(to)

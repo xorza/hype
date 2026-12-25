@@ -146,7 +146,7 @@ impl Selected {
                 mut arguments = Arguments.of(&registers.hype)
                 for param in function.blocks[ENTRY].params {
                     let class = function.insts[ValueId.new(param)].class
-                    let loc = arguments.next(&registers.hype, class, 8)
+                    let loc = arguments.next(&registers.hype, class, class.bytes())
                     self.incoming.push(loc)
                 }
             },
@@ -330,7 +330,7 @@ impl Selected {
                 mut arguments = Arguments.of(&registers.hype)
                 for value in args {
                     let class = function.insts[*value].class
-                    let to = arguments.next(&registers.hype, class, 8)
+                    let to = arguments.next(&registers.hype, class, class.bytes())
                     self.passes.push(Pass(value: *value, to:))
                 }
                 size = arguments.stack_size

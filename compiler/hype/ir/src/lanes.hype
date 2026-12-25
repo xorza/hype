@@ -1,0 +1,139 @@
+//! What a vector holds, and what is done with each part of two at once.
+
+use core.cmp.Eq
+use core.hash.Hash
+use core.marker.Copy
+use core.panic.panic
+use inst.Class
+use sema.value.layout.Layout
+use sema.value.scalar.Scalar
+use syntax.number_type.{BitWidth, IntType, Signedness}
+
+/// What the parts of a vector are read as.
+@derive(Copy, Eq, Hash)
+export enum Lanes { I8, I16, I32, I64, U8, U16, U32, U64, F32, F64 }
+
+/// An operator of two vectors, on the parts at each place.
+@derive(Copy, Eq, Hash)
+export enum VectorOp {
+    /// Of integers, the low bits, as of the two below.
+    Add,
+    Sub,
+    /// Of integers of 16 and 32 bits, and of floats.
+    Mul,
+    /// Of floats.
+    Div,
+    /// The nearest number of the type, of integers of 8 and 16 bits.
+    AddSaturating,
+    SubSaturating,
+    And,
+    Or,
+    Xor,
+    /// All ones where it holds, else zero.
+    Eq,
+    Lt,
+    /// Of floats.
+    Le,
+    /// Not of integers of 64 bits. Of floats a NaN where either is one, and `-0.0` is below `0.0`.
+    Min,
+    Max,
+    /// A round of AES as x86-64 has it, of a state of 16 bytes and a key, and the last one.
+    AesRound,
+    AesLastRound,
+    /// The product without carries of the first 64 bits of each, of 128.
+    MulCarryless,
+}
+
+impl Lanes {
+    /// Those of a `Simd` whose parts are a scalar.
+    pub fn of(scalar: Scalar) -> Self {
+        match scalar {
+            .Float(.F32) => Lanes.F32,
+            .Float(.F64) => Lanes.F64,
+            .Int(ty) => match Layout.int(ty).size, ty.signedness() {
+                1, .Signed => Lanes.I8,
+                1, .Unsigned => Lanes.U8,
+                2, .Signed => Lanes.I16,
+                2, .Unsigned => Lanes.U16,
+                4, .Signed => Lanes.I32,
+                4, .Unsigned => Lanes.U32,
+                _, .Signed => Lanes.I64,
+                _, .Unsigned => Lanes.U64,
+            },
+            _ => panic("a part is a number"),
+        }
+    }
+
+    /// The bytes of a part.
+    export fn bytes(self: Self) -> u64 {
+        match self {
+            .I8 | .U8 => 1,
+            .I16 | .U16 => 2,
+            .I32 | .U32 | .F32 => 4,
+            .I64 | .U64 | .F64 => 8,
+        }
+    }
+
+    export fn is_float(self: Self) -> bool {
+        self is .F32 | .F64
+    }
+
+    export fn is_signed(self: Self) -> bool {
+        self is .I8 | .I16 | .I32 | .I64
+    }
+
+    /// How a part is held by itself.
+    pub fn class(self: Self) -> Class {
+        match self {
+            .F32 => Class.F32,
+            .F64 => Class.F64,
+            _ => Class.Word,
+        }
+    }
+
+    /// The type of a part that is an integer.
+    pub fn int(self: Self) -> IntType {
+        let signedness = if self.is_signed() { Signedness.Signed } else { Signedness.Unsigned }
+        let width = BitWidth.new(8 * self.bytes()) else { panic("a part has up to 64 bits") }
+        IntType.Bits(signedness:, width:)
+    }
+
+    pub fn name(self: Self) -> &Str {
+        match self {
+            .I8 => "i8",
+            .I16 => "i16",
+            .I32 => "i32",
+            .I64 => "i64",
+            .U8 => "u8",
+            .U16 => "u16",
+            .U32 => "u32",
+            .U64 => "u64",
+            .F32 => "f32",
+            .F64 => "f64",
+        }
+    }
+}
+
+impl VectorOp {
+    pub fn name(self: Self) -> &Str {
+        match self {
+            .Add => "Add",
+            .Sub => "Sub",
+            .Mul => "Mul",
+            .Div => "Div",
+            .AddSaturating => "AddSaturating",
+            .SubSaturating => "SubSaturating",
+            .And => "And",
+            .Or => "Or",
+            .Xor => "Xor",
+            .Eq => "Eq",
+            .Lt => "Lt",
+            .Le => "Le",
+            .Min => "Min",
+            .Max => "Max",
+            .AesRound => "AesRound",
+            .AesLastRound => "AesLastRound",
+            .MulCarryless => "MulCarryless",
+        }
+    }
+}

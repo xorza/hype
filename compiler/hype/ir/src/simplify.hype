@@ -166,7 +166,7 @@ fn float_ty(class: Class) -> FloatType {
     match class {
         .F32 => FloatType.F32,
         .F64 => FloatType.F64,
-        .Nothing | .Word => panic("a float is of a float's class"),
+        _ => panic("a float is of a float's class"),
     }
 }
 
@@ -251,7 +251,10 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
         },
         .Bits(value) => match function.insts[value].op {
             .Const(bits) => Simpler.Const(bits),
-            .Bits(value) if function.insts[value].class == class => Simpler.Value(value),
+            // A vector is not what its low bits are.
+            .Bits(value) if function.insts[value].class == class && !class.is_vector() => {
+                Simpler.Value(value)
+            },
             _ => Simpler.Same,
         },
         _ => Simpler.Same,

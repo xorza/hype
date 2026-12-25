@@ -130,9 +130,43 @@ impl Dump {
             },
             .MulAdd(a:, b:, c:) => {
                 self.out.append("MulAdd(")
-                self.value(a)
-                self.out.append(", ")
-                self.pair(b, c)
+                self.three(a, b, c)
+            },
+            .Vector(op:, lanes:, lhs:, rhs:) => {
+                self.out.append("${op.name()}[${lanes.name()}](")
+                self.pair(lhs, rhs)
+            },
+            .VectorShift(op:, lanes:, value:, count:) => {
+                self.out.append("${op}[${lanes.name()}](")
+                self.pair(value, count)
+            },
+            .VectorMulAdd(lanes:, a:, b:, c:) => {
+                self.out.append("MulAdd[${lanes.name()}](")
+                self.three(a, b, c)
+            },
+            .Splat(lanes:, value:) => {
+                self.out.append("Splat[${lanes.name()}]")
+                self.unary("", value)
+            },
+            .Lookup(table:, places:) => {
+                self.out.append("Lookup(")
+                self.pair(table, places)
+            },
+            .Select(mask:, yes:, no:) => {
+                self.out.append("Select(")
+                self.three(mask, yes, no)
+            },
+            .Concat(by:, low:, high:) => {
+                self.out.append("Concat[${by}](")
+                self.pair(low, high)
+            },
+            .Reversed(lanes:, value:) => {
+                self.out.append("Reversed[${lanes.name()}]")
+                self.unary("", value)
+            },
+            .LaneBits(lanes:, mask:) => {
+                self.out.append("LaneBits[${lanes.name()}]")
+                self.unary("", mask)
             },
             .Compare(test) => self.test(test),
             .Extend(ty:, value:) => {
@@ -177,9 +211,7 @@ impl Dump {
             },
             .AtomicCompareSwap(at:, old:, new:) => {
                 self.out.append("AtomicCompareSwap(")
-                self.value(at)
-                self.out.append(", ")
-                self.pair(old, new)
+                self.three(at, old, new)
             },
             .Check(test:, kind:) => {
                 self.out.append("Check(")
@@ -235,6 +267,12 @@ impl Dump {
         self.out.append(')')
     }
 
+    fn three(self: &mut Self, first: ValueId, second: ValueId, third: ValueId) {
+        self.value(first)
+        self.out.append(", ")
+        self.pair(second, third)
+    }
+
     fn values(self: &mut Self, run: Run) {
         let values = self.function.list(run)
         for nth in 0..values.len() {
@@ -273,7 +311,7 @@ impl Dump {
                     .F32 => Value.Float(ty: FloatType.F32, bits:),
                     .F64 => Value.Float(ty: FloatType.F64, bits:),
                     // The least of the two ways to write it.
-                    .Word | .Nothing => Value.Int(ty: IntType.Isize, bits:),
+                    .Word | .Nothing | .V128 | .V256 => Value.Int(ty: IntType.Isize, bits:),
                 }
                 self.constant(value)
             },

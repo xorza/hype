@@ -48,7 +48,7 @@ pub enum RegisterOrder {
 /// The bytes of the stack an argument takes.
 @derive(Copy, Eq)
 pub enum StackSlots {
-    /// 8 each.
+    /// 8 each, and a vector its own size, aligned to it.
     Words,
     /// Its own size, aligned to it.
     Packed,
@@ -80,7 +80,7 @@ pub enum PastParams {
     InBothKinds,
 }
 
-/// Where a value of at most 8 bytes travels.
+/// Where a scalar or a vector travels.
 @derive(Copy, Eq)
 pub enum ArgLoc {
     Reg(reg: AnyReg),
@@ -181,7 +181,7 @@ impl Arguments {
 
     fn on_stack(self: &mut Self, convention: &Convention, bytes: u64) -> ArgLoc {
         let taken = match convention.stack {
-            .Words => STACK_SLOT,
+            .Words => max(bytes, STACK_SLOT),
             .Packed => bytes,
         }
         let offset = multiple_from(self.stack_size, taken)
@@ -270,6 +270,15 @@ test "each kind fills its registers then the stack" fn(heap: Heap) {
             stack(24, 8),
         ],
         32,
+    )
+    // Vectors go where floats do, and take their own size.
+    let vector = (class: Class.V128, bytes: 16_u64)
+    let wide = (class: Class.V256, bytes: 32_u64)
+    travel(
+        &words,
+        &[vector, double, word, vector, word, word, wide],
+        &[float(0), float(1), integer(0), stack(0, 16), integer(1), stack(16, 8), stack(32, 32)],
+        64,
     )
     // Packed, each at its size and aligned to it: 4 bytes at 0, 1 at 4, 8 at 8 and 1 at 16.
     let args = [word, word, half, byte, word, byte]

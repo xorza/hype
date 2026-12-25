@@ -511,3 +511,17 @@ test "a branch is by a register that is zero" {
     // `b.vc #4`.
     encodes(Inst.BCond(cond: Cond.Vc, offset: 1), 0x5400_0027)
 }
+
+test "the parts of a register are worked on together" {
+    // The words `llvm-mc` gives.
+    // `add v31.16b, v0.16b, v1.16b`.
+    encodes(Inst.Parts(word: 0x4e20_8400, rd: V31, rn: V0, rm: V1), 0x4e21_841f)
+    // `sub v0.2d, v31.2d, v30.2d`.
+    encodes(Inst.Parts(word: 0x6ee0_8400, rd: V0, rn: V31, rm: V30), 0x6efe_87e0)
+    // `dup v31.2d, x9`.
+    encodes(Inst.ToParts(word: 0x4e08_0c00, rd: V31, rn: X9), 0x4e08_0d3f)
+    // `umov w16, v31.h[0]`.
+    encodes(Inst.FromParts(word: 0x0e02_3c00, rd: X16, rn: V31), 0x0e02_3ff0)
+    // `movi v31.16b, #165`.
+    encodes(Inst.MovBytes(rd: V31, imm: 165), 0x4f05_e4bf)
+}

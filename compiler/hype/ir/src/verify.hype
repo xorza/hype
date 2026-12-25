@@ -10,6 +10,7 @@ use core.vec.Vec
 use dominators.Dominators
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use lanes.Lanes
 use sema.value.bin_op.BinOp
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
@@ -212,10 +213,31 @@ impl Checked {
                 return Ok(())
             },
             .Bits(value) => {
-                // One of the two is a float.
+                // One of the two is a word, or a float is what a vector begins with.
                 let class = self.function.insts[value].class
-                if is_float(class) == is_float(inst.class) || class == Class.Nothing {
+                let is_part = class.is_vector() && is_float(inst.class)
+                if class == Class.Nothing ||
+                        !is_part && (class == Class.Word) == (inst.class == Class.Word) {
                     fail Fault.WrongClass(block:, value:)
+                }
+                return Ok(())
+            },
+            .Vector(op: .AesRound | .AesLastRound | .MulCarryless, ..) if inst.class !=
+                    Class.V128 => {
+                fail Fault.WrongClass(block:, value: inst.op.operands().own()[0])
+            },
+            .VectorShift(value:, count:, ..) => {
+                self.reads(block, count, Class.Word)?
+                return self.reads(block, value, inst.class)
+            },
+            .Splat(lanes:, value:) => return self.reads(block, value, lanes.class()),
+            .Lookup(table:, places:) => {
+                self.reads(block, table, Class.V128)?
+                return self.reads(block, places, inst.class)
+            },
+            .LaneBits(mask:, ..) => {
+                if !self.function.insts[mask].class.is_vector() {
+                    fail Fault.WrongClass(block:, value: mask)
                 }
                 return Ok(())
             },
@@ -225,7 +247,14 @@ impl Checked {
             _ => { },
         }
         let class = match inst.op {
-            .Float(..) | .FloatUnary(..) | .MulAdd(..) => inst.class,
+            .Float(..) |
+            .FloatUnary(..) |
+            .MulAdd(..) |
+            .Vector(..) |
+            .VectorMulAdd(..) |
+            .Select(..) |
+            .Concat(..) |
+            .Reversed(..) => inst.class,
             _ => Class.Word,
         }
         let operands = inst.op.operands()
@@ -254,7 +283,16 @@ fn class_of(inst: Inst) -> Class {
         .Float(..) | .FloatUnary(..) | .MulAdd(..) | .IntToFloat(..) | .FloatToFloat(..) => {
             if is_float(inst.class) { inst.class } else { Class.F64 }
         },
+        .Vector(..) |
+        .VectorShift(..) |
+        .VectorMulAdd(..) |
+        .Splat(..) |
+        .Lookup(..) |
+        .Select(..) |
+        .Concat(..) |
+        .Reversed(..) => if inst.class.is_vector() { inst.class } else { Class.V128 },
         .Load(access:, ..) => access.class(),
+        .LaneBits(..) |
         .Name(..) |
         .Slot(..) |
         .Int(..) |
@@ -360,6 +398,13 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         (op: add(3, 2), fault: Fault.WrongClass(block: b(1), value: v(2))),
         // Floats have no order without a sign.
         (op: Op.Compare(below), fault: Fault.WrongClass(block: b(1), value: v(2))),
+        // What is no vector, by operations on one.
+        (
+            op: Op.LaneBits(lanes: Lanes.U8, mask: v(3)),
+            fault: Fault.WrongClass(block: b(1), value: v(3)),
+        ),
+        (op: Op.Reversed(lanes: Lanes.U8, value: v(3)), fault: Fault.WrongResult(v(4))),
+        (op: Op.Bits(v(3)), fault: Fault.WrongClass(block: b(1), value: v(3))),
         // What a call gives, with no call before it.
         (op: Op.Given(call: v(3), nth: 0), fault: Fault.NoCall(v(4))),
         // A negation of floats, said to give a word.

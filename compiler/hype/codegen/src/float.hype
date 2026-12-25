@@ -29,7 +29,7 @@ impl FloatSize {
         match class {
             .F32 => FloatSize.S,
             .F64 => FloatSize.D,
-            .Nothing | .Word => panic("it is a float"),
+            _ => panic("it is a float"),
         }
     }
 }

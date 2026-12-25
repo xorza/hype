@@ -1,4 +1,4 @@
-//! The scalars a value is made of.
+//! The scalars and vectors a value is made of.
 
 use c_rules.{CRules, Way}
 use collections.id.Run
@@ -17,8 +17,9 @@ use sema.program.layouts.{array_len, field_slot, repr, stride, tag, variant_fiel
 use sema.program.ty.TyId
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
 use syntax.node.Linkage
+use vectors.vectors
 
-/// A scalar of a value, and where it is in it.
+/// A scalar or a vector of a value, and where it is in it.
 @derive(Copy, Eq)
 export struct Leaf { export offset: u64, export access: Access }
 
@@ -132,6 +133,14 @@ impl Leaves {
             }
             return true
         }
+        if vectors(program, ty) is Some(vectors) {
+            for nth in 0..vectors.count {
+                if !self.add_leaf(vectors.access, offset + vectors.offset(nth), start) {
+                    return false
+                }
+            }
+            return true
+        }
         let parts = match program.types[ty] {
             // An array of values of no bytes has no leaf, however long it is.
             .ArrayTy(elem:, ..) => match array_len(program, ty) {
@@ -162,10 +171,16 @@ impl Leaves {
         }
     }
 
-    /// Adds a scalar at an offset, or joins it to the one another variant has there: whether there
-    /// is still a form.
     fn add_scalar(self: &mut Self, scalar: Scalar, offset: u64, start: usize) -> bool {
-        let access = Access.of(scalar) else { return true }
+        match Access.of(scalar) {
+            Some(access) => self.add_leaf(access, offset, start),
+            None => true,
+        }
+    }
+
+    /// Adds a scalar or a vector at an offset, or joins it to the one another variant has there: whether
+    /// there is still a form.
+    fn add_leaf(self: &mut Self, access: Access, offset: u64, start: usize) -> bool {
         for nth in start..self.list.len() {
             let found = self.list[nth]
             if found.offset + found.access.bytes() <= offset ||

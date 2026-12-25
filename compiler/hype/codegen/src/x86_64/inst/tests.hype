@@ -9,12 +9,14 @@ use core.string.String
 use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
-use reg.Reg
+use reg.{FpReg, Reg}
 use width.Width
+use x86_64.encoding.{Size, Vex}
 use x86_64.inst.{Address, BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
 use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM1, XMM15,
 }
+use x86_64.vector.{common, second, third}
 
 /// Holds an instruction to its bytes, in hexadecimal.
 fn encodes(heap: Heap, inst: Inst, text: &Str, bytes: &Str) {
@@ -964,8 +966,18 @@ test "a register is tested and multiplied by a number" fn(heap: Heap) {
 }
 
 test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
-    encodes(heap, Inst.MovFp(rd: XMM1, rn: XMM15), "vmovaps xmm1, xmm15", "c5 78 29 f9")
-    encodes(heap, Inst.MovFp(rd: XMM15, rn: XMM1), "vmovaps xmm15, xmm1", "c5 78 28 f9")
+    encodes(
+        heap,
+        Inst.MovFp(block: Block.B16, rd: XMM1, rn: XMM15),
+        "vmovaps xmm1, xmm15",
+        "c5 78 29 f9",
+    )
+    encodes(
+        heap,
+        Inst.MovFp(block: Block.B16, rd: XMM15, rn: XMM1),
+        "vmovaps xmm15, xmm1",
+        "c5 78 28 f9",
+    )
     encodes(
         heap,
         Inst.LoadFp(size: FloatSize.S, rd: XMM1, from: Address.past(RSP, 4)),
@@ -1051,4 +1063,116 @@ test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
         "c5 fc 11 0b",
     )
     encodes(heap, Inst.ZeroUpper, "vzeroupper", "c5 f8 77")
+}
+
+test "the parts of a register are worked on together" fn(heap: Heap) {
+    encodes(
+        heap,
+        Inst.MovFp(block: Block.B32, rd: XMM1, rn: XMM15),
+        "vmovaps ymm1, ymm15",
+        "c5 7c 29 f9",
+    )
+    encodes(
+        heap,
+        Inst.MovFp(block: Block.B32, rd: XMM15, rn: XMM1),
+        "vmovaps ymm15, ymm1",
+        "c5 7c 28 f9",
+    )
+    encodes(
+        heap,
+        Inst.LoadPair(rd: XMM15, from: at(RAX, R10, 8, 2)),
+        "vpbroadcastw xmm15, word ptr [rax + 8*r10 + 2]",
+        "c4 22 79 79 7c d0 02",
+    )
+    encodes(
+        heap,
+        Inst.StorePair(rn: XMM15, to: Address.past(R13, 2)),
+        "vpextrw word ptr [r13 + 2], xmm15, 0",
+        "c4 43 79 15 7d 02 00",
+    )
+    encodes(
+        heap,
+        parts(common(0xfc), Size.Least, XMM1, XMM15, XMM0),
+        "vpaddb xmm1, xmm15, xmm0",
+        "c5 81 fc c8",
+    )
+    encodes(
+        heap,
+        parts(common(0xfc), Size.Long, XMM15, XMM1, XMM15),
+        "vpaddb ymm15, ymm1, ymm15",
+        "c4 41 75 fc ff",
+    )
+    encodes(
+        heap,
+        parts(second(0x37), Size.Long, XMM0, XMM1, XMM15),
+        "vpcmpgtq ymm0, ymm1, ymm15",
+        "c4 c2 75 37 c7",
+    )
+    encodes(
+        heap,
+        parts(second(0xa8), Size.Wide, XMM0, XMM15, XMM1),
+        "vfmadd213pd xmm0, xmm15, xmm1",
+        "c4 e2 81 a8 c1",
+    )
+    encodes(
+        heap,
+        parts(second(0xb8), Size.LongWide, XMM15, XMM1, XMM0),
+        "vfmadd231pd ymm15, ymm1, ymm0",
+        "c4 62 f5 b8 f8",
+    )
+    encodes(
+        heap,
+        parts_by(third(0x00), Size.LongWide, XMM15, XMM0, XMM1, 0x1b),
+        "vpermq ymm15, ymm1, 0x1b",
+        "c4 63 fd 00 f9 1b",
+    )
+    encodes(
+        heap,
+        parts_by(third(0x4c), Size.Long, XMM0, XMM1, XMM15, 0xf0),
+        "vpblendvb ymm0, ymm1, ymm15, ymm15",
+        "c4 c3 75 4c c7 f0",
+    )
+    encodes(
+        heap,
+        parts_by(third(0x39), Size.Long, XMM1, XMM0, XMM15, 1),
+        "vextracti128 xmm15, ymm1, 1",
+        "c4 c3 7d 39 cf 01",
+    )
+    encodes(
+        heap,
+        shift(0x71, 6, Block.B32, XMM15, XMM1, 8),
+        "vpsllw ymm15, ymm1, 8",
+        "c5 85 71 f1 08",
+    )
+    encodes(
+        heap,
+        shift(0x72, 4, Block.B16, XMM0, XMM15, 31),
+        "vpsrad xmm0, xmm15, 31",
+        "c4 c1 79 72 e7 1f",
+    )
+    let bits = common(0xd7)
+    encodes(
+        heap,
+        Inst.MaskBits(of: bits, size: Size.Long, rd: R11, rn: XMM15),
+        "vpmovmskb r11d, ymm15",
+        "c4 41 7d d7 df",
+    )
+    encodes(
+        heap,
+        Inst.MaskBits(of: common(0x50), size: Size.Least, rd: RAX, rn: XMM1),
+        "vmovmskpd eax, xmm1",
+        "c5 f9 50 c1",
+    )
+}
+
+fn parts(of: Vex, size: Size, rd: FpReg, rn: FpReg, rm: FpReg) -> Inst {
+    Inst.Packed(of:, size:, rd:, rn:, rm:)
+}
+
+fn parts_by(of: Vex, size: Size, rd: FpReg, rn: FpReg, rm: FpReg, by: u8) -> Inst {
+    Inst.PackedBy(of:, size:, rd:, rn:, rm:, by:)
+}
+
+fn shift(opcode: u8, nth: u8, block: Block, rd: FpReg, rn: FpReg, by: u8) -> Inst {
+    Inst.PackedShift(of: common(opcode), nth:, block:, rd:, rn:, by:)
 }

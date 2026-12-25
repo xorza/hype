@@ -1,6 +1,7 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
+use build.vector
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use c_rules.{CRules, Way, words}
 use collections.id.{Id, NO_RUN, Run}
@@ -94,7 +95,7 @@ struct HiddenRead {
 
 /// A place: its address, and how many values it has where it is a slice or a text.
 @derive(Copy)
-pub struct At { base: ValueId, offset: u64, len: Option[ValueId], pub ty: TyId }
+pub struct At { pub base: ValueId, pub offset: u64, len: Option[ValueId], pub ty: TyId }
 
 /// A scalar that is read.
 @derive(Copy)
@@ -721,7 +722,7 @@ impl Building {
     }
 
     /// Writes a scalar to a place.
-    fn write_scalar(self: &mut Self, to: Place, scalar: Scalar, value: ValueId) {
+    pub fn write_scalar(self: &mut Self, to: Place, scalar: Scalar, value: ValueId) {
         if Access.of(scalar) is Some(access) {
             let to = self.place(to)
             self.store_at(to.base, to.offset, access, value)
@@ -1290,7 +1291,9 @@ impl Building {
                 (callee: Callee.Pointer(function:, ty:), state: None)
             },
             .Instance(called) => match program.intrinsic_of(called) {
-                None => if program.is_extern(called) {
+                None => if vector.call(self, called, args, dest) {
+                    return Ok(())
+                } else if program.is_extern(called) {
                     let def = program.instances[called].def
                     self.held_to_library(def)?
                     if program.defs[def].kind == DefKind.ExternLet {

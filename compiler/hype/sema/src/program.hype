@@ -50,7 +50,7 @@ use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
 use program.named_type.{NamedType, hold_named}
 use program.named_values.{NamedAt, UnsureFn, settle_values}
-use program.names.{PathKind, args_text, def_path, instance_path, item_name}
+use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use program.progress.{Progress, check_more}
@@ -69,6 +69,7 @@ use program.types.Types
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
+use program.vector_intrinsic.VectorIntrinsic
 use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
 use resolve.{Local, Resolver}
@@ -269,6 +270,8 @@ export struct Program {
     /// The function the compiler supplies that each function marked `@intrinsic` is, where
     /// it supplies one of its name.
     pub intrinsics: Map[DefId, Result[Intrinsic, Reported]],
+    /// The functions of `core` that a backend may have an instruction for.
+    pub vector_intrinsics: Map[DefId, VectorIntrinsic],
     /// The captures of each closure type a body holds, with its arguments put in.
     pub closure_tuples: Map[TyId, TyId],
     /// Whether each function's body is checked, which is done when first asked for: by the
@@ -467,6 +470,7 @@ impl Program {
             closure_captures: Map.new(heap),
             closure_effects: Map.new(heap),
             intrinsics: Map.new(heap),
+            vector_intrinsics: Map.new(heap),
             closure_tuples: Map.new(heap),
             bodies: SideTable.new(heap),
             comptimes: SideTable.new(heap),
@@ -1276,6 +1280,33 @@ impl Program {
     export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option[Intrinsic] {
         match self.intrinsics.get(&self.instances[instance].def) {
             Some(Ok(intrinsic)) => (*intrinsic != Intrinsic.DropInPlace).then(|| *intrinsic),
+            _ => None,
+        }
+    }
+
+    /// What an instance is of the functions of `core` that a backend may have an instruction for.
+    export fn vector_intrinsic_of(self: &Self, instance: InstanceId) -> Option[VectorIntrinsic] {
+        match self.vector_intrinsics.get(&self.instances[instance].def) {
+            Some(intrinsic) => Some(*intrinsic),
+            None => None,
+        }
+    }
+
+    /// The number that the last generic parameter of an instance is given, which is a value.
+    export fn last_number(self: &Self, instance: InstanceId) -> u64 {
+        let args = self.types.args.get(self.instances[instance].args)
+        match args[args.len() - 1] {
+            .Value(value) if self.types.values[value] is .Int(bits:, ..) => bits,
+            _ => panic("a function that runs has a number for it"),
+        }
+    }
+
+    /// The type of the parts of a type that is the library's `Simd`.
+    export fn simd_part(self: &Self, ty: TyId) -> Option[TyId] {
+        match self.types[ty] {
+            .Adt(def:, args:) if self.lang.get(LangItem.Simd) == Some(def) => {
+                Some(args_ty(self, args, 0))
+            },
             _ => None,
         }
     }

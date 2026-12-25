@@ -1,0 +1,74 @@
+//! The functions of `core` a backend may have an instruction for.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// A function of `core` over a `Simd` marked `@intrinsic`, whose body says what it gives: a backend may
+/// write instructions in place of a call of it.
+@derive(Copy, Eq)
+export enum VectorIntrinsic {
+    Filled,
+    FromBits,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    SaturatingAdd,
+    SaturatingSub,
+    And,
+    Or,
+    Xor,
+    Shl,
+    Shr,
+    EqEach,
+    LtEach,
+    LeEach,
+    Min,
+    Max,
+    MulAdd,
+    Sum,
+    Rotated,
+    Reversed,
+    Lookup,
+    ToBits,
+    Select,
+    AesRound,
+    AesLastRound,
+    MulCarryless,
+}
+
+impl VectorIntrinsic {
+    pub fn find(name: &Str) -> Option[Self] {
+        Some(match name {
+            "simd_filled" => VectorIntrinsic.Filled,
+            "simd_from_bits" => VectorIntrinsic.FromBits,
+            "simd_add" => VectorIntrinsic.Add,
+            "simd_sub" => VectorIntrinsic.Sub,
+            "simd_mul" => VectorIntrinsic.Mul,
+            "simd_div" => VectorIntrinsic.Div,
+            "simd_saturating_add" => VectorIntrinsic.SaturatingAdd,
+            "simd_saturating_sub" => VectorIntrinsic.SaturatingSub,
+            "simd_and" => VectorIntrinsic.And,
+            "simd_or" => VectorIntrinsic.Or,
+            "simd_xor" => VectorIntrinsic.Xor,
+            "simd_shl" => VectorIntrinsic.Shl,
+            "simd_shr" => VectorIntrinsic.Shr,
+            "simd_eq" => VectorIntrinsic.EqEach,
+            "simd_lt" => VectorIntrinsic.LtEach,
+            "simd_le" => VectorIntrinsic.LeEach,
+            "simd_min" => VectorIntrinsic.Min,
+            "simd_max" => VectorIntrinsic.Max,
+            "simd_mul_add" => VectorIntrinsic.MulAdd,
+            "simd_sum" => VectorIntrinsic.Sum,
+            "simd_rotated" => VectorIntrinsic.Rotated,
+            "simd_reversed" => VectorIntrinsic.Reversed,
+            "simd_lookup" => VectorIntrinsic.Lookup,
+            "simd_to_bits" => VectorIntrinsic.ToBits,
+            "simd_select" => VectorIntrinsic.Select,
+            "simd_aes_round" => VectorIntrinsic.AesRound,
+            "simd_aes_last_round" => VectorIntrinsic.AesLastRound,
+            "simd_mul_carryless" => VectorIntrinsic.MulCarryless,
+            _ => return None,
+        })
+    }
+}

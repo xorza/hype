@@ -6,6 +6,7 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.panic
 use function.{Origin, Slot}
+use lanes.{Lanes, VectorOp}
 use name.Name
 use sema.program.instance.InstanceId
 use sema.program.ty.TyId
@@ -37,6 +38,10 @@ export enum Class {
     Word,
     F32,
     F64,
+    /// A vector, in a register of floats. Those of fewer bytes than the register lie in its low ones, and
+    /// the others are any.
+    V128,
+    V256,
 }
 
 @derive(Copy, Eq, Hash)
@@ -74,8 +79,27 @@ export enum Op {
     /// The float of the class nearest one of the other size.
     FloatToFloat(value: ValueId),
     /// The bits of a float as a word, an `f32`'s in the low half with zeros above, or of a word as
-    /// the float of the class.
+    /// the float of the class. The low bits of a vector as either, and a word as those of a vector.
     Bits(value: ValueId),
+    /// An operator of two vectors of the class.
+    Vector(op: VectorOp, lanes: Lanes, lhs: ValueId, rhs: ValueId),
+    /// Each part shifted by a count below its bits: to the left, or to the right as its type says.
+    VectorShift(op: BinOp, lanes: Lanes, value: ValueId, count: ValueId),
+    /// `a * b + c` of each part, a float, rounded once.
+    VectorMulAdd(lanes: Lanes, a: ValueId, b: ValueId, c: ValueId),
+    /// A vector whose every part is the scalar.
+    Splat(lanes: Lanes, value: ValueId),
+    /// The byte of a table of 16 at each place that a vector says, and 0 for one past the last.
+    Lookup(table: ValueId, places: ValueId),
+    /// The bits of `yes` where those of `mask` are ones, and of `no` where they are zeros. Each part of
+    /// the mask is one of the two.
+    Select(mask: ValueId, yes: ValueId, no: ValueId),
+    /// The bytes from `by` on, fewer than a vector's, of `low` with `high` after it.
+    Concat(by: u32, low: ValueId, high: ValueId),
+    /// The parts in the other order.
+    Reversed(lanes: Lanes, value: ValueId),
+    /// A bit for each part of a mask, the first part's the lowest, those of all the register.
+    LaneBits(lanes: Lanes, mask: ValueId),
     Load(access: Access, from: Address),
     /// The value is held as a load by the same access gives it.
     Store(access: Access, to: Address, value: ValueId),
@@ -119,7 +143,23 @@ export enum Callee {
 
 /// How a value lies in memory.
 @derive(Copy, Eq, Hash)
-export enum Access { I8, U8, I16, U16, I32, U32, Word, F32, F64 }
+export enum Access {
+    I8,
+    U8,
+    I16,
+    U16,
+    I32,
+    U32,
+    Word,
+    F32,
+    F64,
+    /// A vector, of as many bits.
+    V16,
+    V32,
+    V64,
+    V128,
+    V256,
+}
 
 impl Access {
     /// How a scalar lies, or `None` for one of no bytes.
@@ -150,25 +190,39 @@ impl Access {
             2 => Access.U16,
             4 => Access.U32,
             8 => Access.Word,
-            _ => panic("a scalar is of 1, 2, 4 or 8 bytes"),
+            _ => Access.vector(bytes),
+        }
+    }
+
+    /// A vector of so many bytes.
+    pub fn vector(bytes: u64) -> Self {
+        match bytes {
+            2 => Access.V16,
+            4 => Access.V32,
+            8 => Access.V64,
+            16 => Access.V128,
+            32 => Access.V256,
+            _ => panic("a vector is of 2, 4, 8, 16 or 32 bytes"),
         }
     }
 
     export fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
-            .I16 | .U16 => 2,
-            .I32 | .U32 | .F32 => 4,
-            .Word | .F64 => 8,
+            .I16 | .U16 | .V16 => 2,
+            .I32 | .U32 | .F32 | .V32 => 4,
+            .Word | .F64 | .V64 => 8,
+            .V128 => 16,
+            .V256 => 32,
         }
     }
 
-    /// The integer it takes, or `None` for a whole word and a float.
+    /// The integer it takes, or `None` for a whole word, a float and a vector.
     export fn int(self: Self) -> Option[IntType] {
         let signedness = match self {
             .I8 | .I16 | .I32 => Signedness.Signed,
             .U8 | .U16 | .U32 => Signedness.Unsigned,
-            .Word | .F32 | .F64 => return None,
+            _ => return None,
         }
         match BitWidth.new(self.bytes() * 8) {
             Some(width) => Some(IntType.Bits(signedness:, width:)),
@@ -180,6 +234,8 @@ impl Access {
         match self {
             .F32 => Class.F32,
             .F64 => Class.F64,
+            .V16 | .V32 | .V64 | .V128 => Class.V128,
+            .V256 => Class.V256,
             _ => Class.Word,
         }
     }
@@ -195,11 +251,30 @@ impl Access {
             .Word => "word",
             .F32 => "f32",
             .F64 => "f64",
+            .V16 => "v16",
+            .V32 => "v32",
+            .V64 => "v64",
+            .V128 => "v128",
+            .V256 => "v256",
         }
     }
 }
 
 impl Class {
+    /// The bytes that memory it is kept in takes.
+    export fn bytes(self: Self) -> u64 {
+        match self {
+            .Nothing => 0,
+            .Word | .F32 | .F64 => 8,
+            .V128 => 16,
+            .V256 => 32,
+        }
+    }
+
+    export fn is_vector(self: Self) -> bool {
+        self is .V128 | .V256
+    }
+
     pub fn of_float(ty: FloatType) -> Self {
         match ty {
             .F32 => Class.F32,
@@ -213,6 +288,8 @@ impl Class {
             .Word => "word",
             .F32 => "f32",
             .F64 => "f64",
+            .V128 => "v128",
+            .V256 => "v256",
         }
     }
 }
@@ -398,6 +475,12 @@ impl Operands {
         operands
     }
 
+    fn three(first: ValueId, second: ValueId, third: ValueId) -> Self {
+        mut operands = Operands.two(first, second)
+        operands.push(third)
+        operands
+    }
+
     pub fn list(listed: Run) -> Self {
         mut operands = Operands.none()
         operands.listed = listed
@@ -430,13 +513,15 @@ impl Op {
     export fn operands(self: Self) -> Operands {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
-            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) => Operands.two(lhs, rhs),
-            .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
-            .MulAdd(a:, b:, c:) => {
-                mut operands = Operands.two(a, b)
-                operands.push(c)
-                operands
+            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) | .Vector(lhs:, rhs:, ..) => {
+                Operands.two(lhs, rhs)
             },
+            .VectorShift(value:, count:, ..) => Operands.two(value, count),
+            .Lookup(table:, places:) => Operands.two(table, places),
+            .Concat(low:, high:, ..) => Operands.two(low, high),
+            .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
+            .MulAdd(a:, b:, c:) | .VectorMulAdd(a:, b:, c:, ..) => Operands.three(a, b, c),
+            .Select(mask:, yes:, no:) => Operands.three(mask, yes, no),
             .FloatUnary(value:, ..) |
             .Count(value:, ..) |
             .Extend(value:, ..) |
@@ -444,6 +529,9 @@ impl Op {
             .FloatToInt(value:, ..) |
             .FloatToFloat(value) |
             .Bits(value) |
+            .Splat(value:, ..) |
+            .Reversed(value:, ..) |
+            .LaneBits(mask: value, ..) |
             .Hidden(value) |
             .AtomicLoad(value) => Operands.one(value),
             .Load(from:, ..) => Operands.address(from),
@@ -454,11 +542,7 @@ impl Op {
             },
             .Copy(to:, from:, ..) => Operands.two(to, from),
             .AtomicStore(at:, value:) | .AtomicSwap(at:, new: value) => Operands.two(at, value),
-            .AtomicCompareSwap(at:, old:, new:) => {
-                mut operands = Operands.two(at, old)
-                operands.push(new)
-                operands
-            },
+            .AtomicCompareSwap(at:, old:, new:) => Operands.three(at, old, new),
             .Call(callee:, args:) => {
                 mut operands = match callee {
                     .Slot(table:, ..) => Operands.one(table),
@@ -488,6 +572,21 @@ impl Op {
             .FloatToInt(ty:, value:) => Op.FloatToInt(ty:, value: now(value)),
             .FloatToFloat(value) => Op.FloatToFloat(now(value)),
             .Bits(value) => Op.Bits(now(value)),
+            .Vector(op:, lanes:, lhs:, rhs:) => {
+                Op.Vector(op:, lanes:, lhs: now(lhs), rhs: now(rhs))
+            },
+            .VectorShift(op:, lanes:, value:, count:) => {
+                Op.VectorShift(op:, lanes:, value: now(value), count: now(count))
+            },
+            .VectorMulAdd(lanes:, a:, b:, c:) => {
+                Op.VectorMulAdd(lanes:, a: now(a), b: now(b), c: now(c))
+            },
+            .Splat(lanes:, value:) => Op.Splat(lanes:, value: now(value)),
+            .Lookup(table:, places:) => Op.Lookup(table: now(table), places: now(places)),
+            .Select(mask:, yes:, no:) => { Op.Select(mask: now(mask), yes: now(yes), no: now(no)) },
+            .Concat(by:, low:, high:) => Op.Concat(by:, low: now(low), high: now(high)),
+            .Reversed(lanes:, value:) => Op.Reversed(lanes:, value: now(value)),
+            .LaneBits(lanes:, mask:) => Op.LaneBits(lanes:, mask: now(mask)),
             .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
             .Store(access:, to:, value:) => {
                 Op.Store(access:, to: to.by(now), value: now(value))

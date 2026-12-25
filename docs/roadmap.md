@@ -10,14 +10,12 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
-2. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
-3. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
-    AES takes `Simd`.
-4. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-5. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+1. **[`f16`](proposal-f16.md)**, a float of 16 bits.
+2. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+3. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+4. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-6. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+5. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -42,6 +40,10 @@ Taken as the items were built, where their proposals left them open.
 - **The search for a smaller failure takes the low bits of a number first, and then halves what is left**, after the unread numbers are
   cut off. It ends in 36 to 364 tries where the trial took 1,534 to 14,840. Refused: more passes, as
   [Hypothesis](https://github.com/HypothesisWorks/hypothesis/blob/hypothesis-python-6.122.3/hypothesis-python/src/hypothesis/internal/conjecture/shrinker.py) has, until a failure is found that ends too large.
+
+- **The search for a byte in `core` stays one by words**, where the proposal had it go through `Simd` if that gains: it does where the byte is far, and
+  loses up to 1.8 times where it is [near on aarch64](research/2026-12-25-byte-search.md), as at the end of each short line. Refused: words first and
+  vectors after, which lose there too. A program that reads far writes its own loop.
 
 ## Changed
 

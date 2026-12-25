@@ -4,7 +4,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.vec.Vec
 use ir.function.{BlockId, Function}
-use ir.inst.ValueId
+use ir.inst.{Class, ValueId}
 use registers.AnyReg
 
 /// Which registers a function's values are in, and what is written besides its instructions so that
@@ -55,11 +55,14 @@ pub comptime NO_READS: Reads = [None, None, None]
 pub enum Action {
     /// An instruction of the function.
     Inst(value: ValueId),
-    Move(to: AnyReg, from: AnyReg),
+    /// A value of a class.
+    Move(to: AnyReg, from: AnyReg, class: Class),
     /// A value from its place in memory.
     Load(to: AnyReg, value: ValueId),
     /// To the place in memory of a parameter of a block.
     Store(value: ValueId, from: AnyReg),
+    /// The same from the place in memory of another, a word at a time by the general scratch register.
+    CopyWords(to: ValueId, from: ValueId),
     /// A value that is made again: a constant or an address.
     Remake(to: AnyReg, value: ValueId),
     /// The low bytes of a register, to what a call passes on the stack.

@@ -12,14 +12,14 @@ pub(parent) struct Encoding { bytes: &mut Vec[u8] }
 
 /// An instruction whose prefix holds a third register: its table of opcodes, the prefix by which it is
 /// told from others of its opcode, and the opcode.
-@derive(Copy)
+@derive(Copy, Eq)
 pub(parent) struct Vex { pub table: Table, pub prefix: Prefix, pub opcode: u8 }
 
 /// The bytes that an opcode comes after where no such prefix stands for them.
 @derive(Copy, Eq)
 pub(parent) enum Table { X0f, X0f38, X0f3a }
 
-@derive(Copy)
+@derive(Copy, Eq)
 pub(parent) enum Prefix { Nothing, X66, XF3, XF2 }
 
 impl Table {
@@ -44,9 +44,19 @@ impl Prefix {
 }
 
 /// What such a prefix says of how much is read, beside the opcode: 64 bits of a general register or a
-/// float, or 32 bytes of a floating-point register.
+/// float, or 32 bytes of a floating-point register, or both.
 @derive(Copy, Eq)
-pub(parent) enum Size { Least, Wide, Long }
+pub(parent) enum Size { Least, Wide, Long, LongWide }
+
+impl Size {
+    fn is_wide(self: Self) -> bool {
+        self is .Wide | .LongWide
+    }
+
+    fn is_long(self: Self) -> bool {
+        self is .Long | .LongWide
+    }
+}
 
 /// `rbp`'s number, and `r13`'s without its high bit.
 comptime NO_BASE: u8 = 5
@@ -156,16 +166,16 @@ impl Encoding {
     /// whole.
     fn vex_prefix(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, index: u8, rm: u8) {
         let high = (reg >> 3 ^ 1) << 7
-        let long: u8 = if size == Size.Long { 1 } else { 0 }
+        let long: u8 = if size.is_long() { 1 } else { 0 }
         let rest = (15 - second) << 3 | long << 2 | of.prefix.number()
-        if of.table == Table.X0f && size != Size.Wide && index < 8 && rm < 8 {
+        if of.table == Table.X0f && !size.is_wide() && index < 8 && rm < 8 {
             self.byte(0xc5)
             self.byte(high | rest)
             return
         }
         self.byte(0xc4)
         self.byte(high | (index >> 3 ^ 1) << 6 | (rm >> 3 ^ 1) << 5 | of.table.number())
-        self.byte((if size == Size.Wide { 0x80_u8 } else { 0 }) | rest)
+        self.byte((if size.is_wide() { 0x80_u8 } else { 0 }) | rest)
     }
 
     /// An instruction of a register and a place in memory.

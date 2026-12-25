@@ -44,7 +44,7 @@ fn energy(samples: &[f16]) -> f32 {
 - **`exp`, `sin`, `pow` and the others are `f64`'s, rounded to `f16`**, which is the exact result rounded once for every input and every pair.
   Refused: `f32`'s, wrong for 29 inputs; code of its own, faster, until a program needs it. One past the largest is `inf`, so they round by
   `checked_from`, whose `None` is the infinity of that sign, and not by `from`.
-- **`Simd[f16, N]` joins [`Simd[T, N]`](proposal-simd.md) with this type**, native on aarch64, and on x86-64 through `f32`, `mul_add` through `f64`.
+- **`Simd[f16, N]` joins [`Simd[T, N]`](DESIGN.md#several-numbers-at-once) with this type**, native on aarch64, and on x86-64 through `f32`, `mul_add` through `f64`.
   `Simd[f32, 8].from_each(&halves)` widens, and `Simd[f16, 8].from_each(&wide)` rounds and panics as a number's `from`. That loop is what `f16` is
   for: products of two arrays, summed in `f32`, take 1.3 times as long as from `f32`.
 - **A register holds its 16 bits, not its `f32`**, so a copy changes no bit of a NaN. On x86-64 it is loaded and stored by its two bytes, as the
@@ -62,18 +62,12 @@ fn energy(samples: &[f16]) -> f32 {
   module of `core` of their own, and no other file of `core` names the type. `Piece.F16` holds an `f32`, which has the number exactly, and
   `parse_number` hands its bits over as a `T` by a pointer. The cases with `f16` are the compiler in Hype's alone, and `tests/syntax/` has none.
   Refused: the type in both compilers, for what neither uses.
-- **The start of a program on Linux asks for `HWCAP_FPHP` and `HWCAP_ASIMDHP`** beside the atomics. macOS is asked nothing, as every Mac with Apple's
-  processor has it.
 - **What takes one number is tested for all 65,536**, and what takes two for some made pairs in the suite, and for all four billion, seconds of work,
   by who changes it.
 
 ## Batches
 
-1. The new floor, [before the first release](release-roadmap.md), as it stops programs on processors that ran them: these floats on aarch64, and on
-   both the [AES and the product without carries](proposal-simd.md) that `Simd` counts on. The line on aarch64 is `this program needs an ARMv8.1
-   processor that computes on 16-bit floats and has AES, as the Neoverse N1`, and on x86-64 it names AES too. The test of the start lacks each of the
-   bits in turn. `DESIGN.md` and both `codegen/AGENTS.md` state the floor.
-2. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with the editors' lists of types, and
+1. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with the editors' lists of types, and
    in the structs passed [to C by value](DESIGN.md#unsafe-code), where on aarch64 up to four alike go in registers.
-3. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
-4. `Simd[f16, N]`.
+2. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
+3. `Simd[f16, N]`.

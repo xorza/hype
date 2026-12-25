@@ -112,14 +112,27 @@ pub(parent) enum Inst {
     FloatToInt(size: FloatSize, rd: Reg, rn: FpReg),
     /// `vcvtsd2ss` and `vcvtss2sd`: the float of the size `to` nearest that of the other size.
     FloatToFloat(to: FloatSize, rd: FpReg, rn: FpReg),
-    /// `vmovaps`: the low 16 bytes of a floating-point register.
-    MovFp(rd: FpReg, rn: FpReg),
+    /// `vmovaps`: 16 bytes or 32 of a floating-point register, the rest zero.
+    MovFp(block: Block, rd: FpReg, rn: FpReg),
     /// `vmovss` and `vmovsd` from a place, the rest of the register zero, and to one.
     LoadFp(size: FloatSize, rd: FpReg, from: Address),
     StoreFp(size: FloatSize, rn: FpReg, to: Address),
     /// `vmovups`: 16 bytes or 32 from a place, and to one.
     LoadBlock(block: Block, rd: FpReg, from: Address),
     StoreBlock(block: Block, rn: FpReg, to: Address),
+    /// `vpbroadcastw`: two bytes from a place, as often as 16 have them.
+    LoadPair(rd: FpReg, from: Address),
+    /// `vpextrw`: the low two bytes to a place.
+    StorePair(rn: FpReg, to: Address),
+    /// An instruction on the parts of floating-point registers: `rd` is of `rn` and `rm`, or of `rm`
+    /// alone where it takes one, and `rn` is `xmm0`.
+    Packed(of: Vex, size: Size, rd: FpReg, rn: FpReg, rm: FpReg),
+    /// As `Packed`, with a number, which may be that of a third register.
+    PackedBy(of: Vex, size: Size, rd: FpReg, rn: FpReg, rm: FpReg, by: u8),
+    /// A shift of each part of `rn` by a number, `nth` of those that share the opcode.
+    PackedShift(of: Vex, nth: u8, block: Block, rd: FpReg, rn: FpReg, by: u8),
+    /// The highest bit of each part of `rn`, the first part's the lowest.
+    MaskBits(of: Vex, size: Size, rd: Reg, rn: FpReg),
     /// `vzeroupper`: the upper half of every floating-point register is zero.
     ZeroUpper,
     /// `vxorps`: `rd = rn ^ rm`.
@@ -143,7 +156,7 @@ impl Block {
         }
     }
 
-    fn size(self: Self) -> Size {
+    pub(parent) fn size(self: Self) -> Size {
         match self {
             .B16 => Size.Least,
             .B32 => Size.Long,
@@ -615,11 +628,32 @@ impl Inst {
                 out.vex(scalar(from, 0x5a), Size.Least, rd.number, rn.number, rn.number)
             },
             // As a store, `rn` is where a prefix of two bytes holds its high bit.
-            .MovFp(rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
-                out.vex(packed(0x29), Size.Least, rn.number, 0, rd.number)
+            .MovFp(block:, rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
+                out.vex(packed(0x29), block.size(), rn.number, 0, rd.number)
             } else {
-                out.vex(packed(0x28), Size.Least, rd.number, 0, rn.number)
+                out.vex(packed(0x28), block.size(), rd.number, 0, rn.number)
             },
+            .LoadPair(rd:, from:) => {
+                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0x79)
+                out.vex_at(of, Size.Least, rd.number, from)
+            },
+            .StorePair(rn:, to:) => {
+                let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode: 0x15)
+                out.vex_at(of, Size.Least, rn.number, to)
+                out.byte(0)
+            },
+            .Packed(of:, size:, rd:, rn:, rm:) => {
+                out.vex(of, size, rd.number, rn.number, rm.number)
+            },
+            .PackedBy(of:, size:, rd:, rn:, rm:, by:) => {
+                out.vex(of, size, rd.number, rn.number, rm.number)
+                out.byte(by)
+            },
+            .PackedShift(of:, nth:, block:, rd:, rn:, by:) => {
+                out.vex(of, block.size(), nth, rd.number, rn.number)
+                out.byte(by)
+            },
+            .MaskBits(of:, size:, rd:, rn:) => out.vex(of, size, rd.number, 0, rn.number),
             .LoadFp(size:, rd:, from:) => {
                 out.vex_at(scalar(size, 0x10), Size.Least, rd.number, from)
             },

@@ -255,7 +255,16 @@ impl Writer {
             .IntToFloat(..) |
             .FloatToInt(..) |
             .FloatToFloat(..) |
-            .Bits(..) => { },
+            .Bits(..) |
+            .Vector(..) |
+            .VectorShift(..) |
+            .VectorMulAdd(..) |
+            .Splat(..) |
+            .Lookup(..) |
+            .Select(..) |
+            .Concat(..) |
+            .Reversed(..) |
+            .LaneBits(..) => { },
             .Copy(to:, from:, size:) => {
                 let place = self.address(Address.of(from))
                 let written = Written(to: self.address(Address.of(to)), size:)

@@ -1,11 +1,11 @@
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.max
+use core.cmp.{max, min}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{Function, Slot}
-use ir.inst.ValueId
+use ir.inst.{Class, Inst, Op, ValueId}
 use plan.Plan
 
 /// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
@@ -37,7 +37,7 @@ comptime ALIGN: u64 = 16
 comptime WORD: u64 = 8
 
 /// The bytes C keeps of a register of floats.
-comptime WHOLE_FLOAT: u64 = 16
+pub comptime WHOLE_FLOAT: u64 = 16
 
 /// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
 comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
@@ -72,9 +72,10 @@ impl Frame {
         self.spills.clear()
         self.spills.resize(function.insts.len(), None)
         for value in &plan.spilled {
-            end = multiple_from(end, WORD)
+            let bytes = function.insts[*value].class.bytes()
+            end = multiple_from(end, min(bytes, ALIGN))
             self.spills[value.index()] = Some(end)
-            end = saturating_add(end, WORD)
+            end = saturating_add(end, bytes)
         }
         end = multiple_from(end, ALIGN)
         self.saved_floats = end
@@ -89,8 +90,8 @@ impl Frame {
         }
         let saved = WORD * u64.from(plan.saved.len())
         mut came = 0_u64
-        for (offset:, ..) in &plan.came_on_stack {
-            came = max(came, *offset + WORD)
+        for (value:, offset:) in &plan.came_on_stack {
+            came = max(came, *offset + function.insts[*value].class.bytes())
         }
         let size = bounded(end, saved, came) else { return false }
         self.size = size
@@ -137,4 +138,26 @@ test "a frame is a multiple of 16 bytes up to its bound" {
     assert(bounded(16_777_168, 0, 17) == None)
     // A sum of sizes that saturated.
     assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
+}
+
+test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    mut plan = Plan.new(heap)
+    let origin = Id.new(0)
+    for class in &[Class.Word, Class.V256, Class.F32, Class.V128, Class.Word] {
+        plan.spilled.push(function.insts.push(Inst(op: Op.Param, class: *class, origin:)))
+    }
+    let last = plan.spilled[4]
+    plan.spilled.truncate(4)
+    plan.came_on_stack.push((value: last, offset: 40))
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &plan, 8))
+    // From the 8 bytes passed on, a vector at a multiple of 16: 8, 16, 48, 64.
+    let at = [8_u64, 16, 48, 64]
+    for nth in 0..4_usize {
+        assert(frame.spill(plan.spilled[nth]) == at[nth])
+    }
+    assert(frame.size == 80)
+    // Past the frame, and the two words above it.
+    assert(frame.spill(last) == 80 + 16 + 40)
 }

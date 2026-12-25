@@ -152,16 +152,16 @@ impl Running {
     fn step(self: &mut Self, action: Action) -> Result[(), Fault] {
         match action {
             .Inst(value) => self.inst(value),
-            .Move(to:, from:) => self.set(to, self.regs[from.index()]),
+            .Move(to:, from:, ..) => self.set(to, self.regs[from.index()]),
             .Load(to:, value:) => {
-                if !self.plan.is_in_memory[value.index()] {
-                    fail Fault.NotInMemory(value)
-                }
-                let there = match self.memory.get(&value) {
-                    Some(there) => *there,
-                    None => Some(value),
-                }
+                let there = self.in_memory(value)?
                 self.set(to, there)
+            },
+            .CopyWords(to:, from:) => {
+                let there = self.in_memory(from)?
+                self.set(self.registers.scratch, None)?
+                self.memory.insert(to, there).drop()
+                Ok(())
             },
             .Store(value:, from:) => {
                 self.memory.insert(value, self.regs[from.index()]).drop()
@@ -173,6 +173,17 @@ impl Running {
                 Ok(())
             },
         }
+    }
+
+    /// What the place in memory of a value holds.
+    fn in_memory(self: &Self, value: ValueId) -> Result[Option[ValueId], Fault] {
+        if !self.plan.is_in_memory[value.index()] {
+            fail Fault.NotInMemory(value)
+        }
+        Ok(match self.memory.get(&value) {
+            Some(there) => *there,
+            None => Some(value),
+        })
     }
 
     /// Whether the function may write to a register: its caller does not have it back, or it is saved.

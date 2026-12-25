@@ -33,6 +33,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   branch to a block that panics, two more blocks for each `a + b`, which every step walks.
 - **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
   form have one result each. Refused: a run of results for each instruction, an index more to every use.
+- **A `Simd` is taken apart into values of a register's size as the form is built**, 32 bytes on x86-64 and 16 on aarch64, so nothing after
+  knows one that is larger. Refused: a value of any size that `codegen` splits, by which a value is in several registers.
+- **An operation of `Simd` is one instruction of the form where the target has instructions for it, and else the call of its body in
+  `core`.**
 - **A constant and an address are made again wherever they are read**, so where they stand in the form says nothing.
 - **Where an instruction was written is a node of the tree, and no offset**, as the line a panic prints and the one a
   debugger steps to differ, and both come from the node.

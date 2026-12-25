@@ -1,0 +1,74 @@
+//- package
+name = "hype.core"
+//- main
+// An operation on the parts of vectors is an instruction, and one that no processor has is what its
+// body gives.
+@cold fn sum(a: Simd[i32, 8], b: Simd[i32, 8]) -> Simd[i32, 8] { simd_add(a, b) }
+
+// As many registers as hold it, or a part of one.
+@cold fn wide(a: Simd[u64, 8], b: Simd[u64, 8]) -> Simd[u64, 8] { simd_add(a, b) }
+
+@cold fn narrow(a: Simd[u8, 2], b: Simd[u8, 2]) -> Simd[u8, 2] { simd_add(a, b) }
+
+@cold fn product(a: Simd[i8, 16], b: Simd[i8, 16]) -> Simd[i8, 16] { simd_mul(a, b) }
+
+@cold fn filled(a: f32) -> Simd[f32, 4] { simd_filled(a) }
+
+@cold fn total(a: Simd[i16, 32]) -> i16 { simd_sum(a) }
+
+@cold fn bits(a: Simd[u16, 32]) -> u64 { simd_to_bits(a) }
+
+@cold fn few_bits(a: Simd[u16, 4]) -> u64 { simd_to_bits(a) }
+
+@cold fn rotated(a: Simd[u32, 16]) -> Simd[u32, 16] { simd_rotated[u32, 16, 3](a) }
+
+@cold fn few_rotated(a: Simd[u8, 4]) -> Simd[u8, 4] { simd_rotated[u8, 4, 1](a) }
+
+@cold fn reversed(a: Simd[u16, 4]) -> Simd[u16, 4] { simd_reversed(a) }
+
+fn main() {
+    let words: Simd[i32, 8] = Simd(parts: [1, 2, 3, 4, 5, 6, 7, 8])
+    sum(words, words).drop()
+    let longs: Simd[u64, 8] = Simd(parts: [1, 2, 3, 4, 5, 6, 7, 8])
+    wide(longs, longs).drop()
+    narrow(Simd(parts: [1, 2]), Simd(parts: [3, 4])).drop()
+    let bytes: Simd[i8, 16] = simd_filled(3)
+    product(bytes, bytes).drop()
+    filled(1.0).drop()
+    total(simd_filled(1)).drop()
+    bits(simd_filled(1)).drop()
+    few_bits(simd_filled(1)).drop()
+    rotated(simd_filled(1)).drop()
+    few_rotated(simd_filled(1)).drop()
+    reversed(simd_filled(1)).drop()
+}
+
+@lang(simd)
+@derive(Copy)
+pub struct Simd[T: Copy, comptime N: usize] { parts: Array[T, N] }
+
+@intrinsic
+fn simd_filled[T: Copy, comptime N: usize](part: T) -> Simd[T, N] {
+    simd_filled[T, N](part)
+}
+
+@intrinsic
+fn simd_add[T: Copy, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] { a }
+
+@intrinsic
+fn simd_mul[T: Copy, comptime N: usize](a: Simd[T, N], b: Simd[T, N]) -> Simd[T, N] { a }
+
+@intrinsic
+fn simd_sum[T: Copy, comptime N: usize](a: Simd[T, N]) -> T { a.parts[0] }
+
+@intrinsic
+fn simd_to_bits[T: Copy, comptime N: usize](a: Simd[T, N]) -> u64 { 0 }
+
+@intrinsic
+fn simd_rotated[T: Copy, comptime N: usize, comptime BY: usize](a: Simd[T, N]) -> Simd[T, N] { a }
+
+@intrinsic
+fn simd_reversed[T: Copy, comptime N: usize](a: Simd[T, N]) -> Simd[T, N] { a }
+
+@lang(copy)
+pub trait Copy { }
