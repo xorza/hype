@@ -95,6 +95,20 @@ static void check_header(Checker *c, const Implementation *impl) {
                                           "` is an `unsafe trait`, implemented by an `unsafe "
                                           "impl`: no check finds that what it asks holds"));
     }
+    if ((trait->lang == LI_SEND || trait->lang == LI_SYNC) && owner.kind != STRUCT_TYPE &&
+        owner.kind != ENUM_TYPE) {
+        check_error(c, at,
+                    combine(c->arena,
+                            "`Send` and `Sync` are implemented for a struct or an enum: what `",
+                            owner.name, "` holds says whether it is so"));
+    }
+    const Item *sync = c->checked->lang.items[LI_SYNC];
+    if (is_effect(trait) && !trait->exclusive && sync && sync->value.trait->generics.count == 1) {
+        Bound share = goal_for(c->arena, sync->value.trait, owner);
+        share.module = trait->item->module;
+        share.at = trait->item->node;
+        (void)check_requirement(c, at, &share);
+    }
     if (unsized(owner) && !trait->generics.params[0]->unsized) {
         const char *prefix = combine(c->arena, "`", owner.name, "` has no size of its own, and `");
         trait_error(c, trait, span_of(at),

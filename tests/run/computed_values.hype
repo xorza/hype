@@ -1,4 +1,5 @@
 use core.marker.Copy
+use core.mem.size_of
 use core.target
 use core.target.{Arch, Os}
 
@@ -26,6 +27,18 @@ fn row_sum(row: &[Half]) -> Half {
 struct Table { row: &[Half], name: &Str }
 
 comptime TABLE = Table(name: WORDS[1], row: &ROW)
+
+struct Pending[T] { first: Option[T] = None, width: usize = size_of[T]() }
+
+impl[T] Pending[T] {
+    fn add(self: &mut Self, value: T) {
+        self.first = Some(value.move())
+    }
+}
+
+fn pending[T]() -> Pending[T] {
+    Pending()
+}
 
 struct Scale[comptime N: usize] { }
 
@@ -163,6 +176,22 @@ fn main() -> u8 {
     let arch = comptime if target.arch == Arch.Aarch64 { Arch.Aarch64 } else { other_arch() }
     if system != target.os || arch != target.arch {
         return 14
+    }
+    mut item = Pending()
+    if item.first is Some(_) {
+        return 15
+    }
+    item.add(70_u16)
+    if item.width != 2 || (item.first else 0) != 70 {
+        return 16
+    }
+    let another = pending[u32]()
+    if another.width != 4 || (another.first else 8) != 8 {
+        return 17
+    }
+    let explicit = Pending[u8](width: 40, first: Some(2))
+    if explicit.width != 40 || (explicit.first else 0) != 2 {
+        return 18
     }
     0
 }

@@ -38,10 +38,12 @@ typedef enum {
     ADDRESS,
     TO_SLICE,
     ERASE_TYPE,
+    UPCAST_TYPE,
     CAST,
     LENGTH,
     REPEAT_VALUE,
     QUERY_LAYOUT,
+    DYNAMIC_LAYOUT,
     OFFSET,
     ASSEMBLE,
     CALCULATE,
@@ -77,6 +79,7 @@ struct Instruction {
     Operand left, right, third;
     Tag op;
     Function *callee;
+    const Function *contract;
     Operand *args;
     size_t arity;
     size_t constant, method_slot;
@@ -93,8 +96,9 @@ struct BasicBlock {
 };
 struct Mir {
     size_t count, block_count;
-    bool has_moves;
+    bool has_moves, constant_ready;
     size_t *offsets, frame_size;
+    Layout *layouts;
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
@@ -114,12 +118,19 @@ Type written_type(const Instruction *i);
 size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
 void lower_body(Checked *checked, Function *f);
 void lower(Checked *checked, Function *first);
+void show_method(Checked *checked, Function *f);
+void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
 void instantiate_body(Checked *checked, Function *f);
 void check_flow(Function *f, Arena *arena);
+BasicBlock *finalize_mir(Checked *checked, Function *f);
+size_t first_method(const Checked *checked);
+Function *drop_method(Checked *checked, const Function *caller, const Expr *at, Type owner);
+BasicBlock *expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
 void specialize(Checked *checked);
 void check_loans(Function *f, Arena *arena);
 void dump_mir(const Checked *checked, Buffer *out);
+void write_location(Buffer *out, const Function *f, const Expr *at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);
-int interpret(const Checked *checked, Buffer *diagnostics);
+int interpret(const Checked *checked, Buffer *output);

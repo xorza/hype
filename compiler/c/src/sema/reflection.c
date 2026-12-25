@@ -20,6 +20,46 @@ static bool parameter(Checker *c, const Node *n) {
     }
     return false;
 }
+static bool names_parameter(Checker *c, const Node *n) {
+    if (!n) {
+        return false;
+    }
+    for (const Token *t = n->first; t <= n->last; ++t) {
+        const Text word = spelling(c->syntax, t);
+        if (c->function->owner.name && equals(word, "Self")) {
+            return true;
+        }
+        for (size_t i = 0; i < c->generics.count; i++) {
+            if (equals(word, c->generics.params[i]->name)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+static bool chooses_instance(Checker *c, const Node *inner) {
+    if (inner->kind == N_FOR) {
+        return names_parameter(c, required(inner, R_ITERABLE));
+    }
+    if (inner->kind == N_MATCH) {
+        for (const Node *s = child(inner, R_SCRUTINEES); s; s = s->next) {
+            if (names_parameter(c, s)) {
+                return true;
+            }
+        }
+        for (const Node *arm = child(inner, R_ARMS); arm; arm = arm->next) {
+            if (names_parameter(c, child(arm, R_GUARD))) {
+                return true;
+            }
+        }
+    }
+    for (const Node *n = inner; n && n->kind == N_IF; n = child(n, R_OTHERWISE)) {
+        if (names_parameter(c, required(n, R_CONDITION))) {
+            return true;
+        }
+    }
+    return false;
+}
 bool reflects(Checker *c, const Node *node) {
     if (node->kind == N_FIELD && parameter(c, required(node, R_BASE))) {
         const Text name = spelling(c->syntax, token_of(node, R_NAME));
@@ -28,7 +68,8 @@ bool reflects(Checker *c, const Node *node) {
             return true;
         }
     }
-    if (node->kind == N_COMPTIME_LET && parameter(c, required(node, R_VALUE))) {
+    if ((node->kind == N_COMPTIME_LET && names_parameter(c, node)) ||
+        (node->kind == N_COMPTIME && chooses_instance(c, required(node, R_INNER)))) {
         return true;
     }
     for (size_t i = 0; i < node->count; ++i) {

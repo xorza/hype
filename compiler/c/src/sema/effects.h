@@ -11,4 +11,3 @@ void no_reference(Checker *c, const Node *at, const Trait *trait);
 Expr *effect_value(Checker *c, const Node *at, Trait *trait);
 Expr *effect_receiver(Checker *c, const Node *n, Function *f);
 Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect);
-void start_effects(Checked *checked);

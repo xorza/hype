@@ -368,6 +368,12 @@ static void emit(Arm *a, const Instruction *i) {
         }
         break;
     }
+    case DYNAMIC_LAYOUT:
+        arm_operand_address(a, i->left);
+        inst(a, 0xf9400520);
+        inst(a, 0xf9400000U | ((uint32_t)i->constant << 10U));
+        store_result(a, i);
+        break;
     case QUERY_LAYOUT:
         immediate(a, 0, layout_value(i));
         store_result(a, i);
@@ -389,6 +395,17 @@ static void emit(Arm *a, const Instruction *i) {
     case LENGTH:
         length(a, i->left);
         store_result(a, i);
+        break;
+    case UPCAST_TYPE:
+        arm_operand_address(a, i->left);
+        inst(a, 0xf9400120);
+        store(a, i, 0, 8);
+        arm_operand_address(a, i->left);
+        inst(a, 0xf940052a);
+        immediate(a, 12, i->constant);
+        inst(a, 0xf86c694c);
+        inst(a, 0x8b0c0140);
+        store(a, i, 8, 8);
         break;
     case ERASE_TYPE:
         if (i->at->kind == OWN) {

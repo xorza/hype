@@ -235,6 +235,7 @@ static void prepare_frame(Function *f, Arena *arena) {
     Mir *mir = f->mir;
     mir->frame_size = 0;
     mir->offsets = NEW(arena, size_t, mir->count + 1);
+    mir->layouts = NEW(arena, Layout, mir->count);
     for (const Local *l = mir->locals; l; l = l->next) {
         const Layout layout = layout_of(l->type);
         if (layout.size > INT64_MAX) {
@@ -258,6 +259,7 @@ static void prepare_frame(Function *f, Arena *arena) {
             mir->frame_size = align_up(mir->frame_size, layout.alignment);
         }
         mir->offsets[l->slot] = mir->frame_size;
+        mir->layouts[l->slot] = layout;
         if (mir->frame_size > INT64_MAX || layout.size > INT64_MAX - mir->frame_size) {
             mir->frame_size = SIZE_MAX;
         } else {
@@ -290,7 +292,20 @@ void check_flow(Function *f, Arena *arena) {
         }
     }
     check_loans(f, arena);
-    if (!f->invalid) {
-        prepare_frame(f, arena);
+}
+BasicBlock *finalize_mir(Checked *checked, Function *f) {
+    if (!f->mir || f->invalid || f->mir->offsets) {
+        return NULL;
     }
+    Arena *arena = checked->program->arena;
+    check_flow(f, arena);
+    if (f->invalid) {
+        return NULL;
+    }
+    BasicBlock *more = NULL;
+    if (!f->generics.count || f->origin) {
+        more = expand_destructors(checked, f);
+    }
+    prepare_frame(f, arena);
+    return more;
 }

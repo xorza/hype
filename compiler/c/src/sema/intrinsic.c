@@ -28,6 +28,7 @@ typedef enum {
     NEVER_RESULT,
     FMT_ARG,
     OPTION_PTR,
+    OPTION_T_PTR,
     OS_ARG,
     ARCH_ARG,
     SELF_ARG,
@@ -98,7 +99,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
                         V_UNSAFE,
                         T_SLICE_MUT,
                         {{"pointer", T_MUT_PTR}, {"len", WORD}}},
-    [FROM_ADDRESS] = {"from_address", FREE_FUNCTION, 1, V_SAFE, T_MUT_PTR, {{"address", WORD}}},
+    [FROM_ADDRESS] = {"from_address", FREE_FUNCTION, 1, V_SAFE, OPTION_T_PTR, {{"address", WORD}}},
     [SYSCALL] = {"syscall", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [ATOMIC_LOAD] = {"atomic_load", FREE_FUNCTION, 0, V_UNSAFE, U64_ARG, {{"from", U64_PTR}}},
     [ATOMIC_STORE] = {"atomic_store",
@@ -156,17 +157,35 @@ static const Signature signatures[INTRINSIC_COUNT] = {
 };
 #undef SYSTEM_WORDS
 
-static const char *const spellings[] = {
-    [VOID_RESULT] = "()",     [WORD] = "usize",           [SIGNED_WORD] = "isize",
-    [U64_ARG] = "u64",        [BOOL_ARG] = "bool",        [WORD_PTR] = "*mut usize",
-    [BYTE_PTR] = "*u8",       [BYTE_MUT_PTR] = "*mut u8", [U64_PTR] = "*mut u64",
-    [TEXT] = "&Str",          [BYTES] = "&[u8]",          [TEXTS] = "&[&Str]",
-    [NEVER_RESULT] = "Never", [FMT_ARG] = "Fmt",          [OPTION_PTR] = "Option[*mut u8]",
-    [OS_ARG] = "Os",          [ARCH_ARG] = "Arch",        [SELF_ARG] = "Self",
-    [SELF_REF] = "&Self",     [SELF_MUT] = "&mut Self",   [T_ARG] = "T",
-    [T_PTR] = "*T",           [T_MUT_PTR] = "*mut T",     [ARRAY_ARG] = "Array[T, N]",
-    [T_SLICE] = "&[T]",       [T_SLICE_MUT] = "&mut [T]", [OFFSET_RESULT] = "*T",
-    [CAST_RESULT] = "*U"};
+static const char *const spellings[] = {[VOID_RESULT] = "()",
+                                        [WORD] = "usize",
+                                        [SIGNED_WORD] = "isize",
+                                        [U64_ARG] = "u64",
+                                        [BOOL_ARG] = "bool",
+                                        [WORD_PTR] = "*mut usize",
+                                        [BYTE_PTR] = "*u8",
+                                        [BYTE_MUT_PTR] = "*mut u8",
+                                        [U64_PTR] = "*mut u64",
+                                        [TEXT] = "&Str",
+                                        [BYTES] = "&[u8]",
+                                        [TEXTS] = "&[&Str]",
+                                        [NEVER_RESULT] = "Never",
+                                        [FMT_ARG] = "Fmt",
+                                        [OPTION_PTR] = "Option[*mut u8]",
+                                        [OPTION_T_PTR] = "Option[*mut T]",
+                                        [OS_ARG] = "Os",
+                                        [ARCH_ARG] = "Arch",
+                                        [SELF_ARG] = "Self",
+                                        [SELF_REF] = "&Self",
+                                        [SELF_MUT] = "&mut Self",
+                                        [T_ARG] = "T",
+                                        [T_PTR] = "*T",
+                                        [T_MUT_PTR] = "*mut T",
+                                        [ARRAY_ARG] = "Array[T, N]",
+                                        [T_SLICE] = "&[T]",
+                                        [T_SLICE_MUT] = "&mut [T]",
+                                        [OFFSET_RESULT] = "*T",
+                                        [CAST_RESULT] = "*U"};
 static bool owner_matches(Owner owner, Type type) {
     switch (owner) {
     case FREE_FUNCTION:
@@ -220,8 +239,10 @@ static bool matches(const Function *f, Form form, Type actual) {
     case FMT_ARG:
         return is_lang(actual, LI_FMT);
     case OPTION_PTR:
+    case OPTION_T_PTR:
         return is_lang(actual, LI_OPTION) && actual.record->generics.count == 1 &&
-               matches(f, BYTE_MUT_PTR, actual.record->generics.args[0].type);
+               matches(f, form == OPTION_PTR ? BYTE_MUT_PTR : T_MUT_PTR,
+                       actual.record->generics.args[0].type);
     case WORD:
     case SIGNED_WORD:
     case U64_ARG:

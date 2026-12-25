@@ -3,6 +3,26 @@ use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.ops.{Add, AddAssign, Neg}
 
+trait Put[T] {
+    fn put(self: &mut Self, value: T)
+}
+
+struct Slot[T] { value: T }
+
+impl[T] Put[T] for Slot[T] {
+    fn put(self: &mut Self, value: T) {
+        self.value = value.move()
+    }
+}
+
+struct Bus[T] { sink: &mut dyn Put[T] }
+
+impl[T] Bus[T] {
+    fn send(self: &mut Self, value: T) {
+        self.sink.put(value.move())
+    }
+}
+
 trait Read {
     type Value
 
@@ -244,6 +264,14 @@ fn main() -> u8
         if override != 36 || read_effects() != 12 {
             return 14
         }
+    }
+    mut slot = Slot(value: 1_u8)
+    {
+        mut bus = Bus(sink: &mut slot)
+        bus.send(37_u8)
+    }
+    if slot.value != 37 {
+        return 15
     }
     0
 }

@@ -24,6 +24,7 @@ typedef enum {
     RAW_PTR,
     MUT_PTR,
     UNBOUND_INT,
+    INFER_TYPE,
     UNBOUND_FLOAT
 } TypeKind;
 enum { TYPE_LIMIT = 65536 };
@@ -33,6 +34,7 @@ typedef struct Variant Variant;
 typedef struct Item Item;
 typedef struct Function Function;
 typedef struct Type Type;
+typedef struct Variable Variable;
 typedef struct Parameter Parameter;
 typedef struct Bound Bound;
 typedef struct Trait Trait;
@@ -41,6 +43,7 @@ typedef struct Associated Associated;
 typedef struct {
     size_t size, alignment;
 } Layout;
+typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
 struct Type {
     TypeKind kind;
     unsigned bits;
@@ -51,6 +54,8 @@ struct Type {
     const Parameter *parameter;
     const Bound *dynamic;
     Function *signature;
+    Variable *variable;
+    ThreadMarks threads;
 };
 
 struct Parameter {
@@ -60,8 +65,9 @@ struct Parameter {
     Type value_type, fallback;
     Bound *bounds;
     const Associated *projection;
+    Variable *inferred;
     bool reading_default;
-    bool copyable, unsized, must_close, exact;
+    bool copyable, unsized, must_close, exact, indirect;
 };
 
 typedef struct {
@@ -81,8 +87,9 @@ struct Member {
     Type type;
     const Token *at;
     const Node *declaration;
+    struct Constant *fallback;
     const struct Binding *capture;
-    bool captured_by_value;
+    bool captured_by_value, cycle_reported;
     size_t offset, index;
     const Variant *variant;
 };
@@ -105,7 +112,8 @@ struct Record {
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout, derived;
+    bool needs_drop, has_destructor, holds_ref, must_close, non_exhaustive, c_layout, derived;
+    bool recursive;
     Member *members;
     Variant *variants;
     size_t variant_count;
@@ -119,6 +127,7 @@ struct Record {
 
 Type primitive(const char *name);
 bool depends_on_arguments(Type type);
+bool abstract_arguments(Generics args);
 bool reference(Type type);
 bool pointer(Type type);
 bool holds_reference(Type type);
@@ -128,6 +137,8 @@ Type reference_to(Arena *arena, TypeKind kind, Type target);
 bool copyable(Type type);
 bool record_copy(Type type);
 bool needs_drop(Type type);
+bool has_destructor(Type type);
+bool may_destroy(Type type);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);

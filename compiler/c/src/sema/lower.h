@@ -25,6 +25,7 @@ typedef struct {
     enum { ALL_BRANCHES, ONE_BRANCH } branches;
     bool saw_choice;
 } Builder;
+bool lower_comparison_assertion(Builder *b, const Expr *call);
 bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args);
 void jump(Builder *b, BasicBlock *to);
 void cleanup(Builder *b, const Local *storage, const Expr *defer);

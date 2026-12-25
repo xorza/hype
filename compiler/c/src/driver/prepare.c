@@ -19,7 +19,7 @@ bool prepare(Checked *checked) {
     lower(checked, checked->functions);
     specialize(checked);
     for (Function *f = checked->functions; f; f = f->next) {
-        check_flow(f, program->arena);
+        (void)finalize_mir(checked, f);
     }
     return !report_errors(program);
 }

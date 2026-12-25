@@ -1,6 +1,7 @@
 #include "instance.h"
 #include "callable.h"
 #include "dynamic.h"
+#include "inference.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -91,6 +92,7 @@ void infer(Generics g, Type pattern, Type actual) {
         return;
     }
     if (pattern.kind != actual.kind && !(reference(pattern) && reference(actual)) &&
+        !(pointer(pattern) && (reference(actual) || pointer(actual))) &&
         !(pattern.kind == SLICE_TYPE && actual.kind == ARRAY_TYPE)) {
         return;
     }
@@ -102,6 +104,15 @@ void infer(Generics g, Type pattern, Type actual) {
                                  .symbol = actual.parameter});
         }
         infer(g, *pattern.element, *actual.element);
+        return;
+    }
+    if (pattern.kind == DYN_TYPE) {
+        const Bound *bound = dynamic_bound(actual, pattern.dynamic->trait);
+        if (bound) {
+            for (size_t i = 1; i < bound->args.count; i++) {
+                infer(g, pattern.dynamic->args.args[i].type, bound->args.args[i].type);
+            }
+        }
         return;
     }
     if (pattern.kind == FUNCTION_TYPE) {
@@ -138,9 +149,10 @@ void infer(Generics g, Type pattern, Type actual) {
 }
 
 static Argument replace_argument(Arena *arena, Generics g, Argument arg) {
+    arg = resolve_value(arg);
     const Argument *value = argument_for(g, arg.symbol);
     if (value) {
-        return *value;
+        return resolve_value(*value);
     }
     arg.type = substitute(arena, g, arg.type);
     return arg;
@@ -153,7 +165,10 @@ Generics substitute_arguments(Arena *arena, Generics g, Generics original) {
     return args;
 }
 Type substitute(Arena *arena, Generics g, Type pattern) {
-    if (!g.count) {
+    if (pattern.kind == INFER_TYPE) {
+        return resolve_type(arena, pattern);
+    }
+    if (!g.count && !pattern.variable) {
         return pattern;
     }
     if (pattern.kind == FUNCTION_TYPE) {
@@ -162,7 +177,12 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     if (pattern.kind == DYN_TYPE && pattern.dynamic->args.count > 1) {
         Bound bound = *pattern.dynamic;
         bound.args = substitute_arguments(arena, g, bound.args);
-        return object_type(arena, bound);
+        for (size_t i = 1; i < bound.args.count; i++) {
+            if (bound.args.args[i].type.kind == UNKNOWN) {
+                return unknown;
+            }
+        }
+        return thread_type(arena, object_type(arena, bound), pattern.threads);
     }
     if (pattern.kind == TYPE_PARAM) {
         if (pattern.parameter->projection) {
@@ -212,12 +232,73 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
     }
     return pattern;
 }
+typedef enum { FINITE_LAYOUT, PROJECTED_LAYOUT, RECURSIVE_LAYOUT } FieldLayout;
+static FieldLayout field_layout(Type type, size_t depth) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *type.element;
+    }
+    if (type.kind == TYPE_PARAM && type.parameter->projection) {
+        return PROJECTED_LAYOUT;
+    }
+    const Record *r = type.record;
+    if (!r) {
+        return FINITE_LAYOUT;
+    }
+    if (r->recursive || r->state == READING || depth == 128) {
+        return RECURSIVE_LAYOUT;
+    }
+    const Generics g = r->generics;
+    const bool tuple = type.kind == TUPLE_TYPE;
+    const size_t count = tuple ? r->count : g.count;
+    FieldLayout found = FINITE_LAYOUT;
+    for (size_t j = 0; j < count; j++) {
+        if (!tuple && g.params[j]->indirect) {
+            continue;
+        }
+        Type component = tuple ? r->members[j].type : g.args[j].type;
+        const FieldLayout part = field_layout(component, depth + 1);
+        if (part == RECURSIVE_LAYOUT) {
+            return part;
+        }
+        if (part == PROJECTED_LAYOUT) {
+            found = part;
+        }
+    }
+    return found;
+}
+static void invalid_layout(Arena *arena, Record *master, Record *record) {
+    record->layout = (Layout){SIZE_MAX, 1};
+    for (size_t i = 0; i < record->count; i++) {
+        Member *field = &master->members[i];
+        if (field_layout(record->members[i].type, 0) != RECURSIVE_LAYOUT) {
+            continue;
+        }
+        record->recursive = true;
+        if (master->expanding == 1 && !field->cycle_reported && field->at &&
+            field_layout(field->type, 0) == PROJECTED_LAYOUT) {
+            field->cycle_reported = true;
+            const char *message =
+                combine(arena, "this field makes `", record->name,
+                        "` hold itself, by what an `impl` gives for its associated type");
+            diagnose(&master->item->module->syntax,
+                     (Problem){.span = field->at->span, .text = message});
+        }
+    }
+}
 static void fill(Arena *arena, Record *master, Record *record) {
     if (record->state != UNREAD || master->state != COMPLETE) {
         return;
     }
+    // A pointer can name this instance before one of its by-value arguments has a layout.
+    for (size_t i = 0; i < record->generics.count; i++) {
+        if (!record->generics.params[i]->indirect &&
+            !layout_of(record->generics.args[i].type).alignment) {
+            return;
+        }
+    }
     if (master->expanding >= 128 || argument_types(record->generics) >= TYPE_LIMIT) {
         record->layout = (Layout){SIZE_MAX, 1};
+        record->recursive = master->expanding >= 128;
         record->state = COMPLETE;
         return;
     }
@@ -232,6 +313,12 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->must_close = master->must_close;
     record->derived = master->derived;
     record->closure = master->closure;
+    for (size_t i = 0; i < record->generics.count; ++i) {
+        if (holds_reference(record->generics.args[i].type)) {
+            record->holds_ref = true;
+            break;
+        }
+    }
     if (master->derived) {
         derived_fields(record);
     } else {
@@ -248,7 +335,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
         }
     }
     if (!layout_fields(record)) {
-        record->layout = (Layout){SIZE_MAX, 1};
+        invalid_layout(arena, master, record);
     }
     record->state = COMPLETE;
     --master->expanding;
@@ -258,7 +345,7 @@ void fill_instances(Arena *arena, Record *master) {
         fill(arena, master, r);
     }
 }
-Type record_instance(Arena *arena, Record *master, Generics args) {
+static Record *intern_record(Arena *arena, Record *master, Generics args) {
     assert(master);
     Record *r = master;
     while (r && !same_arguments(r->generics, args)) {
@@ -271,12 +358,25 @@ Type record_instance(Arena *arena, Record *master, Generics args) {
                       .name = instance_name(arena, master->item->name, args),
                       .instances = master->instances};
         master->instances = r;
-        fill(arena, master, r);
     }
-    return (Type){.kind = master->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
+    return r;
+}
+static Type instance_type(const Record *r) {
+    return (Type){.kind = r->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .record = r,
                   .name = r->name,
-                  .nested = argument_types(args)};
+                  .nested = argument_types(r->generics),
+                  .variable = open_argument(r->generics)};
+}
+Type reserve_instance(Arena *arena, Record *master, Generics args) {
+    return instance_type(intern_record(arena, master, args));
+}
+Type record_instance(Arena *arena, Record *master, Generics args) {
+    Record *r = intern_record(arena, master, args);
+    if (r != master) {
+        fill(arena, master, r);
+    }
+    return instance_type(r);
 }
 Function *function_instance(Arena *arena, Function *master, Generics args) {
     assert(!master->origin);
@@ -298,6 +398,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->body = NULL;
     f->first_closure = f->last_closure = f->next_closure = NULL;
     f->closure_count = 0;
+    f->variables = NULL;
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {
         f->params[i] = master->params[i];

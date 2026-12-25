@@ -1,8 +1,10 @@
 #include "check.h"
+#include "dynamic.h"
 
 static const Type unknown = {.name = "?"};
 bool can_unsize(Type want, Type found) {
-    if (want.kind == DYN_TYPE && found.kind != DYN_TYPE && found.kind != UNKNOWN) {
+    if (want.kind == DYN_TYPE && found.kind != UNKNOWN &&
+        (found.kind != DYN_TYPE || may_upcast(want, found))) {
         return true;
     }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
@@ -91,7 +93,7 @@ Expr *index_expr(Checker *c, const Node *n, Type want) {
         Type array = arg && arg->kind == N_RANGE ? want : slice_of(c->arena, want);
         base = array_literal(c, of, array, PLACE);
     } else {
-        base = auto_deref(c, check_as(c, of, unknown, PLACE));
+        base = through_boxes(c, check_as(c, of, unknown, PLACE));
     }
     const Type type = base->type;
     if (!arg || arg->next) {

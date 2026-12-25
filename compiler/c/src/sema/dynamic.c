@@ -1,6 +1,8 @@
 #include "dynamic.h"
+#include "base/bytes.h"
 #include "condition.h"
 #include "effects.h"
+#include "inference.h"
 #include "instance.h"
 #include <assert.h>
 #include <string.h>
@@ -33,7 +35,8 @@ Type object_type(Arena *arena, Bound bound) {
     p->type = (Type){.kind = DYN_TYPE,
                      .name = combine(arena, "dyn ", bound_name(arena, &bound), ""),
                      .dynamic = &p->bound,
-                     .nested = argument_types(bound.args)};
+                     .nested = argument_types(bound.args),
+                     .variable = open_argument(bound.args)};
     trait->objects = p;
     Bound *tail = &p->bound;
     for (const Bound *s = trait->supers; s; s = s->next) {
@@ -135,7 +138,11 @@ Type dynamic_type(Checker *c, const Node *n) {
         return unknown;
     }
     const Type type = object_type(c->arena, (Bound){.trait = trait, .args = args});
-    return allowed(c, n, type) ? type : unknown;
+    const ThreadMarks marks = thread_marks(c, n);
+    if (is_effect(trait) && marks) {
+        check_error(c, n, combine(c->arena, "`", type.name, "` is `Send` and `Sync` with no mark"));
+    }
+    return allowed(c, n, type) ? thread_type(c->arena, type, marks) : unknown;
 }
 static Bound concrete(Arena *arena, const Bound *bound, Type owner) {
     Generics args = fresh_arguments(arena, bound->args);
@@ -145,6 +152,10 @@ static Bound concrete(Arena *arena, const Bound *bound, Type owner) {
     }
     return (Bound){.trait = bound->trait, .args = args};
 }
+bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
+    const Bound goal = concrete(c->arena, target.dynamic, owner);
+    return check_requirement(c, n, &goal) && check_threads(c, n, owner, target.threads);
+}
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *want.element;
     if (is_effect(object.dynamic->trait)) {
@@ -153,8 +164,9 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
                             object.dynamic->trait->item->name, "` is made by its name alone"));
         return make_expr(c, n, ERASE, unknown, value);
     }
-    const Bound goal = concrete(c->arena, object.dynamic, *value->type.element);
-    if (!check_requirement(c, n, &goal)) {
+    if (!want.variable && !value->type.variable &&
+        !check_erasure(c, n, object, *value->type.element)) {
+        c->function->invalid = true;
         return make_expr(c, n, ERASE, unknown, value);
     }
     return make_expr(c, n, ERASE, want, value);
@@ -173,7 +185,7 @@ size_t method_slot(const Function *callee) {
     if (!callee || !callee->trait || callee->owner.kind != DYN_TYPE) {
         return 0;
     }
-    size_t slot = 1;
+    size_t slot = TABLE_METHODS;
     for (const Bound *bound = callee->owner.dynamic; bound; bound = bound->next) {
         for (Function *f = bound->trait->methods; f; f = f->next_method) {
             if (!in_table(f)) {
@@ -188,22 +200,11 @@ size_t method_slot(const Function *callee) {
     return 0;
 }
 
-VTable *prepare_table(Checked *checked, Instruction *i) {
-    const bool owning = i->at->kind == OWN;
-    const Type object = owning ? i->at->type : *i->at->type.element;
-    const Type owner = owning ? i->left.type : *i->left.type.element;
-    if (owner.kind == DYN_TYPE) {
-        assert(same_type(owner, object));
-        i->kind = COPY;
-        return NULL;
-    }
-    for (VTable *t = checked->tables; t; t = t->next) {
-        if (same_type(t->object, object) && same_type(t->owner, owner)) {
-            i->table = t;
-            return t;
-        }
-    }
-    size_t count = object.kind == FUNCTION_TYPE ? 2U : 1U;
+size_t first_method(const Checked *checked) {
+    return checked->lang.items[LI_DESTROY] ? TABLE_DROP : TABLE_METHODS;
+}
+static size_t table_count(Type object) {
+    size_t count = TABLE_METHODS + (object.kind == FUNCTION_TYPE ? 1U : 0U);
     for (const Bound *b = object.dynamic; b; b = b->next) {
         for (const Function *f = b->trait->methods; f; f = f->next_method) {
             if (in_table(f)) {
@@ -211,9 +212,30 @@ VTable *prepare_table(Checked *checked, Instruction *i) {
             }
         }
     }
+    return count;
+}
+static VTable *find_table(const Checked *checked, Type object, Type owner) {
+    for (VTable *t = checked->tables; t; t = t->next) {
+        if (same_type(t->object, object) && same_type(t->owner, owner)) {
+            return t;
+        }
+    }
+    return NULL;
+}
+static VTable *table_for(Checked *checked, const Function *caller, const Expr *at, Type object,
+                         Type owner) {
+    VTable *known = find_table(checked, object, owner);
+    if (known) {
+        return known;
+    }
+    const size_t count = table_count(object);
+    size_t words = count;
+    for (const Bound *b = object.dynamic; b && b->next; b = b->next) {
+        ++words;
+    }
     Arena *arena = checked->program->arena;
     const size_t offset = align_up(checked->constants.length, 8);
-    repeat(&checked->constants, 0, offset - checked->constants.length + count * 8);
+    repeat(&checked->constants, 0, offset - checked->constants.length + words * 8);
     VTable *t = NEW(arena, VTable, 1);
     *t = (VTable){.object = object,
                   .owner = owner,
@@ -221,14 +243,20 @@ VTable *prepare_table(Checked *checked, Instruction *i) {
                   .offset = offset,
                   .next = checked->tables,
                   .methods = (Function **)NEW(arena, Function *, count)};
-    t->methods[0] = NULL;
-    i->table = checked->tables = t;
+    const Layout layout = layout_of(owner);
+    unsigned char *data = (unsigned char *)checked->constants.data + offset;
+    write_bits(data + (size_t)TABLE_SIZE * 8, 8, layout.size);
+    write_bits(data + (size_t)TABLE_ALIGNMENT * 8, 8, layout.alignment);
+    t->methods[TABLE_DROP] =
+        checked->lang.items[LI_DESTROY] ? drop_method(checked, caller, at, owner) : NULL;
+    checked->tables = t;
     if (object.kind == FUNCTION_TYPE) {
         assert(owner.record && owner.record->closure);
-        t->methods[1] = function_instance(arena, owner.record->closure, owner.record->generics);
+        t->methods[TABLE_METHODS] =
+            function_instance(arena, owner.record->closure, owner.record->generics);
         return t;
     }
-    size_t slot = 1;
+    size_t slot = TABLE_METHODS;
     for (const Bound *b = object.dynamic; b; b = b->next) {
         Bound bound = concrete(arena, b, owner);
         for (Function *f = b->trait->methods; f; f = f->next_method) {
@@ -246,4 +274,129 @@ VTable *prepare_table(Checked *checked, Instruction *i) {
     }
     assert(slot == t->count);
     return t;
+}
+
+VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) {
+    const bool owning = i->at->kind == OWN;
+    Type object = owning ? i->at->type : *i->at->type.element;
+    Type owner = owning ? i->left.type : *i->left.type.element;
+    // The thread bounds restrict which values may be erased, not the methods they call.
+    object.threads = LOCAL_ONLY;
+    if (owner.kind == DYN_TYPE) {
+        owner.threads = LOCAL_ONLY;
+        if (same_type(owner, object)) {
+            i->kind = COPY;
+            return NULL;
+        }
+        size_t slot = table_count(owner);
+        for (const Bound *b = owner.dynamic->next; b; b = b->next, slot++) {
+            if (b->trait == object.dynamic->trait) {
+                i->kind = UPCAST_TYPE;
+                i->constant = slot * 8;
+                return NULL;
+            }
+        }
+        assert(caller->module->syntax.error_count);
+        return NULL;
+    }
+    Arena *arena = checked->program->arena;
+    const VTable *old = checked->tables;
+    VTable *table = table_for(checked, caller, i->at, object, owner);
+    i->table = table;
+    if (old == checked->tables || !object.dynamic) {
+        return table;
+    }
+    // Each bound already includes its transitive supertraits. Reserve all their tables
+    // before writing relative offsets so a diamond shares the table of its base.
+    for (const Bound *b = object.dynamic->next; b; b = b->next) {
+        (void)table_for(checked, caller, i->at, object_type(arena, *b), owner);
+    }
+    for (const VTable *t = checked->tables; t != old; t = t->next) {
+        size_t slot = t->count;
+        for (const Bound *b = t->object.dynamic->next; b; b = b->next, slot++) {
+            const VTable *sup = find_table(checked, object_type(arena, *b), owner);
+            assert(sup);
+            unsigned char *data = (unsigned char *)checked->constants.data + t->offset;
+            write_bits(data + slot * 8, 8, sup->offset - t->offset);
+        }
+    }
+    return table;
+}
+Type boxed_type(Type box) {
+    if (!is_lang(box, LI_BOX) || box.record->count != 2 ||
+        box.record->members[0].type.kind != MUT_PTR) {
+        return unknown;
+    }
+    return *box.record->members[0].type.element;
+}
+static bool weaker(Type target, Type source) {
+    return target.threads == LOCAL_ONLY || source.threads == BOTH_MARKS ||
+           target.threads == source.threads;
+}
+bool may_upcast(Type target, Type source) {
+    if (source.kind != DYN_TYPE || target.kind != DYN_TYPE) {
+        return false;
+    }
+    const Bound *sup = dynamic_bound(source, target.dynamic->trait);
+    return sup && same_arguments(sup->args, target.dynamic->args);
+}
+Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
+    const Type from = value->type;
+    Type given = from, target = want;
+    const bool box = is_lang(want, LI_BOX);
+    if (box) {
+        given = boxed_type(from);
+        target = boxed_type(want);
+        if (!unsized(target) || given.kind == UNKNOWN ||
+            !same_type(want.record->members[1].type, from.record->members[1].type)) {
+            return value;
+        }
+    } else if (reference(want) && want.kind == from.kind) {
+        given = *from.element;
+        target = *want.element;
+    }
+    if (given.kind == target.kind && (given.kind == DYN_TYPE || given.kind == FUNCTION_TYPE)) {
+        if (!weaker(target, given)) {
+            if (target.kind == DYN_TYPE && target.dynamic->trait != given.dynamic->trait &&
+                may_upcast(target, given)) {
+                (void)check_threads(c, n, given, target.threads);
+                return make_expr(c, n, UNMARK, want, value);
+            }
+            return value;
+        }
+        if (target.threads != given.threads) {
+            given.threads = target.threads;
+            if (same_type(given, target)) {
+                return make_expr(c, n, UNMARK, want, value);
+            }
+        }
+        if (target.kind == DYN_TYPE && given.dynamic != target.dynamic &&
+            dynamic_bound(given, target.dynamic->trait)) {
+            if (!may_upcast(target, given)) {
+                (void)check_erasure(c, n, target, given);
+                return make_expr(c, n, ERASE, unknown, value);
+            }
+            return make_expr(c, n, ERASE, want, value);
+        }
+    }
+    if (!box) {
+        return value;
+    }
+    if (target.kind == SLICE_TYPE && given.kind == ARRAY_TYPE && can_unsize(target, given)) {
+        return make_expr(c, n, UNSIZE, want, value);
+    }
+    if (target.kind == DYN_TYPE && given.kind != DYN_TYPE && !unsized(given)) {
+        if (!check_erasure(c, n, target, given)) {
+            c->function->invalid = true;
+        }
+        return make_expr(c, n, ERASE, want, value);
+    }
+    if (target.kind == FUNCTION_TYPE && given.record && given.record->closure) {
+        require_type(c, n, target.signature->result, given.record->closure->result);
+        if (!check_threads(c, n, given, target.threads)) {
+            c->function->invalid = true;
+        }
+        return make_expr(c, n, ERASE, want, value);
+    }
+    return value;
 }

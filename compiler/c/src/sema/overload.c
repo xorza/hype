@@ -114,7 +114,7 @@ static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
             continue;
         }
         const Type ty = substitute(c->arena, args, header.args[1].type);
-        if (lang == LI_INDEX && range(ty) != (at->kind == N_RANGE)) {
+        if (lang == LI_INDEX && (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : range(ty))) {
             continue;
         }
         if (found.kind != UNKNOWN) {
@@ -188,6 +188,11 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     Type want = compare ? type : rhs_hint(c, op.lang, type, rhs);
     Expr *right = operator_argument(c, rhs, want);
     const Type other = compare ? unknown : right->type;
+    if (!c->checked->lang.items[op.lang]) {
+        (void)required_trait(c, n, op.lang);
+        left->next = right;
+        return call_expr(c, n, NULL, left);
+    }
     if (compare) {
         left = borrow(c, left->node, left, SHARED_REF);
         right = borrow(c, right->node, right, SHARED_REF);
@@ -311,4 +316,40 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
                             : assign_operator(&builder, value, call->target);
     *call = (Instruction){.kind = GOTO, .target = first};
     return true;
+}
+// A built-in reached through a trait object needs an entry in its table.
+void operator_method_body(Checked *checked, Function *f) {
+    Bound goal = {.trait = f->trait, .args = f->generics};
+    goal.args.count = f->impl_count;
+    Arena *arena = checked->program->arena;
+    if (!f->impl_count || select_impl(arena, &goal).kind != BUILT_IN) {
+        return;
+    }
+    Mir *mir = NEW(arena, Mir, 1);
+    *mir = (Mir){0};
+    Builder b = {.arena = arena, .mir = mir, .checked = checked, .function = f};
+    add_local(arena, mir, f->result, NULL);
+    Operand *args = NEW(arena, Operand, f->arity);
+    for (size_t j = 0; j < f->arity; j++) {
+        Type type = f->params[j].type;
+        args[j] = (Operand){.type = type, .slot = add_local(arena, mir, type, NULL)};
+    }
+    Expr *op = NEW(arena, Expr, 1);
+    *op = (Expr){.kind = CALL, .node = f->node, .type = f->result, .value.callee = f};
+    BasicBlock *start = fresh(&b), *done = fresh(&b);
+    place(&b, start);
+    Instruction *call = emit(&b, (Instruction){.kind = INVOKE,
+                                               .at = op,
+                                               .dest = 0,
+                                               .callee = f,
+                                               .args = args,
+                                               .arity = f->arity,
+                                               .target = done});
+    place(&b, done);
+    emit(&b, (Instruction){.kind = RET});
+    if (lower_operator(checked, mir, call)) {
+        f->body = op;
+        f->mir = mir;
+        finish_body(checked, f);
+    }
 }

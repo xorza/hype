@@ -1,12 +1,15 @@
 #pragma once
 #include "check.h"
 
-Expr *keep_result(Checker *c, const unsigned char *bytes);
+bool standalone_constant(const Function *f);
+Expr *keep_result(Checker *c);
 bool type_name(const Item *item);
 bool starts_type(Checker *c, const Node *n);
 Type named_type(Checker *c, const Item *item, const Node *at);
 const Item *constant_item(Checker *c, const Node *n);
 Constant *constant_definition(Checker *c, const Node *n, const Token *id, const char *name);
+Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g);
+void collect_defaults(Checked *checked, const Record *record);
 Expr *associated_value(Checker *c, const Node *n);
 void collect_constant(Checked *checked, const Item *item);
 void compute_item(Checker *c, const Item *item, const Node *at);

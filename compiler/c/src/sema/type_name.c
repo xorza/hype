@@ -148,8 +148,12 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         name->state = EVALUATED;
     }
     Type type = name->type;
-    if (type.record && type.record->item && !c->indirect &&
-        declared_type(c, type.record->item, at).kind == UNKNOWN) {
+    Type element = type;
+    while (element.kind == ARRAY_TYPE) {
+        element = *element.element;
+    }
+    if (element.record && element.record->item && !c->indirect &&
+        declared_type(c, element.record->item, at).kind == UNKNOWN) {
         return (Type){.name = "?"};
     }
     return type;

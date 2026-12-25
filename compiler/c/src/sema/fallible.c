@@ -1,5 +1,8 @@
 #include "check.h"
+#include "comptime.h"
+#include "inference.h"
 #include "instance.h"
+#include "traits.h"
 
 static bool holds(Type type, Lang lang) {
     if (!is_lang(type, lang)) {
@@ -24,11 +27,11 @@ Expr *fail_expr(Checker *c, const Node *n) {
     if (c->deferred) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
-    } else if (!c->function->constant && holds(result, LI_RESULT)) {
+    } else if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
         const Type error = result.record->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (c->function->constant || result.kind != UNKNOWN) {
+    } else if (standalone_constant(c->function) || result.kind != UNKNOWN) {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
@@ -137,14 +140,38 @@ static Expr *wrong_type(Checker *c, const Node *n, Type type) {
     }
     return make_expr(c, n, MATCH, unknown, NULL);
 }
+static Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
+    if (same_type(expected, held->type) ||
+        ((expected.variable || held->type.variable) && equate(expected, held->type))) {
+        return held;
+    }
+    const Item *item = c->checked->lang.items[LI_FROM];
+    Trait *trait = item ? item->value.trait : NULL;
+    Function *method = trait && trait->generics.count == 2 ? method_of(trait, "from") : NULL;
+    if (method) {
+        signature(c->checked, method);
+        if (!method->invalid && method->generics.count == 2 && method->arity == 1) {
+            Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, trait->generics)};
+            goal.args.args[0].type = expected;
+            goal.args.args[1].type = held->type;
+            if (check_requirement(c, n, &goal)) {
+                Expr *converted = make_expr(c, n, CALL, expected, held);
+                converted->value.callee = function_instance(c->arena, method, goal.args);
+                (void)resolve_method(c->arena, converted->value.callee);
+                return converted;
+            }
+            c->function->invalid = true;
+            return held;
+        }
+    }
+    const char *head = combine(c->arena, "`", expected.name, "` does not implement `From[");
+    check_error(c, n, combine(c->arena, head, held->type.name, "]`"));
+    return held;
+}
 static Expr *early_return(Checker *c, const Node *n, Type result, Expr *error) {
     Expr *held = error ? field_value(c, n, error) : NULL;
     if (held) {
-        const Type expected = result.record->members[1].type;
-        if (!same_type(expected, held->type)) {
-            const char *head = combine(c->arena, "`", expected.name, "` does not implement `From[");
-            check_error(c, n, combine(c->arena, head, held->type.name, "]`"));
-        }
+        held = convert_error(c, n, result.record->members[1].type, held);
     }
     return make_expr(c, n, RETURN, primitive("Never"), make_variant(c, n, result, 1, held));
 }
@@ -160,7 +187,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
-        if (c->function->constant || !holds(c->function->result, expected)) {
+        if (standalone_constant(c->function) || !holds(c->function->result, expected)) {
             diagnose(c->syntax,
                      (Problem){.span = op->span,
                                .text = option ? "`?` on an `Option` returns its `None`, and what "

@@ -1,4 +1,5 @@
 #include "loans.h"
+#include "traits.h"
 #include <assert.h>
 #include <string.h>
 
@@ -97,8 +98,14 @@ static size_t param_depth(Type type, const Parameter *p) {
         }
         type = *type.element;
     }
-    if (type.kind == TYPE_PARAM && type.parameter == p) {
-        return depth;
+    if (type.kind == TYPE_PARAM) {
+        if (type.parameter == p) {
+            return depth;
+        }
+        if (type.parameter->projection &&
+            param_depth(projection_owner(type.parameter), p) != SIZE_MAX) {
+            return depth;
+        }
     }
     if (type.record) {
         const Record *r = type.record;
@@ -115,7 +122,7 @@ static size_t param_depth(Type type, const Parameter *p) {
 }
 // The same type parameter can pass references between arguments through a mutable borrow.
 static const Origin *relate_arguments(Loans *loans, const Instruction *i) {
-    const Function *f = i->callee;
+    const Function *f = i->contract ? i->contract : i->callee;
     const Function *decl = f->origin;
     const Origin *result = NULL;
     for (size_t k = 0; k < f->generics.count; k++) {
@@ -166,7 +173,8 @@ static const Origin *origins_of(Loans *loans, const Instruction *i) {
         return borrowed(loans, i);
     }
     const Origin *set = NULL;
-    if (i->kind == COPY || i->kind == ERASE_TYPE || i->kind == TO_SLICE || i->kind == CAST) {
+    if (i->kind == COPY || i->kind == ERASE_TYPE || i->kind == UPCAST_TYPE || i->kind == TO_SLICE ||
+        i->kind == CAST) {
         return of_value(loans, NULL, i->left, 0, 0);
     }
     if (i->kind == ASSEMBLE) {
@@ -175,8 +183,9 @@ static const Origin *origins_of(Loans *loans, const Instruction *i) {
         }
     }
     if (i->kind == INVOKE) {
-        for (size_t n = 0; n < i->callee->arity; ++n) {
-            const Binding *b = &i->callee->params[n];
+        const Function *f = i->contract ? i->contract : i->callee;
+        for (size_t n = 0; n < f->arity; ++n) {
+            const Binding *b = &f->params[n];
             if (b->source != NO_BORROW) {
                 const unsigned depth = b->source == BORROW_INNER ? 1U : 0U;
                 set =
@@ -193,7 +202,9 @@ static void step(Loans *loans, const Point *point, bool report) {
     }
     const bool storing =
         i->kind <= INVOKE && i->dest != SIZE_MAX && holds_reference(loans->locals[i->dest]->type);
-    const Origin *set = i->kind == INVOKE && i->callee->origin ? relate_arguments(loans, i) : NULL;
+    const Origin *set = i->kind == INVOKE && (i->contract ? i->contract : i->callee)->origin
+                            ? relate_arguments(loans, i)
+                            : NULL;
     if (storing) {
         set = merge(loans->arena, set, origins_of(loans, i));
         if (report && set) {
@@ -287,7 +298,7 @@ static bool uses_references(const Mir *mir) {
     return false;
 }
 void check_loans(Function *f, Arena *arena) {
-    if (f->origin || !uses_references(f->mir)) {
+    if (!f->body || f->origin || !uses_references(f->mir)) {
         return;
     }
     const ArenaMark mark = arena_mark(arena);

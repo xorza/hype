@@ -1,4 +1,5 @@
 #include "check.h"
+#include "instance.h"
 
 bool array_place(const Expr *value) {
     while (value->kind == PROJECT) {
@@ -27,6 +28,37 @@ bool taken_in_guard(Checker *c, const Expr *place) {
                         "` is taken here: it is the arm's once the guard holds"));
     return true;
 }
+static Function *box_access(Checker *c, const Item *access, Expr *lent) {
+    Function *f = access->value.function;
+    signature(c->checked, f);
+    if (f->arity != 1 || f->invalid) {
+        return NULL;
+    }
+    Generics args = fresh_arguments(c->arena, f->generics);
+    infer(args, f->params[0].type, lent->type);
+    if (!inferred(args)) {
+        return NULL;
+    }
+    return function_instance(c->arena, f, args);
+}
+static Expr *mutable_box(Checker *c, Expr *call) {
+    const Item *get = c->checked->lang.items[LI_BOX_GET];
+    if (!get || call->kind != CALL || !call->value.callee ||
+        call->value.callee->origin != get->value.function || !call->first ||
+        call->first->kind != BORROW) {
+        return NULL;
+    }
+    Expr *lent = call->first;
+    Expr *base = lent->first;
+    const Item *access = require_lang(c->syntax, &c->checked->lang, LI_BOX_GET_MUT,
+                                      span_of(base->node), "the value of a `Box` is changed by");
+    lent->type = reference_to(c->arena, MUT_REF, base->type);
+    lent->value.reserved = true;
+    Function *method = access ? box_access(c, access, lent) : NULL;
+    call->value.callee = method;
+    call->type = method ? method->result : (Type){.name = "?"};
+    return base;
+}
 void changeable(Checker *c, Expr *place, Change change) {
     Expr *base = place;
     bool indirect = false;
@@ -41,9 +73,16 @@ void changeable(Checker *c, Expr *place, Change change) {
                 }
                 return;
             }
+            Expr *box = mutable_box(c, base->first);
+            if (box) {
+                base = box;
+                change = BORROW_VALUE;
+                continue;
+            }
             Expr *index = mutable_index(c, base->first);
             if (index) {
                 base = index;
+                change = BORROW_VALUE;
                 indirect = false;
                 continue;
             }
@@ -96,6 +135,16 @@ Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind) {
 }
 Expr *deref(Checker *c, const Node *n, Expr *value) {
     Type type = value->type;
+    const Item *get = c->checked->lang.items[LI_BOX_GET];
+    if (get && is_lang(type, LI_BOX)) {
+        Expr *lent = borrow(c, value->node, value, SHARED_REF);
+        Function *method = box_access(c, get, lent);
+        if (method && reference(method->result)) {
+            value = make_expr(c, n, CALL, method->result, lent);
+            value->value.callee = method;
+            type = value->type;
+        }
+    }
     if (pointer(type)) {
         if (!c->in_unsafe) {
             diagnose(
@@ -120,6 +169,17 @@ Expr *deref(Checker *c, const Node *n, Expr *value) {
 Expr *auto_deref(Checker *c, Expr *value) {
     while (reference(value->type)) {
         value = deref(c, value->node, value);
+    }
+    return value;
+}
+Expr *through_boxes(Checker *c, Expr *value) {
+    value = auto_deref(c, value);
+    for (size_t depth = 0; is_lang(value->type, LI_BOX); depth++) {
+        if (depth == 256) {
+            check_error(c, value->node, "more than 256 nested boxes");
+            return make_expr(c, value->node, DEREF, (Type){.name = "?"}, value);
+        }
+        value = auto_deref(c, deref(c, value->node, value));
     }
     return value;
 }

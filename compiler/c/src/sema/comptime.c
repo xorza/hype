@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "condition.h"
 #include "dynamic.h"
+#include "inference.h"
 #include "instance.h"
 #include "interpret.h"
 #include "reflection.h"
@@ -42,6 +43,17 @@ void collect_constant(Checked *checked, const Item *item) {
     value->function = f;
     enqueue(checked, f);
 }
+void collect_defaults(Checked *checked, const Record *record) {
+    for (size_t i = 0; i < record->count; i++) {
+        const Member *field = &record->members[i];
+        if (field->fallback) {
+            collect_constant(checked, field->fallback->item);
+            Function *f = field->fallback->function;
+            f->generics = record->generics;
+            f->result = field->type;
+        }
+    }
+}
 static void cycle(Syntax *syntax, const Item *item, const Node *at) {
     diagnose(syntax,
              (Problem){.span = span_of(at),
@@ -82,7 +94,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
             return false;
         }
     }
-    if (f->mir && !f->mir->offsets) {
+    if (f->mir && !f->mir->constant_ready) {
         Pending *more = NEW(c->arena, Pending, 1);
         *more = (Pending){.function = f};
         (*tail)->next = more;
@@ -99,16 +111,17 @@ static bool prepare_calls(Checker *c) {
         if (caller->invalid) {
             return false;
         }
-        if (!caller->mir || caller->mir->offsets) {
+        if (!caller->mir || caller->mir->constant_ready) {
             continue;
         }
+        caller->mir->constant_ready = true;
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             for (Instruction *i = block->first; i; i = i->next) {
                 if (i->kind != ERASE_TYPE) {
                     continue;
                 }
-                const VTable *t = prepare_table(c->checked, i);
-                for (size_t k = 1; t && k < t->count; k++) {
+                const VTable *t = prepare_table(c->checked, caller, i);
+                for (size_t k = first_method(c->checked); t && k < t->count; k++) {
                     if (!prepare_function(c, caller, t->methods[k], i, &tail)) {
                         return false;
                     }
@@ -129,7 +142,14 @@ static bool prepare_calls(Checker *c) {
                 return false;
             }
         }
-        check_flow(caller, c->arena);
+        const BasicBlock *added = finalize_mir(c->checked, caller);
+        for (const BasicBlock *b = added; b; b = b->next) {
+            Instruction *i = b->last;
+            if (i->kind == INVOKE && !i->method_slot &&
+                !prepare_function(c, caller, i->callee, i, &tail)) {
+                return false;
+            }
+        }
         if (caller->invalid) {
             return false;
         }
@@ -178,10 +198,13 @@ static void failed(Checker *c, Execution result) {
             "");
         problem.note = "called here";
         break;
-    case INVALID_REFERENCE:
-        problem.text = combine(c->arena, name, "uses an invalid reference", "");
+    case INVALID_REFERENCE: {
+        const Text before = {name, strlen(name) - 1};
+        problem.text =
+            combine(c->arena, copy_text(c->arena, before), ": ", undefined_message(result.why));
         problem.note = "here";
         break;
+    }
     }
     if (problem.note && !problem.note_file) {
         problem.note_file = &result.function->module->syntax.file;
@@ -190,13 +213,62 @@ static void failed(Checker *c, Execution result) {
     diagnose(c->syntax, problem);
 }
 
+bool standalone_constant(const Function *f) {
+    return f->constant && !f->arity;
+}
+static bool heap_function(Checker *c, const Node *fn, const Node *stated) {
+    const Node *shape = required(fn, R_SIGNATURE);
+    const Node *param = child(shape, R_PARAMS);
+    const Node *more = param ? param->next : NULL;
+    if (!more) {
+        more = child(shape, R_FROM);
+    }
+    if (!more) {
+        more = child(shape, R_USES);
+    }
+    if (!more) {
+        more = child(shape, R_MARKS);
+    }
+    if (!more) {
+        more = stated;
+    }
+    if (!more && (!param || param->kind != N_PARAM)) {
+        more = param ? param : shape;
+    }
+    Type heap = unknown;
+    if (!more) {
+        heap = read_type(c, required(param, R_TY));
+        if (heap.kind == UNKNOWN) {
+            return false;
+        }
+        if (!is_lang(heap, LI_HEAP)) {
+            more = param;
+        }
+    }
+    if (more) {
+        check_error(
+            c, more,
+            "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else");
+        return false;
+    }
+    Function *f = c->function;
+    f->params = bind_name(c, token_of(param, R_NAME), heap);
+    f->params->slot = 1;
+    f->params->mutable = tag_of(param, R_MUTABILITY) == V_MUTABLE;
+    f->arity = 1;
+    const Node *ret = child(shape, R_RET);
+    f->result = ret ? read_type(c, ret) : (Type){.kind = UNIT, .name = "()"};
+    return f->result.kind != UNKNOWN;
+}
 static void evaluate(Checker *c) {
     Function *f = c->function;
     Constant *constant = f->constant;
     const Node *n = f->node->kind == N_COMPTIME ? required(f->node, R_INNER) : f->node;
     const size_t before = c->syntax->error_count;
     const Node *value = n;
-    if (n->kind == N_IF || n->kind == N_WHEN) {
+    if (n->kind == N_FIELD_DECL) {
+        value = required(n, R_DEFAULT);
+    } else if (n->kind == N_IF || n->kind == N_WHEN) {
         value = required(n, R_CONDITION);
         f->result = primitive("bool");
     } else if (n->kind == N_MATCH) {
@@ -205,7 +277,15 @@ static void evaluate(Checker *c) {
     } else {
         value = required(n, R_VALUE);
         const Node *type = child(n, R_TY);
-        if (type) {
+        if (value->kind == N_COMPTIME_FN) {
+            c->exposure = tag_of(n, R_VISIBILITY);
+            if (!heap_function(c, value, type)) {
+                f->invalid = true;
+                return;
+            }
+            c->exposure = V_PRIVATE;
+            value = required(value, R_BODY);
+        } else if (type) {
             c->exposure = tag_of(n, R_VISIBILITY);
             f->result = read_type(c, type);
             c->exposure = V_PRIVATE;
@@ -223,7 +303,11 @@ static void evaluate(Checker *c) {
         }
         return;
     }
-    f->body = check_as(c, value, f->result, GIVEN);
+    const Expect expect = standalone_constant(f)   ? GIVEN
+                          : f->result.kind == UNIT ? DISCARD
+                                                   : RETURNED;
+    f->body = check_as(c, value, f->result, expect);
+    settle_body(c);
     if (f->result.kind == UNKNOWN) {
         f->result = f->body->type;
     }
@@ -247,7 +331,7 @@ static void evaluate(Checker *c) {
         f->invalid = true;
         return;
     }
-    constant->value = keep_result(c, result.bytes);
+    constant->value = keep_result(c);
     if (!constant->value) {
         f->invalid = true;
         return;
@@ -283,7 +367,11 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     }
     constant->state = EVALUATING;
     c->checked->constant_depth++;
+    const size_t first = inner.syntax->problem_count;
     evaluate(&inner);
+    if (inner.function->origin) {
+        instance_notes(inner.syntax, first, inner.function->name, NULL, (Span){0});
+    }
     c->checked->constant_depth--;
     constant->state = EVALUATED;
 }
@@ -374,10 +462,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
                                       .note = "declared here"});
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    if (!g.count) {
-        return computed(c, f->constant, n);
-    }
-    if (!c->function) {
+    if (g.count && !c->function) {
         diagnose(c->syntax, (Problem){.span = id->span,
                                       .text = "this is computed for the arguments of its `impl` "
                                               "block, so it is no argument of a type",
@@ -385,6 +470,12 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
                                       .note_span = at->span,
                                       .note = "declared here"});
         return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    return constant_instance(c, n, f, g);
+}
+Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
+    if (!g.count) {
+        return computed(c, f->constant, n);
     }
     if (f->constant->state == EVALUATING && f->result.kind == UNKNOWN) {
         cycle(c->syntax, f->constant->item, n);
@@ -405,8 +496,10 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
             (Constant){.item = item, .function = instance, .kind = CONSTANT_VALUE};
         item->value.constant = instance->constant;
     }
-    if (depends_on_arguments(owner)) {
-        c->function->per_instance = true;
+    if (abstract_arguments(g)) {
+        if (!open_argument(g)) {
+            c->function->per_instance = true;
+        }
         Expr *e = make_expr(c, n, GLOBAL, instance->result, NULL);
         e->named = instance->constant;
         return e;

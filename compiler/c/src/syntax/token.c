@@ -117,6 +117,21 @@ Kind punctuation(Text rest, size_t *length) {
     return T_INVALID;
 }
 
+void instance_notes(Syntax *s, size_t first, const char *name, const Source *file, Span span) {
+    if (s->problem_count == first) {
+        return;
+    }
+    const char *message = combine(s->arena, "found in the instance `", name, "`");
+    for (size_t i = first; i < s->problem_count; i++) {
+        Problem *issue = &s->problems[i];
+        Note *notes = NEW(s->arena, Note, issue->note_count + 1);
+        if (issue->note_count) {
+            memcpy(notes, issue->more_notes, issue->note_count * sizeof(*notes));
+        }
+        notes[issue->note_count++] = (Note){.file = file, .span = span, .text = message};
+        issue->more_notes = notes;
+    }
+}
 void diagnose(Syntax *s, Problem problem) {
     if (s->problem_count == s->capacity) {
         s->capacity = s->capacity ? s->capacity * 2 : 8;
@@ -342,15 +357,15 @@ void report(Syntax *s, Buffer *out) {
         if (issue->note) {
             const Text note = {issue->note, strlen(issue->note)};
             render(issue->note_file, issue->note_span, "note", note, out);
-            for (size_t j = 0; j < issue->note_count; j++) {
-                const Note next = issue->more_notes[j];
-                if (next.file) {
-                    render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
-                } else {
-                    write_string(out, "note: ");
-                    write_string(out, next.text);
-                    repeat(out, '\n', 1);
-                }
+        }
+        for (size_t j = 0; j < issue->note_count; j++) {
+            const Note next = issue->more_notes[j];
+            if (next.file) {
+                render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
+            } else {
+                write_string(out, "note: ");
+                write_string(out, next.text);
+                repeat(out, '\n', 1);
             }
         }
     }

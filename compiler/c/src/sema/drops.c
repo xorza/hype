@@ -123,7 +123,13 @@ static void end_drop(const Flow *flow, BasicBlock *out, Mir *extra, const Instru
         emit(arena, after, (Instruction){.kind = GOTO, .target = i->target});
     }
     for (const Step *step = last; step; step = step->previous) {
-        Instruction end = {.kind = DESTROY, .dest = i->dest, .field = step->field, .target = after};
+        const Type type = step->field && step->field->kind == FIELD_PATH ? step->field->member->type
+                                                                         : i->left.type;
+        Instruction end = {.kind = DESTROY,
+                           .left = {.type = type},
+                           .dest = i->dest,
+                           .field = step->field,
+                           .target = after};
         if (step->guard) {
             BasicBlock *drop = additional(arena, extra);
             emit(arena, drop, end);

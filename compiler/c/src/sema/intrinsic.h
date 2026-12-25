@@ -1,6 +1,9 @@
 #pragma once
 #include "type.h"
 
+#define RANDOM_BITS UINT64_C(0x243f6a8885a308d3)
+enum { START_WORDS = 7 };
+
 typedef enum {
     NO_INTRINSIC,
     TARGET_OS,

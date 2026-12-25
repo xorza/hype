@@ -9,6 +9,10 @@ struct Associated {
     Associated *next;
 };
 
+Type projection_owner(const Parameter *p) {
+    return p->projection->goal.args.args[0].type;
+}
+
 static const Type unknown = {.name = "?"};
 
 static const Node *declaration(const Trait *trait, const char *name) {
@@ -75,9 +79,15 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                  .module = m,
                  .syntax = &m->syntax,
                  .generics = impl->generics,
-                 .function = &owner};
+                 .function = &owner,
+                 .associated_value = value};
     assoc->type = type_expression(&c, value);
     assoc->resolving = false;
+    // Substituting a field can ask for this very type. Publish its name before its fields.
+    const Record *r = assoc->type.record;
+    if (r && r->item && r->state == UNREAD) {
+        (void)record_instance(c.arena, r->item->value.record, r->generics);
+    }
     return assoc->type;
 }
 Type associated_type(Checker *c, Type base, const Node *path) {

@@ -1,4 +1,5 @@
 #include "dynamic.h"
+#include "lower.h"
 #include <assert.h>
 
 static const Type unknown = {.name = "?"};
@@ -83,6 +84,83 @@ static PieceKind piece_kind(Type type) {
     default:
         return P_VALUE;
     }
+}
+void show_method(Checked *checked, Function *f) {
+    const Item *show = checked->lang.items[LI_SHOW_PIECE];
+    if (!show || f->arity != 2 || !reference(f->params[0].type)) {
+        return;
+    }
+    Function *render = show->value.function;
+    if (render->invalid || render->arity != 2 || !reference(render->params[0].type)) {
+        return;
+    }
+    const Type ref = render->params[0].type;
+    const Type part = *ref.element;
+    const Type shown = *f->params[0].type.element;
+    const PieceKind kind = piece_kind(shown);
+    if (kind == P_VALUE || kind == P_TEXT || !part.record ||
+        part.record->variant_count != P_COUNT) {
+        return;
+    }
+    const Variant *v = &part.record->variants[kind];
+    if (v->count != 2) {
+        return;
+    }
+    Arena *arena = checked->program->arena;
+    Mir *mir = NEW(arena, Mir, 1);
+    *mir = (Mir){0};
+    f->mir = mir;
+    Builder b = {.arena = arena, .mir = mir, .checked = checked, .function = f};
+    for (size_t i = 0; i <= 2; i++) {
+        add_local(arena, mir, i ? f->params[i - 1].type : f->result, NULL);
+    }
+    BasicBlock *first = fresh(&b);
+    BasicBlock *last = fresh(&b);
+    BasicBlock *block = fresh(&b);
+    place(&b, first);
+    jump(&b, block);
+    place(&b, last);
+    emit(&b, (Instruction){.kind = RET});
+    place(&b, block);
+    Checker c = {.arena = arena,
+                 .function = f,
+                 .checked = checked,
+                 .module = f->module,
+                 .syntax = &f->module->syntax};
+    Operand value = pointed_to(arena, (Operand){.type = f->params[0].type, .slot = 1});
+    const Type target = part.record->members[v->start].type;
+    if (!same_type(shown, target)) {
+        Expr *convert = builtin_expr(&c, f->node, EXACT, target, NULL);
+        const size_t wide = add_local(arena, mir, target, NULL);
+        emit(&b, (Instruction){.kind = INTRINSIC, .at = convert, .dest = wide, .left = value});
+        value = (Operand){.type = target, .slot = wide};
+    }
+    const size_t slot = add_local(arena, mir, part, NULL);
+    Expr *part_expr = make_expr(&c, f->node, VARIANT, part, NULL);
+    part_expr->value.variant = v;
+    Operand *fields = NEW(arena, Operand, 2);
+    fields[0] = value;
+    fields[1] = (Operand){.type = primitive("usize"), .slot = SIZE_MAX};
+    emit(&b, (Instruction){.kind = ASSEMBLE, .at = part_expr, .args = fields, .dest = slot});
+    const size_t address = add_local(arena, mir, ref, NULL);
+    Expr *borrowed = make_expr(&c, f->node, BORROW, ref, part_expr);
+    emit(&b, (Instruction){.kind = ADDRESS,
+                           .at = borrowed,
+                           .left = {.type = part, .slot = slot},
+                           .dest = address});
+    Operand *args = NEW(arena, Operand, 2);
+    args[0] = (Operand){.type = ref, .slot = address};
+    args[1] = (Operand){.type = f->params[1].type, .slot = 2, .moving = true};
+    f->body = make_expr(&c, f->node, CALL, f->result, borrowed);
+    f->body->value.callee = render;
+    emit(&b, (Instruction){.kind = INVOKE,
+                           .at = f->body,
+                           .callee = render,
+                           .args = args,
+                           .arity = 2,
+                           .dest = 0,
+                           .target = last});
+    finish_body(checked, f);
 }
 static Expr *count(Checker *c, const Node *n, unsigned number) {
     Expr *e = make_expr(c, n, LITERAL, primitive("usize"), NULL);

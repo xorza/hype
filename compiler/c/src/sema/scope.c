@@ -149,6 +149,19 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
     }
     return false;
 }
+void check_default_visibility(Module *from, const Node *site, const Module *owner,
+                              const Member *field) {
+    if (!visible_from(from, owner, field->declaration)) {
+        Syntax *s = &from->syntax;
+        const Tag visible = tag_of(field->declaration, R_VISIBILITY);
+        diagnose(s, (Problem){.span = span_of(site),
+                              .text = combine(s->arena, "the field `", field->name,
+                                              privacy(s->arena, owner, visible)),
+                              .note_file = &owner->syntax.file,
+                              .note_span = field->at->span,
+                              .note = "declared here"});
+    }
+}
 void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared) {
     if (visible_from(from, owner, item)) {
@@ -321,6 +334,9 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
     for (const Node *n = nodes; n; n = n->next) {
+        if (!package->embedded) {
+            check_hints(s, n);
+        }
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
         }

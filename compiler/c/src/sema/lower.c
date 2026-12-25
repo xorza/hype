@@ -48,6 +48,7 @@ void destroy(Builder *b, Operand target) {
         b->mir->has_moves = true;
         BasicBlock *next = fresh(b);
         emit(b, (Instruction){.kind = DESTROY,
+                              .left = {.type = target.type},
                               .dest = target.slot,
                               .field = target.field,
                               .target = next,
@@ -67,7 +68,7 @@ void unwind(Builder *b, Cleanup *mark) {
         } else {
             const Local *l = action->storage;
             if (needs_drop(l->type)) {
-                destroy(b, (Operand){.slot = l->slot});
+                destroy(b, (Operand){.slot = l->slot, .type = l->type});
             }
             if (l->slot > b->parameter_count) {
                 emit(b, (Instruction){.kind = DEAD, .dest = l->slot, .at = action->end});
@@ -122,6 +123,13 @@ Operand operand(Builder *b, const Expr *e) {
     }
     if (e->kind == TAKE) {
         b->mir->has_moves = true;
+        const Expr *base = e->first;
+        while (base->kind == PROJECT) {
+            base = base->first;
+        }
+        if (base->kind == GLOBAL) {
+            return in_temp(b, e->first);
+        }
         Operand taken = operand(b, e->first);
         taken.moving = true;
         if (taken.use) {
@@ -371,7 +379,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 recheck(b, target, expr);
             }
             if (drop) {
-                destroy(b, (Operand){.slot = dest, .field = field});
+                destroy(b, (Operand){.slot = dest, .field = field, .type = lhs->type});
             }
             emit(b, (Instruction){
                         .kind = COPY, .left = value, .dest = dest, .field = field, .at = expr});
@@ -465,6 +473,29 @@ static void lower_choice(Builder *b, const Expr *expr, size_t dest) {
     }
     place(b, join);
 }
+static void unsize_box(Builder *b, const Expr *expr, size_t dest) {
+    const Operand whole = in_temp(b, expr->first);
+    const Member *from = whole.type.record->members;
+    const Member *to = expr->type.record->members;
+    Operand *args = NEW(b->arena, Operand, 2);
+    args[0] = (Operand){.type = to[0].type, .slot = local(b, to[0].type, NULL)};
+    Expr *cast = NEW(b->arena, Expr, 1);
+    *cast = (Expr){.node = expr->node, .kind = expr->kind, .type = to[0].type};
+    Operand pointer_value = project(b->arena, whole, &from[0]);
+    pointer_value.moving = false;
+    emit(b, (Instruction){.kind = expr->kind == ERASE ? ERASE_TYPE : TO_SLICE,
+                          .at = cast,
+                          .left = pointer_value,
+                          .dest = args[0].slot});
+    args[1] = (Operand){.type = to[1].type, .slot = local(b, to[1].type, NULL), .moving = true};
+    Operand alloc = project(b->arena, whole, &from[1]);
+    alloc.moving = false;
+    emit(b, (Instruction){.kind = COPY, .at = expr, .left = alloc, .dest = args[1].slot});
+    emit(b, (Instruction){.kind = DEINIT, .dest = whole.slot, .at = expr});
+    Expr *box = NEW(b->arena, Expr, 1);
+    *box = (Expr){.node = expr->node, .kind = STRUCT, .type = expr->type};
+    emit(b, (Instruction){.kind = ASSEMBLE, .at = box, .args = args, .dest = dest});
+}
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
@@ -516,6 +547,9 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case CALL_FN:
     case CALL: {
         const Function *callee = expr->value.callee;
+        if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(b, expr)) {
+            return;
+        }
         Evaluation plan = evaluation(arg);
         const bool indirect = expr->kind == CALL_FN;
         size_t arity = callee->arity + (indirect ? 1U : 0U);
@@ -543,7 +577,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         emit(b, (Instruction){.kind = INVOKE,
                               .dest = dest,
                               .callee = expr->value.callee,
-                              .method_slot = indirect ? 1 : 0,
+                              .method_slot = indirect ? TABLE_METHODS : 0,
                               .arity = arity,
                               .args = args,
                               .target = next,
@@ -609,6 +643,10 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case OWN:
     case TO_POINTER:
     case UNSIZE: {
+        if ((expr->kind == ERASE || expr->kind == UNSIZE) && expr->type.record) {
+            unsize_box(b, expr, dest);
+            break;
+        }
         Operand source = {0};
         if (expr->kind == OWN && arg->kind == CLOSURE && !arg->first) {
             const Type ref = reference_to(b->arena, MUT_REF, arg->type);
@@ -654,7 +692,8 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         break;
     }
     case BORROW: {
-        if (expr->type.kind == SHARED_REF && copyable(arg->type) && promotable(arg)) {
+        if (expr->type.kind == SHARED_REF && arg->kind != GLOBAL && copyable(arg->type) &&
+            promotable(arg)) {
             emit(b, (Instruction){.kind = ADDRESS,
                                   .at = expr,
                                   .dest = dest,

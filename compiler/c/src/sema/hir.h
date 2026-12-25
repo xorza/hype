@@ -128,6 +128,7 @@ struct Expr {
 };
 typedef struct Mir Mir;
 typedef struct VTable VTable;
+enum { TABLE_SIZE, TABLE_ALIGNMENT, TABLE_DROP, TABLE_METHODS };
 struct VTable {
     Type owner, object;
     size_t offset, count;
@@ -157,6 +158,7 @@ struct Function {
     Function *enclosing, *first_closure, *last_closure, *next_closure;
     size_t closure_count;
     Type callable;
+    Variable *variables;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
@@ -186,8 +188,9 @@ struct Constant {
 
 typedef struct Relocation Relocation;
 struct Relocation {
-    size_t offset, target;
+    size_t offset, target, addend;
     const Expr *referent;
+    Layout layout;
     Relocation *next;
 };
 

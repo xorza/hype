@@ -93,6 +93,60 @@ Lang implicit_variant(Text name) {
     }
     return LI_NONE;
 }
+void unknown_marker(Syntax *s, const Node *attr) {
+    const Span span = span_of(attr);
+    const char *name =
+        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    diagnose(s, (Problem){
+                    .span = span,
+                    .text = combine(
+                        s->arena, "the compiler has no marker `", name,
+                        "` here, and one of the program's own is a struct, named with a capital")});
+}
+bool speed_hint(const Syntax *s, const Node *a) {
+    const Node *value = required(a, R_VALUE);
+    if (value->kind != N_NAME) {
+        return false;
+    }
+    Text name = spelling(s, value->first);
+    return equals(name, "cold") || equals(name, "inline");
+}
+void check_hints(Syntax *s, const Node *n) {
+    const Node *cold = NULL, *inlined = NULL;
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (n->kind == N_TEST || !speed_hint(s, a)) {
+            continue;
+        }
+        const bool is_cold = equals(spelling(s, required(a, R_VALUE)->first), "cold");
+        const Node **first = is_cold ? &cold : &inlined;
+        const char *name = is_cold ? "@cold" : "@inline";
+        if (n->kind != N_FN || !child(n, R_BODY)) {
+            diagnose(
+                s,
+                (Problem){
+                    .span = span_of(a),
+                    .text = combine(
+                        s->arena, "`", name,
+                        "` hints how fast a function should be, and stands on one with a body")});
+        } else if (*first) {
+            diagnose(s, (Problem){.span = span_of(a),
+                                  .text = combine(s->arena, "`", name, "` is written twice"),
+                                  .note_file = &s->file,
+                                  .note_span = span_of(*first),
+                                  .note = "the first is here"});
+        } else {
+            *first = a;
+        }
+    }
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field field = n->fields[i];
+        if (field.kind == LIST && field.role != R_ATTRIBUTES) {
+            for (const Node *part = field.value.node; part; part = part->next) {
+                check_hints(s, part);
+            }
+        }
+    }
+}
 bool lang_marker(const Syntax *s, const Node *attr) {
     const Node *v = required(attr, R_VALUE);
     const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
@@ -169,10 +223,11 @@ const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span
     assert(kind != LI_NONE);
     const Item *item = items->items[kind];
     if (!item) {
-        const char *prefix = combine(s->arena, use,
-                                     specs[kind].kind == N_TRAIT ? " the trait marked `@lang("
-                                                                 : " the item marked `@lang(",
-                                     specs[kind].marker);
+        const char *prefix =
+            combine(s->arena, use,
+                    specs[kind].kind == N_TRAIT && kind != LI_SHOW ? " the trait marked `@lang("
+                                                                   : " the item marked `@lang(",
+                    specs[kind].marker);
         diagnose(s, (Problem){.span = span,
                               .text = combine(s->arena, prefix,
                                               ")`, which no package of the program declares", "")});

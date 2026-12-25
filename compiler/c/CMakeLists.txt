@@ -88,6 +88,7 @@ add_library(compiler OBJECT
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c
+    src/sema/inference.c
     src/sema/fallible.c
     src/sema/iteration.c
     src/sema/overload.c
@@ -106,6 +107,7 @@ add_library(compiler OBJECT
     src/sema/methods.c
     src/sema/traits.c
     src/sema/effects.c
+    src/sema/entry.c
     src/sema/conformance.c
     src/sema/associated.c
     src/sema/dispatch.c
@@ -120,11 +122,15 @@ add_library(compiler OBJECT
     src/sema/coverage.c
     src/sema/arms.c
     src/sema/drops.c
+    src/sema/destructor.c
     src/sema/layout.c
     src/sema/liveness.c
     src/sema/loans.c
     src/sema/lower.c
+    src/sema/storage.c
+    src/sema/operands.c
     src/sema/interpret.c
+    src/driver/system.c
     src/driver/command.c
     src/driver/prepare.c
     src/driver/program.c
@@ -180,7 +186,7 @@ if(BUILD_TESTING)
             set(script tests/programs.cmake)
         else()
             set(script tests/shared.cmake)
-            if(HYPE_FULL_CORPUS)
+            if(HYPE_FULL_CORPUS OR suite STREQUAL "interpret")
                 file(GLOB sources CONFIGURE_DEPENDS "../../tests/${suite}/*.hype")
                 set(names)
                 foreach(source IN LISTS sources)
@@ -198,16 +204,16 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check empty dyn closures closure_exits err_effects effect_references fmt err_fmt effect_functions err_effect_functions err_main_effects tests visibility err_moves err_when_lang when err_when reflection conditions err_comptime_branches lent_constants comptime err_comptime comptime_types err_condition_panics err_comptime_match err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
+    program_tests(check empty errors err_hints err_comptime_heap err_pointers err_missing_lang structs err_field_defaults dyn closures closure_exits err_effects effect_references fmt err_fmt effect_functions err_effect_functions err_main_effects tests visibility err_moves err_when_lang when err_when reflection conditions err_comptime_branches lent_constants comptime err_comptime comptime_types err_condition_panics err_comptime_match err_lent_constants err_trait_named err_comptime_chain err_comptime_lifetimes iteration err_iteration traits err_traits err_method_names err_number_traits
         overload err_operators err_overload err_missing_assoc
-        err_text_patterns err_filled err_threads_safe err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
+        err_text_patterns err_filled err_other_languages err_threads err_threads_safe err_tests err_tests_no_library err_never err_no_library lang functions err_chars err_extern err_layout err_modules err_calls pointers numbers err_core err_builtin_blocks err_lang_package patterns err_patterns err_wrong_forms chars enums err_enums generics
         err_too_many_cases arrays literals err_arrays err_generics err_too_large control statements
         defer operators tuples err_tuples err_loops err_defer
         err_literals err_numbers err_generic_main err_main err_unsafe_manifest err_core_dependency
         err_executable_name err_package_names err_unsafe_unlisted err_unsafe_packages err_dependencies
         err_module_names err_cycles err_names err_structs modules dependencies err_executable_of_nothing
         err_unsafe err_unsafe_calls err_types err_unused references methods moves err_methods err_references)
-    program_tests(mir dyn closures closure_values effects conditions comptime text_patterns filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
+    program_tests(mir main_result tests destroy generics dyn closures closure_values effects conditions comptime text_patterns filled pointers branches patterns matches arrays calls loops defer straight structs moves drops)
     program_tests(run empty callbacks computed_values trait_dispatch count_bounds repeat_value fallible_paths pointer_offsets guarded_patterns integer_edges float_edges conversion_edges
         borrowed_slices field_evaluation_order reassigned_fields borrowed_fields promoted_value reassigned_local)
     program_tests(build errors frame_too_large no_main main_is_a_struct)

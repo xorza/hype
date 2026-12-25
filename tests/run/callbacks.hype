@@ -11,6 +11,10 @@ fn update(f: &mut fn(i32)) {
     f(5)
 }
 
+fn accumulate(slot: &mut i32) {
+    update(|n| *slot += n)
+}
+
 fn once(f: fn() -> i32) -> i32 {
     f()
 }
@@ -54,6 +58,10 @@ fn main() -> u8 {
     }
     if once(|| 77) != 77 {
         return 7
+    }
+    accumulate(&mut total)
+    if total != 56 {
+        return 8
     }
     0
 }

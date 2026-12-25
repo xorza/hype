@@ -3,6 +3,7 @@ name = "corpus.pointer_offsets"
 unsafe = true
 //- main
 use core.mem.{align_of, size_of}
+use core.ptr.from_address
 
 struct Pair { first: u8, last: u32 }
 
@@ -101,6 +102,17 @@ fn main() -> u8 {
     let none: Option[*u32] = None
     if !(addr is Some(_)) || !(none is None) {
         return 12
+    }
+    let none_raw: Option[*mut u32] = from_address(0)
+    if !(none_raw is None) {
+        return 13
+    }
+    if !(from_address[u32](1 << 63) is Some(_)) {
+        return 14
+    }
+    let converted: *u8 = start.cast()
+    if unsafe { *converted.add(1) } != 1 {
+        return 15
     }
     0
 }

@@ -1,6 +1,7 @@
 #include "callable.h"
 #include "effects.h"
 #include "instance.h"
+#include "traits.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -48,6 +49,7 @@ static void sources(Buffer *out, const Function *f) {
 }
 Type signature_type(Arena *arena, Function *f) {
     Buffer name = {.arena = arena};
+    Variable *variable = f->result.variable;
     size_t nested = f->result.nested + 1;
     write_string(&name, "fn(");
     for (size_t i = 0; i < f->arity - f->effects.passed; i++) {
@@ -60,6 +62,9 @@ Type signature_type(Arena *arena, Function *f) {
             write_string(&name, ": ");
         }
         write_string(&name, p->type.name);
+        if (p->type.variable) {
+            variable = p->type.variable;
+        }
         nested += p->type.nested + 1;
     }
     repeat(&name, ')', 1);
@@ -73,7 +78,11 @@ Type signature_type(Arena *arena, Function *f) {
         write_string(&name, f->effects.items[i].trait->item->name);
     }
     repeat(&name, 0, 1);
-    return (Type){.kind = FUNCTION_TYPE, .name = name.data, .signature = f, .nested = nested};
+    return (Type){.kind = FUNCTION_TYPE,
+                  .name = name.data,
+                  .signature = f,
+                  .nested = nested,
+                  .variable = variable};
 }
 Type function_type(Checker *c, const Node *n) {
     const Node *params = child(n, R_PARAMS);
@@ -111,7 +120,7 @@ Type function_type(Checker *c, const Node *n) {
         return unknown;
     }
     result_sources(c, f);
-    return signature_type(c->arena, f);
+    return thread_type(c->arena, signature_type(c->arena, f), thread_marks(c, n));
 }
 bool same_signature(const Function *a, const Function *b) {
     if (a == b) {
@@ -140,5 +149,5 @@ Type substitute_function(Arena *arena, Generics args, Type pattern) {
         f->params[i].function = f;
         f->params[i].type = substitute(arena, args, old->params[i].type);
     }
-    return signature_type(arena, f);
+    return thread_type(arena, signature_type(arena, f), pattern.threads);
 }

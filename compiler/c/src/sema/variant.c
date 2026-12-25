@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "traits.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -59,7 +60,8 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
     const Record *record = type.record;
     const Variant *variant = variant_named(record, name);
     if (!variant) {
-        if (associated_item(c->checked, type, name)) {
+        if (associated_item(c->checked, type, name) ||
+            (n->kind == N_CALL && trait_method(c, type, token))) {
             return (Constructor){0};
         }
         const char *start = combine(c->arena, "`", record->item->name, "` has no variant `");

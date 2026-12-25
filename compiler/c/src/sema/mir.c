@@ -95,10 +95,12 @@ size_t input_count(const Instruction *i) {
     case COPY:
     case REPEAT_VALUE:
     case DISCRIMINANT:
+    case DYNAMIC_LAYOUT:
     case ADDRESS:
     case CAST:
     case LENGTH:
     case TO_SLICE:
+    case UPCAST_TYPE:
     case ERASE_TYPE:
     case ASSERT_VALUE:
     case SWITCH:
@@ -128,7 +130,7 @@ Type written_type(const Instruction *i) {
     if (i->kind == DISCRIMINANT) {
         return tag_type(i->left.type.record);
     }
-    if (i->kind == LENGTH) {
+    if (i->kind == LENGTH || i->kind == DYNAMIC_LAYOUT) {
         return primitive("usize");
     }
     if (i->kind == COPY) {
@@ -339,6 +341,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
             slot(out, i->left.slot, i->left.field);
         }
         break;
+    case UPCAST_TYPE:
     case ERASE_TYPE:
         write_string(out, i->at->kind == OWN ? "Own(" : "Erase(");
         value(out, i->left);
@@ -391,6 +394,11 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         write_string(out, i->at->type.name);
         repeat(out, ')', 1);
         break;
+    case DYNAMIC_LAYOUT:
+        write_string(out, i->constant == TABLE_SIZE ? "SizeOfValue(" : "AlignOfValue(");
+        value(out, i->left);
+        repeat(out, ')', 1);
+        break;
     case QUERY_LAYOUT:
         write_string(out, i->at->value.callee->intrinsic == SIZE_OF ? "SizeOf(" : "AlignOf(");
         write_string(out, i->left.type.name);
@@ -439,7 +447,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         if (i->method_slot) {
             if (!caller->generics.count || caller->origin) {
                 write_string(out, "slot ");
-                decimal(out, i->method_slot - (checked->lang.items[LI_DESTROY] ? 0U : 1U));
+                decimal(out, i->method_slot - first_method(checked));
                 write_string(out, " of ");
             }
             value(out, i->args[0]);
@@ -525,7 +533,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
     }
 }
 
-void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
+void write_location(Buffer *out, const Function *f, const Expr *at) {
     const Source *file = &f->module->syntax.file;
     const size_t offset = at->node->first->span.start;
     size_t line = 0;
@@ -546,6 +554,9 @@ void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
     decimal(out, line + 1);
     write_string(out, ":");
     decimal(out, col);
+}
+void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap) {
+    write_location(out, f, at);
     write_string(out, trap == STACK_FULL ? ": error: " : ": panic: ");
     write_string(out, trap_message(trap));
     write_string(out, "\n");

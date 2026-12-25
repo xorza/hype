@@ -12,14 +12,21 @@ struct Fixup {
 };
 typedef struct {
     Buffer *code;
-    size_t data;
+    size_t data, state;
     const WindowsImports *windows;
     const Function *function;
     size_t *entries, *blocks;
     Fixup *fixups;
 } Emitter;
 
-enum { ELF_BASE = 0x400000 };
+enum {
+    ELF_BASE = 0x400000,
+    SEGMENT_ALIGN = 65536,
+    HEAP_OFFSET = START_WORDS * 8,
+    STATE_SIZE = HEAP_OFFSET + 8
+};
+const Function *language_function(const Checked *checked, Lang item);
+const Function *runtime_function(const Checked *checked, Intrinsic op);
 void little(Buffer *out, uint64_t value, size_t bytes);
 void patch(Buffer *out, size_t at, uint64_t value, size_t bytes);
 void patch_tables(Buffer *image, const Checked *checked, size_t data, const size_t *entries,

@@ -129,6 +129,14 @@ static void too_deep(Arena *arena, const Function *caller, const Function *calle
                   .note = again->text});
 }
 void instantiate_body(Checked *checked, Function *f) {
+    if (!f->mir && f->trait) {
+        const Lang lang = f->trait->lang;
+        if (lang == LI_SHOW && !f->origin->mir) {
+            show_method(checked, f);
+        } else if (lang >= LI_ADD && lang <= LI_ORD) {
+            operator_method_body(checked, f);
+        }
+    }
     if (!f->mir && f->origin->per_instance && !f->origin->invalid) {
         check_body(checked, f);
         lower_body(checked, f);
@@ -175,9 +183,9 @@ void specialize(Checked *checked) {
                     continue;
                 }
                 Function **pending = checked->tail;
-                const VTable *t = prepare_table(checked, i);
+                const VTable *t = prepare_table(checked, caller, i);
                 pending_bodies(checked, *pending);
-                for (size_t k = 1; t && k < t->count; k++) {
+                for (size_t k = first_method(checked); t && k < t->count; k++) {
                     request(checked, caller, t->methods[k], i);
                 }
             }
@@ -191,11 +199,20 @@ void specialize(Checked *checked) {
                     continue;
                 }
                 Function **pending = checked->tail;
+                b->last->contract = callee;
                 callee = resolve_method(arena, callee);
                 pending_bodies(checked, *pending);
                 b->last->callee = callee;
             }
             request(checked, caller, callee, b->last);
+        }
+        Function **pending = checked->tail;
+        const BasicBlock *added = finalize_mir(checked, caller);
+        pending_bodies(checked, *pending);
+        for (const BasicBlock *b = added; b; b = b->next) {
+            if (!b->last->method_slot) {
+                request(checked, caller, b->last->callee, b->last);
+            }
         }
     }
 }

@@ -34,5 +34,7 @@ void redeclared(Syntax *s, const Token *at, const char *name, const Token *previ
 Tag exposed_by(Module *module, const Node *item, Tag outer);
 void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item);
 bool visible_from(const Module *from, const Module *owner, const Node *item);
+void check_default_visibility(Module *from, const Node *site, const Module *owner,
+                              const Member *field);
 void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared);

@@ -28,3 +28,6 @@ src/main.hype:42:16: error: `Missing` is not declared
 src/main.hype:43:37: error: `Missing` is not declared
     fn out(self: &mut Self) -> &mut Missing { loop { } }
                                     ^^^^^^^
+src/main.hype:59:25: error: this field makes `Storage[Recursive]` hold itself, by what an `impl` gives for its associated type
+struct Storage[T: Of] { slot: Option[Array[T.Out, 1]] }
+                        ^^^^

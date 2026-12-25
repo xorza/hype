@@ -1,7 +1,6 @@
 #include "effects.h"
 #include "condition.h"
 #include "dynamic.h"
-#include "instance.h"
 #include <assert.h>
 #include <string.h>
 
@@ -74,11 +73,6 @@ static Trait *effect_at(Checker *c, const Node *n) {
     }
     check_exposure(c->module, base->last, c->exposure, item);
     return item->value.trait;
-}
-static Bound goal_for(Arena *arena, Trait *trait, Type owner) {
-    Generics args = fresh_arguments(arena, trait->generics);
-    args.args[0].type = owner;
-    return (Bound){.trait = trait, .args = args};
 }
 static Type erased(Arena *arena, Trait *trait) {
     return object_type(arena, goal_for(arena, trait, unknown));
@@ -193,8 +187,10 @@ static Type direct_type(Checker *c, Generics *g, const UsedEffect *use) {
 static void main_effect(Checker *c, const Function *f, const UsedEffect *use) {
     const char *name = use->trait->item->name;
     const Token *at = token_of(f->node, R_NAME);
-    if (!use->trait->initial) {
-        const char *start = combine(c->arena, "`main` uses `", name, "`, and no impl of `");
+    const char *entry = f->node->kind == N_TEST ? "a test" : "`main`";
+    if (!use->trait->initial && use->passing == DIRECT_EFFECT) {
+        const char *start =
+            combine(c->arena, combine(c->arena, entry, " uses `", name), "`, and no impl of `", "");
         diagnose(c->syntax,
                  (Problem){.span = at->span,
                            .text = combine(
@@ -202,8 +198,9 @@ static void main_effect(Checker *c, const Function *f, const UsedEffect *use) {
                                "` is marked `@default`, which the program would start with")});
     }
     if (use->passing == TABLE_EFFECT) {
-        const char *start = combine(c->arena, "`main` starts with one implementation of `", name,
-                                    "`, and uses it as `impl ");
+        const char *start =
+            combine(c->arena, combine(c->arena, entry, " starts with one implementation of `", ""),
+                    name, "`, and uses it as `impl ");
         diagnose(c->syntax,
                  (Problem){.span = at->span, .text = combine(c->arena, start, name, "`")});
     }
@@ -227,7 +224,7 @@ void effect_parameters(Checker *c, Function *f) {
     }
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
-        if (f == c->checked->entry) {
+        if (f == c->checked->entry || f->node->kind == N_TEST) {
             main_effect(c, f, use);
         }
         const Type owner =
@@ -364,44 +361,4 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
     Expr *e = make_expr(c, n, MATCH, block->type, arm);
     e->value.arity = 1;
     return e;
-}
-
-void start_effects(Checked *checked) {
-    Function *main_fn = checked->entry;
-    if (!main_fn || !main_fn->effects.passed || main_fn->invalid ||
-        main_fn->arity != main_fn->effects.passed) {
-        return;
-    }
-    Arena *arena = checked->program->arena;
-    Function *start = NEW(arena, Function, 1);
-    *start = (Function){.module = main_fn->module,
-                        .package = main_fn->package,
-                        .node = main_fn->node,
-                        .name = "start",
-                        .qualified = "start",
-                        .result = main_fn->result};
-    Checker c = {.arena = arena,
-                 .checked = checked,
-                 .module = start->module,
-                 .syntax = &start->module->syntax,
-                 .function = start};
-    const Node *n = main_fn->node;
-    Expr *call = make_expr(&c, n, CALL, main_fn->result, NULL);
-    Expr **tail = &call->first;
-    Generics g = fresh_arguments(arena, main_fn->generics);
-    for (size_t i = 0; i < main_fn->effects.count; i++) {
-        const UsedEffect *use = &main_fn->effects.items[i];
-        if (!use->trait->initial || use->passing != DIRECT_EFFECT) {
-            return;
-        }
-        const Type type = use->trait->initial->header.args.args[0].type;
-        g.args[i].type = type;
-        Expr *value = make_expr(&c, use->at, STRUCT, type, NULL);
-        *tail = borrow(&c, use->at, value, SHARED_REF);
-        tail = &(*tail)->next;
-    }
-    call->value.callee = function_instance(arena, main_fn, g);
-    start->body = call;
-    checked->entry = start;
-    enqueue(checked, start);
 }

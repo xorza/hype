@@ -4,11 +4,14 @@
 
 static const Type unit = {.kind = UNIT, .name = "()"}, unknown = {.name = "?"};
 
+Lang range_kind(const Node *n) {
+    return !child(n, R_END)                  ? LI_RANGE_FROM
+           : tag_of(n, R_LIMITS) == V_CLOSED ? LI_RANGE_INCLUSIVE
+                                             : LI_RANGE;
+}
 Expr *range_value(Checker *c, const Node *n, Type want) {
     const Node *start = child(n, R_START), *end = child(n, R_END);
-    const Lang lang = !end                              ? LI_RANGE_FROM
-                      : tag_of(n, R_LIMITS) == V_CLOSED ? LI_RANGE_INCLUSIVE
-                                                        : LI_RANGE;
+    const Lang lang = range_kind(n);
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this range is");
     if (!item || declared_type(c, item, n).kind == UNKNOWN) {
@@ -28,9 +31,15 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     } else if (end && hint(c, start).kind == UNKNOWN) {
         bound = hint(c, end);
     }
+    Expr *last = NULL;
+    if (start && end && end->kind != N_INT && end->kind != N_FLOAT && bound.kind == UNKNOWN &&
+        (start->kind == N_INT || start->kind == N_FLOAT) && hint(c, start).kind == UNKNOWN) {
+        last = check_as(c, end, unknown, GIVEN);
+        bound = last->type;
+    }
     Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
     if (end) {
-        first->next = check_as(c, end, first->type, GIVEN);
+        first->next = last ? last : check_as(c, end, first->type, GIVEN);
     }
     if (first->type.kind == UNKNOWN || first->type.kind == UNBOUND_INT ||
         first->type.kind == UNBOUND_FLOAT) {

@@ -110,7 +110,8 @@ static Expr *environment(Checker *c, Function *f, Type want) {
             }
         } else {
             const TypeKind access = it->access == CHANGE_CAPTURE ? MUT_REF : SHARED_REF;
-            value = borrow(c, at, value, access);
+            // The body checked the place it changes, which may be behind an immutable binding.
+            value = make_expr(c, at, BORROW, reference_to(arena, access, b->type), value);
         }
         if (it->access == MOVE_CAPTURE) {
             if (!moves) {
@@ -302,6 +303,10 @@ Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
     }
     const Function *f = closure.record->closure;
     Type actual = f->callable;
+    if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
+        (void)check_threads(c, n, closure, target.threads);
+        actual = thread_type(c->arena, actual, target.threads);
+    }
     if (target.signature->arity == actual.signature->arity) {
         if (target.signature->result.kind == UNKNOWN) {
             want = reference(want) ? reference_to(c->arena, want.kind, actual) : actual;
@@ -337,17 +342,21 @@ Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
 }
 
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
+    const bool boxed = c->boxed_arg == n;
+    if (boxed) {
+        want = reference_to(c->arena, SHARED_REF, c->boxed_fn);
+    }
     const Type expected = function_of(want);
     const Function *target = expected.kind == FUNCTION_TYPE ? expected.signature : NULL;
     if (named) {
         signature(c->checked, named);
-        if (!named->result.name || named->invalid) {
-            return make_expr(c, n, CLOSURE, unknown, NULL);
-        }
         if (tag_of(named->node, R_SAFETY) == V_UNSAFE) {
             check_error(c, n,
                         "an `unsafe fn` is no value of a `fn` type, which is called outside an "
                         "`unsafe` block");
+            return make_expr(c, n, CLOSURE, unknown, NULL);
+        }
+        if (!named->result.name || named->invalid) {
             return make_expr(c, n, CLOSURE, unknown, NULL);
         }
     }
@@ -396,10 +405,13 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                       .arity = f->arity - 1,
                       .effects = f->effects};
     f->callable = signature_type(c->arena, sig);
+    if (target && !boxed) {
+        f->callable = thread_type(c->arena, f->callable, expected.threads);
+    }
     Expr *closure = environment(c, f, want);
     if (before != c->syntax->error_count) {
         f->invalid = true;
         return make_expr(c, n, CLOSURE, unknown, NULL);
     }
-    return target ? coerce_closure(c, n, closure, want) : closure;
+    return target && !boxed ? coerce_closure(c, n, closure, want) : closure;
 }

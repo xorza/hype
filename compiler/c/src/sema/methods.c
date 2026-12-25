@@ -93,6 +93,9 @@ static void methods(Checker *c, const Node *block) {
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
     Type owner = effect ? (Type){0} : type_expression(c, ty);
     c->indirect = false;
+    if (tag_of(block, R_SAFETY) == V_UNSAFE) {
+        check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
+    }
     if (effect) {
         if (ty->kind == N_BRACKET) {
             wrong_generic_count(c, ty, target->name, 0, 0, node_count(child(ty, R_ARGS)));
@@ -103,9 +106,6 @@ static void methods(Checker *c, const Node *block) {
                         "an `impl` block of an effect takes no generic parameters: each of its "
                         "functions has its own");
             return;
-        }
-        if (tag_of(block, R_SAFETY) == V_UNSAFE) {
-            check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
         }
     } else if (owner.kind == UNKNOWN) {
         return;
@@ -168,6 +168,10 @@ static void methods(Checker *c, const Node *block) {
                                : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
+        if (n->kind == N_TEST) {
+            nested_test(c, n);
+            continue;
+        }
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
             check_error(c, n,
                         "an `impl` block of no trait holds functions and `comptime` values alone");
@@ -268,6 +272,7 @@ void collect_functions(Checker *c) {
                     if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
                         trait_items(c, item->value.trait);
                     } else {
+                        collect_defaults(c->checked, item->value.record);
                         derive(c, item);
                     }
                 } else if (n->kind == N_TEST && !p->embedded) {

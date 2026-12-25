@@ -99,7 +99,13 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
-        return interpret(&checked, &program->diagnostics);
+        Buffer output = {.arena = program->arena};
+        const int status = interpret(&checked, &output);
+        if (output.length &&
+            (fwrite(output.data, 1, output.length, stdout) != output.length || fflush(stdout))) {
+            return EXIT_FAILURE;
+        }
+        return status;
     }
     Buffer image = {.arena = program->arena};
     if (!executable(&checked, &image)) {

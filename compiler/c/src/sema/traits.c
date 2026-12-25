@@ -4,6 +4,11 @@
 #include <assert.h>
 #include <string.h>
 
+Bound goal_for(Arena *arena, Trait *trait, Type owner) {
+    Generics args = fresh_arguments(arena, trait->generics);
+    args.args[0].type = owner;
+    return (Bound){.trait = trait, .args = args};
+}
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
 }
@@ -82,6 +87,32 @@ static Trait *trait_at(Checker *c, const Node *n) {
     }
     check_exposure(c->module, name->last, c->exposure, item);
     return item->value.trait;
+}
+Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
+    if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
+        type.threads = marks;
+        type.name =
+            combine(arena, type.name, (marks == CAN_SEND || marks == BOTH_MARKS) ? " + Send" : "",
+                    (marks == CAN_SHARE || marks == BOTH_MARKS) ? " + Sync" : "");
+    }
+    return type;
+}
+ThreadMarks thread_marks(Checker *c, const Node *n) {
+    unsigned marks = 0;
+    for (const Node *a = child(n, R_MARKS); a; a = a->next) {
+        Trait *trait = trait_at(c, a);
+        if (!trait) {
+            continue;
+        }
+        if (trait->lang == LI_SEND) {
+            marks |= (unsigned)CAN_SEND;
+        } else if (trait->lang == LI_SYNC) {
+            marks |= (unsigned)CAN_SHARE;
+        } else {
+            check_error(c, a, "a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone");
+        }
+    }
+    return (ThreadMarks)marks;
 }
 static Bound read_bound(Checker *c, Type self, const Node *n) {
     Trait *trait = trait_at(c, n);
@@ -190,7 +221,7 @@ static Function *new_method(Checker *c, const Node *n, const char *prefix, Gener
     }
     return f;
 }
-static void nested_test(Checker *c, const Node *n) {
+void nested_test(Checker *c, const Node *n) {
     diagnose(c->syntax, (Problem){.span = token_of(n, R_NAME)->span,
                                   .text = "a test stands in a module, and in no other item"});
 }
@@ -235,6 +266,10 @@ static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
                              .node = n,
                              .next = trait->impls};
     trait->impls = impl;
+    const Type type = header.args.args[0].type;
+    if (trait->lang == LI_DESTROY && type.record && type.record->item) {
+        type.record->item->value.record->has_destructor = true;
+    }
     return impl;
 }
 void implement(Checker *c, const Node *block) {
@@ -242,6 +277,7 @@ void implement(Checker *c, const Node *block) {
     const Node *at = required(block, R_TY);
     unsafe_item(c, block, name->first);
     c->generics = parameters(c, (Generics){0}, block);
+    read_bounds(c, c->generics, 0);
     c->indirect = c->module->scope->package->embedded;
     Type owner = type_expression(c, at);
     Bound header = read_bound(c, owner, name);
@@ -259,7 +295,6 @@ void implement(Checker *c, const Node *block) {
                     "a tuple with fields has no traits and no methods of its own: a struct does");
         return;
     }
-    read_bounds(c, c->generics, 0);
     Trait *trait = header.trait;
     const Item *item = trait->item;
     const char *full = instance_name(c->arena, item->name, without_self(header.args));

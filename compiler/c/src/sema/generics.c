@@ -78,8 +78,8 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                     p->exact = true;
                 } else if (equals(ident, "must_close")) {
                     p->must_close = true;
-                } else {
-                    check_error(c, attr, "the C bootstrap does not check this attribute yet");
+                } else if (!speed_hint(c->syntax, attr)) {
+                    unknown_marker(c->syntax, attr);
                 }
             }
         }
@@ -176,7 +176,10 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
                 valid = false;
             }
         } else {
+            const bool outer = c->indirect;
+            c->indirect = outer || p->unsized || p->indirect;
             const Type ty = p->unsized ? type_expression(c, n) : read_type(c, n);
+            c->indirect = outer;
             if (ty.kind == UNKNOWN) {
                 valid = false;
             }
@@ -194,7 +197,7 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
                      .module = item->module,
                      .syntax = &item->module->syntax,
                      .generics = item->value.record->generics,
-                     .indirect = true,
+                     .indirect = p->indirect,
                      .type_depth = c->type_depth + 1};
     const Node *def = required(p->node, R_DEFAULT);
     if (p->reading_default || c->type_depth >= 256) {
@@ -233,6 +236,9 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         }
         args.args[i].type = substitute(c->arena, args, ty);
     }
+    if (c->associated_value == n) {
+        return reserve_instance(c->arena, master, args);
+    }
     return record_instance(c->arena, master, args);
 }
 void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
@@ -244,7 +250,7 @@ void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
         return;
     }
     if (n->kind == N_UNARY && (tag_of(n, R_OP) == V_REF || tag_of(n, R_OP) == V_REF_MUT)) {
-        if (reference(pattern)) {
+        if (reference(pattern) || pointer(pattern)) {
             infer_from_expr(c, g, *pattern.element, required(n, R_OPERAND));
         }
         return;

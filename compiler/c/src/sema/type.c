@@ -69,6 +69,7 @@ Type slice_of(Arena *arena, Type element) {
     }
     return (Type){.kind = SLICE_TYPE,
                   .element = inner_type(arena, element),
+                  .variable = element.variable,
                   .nested = element.nested + 1,
                   .name = combine(arena, "[", element.name, "]")};
 }
@@ -89,6 +90,8 @@ Type array_of(Arena *arena, Type element, Argument length) {
     repeat(&name, 0, 1);
     return (Type){.kind = ARRAY_TYPE,
                   .element = inner_type(arena, element),
+                  .variable = (length.symbol && length.symbol->inferred) ? length.symbol->inferred
+                                                                         : element.variable,
                   .nested = element.nested + 1,
                   .count = (size_t)length.bits,
                   .parameter = length.symbol,
@@ -106,6 +109,7 @@ Type reference_to(Arena *arena, TypeKind kind, Type target) {
     return (Type){.kind = kind,
                   .bits = 64,
                   .element = inner_type(arena, target),
+                  .variable = target.variable,
                   .nested = target.nested + 1,
                   .name = combine(arena, prefix, target.name, "")};
 }
@@ -128,6 +132,29 @@ bool copyable(Type type) {
     }
     return !unsized(type) && type.kind != MUT_REF;
 }
+bool has_destructor(Type type) {
+    return type.record && type.record->item && type.record->item->value.record->has_destructor;
+}
+bool may_destroy(Type type) {
+    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
+        type = *type.element;
+    }
+    if (type.record && type.record->layout.size == SIZE_MAX) {
+        return false;
+    }
+    if (type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE || type.kind == TYPE_PARAM ||
+        has_destructor(type)) {
+        return true;
+    }
+    if (type.record && type.record->state == COMPLETE) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            if (may_destroy(type.record->members[i].type)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *type.element;
@@ -147,8 +174,11 @@ bool same_type(Type a, Type b) {
         a = *a.element;
         b = *b.element;
     }
-    if (a.kind != b.kind || a.nested != b.nested) {
+    if (a.kind != b.kind || a.nested != b.nested || a.threads != b.threads) {
         return false;
+    }
+    if (a.kind == INFER_TYPE) {
+        return a.variable == b.variable;
     }
     if (a.kind == FUNCTION_TYPE) {
         return same_signature(a.signature, b.signature);
@@ -227,7 +257,11 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
     *record = (Record){.count = count, .members = members, .depth = 1, .state = COMPLETE};
     size_t nested = 0;
+    Variable *variable = NULL;
     for (size_t i = 0; i < count && nested < TYPE_LIMIT; i++) {
+        if (members[i].type.variable) {
+            variable = members[i].type.variable;
+        }
         nested += members[i].type.nested + 1;
     }
     if (nested >= TYPE_LIMIT) {
@@ -256,10 +290,14 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     if (!layout_fields(record)) {
         return unknown;
     }
-    return (Type){.kind = TUPLE_TYPE, .name = name.data, .record = record, .nested = nested};
+    return (Type){.kind = TUPLE_TYPE,
+                  .name = name.data,
+                  .record = record,
+                  .variable = variable,
+                  .nested = nested};
 }
 bool depends_on_arguments(Type type) {
-    if (type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
+    if (type.variable || type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
         return true;
     }
     if (type.element) {
@@ -285,8 +323,11 @@ bool depends_on_arguments(Type type) {
             }
         }
     }
-    for (size_t i = 0; i < r->generics.count; i++) {
-        const Argument a = r->generics.args[i];
+    return abstract_arguments(r->generics);
+}
+bool abstract_arguments(Generics args) {
+    for (size_t i = 0; i < args.count; i++) {
+        const Argument a = args.args[i];
         if (a.symbol || depends_on_arguments(a.type)) {
             return true;
         }

@@ -56,7 +56,8 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
             return false;
         }
         const Type ty = inner ? *b->type.element : b->type;
-        if (!holds_reference(ty)) {
+        if (!holds_reference(ty) && !depends_on_arguments(ty) &&
+            !(f->trait && !i && has_receiver(f))) {
             check_error(c, source,
                         combine(c->arena, "`", ty.name,
                                 "` holds no reference for the result to borrow from"));

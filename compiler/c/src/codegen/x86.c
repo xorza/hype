@@ -615,6 +615,12 @@ static void emit(Emitter *e, const Instruction *i) {
         }
         break;
     }
+    case DYNAMIC_LAYOUT:
+        operand_address(e, i->left);
+        BYTES(out, "\x49\x8b\x43\x08\x48\x8b\x40");
+        little(out, i->constant * 8, 1);
+        store_result(e, i);
+        break;
     case QUERY_LAYOUT:
         load(e, (Operand){.type = primitive("usize"), .slot = SIZE_MAX, .value = layout_value(i)});
         store_result(e, i);
@@ -642,6 +648,15 @@ static void emit(Emitter *e, const Instruction *i) {
     case LENGTH:
         sequence_length(e, i->left);
         store_result(e, i);
+        break;
+    case UPCAST_TYPE:
+        operand_address(e, i->left);
+        BYTES(out, "\x49\x8b\x03");
+        store(e, i->dest, i->field, 0, 8);
+        operand_address(e, i->left);
+        BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
+        little(out, i->constant, 4);
+        store(e, i->dest, i->field, 8, 8);
         break;
     case ERASE_TYPE:
         if (i->at->kind == OWN) {
@@ -792,11 +807,111 @@ static void emit(Emitter *e, const Instruction *i) {
     }
 }
 
+static void state_address(Emitter *e) {
+    BYTES(e->code, "\x48\x8d\x05");
+    relative(e, &e->state);
+}
+static void heap_call(Emitter *e, const Function *f, const Function *runtime) {
+    Buffer *out = e->code;
+    const size_t hidden = indirect(f->result) ? 1U : 0U;
+    const size_t passed = hidden + f->arity;
+    BYTES(out, "\x49\x89\xe3");
+    if (passed % 2) {
+        BYTES(out, "\x50");
+    }
+    for (size_t i = passed; i > hidden; --i) {
+        BYTES(out, "\x41\xff\x73");
+        little(out, i * 8, 1);
+    }
+    state_address(e);
+    BYTES(out, "\x48\x83\xc0");
+    little(out, HEAP_OFFSET, 1);
+    BYTES(out, "\x50");
+    if (hidden) {
+        BYTES(out, "\x41\xff\x73\x08");
+    }
+    BYTES(out, "\xe8");
+    relative(e, &e->entries[runtime->index]);
+    BYTES(out, "\x48\x83\xc4");
+    little(out, (passed + 1 + passed % 2) * 8, 1);
+    BYTES(out, "\xc3");
+}
+static bool primitive_body(Emitter *e, const Checked *checked, const Function *f) {
+    Buffer *out = e->code;
+    const Function *runtime = runtime_function(checked, f->intrinsic);
+    switch (f->intrinsic) {
+    case FROM_PARTS:
+    case FROM_PARTS_MUT:
+        BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x54\x24\x10\x48\x89\x10"
+                   "\x48\x8b\x54\x24\x18\x48\x89\x50\x08\xc3");
+        break;
+    case SYSCALL:
+        // Linux enters the kernel with the fourth argument in R10: syscall overwrites RCX.
+        BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x7c\x24\x10\x48\x8b\x74\x24\x18"
+                   "\x48\x8b\x54\x24\x20\x4c\x8b\x54\x24\x28\x4c\x8b\x44\x24\x30"
+                   "\x4c\x8b\x4c\x24\x38\x0f\x05\xc3");
+        break;
+    case ATOMIC_LOAD:
+        BYTES(out, "\x48\x8b\x44\x24\x08\x48\x8b\x00\xc3");
+        break;
+    case ATOMIC_STORE:
+    case ATOMIC_SWAP:
+        BYTES(out, "\x48\x8b\x54\x24\x08\x48\x8b\x44\x24\x10\x48\x87\x02\xc3");
+        break;
+    case ATOMIC_COMPARE_SWAP:
+        BYTES(out, "\x48\x8b\x54\x24\x08\x48\x8b\x44\x24\x10\x48\x8b\x4c\x24\x18"
+                   "\xf0\x48\x0f\xb1\x0a\xc3");
+        break;
+    case RANDOM_WORD:
+        BYTES(out, "\x48\xb8");
+        little(out, RANDOM_BITS, 8);
+        BYTES(out, "\xc3");
+        break;
+    case FAULT_ENTRY:
+        BYTES(out, "\x31\xc0\xc3");
+        break;
+    case START_DATA:
+        state_address(e);
+        BYTES(out, "\xc3");
+        break;
+    case HEAP_ALLOC:
+    case HEAP_FREE:
+        heap_call(e, f, runtime);
+        break;
+    case PANIC_END:
+        BYTES(out, "\x6a\x0a\x48\x89\xe6\xbf\x02\0\0\0\xba\x01\0\0\0\xb8\x01\0\0\0\x0f\x05"
+                   "\xbf\x65\0\0\0\xb8\xe7\0\0\0\x0f\x05\x0f\x0b");
+        break;
+    case COPY_BYTES:
+    case LOCK:
+    case UNLOCK:
+    case PANIC_TEXT:
+    case START_THREAD:
+        BYTES(out, "\xe9");
+        relative(e, &e->entries[runtime->index]);
+        break;
+    default:
+        write_string(&checked->program->diagnostics, "error: no native implementation for `");
+        write_string(&checked->program->diagnostics, f->name);
+        write_string(&checked->program->diagnostics, "`\n");
+        return false;
+    }
+    return true;
+}
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     Buffer *image = e->code;
     e->entries = NEW(image->arena, size_t, checked->count);
     if (e->windows) {
         BYTES(image, "\x48\x83\xec\x28");
+    } else {
+        state_address(e);
+        BYTES(image, "\x48\x8b\x0c\x24\x48\x89\x08\x48\x8d\x54\x24\x08\x48\x89\x50\x08"
+                     "\x48\x8d\x54\xca\x08\x48\x89\x50\x10");
+    }
+    const Function *startup = language_function(checked, LI_RUNTIME_START);
+    if (startup) {
+        BYTES(image, "\xe8");
+        relative(e, &e->entries[startup->index]);
     }
     BYTES(image, "\xe8");
     relative(e, &e->entries[checked->entry->index]);
@@ -808,6 +923,13 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
     }
     for (const Function *f = checked->functions; f; f = f->next) {
         if (!reachable[f->index]) {
+            continue;
+        }
+        if (!f->mir) {
+            e->entries[f->index] = image->length;
+            if (!primitive_body(e, checked, f)) {
+                return false;
+            }
             continue;
         }
         if (f->mir->frame_size > INT32_MAX || f->arity > (INT32_MAX - 24) / 8) {
@@ -852,6 +974,9 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
+    }
+    if (!e->windows) {
+        e->state = align_up(image->length, SEGMENT_ALIGN);
     }
     patch_tables(image, checked, e->data, e->entries, reachable);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {

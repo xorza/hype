@@ -17,6 +17,9 @@ typedef struct {
     const Turn *turn;
     size_t type_depth, turn_count;
     const Node *field, *invalid_hint, *picking;
+    const Node *boxed_arg;
+    const Node *associated_value;
+    Type boxed_fn;
     Tag exposure;
     bool indirect;
     bool in_unsafe;
@@ -36,6 +39,7 @@ Expr *check_pattern(Checker *c, const Node *pat, const Expr *value, const Bindin
 Expr *let_pattern(Checker *c, const Node *n, const Node *pat, Expr *value, Type type);
 Expr *builtin_expr(Checker *c, const Node *n, Builtin op, Type result, Expr *value);
 Expr *check_string(Checker *c, const Node *n, Type want);
+Lang range_kind(const Node *n);
 Expr *range_value(Checker *c, const Node *n, Type want);
 Expr *for_loop(Checker *c, const Node *n);
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value);
@@ -110,5 +114,6 @@ bool taken_in_guard(Checker *c, const Expr *place);
 void changeable(Checker *c, Expr *place, Change change);
 Expr *borrow(Checker *c, const Node *n, Expr *place, TypeKind kind);
 Expr *deref(Checker *c, const Node *n, Expr *value);
+Expr *through_boxes(Checker *c, Expr *value);
 Expr *auto_deref(Checker *c, Expr *value);
 Expr *given(Checker *c, Expr *value, Type want, Expect expect);

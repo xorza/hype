@@ -1,3 +1,4 @@
+#include "comptime.h"
 #include "instance.h"
 #include "reflection.h"
 #include "traits.h"
@@ -33,6 +34,25 @@ static bool names_format(Type type) {
     }
     return false;
 }
+static void reject_defaults(Checker *c, const Node *members) {
+    for (const Node *d = members; d; d = d->next) {
+        if (d->kind == N_FIELD_DECL) {
+            const Node *value = child(d, R_DEFAULT);
+            if (value) {
+                check_error(
+                    c, value,
+                    "a field takes no default in a struct whose fields a `comptime` block writes");
+            }
+            continue;
+        }
+        for (size_t i = 0; i < d->count; i++) {
+            const Field *field = &d->fields[i];
+            if (field->kind == CHILD || field->kind == LIST) {
+                reject_defaults(c, field->value.node);
+            }
+        }
+    }
+}
 static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         const Node *members, Tag visibility) {
     Expansion expansion = variant ? (Expansion){.node = members, .selected = true, .original = true}
@@ -53,7 +73,12 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         "or a `comptime for` gives");
             continue;
         }
-        if (d->kind != N_FIELD_DECL || child(d, R_DEFAULT) || child(d, R_ATTRIBUTES)) {
+        for (const Node *a = child(d, R_ATTRIBUTES); a; a = a->next) {
+            if (!speed_hint(c->syntax, a)) {
+                unknown_marker(c->syntax, a);
+            }
+        }
+        if (d->kind != N_FIELD_DECL) {
             check_error(c, d, "the C bootstrap does not check this yet");
             continue;
         }
@@ -111,10 +136,39 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                                       .index = i,
                                       .type = field_type,
                                       .variant = variant};
+        const Node *fallback = child(d, R_DEFAULT);
         if (variant) {
             ++variant->count;
+            if (fallback) {
+                check_error(c, fallback,
+                            "a variant's field takes no default: a struct's alone does");
+            }
+        } else if (fallback && !record->derived) {
+            const char *field = combine(c->arena, record->item->name, ".", name);
+            record->members[i].fallback = constant_definition(c, d, token, field);
         }
         record->holds_ref = record->holds_ref || holds_reference(field_type);
+    }
+}
+static void uses_layout(Generics g, Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *type.element;
+    }
+    if (type.kind == TYPE_PARAM) {
+        if (argument_for(g, type.parameter)) {
+            g.params[type.parameter->index]->indirect = false;
+        }
+    } else if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            uses_layout(g, type.record->members[i].type);
+        }
+    } else if (type.record) {
+        const Generics nested = type.record->generics;
+        for (size_t i = 0; i < nested.count; i++) {
+            if (!nested.params[i]->indirect) {
+                uses_layout(g, nested.args[i].type);
+            }
+        }
     }
 }
 Type declared_type(Checker *c, const Item *item, const Node *at) {
@@ -145,7 +199,8 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                      .syntax = &item->module->syntax,
                      .type_depth = c->type_depth + 1};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a)) {
+        if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a) ||
+            speed_hint(inner.syntax, a)) {
             continue;
         }
         const Node *mark = required(a, R_VALUE);
@@ -173,14 +228,7 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                 record->non_exhaustive = true;
             }
         } else {
-            const Span span = span_of(a);
-            const char *name =
-                copy_text(inner.arena,
-                          (Text){inner.syntax->file.text.data + span.start, span.end - span.start});
-            check_error(
-                &inner, a,
-                combine(inner.arena, "the compiler has no marker `", name,
-                        "` here, and one of the program's own is a struct, named with a capital"));
+            unknown_marker(inner.syntax, a);
         }
     }
     const Tag visibility = exposed_by(inner.module, n, V_EXPORTED);
@@ -223,8 +271,18 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                 record->derived = true;
             }
         }
-        if (!record->derived) {
+        if (record->derived) {
+            reject_defaults(&inner, members);
+        } else {
             read_fields(&inner, record, type, NULL, members, visibility);
+        }
+    }
+    if (!record->derived && record->generics.count) {
+        for (size_t i = 0; i < record->generics.count; i++) {
+            record->generics.params[i]->indirect = true;
+        }
+        for (size_t i = 0; i < record->count; i++) {
+            uses_layout(record->generics, record->members[i].type);
         }
     }
     if (!layout_fields(record)) {

@@ -58,3 +58,16 @@ fn main() {
     mut written = Written(n: 1)
     keep(&mut written)
 }
+
+struct Storage[T: Of] { slot: Option[Array[T.Out, 1]] }
+
+struct Recursive { }
+
+impl Of for Recursive {
+    type Out = Storage[Recursive]
+    fn of(self: &Self) -> Self.Out { loop { } }
+}
+
+fn cycle() {
+    let held: Storage[Recursive] = Storage(slot: None)
+}

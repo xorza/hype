@@ -1,3 +1,17 @@
+use core.convert.From
+
+struct Failure { code: u8 }
+
+impl From[u8] for Failure {
+    fn from(value: u8) -> Self {
+        Failure(code: value + 20)
+    }
+}
+
+fn converted(n: u8) -> Result[u8, Failure] {
+    parse(n)? + 1
+}
+
 fn pick(n: u8) -> Option[u8] {
     if n == 0 { None } else { n }
 }
@@ -36,6 +50,11 @@ fn main() -> u8 {
     }
     if !(add(0) is None) || !(twice(0) is Err(11)) {
         return 3
+    }
+    let good = converted(12) catch e { e.code }
+    let bad = converted(0) catch e { e.code }
+    if good != 13 || bad != 31 {
+        return 4
     }
     0
 }

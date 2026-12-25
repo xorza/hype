@@ -9,6 +9,7 @@ void infer(Generics g, Type pattern, Type actual);
 bool inferred(Generics g);
 bool same_arguments(Generics a, Generics b);
 size_t argument_types(Generics g);
+Type reserve_instance(Arena *arena, Record *master, Generics args);
 Type record_instance(Arena *arena, Record *master, Generics args);
 void fill_instances(Arena *arena, Record *master);
 Function *function_instance(Arena *arena, Function *master, Generics args);
