@@ -5,6 +5,7 @@ use check.{Checker, Inference}
 use check.body_tables.{Crossing, Hiding, Obligation}
 use check.call.{forget_args, push_args, take_args}
 use check.fallible.could_be
+use check.fit.is_same
 use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
@@ -203,8 +204,81 @@ fn all_traits(program: &Program) -> Vec[DefId] {
 /// Whether a trait in the module's scope may give the type `ty` a method `symbol`, once each of
 /// its arguments not known yet is: `false` where every one is known.
 pub(parent) fn may_have_method(checker: &mut Checker, ty: TyId, symbol: Symbol) -> bool {
+    !fitting_impls(checker, ty, symbol).is_empty()
+}
+
+/// As [`trait_method`], of a type named at `base` before the dot, which may leave arguments out: the impls
+/// that may be of it state each one that they agree on.
+pub(parent) fn trait_method_of_type(
+    checker: &mut Checker,
+    ty: TyId,
+    base: NodeId,
+    name: TokenId,
+    node: NodeId,
+) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+    if trait_method(checker, ty, name, node) is Some(found) {
+        return Some(found)
+    }
+    let symbol = checker.names.symbol(name)
+    let fitting = fitting_impls(checker, ty, symbol)
+    let own = *fitting.as_slice().first()?
+    if fitting.len() > 1 {
+        // No other type is named with an argument left out.
+        let ty = checker.resolved(ty)
+        let (def:, args:) = match checker.names.program.types[ty] {
+            .Adt(def:, args:) => (def:, args:),
+            _ => return None,
+        }
+        let program = &*checker.names.program
+        if differing_arg(program, def, args, fitting.as_slice()) is Some(name) {
+            let at = checker.names.at(base)
+            return Some(
+                Err(checker.names.error(SemaError.Check(CheckError.CannotInfer(name:, at:)))),
+            )
+        }
+    }
+    if !is_same(checker, ty, own, checker.names.at(base)) {
+        return None
+    }
+    let ty = checker.resolved(ty)
+    trait_method(checker, ty, name, node)
+}
+
+/// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not known
+/// that the types `fitting` do not all state alike.
+fn differing_arg(program: &Program, def: DefId, args: ArgsId, fitting: &[TyId]) -> Option[Symbol] {
+    let types = &program.types
+    let is_open = |arg: Arg| {
+        match arg {
+            .Ty(ty) => types.facts(ty).holds_infer,
+            .Value(value) => types.values[value] is .Infer(..),
+        }
+    }
+    let stated = |own: TyId, nth: usize| {
+        match types[own] {
+            .Adt(args:, ..) => Some(types.args.get(args)[nth]),
+            _ => None,
+        }
+    }
+    let args = types.args.get(args)
+    for nth in 0..args.len() {
+        let first = stated(fitting[0], nth)
+        let is_alike = first is Some(arg) &&
+            !is_open(arg) &&
+            fitting.iter().all(|own| stated(*own, nth) == first)
+        if is_open(args[nth]) && !is_alike {
+            return Some(program.generic_params[program.generics[def].start() + nth].name)
+        }
+    }
+    None
+}
+
+/// The types of the impls that may give `ty` a method `symbol`, as [`may_have_method`] asks it, each with
+/// arguments of its own that nothing states yet.
+fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
+    mut fitting = Vec.new(checker.heap)
     if !checker.names.program.types.facts(ty).holds_infer {
-        return false
+        return fitting.move()
     }
     let module_id = checker.names.module()
     for def in traits_with(checker.names.program, symbol) {
@@ -221,12 +295,12 @@ pub(parent) fn may_have_method(checker: &mut Checker, ty: TyId, symbol: Symbol) 
             if fresh_args(checker, found.block) is Some(args) {
                 let own = subst(checker.names.program, own, args)
                 if could_be(checker, ty, own) {
-                    return true
+                    fitting.push(own)
                 }
             }
         }
     }
-    false
+    fitting.move()
 }
 
 /// Arguments of the parameters of the impl `block` that nothing states: `None` where a parameter's

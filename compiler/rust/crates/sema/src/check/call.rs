@@ -567,11 +567,12 @@ impl Checker<'_> {
                 self.method_named(owner, of, name)
                     .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, at, node)?)))
             } else {
-                self.trait_method(ty, name, node).unwrap_or_else(|| {
-                    Err(self
-                        .names
-                        .error(SemaError::Check(CheckError::NoMethod { of, at })))
-                })
+                self.trait_method_of_type(ty, base, name, node)
+                    .unwrap_or_else(|| {
+                        Err(self
+                            .names
+                            .error(SemaError::Check(CheckError::NoMethod { of, at })))
+                    })
             };
             if found.is_err() {
                 self.forget_args(owner_args);

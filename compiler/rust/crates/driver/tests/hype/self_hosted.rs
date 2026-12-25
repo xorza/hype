@@ -1576,10 +1576,16 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
             let text = fs::read_to_string(&path).unwrap();
             let name = path.file_stem().unwrap().to_str().unwrap();
             let case = Fixture::parse(name, &text);
-            let is_batched = case
+            let own_name = format!("name = \"corpus.{name}\"\n");
+            let is_batched = case.files().iter().all(|(name, text)| {
+                let rest = text.strip_prefix(&*own_name);
+                let is_plain = rest.is_some_and(|rest| ["", "unsafe = true\n"].contains(&rest));
+                !name.contains('/') && (is_plain || !Fixture::is_manifest(name))
+            });
+            let manifest = case
                 .files()
                 .iter()
-                .all(|(name, _)| !Fixture::is_manifest(name) && !name.contains('/'));
+                .position(|(name, _)| Fixture::is_manifest(name));
             for nth in 0..MUTANTS_PER_CASE {
                 let changed = nth % case.files().len();
                 let mut text = String::from(case.files()[changed].1);
@@ -1603,7 +1609,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                 }
                 let mutant = format!("{name}_{nth}");
                 let case = case.with_text(changed, &text).renamed(&mutant);
-                if !is_batched {
+                if !is_batched || manifest == Some(changed) {
                     let folder = Program::of_fixture(&group, &mutant, &case).folder();
                     assert!(
                         folders.insert(folder.clone()),
@@ -1618,9 +1624,21 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     });
                     continue;
                 }
+                // No two packages of a workspace have one name.
+                let renamed = manifest.map(|nth| {
+                    case.files()[nth]
+                        .1
+                        .replace(&own_name, &format!("name = \"corpus.{mutant}\"\n"))
+                });
+                let case = match (manifest, &renamed) {
+                    (Some(nth), Some(text)) => case.with_text(nth, text),
+                    _ => case,
+                };
                 // One that does not parse keeps every other package from being checked.
-                let mut texts = case.files().iter().map(|(_, text)| text);
-                let parses = texts.all(|text| Ast::parse(text).errors().is_empty());
+                let mut files = case.files().iter();
+                let parses = files.all(|(name, text)| {
+                    Fixture::is_manifest(name) || Ast::parse(text).errors().is_empty()
+                });
                 let count = &mut counts[usize::from(parses)];
                 let kind = if parses { "parsed" } else { "unparsed" };
                 let group = format!("{group}/{kind}_{}", *count / Batch::MEMBERS_MAX);

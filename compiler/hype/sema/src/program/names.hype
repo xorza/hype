@@ -141,23 +141,23 @@ pub(parent) fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
 
 /// The type as a program writes it.
 export fn ty_name(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Name)
+    TyName(program:, ty:, naming: Naming.Name, tail: Tail.Open)
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
 pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Path)
+    TyName(program:, ty:, naming: Naming.Path, tail: Tail.Open)
 }
 
 /// The type as the name of an instance has it, by which no two types have one name.
 export fn ty_symbol(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Symbol)
+    TyName(program:, ty:, naming: Naming.Symbol, tail: Tail.Open)
 }
 
 /// The type as a file may have it, less each last argument that is its parameter's default.
 export fn ty_source(program: &Program, ty: TyId) -> TyName {
-    TyName(program:, ty:, naming: Naming.Source)
+    TyName(program:, ty:, naming: Naming.Source, tail: Tail.Open)
 }
 
 /// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
@@ -385,14 +385,16 @@ impl Show for ItemName {
             .Impl(block) => match program.impls[block].header(), owner(program, self.def) {
                 Some(header), _ => {
                     let ty = self_arg(program, header)
-                    let ty = TyName(program:, ty:, naming:)
+                    let ty = TyName(program:, ty:, naming:, tail: Tail.Open)
                     let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
                 None, Some(.Adt(owner) | .Effect(owner)) => {
                     out.write("${symbols.text(program.defs[owner].name)}.")
                 },
-                None, Some(.Builtin(ty)) => out.write("${TyName(program:, ty:, naming:)}."),
+                None, Some(.Builtin(ty)) => {
+                    out.write("${TyName(program:, ty:, naming:, tail: Tail.Open)}.")
+                },
                 None, Some(.Integer) => out.put("T."),
                 None, Some(.StrTy) => out.put("Str."),
                 None, Some(.Slice) => out.put("[T]."),
@@ -463,12 +465,9 @@ impl Show for ArgsText {
             out.put(if nth == 0 { "[" } else { ", " })
             match arg {
                 .Ty(ty) => {
-                    let name = TyName(program: self.program, ty:, naming: self.naming)
-                    // What follows the comma would be one more of its effects.
-                    let is_apart = self.naming == Naming.Source && has_effects(self.program, ty)
-                    out.put(if is_apart { "(" } else { "" })
+                    let tail = Tail.InList
+                    let name = TyName(program: self.program, ty:, naming: self.naming, tail:)
                     TyPart(name:).show(out)
-                    out.put(if is_apart { ")" } else { "" })
                 },
                 .Value(value) => out.write("${value_text(self.program, value)}"),
             }
@@ -482,12 +481,32 @@ impl Show for ArgsText {
 
 /// A type, shown as a program writes it.
 @derive(Copy)
-export struct TyName { pub(parent) program: &Program, pub(parent) ty: TyId, naming: Naming }
+export struct TyName {
+    pub(parent) program: &Program,
+    pub(parent) ty: TyId,
+    naming: Naming,
+    tail: Tail,
+}
+
+/// What stands after a type, by which a `fn` type at its end, `&fn() uses dyn Out`, takes parentheses.
+@derive(Copy, Eq)
+enum Tail {
+    /// Nothing that could be the `fn`'s.
+    Open,
+    /// Another argument, which would be one more of its effects.
+    InList,
+    /// The rest of a `fn` whose result the type is, which may have a `from` and effects too.
+    OfResult,
+}
 
 impl TyName {
     /// A type in this one, named as this one is.
     fn part(self: &Self, ty: TyId) -> TyPart {
-        TyPart(name: TyName(program: self.program, ty:, naming: self.naming))
+        self.part_before(ty, Tail.Open)
+    }
+
+    fn part_before(self: &Self, ty: TyId, tail: Tail) -> TyPart {
+        TyPart(name: TyName(program: self.program, ty:, naming: self.naming, tail:))
     }
 
     fn args(self: &Self, args: ArgsId) -> ArgsText {
@@ -513,7 +532,7 @@ struct TyPart { name: TyName }
 
 impl Show for TyPart {
     fn show(self: &Self, out: &mut Writer) {
-        let TyName(program:, ty:, naming:) = &self.name
+        let TyName(program:, ty:, naming:, ..) = &self.name
         if *naming == Naming.Name && program.types.facts(*ty).node_count > SAID_MAX {
             return out.put("…")
         }
@@ -541,7 +560,7 @@ impl Show for TyName {
                     .Shared => "",
                     .Mutable => "mut ",
                 }
-                out.write("*${word}${self.part(pointee)}")
+                out.write("*${word}${self.part_before(pointee, self.tail)}")
             },
             .Dyn(DynTy(def:, args:, threads:)) => {
                 out.put("dyn ")
@@ -574,6 +593,12 @@ impl Show for TyName {
                 let is_unsaid = is_given ||
                     is_by_rule(program, sources, params, ret, ResultOf.Function)
                 let from = if is_unsaid { &sources[..0] } else { sources }
+                let is_apart = match self.tail {
+                    .Open => false,
+                    .InList => !passed.is_empty(),
+                    .OfResult => true,
+                }
+                out.put(if is_apart { "(" } else { "" })
                 out.put(match asyncness {
                     .Plain => "fn(",
                     .Async => "async fn(",
@@ -590,7 +615,7 @@ impl Show for TyName {
                 }
                 out.put(")")
                 if program.types[ret] != TyKind.Unit {
-                    out.write(" -> ${self.part(ret)}")
+                    out.write(" -> ${self.part_before(ret, Tail.OfResult)}")
                 }
                 if !is_unsaid && from.is_empty() {
                     out.put(" from static")
@@ -639,6 +664,7 @@ impl Show for TyName {
                         }
                     }
                 }
+                out.put(if is_apart { ")" } else { "" })
             },
             .ExternFn(params:, ret:) => {
                 out.put("extern fn(")
@@ -651,7 +677,7 @@ impl Show for TyName {
                 }
                 out.put(")")
                 if self.program.types[ret] != TyKind.Unit {
-                    out.write(" -> ${self.part(ret)}")
+                    out.write(" -> ${self.part_before(ret, Tail.OfResult)}")
                 }
             },
             .Closure(ClosureTy(def:, args:)) => {
@@ -690,7 +716,7 @@ impl Show for TyName {
                     .Shared => "&",
                     .Mutable => "&mut ",
                 })
-                self.part(pointee).show(out)
+                self.part_before(pointee, self.tail).show(out)
             },
             .Infer(var) => {
                 out.put(match var.kind {
@@ -720,15 +746,6 @@ fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
         count -= 1
     }
     count
-}
-
-fn has_effects(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Fn(FnTy(params:, ..)) => {
-            fn_written_count(program, params) < program.types.lists.get(params).len()
-        },
-        _ => false,
-    }
 }
 
 /// A trait with its arguments but `Self`, shown as a program writes it.

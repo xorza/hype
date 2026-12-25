@@ -175,6 +175,7 @@ impl Program {
             program: self,
             ty,
             naming: Naming::Name,
+            tail: Tail::Open,
         }
     }
 
@@ -185,6 +186,7 @@ impl Program {
             program: self,
             ty,
             naming: Naming::Path,
+            tail: Tail::Open,
         }
     }
 
@@ -348,6 +350,7 @@ impl fmt::Display for ItemName<'_> {
             program,
             ty,
             naming,
+            tail: Tail::Open,
         };
         match program.defs[self.def].parent {
             Parent::Module => {}
@@ -479,6 +482,7 @@ impl fmt::Display for ArgsText<'_> {
                         program,
                         ty,
                         naming,
+                        tail: Tail::InList,
                     })
                     .fmt(f)?;
                 }
@@ -510,12 +514,29 @@ pub(crate) struct TyName<'p> {
     program: &'p Program,
     ty: TyId,
     naming: Naming,
+    tail: Tail,
+}
+
+/// What stands after a type, by which a `fn` type at its end, `&fn() uses dyn Out`, takes
+/// parentheses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tail {
+    /// Nothing that could be the `fn`'s.
+    Open,
+    /// Another argument, which would be one more of its effects.
+    InList,
+    /// The rest of a `fn` whose result the type is, which may have a `from` and effects too.
+    OfResult,
 }
 
 impl<'p> TyName<'p> {
     /// A type in this one, named as this one is.
     const fn part(&self, ty: TyId) -> TyPart<'p> {
-        TyPart(Self { ty, ..*self })
+        self.part_before(ty, Tail::Open)
+    }
+
+    const fn part_before(&self, ty: TyId, tail: Tail) -> TyPart<'p> {
+        TyPart(Self { ty, tail, ..*self })
     }
 
     const fn args(&self, args: &'p [Arg]) -> ArgsText<'p> {
@@ -544,6 +565,7 @@ impl fmt::Display for TyPart<'_> {
             program,
             ty,
             naming,
+            ..
         }) = *self;
         if naming == Naming::Name && program.types.facts(ty).node_count > SAID_MAX {
             return f.write_str("…");
@@ -575,7 +597,7 @@ impl fmt::Display for TyName<'_> {
                     Mutability::Shared => "",
                     Mutability::Mutable => "mut ",
                 };
-                write!(f, "*{word}{}", self.part(pointee))
+                write!(f, "*{word}{}", self.part_before(pointee, self.tail))
             }
             TyKind::Dyn(DynTy { def, args, threads }) => {
                 let program = self.program;
@@ -602,7 +624,12 @@ impl fmt::Display for TyName<'_> {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
                 let (params, passed) = program.types.lists[params].split_at(written);
-                f.write_str("fn(")?;
+                let is_apart = match self.tail {
+                    Tail::Open => false,
+                    Tail::InList => !passed.is_empty(),
+                    Tail::OfResult => true,
+                };
+                f.write_str(if is_apart { "(fn(" } else { "fn(" })?;
                 // A type has no names for its parameters: they are told by their positions.
                 let sources = &program.result_sources[result_from];
                 // What is written so with no `from`, and one of nothing but what is given, which
@@ -623,7 +650,7 @@ impl fmt::Display for TyName<'_> {
                 }
                 f.write_str(")")?;
                 if program.types[ret] != TyKind::Unit {
-                    write!(f, " -> {}", self.part(ret))?;
+                    write!(f, " -> {}", self.part_before(ret, Tail::OfResult))?;
                 }
                 if !is_by_rule && from.is_empty() {
                     f.write_str(" from static")?;
@@ -666,7 +693,7 @@ impl fmt::Display for TyName<'_> {
                         }
                     }
                 }
-                Ok(())
+                f.write_str(if is_apart { ")" } else { "" })
             }
             TyKind::Closure(ClosureTy { def, args }) => {
                 let (program, naming) = (self.program, self.naming);
@@ -707,7 +734,7 @@ impl fmt::Display for TyName<'_> {
                     Mutability::Shared => "&",
                     Mutability::Mutable => "&mut ",
                 })?;
-                self.part(pointee).fmt(f)
+                self.part_before(pointee, self.tail).fmt(f)
             }
             TyKind::Infer(var) => f.write_str(match var.kind {
                 VarKind::Int => "{integer}",

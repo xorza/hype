@@ -24,6 +24,34 @@ fn by_value(point: Point) -> i32 { point.score() }
 
 // The trait is in scope here, and in `kept` it is not.
 fn imported(square: &Square) -> i32 { square.area() + square.side() }
+
+// An argument left out, which several impls may state, one does, and none does.
+trait Coded { fn code() -> i32 }
+
+struct Pair[T, U = i32] { first: T, second: U }
+
+impl[T] Coded for Pair[T, i32] { fn code() -> i32 { 32 } }
+
+impl[T] Coded for Pair[T, i64] { fn code() -> i32 { 64 } }
+
+struct Lone[T, U = i32] { first: T, second: U }
+
+impl Coded for Lone[i32, i64] { fn code() -> i32 { 64 } }
+
+// Alike in the second argument, and not in the third.
+struct Trio[T, U = i32, V = i32] { first: T, second: U, third: V }
+
+impl[T] Coded for Trio[T, i64, i32] { fn code() -> i32 { 32 } }
+
+impl[T] Coded for Trio[T, i64, i64] { fn code() -> i32 { 64 } }
+
+fn of_several() -> i32 { Pair[i32].code() }
+
+fn of_alike() -> i32 { Trio[i32].code() }
+
+fn of_one() -> i32 { Lone[i32].code() }
+
+fn of_none() -> i32 { Lone[i64].code() }
 //- kept
 use shapes.Square
 

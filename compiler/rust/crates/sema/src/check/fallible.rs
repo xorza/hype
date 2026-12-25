@@ -6,7 +6,7 @@
 
 use collections::IdList;
 use source::Location;
-use syntax::{Mutability, NodeId, TokenId, TokenKind};
+use syntax::{Mutability, Node, NodeId, TokenId, TokenKind};
 
 use crate::check::body_tables::Question;
 use crate::check::{Checker, Expect, FieldsOf, Use};
@@ -131,7 +131,8 @@ impl Checker<'_> {
     }
 
     /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
-    /// result, which `fail` returns.
+    /// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none:
+    /// which one it is depends on the enum.
     pub(super) fn is_err_returned(&mut self, expr: ExprId, expected: TyId) -> bool {
         matches!(
             self.body.exprs[expr],
@@ -143,6 +144,15 @@ impl Checker<'_> {
             && self
                 .fallible(expected)
                 .is_some_and(|ret| ret.item == LangItem::Result)
+            && !self.is_of_named_variant(expr)
+    }
+
+    /// Whether `expr` is written as a call of a name that stands for a variant.
+    fn is_of_named_variant(&mut self, expr: ExprId) -> bool {
+        match self.names.node(self.node(expr)) {
+            Node::Call { callee, .. } => self.variant_of_name(callee).is_some(),
+            _ => false,
+        }
     }
 
     /// What an operand takes from the place of an operator whose result has the operand's

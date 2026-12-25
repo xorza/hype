@@ -216,6 +216,48 @@ fn read_effects() -> u8
     Base.get() + Next.next()
 }
 
+trait Coded {
+    fn code() -> u8
+}
+
+struct Pair[T, U = u8] { first: T, second: U }
+
+impl[T] Coded for Pair[T] {
+    fn code() -> u8 {
+        8
+    }
+}
+
+impl[T] Coded for Pair[T, u16] {
+    fn code() -> u8 {
+        16
+    }
+}
+
+struct Lone[T, U = u8] { first: T, second: U }
+
+impl[T] Coded for Lone[T] {
+    fn code() -> u8 {
+        1
+    }
+}
+
+trait Sized[T] {
+    fn size_of(value: T) -> u8
+}
+
+impl[T] Sized[u8] for Lone[T] {
+    fn size_of(value: u8) -> u8 {
+        1
+    }
+}
+
+impl[T] Sized[u16] for Lone[T] {
+    fn size_of(value: u16) -> u8 {
+        2
+    }
+}
+
 fn main() -> u8
         uses Base {
     let n = Number(value: 21_u8)
@@ -289,6 +331,14 @@ fn main() -> u8
     }
     if amount[7, u8](&slot.value) != 7 || amount[3, u8](&slot.value) != 3 {
         return 16
+    }
+    // One impl alone may be of a `Lone[u16]`, which states the argument left out.
+    if Lone[u16].code() != 1 || Pair[u16, u8].code() != 8 || Pair[u16, u16].code() != 16 {
+        return 17
+    }
+    // Both impls state the argument alike, and what is given says which is called.
+    if Lone[u16].size_of(5_u8) != 1 || Lone[u16].size_of(5_u16) != 2 {
+        return 18
     }
     0
 }
