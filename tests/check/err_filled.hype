@@ -17,4 +17,13 @@ impl[T] [T] {
     pub fn filled(value: T) -> Self
 }
 
+@lang
+impl[T] *T {
+    @intrinsic
+    pub unsafe fn read(value: Self) -> T
+
+    @intrinsic
+    pub fn read(self: Self) -> T
+}
+
 fn main() { }

@@ -38,6 +38,7 @@ fn tries(id: u32) -> Result[i32, Error] {
 
 // `?` on a `Result` where the function returns an `Option`, and `fail` where it returns
 // neither.
+fn failed_result() -> Absent { fail missing_error }
 fn fails(id: u32) -> Option[i32] {
     let a = parse(id)?
     fail Error.Empty

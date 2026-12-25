@@ -106,13 +106,14 @@ static void check_header(Checker *c, const Implementation *impl) {
                                 : combine(c->arena, "`", trait->item->name,
                                           "` is an `unsafe trait`, implemented by an `unsafe "
                                           "impl`: no check finds that what it asks holds"));
-    }
-    if ((trait->lang == LI_SEND || trait->lang == LI_SYNC) && owner.kind != STRUCT_TYPE &&
-        owner.kind != ENUM_TYPE) {
+    } else if ((trait->lang == LI_SEND || trait->lang == LI_SYNC) && owner.kind != STRUCT_TYPE &&
+               owner.kind != ENUM_TYPE) {
         check_error(c, at,
                     combine(c->arena,
                             "`Send` and `Sync` are implemented for a struct or an enum: what `",
                             owner.name, "` holds says whether it is so"));
+    } else if (unsafe_impl) {
+        check_unsafe(c->module, span_of(at));
     }
     const Item *sync = c->checked->lang.items[LI_SYNC];
     if (is_effect(trait) && !trait->exclusive && sync && sync->value.trait->generics.count == 1) {
@@ -242,7 +243,7 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
     return (!left->unsized || right->unsized) && (!left->must_close || right->must_close);
 }
 static bool implements_signature(Arena *arena, Function *f, const Function *decl) {
-    if (f->arity != decl->arity ||
+    if (f->arity != decl->arity || has_receiver(f) != has_receiver(decl) ||
         f->generics.count - f->impl_count != decl->generics.count - decl->impl_count) {
         return false;
     }
@@ -269,7 +270,7 @@ static bool implements_signature(Arena *arena, Function *f, const Function *decl
     for (size_t i = 0; i < f->arity; ++i) {
         const Type ty = substitute(arena, g, decl->params[i].type);
         const Type actual = f->params[i].type;
-        if (ty.kind != UNKNOWN && actual.kind != UNKNOWN) {
+        if (ty.kind != UNKNOWN) {
             if (!written_alike(ty, actual)) {
                 return false;
             }
@@ -311,8 +312,8 @@ static void check_method(Checker *c, Function *f) {
         return;
     }
     signature(c->checked, decl);
-    if ((f->invalid && (f->result.kind != UNKNOWN || f->invalid_value || child(f->node, R_FROM))) ||
-        decl->invalid || !decl->result.name || !f->result.name) {
+    if (f->invalid_receiver || decl->invalid_receiver || f->invalid_value ||
+        (f->invalid && child(f->node, R_FROM)) || !decl->result.name || !f->result.name) {
         return;
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
@@ -402,8 +403,10 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
                         "`, which is must-close, and a body generic over the trait may drop it")});
         }
     }
-    for (Function *f = impl->methods; f; f = f->next_method) {
-        check_method(c, f);
+    if (header == VALID_HEADER) {
+        for (Function *f = impl->methods; f; f = f->next_method) {
+            check_method(c, f);
+        }
     }
 }
 void verify_traits(Checker *c) {

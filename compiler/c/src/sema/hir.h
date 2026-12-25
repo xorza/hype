@@ -182,7 +182,7 @@ struct Function {
     Effects effects;
     const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, invalid_value, checking, reflecting;
+    bool invalid, invalid_signature, invalid_value, invalid_receiver, checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
@@ -252,7 +252,7 @@ bool negative(Type type, uint64_t value);
 uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
 Tag assignment_op(Tag op);
-void check_packages(Program *program);
+bool check_packages(Program *program);
 bool check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

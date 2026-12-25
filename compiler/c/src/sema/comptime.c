@@ -154,6 +154,9 @@ static bool prepare_reachable(Checker *c, Pending *first) {
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
             for (Instruction *i = block->first; i; i = i->next) {
+                if (i->kind == QUERY_LAYOUT && incomplete_layout(i->left.type)) {
+                    return false;
+                }
                 if (i->kind != ERASE_TYPE) {
                     continue;
                 }
@@ -353,10 +356,12 @@ static void check_value(Checker *c) {
         }
         return;
     }
-    const Expect expect = before != c->syntax->error_count ? INVALID_HINT
-                          : standalone_constant(f)         ? GIVEN
-                          : f->result.kind == UNIT         ? DISCARD
-                                                           : RETURNED;
+    const Expect expect =
+        before != c->syntax->error_count || (n->kind == N_FIELD_DECL && f->result.kind == UNKNOWN)
+            ? INVALID_HINT
+        : standalone_constant(f) ? GIVEN
+        : f->result.kind == UNIT ? DISCARD
+                                 : RETURNED;
     f->body = check_as(c, value, f->result, expect);
     settle_body(c);
     if (constant->setting) {
@@ -639,15 +644,20 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
     instance->qualified = f->qualified;
     return computed(c, instance->constant, n);
 }
-Expr *associated_value(Checker *c, const Node *n) {
+typedef struct {
+    Type owner;
+    Constant *constant;
+    enum { NO_OWNER, TYPE_OWNER, EFFECT_OWNER } kind;
+} MemberConstant;
+static MemberConstant member_constant(Checker *c, const Node *n) {
     const Node *base = required(n, R_BASE);
     const Node *head = base->kind == N_BRACKET ? required(base, R_BASE) : base;
     if (head->kind != N_NAME && head->kind != N_FIELD) {
-        return NULL;
+        return (MemberConstant){0};
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
     if (local_binding(c, name)) {
-        return NULL;
+        return (MemberConstant){0};
     }
     Type owner = primitive(name);
     if (head->kind == N_NAME && !strcmp(name, "Self") && c->function) {
@@ -657,22 +667,19 @@ Expr *associated_value(Checker *c, const Node *n) {
         if (head->kind == N_FIELD) {
             if (!item || !item->node || item->node->kind != N_FILE ||
                 required(head, R_BASE)->kind != N_NAME) {
-                return NULL;
+                return (MemberConstant){0};
             }
             item = item_named(item->module, copy_text(c->arena, spelling(c->syntax, head->last)));
         }
         if (!item || !item->node) {
-            return NULL;
+            return (MemberConstant){0};
         }
         if (item->node->kind == N_EFFECT) {
             const Token *id = token_of(n, R_NAME);
             Function *value = named_method(item->value.trait->functions,
                                            copy_text(c->arena, spelling(c->syntax, id)));
-            if (value && value->constant) {
-                return member_value(c, n, value, (Type){0});
-            }
-            check_error(c, base, "expected a value");
-            return make_expr(c, n, LITERAL, unknown, NULL);
+            return (MemberConstant){.kind = EFFECT_OWNER,
+                                    .constant = value ? value->constant : NULL};
         }
         if (type_name(item)) {
             owner = named_type(c, item, base);
@@ -684,17 +691,36 @@ Expr *associated_value(Checker *c, const Node *n) {
         }
     }
     if ((!owner.record || !owner.record->item) && owner.kind != SIGNED && owner.kind != UNSIGNED) {
-        return NULL;
+        return (MemberConstant){0};
     }
     const Token *id = token_of(n, R_NAME);
     const char *member = copy_text(c->arena, spelling(c->syntax, id));
-    Function *f = associated_item(c->checked, owner, member);
-    if (f && f->constant) {
-        return member_value(c, n, f, owner);
+    const Function *f = associated_item(c->checked, owner, member);
+    return (MemberConstant){.kind = TYPE_OWNER, .owner = owner, .constant = f ? f->constant : NULL};
+}
+const Item *pattern_constant(Checker *c, const Node *n) {
+    const Item *item = constant_item(c, n);
+    if (item) {
+        return item;
     }
-    if (owner.kind == ENUM_TYPE) {
+    const MemberConstant found = member_constant(c, n);
+    return found.constant ? found.constant->item : NULL;
+}
+Expr *associated_value(Checker *c, const Node *n) {
+    const MemberConstant found = member_constant(c, n);
+    const Type owner = found.owner;
+    if (found.constant) {
+        return member_value(c, n, found.constant->function, owner);
+    }
+    if (found.kind == NO_OWNER || owner.kind == ENUM_TYPE) {
         return NULL;
     }
+    if (found.kind == EFFECT_OWNER) {
+        check_error(c, required(n, R_BASE), "expected a value");
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    const Token *id = token_of(n, R_NAME);
+    const char *member = copy_text(c->arena, spelling(c->syntax, id));
     const char *start = combine(c->arena, "`", owner.name, "` has no `comptime` value `");
     diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
     return make_expr(c, n, LITERAL, unknown, NULL);

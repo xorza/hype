@@ -7,7 +7,7 @@ use json.parse.missing
 use json
 use json.nothing.here
 
-fn main() { }
+fn main() { json.read().drop() }
 //- json/package
 name = "corpus.json"
 //- json/parse

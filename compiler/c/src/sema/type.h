@@ -128,7 +128,7 @@ struct Record {
     bool needs_drop, has_destructor, holds_destructor, holds_ref, must_close, holds_open,
         non_exhaustive, c_layout;
     DerivedFields *derived;
-    bool recursive, invariant, hides;
+    bool recursive, incomplete, invalid_fields, invariant, hides;
     Member *members;
     Variant *variants;
     size_t variant_count;
@@ -164,6 +164,7 @@ bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);
 size_t align_up(size_t size, size_t alignment);
+bool incomplete_layout(Type type);
 bool layout_fields(Record *record);
 Type tag_type(const Record *record);
 bool tag_bits(const Record *record, size_t variant, uint64_t *out);

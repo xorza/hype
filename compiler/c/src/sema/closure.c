@@ -303,7 +303,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         } else if (named && (type.kind == UNKNOWN ||
                              (!named->generics.count && unresolved_projection(type)))) {
             type = named->params[i].type;
-        } else if (type.kind == UNKNOWN && !target) {
+        } else if (type.kind == UNKNOWN && !target && !inner->invalid_hint) {
             check_error(
                 inner, pattern,
                 "nothing here states what the closure takes, so its parameter does, as `|x: i32|`");
@@ -540,7 +540,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
                         "`unsafe` block");
             return make_expr(c, n, CLOSURE, unknown, NULL);
         }
-        if (!named->result.name || named->invalid) {
+        if (!named->result.name || named->invalid_signature) {
             return make_expr(c, n, CLOSURE, unknown, NULL);
         }
     }
@@ -560,7 +560,6 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     inner.deferred = false;
     inner.loop = NULL;
     inner.in_unsafe = false;
-    inner.invalid_hint = false;
     Expr *prefix = NULL, **tail = &prefix;
     // Constrain the written parameters of a named function independently of
     // the effects it captures at the conversion site.
@@ -586,6 +585,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     if (!closure_params(&inner, f, target, named, &tail)) {
         return make_expr(c, n, CLOSURE, unknown, NULL);
     }
+    inner.invalid_hint = false;
     Expr *body = named ? named_body(&inner, named, target)
                        : check_as(&inner, required(n, R_BODY), f->result,
                                   f->result.kind == UNIT ? DISCARD : RETURNED);

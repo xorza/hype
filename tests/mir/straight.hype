@@ -5,6 +5,11 @@ fn sum(a: i64, b: i64) -> i64 {
     d
 }
 
+fn diverges(a: Never, b: i64) -> i64 {
+    let value = a + b
+    value * 2
+}
+
 fn nothing() { }
 
 fn constants() -> f32 {

@@ -350,7 +350,6 @@ static void check_reached(Checker *c, const Case *cases, size_t start, size_t en
 void check_cases(Checker *c, Expr *expr) {
     const bool many = expr->kind == MATCH;
     const size_t arity = many ? expr->value.arity : 1;
-    const Span span = many ? list_span(required(expr->node, R_SCRUTINEES)) : arm_span(expr);
     Expr *first = many ? expr->first : expr;
     Expr *values = many ? first : expr->first->next;
     if (many) {
@@ -358,6 +357,12 @@ void check_cases(Checker *c, Expr *expr) {
             values = values->next;
         }
     }
+    if (arity) {
+        assert(values);
+    }
+    const Span span = !many        ? arm_span(expr)
+                      : arity == 1 ? span_of(values->node)
+                                   : list_span(required(expr->node, R_SCRUTINEES));
     const Problem complex = {.span = span, .text = "these patterns have too many cases to check"};
     size_t count = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {

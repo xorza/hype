@@ -33,6 +33,10 @@ fn changed() -> i32 {
     first(&all)
 }
 
+fn wrong_inputs() {
+    let data: Array[Missing, 8] = Array.filled(0)
+    let length = Array.len(&absent) + false
+}
 fn stated() -> usize {
     let bytes = Array[u8].filled(0)
     let more = Array[u8, 2].filled(true)

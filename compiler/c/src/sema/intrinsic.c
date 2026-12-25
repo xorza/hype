@@ -1,4 +1,4 @@
-#include "hir.h"
+#include "check.h"
 #include <string.h>
 
 typedef enum {
@@ -277,8 +277,9 @@ static size_t arity(const Signature *spec) {
     return count;
 }
 static bool accepts(const Function *f, const Signature *spec) {
+    const bool receiver = spec->parameters[0].name && !strcmp(spec->parameters[0].name, "self");
     if (tag_of(f->node, R_SAFETY) != spec->safety || f->arity != arity(spec) ||
-        f->generics.count != f->impl_count + spec->generics ||
+        has_receiver(f) != receiver || f->generics.count != f->impl_count + spec->generics ||
         !matches(f, spec->result, f->result)) {
         return false;
     }

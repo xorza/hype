@@ -44,20 +44,32 @@ src/main.hype:15:1: error: `@inline` hints how fast a function should be, and st
 @inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
 ^^^^^^^
 src/main.hype:16:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline impl Absent for Unknown { }
+^^^^^^^
+src/main.hype:17:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@other impl Missing { }
+^^^^^^
+src/main.hype:18:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+@lang impl Swift for Quick { }
+^^^^^
+src/main.hype:19:17: error: `Missing` is not declared
+impl Absent for Missing { }
+                ^^^^^^^
+src/main.hype:20:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline @intrinsic fn target_os()
 ^^^^^^^
-src/main.hype:16:23: error: the compiler supplies `target_os` as `fn target_os() -> Os`
+src/main.hype:20:23: error: the compiler supplies `target_os` as `fn target_os() -> Os`
 @inline @intrinsic fn target_os()
                       ^^^^^^^^^
-src/main.hype:18:15: error: the compiler supplies `target_arch` as `fn target_arch() -> Arch`
+src/main.hype:22:15: error: the compiler supplies `target_arch` as `fn target_arch() -> Arch`
 @intrinsic fn target_arch() -> Os
               ^^^^^^^^^^^
-src/main.hype:20:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+src/main.hype:24:1: error: `@cold` hints how fast a function should be, and stands on one with a body
 @cold unsafe extern fn outside() -> i32
 ^^^^^
-src/main.hype:20:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+src/main.hype:24:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
 @cold unsafe extern fn outside() -> i32
                        ^^^^^^^
-src/main.hype:21:12: error: `@inline` hints how fast a function should be, and stands on one with a body
+src/main.hype:25:12: error: `@inline` hints how fast a function should be, and stands on one with a body
 fn holds_a[@inline T](x: &T) { }
            ^^^^^^^

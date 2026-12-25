@@ -1,5 +1,4 @@
 #include "comptime.h"
-#include "condition.h"
 #include "inference.h"
 #include "instance.h"
 #include "traits.h"
@@ -68,6 +67,7 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
                             : unknown;
             if (type.kind != SIGNED && type.kind != UNSIGNED) {
                 check_error(c, ty, "a value parameter is of an integer type");
+                p->invalid_bound = true;
                 type = primitive("usize");
             }
             p->value_type = type;
@@ -99,39 +99,53 @@ void value_in_header(Checker *c, Span at) {
                            "are read before one is computed: write the number"});
 }
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
+    Constant *constant = NULL;
+    const Item *value = NULL;
     if (n->kind == N_NAME) {
         const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+        const Binding *binding = local_binding(c, name);
         const Parameter *param = parameter_named(c->generics, name);
-        if (param && same_type(param->value_type, type)) {
-            *out = c->generics.args[param->index];
-            return true;
+        if (binding) {
+            if (!binding->constant) {
+                check_error(
+                    c, n,
+                    combine(c->arena, "`", name,
+                            "` is no comptime value: it is known only as the program runs"));
+                return false;
+            }
+            constant = binding->constant;
+        } else if (param) {
+            if (same_type(param->value_type, type)) {
+                *out = c->generics.args[param->index];
+                return true;
+            }
+        } else if (!reserved_name(name)) {
+            value = lookup_item(c->module, n);
+            if (!value || !value->node) {
+                return false;
+            }
         }
-    }
-    Constant *constant = NULL;
-    if (n->kind == N_NAME) {
-        for (Binding *b = c->bindings; b; b = b->outer) {
-            if (equals(spelling(c->syntax, n->first), b->name)) {
-                if (!b->constant) {
-                    check_error(
-                        c, n,
-                        combine(c->arena, "`", b->name,
-                                "` is no comptime value: it is known only as the program runs"));
+    } else if (n->kind == N_FIELD && required(n, R_BASE)->kind == N_NAME) {
+        const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
+        const Item *base = item_named(c->module, name);
+        if (base) {
+            if (!base->node) {
+                return false;
+            }
+            if (base->node->kind == N_FILE) {
+                value = lookup_item(c->module, n);
+                if (!value || !value->node) {
                     return false;
                 }
-                constant = b->constant;
-                break;
             }
         }
     }
-    if (!constant) {
-        const Item *value = constant_item(c, n);
-        const Item *name = value ? NULL : path_item(c->module, n);
-        if (type_name(name) && named_type(c, name, n).kind == UNKNOWN) {
+    if (type_name(value)) {
+        if (named_type(c, value, n).kind == UNKNOWN) {
             return false;
         }
-        if (value) {
-            constant = value->value.constant;
-        }
+    } else if (value && value->node->kind == N_COMPTIME_LET) {
+        constant = value->value.constant;
     }
     if (constant || n->kind == N_FIELD) {
         if (c->reading_header) {
@@ -203,7 +217,8 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
 }
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t total) {
-    const Node *list = at->kind == N_BRACKET ? child(at, R_ARGS) : NULL;
+    const Node *callee = at->kind == N_CALL ? required(at, R_CALLEE) : at;
+    const Node *list = callee->kind == N_BRACKET ? child(callee, R_ARGS) : NULL;
     const size_t written = count(list);
     if (written > total) {
         wrong_generic_count(c, at, name, total, total, written);

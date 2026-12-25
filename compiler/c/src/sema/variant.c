@@ -115,7 +115,7 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
                 }
                 return m;
             }
-            const char *start = combine(c->arena, "`", type.name, "` has no field `");
+            const char *start = combine(c->arena, "`", declared_name(type), "` has no field `");
             check_error(c, required(arg, R_NAME), combine(c->arena, start, name, "`"));
             return NULL;
         }
@@ -125,7 +125,7 @@ const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
     if (member) {
         note_use(c->module, arg->first, type.record->item->module, member->at);
     } else {
-        const char *owner = combine(c->arena, type.name, ".", variant->name);
+        const char *owner = combine(c->arena, declared_name(type), ".", variant->name);
         const char *prefix = combine(c->arena, "`", owner, "` has no field `");
         diagnose(c->syntax,
                  (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});

@@ -69,4 +69,9 @@ struct Bytes { a: Array[u8, 0x7FFF_FFFF_FFFF_FFFF] }
 
 fn holds(values: Array[u64, 0x1000_0000_0000_0000], at: &Array[u64, 0x1000_0000_0000_0000]) { }
 
+struct Broken { a: Missing, b: S59 }
+struct Repeated { a: S59, a: S59 }
+struct Unlaid { a: Broken, b: Broken }
+struct Again { a: Repeated, b: Repeated }
+
 fn main() { }

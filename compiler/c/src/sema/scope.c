@@ -22,11 +22,24 @@ void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *o
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
     redeclared_in(s, at, name, s, previous);
 }
-void check_name(Syntax *s, const Token *at, const char *name) {
-    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
-        implicit_type(name) != LI_NONE || implicit_variant((Text){name, strlen(name)}) != LI_NONE) {
-        named(s, at, name, "` is the language's name, and a program cannot declare it");
+void check_unsafe(Module *module, Span at) {
+    if (unsafe_refused(&module->scope->package->manifest)) {
+        diagnose(&module->syntax, (Problem){.span = at,
+                                            .text = "this package does not allow unsafe code: its "
+                                                    "manifest has no `unsafe = true`"});
     }
+}
+bool reserved_name(const char *name) {
+    return primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
+           implicit_type(name) != LI_NONE ||
+           implicit_variant((Text){name, strlen(name)}) != LI_NONE;
+}
+bool check_name(Syntax *s, const Token *at, const char *name) {
+    if (reserved_name(name)) {
+        named(s, at, name, "` is the language's name, and a program cannot declare it");
+        return false;
+    }
+    return true;
 }
 static Item *slot(const Scope *scope, const char *name) {
     size_t hash = 0;
@@ -404,6 +417,9 @@ static void collect(LangItems *lang, Package *package, Module *m) {
                                           "`comptime Name = …` names a type"});
             continue;
         }
+        if (n->kind == N_TRAIT && tag_of(n, R_SAFETY) == V_UNSAFE) {
+            check_unsafe(m, token_of(n, R_NAME)->span);
+        }
         Item *item = insert(m, token_of(n, R_NAME));
         if (!item) {
             continue;
@@ -419,12 +435,9 @@ static void collect(LangItems *lang, Package *package, Module *m) {
                 continue;
             }
             lang->items[kind] = item;
-        } else if (before == s->error_count) {
-            check_name(s, item->at, item->name);
-            if (before != s->error_count) {
-                *item = (Item){0};
-                continue;
-            }
+        } else if (before == s->error_count && !check_name(s, item->at, item->name)) {
+            *item = (Item){0};
+            continue;
         }
         *next = item;
         next = &item->next;

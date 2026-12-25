@@ -1,4 +1,4 @@
-#include "lang.h"
+#include "scope.h"
 #include <assert.h>
 #include <string.h>
 
@@ -161,42 +161,50 @@ bool lang_marker(const Syntax *s, const Node *attr) {
     const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
     return callee->kind == N_NAME && equals(spelling(s, callee->first), "lang");
 }
-static const Node *lang_argument(Syntax *s, const Node *n) {
-    const Node *marker = NULL;
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+static void malformed(Syntax *s, const Node *attr) {
+    diagnose(s, (Problem){.span = span_of(attr),
+                          .text = "an item takes one `@lang(name)`, and an `impl` block of "
+                                  "a built-in type `@lang` alone, or `@lang(integer)`"});
+}
+static const Node *single_name(const Node *value) {
+    const Node *arg = child(value, R_ARGS);
+    return arg && arg->kind == N_NAME && !arg->next ? arg : NULL;
+}
+ImplMark impl_mark(Syntax *s, const Node *block) {
+    const Node *first = child(block, R_ATTRIBUTES);
+    if (!first) {
+        return UNMARKED_IMPL;
+    }
+    ImplMark mark = UNMARKED_IMPL;
+    for (const Node *a = first; a; a = a->next) {
         if (!lang_marker(s, a)) {
             continue;
         }
         const Node *value = required(a, R_VALUE);
-        const Node *arg = child(value, R_ARGS);
-        const bool named = arg && arg->kind == N_NAME && !arg->next;
-        const bool valid =
-            n->kind == N_IMPL
-                ? value->kind == N_NAME || (named && equals(spelling(s, arg->first), "integer"))
-                : named;
-        if (marker || !valid) {
-            diagnose(s, (Problem){.span = span_of(a),
-                                  .text = "an item takes one `@lang(name)`, and an `impl` block of "
-                                          "a built-in type `@lang` alone, or `@lang(integer)`"});
-            return NULL;
+        const Node *arg = single_name(value);
+        if (value->kind == N_NAME) {
+            mark = BUILTIN_IMPL;
+        } else if (arg && equals(spelling(s, arg->first), "integer")) {
+            mark = INTEGER_IMPL;
+        } else {
+            malformed(s, a);
+            return INVALID_IMPL;
         }
-        marker = value;
     }
-    return marker;
+    const bool trait = child(block, R_IMPLEMENTED) != NULL;
+    if (first->next || (mark == UNMARKED_IMPL && !(trait && mark_named(s, first, "default")))) {
+        if (!speed_hint(s, first) && !deprecated_marker(s, first)) {
+            refuse_marker(s, first);
+        }
+        return INVALID_IMPL;
+    }
+    if (trait && mark != UNMARKED_IMPL) {
+        malformed(s, first);
+        return INVALID_IMPL;
+    }
+    return mark;
 }
-ImplMark impl_mark(Syntax *s, const Node *block) {
-    const Node *marker = lang_argument(s, block);
-    if (!marker) {
-        return UNMARKED_IMPL;
-    }
-    return marker->kind == N_NAME ? BUILTIN_IMPL : INTEGER_IMPL;
-}
-Lang read_lang(Syntax *s, const Node *n) {
-    const Node *marker = lang_argument(s, n);
-    if (!marker) {
-        return LI_NONE;
-    }
-    const Node *arg = required(marker, R_ARGS);
+static Lang named_item(Syntax *s, const Node *n, const Node *arg) {
     const Text name = spelling(s, arg->first);
     for (Lang i = LI_OPTION; i < LI_COUNT; ++i) {
         const Spec spec = specs[i];
@@ -227,6 +235,28 @@ Lang read_lang(Syntax *s, const Node *n) {
                           .text = combine(s->arena, "`", copy_text(s->arena, name),
                                           "` names no lang item")});
     return LI_NONE;
+}
+Lang read_lang(Syntax *s, const Node *n) {
+    const size_t before = s->error_count;
+    Lang found = LI_NONE;
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (!lang_marker(s, a)) {
+            continue;
+        }
+        const Node *arg = single_name(required(a, R_VALUE));
+        if (!arg) {
+            malformed(s, a);
+            continue;
+        }
+        const Lang item = named_item(s, n, arg);
+        if (item != LI_NONE) {
+            if (found != LI_NONE || before != s->error_count) {
+                malformed(s, a);
+            }
+            found = item;
+        }
+    }
+    return before == s->error_count ? found : LI_NONE;
 }
 const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use) {
     assert(kind != LI_NONE);

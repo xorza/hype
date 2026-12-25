@@ -3,24 +3,6 @@
 
 bool prepare(Checked *checked) {
     Program *program = checked->program;
-    for (const Workspace *w = program->workspaces; w; w = w->next) {
-        if (w->manifest.parse_failed) {
-            report_errors(program);
-            return false;
-        }
-    }
-    for (Package *p = program->packages; p; p = p->next) {
-        bool wrong = p->manifest.parse_failed;
-        for (Module *m = p->modules; m; m = m->next) {
-            if (m->syntax.error_count) {
-                wrong = true;
-            }
-        }
-        if (wrong) {
-            report_errors(program);
-            return false;
-        }
-    }
     if (!check(checked)) {
         report_errors(program);
         return false;

@@ -77,13 +77,14 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         const Node *members, Tag visibility) {
     Expansion expansion = variant ? (Expansion){.node = members, .selected = true, .original = true}
                                   : expand_list(c, members, R_MEMBERS);
+    size_t fields = 0;
+    for (Expansion it = expansion; it.node; advance(&it)) {
+        fields += it.selected;
+    }
     if (!variant) {
-        size_t fields = 0;
-        for (Expansion it = expansion; it.node; advance(&it)) {
-            fields += it.selected;
-        }
         record->members = NEW(c->arena, Member, fields);
     }
+    const size_t expected = record->count + fields;
     const Expansion first = expansion;
     const Item *pending = record->defaults;
     for (; expansion.node; advance(&expansion)) {
@@ -119,7 +120,9 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                     : "expected a name");
             continue;
         }
-        check_name(c->syntax, token, name);
+        if (!check_name(c->syntax, token, name)) {
+            continue;
+        }
         const Member *old = !expansion.selected ? NULL
                             : variant           ? variant_field(record, variant, name)
                                                 : member_of(type, name);
@@ -193,6 +196,9 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
     }
     if (record->derived && record->holds_ref) {
         derived_regions(c->arena, type, record, first);
+    }
+    if (record->count != expected) {
+        record->invalid_fields = true;
     }
 }
 static void uses_layout(Generics g, Type type) {
@@ -298,7 +304,11 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         record->variants = NEW(c->arena, Variant, node_count(variants));
         for (const Node *v = variants; v; v = v->next) {
             const Token *token = token_of(v, R_NAME);
-            const char *name = copy_text(c->arena, spelling(inner.syntax, token));
+            const Text label = spelling(inner.syntax, token);
+            const char *name = copy_text(c->arena, label);
+            if (!is_lang(type, implicit_variant(label)) && !check_name(inner.syntax, token, name)) {
+                continue;
+            }
             const Variant *old = variant_named(record, name);
             if (old) {
                 redeclared(inner.syntax, token, name, old->at);

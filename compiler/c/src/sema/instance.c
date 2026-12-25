@@ -182,6 +182,8 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         const Argument arg = g.args[i];
         if (arg.type.kind == UNKNOWN && !arg.symbol) {
             write_string(&out, "_");
+        } else if (unbound_number(arg.type)) {
+            write_string(&out, arg.type.kind == UNBOUND_INT ? "{integer}" : "{float}");
         } else if (arg.symbol) {
             write_string(&out, arg.symbol->name);
         } else if (g.params[i]->node->kind == N_VALUE_PARAM) {
@@ -430,6 +432,7 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->variants = master->variants;
     record->non_exhaustive = master->non_exhaustive;
     record->c_layout = master->c_layout;
+    record->invalid_fields = master->invalid_fields;
     record->depth = 1;
     record->must_close = master->must_close;
     record->derived = master->derived;

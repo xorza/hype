@@ -16,6 +16,10 @@ enum Few { @cold A, B(@inline a: i32) }
 @cold effect Slow { @inline fn wait() }
 @inline impl Swift for Quick { fn go(self: &Self) { } }
 @inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
+@inline impl Absent for Unknown { }
+@other impl Missing { }
+@lang impl Swift for Quick { }
+impl Absent for Missing { }
 @inline @intrinsic fn target_os()
 // It gives the library's `Arch`.
 @intrinsic fn target_arch() -> Os

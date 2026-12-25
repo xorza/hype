@@ -1,9 +1,27 @@
 src/main.hype:6:11: error: `defer` takes a call
     defer n
           ^
-src/main.hype:8:31: error: `break` cannot leave a deferred call
+src/main.hype:7:11: error: `defer` takes a call
+    defer missing
+          ^^^^^^^
+src/main.hype:7:11: error: `missing` is not declared
+    defer missing
+          ^^^^^^^
+src/main.hype:9:31: error: `break` cannot leave a deferred call
         defer take(if n > 0 { break } else { 1 })
                               ^^^^^
-src/main.hype:17:16: error: `return` cannot leave a deferred call
+src/main.hype:18:16: error: `return` cannot leave a deferred call
     defer take(return 1)
                ^^^^^^
+src/main.hype:19:16: error: `return` cannot leave a deferred call
+    defer take(return)
+               ^^^^^^
+src/main.hype:19:16: error: expected `i32`, found `()`
+    defer take(return)
+               ^^^^^^
+src/main.hype:20:11: error: `absent` is not declared
+    defer absent(2)?
+          ^^^^^^
+src/main.hype:20:20: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
+    defer absent(2)?
+                   ^

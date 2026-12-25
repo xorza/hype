@@ -7,6 +7,7 @@
 #include <assert.h>
 #include <string.h>
 
+enum { INFERENCE_LIMIT = 256 };
 struct Variable {
     Type assigned;
     Argument value;
@@ -47,6 +48,9 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
             continue;
         }
         Parameter *p = args.params[i];
+        if (p->node->kind == N_VALUE_PARAM && p->invalid_bound) {
+            return false;
+        }
         Variable *v = new_variable(c, n, p->name);
         if (p->node->kind == N_VALUE_PARAM) {
             Parameter *placeholder = NEW(c->arena, Parameter, 1);
@@ -103,6 +107,12 @@ Type resolve_type(Arena *arena, Type type) {
     }
     return substitute(arena, (Generics){0}, type);
 }
+static Generics variable_arguments(Type type) {
+    if (type.kind == TYPE_PARAM) {
+        return projection_goal(type.parameter)->args;
+    }
+    return type.dynamic ? type.dynamic->args : type.record->generics;
+}
 static bool contains(Type type, const Variable *needle, size_t depth) {
     type = root(type);
     if (!type.variable) {
@@ -111,7 +121,7 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return type.variable == needle;
     }
-    if (depth >= 256) {
+    if (depth >= INFERENCE_LIMIT) {
         return true;
     }
     if (type.element) {
@@ -134,7 +144,7 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
         }
         return false;
     }
-    const Generics g = type.dynamic ? type.dynamic->args : type.record->generics;
+    const Generics g = variable_arguments(type);
     for (size_t i = 0; i < g.count; i++) {
         if (contains(g.args[i].type, needle, depth + 1)) {
             return true;
@@ -143,13 +153,12 @@ static bool contains(Type type, const Variable *needle, size_t depth) {
     return false;
 }
 static bool unify(Type a, Type b, size_t depth, Unification mode) {
-    if (depth >= 256) {
+    if (depth >= INFERENCE_LIMIT) {
         return false;
     }
     a = root(a);
     b = root(b);
-    if ((mode != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN || b.kind == NEVER)) ||
-        same_type(a, b)) {
+    if ((mode != MATCH_WRITTEN && (a.kind == UNKNOWN || b.kind == UNKNOWN)) || same_type(a, b)) {
         return true;
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
@@ -236,7 +245,7 @@ bool written_alike(Type a, Type b) {
     return unify(a, b, 0, MATCH_WRITTEN);
 }
 bool could_be(Type expected, Type found) {
-    return unify(expected, found, 0, COMPATIBLE);
+    return found.kind == NEVER || unify(expected, found, 0, COMPATIBLE);
 }
 bool equate(Type left, Type right) {
     return unify(left, right, 0, ASSIGN_TYPES);
@@ -452,17 +461,51 @@ static void settle_expr(Checker *c, Expr *expr) {
         }
     }
 }
-void abandon_inference(Type type) {
-    type = root(type);
-    while (type.kind == ARRAY_TYPE) {
-        if (type.parameter && type.parameter->inferred) {
-            type.parameter->inferred->assigned = (Type){.name = "?"};
+static void abandon_value(const Parameter *p) {
+    if (p && p->inferred) {
+        const Argument arg = resolve_value((Argument){.symbol = p});
+        if (arg.symbol && arg.symbol->inferred) {
+            arg.symbol->inferred->assigned = (Type){.name = "?"};
         }
-        type = root(*type.element);
+    }
+}
+static void abandon(Type type, size_t depth) {
+    type = root(type);
+    if (!type.variable) {
+        return;
     }
     if (unbound_number(type) || type.kind == INFER_TYPE) {
         type.variable->assigned = (Type){.name = "?"};
+        return;
     }
+    if (depth >= INFERENCE_LIMIT) {
+        return;
+    }
+    if (type.element) {
+        if (type.kind == ARRAY_TYPE) {
+            abandon_value(type.parameter);
+        }
+        abandon(*type.element, depth + 1);
+    } else if (type.kind == FUNCTION_TYPE) {
+        const Function *f = type.signature;
+        for (size_t i = 0; i < f->arity; ++i) {
+            abandon(f->params[i].type, depth + 1);
+        }
+        abandon(f->result, depth + 1);
+    } else if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; ++i) {
+            abandon(type.record->members[i].type, depth + 1);
+        }
+    } else {
+        const Generics g = variable_arguments(type);
+        for (size_t i = 0; i < g.count; ++i) {
+            abandon(g.args[i].type, depth + 1);
+            abandon_value(g.args[i].symbol);
+        }
+    }
+}
+void abandon_inference(Type type) {
+    abandon(type, 0);
 }
 void settle_numbers(Checker *c, const Variable *mark) {
     const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;

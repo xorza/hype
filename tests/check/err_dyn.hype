@@ -121,7 +121,7 @@ fn sized_param[T: Runs](x: &T) -> &dyn Runs { x }
 // A trait has a `dyn` or has none wherever one is written: in a field, in what a function with no
 // body takes, in a `comptime` value and where nothing makes one. What a generic calls through it is
 // not told again.
-struct Holder { made: &dyn Made }
+struct Holder { made: &dyn Made, absent: &dyn Missing, value: &dyn i32 }
 fn made[@unsized T: Made](x: &T) -> i64 { T.new() }
 fn through(holder: &Holder) -> i64 { made(holder.made) }
 trait Takes { fn take(self: &Self, made: &dyn Made) }

@@ -63,20 +63,20 @@ static Function *operator_method(Checker *c, const Node *n, Operator op, Type se
         return NULL;
     }
     signature(c->checked, f);
-    size_t args = other.kind == UNKNOWN ? 1 : 2;
-    if (f->generics.count != args || f->invalid || !f->result.name) {
+    const size_t count = other.kind == UNKNOWN ? 1 : 2;
+    if (f->generics.count != count || f->invalid || !f->result.name) {
         return NULL;
     }
-    Bound goal = {.trait = trait, .args = fresh_arguments(c->arena, f->generics)};
-    goal.args.args[0].type = self;
-    if (args == 2) {
-        goal.args.args[1].type = other;
+    Generics args = fresh_arguments(c->arena, f->generics);
+    args.args[0].type = self;
+    if (count == 2) {
+        args.args[1].type = other;
     }
-    if (!check_requirement(c, n, &goal)) {
+    if (!check_bounds(c, n, f, args)) {
         abandon_inference(other);
         return NULL;
     }
-    Function *call = function_instance(c->arena, f, goal.args);
+    Function *call = function_instance(c->arena, f, args);
     (void)resolve_method(c->arena, call);
     return call;
 }
@@ -102,12 +102,25 @@ static bool range(Type type) {
            is_lang(type, LI_RANGE_FROM);
 }
 
-static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
+typedef struct {
+    Type type;
+    bool candidate;
+} OperandHint;
+
+static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
     const Item *item = c->checked->lang.items[lang];
-    if (!item || owner.kind == TYPE_PARAM || item->value.trait->generics.count != 2) {
-        return unknown;
+    OperandHint hint = {.type = unknown};
+    if (!item || item->value.trait->generics.count != 2) {
+        return hint;
     }
-    Type found = unknown;
+    if (owner.kind == TYPE_PARAM) {
+        for (const Bound *b = owner.parameter->bounds; b; b = b->next) {
+            if (b->trait == item->value.trait) {
+                hint.candidate = true;
+            }
+        }
+        return hint;
+    }
     for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
         const Generics header = impl->header.args;
         Generics args = fresh_arguments(c->arena, impl->generics);
@@ -115,30 +128,29 @@ static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
         if (!inferred(args) || !same_type(substitute(c->arena, args, header.args[0].type), owner)) {
             continue;
         }
+        hint.candidate = true;
         const Type ty = substitute(c->arena, args, header.args[1].type);
         if (lang == LI_INDEX &&
             (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : at->kind == N_INT && range(ty))) {
             continue;
         }
-        if (found.kind != UNKNOWN) {
-            return unknown;
+        if (hint.type.kind != UNKNOWN) {
+            hint.type = unknown;
+            return hint;
         }
-        found = ty;
+        hint.type = ty;
     }
-    return found;
+    return hint;
 }
 
-static Expr *operator_argument(Checker *c, const Node *n, Type want) {
-    if (want.kind == UNKNOWN && (n->kind == N_INT || n->kind == N_FLOAT)) {
-        Type pending = n->kind == N_INT ? (Type){.kind = UNBOUND_INT, .name = "{integer}"}
-                                        : (Type){.kind = UNBOUND_FLOAT, .name = "{float}"};
-        want = number_variable(c, n, pending);
+// Only an impossible receiver rules out the operator before a number has a type.
+static Type operand_type(const Expr *value, OperandHint hint) {
+    Type type = value->type;
+    if (hint.candidate && (unbound_number(type) ||
+                           (range(type) && unbound_number(type.record->generics.args[0].type)))) {
+        return unknown;
     }
-    Expr *value = check_as(c, n, want, PLACE);
-    if (value->type.kind == UNBOUND_INT || value->type.kind == UNBOUND_FLOAT) {
-        value->type = want;
-    }
-    return value;
+    return type;
 }
 
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
@@ -147,9 +159,12 @@ Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
         return make_expr(c, n, INDEX, unknown, base);
     }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
-    Type want = rhs_hint(c, LI_INDEX, owner, index);
-    Expr *value = operator_argument(c, index, want);
-    const Type other = value->type;
+    const OperandHint hint = rhs_hint(c, LI_INDEX, owner, index);
+    const bool outer = c->invalid_hint;
+    c->invalid_hint = false;
+    Expr *value = check_as(c, index, hint.type, PLACE);
+    c->invalid_hint = outer;
+    const Type other = operand_type(value, hint);
     place->next = given(c, value, other, GIVEN);
     Function *method = operator_method(c, n, (Operator){LI_INDEX, "index"}, owner, other);
     Expr *call = call_expr(c, n, method, place);
@@ -201,9 +216,10 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
     const bool compare = op.lang == LI_EQ || op.lang == LI_ORD;
-    Type want = compare ? type : rhs_hint(c, op.lang, type, rhs);
-    Expr *right = operator_argument(c, rhs, want);
-    const Type other = compare ? unknown : right->type;
+    const OperandHint hint =
+        compare ? (OperandHint){.type = type} : rhs_hint(c, op.lang, type, rhs);
+    Expr *right = check_as(c, rhs, hint.type, PLACE);
+    const Type other = compare ? unknown : operand_type(right, hint);
     if (!c->checked->lang.items[op.lang]) {
         (void)required_trait(c, n, op.lang);
         left->next = right;

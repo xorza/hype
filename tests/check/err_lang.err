@@ -13,37 +13,58 @@ enum Maybe[T] { Just(value: T), Nothing }
 src/main.hype:16:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
 @lang(option, result)
 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:18:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+src/main.hype:20:6: error: the item `@lang(option)` marks is named `Option`
+enum Confused { Some, Err, i32 }
+     ^^^^^^^^
+src/main.hype:20:6: error: the item `@lang(result)` marks is named `Result`
+enum Confused { Some, Err, i32 }
+     ^^^^^^^^
+src/main.hype:20:17: error: `Some` is the language's name, and a program cannot declare it
+enum Confused { Some, Err, i32 }
+                ^^^^
+src/main.hype:20:23: error: `Err` is the language's name, and a program cannot declare it
+enum Confused { Some, Err, i32 }
+                      ^^^
+src/main.hype:20:28: error: `i32` is the language's name, and a program cannot declare it
+enum Confused { Some, Err, i32 }
+                           ^^^
+src/main.hype:21:16: error: `None` is the language's name, and a program cannot declare it
+enum NotCore { None, Ok }
+               ^^^^
+src/main.hype:21:22: error: `Ok` is the language's name, and a program cannot declare it
+enum NotCore { None, Ok }
+                     ^^
+src/main.hype:22:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
 @lang
 ^^^^^
-src/main.hype:20:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+src/main.hype:24:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
 @lang(option)
 ^^^^^^^^^^^^^
-src/main.hype:26:6: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
+src/main.hype:30:6: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
 impl Shape { fn area() { } }
      ^^^^^
-src/main.hype:30:9: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:34:9: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl[T] i64 { fn wide() { } }
         ^^^
-src/main.hype:32:6: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:36:6: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl i32 { fn narrow() { } }
      ^^^
-src/main.hype:34:6: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:38:6: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl i32 { fn single() { } }
      ^^^
-src/main.hype:36:12: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:40:12: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl[T, U] T { fn pair() { } }
            ^
-src/main.hype:37:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
+src/main.hype:41:1: error: an item takes one `@lang(name)`, and an `impl` block of a built-in type `@lang` alone, or `@lang(integer)`
 @lang(number)
 ^^^^^^^^^^^^^
-src/main.hype:40:6: error: a tuple with fields has no traits and no methods of its own: a struct does
+src/main.hype:44:6: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl (a: i32, b: i32) { fn pair() { } }
      ^^^^^^^^^^^^^^^^
-src/main.hype:42:9: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:46:9: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl[T] Array[T, 3] { fn three() { } }
         ^^^^^^^^^^^
-src/main.hype:44:28: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
+src/main.hype:48:28: error: a block marked `@lang` is of a float, `bool`, `char`, `Str`, `[T]`, `Array[T, N]`, `*T` or `*mut T`, with the type's own parameters alone, and one marked `@lang(integer)` of its one parameter
 impl[comptime N: usize, T] Array[T, N] { fn turned() { } }
                            ^^^^^^^^^^^
 src/other.hype:3:10: error: `Option` is already declared

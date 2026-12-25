@@ -113,7 +113,7 @@ void changeable(Checker *c, Expr *place, Change change) {
                             base->value.binding->name, "` is changed here"));
         return;
     }
-    if (indirect || base->type.kind == UNKNOWN) {
+    if (indirect || (base->type.kind == UNKNOWN && base->kind != CALL)) {
         return;
     }
     if (base->named || base->kind == PARAM_VALUE) {

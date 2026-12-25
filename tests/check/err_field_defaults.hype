@@ -9,6 +9,8 @@ use other.{Half, Whole}
 // Checked where it is written, whether or not a value leaves the field out.
 struct Wrong { ty: i32 = "text", size: u8 = 300, fails: i32 = 1 / 0 }
 
+struct MissingValue { a: Absent = 1 }
+
 struct Circle { a: i32 = Circle().a }
 
 // It sees no other field.

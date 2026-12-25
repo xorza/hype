@@ -9,6 +9,10 @@ trait Eq {
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
 }
 
+@when(test)
+@lang(eq)
+trait Other { }
+
 fn main() { }
 
 effect Clock { fn now(self: &Self) }

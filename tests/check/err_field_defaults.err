@@ -10,76 +10,79 @@ struct Wrong { ty: i32 = "text", size: u8 = 300, fails: i32 = 1 / 0 }
 src/main.hype:5:63: note: panicked here
 struct Wrong { ty: i32 = "text", size: u8 = 300, fails: i32 = 1 / 0 }
                                                               ^^^^^
-src/main.hype:7:26: error: `Circle.a` needs its own value
+src/main.hype:7:26: error: `Absent` is not declared
+struct MissingValue { a: Absent = 1 }
+                         ^^^^^^
+src/main.hype:9:26: error: `Circle.a` needs its own value
 struct Circle { a: i32 = Circle().a }
                          ^^^^^^^^
-src/main.hype:7:17: note: declared here
+src/main.hype:9:17: note: declared here
 struct Circle { a: i32 = Circle().a }
                 ^
-src/main.hype:10:32: error: `a` is not declared
+src/main.hype:12:32: error: `a` is not declared
 struct Near { a: i32, b: i32 = a + 1 }
                                ^
-src/main.hype:12:39: error: `Lent.call` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
+src/main.hype:14:39: error: `Lent.call` holds a `fn`, a `dyn` or a reference into itself, which no comptime value does
 struct Lent { list: &[i32] = local(), call: &fn(i32) -> i32 = double }
                                       ^^^^
-src/main.hype:14:24: error: the result refers to `[1, 2 + 1]`, which ends with the call
+src/main.hype:16:24: error: the result refers to `[1, 2 + 1]`, which ends with the call
 fn local() -> &[i32] { &[1, 2 + 1] }
                        ^^^^^^^^^^^
-src/main.hype:14:24: note: a value in no place ends with its statement
+src/main.hype:16:24: note: a value in no place ends with its statement
 fn local() -> &[i32] { &[1, 2 + 1] }
                        ^^^^^^^^^^^
-src/main.hype:18:28: error: `a` is already declared
+src/main.hype:20:28: error: `a` is already declared
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                            ^
-src/main.hype:18:16: note: declared here
+src/main.hype:20:16: note: declared here
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                ^
-src/main.hype:18:48: error: `b` is already declared
+src/main.hype:20:48: error: `b` is already declared
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                                                ^
-src/main.hype:18:40: note: declared here
+src/main.hype:20:40: note: declared here
 struct Twice { a: i32 = 1, a: i32 = 2, b: i32, b: i32 = missing }
                                        ^
-src/main.hype:21:21: error: computing `Divided.by` panicked: division by zero
+src/main.hype:23:21: error: computing `Divided.by` panicked: division by zero
 struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
                     ^^
-src/main.hype:21:33: note: panicked here
+src/main.hype:23:33: note: panicked here
 struct Divided[T] { by: usize = 8 / size_of[T](), of: Option[T] = None }
                                 ^^^^^^^^^^^^^^^^
 note: found in the instance `Divided.by[Empty]`
-src/main.hype:24:35: error: a variant's field takes no default: a struct's alone does
+src/main.hype:26:35: error: a variant's field takes no default: a struct's alone does
 enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
                                   ^
-src/main.hype:24:70: error: a variant's field takes no default: a struct's alone does
+src/main.hype:26:70: error: a variant's field takes no default: a struct's alone does
 enum Shape { Circle(radius: i32 = 1), Square(side: i32, name: &Str = "square") }
                                                                      ^^^^^^^^
-src/main.hype:27:18: error: a field takes no default in a struct whose fields a `comptime` block writes
+src/main.hype:29:18: error: a field takes no default in a struct whose fields a `comptime` block writes
     count: i32 = 0,
                  ^
-src/main.hype:28:59: error: a field takes no default in a struct whose fields a `comptime` block writes
+src/main.hype:30:59: error: a field takes no default in a struct whose fields a `comptime` block writes
     comptime for f in T.fields { f.name: Option[f.type] = None }
                                                           ^^^^
-src/main.hype:32:16: error: the field `b` is private to its module
+src/main.hype:34:16: error: the field `b` is private to its module
     let half = Half(a: 1)
                ^^^^^^^^^^
 src/other.hype:1:31: note: declared here
 pub struct Half { pub a: i32, b: i32 = 1 }
                               ^
-src/main.hype:33:17: error: the field `b` is missing
+src/main.hype:35:17: error: the field `b` is missing
     let whole = Whole(a: 1)
                 ^^^^^^^^^^^
-src/main.hype:34:16: error: the field `a` is missing
+src/main.hype:36:16: error: the field `a` is missing
     let near = Near()
                ^^^^^^
-src/main.hype:37:19: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:39:19: error: nothing here states the argument of `T`: a call states it in `[]`
     let unknown = Divided()
                   ^^^^^^^^^
-src/main.hype:38:29: error: the field `b` is written twice
+src/main.hype:40:29: error: the field `b` is written twice
     let twice = Whole(b: 1, b: 2)
                             ^
-src/main.hype:39:28: error: `Whole` has no field `c`
+src/main.hype:41:28: error: `Whole` has no field `c`
     let none = Whole(b: 1, c: 2)
                            ^
-src/main.hype:42:30: error: `Missing` is not declared
+src/main.hype:44:30: error: `Missing` is not declared
 fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
                              ^^^^^^^

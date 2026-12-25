@@ -58,8 +58,12 @@ void check_receiver(Checker *c, Function *f, const Node *param, size_t index) {
         return;
     }
     const Type ty = reference(b->type) ? *b->type.element : b->type;
-    if (index ||
-        (ty.kind != UNKNOWN && !same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
+    if (!index && ty.kind == UNKNOWN) {
+        f->invalid_receiver = true;
+        return;
+    }
+    if (index || (!same_type(ty, f->owner) && !same_type(b->type, f->owner))) {
+        f->invalid_receiver = true;
         const char *message =
             "`self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`";
         diagnose(c->syntax, (Problem){.span = index ? b->at->span : span_of(required(param, R_TY)),
@@ -96,16 +100,15 @@ static bool builtin_header(Type type, Generics g, ImplMark mark) {
 static void methods(Checker *c, const Node *block) {
     const Node *trait = child(block, R_IMPLEMENTED);
     const bool library = c->module->scope->package->embedded;
+    const ImplMark mark = impl_mark(c->syntax, block);
+    if (mark == INVALID_IMPL) {
+        return;
+    }
     if (trait) {
         implement(c, block);
         return;
     }
     const Node *ty = required(block, R_TY);
-    const size_t before_mark = c->syntax->error_count;
-    const ImplMark mark = impl_mark(c->syntax, block);
-    if (before_mark != c->syntax->error_count) {
-        return;
-    }
     const bool builtin = mark != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
@@ -240,7 +243,6 @@ static void methods(Checker *c, const Node *block) {
         }
         if (old) {
             redeclared_in(c->syntax, at, name, &old->module->syntax, token_of(old->node, R_NAME));
-            continue;
         }
         Function *f = NEW(c->arena, Function, 1);
         *f = (Function){.name = combine(c->arena, owner_name, ".", name),
@@ -265,7 +267,9 @@ static void methods(Checker *c, const Node *block) {
             f->constant = constant_definition(c, n, at, f->name);
             f->constant->function = f;
         }
-        *head = f;
+        if (!old) {
+            *head = f;
+        }
         if (!library) {
             enqueue(c->checked, f);
         }

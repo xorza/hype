@@ -22,72 +22,90 @@ fn copies(mut grid: Grid) { grid[0] = grid[1] }
 src/main.hype:138:29: note: lent here
 fn copies(mut grid: Grid) { grid[0] = grid[1] }
                             ^^^^
-src/main.hype:142:13: error: `Point` does not implement `Add[Point]`
+src/main.hype:142:19: error: `Point` does not implement `Ord`
+    let missing = p < p
+                  ^^^^^
+src/main.hype:142:19: error: `Point` does not implement `Eq`
+    let missing = p < p
+                  ^^^^^
+src/main.hype:64:12: note: required by this bound
+trait Ord: Eq {
+           ^^
+src/main.hype:143:24: error: expected `Point`, found `f64`
+    let mixed: Point = 3.0_f64 * p
+                       ^^^^^^^
+src/main.hype:144:5: error: `Point` does not implement `Index[{integer}]`
+    p[0] = p[1]
+    ^^^^
+src/main.hype:144:12: error: `Point` does not implement `Index[{integer}]`
+    p[0] = p[1]
+           ^^^^
+src/main.hype:145:13: error: `Point` does not implement `Add[Point]`
     let q = p.move() + Point(x: 1)
             ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:143:13: error: `Point` does not implement `Neg`
+src/main.hype:146:13: error: `Point` does not implement `Neg`
     let r = -Point(x: 1)
             ^^^^^^^^^^^^
-src/main.hype:144:13: error: this operator does not take `Point`
+src/main.hype:147:13: error: this operator does not take `Point`
     let s = Point(x: 1) & Point(x: 2)
             ^^^^^^^^^^^
-src/main.hype:145:18: error: expected `Money`, found an integer
+src/main.hype:148:18: error: expected `Money`, found an integer
     let t = a == 1
                  ^
-src/main.hype:146:13: error: `&Money` does not implement `Eq`
+src/main.hype:149:13: error: `&Money` does not implement `Eq`
     let u = &a == &b
             ^^^^^^^^
-src/main.hype:162:23: error: expected `f64`, found `Point`
+src/main.hype:165:23: error: expected `f64`, found `Point`
     let a = 2.0_f64 * Point(x: 1)
                       ^^^^^^^^^^^
-src/main.hype:163:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:166:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b = 2.0 * Point(x: 1)
             ^^^
-src/main.hype:163:19: error: expected a float, found `Point`
+src/main.hype:166:19: error: expected a float, found `Point`
     let b = 2.0 * Point(x: 1)
                   ^^^^^^^^^^^
-src/main.hype:164:23: error: expected `f32`, found `Point`
+src/main.hype:167:23: error: expected `f32`, found `Point`
     let c = 2.0_f32 + Point(x: 1)
                       ^^^^^^^^^^^
-src/main.hype:165:24: error: expected `f32`, found `Point`
+src/main.hype:168:24: error: expected `f32`, found `Point`
     let d = 2.0_f32 == Point(x: 1)
                        ^^^^^^^^^^^
-src/main.hype:166:30: error: `Point` is not copyable: `.move()` gives it away
+src/main.hype:169:30: error: `Point` is not copyable: `.move()` gives it away
     let e: Point = 2.0_f32 * p
                              ^
-src/main.hype:168:5: error: `n` is not declared `mut`
+src/main.hype:171:5: error: `n` is not declared `mut`
     n *= Point(x: 1)
     ^
-src/main.hype:167:9: note: declared here
+src/main.hype:170:9: note: declared here
     let n: f32 = 1.0
         ^
-src/main.hype:170:10: error: expected `f64`, found `Point`
+src/main.hype:173:10: error: expected `f64`, found `Point`
     m *= Point(x: 1)
          ^^^^^^^^^^^
-src/main.hype:191:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:194:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
     *grid.index(0_usize) = 5
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:192:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:195:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
     *(&grid).index(0_usize) = 5
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:193:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/main.hype:196:5: error: this is behind a `&`, and only a `&mut` changes what it refers to
     *Index.index(&grid, 0_usize) = 5
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:195:5: error: `counted` is not declared `mut`
+src/main.hype:198:5: error: `counted` is not declared `mut`
     *counted[0] = 5
     ^^^^^^^^^^^
-src/main.hype:194:9: note: declared here
+src/main.hype:197:9: note: declared here
     let counted = Counted(reads: 0, at:)
         ^^^^^^^
-src/main.hype:201:18: error: `T` does not implement `Add[T]`
+src/main.hype:204:18: error: `T` does not implement `Add[T]`
     let one: T = a.move() + b.move()
                  ^^^^^^^^^^^^^^^^^^^
-src/main.hype:202:18: error: `T` does not implement `Add[{integer}]`
+src/main.hype:205:18: error: `T` does not implement `Add[{integer}]`
     let two: T = c.move() + 1
                  ^^^^^^^^^^^^
-src/main.hype:203:22: error: `Point` does not implement `Neg`
+src/main.hype:206:22: error: `Point` does not implement `Neg`
     let three: i32 = -d.move()
                      ^^^^^^^^^
-src/main.hype:204:23: error: `Point` does not implement `Index[{integer}]`
+src/main.hype:207:23: error: `Point` does not implement `Index[{integer}]`
     let four: &i32 = &at[0]
                       ^^^^^

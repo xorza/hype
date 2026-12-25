@@ -4,30 +4,36 @@ struct Twice { a: i32, a: i32 }
 src/main.hype:15:16: note: declared here
 struct Twice { a: i32, a: i32 }
                ^
-src/main.hype:19:16: error: `A` is already declared
+src/main.hype:22:18: error: expected a name
+struct Invalid { x.move(): i32, u8: Absent }
+                 ^^^^^^^^
+src/main.hype:22:33: error: `u8` is the language's name, and a program cannot declare it
+struct Invalid { x.move(): i32, u8: Absent }
+                                ^^
+src/main.hype:31:16: error: `A` is already declared
 enum Same { A, A }
                ^
-src/main.hype:19:13: note: declared here
+src/main.hype:31:13: note: declared here
 enum Same { A, A }
             ^
-src/main.hype:23:15: error: a variant's fields are seen wherever its enum is, and take no `pub`
+src/main.hype:35:15: error: a variant's fields are seen wherever its enum is, and take no `pub`
 enum Seen { A(pub n: i32), B }
               ^^^^^^^^^^
-src/main.hype:51:25: error: `y` is not declared
+src/main.hype:63:25: error: `y` is not declared
 enum Message { Move(to: y), Turn(side: y), Stop }
                         ^
-src/main.hype:51:40: error: `y` is not declared
+src/main.hype:63:40: error: `y` is not declared
 enum Message { Move(to: y), Turn(side: y), Stop }
                                        ^
-src/main.hype:60:48: error: the field `y` is missing
+src/main.hype:72:48: error: the field `y` is missing
 fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
                                                ^^^^^^^^^^^^^^^^^^
-src/main.hype:60:57: error: expected `i32`, found `bool`
+src/main.hype:72:57: error: expected `i32`, found `bool`
 fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
                                                         ^^^^
-src/main.hype:60:63: error: `Point` has no field `z`
+src/main.hype:72:63: error: `Point` has no field `z`
 fn under(m: &Message) { match m { Message.Move(Point(x: true, z:)) => { }, _ => { } } }
                                                               ^
-src/main.hype:65:43: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
-impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { 1 } }
+src/main.hype:77:43: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
+impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { self.missing } }
                                           ^^^^^^

@@ -56,6 +56,7 @@ typedef struct {
 } Selection;
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind);
 void define_trait(Checker *c, Item *item);
+Trait *trait_at(Checker *c, const Node *n);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
 void nested_test(Checker *c, const Node *n);

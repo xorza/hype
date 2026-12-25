@@ -99,6 +99,12 @@ fn ranges(row: Row) {
     let changed = &mut row[0..1]
 }
 
+fn no_index(text: Text) {
+    let slice = &text[0..2]
+    let closed = &text[1..=2]
+    let tail = &text[1..]
+}
+
 fn held[C: Index[usize]](from: &C) {
     let one = &from[0_usize]
     let value: C.Output = from[0_usize]

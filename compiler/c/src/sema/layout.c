@@ -163,8 +163,27 @@ static bool enum_layout(Record *r, Layout *layout) {
     }
     return true;
 }
+bool incomplete_layout(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *type.element;
+    }
+    return type.kind == UNKNOWN || (type.record && type.record->incomplete);
+}
 bool layout_fields(Record *record) {
     Layout layout = {0, 1};
+    for (size_t i = 0; i < record->count; ++i) {
+        if (incomplete_layout(record->members[i].type)) {
+            record->incomplete = true;
+            break;
+        }
+    }
+    if (record->invalid_fields) {
+        record->incomplete = true;
+    }
+    if (record->incomplete) {
+        record->layout = layout;
+        return true;
+    }
     if (record->variant_count) {
         if (!enum_layout(record, &layout)) {
             return false;

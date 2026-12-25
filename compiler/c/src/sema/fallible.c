@@ -49,12 +49,16 @@ Expr *fail_expr(Checker *c, const Node *n) {
         const Type error = result.record->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (!missing_result(c, n->first) &&
-               (standalone_constant(c->function) || result.kind != UNKNOWN)) {
+    } else if (!missing_result(c, n->first)) {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
                       .text = "`fail` returns an error, and what it leaves returns no `Result`"});
+    }
+    if (!value) {
+        const Type unknown = {.name = "?"};
+        (void)check_as(c, required(n, R_VALUE), unknown, INVALID_HINT);
+        return make_expr(c, n, LITERAL, unknown, NULL);
     }
     return make_expr(c, n, RETURN, primitive("Never"), value);
 }

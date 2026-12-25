@@ -67,8 +67,9 @@ static bool language_name(Module *m, const Node *n) {
         equals(spelling(&m->syntax, token_of(n, R_NAME)), "main")) {
         return true;
     }
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (lang_marker(&m->syntax, a)) {
+    for (Lang kind = LI_OPTION; kind < LI_COUNT; ++kind) {
+        const Item *item = m->scope->lang->items[kind];
+        if (item && item->node == n) {
             return true;
         }
     }

@@ -43,10 +43,10 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     if (end) {
-        first->next = last ? last : check_as(c, end, first->type, GIVEN);
+        const Expect usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
+        first->next = last ? last : check_as(c, end, first->type, usage);
     }
-    if (first->type.kind == UNKNOWN || first->type.kind == UNBOUND_INT ||
-        first->type.kind == UNBOUND_FLOAT) {
+    if (first->type.kind == UNKNOWN) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     Generics args = fresh_arguments(c->arena, record->generics);
@@ -198,7 +198,9 @@ Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown, GIVEN);
     Type type = value->type;
-    if (!known_for(c, type, LI_INTO_ITERATOR, source)) {
+    if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
+        ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
+         unbound_number(type.record->generics.args[0].type))) {
         return make_expr(c, n, LOOP, unknown, NULL);
     }
     Binding *outer = c->bindings;

@@ -413,6 +413,9 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const Bound *cause = result.cause;
     const Bound *failed = cause ? cause : bound;
     const Type type = failed->args.args[0].type;
+    if (type.kind == TYPE_PARAM && type.parameter->invalid_bound) {
+        return false;
+    }
     const char *prefix = is_closure(type)
                              ? "a closure does not implement `"
                              : combine(c->arena, "`", type.name, "` does not implement `");

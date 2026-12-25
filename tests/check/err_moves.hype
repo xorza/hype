@@ -140,6 +140,8 @@ fn behind(r: &Player, w: &mut i32) {
 // A value in no place is given away as it is, and a field of one is a place.
 fn in_no_place(n: i32) {
     let p = make().move()
+    make.move()().drop()
+    make.drop()
     make().move(1).drop()
     make().drop(2)
     let s = (n + 1).move()

@@ -109,7 +109,7 @@ impl Sized for Coin {
 }
 
 impl[T] Eq for Text {
-    fn eq(self: &Self, other: &Self) -> bool { true }
+    fn eq(self: &Self, other: &T) -> bool { true }
 }
 
 fn missing_assoc[T: Eq](x: T) -> T.Size { loop { } }

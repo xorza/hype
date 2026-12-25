@@ -4,6 +4,10 @@ unsafe = true
 //- main
 // Each place the language calls an item that this `core` has none of.
 struct Point { x: i32 }
+fn qualified() {
+    Option.Some(1_i32).drop()
+    Option[i32].None.drop()
+}
 
 @lang(result)
 enum Result[T, E] { Ok(value: T), Err(error: E) }

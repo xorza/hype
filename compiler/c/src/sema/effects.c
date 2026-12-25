@@ -89,6 +89,8 @@ static void check_operation(Checker *c, const Function *f) {
     const char *why = NULL;
     if (!has_receiver(f)) {
         why = "an operation of an effect takes `self`";
+    } else if (f->params[0].type.kind == UNKNOWN) {
+        return;
     } else if (!reference(f->params[0].type)) {
         why = "an operation of an effect takes `self` by reference, as the implementation is there "
               "for the next one";

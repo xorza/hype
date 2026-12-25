@@ -40,7 +40,8 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
     e->value.arm.looped = c->variant_patterns != variants;
-    if (value->type.kind != UNKNOWN && c->syntax->error_count == before) {
+    if (pat->type.kind != UNKNOWN && value->type.kind != UNKNOWN &&
+        c->syntax->error_count == before) {
         check_cases(c, e);
     }
     if (!guarded) {
@@ -163,6 +164,9 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             assert(value);
             *parts = check_pattern(c, pat, value, outer);
             assert(*parts);
+            if ((*parts)->type.kind == UNKNOWN) {
+                complete = false;
+            }
             parts = &(*parts)->next;
             value = value->next;
         }
@@ -200,6 +204,9 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
             branch->value.arm.guard = *parts;
             assert(*parts);
+            if ((*parts)->type.kind == UNKNOWN) {
+                complete = false;
+            }
             parts = &(*parts)->next;
         }
         if (picking) {

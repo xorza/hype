@@ -12,14 +12,6 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
 }
-static void unsafe_item(Checker *c, const Node *node, const Token *at) {
-    if (tag_of(node, R_SAFETY) == V_UNSAFE &&
-        unsafe_refused(&c->module->scope->package->manifest)) {
-        diagnose(c->syntax, (Problem){.span = at->span,
-                                      .text = "this package does not allow unsafe code: its "
-                                              "manifest has no `unsafe = true`"});
-    }
-}
 bool derive_marker(const Syntax *s, const Node *attr) {
     const Node *value = required(attr, R_VALUE);
     return value->kind == N_CALL && required(value, R_CALLEE)->kind == N_NAME &&
@@ -43,8 +35,6 @@ void define_trait(Checker *c, Item *item) {
                 trait->exclusive = true;
             }
         }
-    } else {
-        unsafe_item(c, n, item->at);
     }
     Parameter *self = NEW(c->arena, Parameter, 1);
     *self = (Parameter){.name = "Self", .node = n};
@@ -70,10 +60,11 @@ void define_trait(Checker *c, Item *item) {
 static const Node *base_of(const Node *n) {
     return n->kind == N_BRACKET ? required(n, R_BASE) : n;
 }
-static Trait *trait_at(Checker *c, const Node *n) {
+Trait *trait_at(Checker *c, const Node *n) {
     const Node *name = base_of(n);
-    if (name->kind != N_NAME && name->kind != N_FIELD) {
-        check_error(c, n, "expected a trait or an effect");
+    const bool builtin = name->kind == N_NAME && reserved_name(name_at(c, name->first));
+    if (builtin || (name->kind != N_NAME && name->kind != N_FIELD)) {
+        check_error(c, name, "expected a trait or an effect");
         return NULL;
     }
     const Item *item = lookup_item(c->module, name);
@@ -81,7 +72,7 @@ static Trait *trait_at(Checker *c, const Node *n) {
         return NULL;
     }
     if (item->node->kind != N_TRAIT && item->node->kind != N_EFFECT) {
-        check_error(c, n, "expected a trait or an effect");
+        check_error(c, name, "expected a trait or an effect");
         return NULL;
     }
     check_exposure(c->module, name->last, c->exposure, item);
@@ -357,17 +348,19 @@ static Implementation *register_impl(Checker *c, const Node *n, Bound header) {
 void implement(Checker *c, const Node *block) {
     const Node *name = required(block, R_IMPLEMENTED);
     const Node *at = required(block, R_TY);
-    unsafe_item(c, block, name->first);
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
     c->reading_header = at;
     c->indirect = true;
     Type owner = type_expression(c, at);
     c->reading_header = name;
-    Bound header = read_bound(c, owner, name);
+    Bound header = {0};
+    if (owner.kind != UNKNOWN) {
+        header = read_bound(c, owner, name);
+    }
     c->indirect = false;
     c->reading_header = NULL;
-    if (owner.kind == UNKNOWN || !header.trait) {
+    if (!header.trait) {
         return;
     }
     Type bare = owner;

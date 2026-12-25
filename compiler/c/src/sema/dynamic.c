@@ -1,7 +1,6 @@
 #include "dynamic.h"
 #include "base/bytes.h"
 #include "callable.h"
-#include "condition.h"
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
@@ -114,15 +113,11 @@ static bool allowed(Checker *c, const Node *at, Type object) {
 
 Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     const Node *ty = required(n, R_TY);
-    const Node *base = ty->kind == N_BRACKET ? required(ty, R_BASE) : ty;
-    const Item *item = path_item(c->module, base);
-    if (!item || (item->node->kind != N_EFFECT && item->node->kind != N_TRAIT)) {
-        check_error(c, base, "expected a trait or an effect");
+    Trait *trait = trait_at(c, ty);
+    if (!trait) {
         return unknown;
     }
-    check_exposure(c->module, base->last, c->exposure, item);
-    check_available(c->module, base->last, item->module, item->node);
-    Trait *trait = item->value.trait;
+    const Item *item = trait->item;
     if (trait->exclusive) {
         no_reference(c, n, trait);
         return unknown;

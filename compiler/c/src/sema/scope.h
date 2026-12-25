@@ -43,7 +43,9 @@ void set_options(Program *program);
 void resolve(Checked *checked);
 const Item *item_named(const Module *module, const char *name);
 const Item *lookup_item(Module *here, const Node *path);
-void check_name(Syntax *s, const Token *at, const char *name);
+void check_unsafe(Module *module, Span at);
+bool reserved_name(const char *name);
+bool check_name(Syntax *s, const Token *at, const char *name);
 void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
                    const Token *previous);
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous);
