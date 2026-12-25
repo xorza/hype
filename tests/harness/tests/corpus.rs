@@ -4,7 +4,7 @@ use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-use corpus::{
+use harness::{
     Corpus, Fixture, FixtureModule, FixturePackage, Half, Mismatch, MismatchKind, Mode, Outcome,
     Scratch, Suite, tests_folder,
 };
@@ -204,17 +204,17 @@ fn check_panics_with_the_list() {
 fn work_side_by_side_is_given_back_in_order() {
     // More items than any machine has cores.
     let items: Vec<usize> = (0..5000).map(|nth| nth * 3).collect();
-    assert_eq!(corpus::side_by_side(&items, |nth, &item| item - nth), {
+    assert_eq!(harness::side_by_side(&items, |nth, &item| item - nth), {
         // 3n - n.
         (0..5000).map(|nth| nth * 2).collect::<Vec<usize>>()
     });
-    assert_eq!(corpus::side_by_side(&[0_u8; 0], |nth, _| nth), []);
+    assert_eq!(harness::side_by_side(&[0_u8; 0], |nth, _| nth), []);
 }
 
 #[test]
 #[should_panic(expected = "the case says why")]
 fn a_panic_side_by_side_is_the_tests_own() {
-    corpus::side_by_side(&[1, 2, 3], |_, &item| {
+    harness::side_by_side(&[1, 2, 3], |_, &item| {
         assert_ne!(item, 2, "the case says why");
     });
 }
@@ -245,7 +245,7 @@ fn a_scratch_folder_is_fresh_and_its_process_has_it_alone() {
 
 /// The texts of `count` mutations piled on `text`, from one seed.
 fn mutants(seed: u64, text: &str, count: usize) -> Vec<String> {
-    let mut mutator = corpus::Mutator::new(seed);
+    let mut mutator = harness::Mutator::new(seed);
     let mut text = String::from(text);
     (0..count)
         .map(|_| {
@@ -339,8 +339,9 @@ fn every_folder_of_the_tests_is_a_suite() {
         .collect();
     folders.sort();
     let mut named: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();
-    // Whole packages, which a test names one by one, and what a job of CI holds the library's packages to.
-    named.extend(["packages", "crypto", "http", "tls"]);
+    // This package, whole packages which a test names one by one, and what a job of CI holds the
+    // library's packages to.
+    named.extend(["harness", "packages", "crypto", "http", "tls"]);
     named.sort_unstable();
     assert_eq!(folders, named);
 }

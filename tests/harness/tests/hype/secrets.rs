@@ -3,7 +3,7 @@
 
 use std::fs;
 
-use corpus::{DebugInfo, Executable};
+use harness::{DebugInfo, Executable};
 
 use crate::SCRATCH;
 use crate::compiler::hype;

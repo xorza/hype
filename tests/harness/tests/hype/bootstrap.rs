@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::LazyLock;
 use std::thread;
 
-use corpus::repository;
+use harness::repository;
 
 use crate::SCRATCH;
 use crate::host::{HOST, executable_name};

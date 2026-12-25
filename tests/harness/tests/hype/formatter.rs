@@ -12,7 +12,7 @@ use crate::run::{Run, fed, gave, printed};
 use crate::self_hosted::first_difference;
 use crate::texts::{Facts, Text, facts};
 use crate::{SCRATCH, workspace};
-use corpus::{
+use harness::{
     Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };
 

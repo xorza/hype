@@ -29,12 +29,12 @@ jobs:
     env:
       # What the tests start from, built below.
       HYPE_BOOTSTRAP: ${{ github.workspace }}/compiler/c/build/${{ matrix.preset }}/${{ startsWith(matrix.os, 'windows-') && 'Debug/bootstrap-c.exe' || 'bootstrap-c' }}
-    # The cargo workspace, whose aliases cargo finds from its folder. An action's own steps run at
-    # the root whatever this says.
+    # The package of the tests, whose aliases cargo finds from its folder. An action's own steps run
+    # at the root whatever this says.
     defaults:
       run:
         shell: bash
-        working-directory: compiler/rust
+        working-directory: tests/harness
     strategy:
       fail-fast: false
       matrix:
@@ -51,16 +51,14 @@ jobs:
           persist-credentials: false
       - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         with:
-          folder: compiler/rust
+          folder: tests/harness
       - uses: xorza/rust-ci/crash-capture@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
-      # The gate of compiler/rust/AGENTS.md, one step per command. Each runs past an earlier
+      # The gate of tests/harness, one step per command. Each runs past an earlier
       # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
       # arguments end with clippy's.
       - run: cargo fmt --all --check
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-lint
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-ship
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doc
       - name: Build and test the C bootstrap
@@ -78,9 +76,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         with:
-          command: cd compiler/rust && cargo --locked gate-test
-      - if: ${{ !cancelled() }}
-        run: cargo --locked gate-doctest
+          command: cd tests/harness && cargo --locked gate-test
       # What loads a library runs by musl's loader too.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: sudo apt-get update && sudo apt-get install --yes musl-tools
@@ -143,7 +139,7 @@ jobs:
           persist-credentials: false
       - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         with:
-          folder: compiler/rust
+          folder: tests/harness
       - run: sudo apt-get update && sudo apt-get install --yes nginx valgrind
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

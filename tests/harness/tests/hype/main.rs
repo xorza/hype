@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
-use corpus::{
+use harness::{
     Executable, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side, tests_folder,
 };
 

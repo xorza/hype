@@ -12,7 +12,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use corpus::{Mutator, Suite, side_by_side};
+use harness::{Mutator, Suite, side_by_side};
 
 use crate::compiler::COMPILER;
 use crate::run::fed;

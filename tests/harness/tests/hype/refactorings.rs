@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Mutex;
 
-use corpus::{Mutator, Suite, side_by_side};
+use harness::{Mutator, Suite, side_by_side};
 
 use crate::compiler::hype;
 use crate::host::{HOST, executable_name};

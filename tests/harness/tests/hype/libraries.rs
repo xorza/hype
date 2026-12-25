@@ -4,7 +4,7 @@
 use std::fs;
 use std::process::Command;
 
-use corpus::Dynamic;
+use harness::Dynamic;
 
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, WINDOWS};

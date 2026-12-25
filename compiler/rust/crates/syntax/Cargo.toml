@@ -11,7 +11,7 @@ collections.workspace = true
 source.workspace = true
 
 [dev-dependencies]
-corpus.workspace = true
+harness.workspace = true
 
 [lints]
 workspace = true

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 
-use corpus::sha256;
+use harness::sha256;
 
 use crate::compiler::COMPILER;
 use crate::lsp::real;

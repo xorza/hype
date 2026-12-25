@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use corpus::{
+use harness::{
     DebugCall, DebugInfo, DebugPlace, DebugVariable, Executable, Pdb, PdbCall, PdbPlace,
     PdbVariable, side_by_side,
 };

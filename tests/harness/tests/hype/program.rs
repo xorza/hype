@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use corpus::{Fixture, Outcome};
+use harness::{Fixture, Outcome};
 
 use crate::SCRATCH;
 use crate::bootstrap::{BOOTSTRAP, bootstrap};

@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::process::{Command, Stdio};
 
-use corpus::{Fixture, Half, is_manifest_path, side_by_side};
+use harness::{Fixture, Half, is_manifest_path, side_by_side};
 
 use crate::bootstrap::BOOTSTRAP;
 use crate::host::{HOST, executable_name};

@@ -2,7 +2,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
-use corpus::{Mutator, Suite};
+use harness::{Mutator, Suite};
 use source::Span;
 
 use crate::ast::Ast;

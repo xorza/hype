@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::slice;
 
-use corpus::{
+use harness::{
     Corpus, Executable, Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path,
     repository, side_by_side,
 };

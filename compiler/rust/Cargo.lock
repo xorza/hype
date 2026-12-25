@@ -19,16 +19,11 @@ name = "collections"
 version = "0.1.0"
 
 [[package]]
-name = "corpus"
-version = "0.1.0"
-
-[[package]]
 name = "driver"
 version = "0.1.0"
 dependencies = [
  "codegen",
  "collections",
- "corpus",
  "link",
  "manifest",
  "sema",
@@ -36,6 +31,10 @@ dependencies = [
  "syntax",
  "target",
 ]
+
+[[package]]
+name = "harness"
+version = "0.1.0"
 
 [[package]]
 name = "link"
@@ -77,7 +76,7 @@ name = "syntax"
 version = "0.1.0"
 dependencies = [
  "collections",
- "corpus",
+ "harness",
  "source",
 ]
 

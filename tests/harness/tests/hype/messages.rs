@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use corpus::{Suite, hype_files, repository};
+use harness::{Suite, hype_files, repository};
 
 use crate::texts::{Text, strings};
 

@@ -20,8 +20,5 @@ source.workspace = true
 syntax.workspace = true
 target.workspace = true
 
-[dev-dependencies]
-corpus.workspace = true
-
 [lints]
 workspace = true

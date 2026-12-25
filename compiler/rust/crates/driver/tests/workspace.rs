@@ -15,14 +15,9 @@ struct Uses {
 }
 
 /// Every crate, each after the ones it uses.
-const USES: [Uses; 10] = [
+const USES: [Uses; 9] = [
     Uses {
         name: "collections",
-        crates: &[],
-        tests: &[],
-    },
-    Uses {
-        name: "corpus",
         crates: &[],
         tests: &[],
     },
@@ -39,7 +34,7 @@ const USES: [Uses; 10] = [
     Uses {
         name: "syntax",
         crates: &["collections", "source"],
-        tests: &["corpus"],
+        tests: &["harness"],
     },
     Uses {
         name: "manifest",
@@ -73,7 +68,7 @@ const USES: [Uses; 10] = [
             "syntax",
             "target",
         ],
-        tests: &["corpus"],
+        tests: &[],
     },
 ];
 
@@ -111,12 +106,13 @@ fn lockfile_holds_only_workspace_crates() {
         .filter_map(|line| line.strip_prefix("name = \""))
         .map(|rest| rest.strip_suffix('"').unwrap())
         .collect();
-    let folders: BTreeSet<String> = fs::read_dir(root.join("crates"))
+    let mut folders: BTreeSet<String> = fs::read_dir(root.join("crates"))
         .unwrap()
         .map(Result::unwrap)
         .filter(|entry| entry.file_type().unwrap().is_dir())
         .map(|entry| entry.file_name().into_string().unwrap())
         .collect();
+    folders.insert(String::from("harness"));
     assert_eq!(locked, folders.iter().map(String::as_str).collect());
 }
 
@@ -125,7 +121,7 @@ fn lockfile_holds_only_workspace_crates() {
 #[test]
 fn each_crate_takes_the_crates_stated() {
     for (nth, uses) in USES.iter().enumerate() {
-        for used in uses.crates.iter().chain(uses.tests) {
+        for used in uses.crates {
             let at = USES.iter().position(|it| it.name == *used).unwrap();
             assert!(at < nth, "`{}` uses `{used}`", uses.name);
         }

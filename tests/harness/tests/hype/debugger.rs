@@ -401,7 +401,7 @@ fn kept_registers() -> Vec<String> {
 #[test]
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_shows_what_a_callers_registers_held() {
-    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../library/std");
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/std");
     let manifest = format!(
         "name = \"mona.pong\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
          dependencies = (std: (path: {std:?}))\n"
@@ -434,7 +434,7 @@ fn a_debugger_shows_what_a_callers_registers_held() {
 #[test]
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_shows_variables() {
-    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../library/std");
+    let std = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library/std");
     let manifest = format!(
         "name = \"mona.pong\"\nallow_unsafe = [\"hype.std\"]\n\
          dependencies = (std: (path: {std:?}))\n"
