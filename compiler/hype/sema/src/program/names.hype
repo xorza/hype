@@ -10,6 +10,7 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId}
+use program.generic_param.TyDefault
 use program.impl_block.{Owner, OwnerRef}
 use program.instance.Instance
 use program.lang.LangItem
@@ -149,7 +150,12 @@ pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
 }
 
-/// Pushes the struct, enum and trait of each name in the text of [`ty_name`](ty_name). `false` where a program cannot
+/// The type as a file may have it, less each last argument that is its parameter's default.
+export fn ty_source(program: &Program, ty: TyId) -> TyName {
+    TyName(program:, ty:, naming: Naming.Source)
+}
+
+/// Pushes the struct, enum and trait of each name in the text of [`ty_source`](ty_source). `false` where a program cannot
 /// write that text, as that of a closure's type.
 export fn push_named(program: &Program, ty: TyId, out: &mut Vec[DefId]) -> bool {
     let facts = program.types.facts(ty)
@@ -180,11 +186,18 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
         .Slice(inner) |
         .Ptr(pointee: inner, ..) |
         .Ref(pointee: inner, ..) => push_defs(program, inner, out),
-        .Adt(def:, args:) | .Dyn(DynTy(def:, args:, ..)) => {
+        .Adt(def:, args:) => {
             out.push(def)
-            push_args_defs(program, args, out)
+            let args = program.types.args.get(args)
+            push_args_defs(program, &args[..stated_count(program, def, args)], out)
         },
-        .Assoc(AssocTy(args:, ..)) => push_args_defs(program, args, out),
+        .Dyn(DynTy(def:, args:, ..)) => {
+            out.push(def)
+            push_args_defs(program, program.types.args.get(args), out)
+        },
+        .Assoc(AssocTy(args:, ..)) => {
+            push_args_defs(program, program.types.args.get(args), out)
+        },
         .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
             for param in program.types.lists.get(params) {
                 push_defs(program, *param, out)
@@ -197,8 +210,8 @@ fn push_defs(program: &Program, ty: TyId, out: &mut Vec[DefId]) {
     }
 }
 
-fn push_args_defs(program: &Program, args: ArgsId, out: &mut Vec[DefId]) {
-    for arg in program.types.args.get(args) {
+fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec[DefId]) {
+    for arg in args {
         if *arg is .Ty(ty) {
             push_defs(program, ty, out)
         }
@@ -415,6 +428,8 @@ impl Show for InstancePath {
 @derive(Copy, Eq)
 enum Naming {
     Name,
+    /// As `Name`, in a text that is read again.
+    Source,
     /// The module's path before the name.
     Path,
     /// The path, and of a `fn` what no program writes, so two types have two texts.
@@ -425,7 +440,7 @@ impl Naming {
     /// Writes what this calls `def`, a struct, an enum or a trait.
     fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
-            .Name => out.put(program.symbols.text(program.defs[def].name)),
+            .Name | .Source => out.put(program.symbols.text(program.defs[def].name)),
             .Path | .Symbol => DefPath(program:, def:, naming: self).show(out),
         }
     }
@@ -444,7 +459,11 @@ impl Show for ArgsText {
             match arg {
                 .Ty(ty) => {
                     let name = TyName(program: self.program, ty:, naming: self.naming)
+                    // What follows the comma would be one more of its effects.
+                    let is_apart = self.naming == Naming.Source && has_effects(self.program, ty)
+                    out.put(if is_apart { "(" } else { "" })
                     TyPart(name:).show(out)
+                    out.put(if is_apart { ")" } else { "" })
                 },
                 .Value(value) => out.write("${value_text(self.program, value)}"),
             }
@@ -636,7 +655,12 @@ impl Show for TyName {
             },
             .Adt(def:, args:) => {
                 self.def(def, out)
-                self.args(args).show(out)
+                let ArgsText(program:, args:, naming:) = self.args(args)
+                let count = match naming {
+                    .Source => stated_count(program, def, args),
+                    _ => args.len(),
+                }
+                ArgsText(program:, args: &args[..count], naming:).show(out)
             },
             .Param(param) => out.put(self.program.symbols.text(param.name)),
             .Assoc(assoc) => {
@@ -672,6 +696,33 @@ impl Show for TyName {
             },
             .Error => out.put("{error}"),
         }
+    }
+}
+
+/// How many of the arguments of `def`, a struct or an enum, a type is written with: none that is the default at its
+/// end.
+fn stated_count(program: &Program, def: DefId, args: &[Arg]) -> usize {
+    let start = program.generics[def].start()
+    mut count = args.len()
+    while count > 0 {
+        let default = match program.generic_params[start + count - 1].kind {
+            .Ty(default: Some(TyDefault(ty: .Done(Ok(ty)), ..)), ..) => ty,
+            _ => { break },
+        }
+        if args[count - 1] != Arg.Ty(default) {
+            break
+        }
+        count -= 1
+    }
+    count
+}
+
+fn has_effects(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Fn(FnTy(params:, ..)) => {
+            fn_written_count(program, params) < program.types.lists.get(params).len()
+        },
+        _ => false,
     }
 }
 

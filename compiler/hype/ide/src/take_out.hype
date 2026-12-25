@@ -8,7 +8,7 @@ use rewrite.{Piece, Rewrite}
 use selected.{Selected, free_name}
 use sema.code.{Code, Named, NamedRead}
 use sema.program.Program
-use sema.program.names.ty_name
+use sema.program.names.ty_source
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.{BinaryOp, Node, NodeId, NodeList}
@@ -42,10 +42,6 @@ fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
     None
 }
 
-pub fn is_value(program: &Program, file: FileId, selection: Span) -> bool {
-    value(program, file, selection) is Some(_)
-}
-
 pub fn take_out_value(
     program: &Program,
     file: FileId,
@@ -60,7 +56,7 @@ pub fn take_out_value(
     let statement = ast.span(text, statement)
     let name = free_name(program, file, rewrite.item_around(statement), "value")
     mut start = String.from(heap, "let ${name}")
-    let ty = String.from(heap, "${ty_name(program, named.ty)}")
+    let ty = String.from(heap, "${ty_source(program, named.ty)}")
     if has_open_number(program, file, node, ty.as_str().contains("[")) {
         start.append(": ")
         start.append(type_text(program, named.ty, rewrite)?.as_str())

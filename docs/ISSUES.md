@@ -17,3 +17,5 @@
   within `comptime for v in Self.variants` is "an error is returned by `fail`, as `fail e` in place of `Err(e)`" in the impl for `Result[T, E]`.
 - **On Windows all the connections a program makes share the ports the system gives by itself.** The socket is bound to a port of its own before
   it is connected, so after some 16000 connections in two minutes, to however many addresses, `Net.connect_to` is "the address is in use".
+- **A `fn` type with effects is named without its parentheses among a type's arguments.** An error and a hover write `Handle[fn() uses dyn Out,
+  dyn Show]` of a `Handle[(fn() uses dyn Out), dyn Show]`, which as it is written has `dyn Show` for one more effect of the `fn`.

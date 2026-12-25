@@ -24,6 +24,8 @@ pub enum Piece {
     Text(text: String),
     /// What a file has at a place, whose names go on to stand for what they did.
     Kept(file: FileId, at: Span),
+    /// `name:`, a field written short, which stands for what the names at `label` and `name` do.
+    Short(file: FileId, label: Span, name: Span),
 }
 
 /// `pieces`, in their order, in the place of what is at `at`.
@@ -152,10 +154,16 @@ impl Rewrite {
                 let edit = &self.edits[next]
                 written.append(&text[done..edit.at.start()])
                 for piece in &edit.pieces {
-                    written.append(match piece {
-                        .Text(text) => text.as_str(),
-                        .Kept(file:, at:) => self.program.files()[*file].slice(*at),
-                    })
+                    match piece {
+                        .Text(text) => written.append(text.as_str()),
+                        .Kept(file:, at:) => {
+                            written.append(self.program.files()[*file].slice(*at))
+                        },
+                        .Short(file:, name:, ..) => {
+                            written.append(self.program.files()[*file].slice(*name))
+                            written.append(":")
+                        },
+                    }
                 }
                 done = edit.at.end()
                 next += 1

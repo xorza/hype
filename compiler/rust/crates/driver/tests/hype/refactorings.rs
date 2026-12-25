@@ -13,7 +13,7 @@ use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, actions, changed, opened, real, uri};
 use crate::run::{ended, transcript};
-use crate::self_hosted::cases;
+use crate::self_hosted::{Case, cases};
 
 /// A place of a text as the protocol has it: a line, and a position in it in UTF-16.
 #[derive(Clone, Copy, Debug)]
@@ -160,7 +160,9 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_in_another_form_does_what_it_did() {
-    const REFACTORINGS: usize = 1;
+    const REFACTORINGS: usize = 2;
+    // One case of so many: all of them at 16 rounds, 2 min here, found nothing that these do not.
+    const STEP: usize = 3;
     const ROUNDS_PER_CASE: usize = 4;
     const PARTS_PER_ROUND: usize = 60;
     const SEED: u64 = 0x2545_f491_4f6c_dd1d;
@@ -168,6 +170,7 @@ fn a_program_in_another_form_does_what_it_did() {
     let mut cases = cases("refactorings", &Suite::Run.corpus());
     // What an assertion says is of how it is written.
     cases.retain(|case| !case.name().starts_with("panic_assert"));
+    let cases: Vec<Case> = cases.into_iter().step_by(STEP).collect();
     // How often each was made, and refused once it was picked.
     let counts: Mutex<BTreeMap<String, [usize; 2]>> = Mutex::default();
     let wrong = side_by_side(&cases, |nth, case| {
@@ -209,8 +212,13 @@ fn a_program_in_another_form_does_what_it_did() {
             if offered.is_empty() {
                 continue;
             }
+            let title_of = |action: &str| unquoted(after(action, r#""title":""#).unwrap()).0;
+            let mut titles: Vec<String> = offered.iter().map(|one| title_of(one)).collect();
+            titles.sort();
+            titles.dedup();
+            let title = titles.swap_remove(sequence.below(titles.len()));
+            offered.retain(|one| title_of(one) == title);
             let action = &offered[sequence.below(offered.len())];
-            let (title, _) = unquoted(after(action, r#""title":""#).unwrap());
             let action = action.trim_end_matches(',');
             server.send(&format!(
                 r#"{{"id":"picked","method":"codeAction/resolve","params":{action}}}"#
@@ -251,7 +259,7 @@ fn a_program_in_another_form_does_what_it_did() {
     assert_eq!(counts.len(), REFACTORINGS);
     for [made, refused] in counts.into_values() {
         // One is offered where it may be made, but for what the whole check alone tells.
-        assert!(made >= 100);
+        assert!(made >= 20);
         assert!(refused * 5 <= made);
     }
 }

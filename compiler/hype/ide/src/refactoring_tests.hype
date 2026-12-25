@@ -170,3 +170,213 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
         assert(made(heap, case.text, VALUE).as_str() == case.written)
     }
 }
+
+comptime FUNCTION: &Str = "Take out into a function"
+
+test "a part of a body is taken out as a function" fn(heap: Heap) {
+    let cases = [
+        // A value, whose names are copied.
+        (
+            text: "fn f(a: u8, b: u8) -> bool { a == ‹a + b› }\nfn g() { }\n",
+            written:
+                "fn f(a: u8, b: u8) -> bool {\n    a == taken_out(a, b)\n}\n\nfn taken_out(a: u8, b: u8) -> u8 {\n    a + b\n}\nfn g() { }\n",
+        ),
+        // Statements that bind nothing which is read after them.
+        (
+            text: "fn f(a: &mut u8) { ‹change(a).drop()\n    // Two.\n    *a = 3› }\n",
+            written:
+                "fn f(a: &mut u8) {\n    taken_out(a)\n}\n\nfn taken_out(a: &mut u8) {\n    change(a).drop()\n    // Two.\n    *a = 3\n}\n",
+        ),
+        // One name is read after them, and it changes.
+        (
+            text: "fn f(a: u8) -> u8 { ‹mut b = a\n    b += 1›\n    b += 2\n    b }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    mut b = taken_out(a)\n    b += 2\n    b\n}\n\nfn taken_out(a: u8) -> u8 {\n    mut b = a\n    b += 1\n    b\n}\n",
+        ),
+        // Two are.
+        (
+            text:
+                "fn f(a: u8, p: Part) -> Held { ‹let b = a\n    mut c = p.move()›\n    c.n = b\n    Held(part: c.move()) }\n",
+            written:
+                "fn f(a: u8, p: Part) -> Held {\n    let (b:, c: mut c) = taken_out(a, p.move())\n    c.n = b\n    Held(part: c.move())\n}\n\nfn taken_out(a: u8, p: Part) -> (b: u8, c: Part) {\n    let b = a\n    mut c = p.move()\n    (b:, c: c.move())\n}\n",
+        ),
+        // The end of a block is the value.
+        (
+            text: "fn f(a: u8) -> u8 { let b = a\n    ‹let c = b\n    c + 1› }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let b = a\n    taken_out(b)\n}\n\nfn taken_out(b: u8) -> u8 {\n    let c = b\n    c + 1\n}\n",
+        ),
+        // What is lent, changed and given away.
+        (
+            text:
+                "fn f(mut a: u8, p: Part, mut q: Part) -> u8 { ‹a += p.n\n    q.n = a\n    let r = &q\n    let s = r.n›\n    a + p.n + q.n + s }\n",
+            written:
+                "fn f(mut a: u8, p: Part, mut q: Part) -> u8 {\n    let s = taken_out(&mut a, &p, &mut q)\n    a + p.n + q.n + s\n}\n\nfn taken_out(a: &mut u8, p: &Part, q: &mut Part) -> u8 {\n    *a += p.n\n    q.n = *a\n    let r = &*q\n    let s = r.n\n    s\n}\n",
+        ),
+        (
+            text:
+                "fn f(p: Part, mut w: Array[u8, 2]) -> Part { ‹w[0] = p.words[1]\n    let q = &p\n    let x = change(&mut w[1])\n    let y = &mut w\n    y[0] = q.n + x›\n    w[1] = 2\n    p }\n",
+            written:
+                "fn f(p: Part, mut w: Array[u8, 2]) -> Part {\n    taken_out(&p, &mut w)\n    w[1] = 2\n    p\n}\n\nfn taken_out(p: &Part, w: &mut Array[u8, 2]) {\n    w[0] = p.words[1]\n    let q = p\n    let x = change(&mut w[1])\n    let y = &mut *w\n    y[0] = q.n + x\n}\n",
+        ),
+        // A name alone, and one that is written short.
+        (
+            text:
+                "fn f(mut a: u8) -> Part { ‹change(&mut a).drop()\n    if a == 3 { a = 1 }\n    let t = (a:)›\n    Part(n: t.a, words: [a, 2]) }\n",
+            written:
+                "fn f(mut a: u8) -> Part {\n    let t = taken_out(&mut a)\n    Part(n: t.a, words: [a, 2])\n}\n\nfn taken_out(a: &mut u8) -> (a: u8) {\n    change(a).drop()\n    if *a == 3 {\n        *a = 1\n    }\n    let t = (a: *a)\n    t\n}\n",
+        ),
+        (
+            text:
+                "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 { ‹let e = Eye(p: &p, n: 1)\n    let n = e.n›\n    n + p.n }\n",
+            written:
+                "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 {\n    let n = taken_out(&p)\n    n + p.n\n}\n\nfn taken_out(p: &Part) -> u8 {\n    let e = Eye(p:, n: 1)\n    let n = e.n\n    n\n}\n",
+        ),
+        // A loop with its own end.
+        (
+            text:
+                "fn f(mut a: u8) -> u8 { ‹while a < 100 { a += 1\n        if a > 9 { break } }›\n    a }\n",
+            written:
+                "fn f(mut a: u8) -> u8 {\n    taken_out(&mut a)\n    a\n}\n\nfn taken_out(a: &mut u8) {\n    while *a < 100 {\n        *a += 1\n        if *a > 9 {\n            break\n        }\n    }\n}\n",
+        ),
+        // What a closure in it, or around it, names.
+        (
+            text:
+                "fn f(a: u8, p: Part) -> u8 { ‹let c = || a + p.n\n    let d = c()›\n    d + p.n }\n",
+            written:
+                "fn f(a: u8, p: Part) -> u8 {\n    let d = taken_out(a, &p)\n    d + p.n\n}\n\nfn taken_out(a: u8, p: &Part) -> u8 {\n    let c = || a + p.n\n    let d = c()\n    d\n}\n",
+        ),
+        (
+            text: "fn f(a: u8, p: Part) -> u8 { let c = || { ‹a + 1› }\n    c() }\n",
+            written:
+                "fn f(a: u8, p: Part) -> u8 {\n    let c = || { taken_out(a) }\n    c()\n}\n\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
+        ),
+        (
+            text: "fn f(a: u8, p: Part) -> u8 { let c = || { a + ‹(p.n + 1)› }\n    c() }\n",
+            written:
+                "fn f(a: u8, p: Part) -> u8 {\n    let c = || { a + taken_out(&p) }\n    c()\n}\n\nfn taken_out(p: &Part) -> u8 {\n    (p.n + 1)\n}\n",
+        ),
+        (
+            text: "fn f(a: u8, p: Part) -> u8 { let c = || { ‹a + p.n› }\n    c() }\n",
+            written:
+                "fn f(a: u8, p: Part) -> u8 {\n    let c = || { taken_out(a, &p) }\n    c()\n}\n\nfn taken_out(a: u8, p: &Part) -> u8 {\n    a + p.n\n}\n",
+        ),
+        // Of a type, and of its trait.
+        (
+            text:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn f(self: &mut Self, a: u8) { ‹self.n = a + 1› }\n    fn g(self: &Self) -> u8 { seen(self.n + 1) }\n    fn h(a: u8) -> u8 { a }\n}\n",
+            written:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn f(self: &mut Self, a: u8) {\n        self.taken_out(a)\n    }\n\n    fn taken_out(self: &mut Self, a: u8) {\n        self.n = a + 1\n    }\n    fn g(self: &Self) -> u8 {\n        seen(self.n + 1)\n    }\n    fn h(a: u8) -> u8 {\n        a\n    }\n}\n",
+        ),
+        (
+            text:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn g(self: &Self) -> u8 { seen(‹self.n + 1›) }\n    fn h(a: u8) -> u8 { a }\n}\n",
+            written:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn g(self: &Self) -> u8 {\n        seen(self.taken_out())\n    }\n\n    fn taken_out(self: &Self) -> u8 {\n        self.n + 1\n    }\n    fn h(a: u8) -> u8 {\n        a\n    }\n}\n",
+        ),
+        (
+            text:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn g(self: Self) -> u8 { ‹let n = seen(1)›\n        n + self.n }\n}\n",
+            written:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn g(self: Self) -> u8 {\n        let n = Self.taken_out()\n        n + self.n\n    }\n\n    fn taken_out() -> u8 {\n        let n = seen(1)\n        n\n    }\n}\n",
+        ),
+        // What is only read of a `&mut`, and what ends by giving memory back.
+        (
+            text:
+                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec[u8]) -> usize { ‹let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()›\n    a.n = 1\n    len }\n",
+            written:
+                "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap, a: &mut Part, v: Vec[u8]) -> usize {\n    let len = taken_out(heap, a, &v)\n    a.n = 1\n    len\n}\n\nfn taken_out(heap: Heap, a: &Part, v: &Vec[u8]) -> usize {\n    let all = Vec.from(heap, [a.n, v[0]])\n    let len = all.len()\n    len\n}\n",
+        ),
+        (
+            text:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn f(self: &mut Self) { self.n = seen(‹self.n + 1›) }\n}\n",
+            written:
+                "struct Dot { n: u8 }\nimpl Dot {\n    fn f(self: &mut Self) {\n        self.n = seen(self.taken_out())\n    }\n\n    fn taken_out(self: &Self) -> u8 {\n        self.n + 1\n    }\n}\n",
+        ),
+        // Outside of the `impl` of a trait.
+        (
+            text:
+                "use core.cmp.Eq\nstruct Dot[T] { n: u8, t: T }\nimpl[T: Eq] Eq for Dot[T] {\n    fn eq(self: &Self, other: &Self) -> bool { let a = self.n\n        let b = &other.t\n        ‹a == 1 && *b == *b› }\n}\n",
+            written:
+                "use core.cmp.Eq\nstruct Dot[T] { n: u8, t: T }\nimpl[T: Eq] Eq for Dot[T] {\n    fn eq(self: &Self, other: &Self) -> bool {\n        let a = self.n\n        let b = &other.t\n        taken_out(a, b)\n    }\n}\n\nfn taken_out[T: Eq](a: u8, b: &T) -> bool {\n    a == 1 && *b == *b\n}\n",
+        ),
+        // What its generic parameters are, which nothing given to it says.
+        (
+            text:
+                "use core.cmp.Ord\nuse core.mem.size_of\nfn f[T, U: Ord](a: &T, b: U) -> usize { ‹size_of[U]() + 1› }\n",
+            written:
+                "use core.cmp.Ord\nuse core.mem.size_of\nfn f[T, U: Ord](a: &T, b: U) -> usize {\n    taken_out[U]()\n}\n\nfn taken_out[U: Ord]() -> usize {\n    size_of[U]() + 1\n}\n",
+        ),
+        // A result that refers to what it is given.
+        (
+            text:
+                "fn f(w: Array[u8, 2], v: &[u8]) -> u8 { ‹let r = if v.len() > 1 { v } else { &w[0..] }›\n    r[0] }\n",
+            written:
+                "fn f(w: Array[u8, 2], v: &[u8]) -> u8 {\n    let r = taken_out(&w, v)\n    r[0]\n}\n\nfn taken_out(w: &Array[u8, 2], v: &[u8]) -> &[u8] from (w, v) {\n    let r = if v.len() > 1 { v } else { &w[0..] }\n    r\n}\n",
+        ),
+        // Effects, and a wait.
+        (
+            text:
+                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow(a: u8) -> u8 uses Fs { a + Fs.read() }\nasync fn f(a: u8) -> u8 uses Fs { ‹let b = slow(a).await()\n    b + 1› }\n",
+            written:
+                "effect Fs { fn read(self: &Self) -> u8 }\nasync fn slow(a: u8) -> u8 uses Fs { a + Fs.read() }\nasync fn f(a: u8) -> u8\n        uses Fs {\n    taken_out(a).await()\n}\n\nasync fn taken_out(a: u8) -> u8\n        uses Fs {\n    let b = slow(a).await()\n    b + 1\n}\n",
+        ),
+        // Beside a test.
+        (
+            text:
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" { ‹let a = seen(1)›\n    seen(a).drop() }\n",
+            written:
+                "@lang(is_test)\nfn is_test(name: &Str) -> bool { name == \"\" }\n@lang(no_test)\nfn no_test() -> u8 { 1 }\ntest \"one\" {\n    let a = taken_out()\n    seen(a).drop()\n}\n\n@when(test)\nfn taken_out() -> u8 {\n    let a = seen(1)\n    a\n}\n",
+        ),
+        (
+            text: "@when(test)\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
+            written:
+                "@when(test)\nfn f(a: u8) -> u8 {\n    taken_out(a)\n}\n\n@when(test)\nfn taken_out(a: u8) -> u8 {\n    a + 1\n}\n",
+        ),
+        // A name that is there.
+        (
+            text: "fn taken_out() { }\nfn f(a: u8) -> u8 { ‹a + 1› }\n",
+            written:
+                "fn taken_out() { }\nfn f(a: u8) -> u8 {\n    taken_out_2(a)\n}\n\nfn taken_out_2(a: u8) -> u8 {\n    a + 1\n}\n",
+        ),
+        // Comments at its ends.
+        (
+            text: "fn f(a: &mut u8) { ‹// One.\n    *a = 1\n    *a = 2 // Two.›\n    *a = 3 }\n",
+            written:
+                "fn f(a: &mut u8) {\n    taken_out(a)\n    *a = 3\n}\n\nfn taken_out(a: &mut u8) {\n    // One.\n    *a = 1\n    *a = 2 // Two.\n}\n",
+        ),
+    ]
+    for case in &cases {
+        assert(made(heap, case.text, FUNCTION).as_str() == case.written)
+    }
+    let others = [
+        // It would end what it is in, or go on in it.
+        "fn f(a: u8) -> u8 { ‹if a > 1 { return 2 }›\n    a }\n",
+        "fn f(a: Option[u8]) -> Option[u8] { ‹let b = a?›\n    Some(b) }\n",
+        "fn f(mut a: u8) { while a > 1 { a -= 1\n        ‹if a == 3 { continue }›\n        a -= 1 } }\n",
+        "fn f(a: &mut u8) { ‹defer change(a).drop()›\n    seen(1).drop() }\n",
+        // What it binds would end sooner, and so would what it is given.
+        "use core.alloc.Heap\nuse core.vec.Vec\nfn f(heap: Heap) { ‹let e = Vec.from(heap, [ends()])›\n    seen(1).drop() }\n",
+        "fn f() { ‹let e = ends()›\n    seen(1).drop() }\n",
+        "fn f(e: Ends, a: bool) { ‹if a { e.drop() }›\n    seen(1).drop() }\n",
+        "fn f() -> u8 { seen(‹ends().n›) }\n",
+        // No type of a closure has a name.
+        "fn f(a: u8) -> u8 { ‹let c = || a›\n    c() }\n",
+        // A part of what it is given.
+        "fn f(h: Held) { ‹h.part.move().drop()› }\n",
+        // One value and a name are two results.
+        "fn f(a: u8) -> u8 { seen(‹a›) }\n",
+        "fn f() -> u8 { seen(‹12›) }\n",
+        // No statements, and no value.
+        "fn f(a: u8) -> u8 { let b = ‹a\n    a› }\n",
+        "fn f(a: u8) ‹{ }›\n",
+        "fn f(a: u8) { // ‹One.\n    seen(a).drop()› }\n",
+        "fn f(a: u8) -> u8 { match a { ‹1 => 2›, _ => 3 } }\n",
+        // Of a trait's own.
+        "trait Say { fn say(self: &Self) -> u8 { ‹seen(1) + 1› } }\n",
+        "use core.cmp.Eq\nstruct Dot { n: u8 }\nimpl Eq for Dot { fn eq(self: &Self, other: &Self) -> bool { ‹self.n == other.n› } }\n",
+        // A body that asks what a type is.
+        "fn f[T]() -> u8 { comptime if T.is_number { ‹seen(1) + 1› } else { 1 } }\n",
+    ]
+    assert(wrongly_offered(heap, &others, FUNCTION).as_str() == "")
+}

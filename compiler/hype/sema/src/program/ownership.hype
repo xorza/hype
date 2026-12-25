@@ -223,6 +223,49 @@ fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     }
 }
 
+/// Whether the end of a value of the type may do more than give memory back, which is all that a destructor of `core`
+/// does, for whoever moves it to another place.
+pub fn acts_at_end(program: &Program, ty: TyId) -> bool {
+    mut seen: Set[DefId] = Set.new(program.heap)
+    acts_with(program, ty, Params.AsMarked, &mut seen)
+}
+
+fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId]) -> bool {
+    match program.types[ty] {
+        .Adt(def:, args:) => {
+            let own = program.destroys.get(&def) == Some(&Destroys.Own)
+            let is_of_core = program.core == Some(program.modules[program.defs[def].module].package)
+            if own && !is_of_core {
+                return true
+            }
+            let start = program.generics[def].start()
+            let args = program.types.args.get(args)
+            for nth in 0..args.len() {
+                // What it holds behind a pointer ends with it.
+                let is_held = own || program.generic_params[start + nth].held.by_value
+                if args[nth] is .Ty(arg) && is_held && acts_with(program, arg, params, seen) {
+                    return true
+                }
+            }
+            if !program.destroys.contains(&def) || !seen.insert(def) {
+                return false
+            }
+            let fields = adt_fields(program, def) else { return false }
+            adt
+                .fields(program, fields)
+                .iter()
+                .any(|field| acts_with(program, field.ty, Params.Dropped, seen))
+        },
+        .Tuple(fields) => program.types.tuples
+            .get(fields)
+            .iter()
+            .any(|field| acts_with(program, field.ty, params, seen)),
+        .ArrayTy(elem:, ..) | .Slice(elem) => acts_with(program, elem, params, seen),
+        .Closure(..) => acts_with(program, captures(program, ty), params, seen),
+        _ => destroys_with(program, ty, params),
+    }
+}
+
 /// Whether a value of the type is must-close: of a struct or an enum that is, or that
 /// holds a must-close argument by value, a tuple that holds one, or a type parameter
 /// marked `@must_close`, whose argument may be one.

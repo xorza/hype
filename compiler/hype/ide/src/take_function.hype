@@ -1,0 +1,678 @@
+//! A part of a body that is written as a function after it.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use rewrite.{Piece, Rewrite}
+use selected.{Selected, free_name}
+use sema.code.Code
+use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
+use sema.program.Program
+use sema.program.regions.region_count
+use sema.program.ty.TyId
+use source.source_file.FileId
+use source.span.Span
+use syntax.ast.Ast
+use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, UnaryOp}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.{Tokens, token_text}
+use type_text.type_text
+
+/// Where the function goes.
+struct House {
+    /// What it stands after: an item, or a function of an `impl`.
+    after: Span,
+    /// The generic parameters that are in scope in the part, and not after `after`.
+    generics: Vec[NodeId],
+    /// Whether it is in the `impl` of a type.
+    is_member: bool,
+    /// The mark that says when what holds the part is there.
+    when: Option[NodeId],
+    is_of_test: bool,
+}
+
+/// The part and the function that is made of it.
+struct Taken { program: &Program, file: FileId, at: Span, apart: Apart, house: House, name: String }
+
+/// What stands at `at` in the part, where `name`, a value's there, is a reference to that in the function.
+struct Change { at: Span, name: Span, form: Form }
+
+enum Form {
+    /// `x`, where `&x` stood.
+    Name,
+    /// `*x`
+    Behind,
+    /// `(*x)`, before what binds closer.
+    Grouped,
+    /// `x: *x`, where `x:` stood.
+    Labeled,
+    /// `x:`, where `x: &x` stood, whose field is named at `label`.
+    Short(label: Span),
+}
+
+pub fn take_out_function(
+    program: &Program,
+    file: FileId,
+    selection: Span,
+    rewrite: &mut Rewrite,
+) -> Option[()] {
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    let selected = Selected.new(program, file, selection)?
+    let code = Code.around(program, file, selected.at)?
+    let apart = match selected.statements() {
+        Some(statements) => {
+            let nodes = statements.nodes(ast)
+            statements_apart(&code, nodes[0], nodes[nodes.len() - 1])?
+        },
+        None => value_of(&code, ast, &selected)?,
+    }
+    let house = House.new(program, file, selected.at)?
+    let name = free_name(program, file, Span.new(0, text.len()), "taken_out")
+    let taken = Taken(
+        program:,
+        file:,
+        at: selected.at,
+        apart: apart.move(),
+        house: house.move(),
+        name: name.move(),
+    )
+    taken.write(rewrite)
+}
+
+fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Option[Apart] {
+    for node in &selected.nodes() {
+        // It is no value of its own, or one that is as short as a call.
+        if ast.node(*node) is
+                .Name |
+                    .Block(_) |
+                    .Labeled(..) |
+                    .Int |
+                    .Float |
+                    .Char |
+                    .True |
+                    .False |
+                    .StrLiteral(_) {
+            continue
+        }
+        if value_apart(code, *node) is Some(apart) {
+            return Some(apart.move())
+        }
+    }
+    None
+}
+
+impl House {
+    fn new(program: &Program, file: FileId, at: Span) -> Option[House] {
+        let heap = program.heap
+        let ast = program.ast(file)
+        let text = program.files()[file].text()
+        let item = around(ast, text, items_of(ast), at)?
+        let whole = ast.span(text, item)
+        mut generics: Vec[NodeId] = Vec.new(heap)
+        match ast.node(item) {
+            .Fn(generics: own, when:, ..) => {
+                push_all(ast, own, &mut generics)
+                Some(
+                    House(
+                        after: whole,
+                        generics: generics.move(),
+                        is_member: false,
+                        when:,
+                        is_of_test: false,
+                    ),
+                )
+            },
+            .Test(when:, ..) => {
+                Some(
+                    House(
+                        after: whole,
+                        generics: generics.move(),
+                        is_member: false,
+                        when:,
+                        is_of_test: true,
+                    ),
+                )
+            },
+            .Impl(generics: outer, when:, implemented:, items:, ..) => {
+                let member = around(ast, text, ast.list(items), at)?
+                let own = match ast.node(member) {
+                    .Fn(generics: own, ..) => own,
+                    _ => return None,
+                }
+                let is_member = implemented is None
+                if !is_member {
+                    push_all(ast, outer, &mut generics)
+                }
+                push_all(ast, own, &mut generics)
+                let after = if is_member { ast.span(text, member) } else { whole }
+                // In its block, that says when it is there.
+                let when = if is_member { None } else { when }
+                Some(House(after:, generics: generics.move(), is_member:, when:, is_of_test: false))
+            },
+            _ => None,
+        }
+    }
+}
+
+fn items_of(ast: &Ast) -> &[NodeId] {
+    match ast.node(ast.root()) {
+        .File(items:, ..) => ast.list(items),
+        _ => &[],
+    }
+}
+
+fn around(ast: &Ast, text: &Str, nodes: &[NodeId], at: Span) -> Option[NodeId] {
+    for node in nodes {
+        let whole = ast.span(text, *node)
+        if whole.start() <= at.start() && at.end() <= whole.end() {
+            return Some(*node)
+        }
+    }
+    None
+}
+
+fn push_all(ast: &Ast, nodes: NodeList, out: &mut Vec[NodeId]) {
+    for node in ast.list(nodes) {
+        out.push(*node)
+    }
+}
+
+impl Taken {
+    fn text(self: &Self) -> &Str from inner(self) {
+        self.program.files()[self.file].text()
+    }
+
+    fn ast(self: &Self) -> &Ast from inner(self) {
+        self.program.ast(self.file)
+    }
+
+    fn token(self: &Self, token: TokenId) -> Span {
+        self.ast().tokens().span(self.text(), token)
+    }
+
+    fn word(self: &Self, text: &Str) -> Piece {
+        Piece.Text(String.from(self.program.heap, text))
+    }
+
+    fn kept(self: &Self, at: Span) -> Piece {
+        Piece.Kept(file: self.file, at:)
+    }
+
+    fn write(self: &Self, rewrite: &mut Rewrite) -> Option[()] {
+        let heap = self.program.heap
+        let own = self.receiver()
+        if !self.house.is_member && self.names_own() {
+            return None
+        }
+        // What each parameter is written as, whose text says which generic parameters are named.
+        mut types: Vec[String] = Vec.new(heap)
+        for input in &self.apart.inputs {
+            types.push(self.input_type(input, rewrite)?)
+        }
+        let ret = self.result_type(rewrite)?
+        for used in &self.apart.used_effects {
+            rewrite.name(*used) catch _ { return None }
+        }
+        let generics = self.generics(types.as_slice(), ret.as_str())
+        mut call: Vec[Piece] = Vec.new(heap)
+        self.call(generics.as_slice(), types.as_slice(), own, &mut call)
+        rewrite.write(self.at, call.move())
+        mut written: Vec[Piece] = Vec.new(heap)
+        self.function(generics.as_slice(), types.as_slice(), ret.as_str(), &mut written)
+        let end = self.house.after.end()
+        rewrite.write(Span.new(end, end), written.move())
+        Some(())
+    }
+
+    /// The `self` that it takes, where that is one of its inputs.
+    fn receiver(self: &Self) -> Option[TokenId] {
+        let first = self.apart.inputs.as_slice().first()?
+        let is_self = self.text_of(first.token) == "self"
+        is_self.then(|| first.token)
+    }
+
+    fn text_of(self: &Self, token: TokenId) -> &Str from inner(self) {
+        token_text(self.ast().tokens(), self.text(), token)
+    }
+
+    /// Whether the part names `self` or `Self`, which are nothing outside of an `impl`.
+    fn names_own(self: &Self) -> bool {
+        self.names_in(self.at, "self") || self.names_in(self.at, "Self")
+    }
+
+    fn names_in(self: &Self, at: Span, name: &Str) -> bool {
+        let tokens = self.ast().tokens()
+        tokens.ids().any(|token| {
+            let start = tokens.get(token).start
+            at.start() <= start &&
+                start < at.end() &&
+                tokens.kind_at(token.index()) == TokenKind.Ident &&
+                self.text_of(token) == name
+        })
+    }
+
+    fn input_type(self: &Self, input: &Input, rewrite: &mut Rewrite) -> Option[String] {
+        let heap = self.program.heap
+        let before = match input.passing {
+            .Value | .Given | .Read => "",
+            .Lent(.Shared) => "&",
+            .Lent(.Mutable) => "&mut ",
+        }
+        if self.text_of(input.token) == "self" {
+            // It is what the function that has it says.
+            let declared = self.program.files()[self.file].slice(self.declared_type(input.token)?)
+            return Some(match input.passing {
+                .Read => String.from(heap, "&Self"),
+                _ => String.from(heap, "${before}${declared}"),
+            })
+        }
+        let ty = match input.passing {
+            .Read => type_text(self.program, self.program.pointee(input.ty), rewrite)?,
+            _ => type_text(self.program, input.ty, rewrite)?,
+        }
+        let before = if input.passing == Passing.Read { "&" } else { before }
+        Some(String.from(heap, "${before}${ty}"))
+    }
+
+    fn declared_type(self: &Self, name: TokenId) -> Option[Span] {
+        let ast = self.ast()
+        for nth in 0..ast.node_count() {
+            if ast.node(NodeId.new(nth)) is .Param(name: of, ty:, ..) && of == name {
+                return Some(ast.span(self.text(), ty))
+            }
+        }
+        None
+    }
+
+    /// What it gives: nothing, a value, what it binds, or a tuple of that.
+    fn result_type(self: &Self, rewrite: &mut Rewrite) -> Option[String] {
+        let heap = self.program.heap
+        if self.apart.value is Some(ty) {
+            return type_text(self.program, ty, rewrite)
+        }
+        let outputs = &self.apart.outputs
+        if outputs.is_empty() {
+            return Some(String.new(heap))
+        }
+        if outputs.len() == 1 {
+            return type_text(self.program, outputs[0].ty, rewrite)
+        }
+        mut all = String.from(heap, "(")
+        for nth in 0..outputs.len() {
+            all.append(if nth == 0 { "" } else { ", " })
+            all.append(self.text_of(outputs[nth].token))
+            all.append(": ")
+            all.append(type_text(self.program, outputs[nth].ty, rewrite)?.as_str())
+        }
+        all.append(")")
+        Some(all.move())
+    }
+
+    /// The generic parameters that it names, by itself or in the bound of one that it does.
+    fn generics(self: &Self, types: &[String], ret: &Str) -> Vec[NodeId] {
+        let heap = self.program.heap
+        let all = &self.house.generics
+        mut is_named: Vec[bool] = Vec.new(heap)
+        for node in all {
+            let name = self.generic_name(*node)
+            is_named.push(
+                self.names_in(self.at, name) ||
+                    names(heap, ret, name) ||
+                    types.iter().any(|one| names(heap, one.as_str(), name)),
+            )
+        }
+        mut is_more = true
+        // Each turn but the last finds one more of them.
+        while is_more {
+            is_more = false
+            for nth in 0..all.len() {
+                let name = self.generic_name(all[nth])
+                let is_in_bound = (0..all.len()).any(|other| {
+                    is_named[other] &&
+                        other != nth &&
+                        self.names_in(self.ast().span(self.text(), all[other]), name)
+                })
+                if !is_named[nth] && is_in_bound {
+                    is_named[nth] = true
+                    is_more = true
+                }
+            }
+        }
+        mut generics: Vec[NodeId] = Vec.new(heap)
+        for nth in 0..all.len() {
+            if is_named[nth] {
+                generics.push(all[nth])
+            }
+        }
+        generics
+    }
+
+    fn generic_token(self: &Self, node: NodeId) -> TokenId {
+        match self.ast().node(node) {
+            .TypeParam(name:, ..) | .ValueParam(name:, ..) => name,
+            _ => self.ast().first_token(node),
+        }
+    }
+
+    fn generic_name(self: &Self, node: NodeId) -> &Str from inner(self) {
+        self.text_of(self.generic_token(node))
+    }
+
+    /// Writes the call in the place of the part.
+    fn call(
+        self: &Self,
+        generics: &[NodeId],
+        types: &[String],
+        own: Option[TokenId],
+        out: &mut Vec[Piece],
+    ) {
+        let heap = self.program.heap
+        let outputs = &self.apart.outputs
+        if outputs.len() == 1 {
+            out.push(
+                self.word(match outputs[0].mutability {
+                    .Shared => "let ",
+                    .Mutable => "mut ",
+                }),
+            )
+            out.push(self.kept(self.token(outputs[0].token)))
+            out.push(self.word(" = "))
+        } else if outputs.len() > 1 {
+            out.push(self.word("let ("))
+            for nth in 0..outputs.len() {
+                let name = self.token(outputs[nth].token)
+                out.push(self.word(if nth == 0 { "" } else { ", " }))
+                match outputs[nth].mutability {
+                    .Shared => {
+                        out.push(self.kept(name))
+                        out.push(self.word(":"))
+                    },
+                    .Mutable => {
+                        out.push(
+                            Piece.Text(
+                                String.from(heap, "${self.text_of(outputs[nth].token)}: mut "),
+                            ),
+                        )
+                        out.push(self.kept(name))
+                    },
+                }
+            }
+            out.push(self.word(") = "))
+        }
+        if own is Some(own) {
+            out.push(self.kept(self.token(own)))
+            out.push(self.word("."))
+        } else if self.house.is_member {
+            out.push(self.word("Self."))
+        }
+        out.push(self.word(self.name.as_str()))
+        // One that no parameter says is said here.
+        let is_said = generics.iter().all(|node| {
+            types.iter().any(|one| names(heap, one.as_str(), self.generic_name(*node)))
+        })
+        if !is_said {
+            for nth in 0..generics.len() {
+                out.push(self.word(if nth == 0 { "[" } else { ", " }))
+                out.push(self.kept(self.token(self.generic_token(generics[nth]))))
+            }
+            out.push(self.word("]"))
+        }
+        out.push(self.word("("))
+        mut is_first = true
+        for input in &self.apart.inputs {
+            if own == Some(input.token) {
+                continue
+            }
+            out.push(self.word(if is_first { "" } else { ", " }))
+            is_first = false
+            out.push(
+                self.word(match input.passing {
+                    .Value | .Given | .Read => "",
+                    .Lent(.Shared) => "&",
+                    .Lent(.Mutable) => "&mut ",
+                }),
+            )
+            out.push(self.kept(self.token(input.token)))
+            if input.passing == Passing.Given {
+                out.push(self.word(".move()"))
+            }
+        }
+        out.push(
+            self.word(match self.apart.asyncness {
+                .Plain => ")",
+                .Async => ").await()",
+            }),
+        )
+    }
+
+    /// Writes the function.
+    fn function(
+        self: &Self,
+        generics: &[NodeId],
+        types: &[String],
+        ret: &Str,
+        out: &mut Vec[Piece],
+    ) {
+        let heap = self.program.heap
+        let text = self.text()
+        out.push(self.word("\n\n"))
+        if self.house.when is Some(when) {
+            out.push(self.kept(self.ast().span(text, when)))
+            out.push(self.word("\n"))
+        } else if self.house.is_of_test && !self.is_all_test() {
+            out.push(self.word("@when(test)\n"))
+        }
+        out.push(
+            self.word(match self.apart.asyncness {
+                .Plain => "fn ",
+                .Async => "async fn ",
+            }),
+        )
+        out.push(self.word(self.name.as_str()))
+        for nth in 0..generics.len() {
+            out.push(self.word(if nth == 0 { "[" } else { ", " }))
+            out.push(self.kept(self.ast().span(text, generics[nth])))
+        }
+        out.push(self.word(if generics.is_empty() { "(" } else { "](" }))
+        let inputs = &self.apart.inputs
+        for nth in 0..inputs.len() {
+            let input = &inputs[nth]
+            out.push(self.word(if nth == 0 { "" } else { ", " }))
+            if input.passing == Passing.Given && input.mutability == Mutability.Mutable {
+                out.push(self.word("mut "))
+            }
+            out.push(self.kept(self.token(input.token)))
+            out.push(Piece.Text(String.from(heap, ": ${types[nth]}")))
+        }
+        out.push(self.word(")"))
+        if ret != "" {
+            // The effects of a `fn` type and those of the function are written alike.
+            let is_open = ret.contains("fn(") && !self.apart.used_effects.is_empty()
+            let (before:, after:) = if is_open {
+                (before: "(", after: ")")
+            } else {
+                (before: "", after: "")
+            }
+            out.push(Piece.Text(String.from(heap, " -> ${before}${ret}${after}")))
+        }
+        self.sources(out)
+        for nth in 0..self.apart.used_effects.len() {
+            let name = self.program.name(self.apart.used_effects[nth])
+            out.push(
+                Piece.Text(String.from(heap, "${if nth == 0 { " uses " } else { ", " }}${name}")),
+            )
+        }
+        out.push(self.word(" {\n"))
+        self.body(out)
+        self.end(out)
+        out.push(self.word("\n}"))
+    }
+
+    /// Whether the module is there in tests alone.
+    fn is_all_test(self: &Self) -> bool {
+        self.ast().node(self.ast().root()) is .File(when: Some(_), ..)
+    }
+
+    /// Writes what the result lives no longer than, where no rule of the language says it.
+    fn sources(self: &Self, out: &mut Vec[Piece]) {
+        let program = self.program
+        let holds = |ty: TyId| region_count(program, ty) > 0
+        let is_held = match self.apart.value {
+            Some(ty) => holds(ty),
+            None => self.apart.outputs.iter().any(|one| holds(one.ty)),
+        }
+        if !is_held {
+            return
+        }
+        let is_source = |input: &Input| input.passing is .Lent(_) || holds(input.ty)
+        let inputs = &self.apart.inputs
+        if inputs.iter().filter(|one| is_source(*one)).count() < 2 {
+            return
+        }
+        mut is_first = true
+        for input in inputs {
+            if is_source(input) {
+                out.push(self.word(if is_first { " from (" } else { ", " }))
+                is_first = false
+                out.push(self.kept(self.token(input.token)))
+            }
+        }
+        out.push(self.word(")"))
+    }
+
+    /// Writes the part, in which a name that is lent is a reference.
+    fn body(self: &Self, out: &mut Vec[Piece]) {
+        let ast = self.ast()
+        let text = self.text()
+        mut parents: Vec[Option[NodeId]] = Vec.new(self.program.heap)
+        mut children: Vec[NodeId] = Vec.new(self.program.heap)
+        for _ in 0..ast.node_count() {
+            parents.push(None)
+        }
+        for nth in 0..ast.node_count() {
+            children.clear()
+            ast.children(NodeId.new(nth), &mut children)
+            for child in &children {
+                parents[child.index()] = Some(NodeId.new(nth))
+            }
+        }
+        mut changes: Vec[Change] = Vec.new(self.program.heap)
+        for input in &self.apart.inputs {
+            let lent = match input.passing {
+                .Lent(mutability) => mutability,
+                .Value | .Given | .Read => continue,
+            }
+            for name in &input.names {
+                if changed(ast, text, parents.as_slice(), *name, lent) is Some(change) {
+                    changes.push(change.move())
+                }
+            }
+        }
+        changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        mut done = self.at.start()
+        for Change(at:, name:, form:) in &changes {
+            out.push(self.kept(Span.new(done, at.start())))
+            let (before:, after:) = match form {
+                .Name => (before: "", after: ""),
+                .Behind => (before: "*", after: ""),
+                .Grouped => (before: "(*", after: ")"),
+                .Labeled => {
+                    out.push(self.word(self.program.files()[self.file].slice(*name)))
+                    (before: ": *", after: "")
+                },
+                .Short(label) => {
+                    out.push(Piece.Short(file: self.file, label: *label, name: *name))
+                    done = at.end()
+                    continue
+                },
+            }
+            out.push(self.word(before))
+            out.push(self.kept(*name))
+            out.push(self.word(after))
+            done = at.end()
+        }
+        out.push(self.kept(Span.new(done, self.at.end())))
+    }
+
+    /// Writes what it gives of what it binds.
+    fn end(self: &Self, out: &mut Vec[Piece]) {
+        let heap = self.program.heap
+        let outputs = &self.apart.outputs
+        if outputs.len() == 1 {
+            out.push(self.word("\n"))
+            out.push(self.kept(self.token(outputs[0].token)))
+        } else if outputs.len() > 1 {
+            for nth in 0..outputs.len() {
+                let token = outputs[nth].token
+                out.push(self.word(if nth == 0 { "\n(" } else { ", " }))
+                if outputs[nth].is_copied {
+                    out.push(self.kept(self.token(token)))
+                    out.push(self.word(":"))
+                } else {
+                    out.push(Piece.Text(String.from(heap, "${self.text_of(token)}: ")))
+                    out.push(self.kept(self.token(token)))
+                    out.push(self.word(".move()"))
+                }
+            }
+            out.push(self.word(")"))
+        }
+    }
+}
+
+/// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
+fn changed(
+    ast: &Ast,
+    text: &Str,
+    parents: &[Option[NodeId]],
+    name: NodeId,
+    lent: Mutability,
+) -> Option[Change] {
+    let at = ast.span(text, name)
+    let above = parents[name.index()] else { return Some(Change(at:, name: at, form: Form.Behind)) }
+    let whole = ast.span(text, above)
+    match ast.node(above) {
+        // One written short is the field's name too.
+        .Labeled(name: label, ..) if label == ast.first_token(name) => {
+            Some(Change(at: whole, name: at, form: Form.Labeled))
+        },
+        // What is reached through a reference is written so too.
+        .Field(..) => None,
+        .Bracket(base:, ..) if base == name => None,
+        .Unary(op: .Ref, ..) if lent == Mutability.Shared => {
+            if parents[above.index()] is Some(around) &&
+                    ast.node(around) is .Labeled(name: label, ..) {
+                let label = ast.tokens().span(text, label)
+                if text[label.start()..label.end()] == text[at.start()..at.end()] {
+                    let at_whole = ast.span(text, around)
+                    return Some(Change(at: at_whole, name: at, form: Form.Short(label)))
+                }
+            }
+            Some(Change(at: whole, name: at, form: Form.Name))
+        },
+        .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => {
+            Some(Change(at: whole, name: at, form: Form.Name))
+        },
+        .Call(callee:, ..) if callee == name => Some(Change(at:, name: at, form: Form.Grouped)),
+        .Try(_) | .Await(_) => Some(Change(at:, name: at, form: Form.Grouped)),
+        _ => Some(Change(at:, name: at, form: Form.Behind)),
+    }
+}
+
+/// Whether a value is given to a call, which a reference is lent to again.
+fn is_argument(ast: &Ast, parents: &[Option[NodeId]], node: NodeId) -> bool {
+    let above = parents[node.index()] else { return false }
+    match ast.node(above) {
+        .Call(callee:, ..) => callee != node,
+        _ => false,
+    }
+}
+
+/// Whether a type's text has a name.
+fn names(heap: Heap, ty: &Str, name: &Str) -> bool {
+    mut errors = Vec.new(heap)
+    let tokens = Tokens.lex(heap, ty, &mut errors)
+    tokens.ids().any(|token| token_text(&tokens, ty, token) == name)
+}

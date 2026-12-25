@@ -53,6 +53,13 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **A value is taken out into a `let` before its statement** where nothing before it there has an effect or may panic, it runs once, and
   it has no destructor. What is selected, less the spaces at its ends, is that value. It is named `value`, with a number where
   that is taken, as the protocol has no way to ask for a name. A person renames it. Its type is written where a number in it has none.
+- **A value or statements are taken out into a function after the one they are in**, `taken_out`. A binding from around them is a parameter: by
+  value where it is copied or given away, else lent by the `&` or the `&mut` that its uses take, and its body names it through that. What is
+  bound in them and read after is the result, a named tuple where there are several. In a type's own `impl` it stands there. In an `impl` of a
+  trait it stands after that, and is refused where it names `self` or `Self`.
+- **None is offered where one of them would leave the function or end sooner**: a `return`, `?`, `break` or `defer` of what is around them, and a
+  value whose end does something. A destructor of `core` gives memory back alone, so its end may move. So may none in an `unsafe` block, as the
+  check of the program finds.
 - **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
 - **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going

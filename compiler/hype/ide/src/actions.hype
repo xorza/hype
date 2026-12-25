@@ -19,7 +19,8 @@ use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
-use take_out.{is_value, take_out_value}
+use take_function.take_out_function
+use take_out.take_out_value
 use trial.{Trial, Tried}
 use used_lines.{packages_named, path_before}
 
@@ -67,6 +68,39 @@ enum Work {
 enum Refactoring {
     /// The selected value as a `let` before its statement.
     Value,
+    /// The selected value or statements as a function.
+    Function,
+}
+
+comptime REFACTORINGS: Array[Refactoring, 2] = [Refactoring.Value, Refactoring.Function]
+
+impl Refactoring {
+    fn title(self: Self) -> &Str {
+        match self {
+            .Value => "Take out into a `let`",
+            .Function => "Take out into a function",
+        }
+    }
+
+    fn kind(self: Self) -> ActionKind {
+        match self {
+            .Value | .Function => ActionKind.TakeOut,
+        }
+    }
+
+    /// Writes it, or nothing where it is not to be offered.
+    fn write(
+        self: Self,
+        program: &Program,
+        file: FileId,
+        selection: Span,
+        rewrite: &mut Rewrite,
+    ) -> Option[()] {
+        match self {
+            .Value => take_out_value(program, file, selection, rewrite),
+            .Function => take_out_function(program, file, selection, rewrite),
+        }
+    }
 }
 
 /// What may be written in `file` where `selection` is, whose bodies are checked.
@@ -80,9 +114,11 @@ export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Actio
             offers.actions[start].is_preferred = true
         }
     }
-    if is_value(program, file, selection) {
-        let title = String.from(program.heap, "Take out into a `let`")
-        offers.refactor(module, title.move(), ActionKind.TakeOut, Refactoring.Value, selection)
+    for refactoring in &REFACTORINGS {
+        mut rewrite = Rewrite.new(program, file, module)
+        if refactoring.write(program, file, selection, &mut rewrite) is Some(_) {
+            offers.refactor(module, *refactoring, selection)
+        }
     }
     offers.actions.move()
 }
@@ -171,18 +207,11 @@ impl Offers {
         self.fix(module, title.move(), work.move())
     }
 
-    fn refactor(
-        self: &mut Self,
-        module: ModuleId,
-        title: String,
-        kind: ActionKind,
-        refactoring: Refactoring,
-        selection: Span,
-    ) {
+    fn refactor(self: &mut Self, module: ModuleId, refactoring: Refactoring, selection: Span) {
         self.actions.push(
             Action(
-                title: title.move(),
-                kind:,
+                title: String.from(self.program.heap, refactoring.title()),
+                kind: refactoring.kind(),
                 is_preferred: false,
                 file: self.file,
                 module:,
@@ -314,10 +343,7 @@ impl Action {
         mut rewrite: Rewrite,
     ) -> Result[Tried, String] {
         names_known(program)?
-        let done = match refactoring {
-            .Value => take_out_value(program, self.file, selection, &mut rewrite),
-        }
-        done else panic("it was offered")
+        refactoring.write(program, self.file, selection, &mut rewrite) else panic("it was offered")
         let trial = Trial.Refactored(standing: rewrite.standing(), errors: errors_of(program))
         Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
     }

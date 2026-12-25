@@ -12,10 +12,12 @@ use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
-use syntax.tokens.token_text
+use syntax.tokens.{Tokens, token_text}
 
 /// Whole tokens of a file, from `first` to `last`, which are a value or statements of a block.
 pub struct Selected {
+    /// The tokens and the comments that are selected with them.
+    pub at: Span,
     pub program: &Program,
     pub file: FileId,
     pub first: TokenId,
@@ -36,7 +38,7 @@ impl Statements {
 }
 
 impl Selected {
-    /// What `at` holds, less the spaces at its ends. `None` where that cuts a token, or is nothing.
+    /// What `at` holds, less the spaces at its ends. `None` where that cuts a token or a comment, or is no token.
     pub fn new(program: &Program, file: FileId, at: Span) -> Option[Selected] {
         let text = program.files()[file].text()
         let tokens = program.ast(file).tokens()
@@ -46,13 +48,22 @@ impl Selected {
         if start >= end {
             return None
         }
-        let first = tokens.at(start)
+        mut first = tokens.at(start)
+        // One that is before a comment is not selected.
+        if tokens.span(text, first).end() <= start && first.index() + 1 < tokens.count() {
+            first = TokenId.new(first.index() + 1)
+        }
         mut last = tokens.at(end)
         while last.index() > first.index() && tokens.get(last).start >= end {
             last = TokenId.new(last.index() - 1)
         }
-        let is_whole = tokens.get(first).start == start && tokens.span(text, last).end() == end
-        if is_whole { Some(Selected(program:, file:, first:, last:)) } else { None }
+        let whole = tokens.span(text, last)
+        let is_whole = tokens.get(first).start >= start &&
+            whole.end() <= end &&
+            !is_in_comment(tokens, text, start) &&
+            !is_in_comment(tokens, text, end)
+        let at = Span.new(start, end)
+        if is_whole { Some(Selected(at:, program:, file:, first:, last:)) } else { None }
     }
 
     fn ast(self: &Self) -> &Ast from inner(self) {
@@ -70,6 +81,29 @@ impl Selected {
             }
         }
         nodes
+    }
+
+    /// The statements of one block that are all of it.
+    pub fn statements(self: &Self) -> Option[Statements] {
+        let ast = self.ast()
+        for nth in 0..ast.node_count() {
+            let block = NodeId.new(nth)
+            let statements = match ast.node(block) {
+                .Block(statements) => ast.list(statements),
+                _ => { continue },
+            }
+            for first in 0..statements.len() {
+                if ast.first_token(statements[first]) != self.first {
+                    continue
+                }
+                for end in first..statements.len() {
+                    if ast.last_token(statements[end]) == self.last {
+                        return Some(Statements(block:, first:, count: end + 1 - first))
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// The statement that it is in, or is, of the innermost block with one.
@@ -98,6 +132,18 @@ impl Selected {
         }
         Some(found.move()?.statements)
     }
+}
+
+/// Whether a comment has text on both sides of `at`.
+fn is_in_comment(tokens: &Tokens, text: &Str, at: usize) -> bool {
+    let line = match text[..at].rfind('\n') {
+        Some(end) => end + 1,
+        None => 0,
+    }
+    let before = tokens.span(text, tokens.at(at))
+    let start = if before.end() <= at && before.end() > line { before.end() } else { line }
+    let is_after = before.end() <= at || before.start() >= at
+    is_after && text[start..at].contains("//") && !text[at..].starts_with("\n") && at < text.len()
 }
 
 /// `name`, or with the first number from 2 on that no name in the text at `at` is.

@@ -436,7 +436,7 @@ pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
 
 /// How many regions a type has, as [`region_variances`](Self::region_variances) orders
 /// them.
-pub fn region_count(program: &Program, ty: TyId) -> usize {
+export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
     region_variances(program, ty, Variance.Covariant, |_| count += 1)
     count

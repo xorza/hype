@@ -68,6 +68,14 @@ impl Standing {
                         }
                     }
                 },
+                .Short(file:, label:, name:) => {
+                    mut declared = known.declared(*file, label.start())
+                    for place in &known.declared(*file, name.start()) {
+                        declared.push(*place)
+                    }
+                    let from = Some(Place(file: *file, start: name.start()))
+                    self.names.push(Expected(from:, declared: declared.move()))
+                },
                 .Kept(file:, at:) => {
                     let tokens = program.ast(*file).tokens()
                     mut nth = tokens.at(at.start()).index()
@@ -76,7 +84,8 @@ impl Standing {
                         if start >= at.end() {
                             break
                         }
-                        if tokens.kind_at(nth) == TokenKind.Ident {
+                        // The first may be before it, where that starts with a space.
+                        if start >= at.start() && tokens.kind_at(nth) == TokenKind.Ident {
                             self.keep(known, *file, start)
                         }
                         nth += 1

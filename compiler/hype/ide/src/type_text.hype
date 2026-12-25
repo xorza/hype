@@ -4,7 +4,7 @@ use core.string.String
 use core.vec.Vec
 use rewrite.Rewrite
 use sema.program.Program
-use sema.program.names.{push_named, ty_name}
+use sema.program.names.{push_named, ty_source}
 use sema.program.ty.TyId
 
 /// The text of a type, whose names stand for what they do once `rewrite` is made. `None` where none can be written there.
@@ -16,5 +16,5 @@ pub fn type_text(program: &Program, ty: TyId, rewrite: &mut Rewrite) -> Option[S
     for def in &named {
         rewrite.name(*def) catch _ { return None }
     }
-    Some(String.from(program.heap, "${ty_name(program, ty)}"))
+    Some(String.from(program.heap, "${ty_source(program, ty)}"))
 }
