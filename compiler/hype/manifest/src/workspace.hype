@@ -9,11 +9,11 @@ use dependency.Dependency
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
+use package_list.PackageList
 use portable_name.PortableNames
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId
-use unsafe_list.UnsafeList
 
 /// The name of a workspace's file.
 export comptime WORKSPACE_FILE: &Str = "workspace.hype"
@@ -25,7 +25,7 @@ export comptime ROOT: &Str = "."
 @derive(Eq)
 export struct Workspace {
     members: Vec[Member],
-    allow_unsafe: Option[UnsafeList],
+    allow_unsafe: Option[PackageList],
     dependencies: Vec[Dependency],
     pins: Vec[Dependency],
 }
@@ -75,7 +75,7 @@ impl Workspace {
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
         }
         let allow_unsafe = match find(entries, Key.AllowUnsafe) {
-            Some(entry) => Some(UnsafeList.read(&mut reader, entry.value)),
+            Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
         }
         let dependencies = match find(entries, Key.Dependencies) {
@@ -105,7 +105,7 @@ impl Workspace {
     }
 
     /// The packages that may have `unsafe` code beside its members, whichever of those is built.
-    export fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
+    export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
         self.allow_unsafe.as_ref()
     }
 

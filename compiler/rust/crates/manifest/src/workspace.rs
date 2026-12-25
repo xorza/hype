@@ -8,14 +8,14 @@ use syntax::{Ast, Node, NodeId};
 use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
+use crate::package_list::PackageList;
 use crate::portable_name::{PortableNames, is_portable};
-use crate::unsafe_list::UnsafeList;
 
 /// What a `workspace.hype` states.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Workspace {
     members: Vec<Member>,
-    allow_unsafe: Option<UnsafeList>,
+    allow_unsafe: Option<PackageList>,
     dependencies: Vec<Dependency>,
 }
 
@@ -72,8 +72,8 @@ impl Workspace {
             // Else a line that is no entry may be the one that lists them.
             reader.error(ManifestError::NoMembers);
         }
-        let allow_unsafe =
-            entry(Key::AllowUnsafe).map(|Entry { value, .. }| UnsafeList::read(&mut reader, value));
+        let allow_unsafe = entry(Key::AllowUnsafe)
+            .map(|Entry { value, .. }| PackageList::read(&mut reader, value));
         let dependencies = entry(Key::Dependencies)
             .map(|Entry { value, .. }| Dependency::read_all(&mut reader, value, None));
         if let Some(Entry { key_at: at, .. }) = entry(Key::Pins) {
@@ -92,7 +92,7 @@ impl Workspace {
     }
 
     /// The packages that may have `unsafe` code beside its members, whichever of those is built.
-    pub const fn allow_unsafe(&self) -> Option<&UnsafeList> {
+    pub const fn allow_unsafe(&self) -> Option<&PackageList> {
         self.allow_unsafe.as_ref()
     }
 

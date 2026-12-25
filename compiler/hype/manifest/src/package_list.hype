@@ -7,20 +7,20 @@ use package_name.PackageName
 use source.span.Span
 use syntax.node.NodeId
 
-/// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
+/// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 @derive(Eq)
-export struct UnsafeList {
+export struct PackageList {
     names: Vec[PackageName],
     /// Where the list is written.
     export at: Span,
 }
 
-impl UnsafeList {
+impl PackageList {
     /// Reads `value`: an array of packages' names, each once. Each that is wrong is reported.
-    pub fn read(reader: &mut Reader, value: NodeId) -> UnsafeList {
+    pub fn read(reader: &mut Reader, value: NodeId) -> PackageList {
         let ast = reader.ast
         let text = reader.text
-        mut list = UnsafeList(names: Vec.new(reader.heap), at: ast.span(text, value))
+        mut list = PackageList(names: Vec.new(reader.heap), at: ast.span(text, value))
         let items = match ast.node(value) {
             .ArrayLiteral(items) => ast.list(items),
             _ => {

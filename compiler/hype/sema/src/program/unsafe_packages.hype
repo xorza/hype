@@ -6,7 +6,7 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use manifest.package.UnsafeCode
-use manifest.unsafe_list.UnsafeList
+use manifest.package_list.PackageList
 use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError
@@ -56,7 +56,7 @@ pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
     }
 }
 
-fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&UnsafeList], Reported] {
+fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&PackageList], Reported] {
     let package = &program.packages[built]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.allow_unsafe()),
@@ -69,7 +69,7 @@ fn hold_to_unsafe_list(
     program: &Program,
     roots: Vec[PackageId],
     file: FileId,
-    allowed: Option[&UnsafeList],
+    allowed: Option[&PackageList],
     errors: &mut Vec[SemaError],
 ) {
     mut seen = BitSet.new(program.heap, program.packages.len())

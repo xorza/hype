@@ -7,15 +7,15 @@ use crate::entries::Reader;
 use crate::error::{Form, ManifestError};
 use crate::package_name::PackageName;
 
-/// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
+/// Packages by their names, as `allow_unsafe` lists those a build takes from outside that may have `unsafe` code.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnsafeList {
+pub struct PackageList {
     names: Vec<PackageName>,
     /// Where the list is written.
     pub at: Span,
 }
 
-impl UnsafeList {
+impl PackageList {
     /// Reads `value`: an array of packages' names, each once. Each that is wrong is reported.
     pub(crate) fn read(reader: &mut Reader<'_>, value: NodeId) -> Self {
         let mut list = Self {

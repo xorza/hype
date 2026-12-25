@@ -10,11 +10,11 @@ use core.vec.Vec
 use dependency.Dependency
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
+use package_list.PackageList
 use package_name.PackageName
 use package_option.PackageOption
 use source.span.Span
 use syntax.ast.Ast
-use unsafe_list.UnsafeList
 use version.Version
 use workspace.Workspace
 
@@ -33,7 +33,7 @@ export struct Manifest {
     version: Option[Version],
     executable: Option[Executable],
     unsafe_code: UnsafeCode,
-    allow_unsafe: Option[UnsafeList],
+    allow_unsafe: Option[PackageList],
     dependencies: Vec[Dependency],
     pins: Vec[Dependency],
     options: Vec[PackageOption],
@@ -139,7 +139,7 @@ impl Manifest {
             }
         }
         let allow_unsafe = match find(entries, Key.AllowUnsafe) {
-            Some(entry) => Some(UnsafeList.read(&mut reader, entry.value)),
+            Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
         }
         let dependencies = match find(entries, Key.Dependencies) {
@@ -217,7 +217,7 @@ impl Manifest {
     }
 
     /// The packages that may have `unsafe` code where this one is built.
-    export fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
+    export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
         self.allow_unsafe.as_ref()
     }
 
