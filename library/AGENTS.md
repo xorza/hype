@@ -350,6 +350,10 @@ and all that waits goes on by `Task.call`.
   was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which
   no deadline stands around what opens a socket. Cost: an error with a place for it, and no closure that gives anything but a
   `Result`.
+- **With no time a `timeout` stops its closure as it first waits, and not before**, or once it has done as much as fits in a turn, so a program learns what
+  has come by now, as whether a kept connection was closed. Its timer is set as the turn ends. As
+  [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), which asks the closure before the time. Refused: a timer like any other, by which one
+  in 128 of them ended before it began; a second form of each operation that does not wait, on every system.
 - **`Tasks.each` runs a number of tasks that changes, with a bound**, and an item is an argument of its closure, so it may be
   must-close. Refused, until a program has tasks that differ: a group to start tasks in, as
   [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning) and Swift's, an allocation a task and

@@ -19,7 +19,7 @@ use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
-use tasks.task.{Task, let_others, this_task}
+use tasks.task.{BUDGET, Task, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
@@ -153,6 +153,7 @@ impl Tasks {
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
     /// `TimedOut`, and what it gives without one is given however late.
+    /// With no time `job` goes on until it waits, or has done as much as fits in a turn.
     export async fn timeout[@must_close T, E: From[TimedOut]](
         time: Duration,
         job: &mut async fn() -> Result[T, E],
@@ -212,6 +213,26 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
     let to_b = Given.new(&mut b)
     Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
     (left: result_of(a.move()), right: result_of(b.move()))
+}
+
+/// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.
+async unsafe fn until_it_waits(task: *mut Task, deadline: *mut Deadline, job: &mut async fn()) {
+    spend(task).await()
+    unsafe {
+        // Within another of no time that one stops both.
+        if (*task).due is Some(_) {
+            job().await()
+            return
+        }
+        let budget = (*task).budget
+        (*task).due = Some(deadline)
+        (*task).budget = BUDGET
+        job().await()
+        if (*task).due is Some(_) {
+            (*task).due = None
+            (*task).budget = budget
+        }
+    }
 }
 
 /// The scheduler a program's `main` is run by.
@@ -299,13 +320,18 @@ impl Tasks for SystemTasks {
             )
             let at: *mut Deadline = &mut deadline
             deadline.timer.calls = Calls.Deadline(at)
+            deadline.timer.worker = (*task).worker
             scheduler.waits.lock(|_| unsafe {
                 let outer = (*task).scope
                 (*at).scope.is_stopped.store((*outer).is_stopped.load())
                 (*task).scope = &mut (*at).scope
             })
-            scheduler.set(&mut (*at).timer, (*task).worker)
-            job().await()
+            if time.ns > 0 {
+                scheduler.set(&mut (*at).timer, (*task).worker)
+                job().await()
+            } else {
+                until_it_waits(task, at, job).await()
+            }
             // First, so that nothing stops the scope once it is none of the task's.
             scheduler.unset(&mut (*at).timer)
             scheduler.waits.lock(|_| unsafe {

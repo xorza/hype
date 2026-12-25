@@ -302,6 +302,38 @@ test "a time that is up takes none" fn(heap: Heap)
     with Clock = world.clock() { assert(Clock.now() == Instant(ns: HOUR.ns)) }
 }
 
+test "what has no time goes on until it waits" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    let none = Duration(ns: 0)
+    let channel: Channel[u32] = Channel.new(heap, 1)
+    // With another task a turn may be as short as one operation.
+    let (left: counts, ..) = world.run(
+        async || Tasks.join(
+            async || {
+                mut taken = 0_u32
+                mut late = 0_u32
+                for _ in 0..100_u32 {
+                    let cut: Result[u32, TimedOut] = Tasks.timeout(none, async || {
+                        for _ in 0..50_u32 {
+                            channel.try_send(1).drop()
+                            taken += channel.receive().await() catch _ { fail TimedOut() }
+                        }
+                        channel.receive().await() catch _ { fail TimedOut() }
+                    }).await()
+                    if cut is Err(_) {
+                        late += 1
+                    }
+                }
+                (taken:, late:)
+            },
+            async || Tasks.sleep(HOUR).await().drop(),
+        ).await(),
+    )
+    assert(counts.taken == 5000)
+    assert(counts.late == 100)
+}
+
 /// Who listens for a request to stop is asked through a channel.
 @when(test)
 struct Asked { requests: &Channel[()] }

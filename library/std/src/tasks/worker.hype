@@ -113,6 +113,10 @@ impl Worker {
                 }
                 return is_of_main
             }
+            if (*task).due is Some(deadline) {
+                (*task).due = None
+                (*(*worker).scheduler).set(&mut (*deadline).timer, worker)
+            }
             // Once it waits, whoever calls it may have it end before this line does.
             if (*task).state.compare_swap(TaskState.Running, TaskState.Waiting) is Err(_) {
                 (*task).state.store(TaskState.Queued)

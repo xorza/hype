@@ -9,6 +9,7 @@ use tasks.group.Group
 use tasks.run.{current_task, end_turn, start_run}
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
+use tasks.timers.Deadline
 use tasks.worker.Worker
 
 /// How many operations in a row a task may start with no wait, until one ends its turn, so
@@ -62,6 +63,8 @@ pub struct Task {
     pub is_of_main: bool,
     /// How many operations it may still start in this turn.
     pub budget: u32,
+    /// One of no time, whose timer is set once the turn ends, so that until then nothing stops what does not wait.
+    pub due: Option[*mut Deadline],
     /// The innermost of the scopes it is in, the first of which is `whole`.
     pub scope: *mut Scope,
     pub whole: Scope,
@@ -129,6 +132,7 @@ impl Task {
             next: None,
             is_of_main: group is None,
             budget: 0,
+            due: None,
             // Both are `settle`'s to say.
             scope: dangling(),
             whole: Scope.new(dangling(), None),
