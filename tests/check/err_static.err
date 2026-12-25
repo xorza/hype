@@ -52,39 +52,48 @@ src/main.hype:40:48: error: the result refers to `self`, and `from static` says 
 src/main.hype:43:54: error: the result refers to `shape`, and `from static` says that it refers to nothing lent
 fn unkept[T: Shape](shape: &T) -> &Str from static { shape.plain() }
                                                      ^^^^^^^^^^^^^
-src/main.hype:46:43: error: a result with no `from` borrows from the same, so none is written
+src/main.hype:45:60: error: `Self` is the type of an `impl` block, and this is in none
+fn without_impl[T: Shape](shape: &T) -> &Str from static { Self.name() }
+                                                           ^^^^
+src/main.hype:46:59: error: expected 1 argument, found 0
+fn no_receiver[T: Shape](shape: &T) -> &Str from static { T.name() }
+                                                          ^^^^^^^^
+src/main.hype:47:49: error: `Self` is the type of an `impl` block, and this is in none
+fn self_name[T](item: &T) -> &Str from static { Self.name }
+                                                ^^^^
+src/main.hype:51:43: error: a result with no `from` borrows from the same, so none is written
     fn next(self: &mut Self) -> &Str from static
                                           ^^^^^^
-src/main.hype:51:23: error: a parameter of a `fn` type has a name only for `from` to name it
+src/main.hype:56:23: error: a parameter of a `fn` type has a name only for `from` to name it
 fn takes_named(f: &fn(a: &i64) -> &i64 from static) { }
                       ^
-src/main.hype:55:11: error: expected `fn(&i64) -> &i64 from static`, found `fn(&i64) -> &i64`
+src/main.hype:60:11: error: expected `fn(&i64) -> &i64 from static`, found `fn(&i64) -> &i64`
     takes(by_rule)
           ^^^^^^^
-src/main.hype:56:11: error: expected `&fn(&i64) -> &i64 from static`, found `&fn(&i64) -> &i64`
+src/main.hype:61:11: error: expected `&fn(&i64) -> &i64 from static`, found `&fn(&i64) -> &i64`
     takes(f)
           ^
-src/main.hype:59:33: error: the result refers to `a`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:64:33: error: the result refers to `a`, and a closure's result depends on what its `fn` type says alone
 fn passed_closure() { takes(|a| a) }
                                 ^
-src/main.hype:61:31: error: `Missing` is not declared
+src/main.hype:66:31: error: `Missing` is not declared
 fn unknown_result(a: &i64) -> Missing from static { 1 }
                               ^^^^^^^
-src/main.hype:61:44: error: a result with no `from` borrows from the same, so none is written
+src/main.hype:66:44: error: a result with no `from` borrows from the same, so none is written
 fn unknown_result(a: &i64) -> Missing from static { 1 }
                                            ^^^^^^
-src/main.hype:65:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
+src/main.hype:70:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
     fn name(self: &Unknown) -> &Str from static { "name" }
        ^^^^
-src/main.hype:63:24: note: declared here
+src/main.hype:68:24: note: declared here
 trait MissingType { fn name(self: &Self) -> &Str from static }
                        ^^^^
-src/main.hype:65:20: error: `Unknown` is not declared
+src/main.hype:70:20: error: `Unknown` is not declared
     fn name(self: &Unknown) -> &Str from static { "name" }
                    ^^^^^^^
-src/main.hype:68:42: error: `Missing` is not declared
+src/main.hype:73:42: error: `Missing` is not declared
 trait Unread { fn label(self: &Self) -> &Missing from static }
                                          ^^^^^^^
-src/main.hype:68:55: error: a result with no `from` borrows from the same, so none is written
+src/main.hype:73:55: error: a result with no `from` borrows from the same, so none is written
 trait Unread { fn label(self: &Self) -> &Missing from static }
                                                       ^^^^^^
