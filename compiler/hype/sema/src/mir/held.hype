@@ -105,7 +105,8 @@ impl Held {
     }
 
     /// For each local of `among`, by its index, the others of them that may hold a value as one of
-    /// the two is given its own: they lie apart.
+    /// the two is given its own: they lie apart. One it is moved from is among them, as it is read while
+    /// the other is written.
     pub fn together(
         self: &Self,
         program: &Program,
@@ -116,17 +117,20 @@ impl Held {
         let flow = Flow(heap:, mir:, by_address: &self.by_address)
         let count = mir.locals.len()
         mut found = (0..count).map(|_| BitSet.new(heap, count)).collect(heap)
+        mut before: BitSet[Local] = BitSet.new(heap, count)
         mut now: BitSet[Local] = BitSet.new(heap, count)
         for block in mir.blocks.ids() {
             now.set(&self.written[block.index()])
             for at in mir.points_of(block) {
+                before.set(&now)
                 flow.step(at, &mut now, WithResult.Yes)
                 let place = written_place(mir, at) else { continue }
                 if flow.is_elsewhere(place) || !among.contains(place.local) {
                     continue
                 }
                 for other in mir.locals.ids() {
-                    if other != place.local && among.contains(other) && now.contains(other) {
+                    let is_there = before.contains(other) || now.contains(other)
+                    if other != place.local && among.contains(other) && is_there {
                         found[other.index()].insert(place.local)
                         found[place.local.index()].insert(other)
                     }

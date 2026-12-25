@@ -122,6 +122,56 @@ async fn made(first: u64) -> Large {
     Large(words:)
 }
 
+async fn holds_less() -> u64 {
+    let held = twenty(1)
+    turn().await()
+    held[19]
+}
+
+async fn holds_more() -> u64 {
+    let held = twenty(1)
+    let more = [2_u64, 2, 2, 2]
+    turn().await()
+    held[19] + more[3]
+}
+
+/// The first words of `large` as digits of 32, after a wait that holds less than that of `holds_more`, and more
+/// than that of `holds_less`.
+async fn weighed(large: Large) -> u64 {
+    let held = twenty(1)
+    let more = [2_u64, 2]
+    turn().await()
+    mut sum = 0_u64
+    for nth in 0..12_usize {
+        sum = sum * 32 + large.words[nth] * held[nth]
+    }
+    sum * more[1]
+}
+
+fn counted() -> Large {
+    mut words = twenty(0)
+    for nth in 0..words.len() {
+        words[nth] = u64.from(nth)
+    }
+    Large(words:)
+}
+
+// Each value is beside one wait, and by another name beside the next, whose room is of another size: its two
+// places lie partly over each other where nothing keeps them apart, the second before the first and after it.
+async fn renamed_before() -> u64 {
+    let first = counted()
+    let held = holds_more().await()
+    let second = first.move()
+    weighed(second.move()).await() + held
+}
+
+async fn renamed_after() -> u64 {
+    let first = counted()
+    let held = holds_less().await()
+    let second = first.move()
+    weighed(second.move()).await() + held
+}
+
 // Loans of what the function holds.
 async fn fill(buf: &mut [u8], by: u8) -> usize {
     for nth in 0..buf.len() {
@@ -331,6 +381,10 @@ fn main(heap: Heap)
     })
     text.append("in ${count}\n")
     count = turns(async || text.append("${closures(heap).await()} "))
+    text.append("in ${count}\n")
+    count = turns(async || {
+        text.append("${renamed_before().await()} ${renamed_after().await()} ")
+    })
     text.append("in ${count}\n")
     count = turns(async || text.append("${never_begun(4).await()} "))
     text.append("in ${count}\n")
