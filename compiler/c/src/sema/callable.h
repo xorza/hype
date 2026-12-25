@@ -1,0 +1,10 @@
+#pragma once
+#include "check.h"
+
+Expr *check_closure(Checker *c, const Node *n, Type want, Function *named);
+Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want);
+Expr *closure_receiver(Checker *c, const Node *n, Expr *value);
+Type function_type(Checker *c, const Node *n);
+Type signature_type(Arena *arena, Function *f);
+Type substitute_function(Arena *arena, Generics args, Type pattern);
+bool same_signature(const Function *a, const Function *b);

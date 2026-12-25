@@ -1,4 +1,5 @@
 #include "instance.h"
+#include "reflection.h"
 #include "traits.h"
 
 static const Type unknown = {.name = "?"};
@@ -9,24 +10,66 @@ static bool c_field(Type type) {
     }
     return c_scalar(type) || (type.kind == STRUCT_TYPE && type.record->c_layout);
 }
+static bool names_format(Type type) {
+    if (is_lang(type, LI_FMT)) {
+        return true;
+    }
+    if (type.element) {
+        return names_format(*type.element);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            if (names_format(type.record->members[i].type)) {
+                return true;
+            }
+        }
+    } else if (type.record) {
+        const Generics g = type.record->generics;
+        for (size_t i = 0; i < g.count; i++) {
+            if (names_format(g.args[i].type)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                         const Node *members, Tag visibility) {
-    for (const Node *d = members; d; d = d->next) {
+    Expansion expansion = variant ? (Expansion){.node = members, .selected = true, .original = true}
+                                  : expand_list(c, members, R_MEMBERS);
+    if (!variant) {
+        size_t fields = 0;
+        for (Expansion it = expansion; it.node; advance(&it)) {
+            fields += it.selected;
+        }
+        record->members = NEW(c->arena, Member, fields);
+    }
+    for (; expansion.node; advance(&expansion)) {
+        const Node *d = expansion.node;
+        c->turn = expansion.turn;
         if (variant && d->kind != N_FIELD_DECL) {
             check_error(c, d,
                         "a variant's fields are written out: a struct's are what a `comptime if` "
                         "or a `comptime for` gives");
             continue;
         }
-        if (d->kind != N_FIELD_DECL || required(d, R_NAME)->kind != N_NAME || child(d, R_DEFAULT) ||
-            child(d, R_ATTRIBUTES)) {
+        if (d->kind != N_FIELD_DECL || child(d, R_DEFAULT) || child(d, R_ATTRIBUTES)) {
             check_error(c, d, "the C bootstrap does not check this yet");
             continue;
         }
-        const Token *token = required(d, R_NAME)->first;
-        const char *name = copy_text(c->arena, spelling(c->syntax, token));
+        const Node *id = required(d, R_NAME);
+        const Token *token = id->first;
+        const char *name = id->kind == N_NAME ? copy_text(c->arena, spelling(c->syntax, token))
+                                              : reflected_name(c, id);
+        if (!name) {
+            check_error(
+                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
+            continue;
+        }
         check_name(c->syntax, token, name);
-        const Member *old = variant ? variant_field(record, variant, name) : member_of(type, name);
+        const Member *old = !expansion.selected ? NULL
+                            : variant           ? variant_field(record, variant, name)
+                                                : member_of(type, name);
         if (old) {
             redeclared(c->syntax, token, name, old->at);
             continue;
@@ -38,11 +81,20 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
         c->exposure = variant ? visibility : exposed_by(c->module, d, visibility);
         c->field = required(d, R_TY);
         Type field_type = read_type(c, c->field);
+        if (names_format(field_type)) {
+            check_error(c, c->field,
+                        "a `Fmt` refers to the values of its literal and is held in no field: a "
+                        "`String` keeps the text");
+            field_type = unknown;
+        }
         if (record->c_layout && field_type.kind != UNKNOWN && !c_field(field_type)) {
             check_error(
                 c, c->field,
                 "a field of a `@layout(c)` struct is a number, `bool`, a raw pointer to a "
                 "type with a size, an `Option` of one, an array of them or a `@layout(c)` struct");
+        }
+        if (!expansion.selected) {
+            continue;
         }
         if (field_type.record && field_type.record->depth >= record->depth) {
             if (field_type.record->depth >= 256) {
@@ -131,9 +183,6 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                         "` here, and one of the program's own is a struct, named with a capital"));
         }
     }
-    if (child(n, R_WHEN)) {
-        check_error(&inner, n, "the C bootstrap does not check this yet");
-    }
     const Tag visibility = exposed_by(inner.module, n, V_EXPORTED);
     if (n->kind == N_ENUM) {
         const Node *variants = child(n, R_VARIANTS);
@@ -164,8 +213,19 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         }
     } else {
         const Node *members = child(n, R_MEMBERS);
-        record->members = NEW(c->arena, Member, node_count(members));
-        read_fields(&inner, record, type, NULL, members, visibility);
+        for (const Node *d = members; d; d = d->next) {
+            if (d->kind == N_COMPTIME) {
+                if (!record->generics.count) {
+                    check_error(&inner, d,
+                                "`comptime` in a struct's body asks something of its generic "
+                                "parameters, and this one has none");
+                }
+                record->derived = true;
+            }
+        }
+        if (!record->derived) {
+            read_fields(&inner, record, type, NULL, members, visibility);
+        }
     }
     if (!layout_fields(record)) {
         bool nested = false;
@@ -188,4 +248,30 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
     record->state = COMPLETE;
     fill_instances(c->arena, record);
     return type;
+}
+void derived_fields(Record *record) {
+    const Item *item = record->item;
+    Module *m = item->module;
+    Type type = {.name = record->name,
+                 .kind = STRUCT_TYPE,
+                 .record = record,
+                 .nested = argument_types(record->generics)};
+    if (depends_on_arguments(type)) {
+        return;
+    }
+    Function *context = NEW(m->syntax.arena, Function, 1);
+    *context = (Function){.module = m,
+                          .node = item->node,
+                          .package = m->scope->package,
+                          .owner = type,
+                          .generics = record->generics,
+                          .reflecting = true};
+    Checker c = {.arena = m->syntax.arena,
+                 .checked = m->scope->checked,
+                 .syntax = &m->syntax,
+                 .module = m,
+                 .generics = record->generics,
+                 .function = context};
+    read_fields(&c, record, type, NULL, child(item->node, R_MEMBERS),
+                tag_of(item->node, R_VISIBILITY));
 }

@@ -1,0 +1,405 @@
+#include "callable.h"
+#include "effects.h"
+#include "instance.h"
+#include <assert.h>
+#include <string.h>
+
+static const Type unknown = {.name = "?"};
+
+typedef enum { READ_CAPTURE, CHANGE_CAPTURE, MOVE_CAPTURE } AccessMode;
+typedef struct Capture Capture;
+struct Capture {
+    const Expr *use;
+    AccessMode access;
+    Capture *next;
+};
+typedef struct {
+    Arena *arena;
+    Function *function;
+    Capture *first, **tail;
+    size_t count;
+} Captures;
+
+static void collect(Captures *captures, const Expr *e, AccessMode access) {
+    if (e->kind == BINDING && e->value.binding->function != captures->function) {
+        for (Capture *it = captures->first; it; it = it->next) {
+            if (it->use->value.binding == e->value.binding) {
+                if (access > it->access) {
+                    it->access = access;
+                    it->use = e;
+                }
+                return;
+            }
+        }
+        Capture *added = NEW(captures->arena, Capture, 1);
+        *added = (Capture){.use = e, .access = access};
+        *captures->tail = added;
+        captures->tail = &added->next;
+        ++captures->count;
+        return;
+    }
+    AccessMode first = READ_CAPTURE;
+    if (e->kind == PROJECT || e->kind == INDEX || e->kind == SLICE || e->kind == DEREF) {
+        first = access;
+    } else if ((e->kind == BORROW && e->type.kind == MUT_REF) ||
+               (e->kind == BINARY && e->value.op >= V_ASSIGN)) {
+        first = CHANGE_CAPTURE;
+    } else if (e->kind == TAKE && !copyable(e->type)) {
+        first = MOVE_CAPTURE;
+    }
+    for (const Expr *item = e->first; item; item = item->next) {
+        collect(captures, item, first);
+        first = READ_CAPTURE;
+    }
+}
+static Expr *binding(Checker *c, const Node *at, Binding *b) {
+    Expr *e = make_expr(c, at, BINDING, b->type, NULL);
+    e->value.binding = b;
+    return e;
+}
+static const char *closure_name(Arena *arena, Function *parent) {
+    Buffer name = {.arena = arena};
+    write_string(&name, parent->qualified);
+    write_string(&name, ".{closure#");
+    decimal(&name, parent->closure_count++);
+    write_string(&name, "}");
+    repeat(&name, 0, 1);
+    return name.data;
+}
+static Type function_of(Type want) {
+    return reference(want) ? *want.element : want;
+}
+static bool by_value(const Function *f) {
+    return f->node->kind == N_CLOSURE && tag_of(f->node, R_CAPTURE) == V_BY_VALUE;
+}
+
+static Expr *environment(Checker *c, Function *f, Type want) {
+    Function *parent = f->enclosing;
+    Arena *arena = c->arena;
+    const Node *n = f->node;
+    Captures captures = {.arena = arena, .function = f};
+    captures.tail = &captures.first;
+    collect(&captures, f->body, READ_CAPTURE);
+    f->qualified = closure_name(arena, parent);
+    Item *item = NEW(arena, Item, 1);
+    Record *r = NEW(arena, Record, 1);
+    *item = (Item){
+        .name = f->qualified, .node = n, .module = f->module, .value.record = r, .at = n->first};
+    *r = (Record){.item = item,
+                  .name = instance_name(arena, f->qualified, f->generics),
+                  .members = NEW(arena, Member, captures.count),
+                  .generics = f->generics,
+                  .closure = f,
+                  .count = captures.count,
+                  .state = COMPLETE,
+                  .depth = 1};
+    Type type = {
+        .kind = STRUCT_TYPE, .record = r, .name = r->name, .nested = argument_types(r->generics)};
+    Expr *closure = make_expr(c, n, CLOSURE, type, NULL);
+    Expr **tail = &closure->first;
+    const bool moves = by_value(f);
+    TypeKind passing = function_of(want).kind == FUNCTION_TYPE ? want.kind : SHARED_REF;
+    size_t i = 0;
+    for (Capture *it = captures.first; it; it = it->next, i++) {
+        Binding *b = it->use->value.binding;
+        const Node *at = it->use->node;
+        Expr *value = binding(c, at, b);
+        if (moves) {
+            if (!copyable(value->type)) {
+                value = make_expr(c, at, TAKE, b->type, value);
+            }
+        } else {
+            const TypeKind access = it->access == CHANGE_CAPTURE ? MUT_REF : SHARED_REF;
+            value = borrow(c, at, value, access);
+        }
+        if (it->access == MOVE_CAPTURE) {
+            if (!moves) {
+                check_error(c, at,
+                            combine(arena, "the closure captures `", b->name,
+                                    "` by reference, and what is not copyable is not moved out of "
+                                    "one: `move` captures it by value"));
+            } else if (reference(want) && function_of(want).kind == FUNCTION_TYPE) {
+                check_error(c, at,
+                            combine(arena, "the closure moves `", b->name,
+                                    "` out, so it is called once: it is taken as `fn`, not `&fn` "
+                                    "or `&mut fn`"));
+            }
+            passing = FUNCTION_TYPE;
+        } else if (it->access == CHANGE_CAPTURE && passing == SHARED_REF) {
+            if (want.kind == SHARED_REF && want.element->kind == FUNCTION_TYPE) {
+                check_error(
+                    c, at,
+                    combine(arena, "the closure changes `", b->name,
+                            "`, and is taken as `&fn`, which changes nothing: `&mut fn` does"));
+            }
+            passing = MUT_REF;
+        }
+        Member *m = &r->members[i];
+        *m = (Member){.name = b->name,
+                      .capture = b,
+                      .captured_by_value = moves,
+                      .type = value->type,
+                      .at = b->at,
+                      .index = i};
+        r->holds_ref = r->holds_ref || holds_reference(m->type);
+        r->needs_drop = r->needs_drop || needs_drop(m->type);
+        value->label = m;
+        *tail = value;
+        tail = &value->next;
+    }
+    if (!layout_fields(r)) {
+        check_error(c, n, "the closure is too large");
+        return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
+    f->params[0] =
+        (Binding){.name = "captures",
+                  .function = f,
+                  .at = n->first,
+                  .slot = 1,
+                  .type = passing == FUNCTION_TYPE ? type : reference_to(arena, passing, type)};
+    if (holds_reference(f->result)) {
+        f->params[0].source = passing == FUNCTION_TYPE ? BORROW_PARAM : BORROW_INNER;
+    }
+    if (parent->last_closure) {
+        parent->last_closure->next_closure = f;
+    } else {
+        parent->first_closure = f;
+    }
+    parent->last_closure = f;
+    enqueue(c->checked, f);
+    return closure;
+}
+
+static void remember(Checker *c, Binding *b) {
+    for (const Binding *other = c->history; other; other = other->previous) {
+        if (!strcmp(b->name, other->name)) {
+            b->occurrence = other->occurrence + 1;
+            break;
+        }
+    }
+    b->previous = c->history;
+    c->history = b;
+}
+static bool closure_params(Checker *inner, Function *f, const Function *target,
+                           const Function *named, Expr ***before) {
+    const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
+    const size_t count = node_count(p);
+    if (target && count != target->arity - target->effects.passed) {
+        Buffer error = {.arena = inner->arena};
+        write_string(&error, "the closure takes ");
+        decimal(&error, count);
+        write_string(&error, count == 1 ? " parameter where its `fn` takes "
+                                        : " parameters where its `fn` takes ");
+        decimal(&error, target->arity - target->effects.passed);
+        repeat(&error, 0, 1);
+        check_error(inner, f->node, error.data);
+        return false;
+    }
+    f->arity = count + 1;
+    if (target) {
+        f->effects = target->effects;
+    }
+    f->params = NEW(inner->arena, Binding, f->arity + f->effects.passed);
+    memset(f->params, 0, (f->arity + f->effects.passed) * sizeof(Binding));
+    bool valid = true;
+    for (size_t i = 0; p; p = p->next, i++) {
+        const Node *pattern = named ? NULL : required(p, R_PATTERN);
+        const bool simple = named || pattern->kind == N_NAME || pattern->kind == N_MUT_BIND;
+        const Token *id = named                         ? token_of(p, R_NAME)
+                          : pattern->kind == N_MUT_BIND ? token_of(pattern, R_NAME)
+                                                        : pattern->first;
+        const Node *annotation = named ? NULL : child(p, R_TY);
+        Type type = target ? target->params[i].type : unknown;
+        if (annotation) {
+            Type stated = read_type(inner, annotation);
+            require_type(inner, annotation, type, stated);
+            type = stated;
+        } else if (named && type.kind == UNKNOWN) {
+            type = named->params[i].type;
+        } else if (type.kind == UNKNOWN) {
+            check_error(
+                inner, pattern,
+                "nothing here states what the closure takes, so its parameter does, as `|x: i32|`");
+            valid = false;
+        }
+        Binding *b = &f->params[i + 1];
+        *b = (Binding){
+            .function = f,
+            .name = simple ? copy_text(inner->arena,
+                                       spelling(named ? &named->module->syntax : inner->syntax, id))
+                           : "_",
+            .at = named ? f->node->first : id,
+            .type = type,
+            .slot = i + 2,
+            .mutable = !named && pattern->kind == N_MUT_BIND,
+            .outer = inner->bindings,
+            .previous = inner->history};
+        if (target) {
+            b->from = target->params[i].from;
+            b->source = target->params[i].source;
+        }
+        remember(inner, b);
+        if (simple) {
+            inner->bindings = b;
+        } else if (pattern->kind != N_WILDCARD && valid) {
+            Expr *source = binding(inner, pattern, b);
+            if (!copyable(type)) {
+                source = make_expr(inner, pattern, TAKE, type, source);
+            }
+            **before = let_pattern(inner, p, pattern, source, type);
+            *before = &(**before)->next;
+        }
+    }
+    effect_parameters(inner, f);
+    for (size_t i = count + 1; i < f->arity; i++) {
+        Binding *b = &f->params[i];
+        b->outer = inner->bindings;
+        remember(inner, b);
+        inner->bindings = b;
+        assert(target);
+        b->source = target->params[i - 1].source;
+        b->from = target->params[i - 1].from;
+    }
+    return valid;
+}
+
+static Expr *named_body(Checker *c, Function *named) {
+    Function *f = c->function;
+    const Node *n = f->node;
+    Generics args = fresh_arguments(c->arena, named->generics);
+    Expr *body = make_expr(c, n, CALL, unknown, NULL);
+    Expr **tail = &body->first;
+    for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
+        Binding *b = &f->params[i + 1];
+        infer(args, named->params[i].type, b->type);
+        Expr *param = binding(c, n, b);
+        if (!copyable(b->type)) {
+            param = make_expr(c, n, TAKE, b->type, param);
+        }
+        *tail = param;
+        tail = &param->next;
+    }
+    infer(args, named->result, f->result);
+    if (!pass_effects(c, n, named, args, tail) || !inferred(args)) {
+        f->invalid = true;
+        return body;
+    }
+    Function *call = function_instance(c->arena, named, args);
+    for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
+        require_type(c, n, call->params[i].type, f->params[i + 1].type);
+    }
+    require_type(c, n, f->result, call->result);
+    body->value.callee = call;
+    body->type = call->result;
+    return body;
+}
+
+Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
+    const Type closure = function_of(value->type);
+    const Type target = function_of(want);
+    if (!closure.record || !closure.record->closure || target.kind != FUNCTION_TYPE) {
+        return value;
+    }
+    const Function *f = closure.record->closure;
+    Type actual = f->callable;
+    if (target.signature->arity == actual.signature->arity) {
+        if (target.signature->result.kind == UNKNOWN) {
+            want = reference(want) ? reference_to(c->arena, want.kind, actual) : actual;
+        } else {
+            require_type(c, n, target.signature->result, actual.signature->result);
+        }
+    }
+    if (reference(want)) {
+        if (!reference(value->type)) {
+            value = borrow(c, n, value, want.kind);
+        }
+        return make_expr(c, n, ERASE, want, value);
+    }
+    return make_expr(c, n, OWN, want, value);
+}
+Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
+    const Type type = function_of(value->type);
+    if (!type.record || !type.record->closure) {
+        return value;
+    }
+    const Function *f = type.record->closure;
+    Type want = f->callable;
+    Type env = f->params[0].type;
+    if (reference(env)) {
+        want = reference_to(c->arena, env.kind, want);
+        if (reference(value->type)) {
+            value = deref(c, n, value);
+        }
+    } else if (is_place(value)) {
+        value = make_expr(c, n, TAKE, type, value);
+    }
+    return coerce_closure(c, n, value, want);
+}
+
+Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
+    const Type expected = function_of(want);
+    const Function *target = expected.kind == FUNCTION_TYPE ? expected.signature : NULL;
+    if (named) {
+        signature(c->checked, named);
+        if (!named->result.name || named->invalid) {
+            return make_expr(c, n, CLOSURE, unknown, NULL);
+        }
+        if (tag_of(named->node, R_SAFETY) == V_UNSAFE) {
+            check_error(c, n,
+                        "an `unsafe fn` is no value of a `fn` type, which is called outside an "
+                        "`unsafe` block");
+            return make_expr(c, n, CLOSURE, unknown, NULL);
+        }
+    }
+    const size_t before = c->syntax->error_count;
+    Function *root = c->function->enclosing ? c->function->enclosing : c->function;
+    Function *f = NEW(c->arena, Function, 1);
+    *f = (Function){.module = c->module,
+                    .package = c->function->package,
+                    .enclosing = root,
+                    .node = n,
+                    .name = root->name,
+                    .generics = c->generics,
+                    .owner = c->function->owner,
+                    .result = target ? target->result : unknown};
+    Checker inner = *c;
+    inner.function = f;
+    inner.deferred = false;
+    inner.loop = NULL;
+    inner.in_unsafe = false;
+    inner.invalid_hint = NULL;
+    Expr *prefix = NULL, **tail = &prefix;
+    if (!closure_params(&inner, f, target, named, &tail)) {
+        return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
+    Expr *body = named ? named_body(&inner, named)
+                       : check_as(&inner, required(n, R_BODY), f->result,
+                                  f->result.kind == UNIT ? DISCARD : RETURNED);
+    if (f->result.kind == UNKNOWN) {
+        f->result = body->type;
+    }
+    if (prefix) {
+        *tail = body;
+        body = make_expr(&inner, n, BLOCK, body->type, prefix);
+    }
+    f->body = body;
+    c->history = inner.history;
+    if (f->invalid || before != c->syntax->error_count) {
+        return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
+    Function *sig = NEW(c->arena, Function, 1);
+    *sig = (Function){.node = n,
+                      .name = "this `fn`",
+                      .module = f->module,
+                      .result = f->result,
+                      .params = f->params + 1,
+                      .arity = f->arity - 1,
+                      .effects = f->effects};
+    f->callable = signature_type(c->arena, sig);
+    Expr *closure = environment(c, f, want);
+    if (before != c->syntax->error_count) {
+        f->invalid = true;
+        return make_expr(c, n, CLOSURE, unknown, NULL);
+    }
+    return target ? coerce_closure(c, n, closure, want) : closure;
+}

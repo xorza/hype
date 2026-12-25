@@ -1,4 +1,4 @@
-#include "check.h"
+#include "effects.h"
 #include <string.h>
 
 static void ambiguous(Checker *c, const Function *f, size_t candidates) {
@@ -8,7 +8,7 @@ static void ambiguous(Checker *c, const Function *f, size_t candidates) {
     size_t count = 0;
     for (size_t i = 0; i < f->arity; ++i) {
         const Binding *b = &f->params[i];
-        if (!holds_reference(b->type)) {
+        if (b->effect || (!i && operation(f)) || !holds_reference(b->type)) {
             continue;
         }
         if (count) {
@@ -81,12 +81,13 @@ void result_sources(Checker *c, Function *f) {
     }
     size_t candidates = 0;
     Binding *only = NULL;
-    if (has_receiver(f)) {
+    if (has_receiver(f) && !operation(f)) {
         candidates = 1;
         only = &f->params[0];
     } else {
         for (size_t i = 0; i < f->arity; i++) {
-            if (holds_reference(f->params[i].type)) {
+            if (!f->params[i].effect && (i || !operation(f)) &&
+                holds_reference(f->params[i].type)) {
                 ++candidates;
                 only = &f->params[i];
             }

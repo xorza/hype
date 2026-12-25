@@ -97,7 +97,93 @@ fn compare[T: Ord](left: &T, right: &T) -> i32 {
 
 comptime NEGATIVE = opposite(7_i32)
 
-fn main() -> u8 {
+effect Next {
+    fn next(self: &mut Self) -> u8
+}
+
+effect Base {
+    fn get(self: &Self) -> u8
+}
+
+struct Initial { }
+
+@default
+impl Base for Initial {
+    fn get(self: &Self) -> u8 {
+        7
+    }
+}
+
+impl Next for Counter {
+    fn next(self: &mut Self) -> u8 {
+        self.left -= 1
+        self.left
+    }
+}
+
+impl Base for Number[u8] {
+    fn get(self: &Self) -> u8 {
+        self.value
+    }
+}
+
+impl Next {
+    fn after[T: Copy](n: T) -> (value: T, count: u8)
+            uses Base, Next {
+        (value: n, count: Base.get() + Next.next())
+    }
+}
+
+trait Score {
+    fn score(self: &Self) -> u8
+}
+
+trait Bonus: Score {
+    fn extra(self: &Self, scale: u8) -> u8
+}
+
+impl Score for Counter {
+    fn score(self: &Self) -> u8 {
+        self.left
+    }
+}
+
+impl Bonus for Counter {
+    fn extra(self: &Self, scale: u8) -> u8 {
+        2 * scale
+    }
+}
+
+impl Score for Number[u8] {
+    fn score(self: &Self) -> u8 {
+        self.value
+    }
+}
+
+impl Bonus for Number[u8] {
+    fn extra(self: &Self, scale: u8) -> u8 {
+        3 * scale
+    }
+}
+
+fn score_with_bonus(item: &dyn Bonus) -> u8 {
+    item.score() + item.extra(4)
+}
+
+fn fixed_score() -> u8 {
+    let item = Counter(left: 12)
+    score_with_bonus(&item)
+}
+
+comptime FIXED_SCORE = fixed_score()
+
+fn read_effects() -> u8
+        uses dyn Base, dyn Next {
+    Base.get() + Next.next()
+}
+
+fn main() -> u8
+        uses Base {
     let n = Number(value: 21_u8)
     let another = n
     if doubled(&n) != 42 || read_number(&another) != 21 {
@@ -129,6 +215,35 @@ fn main() -> u8 {
             compare(&value, &2_i32) != 0 ||
             compare(&value, &-1_i32) != 1 {
         return 7
+    }
+    if Base.get() != 7 {
+        return 8
+    }
+    let remaining = with Next = Counter(left: 5) {
+        let first = Next.after(3_u16)
+        if first.value != 3 || first.count != 11 {
+            return 9
+        }
+        let second = with Base = Number(value: 20_u8) { Next.after(true) }
+        if !second.value || second.count != 23 {
+            return 10
+        }
+        Next.after(false).count
+    }
+    if remaining != 9 || Base.get() != 7 {
+        return 11
+    }
+    if FIXED_SCORE != 20 || fixed_score() != 20 || score_with_bonus(&n) != 33 {
+        return 12
+    }
+    with Next = Counter(left: 8) {
+        if read_effects() != 14 {
+            return 13
+        }
+        let override = with Base = Number(value: 30_u8) { read_effects() }
+        if override != 36 || read_effects() != 12 {
+            return 14
+        }
     }
     0
 }

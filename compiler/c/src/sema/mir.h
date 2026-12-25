@@ -37,6 +37,7 @@ typedef enum {
     COPY,
     ADDRESS,
     TO_SLICE,
+    ERASE_TYPE,
     CAST,
     LENGTH,
     REPEAT_VALUE,
@@ -78,7 +79,8 @@ struct Instruction {
     Function *callee;
     Operand *args;
     size_t arity;
-    size_t constant;
+    size_t constant, method_slot;
+    const VTable *table;
     Trap trap;
     uint64_t case_value;
     BasicBlock *target, *other;

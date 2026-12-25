@@ -391,6 +391,20 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
                 write_bits(memory + dest, 8, sequence_length(stack, mir, i->left));
             }
             break;
+        case ERASE_TYPE:
+            if (!i->table) {
+                longjmp(invalid, 1);
+            }
+            if (dest != SIZE_MAX) {
+                const size_t ptr = i->at->kind == OWN
+                                       ? position(stack, mir, i->left.slot, i->left.field,
+                                                  layout_of(i->left.type).size) +
+                                             FIRST_ADDRESS
+                                       : read_value(mir, stack, i->left);
+                write_bits(memory + dest, 8, ptr);
+                write_bits(memory + dest + 8, 8, capacity + FIRST_ADDRESS + i->table->offset);
+            }
+            break;
         case TO_SLICE:
             if (dest != SIZE_MAX) {
                 write_bits(memory + dest, 8, read_value(mir, stack, i->left));
@@ -463,22 +477,56 @@ static void run(const Checked *checked, const Function *entry, Machine *machine,
             break;
         }
         case INVOKE: {
-            if (!i->callee->mir) {
+            const Function *callee = i->callee;
+            if (i->method_slot) {
+                const Operand obj = i->args[0];
+                const size_t pos = position(stack, mir, obj.slot, obj.field, 16);
+                const uint64_t address = read_bits(stack->data + pos + 8, 8);
+                const VTable *table = checked->tables;
+                while (table && address != capacity + FIRST_ADDRESS + table->offset) {
+                    table = table->next;
+                }
+                if (!table || i->method_slot >= table->count ||
+                    !same_type(table->object, reference(obj.type) ? *obj.type.element : obj.type) ||
+                    !table->methods[i->method_slot]) {
+                    longjmp(invalid, 1);
+                }
+                callee = table->methods[i->method_slot];
+            }
+            if (!callee->mir) {
                 out->status = NO_EXTERNAL;
                 return;
             }
             const size_t next = base + mir->frame_size;
             const size_t used = next + (depth + 1) * sizeof(Frame);
             if (depth == calls || used > STACK_BYTES ||
-                i->callee->mir->frame_size > STACK_BYTES - used) {
+                callee->mir->frame_size > STACK_BYTES - used) {
                 out->status = CALL_LIMIT;
                 return;
             }
             frames[depth++] = (Frame){function, i, base};
-            function = i->callee;
+            function = callee;
+            if (function->arity != i->arity) {
+                longjmp(invalid, 1);
+            }
             memset(memory + next, 0, layout_of(function->result).size);
             for (size_t a = 0; a < function->arity; a++) {
-                copy_value(memory + next + function->mir->offsets[a + 1], mir, stack, i->args[a]);
+                Operand arg = i->args[a];
+                if (!a && i->method_slot) {
+                    arg.type = primitive("usize");
+                    if (callee->enclosing && !reference(callee->params[0].type)) {
+                        const size_t size = layout_of(callee->params[0].type).size;
+                        const uint64_t ptr = read_value(mir, stack, arg);
+                        if (ptr < FIRST_ADDRESS || ptr - FIRST_ADDRESS > stack->limit ||
+                            size > stack->limit - (ptr - FIRST_ADDRESS)) {
+                            longjmp(invalid, 1);
+                        }
+                        memcpy(memory + next + function->mir->offsets[1],
+                               memory + (ptr - FIRST_ADDRESS), size);
+                        continue;
+                    }
+                }
+                copy_value(memory + next + function->mir->offsets[a + 1], mir, stack, arg);
             }
             base = next;
             i = function->mir->blocks->first;

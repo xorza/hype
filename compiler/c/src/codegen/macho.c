@@ -291,7 +291,7 @@ bool macho_executable(const Checked *checked, const bool *reachable, Buffer *ima
     m.data_end = image->length;
     pad(image, PAGE_SIZE);
     m.linkedit = image->length;
-    if ((m.linkedit - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm)) {
+    if ((m.linkedit - m.slots) / PAGE_SIZE > UINT16_MAX || !arm_finish(&arm, checked, reachable)) {
         return false;
     }
     chained_fixups(image, m, checked);

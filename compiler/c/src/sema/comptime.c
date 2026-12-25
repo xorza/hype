@@ -1,4 +1,6 @@
 #include "comptime.h"
+#include "condition.h"
+#include "dynamic.h"
 #include "instance.h"
 #include "interpret.h"
 #include "reflection.h"
@@ -53,6 +55,41 @@ struct Pending {
     Function *function;
     Pending *next;
 };
+static bool prepare_function(Checker *c, Function *caller, Function *f, const Instruction *call,
+                             Pending **tail) {
+    if (!f) {
+        return false;
+    }
+    Function *master = f->origin ? f->origin : f;
+    if (master->checking) {
+        cycle(&caller->module->syntax, c->function->constant->item, call->at->node);
+        return false;
+    }
+    check_body(c->checked, master);
+    if (master->invalid) {
+        return false;
+    }
+    lower_body(c->checked, master);
+    if (f->origin && !f->mir) {
+        if (caller->depth >= 128 || argument_types(f->generics) > TYPE_LIMIT) {
+            return false;
+        }
+        f->depth = caller->depth + 1;
+        f->caller = caller;
+        f->called_at = call->at->node;
+        instantiate_body(c->checked, f);
+        if (f->invalid) {
+            return false;
+        }
+    }
+    if (f->mir && !f->mir->offsets) {
+        Pending *more = NEW(c->arena, Pending, 1);
+        *more = (Pending){.function = f};
+        (*tail)->next = more;
+        *tail = more;
+    }
+    return true;
+}
 static bool prepare_calls(Checker *c) {
     Function *entry = c->function;
     Pending first = {.function = entry};
@@ -66,38 +103,30 @@ static bool prepare_calls(Checker *c) {
             continue;
         }
         for (const BasicBlock *block = caller->mir->blocks; block; block = block->next) {
+            for (Instruction *i = block->first; i; i = i->next) {
+                if (i->kind != ERASE_TYPE) {
+                    continue;
+                }
+                const VTable *t = prepare_table(c->checked, i);
+                for (size_t k = 1; t && k < t->count; k++) {
+                    if (!prepare_function(c, caller, t->methods[k], i, &tail)) {
+                        return false;
+                    }
+                }
+            }
             Instruction *call = block->last;
-            if (call->kind != INVOKE) {
+            if (call->kind != INVOKE || call->method_slot) {
                 continue;
             }
-            if (call->callee->trait && lower_operator(c->checked, caller->mir, call)) {
+            call->method_slot = method_slot(call->callee);
+            if (call->method_slot ||
+                (call->callee->trait && lower_operator(c->checked, caller->mir, call))) {
                 continue;
             }
             Function *f = resolve_method(c->arena, call->callee);
             call->callee = f;
-            Function *master = f->origin ? f->origin : f;
-            if (master->checking) {
-                cycle(&caller->module->syntax, entry->constant->item, call->at->node);
+            if (!prepare_function(c, caller, f, call, &tail)) {
                 return false;
-            }
-            check_body(c->checked, master);
-            if (master->invalid) {
-                return false;
-            }
-            lower_body(c->checked, master);
-            if (f->origin && !f->mir) {
-                if (caller->depth >= 128 || argument_types(f->generics) > TYPE_LIMIT) {
-                    return false;
-                }
-                f->depth = caller->depth + 1;
-                f->caller = caller;
-                f->called_at = call->at->node;
-                instantiate_body(c->checked, f);
-            }
-            if (f->mir && !f->mir->offsets) {
-                tail->next = NEW(c->arena, Pending, 1);
-                tail = tail->next;
-                *tail = (Pending){.function = f};
             }
         }
         check_flow(caller, c->arena);
@@ -308,36 +337,11 @@ Expr *local_constant(Checker *c, const Node *n) {
     }
     return make_expr(c, n, LITERAL, (Type){.kind = UNIT, .name = "()"}, NULL);
 }
-static bool depends_on_arguments(Type type) {
-    if (type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
-        return true;
-    }
-    if (type.element) {
-        return depends_on_arguments(*type.element);
-    }
-    const Record *r = type.record;
-    if (!r) {
-        return false;
-    }
-    if (type.kind == TUPLE_TYPE) {
-        for (size_t i = 0; i < r->count; i++) {
-            if (depends_on_arguments(r->members[i].type)) {
-                return true;
-            }
-        }
-    }
-    for (size_t i = 0; i < r->generics.count; i++) {
-        const Argument a = r->generics.args[i];
-        if (a.symbol || depends_on_arguments(a.type)) {
-            return true;
-        }
-    }
-    return false;
-}
 static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     const Token *id = token_of(n, R_NAME);
     const Token *at = token_of(f->node, R_NAME);
     check_visibility(c->module, id, f->module, f->node, at);
+    check_available(c->module, id, f->module, f->node);
     const Node *base = required(n, R_BASE);
     const Item *type = owner.record ? owner.record->item : NULL;
     if (base->kind == N_BRACKET && type) {

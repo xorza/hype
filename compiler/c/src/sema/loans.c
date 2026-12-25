@@ -166,7 +166,7 @@ static const Origin *origins_of(Loans *loans, const Instruction *i) {
         return borrowed(loans, i);
     }
     const Origin *set = NULL;
-    if (i->kind == COPY || i->kind == TO_SLICE || i->kind == CAST) {
+    if (i->kind == COPY || i->kind == ERASE_TYPE || i->kind == TO_SLICE || i->kind == CAST) {
         return of_value(loans, NULL, i->left, 0, 0);
     }
     if (i->kind == ASSEMBLE) {
@@ -179,7 +179,8 @@ static const Origin *origins_of(Loans *loans, const Instruction *i) {
             const Binding *b = &i->callee->params[n];
             if (b->source != NO_BORROW) {
                 const unsigned depth = b->source == BORROW_INNER ? 1U : 0U;
-                set = of_value(loans, set, i->args[n], depth, 0);
+                set =
+                    of_value(loans, set, i->args[n + (i->at->kind == CALL_FN ? 1U : 0U)], depth, 0);
             }
         }
     }

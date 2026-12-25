@@ -35,7 +35,7 @@ static void fix(Arm *a, ArmFix item) {
         inst(a, 0);
     }
 }
-bool arm_finish(const Arm *a) {
+bool arm_finish(const Arm *a, const Checked *checked, const bool *reachable) {
     Buffer *out = a->code;
     for (const ArmFix *f = a->fixes; f; f = f->next) {
         const size_t to = (f->base ? *f->base : 0) + f->offset;
@@ -57,6 +57,7 @@ bool arm_finish(const Arm *a) {
             patch(out, f->at, op | ((delta >> 2U) & 0x3ffffffU), 4);
         }
     }
+    patch_tables(out, checked, a->data, a->entries, reachable);
     return true;
 }
 
@@ -297,7 +298,10 @@ static void invoke(Arm *a, const Instruction *i) {
         argument_slot(a, 0, 9);
     }
     for (size_t k = 0; k < i->arity; k++) {
-        const Operand arg = i->args[k];
+        Operand arg = i->args[k];
+        if (!k && i->method_slot) {
+            arg.type = primitive("usize");
+        }
         if (indirect(arg.type)) {
             arm_operand_address(a, arg);
             argument_slot(a, k + (via ? 1U : 0U), 9);
@@ -306,7 +310,16 @@ static void invoke(Arm *a, const Instruction *i) {
             argument_slot(a, k + (via ? 1U : 0U), 0);
         }
     }
-    call(a, i->callee->index);
+    if (i->method_slot) {
+        arm_operand_address(a, i->args[0]);
+        inst(a, 0xf940052a);
+        immediate(a, 12, i->method_slot * 8);
+        inst(a, 0xf86c694c);
+        inst(a, 0x8b0c014c);
+        inst(a, 0xd63f0180);
+    } else {
+        call(a, i->callee->index);
+    }
     if (size) {
         immediate(a, 12, size);
         inst(a, 0x8b2c63ff);
@@ -376,6 +389,18 @@ static void emit(Arm *a, const Instruction *i) {
     case LENGTH:
         length(a, i->left);
         store_result(a, i);
+        break;
+    case ERASE_TYPE:
+        if (i->at->kind == OWN) {
+            arm_operand_address(a, i->left);
+            inst(a, 0xaa0903e0);
+        } else {
+            arm_load(a, 0, i->left);
+        }
+        store(a, i, 0, 8);
+        data_address(a, i->table->offset);
+        inst(a, 0xaa0903e0);
+        store(a, i, 8, 8);
         break;
     case TO_SLICE:
         arm_load(a, 0, i->left);
@@ -461,7 +486,7 @@ static void prologue(Arm *a, const Function *f) {
     const size_t first = indirect(f->result) ? 3 : 2;
     for (size_t j = 0; j < f->arity; j++) {
         const Type type = f->params[j].type;
-        const unsigned reg = indirect(type) ? 10 : 0;
+        const unsigned reg = indirect(type) || (!j && f->enclosing && !reference(type)) ? 10 : 0;
         if (j + first < 4096) {
             inst(a, 0xf94003a0U | ((uint32_t)(j + first) << 10U) | reg);
         } else {

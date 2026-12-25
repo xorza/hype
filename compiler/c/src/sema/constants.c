@@ -18,6 +18,9 @@ static void relocate(Checked *checked, size_t offset, size_t target, const Expr 
     checked->relocations = r;
 }
 bool promotable(const Expr *e) {
+    if (e->kind == CLOSURE) {
+        return !e->first;
+    }
     if (e->kind == GLOBAL) {
         return e->named->value != NULL;
     }

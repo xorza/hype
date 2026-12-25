@@ -1,3 +1,4 @@
+#include "condition.h"
 #include "lower.h"
 #include <assert.h>
 
@@ -18,6 +19,18 @@ bool lower_primitive(Builder *b, const Expr *expr, size_t dest, Operand *args) {
         i.left = args[0];
     }
     switch (op) {
+    case TARGET_OS:
+    case TARGET_ARCH: {
+        const Target target = b->checked->program->target;
+        const char *name = op == TARGET_OS ? os_variant(target.os) : arch_variant(target.arch);
+        const Variant *variant = variant_named(expr->type.record, name);
+        assert(variant && !variant->count);
+        Expr *value = NEW(b->arena, Expr, 1);
+        *value = (Expr){
+            .kind = VARIANT, .node = expr->node, .type = expr->type, .value.variant = variant};
+        into(b, value, dest);
+        return true;
+    }
     case ARRAY_FILLED:
         i.kind = REPEAT_VALUE;
         break;

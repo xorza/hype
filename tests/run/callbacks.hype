@@ -1,0 +1,59 @@
+fn add_one(n: i32) -> i32 {
+    n + 1
+}
+
+fn twice(f: &fn(i32) -> i32, n: i32) -> i32 {
+    f(f(n))
+}
+
+fn update(f: &mut fn(i32)) {
+    f(2)
+    f(5)
+}
+
+fn once(f: fn() -> i32) -> i32 {
+    f()
+}
+
+fn captured[T](value: T, f: &fn(&T) -> i32) -> i32 {
+    twice(|n| n + f(&value), 1)
+}
+
+struct Pair { left: i32, right: i32 }
+
+fn calculate() -> i32 {
+    let offset = 3_i32
+    twice(|n| n + offset, twice(add_one, 1))
+}
+
+comptime TOTAL = calculate()
+
+fn main() -> u8 {
+    if TOTAL != 9 || calculate() != 9 {
+        return 1
+    }
+    mut total = 0_i32
+    update(|a| update(|b| total += a * b))
+    if total != 49 {
+        return 2
+    }
+    let pair = Pair(left: 30, right: 12)
+    if once(move || pair.left + pair.right + total) != 91 {
+        return 3
+    }
+    let delta = 10_i32
+    if captured(11_i32, |n| *n + delta) != 43 {
+        return 4
+    }
+    if captured(true, |a| if *a { 3 } else { 4 }) != 7 {
+        return 5
+    }
+    let increment = |n: i32| n + delta
+    if increment(3) + twice(&increment, 1) != 34 {
+        return 6
+    }
+    if once(|| 77) != 77 {
+        return 7
+    }
+    0
+}

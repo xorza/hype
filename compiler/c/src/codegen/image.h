@@ -22,6 +22,8 @@ typedef struct {
 enum { ELF_BASE = 0x400000 };
 void little(Buffer *out, uint64_t value, size_t bytes);
 void patch(Buffer *out, size_t at, uint64_t value, size_t bytes);
+void patch_tables(Buffer *image, const Checked *checked, size_t data, const size_t *entries,
+                  const bool *reachable);
 bool x86_code(Emitter *e, const Checked *checked, const bool *reachable);
 typedef struct {
     const size_t *items;

@@ -643,6 +643,18 @@ static void emit(Emitter *e, const Instruction *i) {
         sequence_length(e, i->left);
         store_result(e, i);
         break;
+    case ERASE_TYPE:
+        if (i->at->kind == OWN) {
+            operand_address(e, i->left);
+            BYTES(out, "\x4c\x89\xd8");
+        } else {
+            load(e, i->left);
+        }
+        store(e, i->dest, i->field, 0, 8);
+        data_address(e, i->table->offset);
+        BYTES(out, "\x4c\x89\xd8");
+        store(e, i->dest, i->field, 8, 8);
+        break;
     case TO_SLICE:
         load(e, i->left);
         store(e, i->dest, i->field, 0, 8);
@@ -701,7 +713,10 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x50");
         }
         for (size_t a = i->arity; a; a--) {
-            const Operand arg = i->args[a - 1];
+            Operand arg = i->args[a - 1];
+            if (a == 1 && i->method_slot) {
+                arg.type = primitive("usize");
+            }
             if (indirect(arg.type)) {
                 operand_address(e, arg);
                 BYTES(out, "\x41\x53");
@@ -717,8 +732,15 @@ static void emit(Emitter *e, const Instruction *i) {
             BYTES(out, "\x50");
             ++pushed;
         }
-        BYTES(out, "\xe8");
-        relative(e, &e->entries[i->callee->index]);
+        if (i->method_slot) {
+            operand_address(e, i->args[0]);
+            BYTES(out, "\x49\x8b\x43\x08\x48\x03\x80");
+            little(out, i->method_slot * 8, 4);
+            BYTES(out, "\xff\xd0");
+        } else {
+            BYTES(out, "\xe8");
+            relative(e, &e->entries[i->callee->index]);
+        }
         if (pushed) {
             BYTES(out, "\x48\x81\xc4");
             little(out, pushed * 8, 4);
@@ -809,7 +831,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
         for (size_t j = 0; j < f->arity; j++) {
             const Type type = f->params[j].type;
             const size_t size = layout_of(type).size;
-            if (indirect(type)) {
+            if (indirect(type) || (!j && f->enclosing && !reference(type))) {
                 BYTES(image, "\x48\x8b\xb5");
                 little(image, start + j * 8, 4);
                 address(e, j + 1, NULL);
@@ -831,6 +853,7 @@ bool x86_code(Emitter *e, const Checked *checked, const bool *reachable) {
             }
         }
     }
+    patch_tables(image, checked, e->data, e->entries, reachable);
     for (const Fixup *fix = e->fixups; fix; fix = fix->next) {
         resolve(image, fix->at, *fix->destination);
     }

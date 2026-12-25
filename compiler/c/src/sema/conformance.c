@@ -1,3 +1,4 @@
+#include "effects.h"
 #include "instance.h"
 #include "traits.h"
 #include <assert.h>
@@ -12,7 +13,8 @@ static void trait_error(Checker *c, const Trait *trait, Span at, const char *mes
                                   .text = message,
                                   .note_file = &item->module->syntax.file,
                                   .note_span = item->at->span,
-                                  .note = "the trait is declared here"});
+                                  .note = is_effect(trait) ? "the effect is declared here"
+                                                           : "the trait is declared here"});
 }
 static void check_copy(Checker *c, const Implementation *impl) {
     const Node *at = impl->header.at;
@@ -86,7 +88,7 @@ static void check_header(Checker *c, const Implementation *impl) {
                     "an enum its header names before any bare parameter");
     }
     const bool unsafe_impl = impl->node->kind == N_IMPL && tag_of(impl->node, R_SAFETY) == V_UNSAFE;
-    if (unsafe_impl != (tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
+    if (unsafe_impl != (!is_effect(trait) && tag_of(trait->item->node, R_SAFETY) == V_UNSAFE)) {
         check_error(c, at,
                     unsafe_impl ? "an `unsafe impl` is of an `unsafe trait` alone"
                                 : combine(c->arena, "`", trait->item->name,
@@ -207,8 +209,10 @@ static void check_method(Checker *c, Function *f) {
     const char *name = id(c, token);
     Function *decl = method_of(trait, name);
     if (!decl) {
-        trait_error(c, trait, token->span,
-                    combine(c->arena, "`", name, "` is no item of the trait"));
+        trait_error(
+            c, trait, token->span,
+            combine(c->arena, "`", name,
+                    is_effect(trait) ? "` is no item of the effect" : "` is no item of the trait"));
         return;
     }
     signature(c->checked, decl);
@@ -221,9 +225,11 @@ static void check_method(Checker *c, Function *f) {
         message = unsafe_fn ? "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                             : "the trait declares this an `unsafe fn`, and the impl writes it `fn`";
     } else if (!same_signature(c->arena, f, decl)) {
-        message =
-            combine(c->arena, "`", name,
-                    "` is not of the shape its trait declares, with the impl's arguments put in");
+        message = combine(
+            c->arena, "`", name,
+            is_effect(trait)
+                ? "` is not of the shape its effect declares, with the impl's arguments put in"
+                : "` is not of the shape its trait declares, with the impl's arguments put in");
     }
     if (message) {
         diagnose(c->syntax, (Problem){.span = token->span,
@@ -256,7 +262,9 @@ static void check_items(Checker *c, const Implementation *impl) {
             diagnose(c->syntax,
                      (Problem){.span = span_of(impl->header.at),
                                .text = combine(c->arena, "the impl lacks `", name,
-                                               "`, which the trait declares with no default"),
+                                               is_effect(trait)
+                                                   ? "`, which the effect declares"
+                                                   : "`, which the trait declares with no default"),
                                .note_file = &item->module->syntax.file,
                                .note_span = at->span,
                                .note = "declared here"});
@@ -266,7 +274,9 @@ static void check_items(Checker *c, const Implementation *impl) {
         const Node *decl = trait_item(trait, a->name);
         if (!decl || decl->kind != N_ASSOC_TYPE) {
             trait_error(c, trait, token_of(a->node, R_NAME)->span,
-                        combine(c->arena, "`", a->name, "` is no item of the trait"));
+                        combine(c->arena, "`", a->name,
+                                is_effect(trait) ? "` is no item of the effect"
+                                                 : "` is no item of the trait"));
         }
         (void)impl_type(impl, a);
     }
@@ -278,7 +288,7 @@ void verify_traits(Checker *c) {
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             for (const Item *it = m->scope->first; it; it = it->next) {
-                if (it->node->kind != N_TRAIT) {
+                if (it->node->kind != N_TRAIT && it->node->kind != N_EFFECT) {
                     continue;
                 }
                 const Trait *trait = it->value.trait;

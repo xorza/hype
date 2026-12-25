@@ -1,4 +1,5 @@
 #include "check.h"
+#include "dynamic.h"
 #include "instance.h"
 #include "mir.h"
 #include "traits.h"
@@ -64,6 +65,13 @@ static Instruction *instruction(const Instance *in, const Instruction *source) {
         i->right = argument(in, source->right);
         i->third = argument(in, source->third);
     }
+    if (i->kind == INVOKE && i->method_slot) {
+        assert(i->at);
+        assert(i->at->kind == CALL_FN);
+        assert(i->args);
+        const Type receiver = i->args[0].type;
+        i->callee = reference(receiver) ? receiver.element->signature : receiver.signature;
+    }
     if (i->target) {
         i->target = &in->blocks[i->target->id];
     }
@@ -93,12 +101,13 @@ static Mir *body(Arena *arena, const Function *f) {
     }
     return mir;
 }
-static void too_deep(Arena *arena, const Function *caller, const Instruction *i) {
+static void too_deep(Arena *arena, const Function *caller, const Function *callee,
+                     const Instruction *i) {
     const Function *root = caller;
     while (root->caller && root->caller->origin) {
         root = root->caller;
     }
-    const char *name = i->callee->origin->name;
+    const char *name = callee->origin->name;
     const Function *stated = i->at->kind == CALL ? i->at->value.callee : NULL;
     const char *called_name = stated && stated->origin ? stated->origin->name : name;
     Note *again = NEW(arena, Note, 1);
@@ -129,41 +138,64 @@ void instantiate_body(Checked *checked, Function *f) {
         finish_body(checked, f);
     }
 }
+static void request(Checked *checked, Function *caller, Function *callee, const Instruction *at) {
+    if (!callee || !callee->origin || callee->index != SIZE_MAX) {
+        return;
+    }
+    if (caller->depth >= 128 || argument_types(callee->generics) > TYPE_LIMIT) {
+        caller->invalid = true;
+        too_deep(checked->program->arena, caller, callee, at);
+        return;
+    }
+    callee->depth = caller->depth + 1;
+    callee->caller = caller;
+    callee->called_at = at->at->node;
+    enqueue(checked, callee);
+}
+static void pending_bodies(Checked *checked, Function *first) {
+    if (first) {
+        check_bodies(checked, first);
+        lower(checked, first);
+    }
+}
 void specialize(Checked *checked) {
     Arena *arena = checked->program->arena;
     for (Function *caller = checked->functions; caller; caller = caller->next) {
         if (caller->origin) {
+            Function **pending = checked->tail;
             instantiate_body(checked, caller);
+            pending_bodies(checked, *pending);
         }
         if (!caller->mir || (caller->generics.count && !caller->origin)) {
             continue;
         }
         for (const BasicBlock *b = caller->mir->blocks; b; b = b->next) {
+            for (Instruction *i = b->first; i; i = i->next) {
+                if (i->kind != ERASE_TYPE) {
+                    continue;
+                }
+                Function **pending = checked->tail;
+                const VTable *t = prepare_table(checked, i);
+                pending_bodies(checked, *pending);
+                for (size_t k = 1; t && k < t->count; k++) {
+                    request(checked, caller, t->methods[k], i);
+                }
+            }
+            if (b->last->method_slot) {
+                continue;
+            }
             Function *callee = b->last->callee;
             if (callee && callee->trait) {
-                if (lower_operator(checked, caller->mir, b->last)) {
+                b->last->method_slot = method_slot(callee);
+                if (b->last->method_slot || lower_operator(checked, caller->mir, b->last)) {
                     continue;
                 }
                 Function **pending = checked->tail;
                 callee = resolve_method(arena, callee);
-                if (*pending) {
-                    check_bodies(checked, *pending);
-                    lower(checked, *pending);
-                }
+                pending_bodies(checked, *pending);
                 b->last->callee = callee;
             }
-            if (!callee || !callee->origin || callee->index != SIZE_MAX) {
-                continue;
-            }
-            if (caller->depth >= 128 || argument_types(callee->generics) > TYPE_LIMIT) {
-                caller->invalid = true;
-                too_deep(arena, caller, b->last);
-                continue;
-            }
-            callee->depth = caller->depth + 1;
-            callee->caller = caller;
-            callee->called_at = b->last->at->node;
-            enqueue(checked, callee);
+            request(checked, caller, callee, b->last);
         }
     }
 }

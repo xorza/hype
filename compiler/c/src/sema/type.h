@@ -15,6 +15,8 @@ typedef enum {
     ENUM_TYPE,
     TUPLE_TYPE,
     STR_TYPE,
+    DYN_TYPE,
+    FUNCTION_TYPE,
     ARRAY_TYPE,
     SLICE_TYPE,
     SHARED_REF,
@@ -47,6 +49,8 @@ struct Type {
     const Type *element;
     size_t count, nested;
     const Parameter *parameter;
+    const Bound *dynamic;
+    Function *signature;
 };
 
 struct Parameter {
@@ -77,6 +81,8 @@ struct Member {
     Type type;
     const Token *at;
     const Node *declaration;
+    const struct Binding *capture;
+    bool captured_by_value;
     size_t offset, index;
     const Variant *variant;
 };
@@ -99,12 +105,12 @@ struct Record {
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
+    bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout, derived;
     Member *members;
     Variant *variants;
     size_t variant_count;
     const Item *item;
-    Function *methods;
+    Function *methods, *closure;
     const char *name;
     Generics generics;
     Record *instances;
@@ -112,6 +118,7 @@ struct Record {
 };
 
 Type primitive(const char *name);
+bool depends_on_arguments(Type type);
 bool reference(Type type);
 bool pointer(Type type);
 bool holds_reference(Type type);

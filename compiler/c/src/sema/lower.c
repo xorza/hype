@@ -150,6 +150,26 @@ Operand operand(Builder *b, const Expr *e) {
         return member;
     }
     if (e->kind == BINDING) {
+        if (b->function->enclosing && e->value.binding->function != b->function) {
+            const Type env = b->function->params[0].type;
+            Operand base = {.slot = 1, .use = e, .type = env};
+            if (reference(env)) {
+                base = pointed_to(b->arena, base);
+            }
+            const Record *r = base.type.record;
+            for (size_t i = 0; i < r->count; i++) {
+                const Member *m = &r->members[i];
+                if (m->capture == e->value.binding) {
+                    Operand value = project(b->arena, base, m);
+                    if (!m->captured_by_value) {
+                        value = pointed_to(b->arena, value);
+                    }
+                    value.moving = false;
+                    return value;
+                }
+            }
+            assert(false);
+        }
         if (e->value.binding->guard_slot) {
             Projection *path = NEW(b->arena, Projection, 1);
             *path = (Projection){.kind = DEREF_PATH};
@@ -493,11 +513,13 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         b->statement = saved_statement;
         break;
     }
+    case CALL_FN:
     case CALL: {
         const Function *callee = expr->value.callee;
         Evaluation plan = evaluation(arg);
-        size_t arity = callee->arity;
-        if (token_of(callee->node, R_VARIADIC)) {
+        const bool indirect = expr->kind == CALL_FN;
+        size_t arity = callee->arity + (indirect ? 1U : 0U);
+        if (!indirect && token_of(callee->node, R_VARIADIC)) {
             arity = 0;
             for (const Expr *item = arg; item; item = item->next) {
                 ++arity;
@@ -521,6 +543,7 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         emit(b, (Instruction){.kind = INVOKE,
                               .dest = dest,
                               .callee = expr->value.callee,
+                              .method_slot = indirect ? 1 : 0,
                               .arity = arity,
                               .args = args,
                               .target = next,
@@ -580,15 +603,39 @@ void into(Builder *b, const Expr *expr, size_t dest) {
         place(b, join);
         break;
     }
+    case IMPLEMENTATION:
+    case UNMARK:
+    case ERASE:
+    case OWN:
     case TO_POINTER:
     case UNSIZE: {
-        Operand source = operand(b, arg);
-        emit(b, (Instruction){.kind = expr->kind == UNSIZE ? TO_SLICE : CAST,
+        Operand source = {0};
+        if (expr->kind == OWN && arg->kind == CLOSURE && !arg->first) {
+            const Type ref = reference_to(b->arena, MUT_REF, arg->type);
+            const size_t ptr = local(b, ref, NULL);
+            Expr *at = NEW(b->arena, Expr, 1);
+            *at = (Expr){.node = arg->node,
+                         .kind = BORROW,
+                         .first = expr->first,
+                         .type = reference_to(b->arena, SHARED_REF, arg->type)};
+            emit(b, (Instruction){.kind = ADDRESS,
+                                  .at = at,
+                                  .dest = ptr,
+                                  .left = {.type = arg->type, .slot = SIZE_MAX},
+                                  .constant = promote(b, arg)});
+            source = pointed_to(b->arena, (Operand){.slot = ptr, .type = ref});
+        } else {
+            source = operand(b, arg);
+        }
+        emit(b, (Instruction){.kind = (expr->kind == ERASE || expr->kind == OWN) ? ERASE_TYPE
+                                      : expr->kind == UNSIZE                     ? TO_SLICE
+                                                                                 : CAST,
                               .left = source,
                               .dest = dest,
                               .at = expr});
         break;
     }
+    case CLOSURE:
     case ARRAY:
     case VARIANT:
     case STRUCT:
@@ -716,6 +763,7 @@ void lower_body(Checked *checked, Function *f) {
     const size_t start = checked->constants.length;
     Relocation *references = checked->relocations;
     Builder b = {.arena = arena,
+                 .function = f,
                  .parameter_count = f->arity,
                  .checked = checked,
                  .scope = f->body,

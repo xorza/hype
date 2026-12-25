@@ -1,4 +1,6 @@
 #include "instance.h"
+#include "callable.h"
+#include "dynamic.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -102,6 +104,16 @@ void infer(Generics g, Type pattern, Type actual) {
         infer(g, *pattern.element, *actual.element);
         return;
     }
+    if (pattern.kind == FUNCTION_TYPE) {
+        const Function *a = pattern.signature, *b = actual.signature;
+        if (a->arity == b->arity) {
+            for (size_t i = 0; i < a->arity; i++) {
+                infer(g, a->params[i].type, b->params[i].type);
+            }
+            infer(g, a->result, b->result);
+        }
+        return;
+    }
     if (!pattern.record || !actual.record || pattern.record->item != actual.record->item) {
         return;
     }
@@ -143,6 +155,14 @@ Generics substitute_arguments(Arena *arena, Generics g, Generics original) {
 Type substitute(Arena *arena, Generics g, Type pattern) {
     if (!g.count) {
         return pattern;
+    }
+    if (pattern.kind == FUNCTION_TYPE) {
+        return substitute_function(arena, g, pattern);
+    }
+    if (pattern.kind == DYN_TYPE && pattern.dynamic->args.count > 1) {
+        Bound bound = *pattern.dynamic;
+        bound.args = substitute_arguments(arena, g, bound.args);
+        return object_type(arena, bound);
     }
     if (pattern.kind == TYPE_PARAM) {
         if (pattern.parameter->projection) {
@@ -208,14 +228,21 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->variants = master->variants;
     record->non_exhaustive = master->non_exhaustive;
     record->c_layout = master->c_layout;
-    record->members = NEW(arena, Member, master->count);
     record->depth = 1;
     record->must_close = master->must_close;
+    record->derived = master->derived;
+    record->closure = master->closure;
+    if (master->derived) {
+        derived_fields(record);
+    } else {
+        record->members = NEW(arena, Member, master->count);
+    }
     for (size_t i = 0; i < master->count; i++) {
         Member *m = &record->members[i];
         *m = master->members[i];
         m->type = substitute(arena, record->generics, m->type);
         record->holds_ref = record->holds_ref || holds_reference(m->type);
+        record->needs_drop = record->needs_drop || needs_drop(m->type);
         if (m->type.record && m->type.record->depth >= record->depth) {
             record->depth = m->type.record->depth + 1;
         }
@@ -269,6 +296,8 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->owner = substitute(arena, args, master->owner);
     f->generics = args;
     f->body = NULL;
+    f->first_closure = f->last_closure = f->next_closure = NULL;
+    f->closure_count = 0;
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {
         f->params[i] = master->params[i];

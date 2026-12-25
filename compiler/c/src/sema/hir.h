@@ -24,6 +24,7 @@ const char *builtin_name(Builtin op);
 size_t method_arity(Builtin op);
 typedef struct Machine Machine;
 typedef struct Constant Constant;
+typedef struct BuildCondition BuildCondition;
 typedef struct Turn Turn;
 typedef struct Binding Binding;
 struct Binding {
@@ -37,6 +38,7 @@ struct Binding {
     size_t occurrence;
     Constant *constant;
     Function *function;
+    Trait *effect;
     const Member *payload;
     Binding *outer, *previous;
 };
@@ -58,6 +60,11 @@ typedef enum {
     SEQUENCE_LENGTH,
     SLICE,
     UNSIZE,
+    IMPLEMENTATION,
+    ERASE,
+    OWN,
+    CLOSURE,
+    UNMARK,
     TO_POINTER,
     STRUCT,
     VARIANT,
@@ -77,6 +84,7 @@ typedef enum {
     UNARY,
     BUILTIN,
     CALL,
+    CALL_FN,
     TAKE,
     DROP,
     IF,
@@ -119,6 +127,22 @@ struct Expr {
     } value;
 };
 typedef struct Mir Mir;
+typedef struct VTable VTable;
+struct VTable {
+    Type owner, object;
+    size_t offset, count;
+    Function **methods;
+    VTable *next;
+};
+typedef struct {
+    Trait *trait;
+    const Node *at;
+    enum { DIRECT_EFFECT, TABLE_EFFECT, EXTERNAL_EFFECT } passing;
+} UsedEffect;
+typedef struct {
+    UsedEffect *items;
+    size_t count, direct, passed;
+} Effects;
 struct Function {
     const char *name, *qualified;
     Package *package;
@@ -130,10 +154,14 @@ struct Function {
     size_t depth;
     const Node *called_at;
     Function *caller;
+    Function *enclosing, *first_closure, *last_closure, *next_closure;
+    size_t closure_count;
+    Type callable;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
-    Trait *trait;
+    Trait *trait, *effect_owner;
+    Effects effects;
     const Implementation *implementation;
     Intrinsic intrinsic;
     bool invalid, checking, per_instance, reflecting;
@@ -142,6 +170,7 @@ struct Function {
     Function *next, *next_method, *next_body;
 };
 struct Constant {
+    const BuildCondition *condition;
     const Item *item;
     Function *function;
     Constant *previous;
@@ -167,10 +196,11 @@ typedef struct {
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq;
     Function *bodies, **body_tail;
-    size_t built, constant_depth;
+    size_t built, constant_depth, effect_count;
     Machine *machine;
     Buffer constants;
     Relocation *relocations;
+    VTable *tables;
     size_t count;
 } Checked;
 Type converted_type(const Expr *expr);

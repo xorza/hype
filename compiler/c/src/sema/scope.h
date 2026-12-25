@@ -15,7 +15,10 @@ struct Item {
     Item *next;
 };
 
+typedef struct Guard Guard;
 struct Scope {
+    Checked *checked;
+    Guard *guards;
     Package *package;
     const LangItems *lang;
     Item *first;

@@ -99,6 +99,7 @@ size_t input_count(const Instruction *i) {
     case CAST:
     case LENGTH:
     case TO_SLICE:
+    case ERASE_TYPE:
     case ASSERT_VALUE:
     case SWITCH:
         return 1;
@@ -224,9 +225,27 @@ const char *trap_message(Trap trap) {
                                            [STACK_FULL] = "the interpreter's stack is full: 8 MiB"};
     return messages[trap];
 }
-static const char *callee_name(Arena *arena, const Function *f) {
-    if (!f->implementation) {
+static const char *instance_label(Arena *arena, const Checked *checked, const Function *f) {
+    if (!f->origin) {
         return f->qualified;
+    }
+    Generics g = fresh_arguments(arena, f->generics);
+    for (size_t i = 0; i < g.count; i++) {
+        g.args[i] = f->generics.args[i];
+        Type *t = &g.args[i].type;
+        if (t->record && t->record->item && !t->record->closure) {
+            t->name = qualified_name(arena, checked, t->record->item->module, t->name);
+        } else if (t->kind == DYN_TYPE) {
+            const Module *m = t->dynamic->trait->item->module;
+            t->name = combine(arena, "dyn ",
+                              qualified_name(arena, checked, m, bound_name(arena, t->dynamic)), "");
+        }
+    }
+    return instance_name(arena, f->origin->qualified, g);
+}
+static const char *callee_name(Arena *arena, const Function *f, const Checked *program) {
+    if (!f->implementation) {
+        return instance_label(arena, program, f);
     }
     const Bound *bound = &f->implementation->header;
     const Checked *checked = bound->trait->checked;
@@ -253,7 +272,7 @@ static void show_constant(Buffer *out, const Checked *checked, const Expr *e, si
         write_string(out, e->named->function->qualified);
         return;
     }
-    write_string(out, e->type.name);
+    write_string(out, e->kind == CLOSURE ? "()" : e->type.name);
     write_string(out, " \"");
     const char *digits = "0123456789abcdef";
     const size_t bytes = layout_of(e->type).size;
@@ -292,7 +311,8 @@ static void show_constant(Buffer *out, const Checked *checked, const Expr *e, si
         repeat(out, ')', 1);
     }
 }
-static void instruction(Buffer *out, const Instruction *i, const Checked *checked) {
+static void instruction(Buffer *out, const Instruction *i, const Checked *checked,
+                        const Function *caller) {
     if (i->kind >= COPY && i->kind <= INVOKE && i->dest != SIZE_MAX) {
         slot(out, i->dest, i->field);
         write_string(out, " = ");
@@ -319,6 +339,13 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
             slot(out, i->left.slot, i->left.field);
         }
         break;
+    case ERASE_TYPE:
+        write_string(out, i->at->kind == OWN ? "Own(" : "Erase(");
+        value(out, i->left);
+        write_string(out, " as ");
+        write_string(out, i->at->kind == OWN ? i->at->type.name : i->at->type.element->name);
+        repeat(out, ')', 1);
+        break;
     case TO_SLICE:
     case CAST:
     case LENGTH:
@@ -333,7 +360,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         break;
     case ASSEMBLE: {
         const Record *tuple = i->at->type.record;
-        if (i->at->type.kind == STRUCT_TYPE || i->at->kind == VARIANT) {
+        if ((i->at->type.kind == STRUCT_TYPE && i->at->kind != CLOSURE) || i->at->kind == VARIANT) {
             write_string(out, i->at->type.name);
         }
         if (i->at->kind == VARIANT) {
@@ -409,10 +436,20 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
     }
     case INVOKE:
         write_string(out, "call ");
-        write_string(out, callee_name(out->arena, i->callee));
+        if (i->method_slot) {
+            if (!caller->generics.count || caller->origin) {
+                write_string(out, "slot ");
+                decimal(out, i->method_slot - (checked->lang.items[LI_DESTROY] ? 0U : 1U));
+                write_string(out, " of ");
+            }
+            value(out, i->args[0]);
+        } else {
+            write_string(out, callee_name(out->arena, i->callee, checked));
+        }
         write_string(out, "(");
-        for (size_t a = 0; a < i->arity; a++) {
-            if (a) {
+        const size_t first = i->method_slot ? 1 : 0;
+        for (size_t a = first; a < i->arity; a++) {
+            if (a != first) {
                 write_string(out, ", ");
             }
             value(out, i->args[a]);
@@ -464,7 +501,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
         if (!f->mir || (!f->package->built && f->package == checked->program->core)) {
             continue;
         }
-        write_string(out, f->qualified);
+        write_string(out, instance_label(out->arena, checked, f));
         write_string(out, "\n");
         for (const Local *l = f->mir->locals; l; l = l->next) {
             write_string(out, "    ");
@@ -482,7 +519,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
             write_string(out, ":\n");
             for (const Instruction *i = block->first; i; i = i->next) {
                 write_string(out, "    ");
-                instruction(out, i, checked);
+                instruction(out, i, checked, f);
             }
         }
     }

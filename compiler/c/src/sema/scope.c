@@ -1,3 +1,4 @@
+#include "condition.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -187,11 +188,16 @@ const Item *lookup_item(Module *here, const Node *path) {
         return NULL;
     }
     if (path->kind == N_NAME || !item->node) {
+        check_available(here, path->last, item->module, item->node);
         return item;
     }
     if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
         item->node->kind == N_FILE) {
-        return item_of(here, item->module, token_of(path, R_NAME));
+        const Item *member = item_of(here, item->module, token_of(path, R_NAME));
+        if (member) {
+            check_available(here, path->last, member->module, member->node);
+        }
+        return member;
     }
     const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
     const Span span = span_of(root);
@@ -314,23 +320,17 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     scope->slots = NEW(arena, Item, scope->capacity);
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
-    if (child(m->root, R_WHEN)) {
-        diagnose(s, (Problem){.span = span_of(m->root),
-                              .text = "the C bootstrap does not check this yet"});
-    }
     for (const Node *n = nodes; n; n = n->next) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
         }
         if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM && n->kind != N_TRAIT &&
-            n->kind != N_COMPTIME_LET) {
+            n->kind != N_COMPTIME_LET && n->kind != N_EFFECT) {
             if (!package->embedded) {
                 diagnose(s, (Problem){.span = span_of(n),
                                       .text = "the C bootstrap does not check this yet"});
             }
-            if (n->kind != N_EFFECT) {
-                continue;
-            }
+            continue;
         }
         Item *item = insert(m, token_of(n, R_NAME));
         if (!item) {
@@ -358,7 +358,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             Constant *value = NEW(arena, Constant, 1);
             *value = (Constant){.item = item};
             item->value.constant = value;
-        } else if (n->kind == N_TRAIT) {
+        } else if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
             item->value.trait = declare_trait(arena, item, kind);
         } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
             Record *record = NEW(arena, Record, 1);
@@ -372,6 +372,7 @@ void resolve(Checked *checked) {
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             collect(&checked->lang, p, m);
+            m->scope->checked = checked;
         }
     }
     for (Package *p = program->first; p; p = p->following) {

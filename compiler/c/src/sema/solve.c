@@ -1,3 +1,4 @@
+#include "dynamic.h"
 #include "instance.h"
 #include "traits.h"
 #include <assert.h>
@@ -31,6 +32,7 @@ static bool provided(Lang lang, Type type) {
     case LI_EQ:
         return number || type.kind == BOOLEAN;
     case LI_SHOW:
+        return number || type.kind == BOOLEAN || type.kind == CHARACTER;
     case LI_PARSE:
         return number;
     default:
@@ -75,6 +77,19 @@ static Bound *failure(Arena *arena, Generics args, size_t depth) {
 
 static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
+    if (type.kind == DYN_TYPE) {
+        const Bound *bound = dynamic_bound(type, goal->trait);
+        if (bound) {
+            Generics requested = goal->args, actual = bound->args;
+            ++requested.args;
+            ++actual.args;
+            --requested.count;
+            --actual.count;
+            if (same_arguments(requested, actual)) {
+                return (Selection){.kind = ASSUMED};
+            }
+        }
+    }
     if (type.kind == TYPE_PARAM) {
         for (const Bound *b = type.parameter->bounds; b; b = b->next) {
             if (b->trait == goal->trait && same_arguments(b->args, goal->args)) {
@@ -158,6 +173,14 @@ Selection select_impl(Arena *arena, const Bound *goal) {
 }
 
 bool record_copy(Type type) {
+    if (type.record->closure) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            if (!copyable(type.record->members[i].type)) {
+                return false;
+            }
+        }
+        return true;
+    }
     const Module *module = type.record->item->module;
     const Item *copy = module->scope->lang->items[LI_COPY];
     if (!copy || !copy->value.trait || copy->value.trait->generics.count != 1) {

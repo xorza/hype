@@ -3,8 +3,8 @@
 #include <assert.h>
 
 bool unsized(Type type) {
-    return type.kind == STR_TYPE || type.kind == SLICE_TYPE ||
-           (type.kind == TYPE_PARAM && type.parameter->unsized);
+    return type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE || type.kind == STR_TYPE ||
+           type.kind == SLICE_TYPE || (type.kind == TYPE_PARAM && type.parameter->unsized);
 }
 size_t align_up(size_t size, size_t alignment) {
     assert(alignment);
@@ -15,7 +15,8 @@ Layout layout_of(Type type) {
     if (type.record) {
         return type.record->layout;
     }
-    if ((reference(type) || pointer(type)) && unsized(*type.element)) {
+    if (type.kind == FUNCTION_TYPE ||
+        ((reference(type) || pointer(type)) && unsized(*type.element))) {
         return (Layout){16, 8};
     }
     if (type.kind == ARRAY_TYPE) {
@@ -37,7 +38,7 @@ static Spare spare(Type type) {
     if (type.record) {
         return type.record->spare;
     }
-    if (reference(type) || pointer(type)) {
+    if (type.kind == FUNCTION_TYPE || reference(type) || pointer(type)) {
         return (Spare){.width = 8, .count = 1};
     }
     if (type.kind == BOOLEAN) {

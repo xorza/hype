@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "condition.h"
 #include "reflection.h"
 #include <assert.h>
 
@@ -11,7 +12,7 @@ typedef struct {
 } Branches;
 
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
-    if (c->turn || c->function->reflecting) {
+    if (c->turn || (c->function && c->function->reflecting)) {
         Expr *value = NULL;
         if (cases.picked == cases.count) {
             value = make_expr(c, n, LITERAL, unit, NULL);
@@ -60,7 +61,12 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
                       .picked = count,
                       .has_else = last != NULL};
     const Node *at = inner;
+    Module *m = c->module;
+    const BuildCondition *remaining = known_at(m, n->first);
     while (at != last) {
+        if (at != inner) {
+            assume(m, required(at, R_CONDITION), remaining);
+        }
         const Node *definition = at == inner ? n : at;
         Expr *test = pick_value(c, definition);
         if (!test) {
@@ -69,10 +75,15 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         if (test->value.bits && cases.picked == count) {
             cases.picked = cases.count;
         }
-        cases.values[cases.count++] = required(at, R_THEN);
+        const Node *body = required(at, R_THEN);
+        const BuildCondition *asked = condition(m, required(at, R_CONDITION));
+        assume(m, body, both(m, remaining, asked));
+        remaining = both(m, remaining, opposite(m, asked));
+        cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
     }
     if (last) {
+        assume(m, last, remaining);
         cases.values[cases.count++] = last;
     }
     return cases;
@@ -88,8 +99,17 @@ static Expr *choose_match(Checker *c, const Node *n, const Node *inner, Type wan
     Branches cases = {.values = (const Node **)NEW(c->arena, const Node *, count),
                       .picked = (size_t)which->value.bits,
                       .has_else = true};
+    Module *m = c->module;
+    const BuildCondition *remaining = known_at(m, n->first);
     for (const Node *arm = arms; arm; arm = arm->next) {
-        cases.values[cases.count++] = required(arm, R_VALUE);
+        const Node *body = required(arm, R_VALUE);
+        const BuildCondition *asked =
+            arm_condition(m, child(inner, R_SCRUTINEES), child(arm, R_PATTERNS));
+        assume(m, body, both(m, remaining, asked));
+        if (asked && !child(arm, R_GUARD)) {
+            remaining = both(m, remaining, opposite(m, asked));
+        }
+        cases.values[cases.count++] = body;
     }
     return chosen(c, n, cases, want, expect);
 }
@@ -132,7 +152,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             for (size_t i = 0; i < cases.count; ++i) {
                 list->count = before;
                 const bool picked = i == cases.picked;
-                if (!picked && (c->turn || c->function->reflecting)) {
+                if (!picked && (c->turn || (c->function && c->function->reflecting))) {
                     continue;
                 }
                 expand(c, list, child(cases.values[i], list->role), selected && picked);

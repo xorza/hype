@@ -1,4 +1,6 @@
 use core.marker.Copy
+use core.target
+use core.target.{Arch, Os}
 
 comptime Half = u16
 comptime SIZE = WIDTH + 1
@@ -73,6 +75,23 @@ fn total[E](value: &E) -> u16 {
     sum
 }
 
+struct Values[T] {
+    id: u8,
+    comptime for f in T.fields { comptime if f.type.is_number { f.name: f.type } }
+}
+
+struct Sized[T] { comptime if T.is_number { number: T } else { other: T } }
+
+@when(target.os == Os.Linux)
+fn on_linux() -> Os {
+    Os.Linux
+}
+
+@when(target.arch != Arch.Aarch64)
+fn other_arch() -> Arch {
+    Arch.X86_64
+}
+
 fn divide(n: u16) -> u16 {
     100 / n
 }
@@ -126,6 +145,24 @@ fn main() -> u8 {
             total(&Number.One(9)) != 9 ||
             total(&Number.Two(b: 12, a: 5)) != 17 {
         return 11
+    }
+    let columns = Values[(x: u16, flag: bool, y: u8)](id: 5, x: 40, y: 2)
+    if columns.x != 40 || columns.y != 2 || columns.id != 5 {
+        return 12
+    }
+    let a_number = Sized[u16](number: 50)
+    let a_flag = Sized[bool](other: true)
+    if a_number.number != 50 || !a_flag.other {
+        return 13
+    }
+    let system = comptime match target.os {
+        .Linux => on_linux(),
+        .Macos => Os.Macos,
+        .Windows => Os.Windows,
+    }
+    let arch = comptime if target.arch == Arch.Aarch64 { Arch.Aarch64 } else { other_arch() }
+    if system != target.os || arch != target.arch {
+        return 14
     }
     0
 }

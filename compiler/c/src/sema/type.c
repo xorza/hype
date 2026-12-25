@@ -1,4 +1,5 @@
 #include "type.h"
+#include "callable.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,7 +56,7 @@ bool holds_reference(Type type) {
     while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE) {
         type = *type.element;
     }
-    return reference(type) || (type.record && type.record->holds_ref);
+    return reference(type) || type.kind == FUNCTION_TYPE || (type.record && type.record->holds_ref);
 }
 static const Type *inner_type(Arena *arena, Type type) {
     Type *p = NEW(arena, Type, 1);
@@ -131,8 +132,12 @@ bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
         type = *type.element;
     }
-    return type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE ||
-           (type.kind == TUPLE_TYPE && type.record->needs_drop);
+    if (type.kind == TUPLE_TYPE || (type.record && type.record->closure)) {
+        assert(type.record);
+        return type.record->needs_drop;
+    }
+    return type.kind == FUNCTION_TYPE || type.kind == TYPE_PARAM || type.kind == STRUCT_TYPE ||
+           type.kind == ENUM_TYPE;
 }
 bool same_type(Type a, Type b) {
     while (a.kind == b.kind && a.element && b.element) {
@@ -144,6 +149,12 @@ bool same_type(Type a, Type b) {
     }
     if (a.kind != b.kind || a.nested != b.nested) {
         return false;
+    }
+    if (a.kind == FUNCTION_TYPE) {
+        return same_signature(a.signature, b.signature);
+    }
+    if (a.kind == DYN_TYPE) {
+        return a.dynamic == b.dynamic;
     }
     if (a.kind == TYPE_PARAM) {
         return a.parameter == b.parameter;
@@ -246,4 +257,39 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         return unknown;
     }
     return (Type){.kind = TUPLE_TYPE, .name = name.data, .record = record, .nested = nested};
+}
+bool depends_on_arguments(Type type) {
+    if (type.kind == UNKNOWN || type.parameter || type.nested > TYPE_LIMIT) {
+        return true;
+    }
+    if (type.element) {
+        return depends_on_arguments(*type.element);
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = type.signature;
+        for (size_t i = 0; i < f->arity; i++) {
+            if (depends_on_arguments(f->params[i].type)) {
+                return true;
+            }
+        }
+        return depends_on_arguments(f->result);
+    }
+    const Record *r = type.record;
+    if (!r) {
+        return false;
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < r->count; i++) {
+            if (depends_on_arguments(r->members[i].type)) {
+                return true;
+            }
+        }
+    }
+    for (size_t i = 0; i < r->generics.count; i++) {
+        const Argument a = r->generics.args[i];
+        if (a.symbol || depends_on_arguments(a.type)) {
+            return true;
+        }
+    }
+    return false;
 }

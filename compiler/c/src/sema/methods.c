@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "condition.h"
 #include "instance.h"
 #include "traits.h"
 #include <string.h>
@@ -88,9 +89,25 @@ static void methods(Checker *c, const Node *block) {
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
     c->indirect = library;
-    Type owner = type_expression(c, ty);
+    const Item *target = path_item(c->module, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
+    Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
+    Type owner = effect ? (Type){0} : type_expression(c, ty);
     c->indirect = false;
-    if (owner.kind == UNKNOWN) {
+    if (effect) {
+        if (ty->kind == N_BRACKET) {
+            wrong_generic_count(c, ty, target->name, 0, 0, node_count(child(ty, R_ARGS)));
+            return;
+        }
+        if (c->generics.count) {
+            check_error(c, ty,
+                        "an `impl` block of an effect takes no generic parameters: each of its "
+                        "functions has its own");
+            return;
+        }
+        if (tag_of(block, R_SAFETY) == V_UNSAFE) {
+            check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
+        }
+    } else if (owner.kind == UNKNOWN) {
         return;
     }
     if (owner.kind == TUPLE_TYPE) {
@@ -98,14 +115,14 @@ static void methods(Checker *c, const Node *block) {
                     "a tuple with fields has no traits and no methods of its own: a struct does");
         return;
     }
-    if (!owner.record && !builtin) {
+    if (!effect && !owner.record && !builtin) {
         check_error(c, ty,
                     combine(c->arena, "`", owner.name,
                             "` takes a method through a trait alone: an `impl` block with no trait "
                             "is for a struct or an enum of its own module"));
         return;
     }
-    const Item *item = owner.record ? owner.record->item : NULL;
+    const Item *item = effect ? effect->item : owner.record ? owner.record->item : NULL;
     if (item && mark == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "
@@ -126,7 +143,7 @@ static void methods(Checker *c, const Node *block) {
                            .text = combine(c->arena,
                                            "the functions of a type or an effect are written in "
                                            "the module that declares it, and `",
-                                           owner.name, "` is declared in another"),
+                                           item->name, "` is declared in another"),
                            .note_file = &item->module->syntax.file,
                            .note_span = item->at->span,
                            .note = "declared here"});
@@ -145,8 +162,10 @@ static void methods(Checker *c, const Node *block) {
                                c->arena, "`", copy_text(c->arena, spelling(c->syntax, at)),
                                "` is a parameter of the impl that its header does not name")});
     }
-    Record *record = item ? item->value.record : NULL;
-    Function **head = record ? &record->methods : &c->checked->builtin_methods;
+    Record *record = !effect && item ? item->value.record : NULL;
+    Function **head = effect   ? &effect->functions
+                      : record ? &record->methods
+                               : &c->checked->builtin_methods;
     const char *owner_name = item ? item->name : owner.kind == ARRAY_TYPE ? "Array" : owner.name;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind != N_FN && n->kind != N_COMPTIME_LET) {
@@ -181,7 +200,11 @@ static void methods(Checker *c, const Node *block) {
         }
         // Every integer shares one method namespace.
         const Type lookup = mark == INTEGER_IMPL ? primitive("i32") : owner;
-        const Function *old = associated_item(c->checked, lookup, name);
+        const Function *old = effect ? named_method(effect->functions, name)
+                                     : associated_item(c->checked, lookup, name);
+        if (!old && effect) {
+            old = method_of(effect, name);
+        }
         if (old) {
             redeclared(c->syntax, at, name, token_of(old->node, R_NAME));
             continue;
@@ -193,6 +216,7 @@ static void methods(Checker *c, const Node *block) {
                         .package = c->module->scope->package,
                         .module = c->module,
                         .owner = owner,
+                        .effect_owner = effect,
                         .node = n,
                         .next_method = *head};
         if (n->kind == N_COMPTIME_LET) {
@@ -234,13 +258,14 @@ void collect_functions(Checker *c) {
             c->module = m;
             c->syntax = &m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
-                if (n->kind == N_TRAIT || n->kind == N_STRUCT || n->kind == N_ENUM) {
+                if (n->kind == N_TRAIT || n->kind == N_EFFECT || n->kind == N_STRUCT ||
+                    n->kind == N_ENUM) {
                     const Item *item = item_named(
                         m, copy_text(c->arena, spelling(c->syntax, token_of(n, R_NAME))));
                     if (!item || item->node != n) {
                         continue;
                     }
-                    if (n->kind == N_TRAIT) {
+                    if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
                         trait_items(c, item->value.trait);
                     } else {
                         derive(c, item);

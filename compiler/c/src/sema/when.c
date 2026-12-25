@@ -1,0 +1,214 @@
+#include "comptime.h"
+#include "condition.h"
+#include <string.h>
+
+struct Guard {
+    Span region;
+    const BuildCondition *known;
+    Guard *outer;
+};
+
+const BuildCondition *known_at(const Module *m, const Token *at) {
+    for (const Guard *g = m->scope->guards; g; g = g->outer) {
+        if (at->span.start >= g->region.start && at->span.end <= g->region.end) {
+            return g->known;
+        }
+    }
+    return NULL;
+}
+static void insert(Module *m, Span span, const BuildCondition *known) {
+    if (!known) {
+        return;
+    }
+    Guard *g = NEW(m->syntax.arena, Guard, 1);
+    *g = (Guard){.region = span, .known = known, .outer = m->scope->guards};
+    m->scope->guards = g;
+}
+void assume(Module *m, const Node *body, const BuildCondition *known) {
+    if (known && known != known_at(m, body->first)) {
+        insert(m, span_of(body), known);
+    }
+}
+
+void check_available(Module *from, const Token *at, const Module *owner, const Node *item) {
+    if (!item || item->kind == N_FILE || !owner->scope->guards) {
+        return;
+    }
+    const Token *name = token_of(item, R_NAME);
+    if (!name) {
+        return;
+    }
+    const BuildCondition *needed = known_at(owner, name);
+    if (!needed || implies(known_at(from, at), needed)) {
+        return;
+    }
+    Syntax *s = &from->syntax;
+    for (size_t i = s->problem_count; i; --i) {
+        const Problem *prior = &s->problems[i - 1];
+        if (prior->span.start == at->span.start && prior->note_file == &owner->syntax.file &&
+            prior->note_span.start == name->span.start && prior->text &&
+            strstr(prior->text, "is there only where")) {
+            return;
+        }
+    }
+    const char *start = combine(s->arena, "`", copy_text(s->arena, spelling(&owner->syntax, name)),
+                                "` is there only where `");
+    diagnose(s, (Problem){.span = at->span,
+                          .text = combine(s->arena, start, condition_text(s->arena, needed),
+                                          "` holds, which is not known here"),
+                          .note_file = &owner->syntax.file,
+                          .note_span = name->span,
+                          .note = "declared here"});
+}
+
+static bool language_name(Module *m, const Node *n) {
+    if (n->kind == N_FN && !strcmp(m->name, "main") &&
+        equals(spelling(&m->syntax, token_of(n, R_NAME)), "main")) {
+        return true;
+    }
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (lang_marker(&m->syntax, a)) {
+            return true;
+        }
+    }
+    return false;
+}
+static void forbidden(Module *m, const Node *when) {
+    diagnose(&m->syntax,
+             (Problem){.span = span_of(when),
+                       .text = "an impl of a trait is there where the trait and the type are, and "
+                               "an item of a trait where the trait is: none takes a condition"});
+}
+static void annotated(Module *m, const Node *n) {
+    const Node *when = child(n, R_WHEN);
+    const BuildCondition *outer = known_at(m, n->first);
+    const BuildCondition *needs = outer;
+    if (when) {
+        needs = both(m, outer, condition(m, required(when, R_CONDITION)));
+    }
+    if (n->kind == N_TEST) {
+        needs = both(m, needs, test_condition(m));
+    }
+    if (needs && language_name(m, n)) {
+        const Token *at = token_of(n, R_NAME);
+        Syntax *s = &m->syntax;
+        diagnose(s, (Problem){.span = at->span,
+                              .text = combine(s->arena, "`", copy_text(s->arena, spelling(s, at)),
+                                              "` is there in every build, as the language names "
+                                              "it, and takes no condition")});
+    }
+    if (needs != outer) {
+        Span span = span_of(n);
+        if (when) {
+            span.start = span_of(when).end;
+        }
+        insert(m, span, needs);
+    }
+}
+
+static const BuildCondition *header(Module *m, const Node *n) {
+    if (!n) {
+        return NULL;
+    }
+    const Item *item = path_item(m, n);
+    if (item) {
+        const Token *at = token_of(item->node, R_NAME);
+        return at ? known_at(item->module, at) : NULL;
+    }
+    const BuildCondition *needs = NULL;
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field *field = &n->fields[i];
+        if (field->kind == CHILD || field->kind == LIST) {
+            for (const Node *part = field->value.node; part; part = part->next) {
+                needs = both(m, needs, header(m, part));
+            }
+        }
+    }
+    return needs;
+}
+static void block(Module *m, const Node *n) {
+    const Node *trait = child(n, R_IMPLEMENTED);
+    const BuildCondition *owner = header(m, required(n, R_TY));
+    const BuildCondition *needs = both(m, owner, header(m, trait));
+    const BuildCondition *outer = known_at(m, n->first);
+    needs = both(m, outer, needs);
+    assume(m, n, needs);
+    const Node *when = child(n, R_WHEN);
+    if (when && trait) {
+        forbidden(m, when);
+    } else if (when) {
+        annotated(m, n);
+    }
+}
+void read_conditions(Checked *checked) {
+    for (Package *p = checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            annotated(m, m->root);
+            for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+                if (n->kind != N_IMPL && n->kind != N_USE) {
+                    annotated(m, n);
+                }
+            }
+        }
+    }
+    for (Package *p = checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+                if (n->kind == N_IMPL) {
+                    block(m, n);
+                }
+                for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
+                    const Node *when = child(method, R_WHEN);
+                    if (when && (n->kind != N_IMPL || child(n, R_IMPLEMENTED))) {
+                        forbidden(m, when);
+                    } else {
+                        annotated(m, method);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void compute(Checker *c, const Node *n) {
+    const Node *when = child(n, R_WHEN);
+    if (when) {
+        const Node *expr = required(when, R_CONDITION);
+        Constant *value = constant_definition(c, when, expr->first, "when");
+        compute_item(c, value->item, expr);
+    }
+}
+void compute_conditions(Checker *c) {
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        if (p->embedded) {
+            continue;
+        }
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = &m->syntax;
+            compute(c, m->root);
+        }
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = &m->syntax;
+            for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+                if (n->kind == N_IMPL && !child(n, R_IMPLEMENTED)) {
+                    compute(c, n);
+                }
+            }
+        }
+        for (Module *m = p->modules; m; m = m->next) {
+            c->module = m;
+            c->syntax = &m->syntax;
+            for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+                if (n->kind != N_IMPL) {
+                    compute(c, n);
+                } else if (!child(n, R_IMPLEMENTED)) {
+                    for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
+                        compute(c, method);
+                    }
+                }
+            }
+        }
+    }
+}

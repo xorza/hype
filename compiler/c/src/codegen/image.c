@@ -74,6 +74,19 @@ size_t emit_data(const Checked *checked, Buffer *image, uint64_t base) {
     return start;
 }
 
+void patch_tables(Buffer *image, const Checked *checked, size_t data, const size_t *entries,
+                  const bool *reachable) {
+    // Table-relative offsets survive relocation of the whole image.
+    for (const VTable *t = checked->tables; t; t = t->next) {
+        const size_t base = data + t->offset;
+        for (size_t k = 1; k < t->count; k++) {
+            const Function *f = t->methods[k];
+            if (f && f->index < checked->count && reachable[f->index]) {
+                patch(image, base + k * 8, entries[f->index] - base, 8);
+            }
+        }
+    }
+}
 static const bool *reachable_functions(const Checked *checked) {
     Arena *arena = checked->program->arena;
     bool *seen = NEW(arena, bool, checked->count);
@@ -92,11 +105,25 @@ static const bool *reachable_functions(const Checked *checked) {
             return NULL;
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
-            const Function *called = b->last->callee;
-            if (called && !seen[called->index]) {
-                assert(count < checked->count);
-                seen[called->index] = true;
-                queue[count++] = called;
+            for (const Instruction *op = b->first; op; op = op->next) {
+                if (!op->table && (!op->callee || op->method_slot)) {
+                    continue;
+                }
+                size_t end = op->table ? op->table->count : 1;
+                for (size_t k = op->table ? 1 : 0; k < end; k++) {
+                    const Function *called = op->table ? op->table->methods[k] : op->callee;
+                    if (!called || called->index >= checked->count ||
+                        (called->body && !called->mir)) {
+                        write_string(&checked->program->diagnostics,
+                                     "error: missing function body\n");
+                        return NULL;
+                    }
+                    if (!seen[called->index]) {
+                        assert(count < checked->count);
+                        seen[called->index] = true;
+                        queue[count++] = called;
+                    }
+                }
             }
         }
     }
@@ -147,7 +174,7 @@ bool executable(const Checked *checked, Buffer *image) {
         ok = x86_code(&e, checked, reachable);
     } else {
         Arm a = {.code = image, .data = data, .os = OS_LINUX};
-        ok = arm_code(&a, checked, reachable) && arm_finish(&a);
+        ok = arm_code(&a, checked, reachable) && arm_finish(&a, checked, reachable);
     }
     if (!ok) {
         write_string(error, "error: the executable is too large\n");

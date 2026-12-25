@@ -1,4 +1,5 @@
 #include "traits.h"
+#include "effects.h"
 #include "instance.h"
 #include <assert.h>
 #include <string.h>
@@ -36,7 +37,18 @@ void define_trait(Checker *c, Item *item) {
     Trait *trait = item->value.trait;
     trait->checked = c->checked;
     const Node *n = item->node;
-    unsafe_item(c, n, item->at);
+    if (n->kind == N_EFFECT) {
+        trait->order = c->checked->effect_count++;
+        for (const Node *method = child(n, R_ITEMS); method; method = method->next) {
+            const Node *p = child(method, R_PARAMS);
+            const Node *type = p ? child(p, R_TY) : NULL;
+            if (type && type->kind == N_UNARY && tag_of(type, R_OP) == V_REF_MUT) {
+                trait->exclusive = true;
+            }
+        }
+    } else {
+        unsafe_item(c, n, item->at);
+    }
     Parameter *self = NEW(c->arena, Parameter, 1);
     *self = (Parameter){.name = "Self",
                         .node = n,
@@ -64,7 +76,7 @@ static Trait *trait_at(Checker *c, const Node *n) {
     if (!item || !item->node) {
         return NULL;
     }
-    if (item->node->kind != N_TRAIT) {
+    if (item->node->kind != N_TRAIT && item->node->kind != N_EFFECT) {
         check_error(c, n, "expected a trait or an effect");
         return NULL;
     }
@@ -114,6 +126,10 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         return;
     }
     Bound b = read_bound(c, type, constraint);
+    if (is_effect(b.trait)) {
+        check_error(c, constraint, "expected a trait");
+        return;
+    }
     if (b.trait) {
         append_bound(c->arena, p, b);
     }
@@ -249,6 +265,7 @@ void implement(Checker *c, const Node *block) {
     const char *full = instance_name(c->arena, item->name, without_self(header.args));
     const char *prefix = combine(c->arena, combine(c->arena, "<", owner.name, " as "), full, ">");
     Implementation *impl = register_impl(c, block, header);
+    check_default(c, impl);
     Function **tail = &impl->methods;
     for (const Node *n = child(block, R_ITEMS); n; n = n->next) {
         if (n->kind == N_TEST) {
@@ -291,6 +308,10 @@ void derive(Checker *c, const Item *item) {
         for (const Node *name = child(required(a, R_VALUE), R_ARGS); name; name = name->next) {
             Trait *trait = trait_at(c, name);
             if (!trait) {
+                continue;
+            }
+            if (is_effect(trait)) {
+                check_error(c, name, "expected a trait");
                 continue;
             }
             if (trait->generics.count != 1) {

@@ -95,15 +95,18 @@ static void ended(const Loans *loans, const Instruction *loan, size_t holder, co
                           "a constant lives as long as the program where its type is `Copy`, and `",
                           local->type.name, "` is not")};
     }
-    diagnose(loans->syntax,
-             (Problem){.more_notes = why,
-                       .note_count = why ? 1U : 0U,
-                       .span = span_of(loan->at->node),
-                       .text = text,
-                       .note_file = &loans->syntax->file,
-                       .note_span = local->name ? at->last->span : span_of(at),
-                       .note = local->name ? "it ends here"
-                                           : "a value in no place ends with its statement"});
+    diagnose(
+        loans->syntax,
+        (Problem){.more_notes = why,
+                  .note_count = why ? 1U : 0U,
+                  .span = span_of(loan->at->node),
+                  .text = text,
+                  .note_file = &loans->syntax->file,
+                  .note_span = local->name ? at->last->span : span_of(at),
+                  .note = local->name ? "it ends here"
+                          : of->node->kind == N_STR
+                              ? "a text with `${…}` ends with its statement: `String.from` keeps it"
+                              : "a value in no place ends with its statement"});
 }
 static void access_place(Loans *loans, size_t slot, const Projection *field, const Node *at,
                          Access how, const Instruction *activating) {

@@ -27,6 +27,7 @@ struct Implementation {
     Implementation *next;
 };
 typedef struct Solution Solution;
+typedef struct ObjectType ObjectType;
 struct Trait {
     const Item *item;
     Checked *checked;
@@ -34,8 +35,11 @@ struct Trait {
     Lang lang;
     Generics generics;
     Bound *supers;
-    Function *methods;
-    Implementation *impls;
+    Function *methods, *functions;
+    Implementation *impls, *initial;
+    ObjectType *objects;
+    size_t order;
+    bool exclusive;
     Solution **solutions;
 };
 typedef struct {
@@ -64,5 +68,6 @@ Type associated_type(Checker *c, Type base, const Node *path);
 Type specialize_assoc(Arena *arena, const Parameter *param, Generics args);
 Function *receiver_method(Checker *c, Type owner, const Token *at);
 Function *trait_method(Checker *c, Type owner, const Token *at);
+Function *named_method(Function *list, const char *name);
 Function *method_of(const Trait *trait, const char *name);
 Function *resolve_method(Arena *arena, Function *instance);

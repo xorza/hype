@@ -2,7 +2,7 @@
 #include "traits.h"
 #include <string.h>
 
-static Function *named_method(Function *list, const char *name) {
+Function *named_method(Function *list, const char *name) {
     for (Function *f = list; f; f = f->next_method) {
         if (equals(spelling(&f->module->syntax, token_of(f->node, R_NAME)), name)) {
             return f;
@@ -125,6 +125,15 @@ Function *resolve_method(Arena *arena, Function *instance) {
 }
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    if (owner.kind == DYN_TYPE) {
+        for (const Bound *b = owner.dynamic; b; b = b->next) {
+            Function *method = method_of(b->trait, name);
+            if (method) {
+                return method;
+            }
+        }
+        return NULL;
+    }
     Function *own = method_named(c->checked, owner, name);
     Function *method = trait_method(c, owner, at);
     if (!method) {

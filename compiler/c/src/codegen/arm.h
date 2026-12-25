@@ -36,4 +36,4 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap);
 void arm_calculate(Arm *a, const Instruction *i);
 void arm_intrinsic(Arm *a, const Instruction *i);
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable);
-bool arm_finish(const Arm *a);
+bool arm_finish(const Arm *a, const Checked *checked, const bool *reachable);

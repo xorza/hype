@@ -2,6 +2,9 @@
 
 static const Type unknown = {.name = "?"};
 bool can_unsize(Type want, Type found) {
+    if (want.kind == DYN_TYPE && found.kind != DYN_TYPE && found.kind != UNKNOWN) {
+        return true;
+    }
     return want.kind == SLICE_TYPE && found.kind == ARRAY_TYPE &&
            same_type(*want.element, *found.element);
 }
