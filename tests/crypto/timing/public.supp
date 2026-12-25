@@ -66,6 +66,20 @@
    fun:*cryptobyte.String.read_asn1_integer
 }
 {
+   how many bytes a number of a key of RSA has without its first zero, by a branch
+   Memcheck:Cond
+   fun:*bigmod.Nat.set_bytes*
+   ...
+   fun:*rsa.PrivateKey.from_der
+}
+{
+   how many bytes a number of a key of RSA has without its first zero, by an address
+   Memcheck:Value8
+   fun:*bigmod.Nat.set_bytes*
+   ...
+   fun:*rsa.PrivateKey.from_der
+}
+{
    how many limbs a number of a key of RSA has
    Memcheck:Cond
    fun:*bigmod.Nat.trimmed*
