@@ -105,8 +105,8 @@ impl Encoder {
     }
 
     /// Goes by the size that the other end lets the table have.
-    pub fn resize(self: &mut Self, size: usize) {
-        let size = min(size, TABLE_MAX)
+    pub fn resize(self: &mut Self, size: u32) {
+        let size = min(usize.wrapping_from(size), TABLE_MAX)
         if size == self.table.size_max() {
             return
         }
@@ -418,7 +418,7 @@ test "the other end is told the least size of the table and the last" fn(heap: H
     let out = encoded(heap, &mut encoder, ":method=GET\nx=1")
     assert(out == bytes_of(heap, "203fe11f824001780131"))
     assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
-    encoder.resize(TABLE_MAX)
+    encoder.resize(4096)
     assert(encoded(heap, &mut encoder, "x=1") == bytes_of(heap, "be"))
 }
 
@@ -437,7 +437,7 @@ test "headers come back as they went out" fn(heap: Heap, values: Vec[u32], sizes
     let names = ["x-a", "cookie", ":path", "accept", "x-bc"]
     for nth in 0..values.len() {
         if nth < sizes.len() {
-            encoder.resize(usize.from(sizes[nth]) % 5000)
+            encoder.resize(u32.from(sizes[nth]) % 5000)
         }
         // Few enough of them that some come again.
         let value = String.from(heap, "${values[nth] % 7:200}")

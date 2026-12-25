@@ -71,8 +71,7 @@ impl Writer {
         if head.headers.get("te") is Some(_) {
             put_header(&mut self.out, "connection", "te")
         }
-        // A request that has no body most often says nothing of one.
-        if head.length != Length.Known(0) || head.method is .Post | .Put | .Patch {
+        if head.says_length() {
             self.put_length(head.length)
         }
         put_text(&mut self.out, "\r\n")

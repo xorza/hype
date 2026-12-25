@@ -1,0 +1,211 @@
+//! One request and its answer, of the many that a connection of HTTP/2 has.
+
+use answer_head.AnswerHead
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use error.{HttpError, Malformed}
+use h2.frame.WINDOW_MAX
+use headers.Headers
+use length.Length
+use message.Asked
+use method.Method
+
+/// How many bytes of a body the other end may send that are not read yet: of one stream, and at a server of all of them.
+pub comptime WINDOW = 1_048_576_i64
+
+pub struct Stream {
+    /// 0 before a client has asked.
+    pub id: u32,
+    /// Of the request.
+    pub method: Method,
+    pub start: Start,
+    /// What has come of the body, from `read` on not read yet.
+    body: Vec[u8],
+    read: usize,
+    /// How many bytes of it the headers say are still to come.
+    left: Option[u64],
+    /// Whether all of the other end's message has come.
+    pub is_heard: bool,
+    pub trailers: Headers,
+    pub inbound: Inbound,
+    /// What this end may still send, which is below 0 where the other end took some back.
+    pub outbound: i64,
+    pub rest: Rest,
+    /// How many answers came that say that the answer is still to come.
+    pub interim_count: usize,
+    /// Why nothing more goes either way.
+    pub failure: Option[HttpError],
+}
+
+/// What stands before the body that comes.
+pub enum Start {
+    NotYet,
+    /// Of a server, a request that no handler has.
+    Asked(asked: Asked),
+    /// Of a client.
+    Answered(head: AnswerHead),
+    /// It was handed on. Of a server, `waits` tells whether the client is to be told that its body is read.
+    Taken(waits: bool),
+}
+
+/// What is to be sent of this end's message.
+@derive(Copy)
+pub enum Rest {
+    /// All of it.
+    All,
+    /// So many bytes of a body. One that `is_silent` is counted and not sent, as that of the answer to a `Head`.
+    Length(left: u64, is_silent: bool),
+    /// A body whose length nobody said.
+    Unknown(is_silent: bool),
+    Nothing,
+}
+
+/// The window that the other end sends into.
+pub struct Inbound {
+    /// How much it may still send.
+    pub left: i64,
+    /// How much was read of what it sent, and is not given back.
+    owed: i64,
+}
+
+impl Inbound {
+    pub fn new() -> Inbound {
+        Inbound(left: WINDOW, owed: 0)
+    }
+
+    /// Takes what was sent, and tells whether that was allowed.
+    pub fn take(self: &mut Self, count: usize) -> bool {
+        let count = i64.wrapping_from(count)
+        if count > self.left {
+            return false
+        }
+        self.left -= count
+        true
+    }
+
+    /// Gives back what was read, and tells by how much the window grows now, if it does: half of it at once, as each time is a frame.
+    pub fn give_back(self: &mut Self, count: usize) -> Option[u32] {
+        self.owed += i64.wrapping_from(count)
+        if self.owed < WINDOW / 2 {
+            return None
+        }
+        let grown = self.owed
+        self.left += grown
+        self.owed = 0
+        Some(u32.wrapping_from(grown))
+    }
+}
+
+impl Stream {
+    /// One of a client, that it asks by next, or of a server, that `asked` came by.
+    pub fn new(heap: Heap, id: u32, method: Method, start: Start, outbound: i64) -> Stream {
+        Stream(
+            id:,
+            method:,
+            start: start.move(),
+            body: Vec.new(heap),
+            read: 0,
+            left: None,
+            is_heard: false,
+            trailers: Headers.new(heap),
+            inbound: Inbound.new(),
+            outbound:,
+            rest: Rest.All,
+            interim_count: 0,
+            failure: None,
+        )
+    }
+
+    /// Notes how long the body is that comes, and whether there is one.
+    pub fn await_body(
+        self: &mut Self,
+        length: Option[u64],
+        is_over: bool,
+    ) -> Result[(), Malformed] {
+        self.left = length
+        if is_over { self.end_body() } else { Ok(()) }
+    }
+
+    /// Takes some of the body.
+    pub fn put(self: &mut Self, bytes: &[u8]) -> Result[(), Malformed] {
+        if self.left is Some(left) {
+            if u64.from(bytes.len()) > left {
+                fail Malformed.WrongLength
+            }
+            self.left = Some(left - u64.from(bytes.len()))
+        }
+        if self.read == self.body.len() {
+            self.body.clear()
+            self.read = 0
+        } else if self.read >= self.unread() {
+            // Each byte that is moved stands for one that was read.
+            let count = self.unread()
+            self.body.as_mut_slice().copy_within(self.read..self.read + count, 0)
+            self.body.truncate(count)
+            self.read = 0
+        }
+        self.body.push_all(bytes)
+        Ok(())
+    }
+
+    pub fn end_body(self: &mut Self) -> Result[(), Malformed] {
+        if self.left is Some(left) && left > 0 {
+            fail Malformed.WrongLength
+        }
+        self.is_heard = true
+        Ok(())
+    }
+
+    pub fn unread(self: &Self) -> usize {
+        self.body.len() - self.read
+    }
+
+    /// Fills `into` from its start with the next of the body. 0 is its end, and `None` that nothing has come.
+    pub fn take(self: &mut Self, into: &mut [u8]) -> Option[Result[usize, HttpError]] {
+        let count = min(into.len(), self.unread())
+        if count > 0 || into.is_empty() {
+            into[..count].copy_from(&self.body[self.read..self.read + count])
+            self.read += count
+            return Some(Ok(count))
+        }
+        if self.is_heard {
+            return Some(Ok(0))
+        }
+        Some(Err(self.failure?))
+    }
+
+    /// Whether more of the body may be sent now: `None` where the other end has no room.
+    pub fn room(self: &Self, of_connection: i64) -> Option[Result[(), HttpError]] {
+        if self.failure is Some(error) {
+            return Some(Err(error))
+        }
+        let is_silent = self.rest is .Length(is_silent: true, ..) | .Unknown(true)
+        if is_silent || min(self.outbound, of_connection) > 0 { Some(Ok(())) } else { None }
+    }
+
+    /// Lets the other end's window grow by `count`, which may be below 0, and tells whether it may.
+    pub fn widen(self: &mut Self, count: i64) -> bool {
+        self.outbound += count
+        self.outbound <= WINDOW_MAX
+    }
+
+    /// Takes so many bytes from those that this end's message is to have.
+    pub fn count(self: &mut Self, count: usize) -> Result[(), HttpError] {
+        match self.rest {
+            .All => panic("a message starts before its body"),
+            .Unknown(..) => Ok(()),
+            .Nothing => if count == 0 { Ok(()) } else { fail HttpError.WrongLength },
+            .Length(left:, is_silent:) => {
+                if u64.from(count) > left {
+                    fail HttpError.WrongLength
+                }
+                let left = left - u64.from(count)
+                self.rest = Rest.Length(left:, is_silent:)
+                Ok(())
+            },
+        }
+    }
+}

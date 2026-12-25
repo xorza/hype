@@ -123,6 +123,7 @@ impl Client {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead(
             method:,
+            scheme: url.origin.scheme,
             target: url.target(),
             host: host.as_str(),
             headers:,
@@ -156,6 +157,7 @@ impl Client {
         let host = String.from(self.heap, &url.origin)
         let head = RequestHead(
             method:,
+            scheme: url.origin.scheme,
             target: url.target(),
             host: host.as_str(),
             headers:,

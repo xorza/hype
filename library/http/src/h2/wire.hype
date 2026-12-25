@@ -1,0 +1,200 @@
+//! Frames of HTTP/2 as lines of text, for the tests of one end by what the other says.
+//!
+//! A line is a kind with its flags, `end`, `open`, `ack`, `padded` or `priority` each behind a `+`, the number of the stream, and what
+//! the frame carries. Headers are `a=b;c=d`, those that go on in the next frame `+open`. A payload `#0a0b` is in digits of base 16,
+//! and `*9` nine bytes `x`.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.number.Parse
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use h2.frame.{
+    ACK, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PREFACE, PRIORITY,
+    number_of, put_number,
+}
+use h2.hpack.{Decoder, Encoder}
+use syntax.hex
+
+/// One end, which knows what the two have in their tables of headers.
+pub struct Wire { heap: Heap, encoder: Encoder, decoder: Decoder }
+
+comptime KINDS: Array[(name: &Str, kind: Kind), 11] = [
+    (name: "DATA", kind: Kind.Data),
+    (name: "HEADERS", kind: Kind.Headers),
+    (name: "PRIORITY", kind: Kind.Priority),
+    (name: "RESET", kind: Kind.Reset),
+    (name: "SETTINGS", kind: Kind.Settings),
+    (name: "PUSH", kind: Kind.PushPromise),
+    (name: "PING", kind: Kind.Ping),
+    (name: "GOAWAY", kind: Kind.GoAway),
+    (name: "WINDOW", kind: Kind.WindowUpdate),
+    (name: "CONTINUATION", kind: Kind.Continuation),
+    (name: "UNKNOWN", kind: Kind.Unknown),
+]
+
+impl Wire {
+    pub fn new(heap: Heap) -> Wire {
+        Wire(heap:, encoder: Encoder.new(heap), decoder: Decoder.new(heap))
+    }
+
+    /// The bytes of the frames that `lines` tell. `PREFACE` is what a client says first.
+    pub fn bytes(self: &mut Self, lines: &Str) -> Vec[u8] {
+        mut out = Vec.new(self.heap)
+        for line in lines.lines() {
+            if line == "PREFACE" {
+                out.push_all(PREFACE.as_bytes())
+            } else if !line.is_empty() {
+                self.put(line, &mut out)
+            }
+        }
+        out
+    }
+
+    fn put(self: &mut Self, line: &Str, out: &mut Vec[u8]) {
+        let (first: named, rest:) = split(line, " ")
+        let (first: stream, rest: carried) = split(rest, " ")
+        let (first: name, rest: flagged) = split(named, "+")
+        mut kind = Kind.Unknown
+        for known in &KINDS {
+            if known.name == name {
+                kind = known.kind
+            }
+        }
+        mut flags = if kind is .Headers | .Continuation | .PushPromise { END_HEADERS } else { 0 }
+        for flag in flagged.split("+") {
+            match flag {
+                "" => (),
+                "end" => flags |= END_STREAM,
+                "ack" => flags |= ACK,
+                "open" => flags &= 0xff - END_HEADERS,
+                "padded" => flags |= PADDED,
+                "priority" => flags |= PRIORITY,
+                _ => panic("no flag: ${flag}"),
+            }
+        }
+        mut payload: Vec[u8] = Vec.new(self.heap)
+        if carried.strip_prefix("#") is Some(digits) {
+            for nth in 0..digits.len() / 2 {
+                let byte = hex(&digits.as_bytes()[2 * nth..2 * nth + 2]) else { panic("digits") }
+                payload.push(u8.wrapping_from(byte))
+            }
+        } else if carried.strip_prefix("*") is Some(count) {
+            for _ in 0..number(count) {
+                payload.push(0x78)
+            }
+        } else {
+            match kind {
+                .Headers | .Continuation => for header in carried.split(";") {
+                    if !header.is_empty() {
+                        let (first: name, rest: value) = split(header, "=")
+                        self.encoder.put(name, value, &mut payload)
+                    }
+                },
+                .Settings => for setting in carried.split(";") {
+                    if !setting.is_empty() {
+                        let (first: name, rest: value) = split(setting, "=")
+                        payload.push_all(&[0, u8.wrapping_from(number(name))])
+                        put_number(&mut payload, number(value))
+                    }
+                },
+                .Reset | .WindowUpdate => put_number(&mut payload, number(carried)),
+                .GoAway => {
+                    let (first: last, rest: code) = split(carried, " ")
+                    put_number(&mut payload, number(last))
+                    put_number(&mut payload, number(code))
+                },
+                .Priority => {
+                    put_number(&mut payload, number(carried))
+                    payload.push(0)
+                },
+                _ => payload.push_all(carried.as_bytes()),
+            }
+        }
+        FrameHeader(length: payload.len(), kind:, flags:, stream: number(stream)).put(out)
+        out.push_all(payload.as_slice())
+    }
+
+    /// What frames say, a line for each. They are whole.
+    pub fn lines(self: &mut Self, bytes: &[u8]) -> String {
+        mut lines = String.new(self.heap)
+        mut left = bytes
+        if left.starts_with(PREFACE.as_bytes()) {
+            lines.append("PREFACE\n")
+            left = &left[PREFACE.len()..]
+        }
+        while !left.is_empty() {
+            let header = FrameHeader.parse(left)
+            let end = HEADER_LENGTH + header.length
+            self.tell(header, &left[HEADER_LENGTH..end], &mut lines)
+            lines.append("\n")
+            left = &left[end..]
+        }
+        lines
+    }
+
+    fn tell(self: &mut Self, header: FrameHeader, payload: &[u8], out: &mut String) {
+        for known in &KINDS {
+            if known.kind == header.kind {
+                out.append(known.name)
+            }
+        }
+        if header.kind is .Data | .Headers && header.has(END_STREAM) {
+            out.append("+end")
+        }
+        if header.kind is .Settings | .Ping && header.has(ACK) {
+            out.append("+ack")
+        }
+        if header.kind is .Headers | .Continuation && !header.has(END_HEADERS) {
+            out.append("+open")
+        }
+        out.append(" ${header.stream}")
+        match header.kind {
+            .Headers => {
+                mut separator = " "
+                let decoded = self.decoder.decode(payload, |name, value| {
+                    out.append(separator)
+                    separator = ";"
+                    out.append(text(name))
+                    out.append("=")
+                    out.append(text(value))
+                })
+                if decoded is .Err(_) {
+                    panic("no headers")
+                }
+            },
+            .Settings => for nth in 0..payload.len() / 6 {
+                let setting = &payload[6 * nth..6 * nth + 6]
+                let separator = if nth == 0 { " " } else { ";" }
+                out.append("${separator}${number_of(&setting[..2])}=${number_of(&setting[2..])}")
+            },
+            .Reset | .WindowUpdate => out.append(" ${number_of(payload)}"),
+            .GoAway => out.append(" ${number_of(&payload[..4])} ${number_of(&payload[4..8])}"),
+            .Data if payload.len() > 40 => out.append(" *${payload.len()}"),
+            _ if payload.is_empty() => (),
+            _ => {
+                out.append(" ")
+                out.append(text(payload))
+            },
+        }
+    }
+}
+
+/// What stands before the first `by`, and behind it, which is empty where there is none.
+fn split(text: &Str, by: &Str) -> (first: &Str, rest: &Str) from text {
+    match text.split_once(by) {
+        Some(parts) => (first: parts.before, rest: parts.after),
+        None => (first: text, rest: ""),
+    }
+}
+
+fn number(text: &Str) -> u32 {
+    u32.parse(text) catch _ { panic("no number: ${text}") }
+}
+
+fn text(bytes: &[u8]) -> &Str {
+    Str.from_bytes(bytes) else { "?" }
+}

@@ -60,6 +60,13 @@ impl Scheme {
         }
     }
 
+    pub fn name(self: Self) -> &Str {
+        match self {
+            .Http => "http",
+            .Https => "https",
+        }
+    }
+
     pub fn of(name: &Str) -> Option[Scheme] {
         if name.eq_ignoring_ascii_case("http") {
             Some(Scheme.Http)
@@ -147,11 +154,7 @@ impl Url {
 /// The text it is of, but for what is left out. One that names the scheme's own port does not show it.
 impl Show for Url {
     fn show(self: &Self, out: &mut Writer) {
-        let scheme = match self.origin.scheme {
-            .Http => "http",
-            .Https => "https",
-        }
-        out.write("${scheme}://${self.origin}${self.target}")
+        out.write("${self.origin.scheme.name()}://${self.origin}${self.target}")
     }
 }
 
