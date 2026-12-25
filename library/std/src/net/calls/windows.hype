@@ -25,6 +25,9 @@ comptime INVALID_SOCKET = 0xffff_ffff_ffff_ffff_usize
 comptime SOL_SOCKET = 0xffff_i32
 comptime SO_UPDATE_ACCEPT_CONTEXT = 0x700b_i32
 comptime SO_UPDATE_CONNECT_CONTEXT = 0x7010_i32
+comptime POLLRDNORM = 0x100_u64
+/// Where it is told, in the 16 bits after those of what is asked.
+comptime POLLHUP: u64 = 2 << 16
 /// Gives the address of a function by its number.
 comptime SIO_GET_EXTENSION_FUNCTION_POINTER = 0xc800_0006_u32
 /// [`ConnectEx`](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex)'s number,
@@ -172,6 +175,14 @@ pub unsafe fn ask_read(socket: usize, into: &mut [u8], overlapped: *mut u8) -> R
     mut flags = 0_u32
     let at = buffer.as_slice().as_ptr()
     unsafe { asked(ws2_32.WSARecv(socket, at, 1, 0, &mut flags, overlapped, 0) == 0, overlapped) }
+}
+
+/// Whether the other end of a connection has written its last.
+pub unsafe fn has_ended(socket: usize) -> bool {
+    // A `WSAPOLLFD`: the socket, what is asked of it and what is told.
+    mut asked = [u64.from(socket), POLLRDNORM]
+    let count = unsafe { ws2_32.WSAPoll(asked.as_mut_slice().as_mut_ptr(), 1, 0) }
+    count == 1 && asked[1] & POLLHUP != 0
 }
 
 /// Asks to write the bytes, or as many of the first as one call takes.

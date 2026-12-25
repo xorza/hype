@@ -72,6 +72,7 @@ pub unsafe extern "ws2_32.dll" fn WSARecv(
     overlapped: *mut u8,
     called: usize,
 ) -> i32
+pub unsafe extern "ws2_32.dll" fn WSAPoll(asked: *mut u64, count: u32, ms: i32) -> i32
 pub unsafe extern "ws2_32.dll" fn WSASend(
     socket: usize,
     buffers: *u64,

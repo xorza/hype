@@ -9,6 +9,7 @@ use platform.kernel32
 use tasks.run.end_turn
 use tasks.source.Source
 use tasks.task.Task
+use tasks.timers.{Calls, NEVER, Timer}
 use tasks.worker.Worker
 
 /// It starts with what the system knows it by, an `OVERLAPPED`, and lies in the frame of who asked until
@@ -16,8 +17,8 @@ use tasks.worker.Worker
 @layout(c)
 pub struct Operation {
     overlapped: Array[u64, 4],
-    source: *mut Source,
-    task: *mut Task,
+    pub source: *mut Source,
+    pub task: *mut Task,
     is_done: bool,
 }
 
@@ -34,23 +35,49 @@ impl Operation {
     /// the socket.
     pub async unsafe fn wait(at: *mut Operation) -> usize {
         unsafe {
+            Operation.wait_until(at, NEVER).await().drop()
+            (*(*at).source).number
+        }
+    }
+
+    /// As `wait`, or until a time of the scheduler's: whether the system is done with it.
+    pub async unsafe fn wait_until(at: *mut Operation, until_ns: i64) -> bool {
+        unsafe {
             let source = (*at).source
             let task = (*at).task
+            let scheduler = &*(*task).scheduler
+            mut timer = Timer.new(until_ns, Calls.Task(task))
+            let timer: *mut Timer = &mut timer
+            if until_ns != NEVER {
+                scheduler.set(timer, (*task).worker)
+            }
             Task.outside(&*task).add(1).drop()
             defer Task.outside(&*task).sub(1).drop()
             mut is_canceled = false
             loop {
                 if Source.locked(source, || unsafe { (*at).is_done }) {
-                    return (*source).number
+                    if until_ns != NEVER {
+                        scheduler.unset(timer)
+                    }
+                    return true
+                }
+                if until_ns != NEVER && !scheduler.is_set(timer) {
+                    return false
                 }
                 if !is_canceled && Task.is_stopped(task) {
                     is_canceled = true
-                    // It finds none where the operation has just ended, which is told all the same.
-                    let socket = isize.wrapping_from((*source).number)
-                    kernel32.CancelIoEx(socket, at.cast()).drop()
+                    Operation.cancel(at)
                 }
                 end_turn().await()
             }
+        }
+    }
+
+    /// Asks the system to end it. It finds none where the operation has just ended, which is told all the same.
+    pub unsafe fn cancel(at: *mut Operation) {
+        unsafe {
+            let socket = isize.wrapping_from((*(*at).source).number)
+            kernel32.CancelIoEx(socket, at.cast()).drop()
         }
     }
 

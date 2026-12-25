@@ -101,9 +101,44 @@ pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result
         if into.is_empty() {
             return Ok(0)
         }
-        mut operation = Operation.new(source, this_task().await())
+        let socket = (*source).number
+        let task = this_task().await()
+        mut operation = Operation.new(source, task)
         let at: *mut Operation = &mut operation
-        end(at, windows.ask_read((*source).number, into, at.cast())).await()
+        let asked = windows.ask_read(socket, into, at.cast())
+        if (*source).family != Family.Unix || asked is Err(_) || !misses_end(at).await() {
+            return end(at, asked).await()
+        }
+        Operation.cancel(at)
+        match end(at, asked).await() {
+            Err(.Stopped) => { },
+            read => return read,
+        }
+        operation = Operation.new(source, task)
+        end(at, windows.ask_read(socket, into, at.cast())).await()
+    }
+}
+
+/// After how long a read over a path that waits is looked at first.
+comptime LOOK_AFTER_NS = 1_000_000_i64
+
+/// Waits until a read over a path is done, or the other end has written its last, which it gives. Windows
+/// leaves a read waiting for good where that happens just as it is asked, and tells of the end all the same: a read
+/// that is asked from then on ends at once. It is looked at after twice as long each time, so it is found no
+/// later than after as long again, and one that waits long costs a few looks.
+async unsafe fn misses_end(at: *mut Operation) -> bool {
+    unsafe {
+        let socket = (*(*at).source).number
+        let scheduler = &*(*(*at).task).scheduler
+        mut look_ns = LOOK_AFTER_NS
+        while !windows.has_ended(socket) {
+            let now = scheduler.now_ns()
+            if Operation.wait_until(at, now + look_ns).await() {
+                return false
+            }
+            look_ns *= 2
+        }
+        true
     }
 }
 

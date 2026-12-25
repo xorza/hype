@@ -15,3 +15,5 @@
   Made.made(heap)` are taken. `DESIGN.md` says that an argument left out in an expression is inferred.
 - **A `return` of a loop's variant is refused where the enum is a `Result`.** In a trait's default body, `return v(comptime for f in v.fields { … })`
   within `comptime for v in Self.variants` is "an error is returned by `fail`, as `fail e` in place of `Err(e)`" in the impl for `Result[T, E]`.
+- **On Windows all the connections a program makes share the ports the system gives by itself.** The socket is bound to a port of its own before
+  it is connected, so after some 16000 connections in two minutes, to however many addresses, `Net.connect_to` is "the address is in use".
