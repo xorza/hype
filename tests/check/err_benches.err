@@ -1,39 +1,39 @@
-src/main.hype:9:21: error: a bench stands in a module, and in no other item
+src/main.hype:10:21: error: a bench stands in a module, and in no other item
 trait Seen { bench "in a trait" { } }
                     ^^^^^^^^^^
-src/main.hype:11:22: error: a bench stands in a module, and in no other item
+src/main.hype:12:22: error: a bench stands in a module, and in no other item
 impl Hidden { bench "in an impl" { } }
                      ^^^^^^^^^^
-src/main.hype:15:8: error: `twice` is already declared
-bench "twice" { }
+src/main.hype:16:8: error: `twice` is already declared
+bench "twice" fn(bench: Bench) { }
        ^^^^^
-src/main.hype:13:8: note: declared here
-bench "twice" { }
+src/main.hype:14:8: note: declared here
+bench "twice" fn(bench: Bench) { }
        ^^^^^
-src/main.hype:19:8: error: `of a test` is already declared
-bench "of a test" { }
+src/main.hype:20:8: error: `of a test` is already declared
+bench "of a test" fn(bench: Bench) { }
        ^^^^^^^^^
-src/main.hype:17:7: note: declared here
+src/main.hype:18:7: note: declared here
 test "of a test" { }
       ^^^^^^^^^
-src/main.hype:21:1: error: a bench takes no marker
+src/main.hype:22:1: error: a bench takes no marker
 @inline
 ^^^^^^^
-src/main.hype:24:1: error: a bench takes no marker
+src/main.hype:25:1: error: a bench takes no marker
 @cases(3)
 ^^^^^^^^^
-src/main.hype:27:33: error: `missing` is not declared
-bench "no name of the module" { missing() }
-                                ^^^^^^^
-src/main.hype:31:26: error: `word` is there only where `bench` holds, which is not known here
+src/main.hype:28:50: error: `missing` is not declared
+bench "no name of the module" fn(bench: Bench) { missing() }
+                                                 ^^^^^^^
+src/main.hype:32:26: error: `word` is there only where `bench` holds, which is not known here
 test "does not see it" { word().drop() }
                          ^^^^
 src/text.hype:3:8: note: declared here
 pub fn word() -> u8 { 1 }
        ^^^^
-src/main.hype:40:16: error: `both` is there only where `test || bench` holds, which is not known here
+src/main.hype:41:16: error: `both` is there only where `test || bench` holds, which is not known here
 fn program() { both().drop() }
                ^^^^
-src/main.hype:34:4: note: declared here
+src/main.hype:35:4: note: declared here
 fn both() -> u8 { 1 }
    ^^^^

@@ -1,0 +1,30 @@
+src/main.hype:18:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
+bench "takes nothing" { }
+       ^^^^^^^^^^^^^
+src/main.hype:20:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
+bench "takes the heap alone" fn(heap: Heap) { }
+       ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
+bench "takes two" fn(a: Bench, b: Bench) { a.run(|| { }) }
+       ^^^^^^^^^
+src/main.hype:24:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
+bench "takes a number" fn(bench: Bench, a: u8) { bench.run(|| a) }
+       ^^^^^^^^^^^^^^
+src/main.hype:26:8: error: a bench takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing
+bench "returns a number" fn(bench: Bench) -> u8 { 1 }
+       ^^^^^^^^^^^^^^^^
+src/main.hype:28:8: error: the error a bench returns is printed, and `Bare` has no impl of `Show`
+bench "fails by what is not shown" fn(bench: Bench) -> Result[(), Bare] { Ok(()) }
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:30:8: error: a bench uses `Own`, and no impl of `Own` is marked `@default`, which the program would start with
+bench "has an effect of its own" fn(bench: Bench) uses Own { }
+       ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:34:5: error: `bench` was moved, and holds no value here
+    bench.run(|| { })
+    ^^^^^
+src/main.hype:33:5: note: moved here
+    bench.run(|| { })
+    ^^^^^
+src/main.hype:37:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+test "is no bench" fn(bench: Bench) { }
+      ^^^^^^^^^^^

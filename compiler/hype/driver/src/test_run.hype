@@ -50,7 +50,7 @@ pub struct TestOptions {
 }
 
 /// How long a test runs before it is named, as Cargo names one.
-comptime SLOW_S = 60_i64
+pub comptime SLOW_S = 60_i64
 /// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
 /// run for nothing, so more of them gain little.
 comptime TRIES_MAX = 16_usize

@@ -13,6 +13,7 @@ use mir.{
 }
 use program.{NO_ARGS, Program}
 use program.adt.{result_variants, variant_field_ty}
+use program.bench.bench_ty
 use program.def.DefId
 use program.entry.StartError
 use program.instance.{Instance, InstanceId}
@@ -291,7 +292,7 @@ impl CaseArgs {
 
 /// What the start of a run calls.
 pub struct StartOf {
-    /// A `main` or a test.
+    /// A `main`, a test or a bench.
     pub called: InstanceId,
     /// The error it may return.
     pub error: Option[StartError],
@@ -332,6 +333,7 @@ pub fn of_start(program: &mut Program, started: &StartOf, env: Option[TyId], nod
         .map(|nth| called_mir.locals[Mir.param(nth)].ty)
         .collect(program.heap)
     let heap = program.lang.get(LangItem.Heap)
+    let bench = bench_ty(program)
     mut given = Vec.new(program.heap)
     mut args = Vec.new(program.heap)
     for nth in 0..tys.len() {
@@ -353,6 +355,14 @@ pub fn of_start(program: &mut Program, started: &StartOf, env: Option[TyId], nod
                 args.push(Operand.Move(arg))
             },
             .Adt(def:, ..), _ if Some(def) == heap => args.push(Operand.Move(arg)),
+            _, _ if Some(ty) == bench => {
+                let heap = mir.push_local(heap_ty(program))
+                let made = BlockId.new(mir.blocks.len() + 1)
+                let asked = [Operand.Move(heap)]
+                let make = lang_call(&mut mir, program, LangItem.BenchOf, &asked, arg, made)
+                mir.push_block(&[], make, node).drop()
+                args.push(Operand.Move(arg))
+            },
             _, Some(cases) => {
                 let heap = mir.push_local(heap_ty(program))
                 let made_by = given_cases(program.heap, &mut mir, env)
@@ -498,8 +508,7 @@ pub fn of_async_start(
 
 /// The body of what an executable of `tests` starts at, each by its name and what runs it:
 /// it asks the library's `is_test` for one after another, and gives the status of the first
-/// it is true for. Where it is for none, the library's `no_test` says so, and the status is
-/// 1.
+/// it is true for. Where it is for none, the library's `no_test` says so and gives the status.
 pub fn of_tests(
     program: &mut Program,
     tests: &[(name: ValueId, instance: InstanceId)],
@@ -508,10 +517,9 @@ pub fn of_tests(
     mut mir = empty(program.heap, 0)
     let status = mir.push_local(program.types.intern(TyKind.Int(U8)))
     let is_run = mir.push_local(program.types.intern(TyKind.Bool))
-    let unit = mir.push_local(program.types.intern(TyKind.Unit))
     let count = tests.len()
-    // Three blocks a test, then two for none, and the end.
-    let ended = BlockId.new(3 * count + 2)
+    // Three blocks a test, then one for none, and the end.
+    let ended = BlockId.new(3 * count + 1)
     for nth in 0..tests.len() {
         let (name:, instance: start) = tests[nth]
         let told = BlockId.new(3 * nth + 1)
@@ -530,11 +538,8 @@ pub fn of_tests(
         let call = Terminator.Call(callee: Callee.Instance(start), args:, dest: status, next: ended)
         mir.push_block(&[], call, node).drop()
     }
-    let told = BlockId.new(3 * count + 1)
-    let tell = lang_call(&mut mir, program, LangItem.NoTest, &[], unit, told)
+    let tell = lang_call(&mut mir, program, LangItem.NoTest, &[], status, ended)
     mir.push_block(&[], tell, node).drop()
-    let end = Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 1)))
-    mir.push_block(&[end], Terminator.Goto(ended), node).drop()
     mir.push_block(&[], Terminator.Return, node).drop()
     mir
 }

@@ -616,7 +616,7 @@ impl LangShapes {
         // What an executable of tests asks whether to run the one named.
         self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")
         // What it calls where it ran none.
-        self.function(LangItem.NoTest, "no_test", "fn no_test()")
+        self.function(LangItem.NoTest, "no_test", "fn no_test() -> u8")
         // What the cases of a test are run by: `Cases` is what the library names so.
         self.function(
             LangItem.TestCases,
@@ -629,6 +629,8 @@ impl LangShapes {
             "made_value",
             "fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T",
         )
+        // What makes what times a bench: `Bench` is what the library names so.
+        self.function(LangItem.BenchOf, "bench_of", "fn bench_of(heap: Heap) -> Bench")
         self.begin(LangItem.Parse, DefKind.Trait, "parse", "Parse")
         self.assoc("Error")
         let params = [self.field("text", text)]

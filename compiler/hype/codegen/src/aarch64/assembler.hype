@@ -383,6 +383,7 @@ impl Machine for A64Assembler {
             .Load(access:, from:) => self.load_from(access, from, places, result),
             .Store(access:, to:, ..) => self.store_to(access, to, places),
             .Copy(size:, ..) => self.copy(places[0], places[1], size),
+            .Hidden(..) => self.push(mov(given(result), word(places[0]))),
             .AtomicLoad(..) => self.push(Inst.Ldar(rt: given(result), base: word(places[0]))),
             .AtomicStore(..) => {
                 self.push(Inst.Stlr(rt: word(places[1]), base: word(places[0])))

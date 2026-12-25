@@ -107,10 +107,13 @@ impl LangError {
                     .Parse => "a number is read by the item",
                     .EntryError(.Main) => { "the error `main` returns is printed by the item" },
                     .EntryError(.Test) => { "the error a test returns is printed by the item" },
+                    .EntryError(.Bench) => "the error a bench returns is printed by the item",
                     .AsyncEntry(.Main) => "a `main` that may wait is run by the item",
                     .AsyncEntry(.Test) => "a test that may wait is run by the item",
+                    .AsyncEntry(.Bench) => "a bench that may wait is run by the item",
                     .Test => "a run of the tests calls the item",
                     .Cases => "the cases of a test are run by the item",
+                    .Bench => "what times a bench is made by the item",
                 }
                 (
                     message: String.from(
@@ -196,4 +199,6 @@ pub enum LangUse {
     Test,
     /// It makes the cases of a test, or a value one is given.
     Cases,
+    /// It makes what times a bench.
+    Bench,
 }

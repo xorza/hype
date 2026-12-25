@@ -1058,7 +1058,7 @@ impl Program {
         self.packages[package].tests.as_ref()
     }
 
-    /// Whether a module of a package has a test, whatever runs it.
+    /// Whether a module of a package has a test or a bench, whatever runs it.
     export fn has_tests(self: &Self, package: PackageId) -> bool {
         self.modules.iter().any(|module| module.package == package && !module.tests.is_empty())
     }

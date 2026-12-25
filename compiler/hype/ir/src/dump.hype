@@ -165,6 +165,7 @@ impl Dump {
                 self.out.append("Copy[${size}](")
                 self.pair(to, from)
             },
+            .Hidden(at) => self.unary("Hidden", at),
             .AtomicLoad(at) => self.unary("AtomicLoad", at),
             .AtomicStore(at:, value:) => {
                 self.out.append("AtomicStore(")

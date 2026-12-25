@@ -11,7 +11,7 @@ library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i
 library_internals/src/main.hype:21:22: error: `now_ns` is private to its package
     let now = system.now_ns()
                      ^^^^^^
-library/std/src/platform/system.hype:455:15: note: declared here
+library/std/src/platform/system.hype:457:15: note: declared here
 pub unsafe fn now_ns() -> i64 {
               ^^^^^^
 library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
@@ -23,7 +23,7 @@ pub(parent) unsafe fn now_ns() -> i64 {
 library_internals/src/main.hype:23:12: error: `shared_word` is private to its package
     system.shared_word(system.FREE).add(1).drop()
            ^^^^^^^^^^^
-library/std/src/platform/system.hype:202:15: note: declared here
+library/std/src/platform/system.hype:204:15: note: declared here
 pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
               ^^^^^^^^^^^
 library_internals/src/main.hype:23:31: error: `FREE` is private to its package
@@ -35,7 +35,7 @@ pub comptime FREE = 5_usize
 library_internals/src/main.hype:24:22: error: `is_same_variable` is private to its package
     let has = system.is_same_variable("a".as_bytes(), "b".as_bytes())
                      ^^^^^^^^^^^^^^^^
-library/std/src/platform/system.hype:225:8: note: declared here
+library/std/src/platform/system.hype:227:8: note: declared here
 pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
        ^^^^^^^^^^^^^^^^
 --- status 1

@@ -81,6 +81,9 @@ export enum Op {
     Store(access: Access, to: Address, value: ValueId),
     /// Copies bytes between two addresses, which are equal or whose bytes are apart.
     Copy(to: ValueId, from: ValueId, size: u64),
+    /// The address itself, of which nothing is known, nor of what is there: who hides it may have written
+    /// anything.
+    Hidden(at: ValueId),
     /// The word at an address, read at once. It and the two after it run in one order for every
     /// thread.
     AtomicLoad(at: ValueId),
@@ -441,6 +444,7 @@ impl Op {
             .FloatToInt(value:, ..) |
             .FloatToFloat(value) |
             .Bits(value) |
+            .Hidden(value) |
             .AtomicLoad(value) => Operands.one(value),
             .Load(from:, ..) => Operands.address(from),
             .Store(to:, value:, ..) => {
@@ -489,6 +493,7 @@ impl Op {
                 Op.Store(access:, to: to.by(now), value: now(value))
             },
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
+            .Hidden(at) => Op.Hidden(now(at)),
             .AtomicLoad(at) => Op.AtomicLoad(now(at)),
             .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
             .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),

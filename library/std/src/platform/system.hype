@@ -177,7 +177,7 @@ pub unsafe fn forget_faults() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and four that are the library's.
+/// where the environment's are, a null after them, and five that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words = unsafe { start_data() }
     comptime if target.os == Os.Windows {
@@ -197,6 +197,8 @@ pub comptime PANICKING = 4_usize
 pub comptime FREE = 5_usize
 /// Where the scheduler of tasks is, 0 until something asks for it.
 pub comptime SCHEDULER = 6_usize
+/// How many blocks the heap was asked for, in an executable of benches alone.
+pub comptime ALLOCATIONS = 7_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {

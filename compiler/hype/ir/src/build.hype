@@ -1409,6 +1409,10 @@ impl Building {
                 return Ok(true)
             },
             .CurrentTask => TASK,
+            .HiddenAddress => {
+                let at = self.scalar(args[0]).value
+                self.push(Op.Hidden(at), Class.Word)
+            },
             .AtomicLoad => {
                 let at = self.scalar(args[0]).value
                 self.push(Op.AtomicLoad(at), Class.Word)

@@ -1,8 +1,11 @@
 //- package
-name = "hype.core"
+name = "corpus.err_benches"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
 //- main
 // What is no bench: one in another item, one with a marker, and one of a name that is taken. The body of
 // one is checked as any is.
+use std.bench.Bench
 use text.word
 
 effect Clock { fn now(self: &mut Self) -> i64 }
@@ -13,30 +16,30 @@ trait Seen { bench "in a trait" { } }
 
 impl Hidden { bench "in an impl" { } }
 
-bench "twice" { }
+bench "twice" fn(bench: Bench) { }
 
-bench "twice" { }
+bench "twice" fn(bench: Bench) { }
 
 test "of a test" { }
 
-bench "of a test" { }
+bench "of a test" fn(bench: Bench) { }
 
 @inline
-bench "with a hint" { }
+bench "with a hint" fn(bench: Bench) { }
 
 @cases(3)
-bench "with cases" fn(a: u8) { }
+bench "with cases" fn(bench: Bench) { }
 
-bench "no name of the module" { missing() }
+bench "no name of the module" fn(bench: Bench) { missing() }
 
-bench "sees what is built for it" { word().drop() }
+bench "sees what is built for it" fn(bench: Bench) { bench.run(|| word()) }
 
 test "does not see it" { word().drop() }
 
 @when(test || bench)
 fn both() -> u8 { 1 }
 
-bench "sees what is built for both" { both().drop() }
+bench "sees what is built for both" fn(bench: Bench) { both().drop() }
 
 test "sees it too" { both().drop() }
 

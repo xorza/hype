@@ -1,0 +1,3 @@
+src/main.hype:7:4: error: `@lang(bench_of)` marks an item of another shape: `bench_of` is the function `fn bench_of(heap: Heap) -> Bench`
+fn bench_of(a: u8) -> u8 { a }
+   ^^^^^^^^

@@ -1,35 +1,53 @@
-//! What an executable of a package's tests runs: the one its argument names.
+//! What an executable of a package's tests or of its benches runs: the one its argument names. That of
+//! benches prints their names where it has none.
 
 use core.text_buffer.show_buffered
 use platform.system
 
-/// Whether the test `name` is the one to run.
+/// What begins a line that `hype bench` reads, a zero byte, as a bench may print too.
+pub comptime LINE_START = "\u{0}"
+
+/// Whether the test or the bench `name` is the one to run.
 @lang(is_test)
 fn is_test(name: &Str) -> bool {
-    asked() == name.as_bytes()
-}
-
-/// Says that no test is the one to run.
-@lang(no_test)
-fn no_test() {
-    match Str.from_bytes(asked()) {
-        Some(name) => {
-            if name.is_empty() {
-                tell("error: an executable of tests takes the name of a test\n")
-            } else {
-                tell("error: no test `${name}`\n")
-            }
-        },
-        None => tell("error: the name of a test is UTF-8\n"),
+    comptime if bench {
+        if !is_asked() {
+            print(1, "${LINE_START}${name}\n")
+            return false
+        }
     }
+    is_asked() && asked() == name.as_bytes()
 }
 
-/// The argument after the program's name, or nothing where there is none. Those after it are for the cases of
-/// the test.
+/// Says that none is the one to run, and gives the status.
+@lang(no_test)
+fn no_test() -> u8 {
+    comptime if bench {
+        if !is_asked() {
+            return 0
+        }
+    }
+    let kind = comptime if bench { "bench" } else { "test" }
+    if !is_asked() {
+        print(2, "error: an executable of tests takes the name of a test\n")
+    } else if Str.from_bytes(asked()) is Some(name) {
+        print(2, "error: no ${kind} `${name}`\n")
+    } else {
+        print(2, "error: the name of a ${kind} is UTF-8\n")
+    }
+    1
+}
+
+fn is_asked() -> bool {
+    unsafe { system.start_words().read() > 1 }
+}
+
+/// The argument after the program's name, which there is. Those after it are for the cases of the test.
 fn asked() -> &[u8] {
-    unsafe { if system.start_words().read() > 1 { system.arg(1) } else { "".as_bytes() } }
+    unsafe { system.arg(1) }
 }
 
-fn tell(text: Fmt) {
-    show_buffered(text, |text| unsafe { system.print(2, text) } catch _ { })
+/// Who runs it may not read what it prints.
+pub fn print(stream: i32, text: Fmt) {
+    show_buffered(text, |text| unsafe { system.print(stream, text) } catch _ { })
 }

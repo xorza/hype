@@ -156,7 +156,7 @@ pub enum Intrinsic {
 
 impl Intrinsic {
     /// The words `start_data` gives.
-    pub const START_WORDS: u64 = 7;
+    pub const START_WORDS: u64 = 8;
 
     /// What `random_word` gives where no system is asked: the first digits of pi.
     pub const FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3;

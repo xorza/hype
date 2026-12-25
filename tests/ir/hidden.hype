@@ -1,0 +1,48 @@
+//- package
+name = "corpus.hidden"
+unsafe = true
+//- main
+// An address that is hidden: nothing is known of it, nor of what is there after.
+@intrinsic
+fn hidden_address(at: *mut u8) -> *mut u8
+
+@intrinsic
+fn forget[T](value: T)
+
+@inline
+fn hidden[T](value: T) -> T {
+    mut value = value.move()
+    let at: *mut T = &mut value
+    let at: *mut T = hidden_address(at.cast()).cast()
+    let given = unsafe { at.read() }
+    forget(value.move())
+    given.move()
+}
+
+// The sum of two numbers is known, and that of a hidden one is not.
+@cold fn known() -> u32 { 2 + 3 }
+
+@cold fn of_hidden() -> u32 { hidden(2_u32) + 3 }
+
+// It stays though nobody reads what it gives.
+@cold fn for_nothing(n: u32) { hidden(n * 3).drop() }
+
+// What is behind a reference may have changed.
+@cold fn behind(n: &mut u32) -> u32 {
+    *n = 7
+    let n = hidden(n)
+    *n + 1
+}
+
+// By the table, as nothing is known of the closure.
+@cold fn called(f: &mut fn() -> u32) -> u32 {
+    let f = hidden(f)
+    f()
+}
+
+fn main() {
+    mut n = 1_u32
+    for_nothing(n)
+    n += known() + of_hidden() + behind(&mut n) + called(&mut || 5)
+    if n == 0 { loop { } }
+}

@@ -262,6 +262,7 @@ fn class_of(inst: Inst) -> Class {
         .Compare(..) |
         .Extend(..) |
         .FloatToInt(..) |
+        .Hidden(..) |
         .AtomicLoad(..) |
         .AtomicSwap(..) |
         .AtomicCompareSwap(..) |

@@ -524,6 +524,9 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
         },
+        .HiddenAddress, None => {
+            generics.is_empty() && params == &[bytes] && ret == bytes && safety == Safety.Safe
+        },
         .AtomicLoad, None => {
             generics.is_empty() && params == &[word_ptr] && ret == word && safety == Safety.Unsafe
         },

@@ -19,6 +19,15 @@ impl Outcome {
         self.ended == Ended.Exited(0)
     }
 
+    /// Writes what it wrote under the name of its test, and how it ended where that says something.
+    pub fn show(self: &Self, heap: Heap, out: &mut String) {
+        self.output.show(heap, out)
+        self.error.show(heap, out)
+        if self.ended != PANICKED && self.ended != FAILED {
+            out.append("    ended by ${self.ended}\n")
+        }
+    }
+
     /// Whether both fail alike: by one status or signal, and where that is a panic's, at one place.
     pub fn is_like(self: &Self, heap: Heap, other: &Outcome) -> bool {
         self.ended == other.ended &&
@@ -27,8 +36,7 @@ impl Outcome {
 
     /// What stands before the first `: panic: ` it wrote: the file, the line and the column.
     fn panic_place(self: &Self, heap: Heap) -> Option[String] {
-        let text = readable(heap, self.error.kept(heap).as_slice())
-        for line in text.as_str().lines() {
+        for line in self.error.text(heap).as_str().lines() {
             if line.find(": panic: ") is Some(at) {
                 return Some(String.from(heap, &line[..at]))
             }
@@ -110,6 +118,15 @@ impl Tail {
         if len > KEPT_MAX { len - KEPT_MAX } else { 0 }
     }
 
+    /// Whether every byte that was written is kept.
+    pub fn is_whole(self: &Self) -> bool {
+        self.dropped + self.excess() == 0
+    }
+
+    pub fn text(self: &Self, heap: Heap) -> String {
+        readable(heap, self.kept(heap).as_slice())
+    }
+
     /// The last bytes, `KEPT_MAX` at most.
     fn kept(self: &Self, heap: Heap) -> Vec[u8] {
         mut kept = Vec.from_slice(heap, &self.parts[1 - self.last][self.excess()..])
@@ -123,8 +140,7 @@ impl Tail {
         if before > 0 {
             out.append("    ... ${before} bytes before\n")
         }
-        let text = readable(heap, self.kept(heap).as_slice())
-        for line in text.as_str().lines() {
+        for line in self.text(heap).as_str().lines() {
             out.append("    ${line}\n")
         }
     }
@@ -211,11 +227,7 @@ impl TestReport {
                     text.append(" with --seed ${seed}")
                 }
                 text.append("\n")
-                outcome.output.show(self.heap, &mut text)
-                outcome.error.show(self.heap, &mut text)
-                if outcome.ended != PANICKED && outcome.ended != FAILED {
-                    text.append("    ended by ${outcome.ended}\n")
-                }
+                outcome.show(self.heap, &mut text)
                 case_note(case, &mut text)
             },
             .NotRun(cause) => {

@@ -183,7 +183,8 @@ impl Writer {
             .Copy(to:, size:, ..) => {
                 self.write(Some(Written(to: self.address(Address.of(to)), size:)))
             },
-            // What another thread did before is seen after it.
+            // What another thread did before is seen after an atomic operation.
+            .Hidden(..) |
             .AtomicLoad(..) |
             .AtomicStore(..) |
             .AtomicSwap(..) |

@@ -21,6 +21,9 @@ struct Runtime { pools: u64 }
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut u8] {
     unsafe {
+        comptime if bench {
+            system.shared_word(system.ALLOCATIONS).add(1).drop()
+        }
         match started(state) {
             Some(all) => pools.alloc(all, pool_here(), SystemPages(), size, align),
             None => None,

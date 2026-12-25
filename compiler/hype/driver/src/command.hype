@@ -53,6 +53,14 @@ pub enum Command {
         only: Option[&Str],
         options: TestOptions,
     ),
+    /// Time a package's benches on this machine.
+    Bench(
+        package: &Str,
+        /// As that of `Test`.
+        only: Option[&Str],
+        /// The executable of an older build, whose benches run in turns with these.
+        against: Option[&Str],
+    ),
     /// Make a package of a repository a dependency of what lies in the current folder.
     Add(wanted: Wanted),
     /// Move what the current folder's package or workspace depends on to newer versions.
@@ -148,6 +156,7 @@ pub comptime USAGE: &Str = "
       build        Compile a package's program to an executable
       run          Build a package's program for this machine and run it
       test         Run a package's tests on this machine
+      bench        Time a package's benches on this machine
       fmt          Write a package's files in the one style, and name those that change
       add          Make a package of a repository a dependency: hype add <address> [folder]
       update       Move dependencies to their newest versions: hype update [name]...
@@ -172,6 +181,11 @@ pub comptime USAGE: &Str = "
       --seed <number>         Where the numbers begin that a test's values and its random numbers
                               are made of: at one of its own where none is given
       --times <count>         How many times as many cases a test runs as its `@cases` states
+
+    Options of bench:
+      --only <text>           The benches to run, as of test
+      --against <path>        An executable of an older build, a copy of build/<target>/<name>.bench:
+                              its benches run in turns with these, and what changed is told
 
     Options of fmt:
       --check                 Write nothing, and fail where a file would change
@@ -203,6 +217,7 @@ struct Arguments {
     is_check: bool,
     is_input: bool,
     only: Option[&Str],
+    against: Option[&Str],
     jobs: Option[usize],
     seed: Option[u64],
     times: Option[u32],
@@ -262,6 +277,11 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
             let options = TestOptions(jobs: given.jobs, seed: given.seed, times: given.times else 1)
             Ok(Command.Test(package:, only: given.only, options:))
         },
+        "bench" => {
+            let given = arguments(rest, Kind.Bench)?
+            let package = given.package else "."
+            Ok(Command.Bench(package:, only: given.only, against: given.against))
+        },
         "add" => {
             let given = arguments(rest, Kind.Add)?
             let repository = given.package else { fail UsageError.NoRepository }
@@ -305,7 +325,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
 
 /// The commands whose arguments are a package and options.
 @derive(Copy, Eq)
-enum Kind { Check, Build, Run, Test, Format, Add, Help }
+enum Kind { Check, Build, Run, Test, Bench, Format, Add, Help }
 
 impl Kind {
     fn takes(self: Self, option: &Str) -> bool {
@@ -313,7 +333,9 @@ impl Kind {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
             "--output" | "--strip" | "--verify" => self == Kind.Build,
-            "--only" | "--jobs" | "--seed" | "--times" => self == Kind.Test,
+            "--only" => self == Kind.Test || self == Kind.Bench,
+            "--against" => self == Kind.Bench,
+            "--jobs" | "--seed" | "--times" => self == Kind.Test,
             "--check" | "--stdin" => self == Kind.Format,
             "--as" | "--at" => self == Kind.Add,
             _ => false,
@@ -333,6 +355,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         is_check: false,
         is_input: false,
         only: None,
+        against: None,
         jobs: None,
         seed: None,
         times: None,
@@ -383,6 +406,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                     },
                     "--output" => replace(&mut given.output, Some(value)) is Some(_),
                     "--only" => replace(&mut given.only, Some(value)) is Some(_),
+                    "--against" => replace(&mut given.against, Some(value)) is Some(_),
                     "--as" => replace(&mut given.label, Some(value)) is Some(_),
                     "--at" => {
                         let at = At.of_text(value) else { fail UsageError.NoCommit(value) }
@@ -542,6 +566,8 @@ test "a command line that is no command says why" fn(heap: Heap) {
     refused(heap, &["test", "--output", "a"], "no option `--output`")
     refused(heap, &["test", "--only", "a", "--only", "b"], "`--only` is given twice")
     refused(heap, &["test", "--jobs", "1", "--jobs", "2"], "`--jobs` is given twice")
+    refused(heap, &["bench", "--jobs", "1"], "no option `--jobs`")
+    refused(heap, &["test", "--against", "a"], "no option `--against`")
     for count in &["0", "-1", "two", ""] {
         let expected = String.from(heap, "`--jobs` takes a number from 1 on, not `${*count}`")
         refused(heap, &["test", "--jobs", *count], expected.as_str())
@@ -607,6 +633,27 @@ test "a run of tests names them, how many at once and their numbers" {
             only: None,
             options: TestOptions(jobs: None, seed: Some(0xffff_ffff_ffff_ffff), times: 50),
         ),
+    )
+}
+
+/// Holds a run of benches to the package, the text and the older build it is of.
+@when(test)
+fn benches(args: &[&Str], expected: (package: &Str, only: Option[&Str], against: Option[&Str])) {
+    match parse(args) {
+        Ok(.Bench(package:, only:, against:)) => {
+            assert(package == expected.package)
+            assert(only == expected.only)
+            assert(against == expected.against)
+        },
+        _ => panic("a run of benches is asked for"),
+    }
+}
+
+test "a run of benches names them and an older build" {
+    benches(&["bench"], (package: ".", only: None, against: None))
+    benches(
+        &["bench", "--against", "old.bench", "pong", "--only", "map."],
+        (package: "pong", only: Some("map."), against: Some("old.bench")),
     )
 }
 

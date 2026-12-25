@@ -1,4 +1,4 @@
-//! `run` and `test`, which the compiler in Hype alone has.
+//! `run`, `test` and `bench`, which the compiler in Hype alone has.
 
 use std::fs;
 use std::path::PathBuf;
@@ -265,6 +265,81 @@ fn a_case_of_a_test_runs_alone() {
     assert_eq!(given(&[1], &[]), printed("list: [0]\nat 0\n"));
 }
 
+const BENCHED: &str = r#"//- package
+name = "mona.benched"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.alloc.Heap
+use core.vec.Vec
+use std.bench.Bench
+
+bench "a block" fn(heap: Heap, bench: Bench) { bench.run(|| Vec.filled(heap, 9, 0_u8)) }
+
+bench "fails" fn(bench: Bench) -> Result[(), i64] { fail 7 }
+
+bench "times nothing" fn(bench: Bench) { }
+
+@when(bench)
+bench "is there" fn(bench: Bench) { }
+
+@when(test)
+bench "is not there" fn(bench: Bench) { }
+
+test "is no bench" { }
+"#;
+
+/// The ten turns of a bench that passes take 2 s, so one turn of it runs here, by the executable.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
+    let program = Program::of_case("benches", "benched", BENCHED);
+    library_beside("benches");
+    let folder = program.folder();
+    let above = folder.parent().unwrap();
+    let nothing =
+        "    it has timed nothing: neither `run` nor `run_on` of its `Bench` was called\n";
+    let expected =
+        format!("bench main: times nothing ... failed\n{nothing}\n1 of 1 bench failed\n");
+    let only = |text| ["bench", "benched", "--only", text];
+    assert_eq!(hype(above, &only("times")), gave(1, &expected, ""));
+    let expected = "bench main: fails ... failed\n    error: 7\n\n1 of 1 bench failed\n";
+    assert_eq!(hype(above, &only("fail")), gave(1, expected, ""));
+    let no_name = "error: no bench's name holds `is not`\n";
+    assert_eq!(hype(above, &only("is not")), gave(1, "", no_name));
+
+    let built = format!(
+        "benched/build/{}/{}",
+        *HOST,
+        executable_name("mona.benched.bench", *HOST)
+    );
+    let executable = above.join(&built);
+    let run = |args: &[&str]| ended(Command::new(&executable).args(args), &folder);
+    let names = "\0main: a block\n\0main: fails\n\0main: times nothing\n\0main: is there\n";
+    assert_eq!(run(&[]), printed(names));
+    assert_eq!(
+        run(&["main: a"]),
+        gave(1, "", "error: no bench `main: a`\n")
+    );
+    let turn = run(&["main: a block"]);
+    assert_eq!((turn.status, turn.stderr.as_str()), (Some(0), ""));
+    let line = turn.stdout.strip_prefix('\0').unwrap();
+    let [call_ns, allocations, calls] = line.trim_end().split(' ').collect::<Vec<_>>()[..] else {
+        panic!("{line:?} has three numbers");
+    };
+    assert!(call_ns.parse::<f64>().unwrap() > 0.0, "{line:?}");
+    assert_eq!(allocations, calls);
+
+    let against = |older| hype(above, &["bench", "benched", "--against", older]);
+    let is_new =
+        ": error: this run writes the file: a copy under another name stays the older build\n";
+    assert_eq!(against(&built), gave(1, "", &format!("{built}{is_new}")));
+    let older = COMPILER.to_str().unwrap();
+    let no_names =
+        ": error: this tells no benches: `hype bench` of the older code builds one that does\n";
+    assert_eq!(against(older), gave(1, "", &format!("{older}{no_names}")));
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_with_no_tests_passes() {
@@ -278,6 +353,7 @@ fn a_package_with_no_tests_passes() {
         ],
     );
     assert_eq!(hype(&folder, &["test"]), passed);
+    assert_eq!(hype(&folder, &["bench"]), printed("0 benches\n"));
     assert!(!folder.join("build").exists());
 }
 
@@ -357,6 +433,23 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     assert_eq!(
         hype(&root, &["test", "--only", "mona.lib/"]),
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
+    );
+
+    // An older build is of one package.
+    for file in ["app/src/main.hype", "libs/lib/src/number.hype"] {
+        let code = fs::read_to_string(root.join(file)).unwrap();
+        let bench = "\nbench \"a\" fn(bench: Bench) { }\n";
+        fs::write(
+            root.join(file),
+            format!("use std.bench.Bench\n{code}{bench}"),
+        )
+        .unwrap();
+    }
+    let several = "error: `--against` takes an older build of one package, and several have benches: \
+                   `app`, `libs/lib`\n";
+    assert_eq!(
+        hype(&root, &["bench", "--against", "old"]),
+        gave(1, "", several)
     );
 
     // Two programs: `run` is told which.

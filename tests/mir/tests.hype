@@ -47,7 +47,7 @@ fn main_failed(error: &dyn Show) { }
 fn is_test(name: &Str) -> bool { name.len() == 0 }
 
 @lang(no_test)
-fn no_test() { }
+fn no_test() -> u8 { 1 }
 //- text
 @lang
 impl Str {

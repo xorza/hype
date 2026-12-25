@@ -12,6 +12,7 @@ use core.vec.Vec
 use mir.Mir
 use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
+use program.bench.bench_ty
 use program.cases.{TestRuns, cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
@@ -46,6 +47,17 @@ pub enum Entry {
     Main,
     /// A `test "…"`.
     Test,
+    /// A `bench "…"`.
+    Bench,
+}
+
+impl Entry {
+    fn of_test(kind: TestKind) -> Entry {
+        match kind {
+            .Test => Entry.Test,
+            .Bench => Entry.Bench,
+        }
+    }
 }
 
 impl Show for Entry {
@@ -53,11 +65,12 @@ impl Show for Entry {
         out.put(match self {
             .Main => "`main`",
             .Test => "a test",
+            .Bench => "a bench",
         })
     }
 }
 
-/// The tests of a package.
+/// The tests of a package, or its benches where the program is built for those.
 export struct Tests {
     /// In the order they are declared.
     export tests: Vec[Test],
@@ -104,8 +117,8 @@ struct Started {
 }
 
 /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
-/// run starts at, or reports why there is none. Then as much for the tests: those of a
-/// dependency are held to their shape and never run.
+/// run starts at, or reports why there is none. Then as much for the tests and the benches: those of a
+/// dependency, and what is not built of the two, are held to their shape and never run.
 pub(parent) fn entries(program: &mut Program) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
@@ -140,19 +153,32 @@ pub(parent) fn entries(program: &mut Program) {
     mut tests: Vec[DefId] = Vec.new(program.heap)
     for module in program.modules.ids() {
         for (value: def, ..) in &program.modules[module].tests {
-            if test_kind(program, *def) == Some(TestKind.Test) {
-                tests.push(*def)
-            }
+            tests.push(*def)
         }
     }
+    let built = program.builds else TestKind.Test
+    mut is_untimed = false
     mut started = Vec.new(program.heap)
     for def in &tests {
         let def = *def
         let package = program.modules[program.defs[def].module].package
-        let made = entry_instance(program, Entry.Test, def)
+        let kind = test_kind(program, def) else { panic("each was declared as one") }
+        if kind == TestKind.Bench && bench_ty(program) is None {
+            // Once, as it is of the program and of no one bench.
+            if !is_untimed {
+                let at = program.def_location(def)
+                let error = LangError.LangMissing(item: LangItem.BenchOf, by: LangUse.Bench, at:)
+                program.errors.push(SemaError.Lang(error))
+            }
+            is_untimed = true
+            continue
+        }
+        let entry = Entry.of_test(kind)
+        let made = entry_instance(program, entry, def)
         match made {
             Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
                 if !program.has_error() &&
+                        kind == built &&
                         program.packages[package].place.role == Role.Built &&
                         is_test_there(program, def) {
                     let error = match ends {
@@ -160,7 +186,7 @@ pub(parent) fn entries(program: &mut Program) {
                         .Fallible(error) => Some(error),
                     }
                     let start = match runs {
-                        .Alike => start(program, Entry.Test, instance, error, None),
+                        .Alike => start(program, entry, instance, error, None),
                         .Drawn => start_cases(program, instance, error, 1),
                         .Cases(count) => start_cases(program, instance, error, count),
                     }
@@ -218,7 +244,12 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
     }
     let heap = program.lang.get(LangItem.Heap)
     let written = written_count(program, signature)
-    // What it takes beside one heap.
+    let bench = match entry {
+        .Main | .Test => None,
+        .Bench => bench_ty(program),
+    }
+    mut bench_count = 0_usize
+    // What it takes beside one heap and what times it.
     mut values: Vec[(nth: usize, ty: TyId)] = Vec.new(program.heap)
     for nth in 0..written {
         let ty = program.types.lists.get(signature.params)[nth]
@@ -226,16 +257,17 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
             .Adt(def:, ..) => Some(def) == heap,
             _ => false,
         }
-        if !is_heap {
-            values.push((nth:, ty:))
-        }
+        if Some(ty) == bench { bench_count += 1 } else if !is_heap { values.push((nth:, ty:)) }
     }
     // One that states them wrong is reported.
     let cases = match entry {
-        .Main => None,
+        .Main | .Bench => None,
         .Test => stated_cases(program, def) catch _ { return None },
     }
-    let is_taken = written - values.len() <= 1 && (values.is_empty() || cases is Some(_))
+    let heap_count = written - values.len() - bench_count
+    let is_taken = heap_count <= 1 &&
+        bench_count == (if entry == Entry.Bench { 1 } else { 0 }) &&
+        (values.is_empty() || cases is Some(_))
     let ends = entry_result(program, entry, signature.ret)
     if !is_taken || ends is None {
         program.errors.push(SemaError.Instance(InstanceError.EntrySignature(entry:, at:)))
@@ -291,7 +323,7 @@ fn default_implementations(
     mut is_drawn = false
     mut has_effects = false
     let cases = match entry {
-        .Main => None,
+        .Main | .Bench => None,
         .Test => cases_ty(program),
     }
     for nth in 0..program.effects.get(signature.effects).len() {
@@ -438,7 +470,7 @@ pub(parent) fn start(
     }
     let name = match entry {
         .Main => program.symbols.intern("start"),
-        .Test => {
+        .Test | .Bench => {
             let name = String.from(program.heap, "${item_name(program, at)}.start")
             program.symbols.intern(name.as_str())
         },

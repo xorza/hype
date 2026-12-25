@@ -124,7 +124,9 @@ impl Resolver<'_> {
                         self.is_plain_fn(def, signature, &params, LangTy::Bool)
                     }
                     LangItem::ParseNumber => self.is_parse_number(def, signature),
-                    LangItem::NoTest => self.is_plain_fn(def, signature, &[], LangTy::Unit),
+                    LangItem::NoTest => {
+                        self.is_plain_fn(def, signature, &[], LangTy::Int(IntType::U8))
+                    }
                     LangItem::RuntimePanic => {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)

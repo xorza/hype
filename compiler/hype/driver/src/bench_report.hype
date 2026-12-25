@@ -1,0 +1,481 @@
+//! What a run of benches prints: a line a bench, how long a call takes and how many blocks it asks the heap
+//! for, and what an older build gave.
+
+use core.alloc.Heap
+use core.cmp.{Eq, Ordering}
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+
+/// How many turns a bench has in each build.
+pub comptime TURNS = 10_usize
+
+/// What begins a line that an executable of benches writes for this program: `LINE_START` of `std.test`.
+comptime LINE_START = '\u{0}'
+
+/// What one turn of a bench found.
+@derive(Copy)
+pub struct Turn {
+    /// The median of what a call took in each of its runs.
+    pub call_ns: f64,
+    /// In all of its runs, which had `calls` calls.
+    pub allocations: u64,
+    pub calls: u64,
+}
+
+impl Turn {
+    /// What the last line for this program tells in what a bench wrote. `None` where there is none.
+    pub fn of_text(text: &Str) -> Option[Turn] {
+        mut line: Option[&Str] = None
+        for later in told(text) {
+            line = Some(later)
+        }
+        mut words = line?.split(" ")
+        let call_ns = f64.parse(words.next()?) catch _ { return None }
+        let allocations = u64.parse(words.next()?) catch _ { return None }
+        let calls = u64.parse(words.next()?) catch _ { return None }
+        (calls > 0 && words.next() is None).then(|| Turn(call_ns:, allocations:, calls:))
+    }
+}
+
+/// The lines of `text` for this program, less what begins each.
+pub fn told(text: &Str) -> Told {
+    Told(rest: text)
+}
+
+pub struct Told { rest: &Str }
+
+impl Iterator for Told {
+    type Item = &Str
+
+    fn next(self: &mut Self) -> Option[&Str] {
+        let start = self.rest.find(LINE_START)? + 1
+        let line = &self.rest[start..]
+        let end = line.find('\n')?
+        self.rest = &line[end + 1..]
+        Some(&line[..end])
+    }
+}
+
+/// What the turns of a bench say together.
+@derive(Copy)
+pub struct Figures {
+    median_ns: f64,
+    /// How far from it the second and the ninth of ten lie, the farther one.
+    spread_ns: f64,
+    allocations: u64,
+    calls: u64,
+}
+
+impl Figures {
+    pub fn new(heap: Heap, turns: &[Turn]) -> Figures {
+        let times = sorted_times(heap, turns)
+        let count = times.len()
+        assert(count == TURNS)
+        let median_ns = (times[count / 2 - 1] + times[count / 2]) / 2.0
+        let below = median_ns - times[1]
+        let above = times[count - 2] - median_ns
+        mut allocations = 0_u64
+        mut calls = 0_u64
+        for turn in turns {
+            allocations += turn.allocations
+            calls += turn.calls
+        }
+        Figures(
+            median_ns:,
+            spread_ns: if above > below { above } else { below },
+            allocations:,
+            calls:,
+        )
+    }
+
+    /// Appends the time, its spread and the blocks, each as wide as those of most benches.
+    fn show(self: Self, heap: Heap, out: &mut String) {
+        mut part = String.new(heap)
+        push_time(self.median_ns, &mut part)
+        pad(TIME_WIDTH, &part, out)
+        out.append(part.as_str())
+        part.clear()
+        push_spread(self.spread_ns, self.median_ns, &mut part)
+        out.append(" ${part}")
+        pad(SPREAD_WIDTH, &part, out)
+        part.clear()
+        push_allocations(self.allocations, self.calls, &mut part)
+        out.append("${GAP}${part}")
+        pad(ALLOCATIONS_WIDTH, &part, out)
+    }
+}
+
+/// `0.254 ns`, `±100%` and `999 allocations`.
+comptime TIME_WIDTH = 8_usize
+comptime SPREAD_WIDTH = 5_usize
+comptime ALLOCATIONS_WIDTH = 15_usize
+comptime GAP = "   "
+
+/// The line of the bench `name`, which is written as wide as `name_width`. `older` is what an older build gave.
+pub fn line(heap: Heap, name: &Str, name_width: usize, now: &[Turn], older: Older) -> String {
+    mut out = String.from(heap, name)
+    for _ in name.chars().count()..name_width {
+        out.append(' ')
+    }
+    out.append(GAP)
+    let found = Figures.new(heap, now)
+    found.show(heap, &mut out)
+    match older {
+        .NotAsked => { },
+        .New => out.append("${GAP}new"),
+        .Had(turns) => {
+            let before = Figures.new(heap, turns)
+            out.append("${GAP}was ")
+            before.show(heap, &mut out)
+            out.append(GAP)
+            let change = found.median_ns - before.median_ns
+            if change != 0.0 && is_change(heap, turns, now) {
+                push_change(change, before.median_ns, &mut out)
+            } else {
+                out.append("no change that shows")
+            }
+        },
+    }
+    String.from(heap, "${out.as_str().trim_end()}\n")
+}
+
+/// What an older build says of a bench.
+@derive(Copy)
+pub enum Older {
+    /// There is none to compare with.
+    NotAsked,
+    /// It has no such bench.
+    New,
+    Had(turns: &[Turn]),
+}
+
+fn sorted_times(heap: Heap, turns: &[Turn]) -> Vec[f64] {
+    mut times = turns.iter().map(|turn| turn.call_ns).collect(heap)
+    // None is a NaN, as each is a time divided by a count.
+    times.as_mut_slice().sort_by(|a, b| {
+        if *a < *b { Ordering.Less } else if *a > *b { Ordering.Greater } else { Ordering.Equal }
+    })
+    times.move()
+}
+
+fn pad(width: usize, part: &String, out: &mut String) {
+    for _ in part.as_str().chars().count()..width {
+        out.append(' ')
+    }
+}
+
+/// Appends a length of time with three digits that count.
+fn push_time(ns: f64, out: &mut String) {
+    let units = [(name: "ns", ns: 1.0_f64), (name: "us", ns: 1e3), (name: "ms", ns: 1e6)]
+    for unit in &units {
+        let count = ns / unit.ns
+        // Rounded to three digits, 999.5 is 1,000.
+        if count < 999.5 {
+            push_digits(count, out)
+            return out.append(" ${unit.name}")
+        }
+    }
+    push_digits(ns / 1e9, out)
+    out.append(" s")
+}
+
+/// Appends three digits of `count` that count, and the zeros before them. Past 1,000 it has all before its point.
+fn push_digits(count: f64, out: &mut String) {
+    // Where each of these is rounded up, the number has a digit more before its point.
+    let decimals = if count >= 99.95 {
+        0_usize
+    } else if count >= 9.995 {
+        1
+    } else if count >= 0.9995 || count == 0.0 {
+        2
+    } else if count >= 0.09995 {
+        3
+    } else if count >= 0.009995 {
+        4
+    } else {
+        5
+    }
+    push_fixed(count, decimals, out)
+}
+
+/// Appends how far the ends of a spread lie from `of`, in whole percents rounded up, and with one digit below 1%.
+fn push_spread(spread: f64, of: f64, out: &mut String) {
+    let percents = if spread == 0.0 { 0.0 } else { 100.0 * spread / of }
+    let tenths = ceil(10.0 * percents)
+    if 0 < tenths && tenths < 10 {
+        out.append("±0.${tenths}%")
+    } else {
+        out.append("±${ceil(percents)}%")
+    }
+}
+
+/// The least whole number that is not below `count`, which is no negative one.
+fn ceil(count: f64) -> u64 {
+    let whole = u64.from(count)
+    if f64.from(whole) < count { whole + 1 } else { whole }
+}
+
+/// Appends how many blocks a call asked for: a whole number where each asked for as many.
+fn push_allocations(allocations: u64, calls: u64, out: &mut String) {
+    if allocations % calls == 0 {
+        let each = allocations / calls
+        out.append("${each}")
+        return out.append(if each == 1 { " allocation" } else { " allocations" })
+    }
+    push_telling(f64.from(allocations) / f64.from(calls), out)
+    out.append(" allocations")
+}
+
+/// Appends a change from `before` in percents.
+fn push_change(change: f64, before: f64, out: &mut String) {
+    out.append(if change < 0.0 { '-' } else { '+' })
+    push_telling(100.0 * change.abs() / before, out)
+    out.append('%')
+}
+
+/// Appends a number over zero with one digit after its point, and with more where it would read as zero.
+fn push_telling(count: f64, out: &mut String) {
+    mut least = 0.05_f64
+    mut decimals = 1_usize
+    while count < least && decimals < DECIMALS_MAX {
+        least /= 10.0
+        decimals += 1
+    }
+    if count < least {
+        out.append("<")
+        return push_fixed(2.0 * least, decimals, out)
+    }
+    push_fixed(count, decimals, out)
+}
+
+comptime DECIMALS_MAX = 5_usize
+
+fn push_fixed(count: f64, decimals: usize, out: &mut String) {
+    match decimals {
+        0 => out.append("${count:.0}"),
+        1 => out.append("${count:.1}"),
+        2 => out.append("${count:.2}"),
+        3 => out.append("${count:.3}"),
+        4 => out.append("${count:.4}"),
+        _ => out.append("${count:.5}"),
+    }
+}
+
+/// Whether the times of `now` differ from those of `before` by more than chance gives once in 1,000 times where
+/// nothing changed: the [Mann-Whitney test](https://en.wikipedia.org/wiki/Mann%E2%80%93Whitney_U_test), by the
+/// exact chances. It takes no shape of the times for granted.
+fn is_change(heap: Heap, before: &[Turn], now: &[Turn]) -> bool {
+    assert(before.len() == TURNS)
+    assert(now.len() == TURNS)
+    // Twice how many pairs have the older one lower, as one of two alike counts half.
+    mut lower = 0_u64
+    for old in before {
+        for new in now {
+            if old.call_ns < new.call_ns {
+                lower += 2
+            } else if old.call_ns == new.call_ns {
+                lower += 1
+            }
+        }
+    }
+    let pairs = 2 * u64.from(TURNS * TURNS)
+    let fewer = if lower < pairs - lower { lower } else { pairs - lower }
+    let Orders(few:, all:) = orders(heap, TURNS, usize.from((fewer + 1) / 2))
+    // Either way counts.
+    2 * few * 1_000 <= all
+}
+
+@derive(Copy, Eq, Show)
+struct Orders { few: u64, all: u64 }
+
+/// Of the orders that `count` values of one kind and as many of another may stand in, how many have at most `pairs`
+/// pairs whose first is of the one and whose second is of the other, and how many there are.
+fn orders(heap: Heap, count: usize, pairs: usize) -> Orders {
+    // By how many of the second kind stand before, `ways[n][p]` is how many orders of those have `p` pairs: one more of
+    // the first kind stands after all `n`, or the last of them after it.
+    let width = count * count + 1
+    mut ways: Vec[u64] = Vec.filled(heap, (count + 1) * width, 0)
+    for n in 0..=count {
+        ways[n * width] = 1
+    }
+    for _ in 0..count {
+        for n in 0..=count {
+            for nth in 0..width {
+                let p = width - 1 - nth
+                let after_all = if p >= n { ways[n * width + p - n] } else { 0 }
+                let after_fewer = if n > 0 { ways[(n - 1) * width + p] } else { 0 }
+                ways[n * width + p] = after_all + after_fewer
+            }
+        }
+    }
+    let of_all = &ways.as_slice()[count * width..]
+    mut few = 0_u64
+    mut all = 0_u64
+    for p in 0..width {
+        few += if p <= pairs { of_all[p] } else { 0 }
+        all += of_all[p]
+    }
+    Orders(few:, all:)
+}
+
+test "the chances of an order are exact" fn(heap: Heap) {
+    // 20 choose 10, and the partitions of 0 to 8, and to 9, summed: 1, 1, 2, 3, 5, 7, 11, 15, 22 and 30.
+    assert(orders(heap, 10, 8) == Orders(few: 67, all: 184_756))
+    assert(orders(heap, 10, 9) == Orders(few: 97, all: 184_756))
+    // Half of all orders have fewer than 50 pairs or 50, of which some have 50.
+    assert(orders(heap, 10, 100) == Orders(few: 184_756, all: 184_756))
+    // Of `aabb`, `abab`, `abba`, `baab`, `baba` and `bbaa`, these have 4, 3, 2, 2, 1 and 0.
+    let of_two = [1_u64, 2, 4, 5, 6]
+    for pairs in 0..5_usize {
+        assert(orders(heap, 2, pairs) == Orders(few: of_two[pairs], all: 6))
+    }
+}
+
+/// Turns of 1 call each that took these times, in tenths.
+@when(test)
+fn turns_of(heap: Heap, tenths: &[u32]) -> Vec[Turn] {
+    tenths.iter().map(|tenths| turn(f64.from(*tenths) / 10.0)).collect(heap)
+}
+
+@when(test)
+fn turn(call_ns: f64) -> Turn {
+    Turn(call_ns:, allocations: 0, calls: 1)
+}
+
+test "a change is told at one in a thousand" fn(heap: Heap) {
+    let before = turns_of(heap, &[10, 20, 30, 40, 50, 60, 70, 80, 90, 100])
+    let cases = [
+        // All above, all below, and all alike.
+        (now: [110_u32, 111, 112, 113, 114, 115, 116, 117, 118, 119], is_change: true),
+        (now: [1, 2, 3, 4, 5, 6, 7, 8, 9, 9], is_change: true),
+        (now: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], is_change: false),
+        // One that is below 8 of the older ones, 67 orders of 184,756, and then below 9, 97 of them.
+        (now: [25, 111, 112, 113, 114, 115, 116, 117, 118, 119], is_change: true),
+        (now: [15, 111, 112, 113, 114, 115, 116, 117, 118, 119], is_change: false),
+        // Below 8 and like one, which counts half and is rounded up.
+        (now: [20, 111, 112, 113, 114, 115, 116, 117, 118, 119], is_change: false),
+    ]
+    for case in &cases {
+        let now = turns_of(heap, &case.now)
+        assert(is_change(heap, before.as_slice(), now.as_slice()) == case.is_change)
+        assert(is_change(heap, now.as_slice(), before.as_slice()) == case.is_change)
+    }
+}
+
+/// Holds what `push` appends to a text.
+@when(test)
+fn pushes(heap: Heap, expected: &Str, push: &mut fn(&mut String)) {
+    mut out = String.new(heap)
+    push(&mut out)
+    assert(out.as_str() == expected)
+}
+
+test "a time has three digits that count" fn(heap: Heap) {
+    let cases = [
+        (ns: 0.0_f64, text: "0.00 ns"),
+        (ns: 0.0254, text: "0.0254 ns"),
+        (ns: 0.2541, text: "0.254 ns"),
+        (ns: 0.9996, text: "1.00 ns"),
+        (ns: 1.0, text: "1.00 ns"),
+        (ns: 9.996, text: "10.0 ns"),
+        (ns: 12.4, text: "12.4 ns"),
+        (ns: 99.96, text: "100 ns"),
+        (ns: 999.4, text: "999 ns"),
+        (ns: 999.6, text: "1.00 us"),
+        (ns: 8_310.0, text: "8.31 us"),
+        (ns: 45_600_000.0, text: "45.6 ms"),
+        (ns: 2e9, text: "2.00 s"),
+        (ns: 1.2345e12, text: "1234 s"),
+    ]
+    for (ns:, text:) in &cases {
+        pushes(heap, *text, |out| push_time(*ns, out))
+    }
+}
+
+test "a spread is rounded up" fn(heap: Heap) {
+    let cases = [
+        (spread: 0.0_f64, of: 0.0_f64, text: "±0%"),
+        (spread: 0.0, of: 7.0, text: "±0%"),
+        (spread: 0.01, of: 100.0, text: "±0.1%"),
+        (spread: 0.3, of: 100.0, text: "±0.3%"),
+        (spread: 0.95, of: 100.0, text: "±1%"),
+        (spread: 1.0, of: 100.0, text: "±1%"),
+        (spread: 1.01, of: 100.0, text: "±2%"),
+        (spread: 10.0, of: 100.0, text: "±10%"),
+        (spread: 250.0, of: 100.0, text: "±250%"),
+    ]
+    for (spread:, of:, text:) in &cases {
+        pushes(heap, *text, |out| push_spread(*spread, *of, out))
+    }
+}
+
+test "what is over zero does not read as zero" fn(heap: Heap) {
+    let cases = [
+        (allocations: 0_u64, calls: 7_u64, text: "0 allocations"),
+        (allocations: 7, calls: 7, text: "1 allocation"),
+        (allocations: 63, calls: 7, text: "9 allocations"),
+        (allocations: 5, calls: 2, text: "2.5 allocations"),
+        // Not each asked for one.
+        (allocations: 99, calls: 100, text: "1.0 allocations"),
+        (allocations: 1, calls: 20, text: "0.1 allocations"),
+        (allocations: 1, calls: 25, text: "0.04 allocations"),
+        (allocations: 1, calls: 100_000, text: "0.00001 allocations"),
+        (allocations: 1, calls: 10_000_000, text: "<0.00001 allocations"),
+    ]
+    for (allocations:, calls:, text:) in &cases {
+        pushes(heap, *text, |out| push_allocations(*allocations, *calls, out))
+    }
+    pushes(heap, "-17.9%", |out| push_change(-2.7, 15.1, out))
+    pushes(heap, "+0.02%", |out| push_change(0.02, 100.0, out))
+    pushes(heap, "+300.0%", |out| push_change(3.0, 1.0, out))
+}
+
+test "a turn is read from what a bench wrote" {
+    let read = Turn.of_text("a\n\u{0}1 2 3\nb\u{0}12.5 30 10\nc\u{0}7") else {
+        panic("it has a line")
+    }
+    assert(read.call_ns == 12.5)
+    assert(read.allocations == 30)
+    assert(read.calls == 10)
+    for text in &[
+        "",
+        "12.5 30 10\n",
+        "\u{0}12.5 30\n",
+        "\u{0}12.5 30 10 1\n",
+        "\u{0}1 1 0\n",
+        "\u{0}a: b\n",
+    ] {
+        assert(Turn.of_text(*text) is None)
+    }
+}
+
+test "the lines of benches have their columns" fn(heap: Heap) {
+    // The median is 5.5, and the ninth and the second lie 3.5 from it: 63.6%.
+    let one_to_ten = turns_of(heap, &[100, 10, 20, 30, 40, 50, 60, 70, 80, 90])
+    let hundreds = turns_of(heap, &[1000, 1010, 1020, 1030, 1040, 1050, 1060, 1070, 1080, 1090])
+    let now = one_to_ten.as_slice()
+    let cases = [
+        (older: Older.NotAsked, line: "a: é     5.50 ns ±64%    0 allocations\n"),
+        (older: Older.New, line: "a: é     5.50 ns ±64%    0 allocations     new\n"),
+        (
+            older: Older.Had(now),
+            line:
+                "a: é     5.50 ns ±64%    0 allocations     was  5.50 ns ±64%    0 allocations     no change that shows\n",
+        ),
+        // (5.5 - 104.5) / 104.5, and the even one of two whole numbers as near.
+        (
+            older: Older.Had(hundreds.as_slice()),
+            line:
+                "a: é     5.50 ns ±64%    0 allocations     was   104 ns ±4%     0 allocations     -94.7%\n",
+        ),
+    ]
+    for case in &cases {
+        let printed = line(heap, "a: é", 5, now, case.older)
+        assert(printed.as_str() == case.line)
+    }
+}

@@ -1,0 +1,13 @@
+//! What times a bench.
+
+use program.Program
+use program.lang.LangItem
+use program.ty.TyId
+
+/// The type of what the library times a bench by, where it has it: what its `bench_of` returns.
+pub fn bench_ty(program: &Program) -> Option[TyId] {
+    match program.signatures[program.lang.get(LangItem.BenchOf)?] {
+        .Done(Ok(signature)) => Some(signature.ret),
+        _ => None,
+    }
+}

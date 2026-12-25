@@ -17,6 +17,7 @@ use sema.program.Program
 use sema.program.package.PackageId
 use std.fs.Fs
 use syntax.ast.Ast
+use syntax.node.TestKind
 use target.platform.{Os, Target}
 
 /// `build/<target>/<name>` in the folder of the workspace that lists the package, or in the package's
@@ -33,10 +34,10 @@ pub fn of_program(heap: Heap, program: &Program, package: PackageId) -> Result[S
     Ok(place(heap, folder, manifest.executable_name(), program.target))
 }
 
-/// Where the executable of a package's tests goes, beside that of its program. It has the whole name of
-/// the package, which no other member has, and a `.`, which no program's has.
-pub fn of_tests(heap: Heap, program: &Program, package: PackageId) -> String {
-    let name = String.from(heap, "${manifest_of(program, package).name().text}.test")
+/// Where the executable of a package's tests or benches goes, beside that of its program. It has the whole
+/// name of the package, which no other member has, and a `.`, which no program's has.
+pub fn of_tests(heap: Heap, program: &Program, package: PackageId, kind: TestKind) -> String {
+    let name = String.from(heap, "${manifest_of(program, package).name().text}.${kind.word()}")
     place(heap, folder_of(program, package), name.as_str(), program.target)
 }
 

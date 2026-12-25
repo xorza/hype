@@ -99,6 +99,8 @@ impl InstanceError {
                         "takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` or a `Result` of either",
                     .Test =>
                         "takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing",
+                    .Bench =>
+                        "takes what times it, `bench: Bench`, and may take the heap, `heap: Heap`, and returns nothing or a `Result` of nothing",
                 }
                 (message: String.from(program.heap, "${entry} ${rule}"), location: at)
             },

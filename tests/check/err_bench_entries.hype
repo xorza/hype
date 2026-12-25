@@ -1,0 +1,42 @@
+//- package
+name = "corpus.err_bench_entries"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a bench may take, use and return: what `main` does, and once what times it.
+use core.alloc.Heap
+use std.bench.{Bench, hidden}
+use std.random.Random
+
+effect Own { fn own(self: &Self) }
+
+struct Bare { a: u8 }
+
+bench "is right" fn(bench: Bench) { bench.run(|| hidden(7_u8)) }
+
+bench "is right with a heap, and may fail and wait" async fn(heap: Heap, bench: Bench) -> Result[(), u8]
+        uses Random {
+    bench.run_on(|| Random.bits(), |n| *n + 1)
+    Ok(())
+}
+
+bench "takes nothing" { }
+
+bench "takes the heap alone" fn(heap: Heap) { }
+
+bench "takes two" fn(a: Bench, b: Bench) { a.run(|| { }) }
+
+bench "takes a number" fn(bench: Bench, a: u8) { bench.run(|| a) }
+
+bench "returns a number" fn(bench: Bench) -> u8 { 1 }
+
+bench "fails by what is not shown" fn(bench: Bench) -> Result[(), Bare] { Ok(()) }
+
+bench "has an effect of its own" fn(bench: Bench) uses Own { }
+
+bench "times twice" fn(bench: Bench) {
+    bench.run(|| { })
+    bench.run(|| { })
+}
+
+test "is no bench" fn(bench: Bench) { }

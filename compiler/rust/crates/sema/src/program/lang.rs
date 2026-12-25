@@ -631,7 +631,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     // What an executable of tests asks whether to run the one named.
     LangSpec::function("is_test", "is_test", "fn is_test(name: &Str) -> bool"),
     // What it calls where it ran none.
-    LangSpec::function("no_test", "no_test", "fn no_test()"),
+    LangSpec::function("no_test", "no_test", "fn no_test() -> u8"),
     LangSpec::traits(
         "parse",
         "Parse",
