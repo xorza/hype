@@ -1,0 +1,183 @@
+//! A value that several tasks change, and that one waits at until it is as that one needs it.
+
+use clock.Duration
+use core.marker.{Send, Sync}
+use core.panic.{assert, unreachable}
+use core.sync.Mutex
+use erased.Erased
+use tasks.{Stopped, Tasks}
+use tasks.run.end_turn
+use tasks.task.{begin, this_task}
+use tasks.waiters.{Waiter, Waiters}
+
+/// A value that one task at a time has, as in a `Mutex`, where a task can wait until it is in some state.
+export struct Monitor[@exact T] { state: Mutex[State[T]] }
+
+struct State[@exact T] {
+    value: T,
+    /// Each with its closure, a `&mut fn(&mut T) -> bool + Send`.
+    waiters: Waiters[Erased],
+}
+
+// One task at a time has the value, and the closures of those that wait.
+unsafe impl[T: Send] Send for Monitor[T] { }
+unsafe impl[T: Send] Sync for Monitor[T] { }
+
+impl[T] Monitor[T] {
+    export fn new(value: T) -> Monitor[T] {
+        Monitor(state: Mutex.new(State(value: value.move(), waiters: Waiters.new())))
+    }
+
+    /// What `job` gives, which has the value for itself. Those that wait for what it brings about go on.
+    export fn lock[R](self: &Self, job: fn(&mut T) -> R) -> R {
+        self.state.lock(move |state| {
+            let result = job(&mut state.value)
+            unsafe { state.settle() }
+            result
+        })
+    }
+
+    /// Waits until `take` gives something, and gives that. `take` has the value for itself, as in `lock`, and changes it only
+    /// where it gives something. It is asked at once, and after each change by whoever made it, on that one's thread. Those
+    /// that wait are asked in the order they came.
+    export async fn wait[R: Send](
+        self: &Self,
+        take: &mut fn(&mut T) -> Option[R] + Send,
+    ) -> Result[R, Stopped] {
+        let task = this_task().await()
+        begin(task).await()?
+        mut taken: Option[R] = None
+        mut take_it = |value: &mut T| {
+            taken = take(value)
+            taken is Some(_)
+        }
+        let take_it: &mut fn(&mut T) -> bool + Send = &mut take_it
+        unsafe {
+            mut waiter = Waiter.new(task, Some(Erased.new(take_it)))
+            let at: *mut Waiter[Erased] = &mut waiter
+            let is_done = self.state.lock(|state| unsafe {
+                let is_done = take_it(&mut state.value)
+                if is_done {
+                    state.settle()
+                } else {
+                    state.waiters.push(at)
+                }
+                is_done
+            })
+            if !is_done {
+                loop {
+                    end_turn().await()
+                    match self.state.lock(|state| unsafe { state.waiters.poll(at) }) {
+                        .Done => break,
+                        .Stopped => fail Stopped(),
+                        .NotYet => (),
+                    }
+                }
+            }
+        }
+        match taken.move() {
+            Some(taken) => Ok(taken.move()),
+            None => unreachable(),
+        }
+    }
+}
+
+impl[T] State[T] {
+    /// Serves those whose state the value is in, until it is in no such state.
+    unsafe fn settle(self: &mut Self) {
+        mut is_settled = false
+        while !is_settled {
+            is_settled = true
+            mut next = self.waiters.first
+            while next is Some(waiter) {
+                unsafe {
+                    next = (*waiter).after
+                    let erased = (*waiter).value else { unreachable() }
+                    let take: &mut fn(&mut T) -> bool + Send = erased.get()
+                    if take(&mut self.value) {
+                        self.waiters.remove(waiter)
+                        Waiter.end(waiter)
+                        is_settled = false
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Takes one of a count, where there is one, and gives how many that leaves.
+@when(test)
+fn take_one(count: &mut u32) -> Option[u32] {
+    if *count == 0 {
+        return None
+    }
+    *count -= 1
+    Some(*count)
+}
+
+@when(test)
+async fn sleep(count_ns: i64)
+        uses Tasks {
+    Tasks.sleep(Duration(ns: count_ns)).await().drop()
+}
+
+test "those that wait are served in the order they came" async fn()
+        uses Tasks {
+    let count = Monitor.new(1_u32)
+    // It is so at once.
+    assert(count.wait(take_one).await() == Ok(0))
+    let both = Tasks.join(
+        async || {
+            sleep(1).await()
+            count.wait(take_one).await()
+        },
+        async || Tasks.join(
+            async || {
+                sleep(2).await()
+                count.wait(take_one).await()
+            },
+            async || {
+                sleep(3).await()
+                count.lock(|count| *count = 2)
+            },
+        ).await().left,
+    ).await()
+    assert(both.left == Ok(1))
+    assert(both.right == Ok(0))
+}
+
+test "what a wait changes may be what another waits for" async fn()
+        uses Tasks {
+    let count = Monitor.new(0_u32)
+    let is_seven: &mut fn(&mut u32) -> Option[()] + Send = |count| {
+        if *count == 7 { Some(()) } else { None }
+    }
+    let (left:, right:) = Tasks.join(
+        async || count.wait(is_seven).await(),
+        async || Tasks.join(
+            async || count.wait(|count| {
+                if *count != 3 {
+                    return None
+                }
+                *count = 7
+                Some(())
+            }).await(),
+            async || {
+                sleep(1).await()
+                count.lock(|count| *count = 3)
+            },
+        ).await().left,
+    ).await()
+    assert(left == Ok(()))
+    assert(right == Ok(()))
+    assert(count.lock(|count| *count) == 7)
+}
+
+test "a wait that is stopped takes nothing" async fn()
+        uses Tasks {
+    let count = Monitor.new(0_u32)
+    let both = Tasks.race(async || count.wait(take_one).await(), async || sleep(1).await()).await()
+    assert(both.left == Err(Stopped()))
+    count.lock(|count| *count = 1)
+    assert(count.lock(|count| *count) == 1)
+}

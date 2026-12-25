@@ -11,14 +11,14 @@ pub struct Waiter[T] {
     /// Whether it is out of the line, as it was served or there is nothing more to wait for.
     pub is_done: bool,
     before: Option[*mut Waiter[T]],
-    after: Option[*mut Waiter[T]],
+    pub after: Option[*mut Waiter[T]],
 }
 
 /// How the wait of a task stands.
 @derive(Copy)
 pub enum Waited { Done, Stopped, NotYet }
 
-pub struct Waiters[T] { first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
+pub struct Waiters[T] { pub first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
 
 impl[T] Waiter[T] {
     pub fn new(task: *mut Task, value: Option[T]) -> Waiter[T] {
@@ -79,7 +79,7 @@ impl[T] Waiters[T] {
         }
     }
 
-    unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
+    pub unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
         unsafe {
             match (*waiter).before {
                 Some(before) => (*before).after = (*waiter).after,

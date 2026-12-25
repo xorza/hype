@@ -373,6 +373,12 @@ and all that waits goes on by `Task.call`.
   a value that is retired is given it to close, and `close` hands out what is left. It is `unsafe` once for all, as no list holds a must-close
   value and none can be shared but by who outlives its users. Refused: an `Arc`, a second way to own a thing, by which nobody sees who closes it; a `Vec`
   that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each.
+- **A `Monitor` is a value that a task waits at until it is in some state, which the waiting task states as a closure**, as the connection of HTTP/2 that a hundred
+  requests share. Whoever changes the value asks the closures of those that wait, so none misses a change or wakes for nothing, and what is waited for is
+  taken in the same moment. It is Brinch Hansen's [`await`](https://dl.acm.org/doi/10.1145/361932.361937) of a monitor, and Tokio's
+  [`wait_for`](https://docs.rs/tokio/latest/tokio/sync/watch/struct.Receiver.html#method.wait_for), whose waiters each wake to look. Refused: a channel beside a
+  `Mutex` for each task that waits, by which the two are kept in step by hand; a condition variable, whose wait has to be asked again in a loop. Cost: a
+  change asks each closure there is.
 - **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as
   [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
