@@ -613,8 +613,8 @@ fn leave_out_members(root: &Path) {
     let apart = ["library/crypto", "tests/crypto", "library/tls", "tests/tls"];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    // Each package and its entry among the dependencies, two members of `tests/crypto` and of `tests/tls`.
-    assert_eq!(text.lines().count() - kept.len(), 8);
+    // Each package and its entry among the dependencies, two members of `tests/crypto` and three of `tests/tls`.
+    assert_eq!(text.lines().count() - kept.len(), 9);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

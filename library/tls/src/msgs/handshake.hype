@@ -7,6 +7,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
 use core.set.Set
 use core.string.String
 use core.vec.Vec
@@ -346,6 +347,13 @@ impl ServerNamePayload {
 
 /// RFC7301: `opaque ProtocolName<1..2^8-1>;`
 pub comptime ProtocolName = PayloadU8[NonEmpty]
+
+/// The name `protocol`, which a program gave.
+pub fn protocol_name(heap: Heap, protocol: &Str) -> ProtocolName {
+    assert(protocol.len() > 0)
+    assert(protocol.len() <= 255)
+    ProtocolName.new(Vec.from_slice(heap, protocol.as_bytes()))
+}
 
 /// RFC7301 encodes a single protocol name as `Vec<ProtocolName>`
 pub struct SingleProtocolName { pub name: ProtocolName }
@@ -1071,6 +1079,14 @@ comptime CERTIFICATE_LIST: ListLength = ListLength.U24(
 /// The certificates of a peer, its own first.
 pub comptime CertificateChain = Vec[CertificateDer]
 
+pub fn clone_chain(heap: Heap, chain: &CertificateChain) -> CertificateChain {
+    mut copy = Vec.new(heap)
+    for certificate in chain {
+        copy.push(certificate.clone(heap))
+    }
+    copy
+}
+
 /// TLS has a 16MB size limit on any handshake message,
 /// plus a 16MB limit on any given certificate.
 ///
@@ -1601,7 +1617,8 @@ impl HandshakePayload {
         ret
     }
 
-    fn total_binder_length(self: &Self, heap: Heap) -> usize {
+    /// How many bytes the binders take, which stand last.
+    pub fn total_binder_length(self: &Self, heap: Heap) -> usize {
         if self is .ClientHello(ch) {
             if &ch.extensions.preshared_key_offer is Some(offer) {
                 return offer.binders.get_encoding(heap).len()

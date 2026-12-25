@@ -2,26 +2,45 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/client_conn.rs
 
+use client.handy.ClientSessionMemoryCache
 use core.alloc.Heap
-use core.panic.assert
 use core.vec.Vec
-use msgs.handshake.ProtocolName
+use msgs.handshake.{ProtocolName, protocol_name}
+use provider.sign.CertifiedKey
 use trust.Trust
 
-/// What a client's connections have in common. It is made once, and lent to each connection.
-export struct ClientConfig { pub trust: &Trust, pub alpn_protocols: Vec[ProtocolName], heap: Heap }
+/// What a client's connections have in common. It is made once, and lent to each connection, so that one goes on with the session
+/// of another to the same server.
+export struct ClientConfig {
+    pub trust: &Trust,
+    pub alpn_protocols: Vec[ProtocolName],
+    pub certified: Option[CertifiedKey],
+    pub sessions: ClientSessionMemoryCache,
+    pub heap: Heap,
+}
 
 impl ClientConfig {
     /// A client of the servers that `trust` trusts.
     export fn new(heap: Heap, trust: &Trust) -> ClientConfig {
-        ClientConfig(trust:, alpn_protocols: Vec.new(heap), heap:)
+        ClientConfig(
+            trust:,
+            alpn_protocols: Vec.new(heap),
+            certified: None,
+            sessions: ClientSessionMemoryCache.new(heap),
+            heap:,
+        )
     }
 
     /// Offers to speak `protocol` over the connection, such as `h2` or `http/1.1`, after those that were offered before. A name
     /// has 1 to 255 bytes.
     export fn offer_protocol(self: &mut Self, protocol: &Str) {
-        assert(protocol.len() > 0)
-        assert(protocol.len() <= 255)
-        self.alpn_protocols.push(ProtocolName.new(Vec.from_slice(self.heap, protocol.as_bytes())))
+        self.alpn_protocols.push(protocol_name(self.heap, protocol))
+    }
+
+    /// Shows this certificate to a server that asks for one, where its key gives a signature that the server takes. No connection
+    /// goes on with a session from before.
+    export fn present_certificate(self: &mut Self, certified: CertifiedKey) {
+        self.certified = Some(certified.move())
+        self.sessions = ClientSessionMemoryCache.new(self.heap)
     }
 }

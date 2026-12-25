@@ -1,0 +1,46 @@
+//! How a side shows who it is.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls13.rs
+
+use common_state.HandshakeFlight
+use core.alloc.Heap
+use core.vec.Vec
+use enums.SignatureScheme
+use error.Error
+use hash_hs.HandshakeHash
+use msgs.base.PayloadU8
+use msgs.handshake.{
+    CertificateDer, CertificatePayloadTls13, DigitallySignedStruct, HandshakePayload,
+}
+use provider.sign.SigningKey
+use std.random.Random
+use tls13.VerifyMessage
+
+/// The certificates of this side, its own first, or none.
+pub fn emit_certificate(
+    heap: Heap,
+    flight: &mut HandshakeFlight,
+    transcript: &mut HandshakeHash,
+    certs: &[CertificateDer],
+) {
+    // Nobody asks for one after the handshake, so there is no context to tell what for.
+    let payload = CertificatePayloadTls13.new(heap, PayloadU8.new(Vec.new(heap)), certs, &[])
+    flight.add(transcript, &HandshakePayload.CertificateTls13(payload.move()))
+}
+
+/// The signature of `message`, which `transcript` was made into before.
+pub fn emit_certificate_verify(
+    heap: Heap,
+    flight: &mut HandshakeFlight,
+    transcript: &mut HandshakeHash,
+    key: &SigningKey,
+    scheme: SignatureScheme,
+    message: &VerifyMessage,
+) -> Result[(), Error]
+        uses Random {
+    let sig = key.sign(heap, scheme, message.as_slice()) else { fail Error.SigningFailed }
+    let verify = DigitallySignedStruct.new(scheme, sig.move())
+    flight.add(transcript, &HandshakePayload.CertificateVerify(verify.move()))
+    return ()
+}

@@ -3,8 +3,8 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/conn.rs
 
 use client.config.ClientConfig
-use client.hs.{ClientHelloInput, ClientState}
-use common_state.{CommonState, Side}
+use client.hs.ClientHelloInput
+use common_state.{CommonState, HandshakeKind, Side}
 use core.alloc.Heap
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -16,14 +16,17 @@ use msgs.deframer.handshake.HandshakeDeframer
 use msgs.deframer.next_record
 use msgs.message.{InboundPlainMessage, Message, MessageSpan}
 use pki_types.server_name.ServerName
+use server.config.ServerConfig
+use server.hs.{ExpectClientHello, ServerState}
+use state.State
+use std.clock.Clock
 use std.random.Random
-use std.time.Time
 use tls13.key_schedule.LABEL_LEN_MAX
 use verification.error.CertificateError
 
 /// A connection without the bytes that it received.
 pub struct ConnectionCore {
-    pub state: ClientState,
+    pub state: State,
     /// Why it failed, after which it takes nothing more.
     error: Option[Error],
     pub common_state: CommonState,
@@ -47,7 +50,7 @@ pub enum ReadOutcome {
 comptime ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX = 32_u8
 
 impl ConnectionCore {
-    pub fn new(state: ClientState, common_state: CommonState) -> ConnectionCore {
+    pub fn new(state: State, common_state: CommonState) -> ConnectionCore {
         let hs_deframer = HandshakeDeframer.new(common_state.heap)
         ConnectionCore(
             state: state.move(),
@@ -83,7 +86,7 @@ impl ConnectionCore {
         self: &mut Self,
         deframer_buffer: &mut DeframerVecBuffer,
     ) -> Result[(), Error]
-            uses Random {
+            uses Clock, Random {
         self.check_error()?
         mut buffer_progress = self.hs_deframer.progress()
         while !self.common_state.has_received_close_notify && self.state.awaited_verdict() is None {
@@ -114,7 +117,7 @@ impl ConnectionCore {
         buffer: &mut [u8],
         buffer_progress: &mut BufferProgress,
     ) -> Result[bool, Error]
-            uses Random {
+            uses Clock, Random {
         let span = self.deframe(buffer, buffer_progress)? else { return false }
         let MessageSpan(typ:, version:, start:, end:) = span
         self.process_msg(&InboundPlainMessage(typ:, version:, payload: &buffer[start..end]))?
@@ -157,7 +160,19 @@ impl ConnectionCore {
             let message = if self.is_allowed_in_the_clear(&record) {
                 record
             } else {
-                self.open(buffer, record)?
+                let opened = self.open(buffer, record)? else {
+                    // Failed decryption during trial decryption is not allowed to be interleaved with partial handshake data.
+                    if !self.hs_deframer.is_aligned() {
+                        fail Error.PeerMisbehaved(
+                            PeerMisbehaved.RejectedEarlyDataInterleavedWithHandshakeMessage,
+                        )
+                    }
+                    let processed = record.end - buffer_progress.processed
+                    buffer_progress.add_processed(processed)
+                    buffer_progress.add_discard(processed)
+                    continue
+                }
+                opened
             }
 
             if !self.hs_deframer.is_aligned() && message.typ != ContentType.Handshake {
@@ -197,6 +212,8 @@ impl ConnectionCore {
             self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
 
             if self.hs_deframer.has_message_ready() {
+                // trial decryption finishes with the first handshake message after it started.
+                self.common_state.record_layer.finish_trial_decryption()
                 return self.take_handshake_message(buffer_progress)
             }
         }
@@ -222,22 +239,29 @@ impl ConnectionCore {
         is_allowed && self.hs_deframer.is_aligned()
     }
 
-    /// Decrypts a record in its place, once there is a key for it.
-    fn open(self: &mut Self, buffer: &mut [u8], record: MessageSpan) -> Result[MessageSpan, Error] {
+    /// Decrypts a record in its place, once there is a key for it. It is `None` where the record is passed over.
+    fn open(
+        self: &mut Self,
+        buffer: &mut [u8],
+        record: MessageSpan,
+    ) -> Result[Option[MessageSpan], Error] {
         let opened = self.common_state.record_layer.decrypt_incoming(
             record.typ,
             record.version,
             &mut buffer[record.start..record.end],
         ) catch e { fail self.handle_deframe_error(e) }
+        let opened = opened else { return None }
         if opened.want_close_before_decrypt {
             self.common_state.send_close_notify()
         }
         let text = opened.plaintext
-        MessageSpan(
-            typ: text.typ,
-            version: text.version,
-            start: record.start + text.start,
-            end: record.start + text.end,
+        Some(
+            MessageSpan(
+                typ: text.typ,
+                version: text.version,
+                start: record.start + text.start,
+                end: record.start + text.end,
+            ),
         )
     }
 
@@ -254,7 +278,7 @@ impl ConnectionCore {
     }
 
     fn process_msg(self: &mut Self, msg: &InboundPlainMessage) -> Result[(), Error]
-            uses Random {
+            uses Clock, Random {
         let common = &mut self.common_state
         // Drop CCS messages during handshake in TLS1.3
         if msg.typ == ContentType.ChangeCipherSpec &&
@@ -295,7 +319,7 @@ impl ConnectionCore {
         deframer_buffer: &mut DeframerVecBuffer,
         into: &mut [u8],
     ) -> Result[ReadOutcome, Error]
-            uses Random {
+            uses Clock, Random {
         let processed = if self.common_state.received_plaintext.is_empty() {
             self.process_new_packets(deframer_buffer)
         } else {
@@ -314,16 +338,18 @@ impl ConnectionCore {
     }
 
     /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
-    fn verify_certificate(self: &mut Self, now: Time) -> Result[(), Error] {
+    fn verify_certificate(self: &mut Self) -> Result[(), Error]
+            uses Clock {
         self.check_error()?
         let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
-        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, now))
+        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, Clock.time()))
     }
 
     pub fn handle_verdict(
         self: &mut Self,
         verdict: Result[(), CertificateError],
-    ) -> Result[(), Error] {
+    ) -> Result[(), Error]
+            uses Clock {
         self.state.handle_verdict(&mut self.common_state, verdict) catch error {
             fail self.failed(error)
         }
@@ -332,14 +358,16 @@ impl ConnectionCore {
 
     /// Fills `output` with key material that both sides have, for `label` and `context`.
     pub fn export_keying_material(
-        self: &Self,
+        self: &mut Self,
         output: &mut [u8],
         label: &[u8],
         context: &[u8],
     ) -> Result[(), Error] {
         assert(label.len() <= LABEL_LEN_MAX)
         self.check_error()?
-        self.state.export_keying_material(output, label, context)
+        let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
+        traffic.export_keying_material(output, label, context)
+        return ()
     }
 
     /// Seals as many bytes of `payload` as there is room for, from its front, and gives their count.
@@ -364,7 +392,8 @@ impl ConnectionCore {
     pub fn refresh_traffic_keys(self: &mut Self) -> Result[(), Error] {
         self.check_error()?
         self.common_state.refresh_traffic_keys_pending = false
-        self.state.send_key_update_request(&mut self.common_state)
+        let traffic = self.state.traffic() else { fail Error.HandshakeNotComplete }
+        traffic.send_key_update_request(&mut self.common_state)
     }
 }
 
@@ -372,8 +401,8 @@ impl ConnectionCore {
 /// elsewhere than a `TcpStream`; [`TlsStream`] is one over that.
 ///
 /// A program gives it what was received, by `room` and `received`, has it handled by `process`, and sends what `sendable`
-/// gives, until `is_handshaking` is no more. As `is_certificate_awaited` it calls `verify_certificate`, before which nothing
-/// goes on: on macOS and Windows that may wait for the network, so a program with tasks calls it by `Tasks.blocking`.
+/// gives, until `is_handshaking` is no more. As `is_certificate_awaited`, by a client, it calls `verify_certificate`, before which
+/// nothing goes on: on macOS and Windows that may wait for the network, so a program with tasks calls it by `Tasks.blocking`.
 export struct Connection { pub core: ConnectionCore, pub deframer_buffer: DeframerVecBuffer }
 
 impl Connection {
@@ -383,10 +412,20 @@ impl Connection {
         config: &ClientConfig,
         server_name: ServerName,
     ) -> Connection from config
-            uses Random {
+            uses Clock, Random {
         mut common_state = CommonState.new(heap, Side.Client)
         let state = ClientHelloInput.new(heap, server_name, config)
             .start_handshake(&mut common_state)
+        Connection.new(heap, State.Client(state.move()), common_state.move())
+    }
+
+    /// The side of a server, which waits for the hello of a client.
+    export fn server(heap: Heap, config: &ServerConfig) -> Connection {
+        let state = ServerState.ExpectClientHello(ExpectClientHello.new(heap, config))
+        Connection.new(heap, State.Server(state.move()), CommonState.new(heap, Side.Server))
+    }
+
+    fn new(heap: Heap, state: State, common_state: CommonState) -> Connection {
         Connection(
             core: ConnectionCore.new(state.move(), common_state.move()),
             deframer_buffer: DeframerVecBuffer.new(heap),
@@ -411,7 +450,7 @@ impl Connection {
     ///
     /// After an error the connection is of no more use, but `sendable` has what tells the other side of it.
     export fn process(self: &mut Self) -> Result[(), Error]
-            uses Random {
+            uses Clock, Random {
         self.core.process_new_packets(&mut self.deframer_buffer)
     }
 
@@ -420,10 +459,10 @@ impl Connection {
         self.core.state.awaited_verdict() is Some(_)
     }
 
-    /// Looks at the certificate of the other side, for which `is_certificate_awaited`, at the time `now`. `process` goes on
-    /// after it.
-    export fn verify_certificate(self: &mut Self, now: Time) -> Result[(), Error] {
-        self.core.verify_certificate(now)
+    /// Looks at the certificate of the other side, for which `is_certificate_awaited`. `process` goes on after it.
+    export fn verify_certificate(self: &mut Self) -> Result[(), Error]
+            uses Clock {
+        self.core.verify_certificate()
     }
 
     /// The bytes to send to the other side, of which `sent` tells how many were.
@@ -463,6 +502,17 @@ impl Connection {
         self.core.common_state.send_close_notify()
     }
 
+    /// Which sort of handshake there was, once `is_handshaking` is no more.
+    export fn handshake_kind(self: &Self) -> Option[HandshakeKind] {
+        self.core.common_state.handshake_kind
+    }
+
+    /// The certificates that the other side showed, each in DER and its own first: none where it showed none, as a client may.
+    /// Those of a session that went on are what was shown as it began.
+    export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        self.core.common_state.peer_certificates(heap)
+    }
+
     /// The protocol that both sides agreed to speak, of those that this one offered.
     export fn protocol(self: &Self) -> Option[&Str] {
         self.core.common_state.protocol()
@@ -471,7 +521,7 @@ impl Connection {
     /// Fills `out` with bytes that both sides have and nobody else, for the use that `label` names, and `context`, by
     /// [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5). They are 8160 at most, and `label` has 249 bytes at most.
     export fn export_keying_material(
-        self: &Self,
+        self: &mut Self,
         out: &mut [u8],
         label: &[u8],
         context: &[u8],

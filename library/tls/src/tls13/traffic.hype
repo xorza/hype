@@ -1,0 +1,38 @@
+//! What a side does once both agreed on keys, but for the tickets.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls13.rs
+
+use common_state.CommonState
+use error.Error
+use msgs.enums.KeyUpdateRequest
+use tls13.key_schedule.KeyScheduleTraffic
+
+pub struct Traffic { pub key_schedule: KeyScheduleTraffic }
+
+impl Traffic {
+    pub fn handle_key_update(
+        self: &mut Self,
+        common: &mut CommonState,
+        key_update_request: KeyUpdateRequest,
+    ) -> Result[(), Error] {
+        // Mustn't be interleaved with other handshake messages.
+        common.check_aligned_handshake()?
+
+        if common.should_update_key(key_update_request)? {
+            self.key_schedule.update_encrypter_and_notify(common)
+        }
+
+        // Update our read-side keys.
+        self.key_schedule.update_decrypter(common)
+        return ()
+    }
+
+    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) -> Result[(), Error] {
+        self.key_schedule.request_key_update_and_update_encrypter(common)
+    }
+
+    pub fn export_keying_material(self: &Self, output: &mut [u8], label: &[u8], context: &[u8]) {
+        self.key_schedule.export_keying_material(output, label, context)
+    }
+}

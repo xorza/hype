@@ -1,0 +1,213 @@
+//! What a server seals its sessions with, for the clients to keep.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/ticketer.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/ticketer.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.mem.{replace, wipe}
+use core.panic.assert
+use core.sync.Mutex
+use core.vec.Vec
+use crypto.aead.{Aead, NONCE_SIZE, TAG_SIZE}
+use crypto.chacha20poly1305.ChaCha20Poly1305
+use std.clock.Clock
+use std.random.Random
+use test_clock.At
+use webpki.test_pki.some
+
+/// For how long a key seals, in seconds. It opens what it sealed for as long again.
+comptime KEY_LIFETIME_S = 6 * 60 * 60_i64
+
+/// For how long a ticket counts, in seconds.
+pub comptime TICKET_LIFETIME_S = 2 * u32.from(KEY_LIFETIME_S)
+
+/// The longest ticket that is made. The hello of a client holds one of four times that.
+comptime TICKET_LEN_MAX = 16 * 1024_usize
+
+comptime KEY_NAME_SIZE = 16_usize
+
+/// A ticketer that has a 'current' sub-ticketer and a single 'previous' ticketer. It creates a new ticketer every so often,
+/// demoting the current ticketer.
+pub struct TicketRotator { state: Mutex[TicketRotatorState] }
+
+struct TicketRotatorState {
+    current: AeadTicketer,
+    previous: Option[AeadTicketer],
+    next_switch_time_s: i64,
+}
+
+impl TicketRotator {
+    pub fn new() -> TicketRotator
+            uses Clock, Random {
+        TicketRotator(
+            state: Mutex.new(
+                TicketRotatorState(
+                    current: AeadTicketer.new(),
+                    previous: None,
+                    next_switch_time_s: Clock.time().unix_s() + KEY_LIFETIME_S,
+                ),
+            ),
+        )
+    }
+
+    /// The ticket of `message`, or `None` where that is too long for one.
+    pub fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Option[Vec[u8]]
+            uses Clock, Random {
+        if message.len() + KEY_NAME_SIZE + NONCE_SIZE + TAG_SIZE > TICKET_LEN_MAX {
+            return None
+        }
+        let now_s = Clock.time().unix_s()
+        self.state.lock(|state| {
+            state.maybe_roll(now_s)
+            Some(state.current.encrypt(heap, message))
+        })
+    }
+
+    /// What was sealed as `ticket`, where that was done here and not too long ago.
+    pub fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option[Vec[u8]]
+            uses Clock, Random {
+        let now_s = Clock.time().unix_s()
+        self.state.lock(|state| {
+            state.maybe_roll(now_s)
+            // Decrypt with the current key; if that fails, try with the previous.
+            if state.current.decrypt(heap, ticket) is Some(plain) {
+                return Some(plain.move())
+            }
+            if state.previous.as_ref() is Some(previous) {
+                return previous.decrypt(heap, ticket)
+            }
+            None
+        })
+    }
+}
+
+impl TicketRotatorState {
+    /// If it's time, demote the current ticketer to `previous` (so it does no new encryptions but can do decryption) and make a new
+    /// one.
+    ///
+    /// Calling this regularly will ensure timely key erasure.
+    fn maybe_roll(self: &mut Self, now_s: i64)
+            uses Random {
+        if now_s <= self.next_switch_time_s {
+            return
+        }
+        let last = replace(&mut self.current, AeadTicketer.new())
+        // Where nobody came for longer, what the last one sealed counts no more.
+        self.previous = if now_s <= self.next_switch_time_s + KEY_LIFETIME_S {
+            Some(last.move())
+        } else {
+            None
+        }
+        self.next_switch_time_s = now_s + KEY_LIFETIME_S
+    }
+}
+
+/// This is a ticketer whose tickets are a name of its key, a random nonce, and what ChaCha20-Poly1305 seals, with its tag.
+struct AeadTicketer { key: ChaCha20Poly1305, key_name: Array[u8, KEY_NAME_SIZE] }
+
+impl AeadTicketer {
+    fn new() -> AeadTicketer
+            uses Random {
+        mut key = Array[u8, 32].filled(0)
+        Random.fill(&mut key)
+        mut key_name = Array[u8, KEY_NAME_SIZE].filled(0)
+        Random.fill(&mut key_name)
+        let ticketer = AeadTicketer(key: ChaCha20Poly1305.new(&key), key_name:)
+        wipe(&mut key)
+        ticketer
+    }
+
+    /// Encrypt `message` and return the ciphertext.
+    fn encrypt(self: &Self, heap: Heap, message: &[u8]) -> Vec[u8]
+            uses Random {
+        // Random nonce, because a counter is a privacy leak.
+        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+        Random.fill(&mut nonce)
+        mut ticket = Vec.new(heap)
+        ticket.reserve(KEY_NAME_SIZE + NONCE_SIZE + message.len() + TAG_SIZE)
+        ticket.push_all(&self.key_name)
+        ticket.push_all(&nonce)
+        let start = ticket.len()
+        ticket.push_all(message)
+        // The name of the key is no secret, and is held to be the one that was sealed.
+        let tag = self.key.seal(&nonce, &mut ticket[start..], &self.key_name)
+        ticket.push_all(&tag)
+        ticket
+    }
+
+    /// Decrypt `ticket` and recover the original message.
+    fn decrypt(self: &Self, heap: Heap, ticket: &[u8]) -> Option[Vec[u8]] {
+        let start = KEY_NAME_SIZE + NONCE_SIZE
+        if ticket.len() < start + TAG_SIZE {
+            return None
+        }
+        if &ticket[..KEY_NAME_SIZE] != &self.key_name {
+            return None
+        }
+        let end = ticket.len() - TAG_SIZE
+        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+        nonce.as_mut_slice().copy_from(&ticket[KEY_NAME_SIZE..start])
+        mut tag = Array[u8, TAG_SIZE].filled(0)
+        tag.as_mut_slice().copy_from(&ticket[end..])
+        mut plain = Vec.from_slice(heap, &ticket[start..end])
+        self.key.open(&nonce, plain.as_mut_slice(), &tag, &self.key_name) catch _ { return None }
+        Some(plain.move())
+    }
+}
+
+test "a ticket is opened by the key that sealed it and until the one after it is over" fn(
+    heap: Heap,
+)
+        uses Random {
+    let tickets = with Clock = At(unix_s: 0) { TicketRotator.new() }
+    let seal_at = |unix_s: i64| {
+        with Clock = At(unix_s:) { some(tickets.encrypt(heap, &[1, 2, 3])) }
+    }
+    let opens_at = |ticket: &Vec[u8], unix_s: i64| {
+        with Clock = At(unix_s:) {
+            match tickets.decrypt(heap, ticket.as_slice()) {
+                Some(plain) => {
+                    assert(plain.as_slice() == &[1, 2, 3])
+                    true
+                },
+                None => false,
+            }
+        }
+    }
+    let first = seal_at(0)
+    // The name of the key, the nonce, the three bytes and the tag.
+    assert(first.len() == 16 + 12 + 3 + 16)
+    assert(opens_at(&first, KEY_LIFETIME_S))
+    let same_key = seal_at(KEY_LIFETIME_S)
+    assert(&same_key[..16] == &first[..16])
+    assert(&same_key[16..28] != &first[16..28])
+
+    let second = seal_at(KEY_LIFETIME_S + 1)
+    assert(&second[..16] != &first[..16])
+    assert(opens_at(&first, 2 * KEY_LIFETIME_S + 1))
+    assert(!opens_at(&first, 2 * KEY_LIFETIME_S + 2))
+    assert(opens_at(&second, 2 * KEY_LIFETIME_S + 2))
+    // Nobody came for longer than a key opens.
+    assert(!opens_at(&second, 9 * KEY_LIFETIME_S))
+}
+
+test "a ticket that another made, or changed, is not opened" fn(heap: Heap)
+        uses Random {
+    with Clock = At(unix_s: 0) {
+        let tickets = TicketRotator.new()
+        let ticket = some(tickets.encrypt(heap, &[1, 2, 3]))
+        assert(TicketRotator.new().decrypt(heap, ticket.as_slice()) is None)
+        for i in 0..ticket.len() {
+            mut changed = Vec.from_slice(heap, ticket.as_slice())
+            changed[i] ^= 1
+            assert(tickets.decrypt(heap, changed.as_slice()) is None)
+            assert(tickets.decrypt(heap, &ticket[..i]) is None)
+        }
+        let most = TICKET_LEN_MAX - KEY_NAME_SIZE - NONCE_SIZE - TAG_SIZE
+        let message = Vec.filled(heap, most + 1, 0_u8)
+        assert(some(tickets.encrypt(heap, &message[1..])).len() == TICKET_LEN_MAX)
+        assert(tickets.encrypt(heap, message.as_slice()) is None)
+    }
+}

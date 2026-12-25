@@ -6,7 +6,9 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
+use msgs.handshake.DistinguishedName
 use verification.error.CertificateError
+use webpki.der
 use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
 
 /// A container for root certificates able to provide a root-of-trust for connection authentication.
@@ -52,6 +54,16 @@ impl RootCertStore {
     /// The number of certificates in the store.
     pub fn len(self: &Self) -> usize {
         self.roots.len()
+    }
+
+    /// The names of the roots, each in DER.
+    pub fn subjects(self: &Self, heap: Heap) -> Vec[DistinguishedName] {
+        mut subjects = Vec.new(heap)
+        for root in &self.roots {
+            let subject = der.sequence(heap, &self.bytes[root.start..root.subject_end])
+            subjects.push(DistinguishedName.new(subject.move()))
+        }
+        subjects
     }
 
     /// The roots, as webpki takes them.

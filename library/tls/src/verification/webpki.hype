@@ -1,13 +1,16 @@
-//! Whether webpki finds that a certificate is a server's.
+//! Whether webpki finds that a certificate is a server's or a client's.
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/server_verifier.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/client_verifier.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/verify.rs
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/mod.rs
 
 use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
 use enums.SignatureScheme
 use error.{Error, PeerMisbehaved}
-use msgs.handshake.DigitallySignedStruct
+use msgs.handshake.{CertificateChain, DigitallySignedStruct}
 use pki_types.server_name.ServerName
 use std.time.Time
 use verification.error.CertificateError
@@ -43,6 +46,32 @@ pub fn verify_server_cert(
     cert.verify_is_valid_for_subject_name(server_name) catch error {
         fail CertificateError.of(error)
     }
+}
+
+/// Whether the first of these is the certificate of a client, by one of `roots` and the others.
+pub fn verify_client_cert(
+    heap: Heap,
+    roots: &RootCertStore,
+    chain: &CertificateChain,
+    now: Time,
+) -> Result[(), CertificateError] {
+    let cert = EndEntityCert.from_der(chain[0].bytes.as_slice()) catch error {
+        fail CertificateError.of(error)
+    }
+    mut intermediates = Vec.new(heap)
+    for certificate in &chain[1..] {
+        intermediates.push(certificate.bytes.as_slice())
+    }
+    let anchors = roots.anchors(heap)
+    cert.verify_for_usage(
+        heap,
+        &SUPPORTED_SIG_ALGS,
+        anchors.as_slice(),
+        intermediates.as_slice(),
+        now,
+        KeyUsage.ClientAuth,
+    ) catch error { fail CertificateError.of(error) }
+    return ()
 }
 
 /// Whether `dss` is a signature of `msg` by the holder of the certificate `cert`.

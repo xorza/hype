@@ -51,6 +51,9 @@ export enum Error {
 
     /// An incoming connection did not support any known application protocol.
     NoApplicationProtocol,
+
+    /// The private key of this end is none: its numbers are of no key of RSA.
+    SigningFailed,
 }
 
 /// A corrupt TLS message payload that resulted in an error.
@@ -138,6 +141,7 @@ export enum InvalidMessage {
 @derive(Copy, Eq, Show)
 export enum PeerMisbehaved {
     AttemptedDowngradeToTls12WhenTls13IsSupported,
+    CipherSuiteDifferedOnRetry,
     DisallowedEncryptedExtension,
     EarlyDataAttemptedInSecondClientHello,
     EarlyDataExtensionWithoutResumption,
@@ -189,6 +193,7 @@ export enum PeerMisbehaved {
     TooManyWarningAlertsReceived,
     TooMuchEarlyDataReceived,
     UnexpectedCleartextExtension,
+    UnsolicitedCertExtension,
     UnsolicitedEncryptedExtension,
     UnsolicitedServerHelloExtension,
     WrongGroupForKeyShare,
@@ -211,6 +216,7 @@ export enum PeerIncompatible {
     SignatureAlgorithmsExtensionRequired,
     SupportedVersionsExtensionRequired,
     Tls12NotOffered,
+    Tls12NotOfferedOrEnabled,
     UncompressedEcPointsRequired,
 }
 
@@ -285,6 +291,7 @@ impl Show for Error {
             .InvalidCertificate(error) => out.write("invalid peer certificate: ${error}"),
             .PeerSentOversizedRecord => out.put("peer sent excess record size"),
             .NoApplicationProtocol => out.put("peer doesn't support any known protocol"),
+            .SigningFailed => out.put("the private key gives no signature"),
         }
     }
 }

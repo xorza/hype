@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/common.rs
 
+use client.config.ClientConfig
 use core.alloc.Heap
 use core.iter.Iterator
 use core.vec.Vec
@@ -9,6 +10,7 @@ use enums.SignatureScheme
 use msgs.codec.CodePoint
 use msgs.enums.ExtensionType
 use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
+use provider.sign.CertifiedKey
 
 /// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
 pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec[u8] }
@@ -38,4 +40,20 @@ impl ClientHelloDetails {
 }
 
 /// What this side answers to a server that asks for its certificate.
-pub struct ClientAuthDetails { pub auth_context_tls13: Vec[u8] }
+pub enum ClientAuthDetails {
+    /// That it has none, or none that the server takes.
+    Empty,
+    /// Its certificate, and a signature by the key of that.
+    Verify(certified: &CertifiedKey, scheme: SignatureScheme),
+}
+
+impl ClientAuthDetails {
+    pub fn resolve(
+        config: &ClientConfig,
+        schemes: &[SignatureScheme],
+    ) -> ClientAuthDetails from config {
+        let certified = config.certified.as_ref() else { return ClientAuthDetails.Empty }
+        let scheme = certified.key.choose_scheme(schemes) else { return ClientAuthDetails.Empty }
+        ClientAuthDetails.Verify(certified:, scheme:)
+    }
+}

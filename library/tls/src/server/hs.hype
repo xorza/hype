@@ -1,0 +1,252 @@
+//! The handshake of a server until it chose a version.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/hs.rs
+
+use check.inappropriate_message
+use common_state.CommonState
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.unreachable
+use core.string.String
+use core.vec.Vec
+use enums.{AlertDescription, CipherSuite, ProtocolVersion, SignatureScheme}
+use error.{Error, PeerIncompatible, PeerMisbehaved}
+use hash_hs.HandshakeHashBuffer
+use msgs.codec.CodePoint
+use msgs.enums.Compression
+use msgs.handshake.{ClientHelloPayload, HandshakePayload}
+use msgs.message.Message
+use provider.kx.KxGroup
+use server.config.ServerConfig
+use server.tls13
+use std.clock.Clock
+use std.random.Random
+use tls13.Tls13CipherSuite
+use tls13.traffic.Traffic
+
+/// What a server waits for.
+pub enum ServerState {
+    ExpectClientHello(state: ExpectClientHello),
+    ExpectAndSkipRejectedEarlyData(state: tls13.ExpectAndSkipRejectedEarlyData),
+    ExpectCertificate(state: tls13.ExpectCertificate),
+    ExpectCertificateVerify(state: tls13.ExpectCertificateVerify),
+    ExpectFinished(state: tls13.ExpectFinished),
+    ExpectTraffic(state: tls13.ExpectTraffic),
+    /// Nothing, as a message was an error.
+    Failed,
+}
+
+impl ServerState {
+    /// Takes the next message, and becomes what waits for the one after it.
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+            uses Clock, Random {
+        if self is .ExpectTraffic(state) {
+            return state.handle(common, &m)
+        }
+        *self = match replace(self, ServerState.Failed) {
+            .ExpectClientHello(state) => state.move().handle(common, &m)?,
+            .ExpectAndSkipRejectedEarlyData(state) => state.move().handle(common, &m)?,
+            .ExpectCertificate(state) => state.move().handle(common, m.move())?,
+            .ExpectCertificateVerify(state) => state.move().handle(common, &m)?,
+            .ExpectFinished(state) => state.move().handle(common, &m)?,
+            .ExpectTraffic(_) | .Failed => unreachable(),
+        }
+        return ()
+    }
+
+    /// What there is once both sides agreed on keys.
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+        match self {
+            .ExpectTraffic(state) => Some(&mut state.traffic),
+            _ => None,
+        }
+    }
+}
+
+/// Waits for the hello of the client.
+pub struct ExpectClientHello {
+    pub config: &ServerConfig,
+    pub transcript: HandshakeHashBuffer,
+    /// What the hello before this one had, where this server asked for another.
+    pub previous_hello: Option[PreviousClientHello],
+}
+
+pub struct PreviousClientHello { pub suite: Tls13CipherSuite, pub sni: Option[String] }
+
+/// What is chosen by a hello, whatever the version.
+pub struct Chosen {
+    pub suite: Tls13CipherSuite,
+    pub group: KxGroup,
+    /// The host that the client asks for.
+    pub sni: Option[String],
+    pub signature_schemes: Vec[SignatureScheme],
+}
+
+impl ExpectClientHello {
+    pub fn new(heap: Heap, config: &ServerConfig) -> ExpectClientHello {
+        ExpectClientHello(config:, transcript: HandshakeHashBuffer.new(heap), previous_hello: None)
+    }
+
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ServerState, Error]
+            uses Clock, Random {
+        let (parsed:, encoded:): (parsed: &HandshakePayload, encoded: &[u8]) = match &m.payload {
+            .Handshake(parsed:, encoded:) => (parsed:, encoded: *encoded),
+            _ => { fail inappropriate_message(m) },
+        }
+        let client_hello = match parsed {
+            .ClientHello(hello) => hello,
+            _ => { fail inappropriate_message(m) },
+        }
+        let sni = self.process_client_hello(common, client_hello)?
+        check_version(common, client_hello)?
+        common.negotiated_version = Some(ProtocolVersion.Tls13)
+
+        mut signature_schemes = Vec.new(common.heap)
+        if client_hello.extensions.signature_schemes.as_ref() is Some(schemes) {
+            for scheme in schemes {
+                if scheme.supported_in_tls13() {
+                    signature_schemes.push(*scheme)
+                }
+            }
+        }
+        let (suite:, group:) = choose_suite_and_kx_group(client_hello) catch incompatible {
+            fail common.send_fatal_alert(
+                AlertDescription.HandshakeFailure,
+                Error.PeerIncompatible(incompatible),
+            )
+        }
+
+        let ExpectClientHello(config:, transcript:, previous_hello:) = self.move()
+        if previous_hello.as_ref() is Some(previous) && previous.suite != suite {
+            fail misbehaved(
+                common,
+                AlertDescription.IllegalParameter,
+                PeerMisbehaved.CipherSuiteDifferedOnRetry,
+            )
+        }
+        common.suite = Some(suite)
+        common.kx_group = Some(group)
+
+        tls13
+            .CompleteClientHelloHandling(
+                config:,
+                transcript: transcript.move().start_hash(suite.hash()),
+                is_retry: previous_hello is Some(_),
+                chosen: Chosen(
+                    suite:,
+                    group:,
+                    sni: sni.move(),
+                    signature_schemes: signature_schemes.move(),
+                ),
+            )
+            .handle_client_hello(common, client_hello, parsed, encoded)
+    }
+
+    /// Looks at what a hello has to have in any version, and gives the host that it names.
+    fn process_client_hello(
+        self: &Self,
+        common: &mut CommonState,
+        client_hello: &ClientHelloPayload,
+    ) -> Result[Option[String], Error] {
+        if !client_hello.compression_methods.as_slice().contains(&Compression.Null) {
+            fail common.send_fatal_alert(
+                AlertDescription.IllegalParameter,
+                Error.PeerIncompatible(PeerIncompatible.NullCompressionRequired),
+            )
+        }
+
+        // No handshake messages should follow this one in this flight.
+        common.check_aligned_handshake()?
+
+        // Extract and validate the SNI DNS name, if any, before giving it to the cert resolver. In particular, if it is invalid then we
+        // should send an Illegal Parameter alert instead of the Internal Error alert (or whatever) that we'd send if this were checked
+        // later or in a different way.
+        //
+        // An IP address in it is passed over, as some clients send one that should not.
+        mut sni: Option[String] = None
+        match client_hello.extensions.server_name.as_ref() {
+            Some(.SingleDnsName(name)) => sni = Some(String.from(common.heap, name)),
+            Some(.Invalid) => {
+                fail misbehaved(
+                    common,
+                    AlertDescription.IllegalParameter,
+                    PeerMisbehaved.ServerNameMustContainOneHostName,
+                )
+            },
+            Some(.IpAddress) | None => { },
+        }
+        if self.previous_hello.as_ref() is Some(previous) && !is_same_host(&previous.sni, &sni) {
+            fail misbehaved(
+                common,
+                AlertDescription.IllegalParameter,
+                PeerMisbehaved.ServerNameDifferedOnRetry,
+            )
+        }
+
+        if client_hello.extensions.signature_schemes is None {
+            fail common.send_fatal_alert(
+                AlertDescription.HandshakeFailure,
+                Error.PeerIncompatible(PeerIncompatible.SignatureAlgorithmsExtensionRequired),
+            )
+        }
+        sni.move()
+    }
+}
+
+/// Whether the client speaks a version that this server does.
+fn check_version(common: &mut CommonState, client_hello: &ClientHelloPayload) -> Result[(), Error] {
+    let reason = if client_hello.extensions.supported_versions is Some(versions) {
+        if versions.tls13 {
+            return ()
+        }
+        PeerIncompatible.Tls12NotOfferedOrEnabled
+    } else if client_hello.client_version.number() < ProtocolVersion.Tls12.number() {
+        PeerIncompatible.Tls12NotOffered
+    } else {
+        PeerIncompatible.SupportedVersionsExtensionRequired
+    }
+    fail common.send_fatal_alert(AlertDescription.ProtocolVersion, Error.PeerIncompatible(reason))
+}
+
+/// The first suite of the client's that this server has too, and of the groups that both have the best.
+fn choose_suite_and_kx_group(
+    client_hello: &ClientHelloPayload,
+) -> Result[(suite: Tls13CipherSuite, group: KxGroup), PeerIncompatible] {
+    mut preferred: Option[KxGroup] = None
+    if client_hello.extensions.named_groups.as_ref() is Some(client_groups) {
+        for name in client_groups {
+            if KxGroup.of(*name) is Some(group) {
+                if preferred is None || preferred is Some(best) && group.rank() < best.rank() {
+                    preferred = Some(group)
+                }
+            }
+        }
+    }
+    let group = preferred else { fail PeerIncompatible.NoKxGroupsInCommon }
+
+    for client_suite in &client_hello.cipher_suites {
+        if Tls13CipherSuite.of(*client_suite) is Some(suite) {
+            return (suite:, group:)
+        }
+    }
+    fail PeerIncompatible.NoCipherSuitesInCommon
+}
+
+/// Whether two hellos ask for the same host, or both for none.
+pub fn is_same_host(a: &Option[String], b: &Option[String]) -> bool {
+    if a.as_ref() is Some(a) && b.as_ref() is Some(b) {
+        a.as_str().eq_ignoring_ascii_case(b.as_str())
+    } else {
+        a.as_ref() is None && b.as_ref() is None
+    }
+}
+
+/// Sends the alert, and gives the error that the client misbehaved.
+pub fn misbehaved(
+    common: &mut CommonState,
+    alert: AlertDescription,
+    error: PeerMisbehaved,
+) -> Error {
+    common.send_fatal_alert(alert, Error.PeerMisbehaved(error))
+}

@@ -32,7 +32,7 @@ Valgrind runs, with each secret marked as undefined.
   over rustls.
 - **`bogo.py`** runs BoringSSL's tests of the protocol, whose other end is made to do wrong what can be done wrong, against `bogo/main.hype`. Which of them are
   left out, and what each error is called, is rustls' list with what differs here.
-- **`connect.py`** has `connect/client` speak with OpenSSL and with Go.
+- **`connect.py`** has `connect/client` and `connect/server` speak with OpenSSL and with Go.
 - **`timing.py`** runs `timing/main.hype` under Valgrind, by the script of `crypto/`.
 
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.

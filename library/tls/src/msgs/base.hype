@@ -4,8 +4,6 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
-use core.mem.wipe
-use core.ops.Destroy
 use core.panic.assert
 use core.vec.Vec
 use error.InvalidMessage
@@ -173,24 +171,5 @@ impl TlsListElement for PayloadU24[MaybeEmpty] {
 impl TlsListElement for PayloadU16[NonEmpty] {
     fn size_len() -> ListLength {
         ListLength.U16
-    }
-}
-
-/// Bytes that are wiped as they end: rustls' `Zeroizing`.
-pub struct Secret { bytes: Vec[u8] }
-
-impl Secret {
-    pub fn from_slice(heap: Heap, bytes: &[u8]) -> Secret {
-        Secret(bytes: Vec.from_slice(heap, bytes))
-    }
-
-    pub fn as_slice(self: &Self) -> &[u8] {
-        self.bytes.as_slice()
-    }
-}
-
-impl Destroy for Secret {
-    fn destroy(self: &mut Self) {
-        wipe(self.bytes.as_mut_slice())
     }
 }

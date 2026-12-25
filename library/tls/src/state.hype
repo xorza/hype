@@ -1,0 +1,57 @@
+//! What a connection waits for, of either side.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
+
+use client.hs.ClientState
+use client.tls13.AwaitVerdict
+use common_state.CommonState
+use core.panic.unreachable
+use error.Error
+use msgs.message.Message
+use server.hs.ServerState
+use std.clock.Clock
+use std.random.Random
+use tls13.traffic.Traffic
+use verification.error.CertificateError
+
+pub enum State { Client(state: ClientState), Server(state: ServerState) }
+
+impl State {
+    /// Takes the next message, and becomes what waits for the one after it.
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
+            uses Clock, Random {
+        match self {
+            .Client(state) => state.handle(common, m.move()),
+            .Server(state) => state.handle(common, m.move()),
+        }
+    }
+
+    /// The certificate that waits for a verdict, before which no message is handled. A server asks no system about one, which might
+    /// wait for the network, so it looks at it as it comes.
+    pub fn awaited_verdict(self: &Self) -> Option[&AwaitVerdict] {
+        match self {
+            .Client(state) => state.awaited_verdict(),
+            .Server(_) => None,
+        }
+    }
+
+    pub fn handle_verdict(
+        self: &mut Self,
+        common: &mut CommonState,
+        verdict: Result[(), CertificateError],
+    ) -> Result[(), Error]
+            uses Clock {
+        match self {
+            .Client(state) => state.handle_verdict(common, verdict),
+            .Server(_) => unreachable(),
+        }
+    }
+
+    /// What there is once both sides agreed on keys.
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
+        match self {
+            .Client(state) => state.traffic(),
+            .Server(state) => state.traffic(),
+        }
+    }
+}

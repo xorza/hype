@@ -1,7 +1,7 @@
 //! TLS over a connection of `Net`.
 
 use client.config.ClientConfig
-use common_state.DEFAULT_BUFFER_LIMIT
+use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
 use core.alloc.Heap
 use core.cmp.Eq
@@ -12,9 +12,11 @@ use core.mem.replace
 use core.panic.unreachable
 use core.string.String
 use core.sync.Mutex
+use core.vec.Vec
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
 use pki_types.server_name.ServerName
+use server.config.ServerConfig
 use std.channel.{Channel, ChannelError}
 use std.clock.Clock
 use std.net.{Net, TcpStream}
@@ -58,7 +60,27 @@ impl TlsStream {
         server_name: ServerName,
     ) -> Result[TlsStream, TlsError] from (config, tcp)
             uses Clock, Net, Random, Tasks {
-        mut connection = Connection.client(heap, config, server_name)
+        TlsStream.over(heap, tcp.move(), Connection.client(heap, config, server_name)).await()
+    }
+
+    /// Shows the client that `tcp` leads to who this server is, by `config`, and agrees with it on keys. `tcp` is closed where that
+    /// fails. A client that says nothing is waited for, so a server calls it by `Tasks.timeout`.
+    export async fn accept(
+        heap: Heap,
+        tcp: TcpStream,
+        config: &ServerConfig,
+    ) -> Result[TlsStream, TlsError] from (config, tcp)
+            uses Clock, Net, Random, Tasks {
+        TlsStream.over(heap, tcp.move(), Connection.server(heap, config)).await()
+    }
+
+    async fn over(
+        heap: Heap,
+        tcp: TcpStream,
+        connection: Connection,
+    ) -> Result[TlsStream, TlsError] from (connection, tcp)
+            uses Clock, Net, Random, Tasks {
+        mut connection = connection.move()
         let result = shake_hands(&mut connection, &tcp).await()
         result catch error {
             tcp.close()
@@ -82,6 +104,19 @@ impl TlsStream {
         self.tcp.peer()
     }
 
+    /// Which sort of handshake there was.
+    export fn handshake_kind(self: &Self) -> HandshakeKind {
+        // There is one from the first answer on, and this end had that.
+        let kind = self.core.lock(|core| core.common_state.handshake_kind) else { unreachable() }
+        kind
+    }
+
+    /// The certificates that the other end showed, each in DER and its own first: none where it showed none, as a client may.
+    /// Those of a session that went on are what was shown as it began.
+    export fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        self.core.lock(|core| core.common_state.peer_certificates(heap))
+    }
+
     /// The protocol that both ends agreed to speak, of those that this one offered.
     export fn protocol(self: &Self, heap: Heap) -> Option[String] {
         self.core.lock(|core| {
@@ -95,7 +130,7 @@ impl TlsStream {
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
     /// end has said that it writes no more.
     export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, TlsError]
-            uses Net, Random {
+            uses Clock, Net, Random {
         mut buffer = self.reading.receive().await()?
         let result = self.read_in_turn(&mut buffer, into).await()
         self.reading.try_send(buffer.move()).drop()
@@ -107,7 +142,7 @@ impl TlsStream {
         buffer: &mut DeframerVecBuffer,
         into: &mut [u8],
     ) -> Result[usize, TlsError]
-            uses Net, Random {
+            uses Clock, Net, Random {
         if into.is_empty() {
             return 0
         }
@@ -262,8 +297,7 @@ async fn shake_on(connection: &mut Connection) -> Result[(), Error]
     connection.process()?
     if connection.is_certificate_awaited() {
         // The system may ask the network, which holds up no other task on a thread of its own.
-        let now = Clock.time()
-        Tasks.blocking(|| connection.verify_certificate(now)).await()?
+        Tasks.blocking(|| connection.verify_certificate()).await()?
         connection.process()?
     }
     return ()

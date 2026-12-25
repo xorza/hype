@@ -5,8 +5,10 @@
 
 use bigmod.{Modulus, Nat}
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
+use core.vec.Vec
 use cryptobyte.{SEQUENCE, String}
 use hash.{Hash, SIZE_MAX}
 use rsa.pkcs1v15.{HashName, pkcs1v15_construct_em}
@@ -47,6 +49,14 @@ export struct PrivateKey {
 /// A number as long as the modulus, big-endian.
 @derive(Copy)
 struct Bytes { bytes: Array[u8, SIZE_MAX_BYTES], len: usize }
+
+impl Eq for PublicKey {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.e == other.e &&
+            self.size() == other.size() &&
+            self.n.as_nat().equal(other.n.as_nat()) == 1
+    }
+}
 
 /// As long as the modulus of its key.
 @derive(Copy)
@@ -413,6 +423,19 @@ test "a public key is refused by its size and its exponent" {
     assert(!of(256, 0x80, 1, &[1, 0, 0, 0, 1]))
     assert(!of(256, 0x80, 1, &[1]))
     assert(!of(256, 0x80, 1, &[1, 0, 0]))
+}
+
+test "two public keys are equal by both of their numbers" fn(heap: Heap) {
+    let key = |size: usize, last: u8, e: &[u8]| {
+        mut n = Vec.filled(heap, size, 0xa5_u8)
+        n[size - 1] = last
+        some(PublicKey.from_parts(n.as_slice(), e))
+    }
+    let one = key(256, 1, &[3])
+    assert(one == key(256, 1, &[0, 3]))
+    assert(one != key(256, 3, &[3]))
+    assert(one != key(256, 1, &[5]))
+    assert(one != key(384, 1, &[3]))
 }
 
 bench "RSA-2048 verifies PKCS #1 v1.5" fn(heap: Heap, bench: Bench) {

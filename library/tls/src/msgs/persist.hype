@@ -1,0 +1,192 @@
+//! What each side keeps of a session, to go on with it by another connection.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/persist.rs
+
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use enums.CipherSuite
+use error.InvalidMessage
+use msgs.base.{MaybeEmpty, PayloadU8}
+use msgs.codec.{Codec, Reader}
+use msgs.handshake.{CertificateChain, CertificateDer}
+use provider.secret.{SECRET_BLOCK_MAX, SecretBlock}
+use tls13.Tls13CipherSuite
+
+// --- Client types ---
+
+/// What a client has of a session of TLS 1.3.
+pub struct Tls13ClientSessionValue {
+    pub suite: Tls13CipherSuite,
+    pub ticket: Vec[u8],
+    pub secret: SecretBlock,
+    pub age_add: u32,
+    /// When the ticket came, in seconds since 1970, and for how many the server says that it counts.
+    pub epoch_s: i64,
+    pub lifetime_secs: u32,
+    /// When the server showed the certificates, in seconds since 1970.
+    pub verified_s: i64,
+    pub server_cert_chain: CertificateChain,
+}
+
+/// "Clients MUST NOT cache tickets for longer than 7 days, regardless of the ticket_lifetime" - RFC8446 4.6.1
+comptime MAX_TICKET_LIFETIME = 7 * 24 * 60 * 60_u32
+
+impl Tls13ClientSessionValue {
+    /// The bytes that it takes.
+    pub fn size(self: &Self) -> usize {
+        mut size = self.ticket.len()
+        for certificate in &self.server_cert_chain {
+            size += certificate.bytes.len()
+        }
+        size
+    }
+
+    /// How old the ticket is, in milliseconds, with a number of the server's added, by which nobody between tells it from others.
+    pub fn obfuscated_ticket_age(self: &Self, now_s: i64) -> u32 {
+        // A clock that went back gives no age.
+        let age_secs = if now_s > self.epoch_s { now_s - self.epoch_s } else { 0 }
+        let age_secs = u32.from(min(age_secs, i64.from(MAX_TICKET_LIFETIME)))
+        (age_secs * 1000).wrapping_add(self.age_add)
+    }
+
+    pub fn has_expired(self: &Self, now_s: i64) -> bool {
+        let ends_s = self.epoch_s + i64.from(min(self.lifetime_secs, MAX_TICKET_LIFETIME))
+        // Sessions that follow from one another end as well, so that a certificate counts for no longer than a ticket may.
+        let verified_ends_s = self.verified_s + i64.from(MAX_TICKET_LIFETIME)
+        ends_s < now_s || verified_ends_s < now_s
+    }
+}
+
+// --- Server types ---
+
+/// What a server knows of a session, which the client keeps for it as a ticket that only the server opens.
+pub struct ServerSessionValue {
+    pub sni: Option[String],
+    pub cipher_suite: CipherSuite,
+    pub master_secret: SecretBlock,
+    pub client_cert_chain: Option[CertificateChain],
+}
+
+impl Codec for ServerSessionValue {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        match &self.sni {
+            Some(sni) => {
+                1_u8.encode(bytes)
+                PayloadU8[MaybeEmpty].encode_slice(sni.as_str().as_bytes(), bytes)
+            },
+            None => 0_u8.encode(bytes),
+        }
+        self.cipher_suite.encode(bytes)
+        PayloadU8[MaybeEmpty].encode_slice(self.master_secret.as_slice(), bytes)
+        match &self.client_cert_chain {
+            Some(chain) => {
+                1_u8.encode(bytes)
+                chain.encode(bytes)
+            },
+            None => 0_u8.encode(bytes),
+        }
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        let heap = r.heap
+        mut sni: Option[String] = None
+        if u8.read(r)? == 1 {
+            let bytes = PayloadU8[MaybeEmpty].read(r)?
+            let name = Str.from_bytes(bytes.bytes.as_slice()) else {
+                fail InvalidMessage.InvalidServerName
+            }
+            sni = Some(String.from(heap, name))
+        }
+        let cipher_suite = CipherSuite.read(r)?
+        let len = usize.from(u8.read(r)?)
+        if len > SECRET_BLOCK_MAX {
+            fail InvalidMessage.MessageTooLarge
+        }
+        let secret = r.take(len) else { fail InvalidMessage.MissingData }
+        let master_secret = SecretBlock.from_slice(secret)
+        mut client_cert_chain: Option[CertificateChain] = None
+        if u8.read(r)? == 1 {
+            client_cert_chain = Some(CertificateChain.read(r)?)
+        }
+        r.expect_empty()?
+        ServerSessionValue(
+            sni: sni.move(),
+            cipher_suite:,
+            master_secret: master_secret.move(),
+            client_cert_chain: client_cert_chain.move(),
+        )
+    }
+}
+
+@when(test)
+pub fn session(heap: Heap, ticket: &[u8]) -> Tls13ClientSessionValue {
+    Tls13ClientSessionValue(
+        suite: Tls13CipherSuite.Aes128GcmSha256,
+        ticket: Vec.from_slice(heap, ticket),
+        secret: SecretBlock.zeros(32),
+        age_add: 0xffff_ff00,
+        epoch_s: 1000,
+        lifetime_secs: 60,
+        verified_s: 1000,
+        server_cert_chain: Vec.new(heap),
+    )
+}
+
+test "a session ends with its ticket, after seven days, and seven days after its certificates came" fn(
+    heap: Heap,
+) {
+    let week_s = 7 * 24 * 60 * 60_i64
+    mut session = session(heap, &[1])
+    assert(!session.has_expired(1060))
+    assert(session.has_expired(1061))
+    session.lifetime_secs = 0xffff_ffff
+    assert(!session.has_expired(1000 + week_s))
+    assert(session.has_expired(1001 + week_s))
+    session.verified_s = 900
+    assert(!session.has_expired(900 + week_s))
+    assert(session.has_expired(901 + week_s))
+}
+
+test "the age of a ticket is in milliseconds, with a number of the server's" fn(heap: Heap) {
+    let session = session(heap, &[1])
+    assert(session.obfuscated_ticket_age(1000) == 0xffff_ff00)
+    // 2000 - 0x100
+    assert(session.obfuscated_ticket_age(1002) == 1744)
+    assert(session.obfuscated_ticket_age(999) == 0xffff_ff00)
+}
+
+test "what a server knows of a session is read back, and is refused where it is cut" fn(
+    heap: Heap,
+) {
+    mut session = ServerSessionValue(
+        sni: Some(String.from(heap, "example.com")),
+        cipher_suite: CipherSuite.Tls13Aes256GcmSha384,
+        master_secret: SecretBlock.from_slice(&Array[u8, 48].filled(7)),
+        client_cert_chain: Some(
+            Vec.from(heap, [CertificateDer(bytes: Vec.from(heap, [1_u8, 2, 3]))]),
+        ),
+    )
+    let bytes = session.get_encoding(heap)
+    // Of the name 1 + 1 + 11, of the suite 2, of the secret 1 + 48, and of the certificates 1 + 3 + 3 + 3.
+    assert(bytes.len() == 74)
+    let read = ServerSessionValue.read_bytes(heap, bytes.as_slice()) catch _ { panic("whole") }
+    assert(read.sni.as_ref() is Some(name) && name.as_str() == "example.com")
+    assert(read.cipher_suite == session.cipher_suite)
+    assert(read.master_secret.as_slice() == session.master_secret.as_slice())
+    let chain = read.client_cert_chain.as_ref() else { panic("there is one") }
+    assert(chain.len() == 1)
+    assert(chain[0].bytes.as_slice() == &[1, 2, 3])
+    for len in 0..bytes.len() {
+        assert(ServerSessionValue.read_bytes(heap, &bytes[..len]) is Err(_))
+    }
+
+    session.sni = None
+    session.client_cert_chain = None
+    let bytes = session.get_encoding(heap)
+    let read = ServerSessionValue.read_bytes(heap, bytes.as_slice()) catch _ { panic("whole") }
+    assert(read.sni is None)
+    assert(read.client_cert_chain is None)
+}

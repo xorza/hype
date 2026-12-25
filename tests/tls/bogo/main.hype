@@ -5,6 +5,7 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: bogo/src/main.rs
 
 use client.config.ClientConfig
+use client.handy.ClientSessionMemoryCache
 use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
@@ -12,7 +13,7 @@ use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use enums.AlertDescription
@@ -21,12 +22,17 @@ use msgs.codec.CodePoint
 use msgs.enums.NamedGroup
 use pki_types.server_name.ServerName
 use provider.kx.KxGroup
+use provider.sign.CertifiedKey
+use server.config.{ClientCertificate, ServerConfig}
+use std.clock.{Clock, Instant}
 use std.env.Env
+use std.fs.{File, Fs, OpenMode}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
 use std.out.Out
 use std.random.Random
+use std.time.Time
 use trust.Trust
 
 /// The status that says that an option is of something that is not there.
@@ -35,12 +41,25 @@ comptime NACK = 89_u8
 comptime TLS13 = 0x0304_u16
 
 struct Options {
+    is_server: bool,
     port: u16,
     shim_id: u64,
     host_name: &Str,
     protocols: Vec[&Str],
+    /// The files of the certificate that this end shows, and of its key.
+    cert_file: &Str,
+    key_file: &Str,
+    /// The file of the authority whose clients a server trusts.
+    trusted_file: &Str,
+    /// Whether a server asks a client for a certificate.
+    asks: Option[ClientCertificate],
+    /// How many connections follow the first.
+    resumes: u32,
+    /// How many seconds there are between two of them.
+    resumption_delay: i64,
     read_size: usize,
     queue_data: bool,
+    queue_data_on_resume: bool,
     only_write_one_byte_after_handshake: bool,
     shut_down_after_handshake: bool,
     check_close_notify: bool,
@@ -49,7 +68,11 @@ struct Options {
     export_label: &Str,
     export_context: &Str,
     expect_handshake_kind: Option[HandshakeKind],
+    /// Whether the connections that follow are to go on with the session.
+    expect_resumed: bool,
     expect_curve_id: Option[NamedGroup],
+    on_initial_expect_curve_id: Option[NamedGroup],
+    on_resume_expect_curve_id: Option[NamedGroup],
 }
 
 /// Why the program ends, with what it says of it.
@@ -58,13 +81,21 @@ struct Quit { status: u8, why: &Str }
 impl Options {
     fn read(heap: Heap, args: &[&Str]) -> Result[Options, Quit] from inner(args) {
         mut opts = Options(
+            is_server: false,
             port: 0,
             shim_id: 0,
             // An address, which a client does not say to the server.
             host_name: "127.0.0.1",
             protocols: Vec.new(heap),
+            cert_file: "",
+            key_file: "",
+            trusted_file: "",
+            asks: None,
+            resumes: 0,
+            resumption_delay: 0,
             read_size: 512,
             queue_data: false,
+            queue_data_on_resume: false,
             only_write_one_byte_after_handshake: false,
             shut_down_after_handshake: false,
             check_close_notify: false,
@@ -73,7 +104,10 @@ impl Options {
             export_label: "",
             export_context: "",
             expect_handshake_kind: None,
+            expect_resumed: true,
             expect_curve_id: None,
+            on_initial_expect_curve_id: None,
+            on_resume_expect_curve_id: None,
         )
         mut at = 0_usize
         while at < args.len() {
@@ -88,6 +122,48 @@ impl Options {
                 "-shim-id" => {
                     opts.shim_id = number(value)
                     true
+                },
+                "-server" => {
+                    opts.is_server = true
+                    false
+                },
+                "-cert-file" => {
+                    opts.cert_file = value
+                    true
+                },
+                "-key-file" => {
+                    opts.key_file = value
+                    true
+                },
+                "-trust-cert" => {
+                    opts.trusted_file = value
+                    true
+                },
+                "-verify-peer" => {
+                    if opts.asks is None {
+                        opts.asks = Some(ClientCertificate.Optional)
+                    }
+                    false
+                },
+                "-require-any-client-certificate" => {
+                    opts.asks = Some(ClientCertificate.Required)
+                    false
+                },
+                "-resume-count" => {
+                    opts.resumes = number(value)
+                    true
+                },
+                "-resumption-delay" => {
+                    opts.resumption_delay = number(value)
+                    true
+                },
+                "-select-alpn" => {
+                    opts.protocols.push(value)
+                    true
+                },
+                "-reject-alpn" => {
+                    opts.protocols.push("invalid")
+                    false
                 },
                 "-min-version" => true,
                 "-max-version" => {
@@ -117,6 +193,10 @@ impl Options {
                 },
                 "-shim-writes-first" => {
                     opts.queue_data = true
+                    false
+                },
+                "-on-resume-shim-writes-first" => {
+                    opts.queue_data_on_resume = true
                     false
                 },
                 "-read-with-unfinished-write" => {
@@ -156,8 +236,20 @@ impl Options {
                     opts.expect_handshake_kind = Some(HandshakeKind.Full)
                     false
                 },
-                "-expect-curve-id" | "-on-initial-expect-curve-id" => {
+                "-expect-session-miss" => {
+                    opts.expect_resumed = false
+                    false
+                },
+                "-expect-curve-id" => {
                     opts.expect_curve_id = Some(NamedGroup.of(number(value)))
+                    true
+                },
+                "-on-initial-expect-curve-id" => {
+                    opts.on_initial_expect_curve_id = Some(NamedGroup.of(number(value)))
+                    true
+                },
+                "-on-resume-expect-curve-id" => {
+                    opts.on_resume_expect_curve_id = Some(NamedGroup.of(number(value)))
                     true
                 },
                 "-curves" => {
@@ -175,8 +267,14 @@ impl Options {
                     true
                 },
                 // What is not looked at, and has a value.
-                "-trust-cert" |
                 "-max-cert-list" |
+                // The other end takes no other.
+                "-signing-prefs" |
+                "-verify-prefs" |
+                "-on-initial-expect-alpn" |
+                "-on-resume-expect-alpn" |
+                "-on-initial-expect-cipher" |
+                "-on-resume-expect-cipher" |
                 "-expect-peer-signature-algorithm" |
                 "-expect-peer-verify-pref" |
                 "-expect-advertised-alpn" |
@@ -191,7 +289,11 @@ impl Options {
                 "-application-settings" |
                 "-expect-msg-callback" => true,
                 // What is not looked at, or is so without the option.
-                "-verify-peer" |
+                "-decline-alpn" |
+                "-server-preference" |
+                "-expect-ticket-renewal" |
+                "-reverify-on-resume" |
+                "-on-resume-expect-no-offer-early-data" |
                 "-no-tls12" |
                 "-use-export-context" |
                 "-expect-secure-renegotiation" |
@@ -231,25 +333,100 @@ fn number[T: Parse](text: &Str) -> T {
     T.parse(text) catch _ { panic("no number") }
 }
 
+/// The clock of one connection, which stands still.
+struct StoppedClock { time: Time, now: Instant }
+
+impl Clock for StoppedClock {
+    fn now(self: &Self) -> Instant {
+        self.now
+    }
+
+    fn time(self: &Self) -> Time {
+        self.time
+    }
+}
+
 async fn main(heap: Heap) -> u8
-        uses Env, Net, Out, Random {
+        uses Clock, Env, Fs, Net, Out, Random {
     let args = Env.args() catch _ { return 1 }
     if args.len() > 1 && args[1] == "-is-handshaker-supported" {
         Out.print("No")
         return 0
     }
     let opts = Options.read(heap, &args[1..]) catch quit { return tell(quit.move()) }
+    let result = if opts.is_server { serve(heap, &opts).await() } else { ask(heap, &opts).await() }
+    result.move() catch quit { return tell(quit.move()) }
+    0
+}
+
+async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
+        uses Clock, Fs, Net, Random {
     let trust = Trust.new(heap)
     mut config = ClientConfig.new(heap, &trust)
     for protocol in &opts.protocols {
         config.offer_protocol(*protocol)
     }
-    let server_name = ServerName.parse(opts.host_name) else { panic("no name of a server") }
-    let session = Connection.client(heap, &config, server_name)
-    match exec(heap, &opts, session.move()).await() {
-        Ok(_) => 0,
-        Err(quit) => tell(quit.move()),
+    if !opts.key_file.is_empty() {
+        config.present_certificate(certified(heap, opts))
     }
+    let server_name = ServerName.parse(opts.host_name) else { panic("no name of a server") }
+    for i in 0..opts.resumes + 1 {
+        with Clock = clock_of(opts, i) {
+            exec(heap, opts, Connection.client(heap, &config, server_name), i).await()?
+        }
+        // The tests are of a client that does not remember which group the server chose.
+        let session = config.sessions.take_tls13_ticket(server_name)
+        config.sessions = ClientSessionMemoryCache.new(heap)
+        if session.move() is Some(session) {
+            config.sessions.insert_tls13_ticket(server_name, session.move())
+        }
+    }
+    return ()
+}
+
+async fn serve(heap: Heap, opts: &Options) -> Result[(), Quit] from static
+        uses Clock, Fs, Net, Random {
+    mut config = ServerConfig.new(heap, certified(heap, opts))
+    for protocol in &opts.protocols {
+        config.offer_protocol(*protocol)
+    }
+    if opts.asks is Some(need) {
+        mut trust = Trust.new(heap)
+        if !opts.trusted_file.is_empty() {
+            trust.add_pem(heap, read_file(heap, opts.trusted_file).as_slice()) catch _ {
+                panic("no authority")
+            }
+        }
+        config.ask_certificate(trust.move(), need)
+    }
+    for i in 0..opts.resumes + 1 {
+        with Clock = clock_of(opts, i) {
+            exec(heap, opts, Connection.server(heap, &config), i).await()?
+        }
+    }
+    return ()
+}
+
+fn clock_of(opts: &Options, count: u32) -> StoppedClock
+        uses Clock {
+    let time = Time.from_unix(Clock.time().unix_s() + i64.from(count) * opts.resumption_delay, 0)
+    StoppedClock(time:, now: Clock.now())
+}
+
+fn certified(heap: Heap, opts: &Options) -> CertifiedKey
+        uses Fs {
+    let certificates = read_file(heap, opts.cert_file)
+    let key = read_file(heap, opts.key_file)
+    CertifiedKey.from_pem(heap, certificates.as_slice(), key.as_slice()) catch why {
+        panic("${why}")
+    }
+}
+
+fn read_file(heap: Heap, path: &Str) -> Vec[u8]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
+    defer file.close()
+    file.read_all(heap) catch _ { panic("no file") }
 }
 
 fn tell(quit: Quit) -> u8
@@ -272,8 +449,14 @@ async fn connected(port: u16) -> TcpStream from Net
     }
 }
 
-async fn exec(heap: Heap, opts: &Options, session: Connection) -> Result[(), Quit] from static
-        uses Net, Random {
+/// `count` is how many connections there were before.
+async fn exec(
+    heap: Heap,
+    opts: &Options,
+    session: Connection,
+    count: u32,
+) -> Result[(), Quit] from static
+        uses Clock, Net, Random {
     let tcp = connected(opts.port).await()
     mut id = Array[u8, 8].filled(0)
     for at in 0..8_u64 {
@@ -287,7 +470,7 @@ async fn exec(heap: Heap, opts: &Options, session: Connection) -> Result[(), Qui
         is_cut: false,
         sent_shutdown: false,
     )
-    let result = exchange.run(opts).await()
+    let result = exchange.run(opts, count).await()
     let Exchange(tcp:, ..) = exchange.move()
     tcp.close()
     result
@@ -306,14 +489,15 @@ struct Exchange {
 }
 
 impl Exchange {
-    async fn run(self: &mut Self, opts: &Options) -> Result[(), Quit] from static
-            uses Net, Random {
+    async fn run(self: &mut Self, opts: &Options, count: u32) -> Result[(), Quit] from static
+            uses Clock, Net, Random {
         mut sent_message = false
         mut sent_exporter = false
         mut sent_key_update = false
         mut quench_writes = false
         loop {
-            if !sent_message && opts.queue_data && !opts.only_write_one_byte_after_handshake {
+            let is_queued = opts.queue_data || opts.queue_data_on_resume && count > 0
+            if !sent_message && is_queued && !opts.only_write_one_byte_after_handshake {
                 self.pending.push_all("hello".as_bytes())
                 sent_message = true
             }
@@ -358,7 +542,7 @@ impl Exchange {
             }
 
             if is_done {
-                self.check(opts)
+                self.check(opts, count)
             }
 
             mut buf = Array[u8, 1024].filled(0)
@@ -404,15 +588,22 @@ impl Exchange {
     }
 
     /// Whether what both sides agreed on is what the options say.
-    fn check(self: &Self, opts: &Options) {
+    fn check(self: &Self, opts: &Options, count: u32) {
         let common = &self.session.core.common_state
-        if opts.expect_handshake_kind is Some(kind) && common.handshake_kind != Some(kind) {
-            panic("another kind of handshake")
+        if count > 0 {
+            assert((common.handshake_kind == Some(HandshakeKind.Resumed)) == opts.expect_resumed)
+        } else if opts.expect_handshake_kind is Some(_) {
+            assert(common.handshake_kind == opts.expect_handshake_kind)
         }
-        if opts.expect_curve_id is Some(curve_id) {
-            let group = common.kx_group else { panic("no exchange of keys") }
-            if group.name() != curve_id {
-                panic("another group")
+        let expected = [
+            opts.expect_curve_id,
+            if count == 0 { opts.on_initial_expect_curve_id } else { None },
+            if count > 0 { opts.on_resume_expect_curve_id } else { None },
+        ]
+        for expected in &expected {
+            if *expected is Some(curve_id) {
+                let group = common.kx_group else { panic("no exchange of keys") }
+                assert(group.name() == curve_id)
             }
         }
     }
@@ -447,7 +638,7 @@ impl Exchange {
     }
 
     async fn read_all_bytes(self: &mut Self) -> Result[(), Quit] from static
-            uses Net, Random {
+            uses Clock, Net, Random {
         let room = self.session.room() else { panic("no room") }
         match self.tcp.read(room).await() {
             Ok(0) | Err(.Reset) => self.is_cut = true,
@@ -464,7 +655,7 @@ impl Exchange {
     }
 
     fn process(self: &mut Self) -> Result[(), Error]
-            uses Random {
+            uses Clock, Random {
         self.session.process()?
         if self.session.is_certificate_awaited() {
             // Any certificate is the server's, as those of the tests are.
@@ -492,7 +683,11 @@ impl Exchange {
 
 fn quit_of(error: Error) -> Quit {
     if error is
-            .PeerIncompatible(.ServerTlsVersionIsDisabledByOurConfig) |
+            .PeerIncompatible(
+                .ServerTlsVersionIsDisabledByOurConfig |
+                    .Tls12NotOfferedOrEnabled |
+                    .SupportedVersionsExtensionRequired,
+            ) |
                 .AlertReceived(.ProtocolVersion) {
         // Of 1.2, which is not there.
         return Quit(status: NACK, why: ":UNSUPPORTED_PROTOCOL:")

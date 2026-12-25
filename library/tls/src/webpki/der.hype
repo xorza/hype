@@ -83,6 +83,22 @@ pub fn read_tag_and_get_value(input: &mut Reader) -> Result[Tagged, Error] from 
     Tagged(tag:, value:)
 }
 
+/// A sequence of what is in `contents`: rustls' `wrap_in_sequence`.
+pub fn sequence(heap: Heap, contents: &[u8]) -> Vec[u8] {
+    let len = contents.len()
+    assert(len < TWO_BYTE_DER_SIZE)
+    mut all = Vec.from(heap, [SEQUENCE])
+    if len > LONG_FORM_LEN_ONE_BYTE_MAX {
+        all.push_all(&[LONG_FORM_LEN_TWO_BYTES, u8.from(len >> 8), u8.wrapping_from(len)])
+    } else if len >= usize.from(SHORT_FORM_LEN_MAX) {
+        all.push_all(&[LONG_FORM_LEN_ONE_BYTE, u8.from(len)])
+    } else {
+        all.push(u8.from(len))
+    }
+    all.push_all(contents)
+    all
+}
+
 pub fn byte(input: &mut Reader) -> Result[u8, Error] {
     input.read_byte() else { fail Error.BadDer }
 }

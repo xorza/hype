@@ -29,6 +29,8 @@ KEYS = {
     "rsa": ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
     "ed25519": ["-algorithm", "ED25519"],
 }
+# The keys that are written as before PKCS #8 too, by SEC 1 and PKCS #1.
+TRADITIONAL = {"p256-traditional": "p256", "rsa-traditional": "rsa"}
 
 
 def openssl(*words):
@@ -49,6 +51,9 @@ def make_certificates(folder):
         openssl("genpkey", *words, "-out", folder / f"{name}-key")
         openssl("req", "-new", "-key", folder / f"{name}-key", "-subj", "/CN=server", "-out", folder / "request")
         openssl("x509", "-req", "-in", folder / "request", *by, "-days", "30", "-out", folder / name)
+    for name, of in TRADITIONAL.items():
+        openssl("pkey", "-in", folder / f"{of}-key", "-traditional", "-out", folder / f"{name}-key")
+        (folder / name).write_bytes((folder / of).read_bytes())
     openssl("req", "-new", "-key", folder / "p256-key", "-subj", "/CN=server", "-out", folder / "request")
     dates = ["-not_before", "20200101000000Z", "-not_after", "20200201000000Z"]
     openssl("x509", "-req", "-in", folder / "request", *by, *dates, "-out", folder / "over")
@@ -57,73 +62,178 @@ def make_certificates(folder):
 
 @dataclasses.dataclass
 class Case:
-    """One connection: what the server is told, what the client is, and what comes of it."""
+    """A client that comes to a server, one of which is `hype.tls`, and what comes of it."""
 
     title: str
-    server: str
+    # Whom `hype.tls` speaks with, and whether that is the server.
+    peer: str
+    is_peer_server: bool = True
+    # What the other end is told beside what is below.
     options: list[str] = dataclasses.field(default_factory=list)
     certificate: str = "p256"
     trusted: str = "authority"
+    # The certificate that the client shows, if any, and whom the server takes to vouch for it, if it asks.
+    shown: str = ""
+    asked: str = ""
     name: str = NAME
     protocol: str = ""
     text: str = LINE
-    # What the client ends with: the text of its error, and with none what the server sends back.
+    # Which handshakes `hype.tls` is to see, one after the other.
+    kinds: list[str] = dataclasses.field(default_factory=lambda: ["Full"])
+    # What `hype.tls` ends with: the text of its error.
     error: str | None = None
 
 
+RETRIED = "FullWithHelloRetryRequest"
+
+
 def cases():
-    for server, group_option in [("openssl", "-groups"), ("go", "-group")]:
+    yield from cases_of_a_client()
+    yield from cases_of_a_server()
+
+
+def cases_of_a_client():
+    for peer, group_option in [("openssl", "-groups"), ("go", "-group")]:
         for certificate in KEYS:
-            yield Case(f"a certificate of {certificate}", server, certificate=certificate)
+            yield Case(f"a certificate of {certificate}", peer, certificate=certificate)
+            yield Case(f"a certificate of the client of {certificate}", peer, shown=certificate, asked="authority", kinds=["Full", "Resumed"])
         for group in GROUPS:
-            yield Case(f"keys by {group}", server, [group_option, group])
-        yield Case("a protocol that both speak", server, ["-alpn" if server == "openssl" else "-protocol", "h2"], protocol="h2")
-        yield Case("a certificate of the client is asked for", server, ["-verify", "1"] if server == "openssl" else ["-asks"])
-        yield Case("another name", server, name="example.org", error="the certificate is not for this name")
-        yield Case("another authority", server, trusted="stranger", error="of no authority that is trusted")
-        yield Case("a certificate that is over", server, certificate="over", error="the certificate expired at")
+            # The client sends keys of the first two, and knows better the next time.
+            kinds = [RETRIED if group.startswith("P-") else "Full", "Resumed"]
+            yield Case(f"keys by {group}", peer, options=[group_option, group], kinds=kinds)
+        yield Case("a protocol that both speak", peer, protocol="h2")
+        asks = ["-verify", "1"] if peer == "openssl" else ["-asks"]
+        yield Case("a certificate of the client is asked for, and there is none", peer, options=asks)
+        yield Case("another name", peer, name="example.org", error="the certificate is not for this name")
+        yield Case("another authority", peer, trusted="stranger", error="of no authority that is trusted")
+        yield Case("a certificate that is over", peer, certificate="over", error="the certificate expired at")
     for suite in SUITES:
-        yield Case(suite, "openssl", ["-ciphersuites", suite])
+        yield Case(suite, "openssl", options=["-ciphersuites", suite], kinds=["Full", "Resumed"])
     yield Case("more than fits on the way", "go", text=LONG)
-    yield Case("an end with no word of it", "go", ["-cuts"], error="the connection was cut off")
+    yield Case("an end with no word of it", "go", options=["-cuts"], error="the connection was cut off")
 
 
-def server_of(case, folder):
-    """The server, and the port it listens on."""
-    files = folder / case.certificate, folder / f"{case.certificate}-key"
-    if case.server == "openssl":
-        command = ["openssl", "s_server", "-accept", "127.0.0.1:0", "-naccept", "1", "-rev", "-tls1_3"]
-    else:
-        command = [folder / "peer"]
-    command += ["-cert", files[0], "-key", files[1], *case.options]
-    server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
+def cases_of_a_server():
+    for peer, group_option in [("openssl", "-groups"), ("go", "-group")]:
+        for certificate in [*KEYS, *TRADITIONAL]:
+            yield Case(f"a certificate of {certificate}", peer, False, certificate=certificate)
+        for certificate in KEYS:
+            yield Case(f"a certificate of the client of {certificate}", peer, False, shown=certificate, asked="authority", kinds=["Full", "Resumed"])
+        for group in GROUPS:
+            yield Case(f"keys by {group}", peer, False, options=[group_option, group], kinds=["Full", "Resumed"])
+        yield Case("a protocol that both speak", peer, False, protocol="h2")
+        yield Case("a client with no certificate", peer, False, asked="authority", error="peer sent no certificates")
+        # Go shows no certificate that the server says it would not take.
+        error = "of no authority that is trusted" if peer == "openssl" else "peer sent no certificates"
+        yield Case("a client of another authority", peer, False, shown="p256", asked="stranger", error=error)
+        yield Case("a client that trusts nobody of it", peer, False, trusted="stranger", error="received fatal alert")
+    for suite in SUITES:
+        yield Case(suite, "openssl", False, options=["-ciphersuites", suite], kinds=["Full", "Resumed"])
+    only_one_key = ["-groups", "*X25519/X25519MLKEM768"]
+    yield Case("keys of a group that is not the best", "openssl", False, options=only_one_key, kinds=[RETRIED, "Resumed"])
+    yield Case("more than fits on the way", "go", False, text=LONG)
+
+
+def pair_of(folder, name):
+    """The files of a certificate and its key."""
+    return [str(folder / name), str(folder / f"{name}-key")] if name else ["", ""]
+
+
+def port_of(server, command):
+    """The port that a server says it listens on."""
     for line in server.stdout:
         port = line.strip().removeprefix("ACCEPT 127.0.0.1:")
         if port.isdecimal():
-            return server, port
+            return port
     raise RuntimeError(f"no server: {command}")
 
 
-def wrong_of(case, folder):
-    """What went wrong with the case, and nothing where it is as it is to be."""
-    server, port = server_of(case, folder)
+def peer_server(case, folder):
+    certificate, key = pair_of(folder, case.certificate)
+    count = str(len(case.kinds))
+    if case.peer == "openssl":
+        command = ["openssl", "s_server", "-accept", "127.0.0.1:0", "-naccept", count, "-rev", "-tls1_3"]
+        if case.asked:
+            command += ["-Verify", "1", "-verify_return_error", "-CAfile", folder / case.asked]
+    else:
+        command = [folder / "peer", "-count", count]
+        if case.asked:
+            command += ["-trusted", folder / case.asked]
+    if case.protocol:
+        command += ["-alpn" if case.peer == "openssl" else "-protocol", case.protocol]
+    return [*command, "-cert", certificate, "-key", key, *case.options]
+
+
+def peer_clients(case, folder, port):
+    """The commands of the other end, which come one after the other."""
+    count = len(case.kinds)
+    shown = ["-cert", folder / case.shown, "-key", folder / f"{case.shown}-key"] if case.shown else []
+    if case.peer == "go":
+        protocol = ["-protocol", case.protocol] if case.protocol else []
+        trusted = ["-name", case.name, "-trusted", folder / case.trusted, "-count", str(count)]
+        yield [folder / "peer", "-connect", port, *trusted, *protocol, *shown, *case.options]
+        return
+    session = folder / f"session-{port}"
+    for number in range(count):
+        command = ["openssl", "s_client", "-connect", f"127.0.0.1:{port}", "-servername", case.name, "-tls1_3", "-quiet"]
+        command += ["-CAfile", folder / case.trusted, "-verify_return_error"]
+        command += ["-sess_out" if number == 0 else "-sess_in", session]
+        command += ["-alpn", case.protocol] if case.protocol else []
+        yield [*command, *shown, *case.options]
+
+
+def run(command, text):
+    return subprocess.run(command, input=text, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+
+
+def wrong_of_client(case, folder):
+    command = peer_server(case, folder)
+    server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
     try:
-        client = [folder / "client", port, case.name, folder / f"{case.trusted}.der", case.protocol]
-        ran = subprocess.run(client, input=case.text, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+        port = port_of(server, command)
+        trusted = folder / f"{case.trusted}.der"
+        client = [folder / "client", str(len(case.kinds)), port, case.name, trusted, case.protocol, *pair_of(folder, case.shown)]
+        ran = run(client, case.text)
         said, _ = server.communicate(timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as error:
         return f"it did not end: {error.cmd}"
     finally:
         server.kill()
+    # OpenSSL gives each line back from its end to its start.
+    text = case.text[-2::-1] + "\n" if case.peer == "openssl" else case.text
+    expected = "".join(f"{kind} {case.protocol or '-'}\n{text}\n" for kind in case.kinds)
+    return wrong_of(case, ran.returncode, ran.stdout, ran.stderr, expected, said)
+
+
+def wrong_of_server(case, folder):
+    trusted = folder / f"{case.asked}.der" if case.asked else ""
+    pair = pair_of(folder, case.certificate)
+    command = [folder / "server", str(len(case.kinds)), str(len(case.text)), *pair, case.protocol, trusted]
+    server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
+    try:
+        port = port_of(server, command)
+        ran = [run(client, case.text) for client in peer_clients(case, folder, port)]
+        output, errors = server.communicate(timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired as error:
+        return f"it did not end: {error.cmd}"
+    finally:
+        server.kill()
+    said = "".join(client.stderr for client in ran)
+    came = "".join(client.stdout for client in ran)
+    if case.error is None and came != case.text * len(case.kinds):
+        return f"the client had {came[:200]!r}; {said[-600:]!r}; the server: {errors!r}"
+    expected = "".join(f"{kind} {case.protocol or '-'} {'true' if case.shown else 'false'}\n" for kind in case.kinds)
+    return wrong_of(case, server.returncode, output, errors, expected, said)
+
+
+def wrong_of(case, status, output, errors, expected, said):
+    """What went wrong at the end of `hype.tls`, and nothing where it is as it is to be."""
     if case.error is not None:
-        if ran.returncode == 1 and case.error in ran.stderr:
+        if status == 1 and case.error in errors:
             return None
-    else:
-        # OpenSSL gives each line back from its end to its start.
-        text = case.text[-2::-1] + "\n" if case.server == "openssl" else case.text
-        if ran.returncode == 0 and ran.stdout == f"{case.protocol or '-'}\n{text}\n":
-            return None
-    return f"status {ran.returncode}, {ran.stdout[:200]!r}, {ran.stderr[:400]!r}; the server: {said[-600:]!r}"
+    elif status == 0 and output == expected:
+        return None
+    return f"status {status}, {output[:200]!r}, {errors[:400]!r}; the other end: {said[-600:]!r}"
 
 
 def main():
@@ -134,16 +244,17 @@ def main():
     folder = given.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
 
-    subprocess.run([given.hype.resolve(), "build", HERE / "connect/client", "--output", folder / "client"], check=True)
+    for end in ["client", "server"]:
+        subprocess.run([given.hype.resolve(), "build", HERE / "connect" / end, "--output", folder / end], check=True)
     subprocess.run(["go", "build", "-o", folder / "peer", "."], cwd=HERE / "connect/peer", check=True)
     make_certificates(folder)
 
     every = list(cases())
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda case: wrong_of(case, folder), every))
+        results = list(pool.map(lambda case: (wrong_of_client if case.is_peer_server else wrong_of_server)(case, folder), every))
     wrong = [(case, result) for case, result in zip(every, results) if result]
     for case, result in wrong:
-        print(f"{case.server}, {case.title}: {result}")
+        print(f"{case.peer} as a {'server' if case.is_peer_server else 'client'}, {case.title}: {result}")
     print(f"{len(every)} connections, {len(wrong)} wrong")
     return 1 if wrong else 0
 

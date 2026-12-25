@@ -12,6 +12,7 @@ use core.vec.Vec
 use crypto.ecdsa.{Curve, PrivateKey}
 use crypto.sha256
 use pki_types.alg_id.{ECDSA_P256, ECDSA_SHA256}
+use provider.sign.CertifiedKey
 use std.time.Time
 use webpki.der
 
@@ -35,6 +36,23 @@ impl Party {
             tagged(heap, der.BIT_STRING, &[&[0], self.key.public_key().as_bytes()]).as_slice(),
         )
         spki
+    }
+
+    /// Its private key as PKCS #8 has it.
+    pub fn pkcs8(self: &Self, heap: Heap) -> Vec[u8] {
+        let secret = Array[u8, 32].filled(self.seed)
+        let octets = tagged(heap, der.OCTET_STRING, &[&secret])
+        let key = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice()])
+        let algorithm = tagged(heap, der.SEQUENCE, &[&ECDSA_P256])
+        let octets = tagged(heap, der.OCTET_STRING, &[key.as_slice()])
+        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 0], algorithm.as_slice(), octets.as_slice()])
+    }
+
+    /// What it shows of itself, by `certificates`, the first of which is its own.
+    pub fn certified(self: &Self, heap: Heap, certificates: &[&[u8]]) -> CertifiedKey {
+        CertifiedKey.from_der(heap, certificates, self.pkcs8(heap).as_slice()) catch why {
+            panic("${why}")
+        }
     }
 
     fn subject(self: &Self, heap: Heap) -> Vec[u8] {
@@ -141,8 +159,13 @@ pub fn tagged(heap: Heap, tag: u8, parts: &[&[u8]]) -> Vec[u8] {
 
 /// A certificate as a file has it, in PEM.
 pub fn pem(heap: Heap, der: &[u8]) -> String {
+    pem_of(heap, "CERTIFICATE", der)
+}
+
+/// What `label` says that it is, in PEM.
+pub fn pem_of(heap: Heap, label: &Str, der: &[u8]) -> String {
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".as_bytes()
-    mut text = String.from(heap, "-----BEGIN CERTIFICATE-----\n")
+    mut text = String.from(heap, "-----BEGIN ${label}-----\n")
     for i in 0..(der.len() + 2) / 3 {
         let chunk = &der[3 * i..min(3 * i + 3, der.len())]
         mut word = 0_u32
@@ -157,7 +180,7 @@ pub fn pem(heap: Heap, der: &[u8]) -> String {
             text.append('\n')
         }
     }
-    text.append("\n-----END CERTIFICATE-----\n")
+    text.append(String.from(heap, "\n-----END ${label}-----\n").as_str())
     text
 }
 

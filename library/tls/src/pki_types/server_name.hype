@@ -31,6 +31,15 @@ impl ServerName {
     }
 }
 
+impl Eq for ServerName {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match *self {
+            .DnsName(name) => *other is .DnsName(other) && name == other,
+            .IpAddress(address) => *other is .IpAddress(other) && address == other,
+        }
+    }
+}
+
 impl Show for ServerName {
     fn show(self: &Self, out: &mut Writer) {
         match *self {

@@ -92,7 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-6. The server of 1.3, resumption and certificates of a client.
 7. TLS 1.2, both sides.
 
 A version says nothing of an audit, as it is that of `std` and the compiler too: the README of each package says that there was none until there is one.
@@ -149,4 +148,22 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   has not, and which one stopped would have to free too.
 - **`bogo` drives a program that is built of a copy of the package's source**, as it takes any certificate, sends new keys when told, and looks at which group was
   chosen. Refused: exports for a test, which every program would have.
+- **A server's sessions are tickets, sealed by ChaCha20-Poly1305 under a random key of its settings, which another replaces every six hours**, so one counts for
+  6 to 12, and it keeps nothing of a client. Two go out with each handshake, as from [OpenSSL](https://docs.openssl.org/master/man3/SSL_CTX_set_num_tickets/), and one
+  that would be longer than 16 KiB, by a client's certificates, does not. Go has [such keys](https://pkg.go.dev/crypto/tls#Config) by itself too.
+  Refused: rustls' default, [256 sessions kept in memory](https://docs.rs/rustls/latest/rustls/server/struct.ServerConfig.html#structfield.session_storage), which a busy
+  server forgets at once. Cost: a key that is stolen opens the tickets of its hours, but no connection, as each has a fresh exchange of keys; and servers
+  that share a name do not know each other's.
+- **A server has a certificate from the start, and `add_certificate` gives it others**, of which the client's name and signatures choose, else the first,
+  as in [Go](https://pkg.go.dev/crypto/tls#Config.Certificates). Refused: a function that chooses, as rustls' `ResolvesServerCert`, until a program asks for it.
+- **A server's protocols go by its order, and a client that offers none of them is refused**, as [RFC 7301](https://www.rfc-editor.org/rfc/rfc7301#section-3.2) has it.
+  One that offers no protocol at all is served.
+- **`ask_certificate` takes a `Trust` of the program's own and refuses `Trust.system`**, which would let in whoever has a certificate for a name of the
+  internet, and which only two of the systems could be asked about. So a server judges a client as it comes, and never stops at a certificate as a client does.
+- **A certificate is judged again as a session goes on, or the session ends**: a server judges its client's at each connection, and a client's sessions end
+  seven days after the server showed itself, however many followed, as [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-4.6.1) recommends.
+  Refused: rustls' way, by which a session that is renewed each day never ends.
+- **A client's certificate is a part of its settings, and setting one ends the sessions of before**, as those were of nobody, or of another.
+- **The time comes from the effect `Clock`**, so a test has its own, and `connect`, `accept` and `read` say so. Refused: a time that the caller hands in, which
+  each call would need for the ticket that may come.
 - **What a connection owes for new keys goes out with what is written next**, as in rustls, so who asks for keys and reads nothing fills no memory.

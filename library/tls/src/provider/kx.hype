@@ -53,6 +53,37 @@ impl KxGroup {
         None
     }
 
+    /// The groups that are preferred have a lower one. A hybrid group comes before any other, and P-384 before those that are
+    /// half as strong.
+    pub fn rank(self: Self) -> u8 {
+        match self {
+            .X25519MlKem768 => 0,
+            .Secp384r1 => 1,
+            .Secp256r1 | .X25519 => 2,
+        }
+    }
+
+    /// Start and complete a key exchange, in one operation: what the other side is sent, and the secret.
+    ///
+    /// The default is to start one, and to complete it. A hybrid one is another for the two sides, of which this is the
+    /// server's.
+    pub fn start_and_complete(
+        self: Self,
+        heap: Heap,
+        peer_pub_key: &[u8],
+    ) -> Result[(pub_key: Vec[u8], secret: SecretBlock), Error]
+            uses Random {
+        let curve = match self {
+            .X25519MlKem768 => { return start_and_complete_hybrid(heap, peer_pub_key) },
+            .X25519 => Curve.X25519,
+            .Secp256r1 => Curve.P256,
+            .Secp384r1 => Curve.P384,
+        }
+        let key = ecdh.PrivateKey.generate(curve)
+        let secret = agree(&key, peer_pub_key)?
+        (pub_key: Vec.from_slice(heap, key.public_key().as_bytes()), secret: secret.move())
+    }
+
     /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
     /// key. The key exchange can be completed by calling `ActiveKeyExchange.complete()` or discarded.
     pub fn start(self: Self, heap: Heap) -> ActiveKeyExchange
@@ -150,6 +181,29 @@ impl ActiveKeyExchange {
             .Hybrid(classical:, ..) => agree(classical, peer_pub_key),
         }
     }
+}
+
+fn start_and_complete_hybrid(
+    heap: Heap,
+    peer_pub_key: &[u8],
+) -> Result[(pub_key: Vec[u8], secret: SecretBlock), Error]
+        uses Random {
+    let invalid = Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+    if peer_pub_key.len() != mlkem.ENCAPSULATION_KEY_SIZE + X25519_LEN {
+        fail invalid
+    }
+    mut share = Array[u8, mlkem.ENCAPSULATION_KEY_SIZE].filled(0)
+    share.as_mut_slice().copy_from(&peer_pub_key[..mlkem.ENCAPSULATION_KEY_SIZE])
+    let post_quantum = mlkem.EncapsulationKey.from_bytes(&share) else { fail invalid }
+    let classical = ecdh.PrivateKey.generate(Curve.X25519)
+    let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
+    let encapsulated = post_quantum.encapsulate()
+    mut shared = encapsulated.shared_key
+    let secret = joined(&shared, &agreed)
+    wipe(&mut shared)
+    mut pub_key = Vec.from_slice(heap, &encapsulated.ciphertext)
+    pub_key.push_all(classical.public_key().as_bytes())
+    (pub_key: pub_key.move(), secret: secret.move())
 }
 
 fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result[SecretBlock, Error] {

@@ -27,6 +27,14 @@ impl HandshakeHashBuffer {
         self.buffer.push_all(encoded)
     }
 
+    /// Get the hash value if we were to hash `extra` too.
+    pub fn hash_given(self: &Self, algorithm: HashAlgorithm, extra: &[u8]) -> Output {
+        mut context = algorithm.start()
+        context.write(self.buffer.as_slice())
+        context.write(extra)
+        context.finish()
+    }
+
     /// We now know what hash function the verify_data will use.
     pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
         mut context = algorithm.start()
@@ -53,6 +61,17 @@ impl HandshakeHash {
             old_hash.as_slice(),
         )
         HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(heap))
+    }
+
+    /// Get the hash value if we were to hash `extra` too.
+    pub fn hash_given(self: &Self, extra: &[u8]) -> Output {
+        mut context = self.context.clone()
+        context.write(extra)
+        context.finish()
+    }
+
+    pub fn algorithm(self: &Self) -> HashAlgorithm {
+        self.algorithm
     }
 
     /// Get the current hash value.

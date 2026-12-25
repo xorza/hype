@@ -5,6 +5,7 @@
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.fmt.Show
+use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.assert
@@ -123,6 +124,17 @@ impl CommonState {
         let name = self.alpn_protocol.as_ref() else { return None }
         // It is one of those that were given as a text.
         Str.from_bytes(name.bytes.as_slice())
+    }
+
+    /// Copies of the certificates that the peer showed.
+    pub fn peer_certificates(self: &Self, heap: Heap) -> Vec[Vec[u8]] {
+        mut copies = Vec.new(heap)
+        if self.peer_certificates.as_ref() is Some(chain) {
+            for certificate in chain {
+                copies.push(Vec.from_slice(heap, certificate.bytes.as_slice()))
+            }
+        }
+        copies
     }
 
     pub fn is_tls13(self: &Self) -> bool {

@@ -25,7 +25,7 @@ RUSTLS = "b2228364e2f5165f81be82d9d1e8f871a22cf190"
 RUNNER = "9389a4af2c6c47a59ec39bfb51e4da2fe971d1bc"
 
 # A run that passes fewer than this skipped what it should not have.
-PASSED_MIN = 190
+PASSED_MIN = 530
 
 # Of the tests that rustls passes, those of what `hype.tls` leaves out or tells otherwise.
 DISABLED = {
@@ -34,6 +34,10 @@ DISABLED = {
     "MLKEMKeyShareIncluded*": "which groups there are is no choice of a program",
     "Downgrade-TLS12-Client-TLS": "1.2 is to come",
     "MinimumVersion-Client*-TLS12-TLS12-TLS": "1.2 is to come",
+    "*-Sign-Negotiate-RSA_PSS_SHA256-TLS13": "how a key signs is no choice of a program",
+    "*-Sign-Negotiate-RSA_PSS_SHA384-TLS13": "how a key signs is no choice of a program",
+    "NoCommonAlgorithms-TLS13": "a client whose certificate the server does not take shows none, and the server is to judge",
+    "DuplicateCertCompressionExt-TLS13": "nothing of compressed certificates is read",
     "RenegotiationInfo-Forbidden-TLS13": "1.2 is to come, and nothing of renegotiation is said without it",
 }
 
@@ -41,7 +45,10 @@ DISABLED = {
 ENABLED = ["*MLKEM*", "PostQuantumEnabledByDefaultForAServer", "PostQuantumEnabledByDefaultInClients"]
 
 # The word that `hype.tls` has for a test where rustls has another.
-ERRORS = {}
+ERRORS = {
+    "DoubleAlert": ":BAD_HANDSHAKE_MSG:",
+    "FragmentAlert": ":BAD_HANDSHAKE_MSG:",
+}
 
 
 def run(*command, **options):

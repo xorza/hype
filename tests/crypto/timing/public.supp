@@ -5,6 +5,11 @@
    fun:*.open
 }
 {
+   whether a client finished a handshake as it has to
+   Memcheck:Cond
+   fun:*KeyScheduleTrafficWithClientFinishedPending.verify_client_finish*
+}
+{
    whether a number is below the modulus: a private key, a number of random bytes, which else is made anew, one of a key of RSA
    Memcheck:Cond
    fun:*bigmod.Nat.from_bytes*

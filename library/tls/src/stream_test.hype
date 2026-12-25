@@ -1,0 +1,374 @@
+//! Both ends of a connection, over the network of a `World`.
+
+@when(test) module
+
+use client.config.ClientConfig
+use common_state.HandshakeKind
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use enums.AlertDescription
+use error.Error
+use pki_types.server_name.ServerName
+use provider.kx.KxGroup
+use server.config.{ClientCertificate, ServerConfig}
+use std.clock.Clock
+use std.net.{Net, TcpStream}
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+use stream.{TlsError, TlsStream}
+use test_clock.At
+use trust.Trust
+use verification.error.CertificateError
+use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, some}
+
+/// 15 June 2025.
+comptime NOW = At(unix_s: 1_750_000_000)
+
+comptime HOUR_S = 3600_i64
+
+/// Everybody of a test: an authority, whom it is the word of that the others are who they say.
+struct Cast { heap: Heap, root: Party, of_root: Vec[u8] }
+
+impl Cast {
+    fn new(heap: Heap) -> Cast {
+        let root = Party.new(heap, "root", 1)
+        let of_root = authority(heap, &root, &root)
+        Cast(heap:, root: root.move(), of_root: of_root.move())
+    }
+
+    fn trust(self: &Self) -> Trust {
+        mut trust = Trust.new(self.heap)
+        assert(trust.add(self.heap, self.of_root.as_slice()) is Ok(_))
+        trust
+    }
+
+    fn server(self: &Self, name: &Str, seed: u8) -> ServerConfig
+            uses Clock, Random {
+        let party = Party.new(self.heap, name, seed)
+        ServerConfig.new(
+            self.heap,
+            party.certified(self.heap, &[self.of_server(&party, name).as_slice()]),
+        )
+    }
+
+    fn of_server(self: &Self, party: &Party, name: &Str) -> Vec[u8] {
+        let san = dns_name(self.heap, name)
+        let extensions = [san.as_slice(), &IS_SERVER]
+        certificate(self.heap, party, &self.root, Params.new(&extensions))
+    }
+}
+
+/// What one end saw of a connection.
+struct Seen {
+    kind: HandshakeKind,
+    protocol: String,
+    /// The certificate of the other end, or nothing.
+    peer: Vec[u8],
+    text: String,
+}
+
+/// What came of a connection at both ends.
+struct Ends { client: Result[Seen, TlsError], server: Result[Seen, TlsError] }
+
+/// Has a client ask for `name` and both ends write and read, once they agreed on keys.
+fn meet(heap: Heap, client: &ClientConfig, server: &ServerConfig, name: &Str) -> Ends
+        uses Clock, Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    with Net = world.net() {
+        world.run(async || {
+            let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+            defer listener.close()
+            let both = Tasks.join(
+                async || {
+                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    serve(heap, tcp.move(), server).await()
+                },
+                async || {
+                    let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+                    let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+                    ask(heap, tcp.move(), client, name).await()
+                },
+            ).await()
+            Ends(client: both.right.move(), server: both.left.move())
+        })
+    }
+}
+
+async fn serve(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> Result[Seen, TlsError]
+        uses Clock, Net, Random, Tasks {
+    let tls = TlsStream.accept(heap, tcp.move(), config).await()?
+    defer tls.close()
+    let text = read_all(heap, &tls).await()?
+    tls.write("the answer".as_bytes()).await()?
+    tls.finish().await()?
+    seen(heap, &tls, text.move())
+}
+
+async fn ask(
+    heap: Heap,
+    tcp: TcpStream,
+    config: &ClientConfig,
+    name: &Str,
+) -> Result[Seen, TlsError]
+        uses Clock, Net, Random, Tasks {
+    let name = some(ServerName.parse(name))
+    let tls = TlsStream.connect(heap, tcp.move(), config, name).await()?
+    defer tls.close()
+    tls.write("the question".as_bytes()).await()?
+    tls.finish().await()?
+    let text = read_all(heap, &tls).await()?
+    seen(heap, &tls, text.move())
+}
+
+fn seen(heap: Heap, tls: &TlsStream, text: String) -> Seen {
+    let certificates = tls.peer_certificates(heap)
+    Seen(
+        kind: tls.handshake_kind(),
+        protocol: tls.protocol(heap) else { String.from(heap, "") },
+        peer: if certificates.is_empty() {
+            Vec.new(heap)
+        } else {
+            Vec.from_slice(heap, certificates[0].as_slice())
+        },
+        text: text.move(),
+    )
+}
+
+async fn read_all(heap: Heap, tls: &TlsStream) -> Result[String, TlsError]
+        uses Clock, Net, Random {
+    mut all = Vec.new(heap)
+    mut some = Array[u8, 100].filled(0)
+    loop {
+        let count = tls.read(&mut some).await()?
+        if count == 0 {
+            return String.from_bytes(all.move()) else { panic("no text") }
+        }
+        all.push_all(&some[..count])
+    }
+}
+
+/// That both ends read what the other wrote, after this sort of handshake.
+fn hold(ends: Ends, kind: HandshakeKind) -> (client: Seen, server: Seen) {
+    let Ends(client:, server:) = ends.move()
+    let client = client.move() catch why { panic("the client: ${why}") }
+    let server = server.move() catch why { panic("the server: ${why}") }
+    assert(client.text.as_str() == "the answer")
+    assert(server.text.as_str() == "the question")
+    assert(client.kind == kind)
+    assert(server.kind == kind)
+    assert(client.protocol.as_str() == server.protocol.as_str())
+    (client: client.move(), server: server.move())
+}
+
+test "both ends agree, and go on with the session by another connection" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let client = ClientConfig.new(heap, &trust)
+    let server = with Clock = NOW { cast.server("example.com", 2) }
+    let certificate = cast.of_server(&Party.new(heap, "example.com", 2), "example.com")
+
+    let meet_at = |after_s: i64, kind: HandshakeKind| {
+        with Clock = At(unix_s: NOW.unix_s + after_s) {
+            let (client:, server:) = hold(meet(heap, &client, &server, "example.com"), kind)
+            assert(client.peer == certificate)
+            assert(server.peer.is_empty())
+        }
+    }
+    meet_at(0, HandshakeKind.Full)
+    meet_at(1, HandshakeKind.Resumed)
+    // Each session gives others.
+    meet_at(2, HandshakeKind.Resumed)
+    // The key was changed, and the one before it opens.
+    meet_at(11 * HOUR_S, HandshakeKind.Resumed)
+    // A ticket counts for 12 hours.
+    meet_at(24 * HOUR_S, HandshakeKind.Full)
+}
+
+/// What went wrong at the two ends.
+fn wrong(ends: Ends) -> (client: TlsError, server: TlsError) {
+    let Ends(client:, server:) = ends.move()
+    let client = if client is Err(why) { why } else { panic("the client sees nothing wrong") }
+    let server = if server is Err(why) { why } else { panic("the server sees nothing wrong") }
+    (client:, server:)
+}
+
+/// Whether an end was told of what the other found wrong. An end that is gone with something unread may take its last word with it.
+fn is_told(why: TlsError, alert: AlertDescription) -> bool {
+    why == TlsError.Tls(Error.AlertReceived(alert)) || why == TlsError.Net(NetError.Reset)
+}
+
+test "a protocol is the first of the server's that the client offers" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    with Clock = NOW {
+        mut client = ClientConfig.new(heap, &trust)
+        mut server = cast.server("example.com", 2)
+        let protocol = |client: &ClientConfig, server: &ServerConfig, kind: HandshakeKind| {
+            hold(meet(heap, client, server, "example.com"), kind).client.protocol.move()
+        }
+        client.offer_protocol("http/1.1")
+        client.offer_protocol("h2")
+        assert(protocol(&client, &server, HandshakeKind.Full).as_str() == "")
+        server.offer_protocol("h3")
+        server.offer_protocol("h2")
+        server.offer_protocol("http/1.1")
+        assert(protocol(&client, &server, HandshakeKind.Resumed).as_str() == "h2")
+        // One that offers none is served.
+        let silent = ClientConfig.new(heap, &trust)
+        assert(protocol(&silent, &server, HandshakeKind.Full).as_str() == "")
+
+        mut other = ClientConfig.new(heap, &trust)
+        other.offer_protocol("smtp")
+        let (client:, server:) = wrong(meet(heap, &other, &server, "example.com"))
+        assert(is_told(client, AlertDescription.NoApplicationProtocol))
+        assert(server == TlsError.Tls(Error.NoApplicationProtocol))
+    }
+}
+
+test "a server shows the certificate of the name that is asked for" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &trust)
+        mut server = cast.server("one.example", 2)
+        let two = Party.new(heap, "two.example", 3)
+        let of_two = cast.of_server(&two, "two.example")
+        server.add_certificate(two.certified(heap, &[of_two.as_slice()]))
+
+        let (client: seen, ..) = hold(
+            meet(heap, &client, &server, "TWO.example"),
+            HandshakeKind.Full,
+        )
+        assert(seen.peer == of_two)
+        let of_one = cast.of_server(&Party.new(heap, "one.example", 2), "one.example")
+        let (client: seen, ..) = hold(
+            meet(heap, &client, &server, "one.example"),
+            HandshakeKind.Full,
+        )
+        assert(seen.peer == of_one)
+
+        // None is of this name, so the first is shown.
+        let (client:, server:) = wrong(meet(heap, &client, &server, "three.example"))
+        let expected = Error.InvalidCertificate(CertificateError.NotValidForName)
+        assert(client == TlsError.Tls(expected))
+        assert(is_told(server, AlertDescription.BadCertificate))
+    }
+}
+
+test "a server asks for another hello where the keys are of a group that is not its best" fn(
+    heap: Heap,
+)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &trust)
+        let server = cast.server("example.com", 2)
+        let name = some(ServerName.parse("example.com"))
+        client.sessions.set_kx_hint(name, KxGroup.Secp256r1)
+        hold(
+            meet(heap, &client, &server, "example.com"),
+            HandshakeKind.FullWithHelloRetryRequest,
+        ).drop()
+        assert(client.sessions.kx_hint(name) == Some(KxGroup.X25519MlKem768))
+        // The session is offered in both hellos, and shown to be the client's anew in the second.
+        client.sessions.set_kx_hint(name, KxGroup.Secp256r1)
+        hold(meet(heap, &client, &server, "example.com"), HandshakeKind.Resumed).drop()
+    }
+}
+
+test "a server asks a client who it is" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let someone = Party.new(heap, "someone", 5)
+    // Until the end of 2025.
+    let until = Params(extensions: &[], not_before: "20250101000000Z", not_after: "20260101000000Z")
+    let of_someone = certificate(heap, &someone, &cast.root, until.move())
+    let by_stranger = certificate(heap, &someone, &Party.new(heap, "stranger", 6), Params.new(&[]))
+    let server = |need: ClientCertificate| {
+        with Clock = NOW {
+            mut server = cast.server("example.com", 2)
+            server.ask_certificate(cast.trust(), need)
+            server.move()
+        }
+    }
+    let optional = server(ClientCertificate.Optional)
+    let required = server(ClientCertificate.Required)
+    let nobody = ClientConfig.new(heap, &trust)
+    mut known = ClientConfig.new(heap, &trust)
+    known.present_certificate(someone.certified(heap, &[of_someone.as_slice()]))
+    mut unknown = ClientConfig.new(heap, &trust)
+    unknown.present_certificate(someone.certified(heap, &[by_stranger.as_slice()]))
+
+    with Clock = NOW {
+        for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
+            let (server: seen, ..) = hold(meet(heap, &nobody, &optional, "example.com"), *kind)
+            assert(seen.peer.is_empty())
+        }
+        for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
+            let (server: seen, ..) = hold(meet(heap, &known, &required, "example.com"), *kind)
+            assert(seen.peer == of_someone)
+        }
+
+        let fresh = ClientConfig.new(heap, &trust)
+        let (client:, server:) = wrong(meet(heap, &fresh, &required, "example.com"))
+        assert(is_told(client, AlertDescription.CertificateRequired))
+        assert(server == TlsError.Tls(Error.NoCertificatesPresented))
+
+        for asking in &[&optional, &required] {
+            let (client:, server:) = wrong(meet(heap, &unknown, *asking, "example.com"))
+            assert(is_told(client, AlertDescription.UnknownCa))
+            let expected = Error.InvalidCertificate(CertificateError.UnknownIssuer)
+            assert(server == TlsError.Tls(expected))
+        }
+    }
+    // The first second of 2026, for which the client has a session of an hour before.
+    let end_s = 1_767_225_600_i64
+    with Clock = At(unix_s: end_s - HOUR_S) {
+        known.present_certificate(someone.certified(heap, &[of_someone.as_slice()]))
+        hold(meet(heap, &known, &required, "example.com"), HandshakeKind.Full).drop()
+    }
+    with Clock = At(unix_s: end_s + 1) {
+        let (client:, server:) = wrong(meet(heap, &known, &required, "example.com"))
+        assert(is_told(client, AlertDescription.CertificateExpired))
+        assert(server is .Tls(.InvalidCertificate(.Expired(Some(_)))))
+    }
+}
+
+test "a session of a client with no certificate is over once one is required" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &trust)
+        mut server = cast.server("example.com", 2)
+        hold(meet(heap, &client, &server, "example.com"), HandshakeKind.Full).drop()
+        server.ask_certificate(cast.trust(), ClientCertificate.Required)
+        let (server: why, ..) = wrong(meet(heap, &client, &server, "example.com"))
+        assert(why == TlsError.Tls(Error.NoCertificatesPresented))
+    }
+}
+
+test "a server that no authority vouches for is refused, and told so" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let nobody = Trust.new(heap)
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &nobody)
+        let server = cast.server("example.com", 2)
+        let (client:, server:) = wrong(meet(heap, &client, &server, "example.com"))
+        let expected = Error.InvalidCertificate(CertificateError.UnknownIssuer)
+        assert(client == TlsError.Tls(expected))
+        assert(is_told(server, AlertDescription.UnknownCa))
+    }
+}

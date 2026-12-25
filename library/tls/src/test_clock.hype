@@ -1,0 +1,21 @@
+//! The time of a test.
+
+@when(test) module
+
+use core.marker.Copy
+use std.clock.{Clock, Instant}
+use std.time.Time
+
+/// A clock that stands still, in seconds since 1970.
+@derive(Copy)
+pub struct At { pub unix_s: i64 }
+
+impl Clock for At {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: 0)
+    }
+
+    fn time(self: &Self) -> Time {
+        Time.from_unix(self.unix_s, 0)
+    }
+}

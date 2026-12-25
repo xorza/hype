@@ -24,10 +24,13 @@ use msgs.handshake.{
     SupportedProtocolVersions,
 }
 use msgs.message.{Message, PlainMessage}
+use msgs.persist.Tls13ClientSessionValue
 use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.{KX_GROUPS, KxGroup}
+use std.clock.Clock
 use std.random.Random
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
+use tls13.traffic.Traffic
 use verification.error.CertificateError
 use verification.webpki.SUPPORTED_VERIFY_SCHEMES
 
@@ -49,9 +52,9 @@ pub enum ClientState {
 impl ClientState {
     /// Takes the next message, and becomes what waits for the one after it.
     pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error]
-            uses Random {
+            uses Clock, Random {
         if self is .ExpectTraffic(state) {
-            return state.handle(common, m.move())
+            return state.handle(common, &m)
         }
         *self = match replace(self, ClientState.Failed) {
             .ExpectServerHello(state) => state.move().handle(common, &m)?,
@@ -80,7 +83,8 @@ impl ClientState {
         self: &mut Self,
         common: &mut CommonState,
         verdict: Result[(), CertificateError],
-    ) -> Result[(), Error] {
+    ) -> Result[(), Error]
+            uses Clock {
         *self = match replace(self, ClientState.Failed) {
             .AwaitVerdict(state) => state.move().handle_verdict(common, verdict)?,
             _ => unreachable(),
@@ -88,24 +92,12 @@ impl ClientState {
         return ()
     }
 
-    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) -> Result[(), Error] {
+    /// What there is once both sides agreed on keys.
+    pub fn traffic(self: &mut Self) -> Option[&mut Traffic] {
         match self {
-            .ExpectTraffic(state) => state.send_key_update_request(common),
-            _ => fail Error.HandshakeNotComplete,
+            .ExpectTraffic(state) => Some(&mut state.traffic),
+            _ => None,
         }
-    }
-
-    pub fn export_keying_material(
-        self: &Self,
-        output: &mut [u8],
-        label: &[u8],
-        context: &[u8],
-    ) -> Result[(), Error] {
-        match self {
-            .ExpectTraffic(state) => state.export_keying_material(output, label, context),
-            _ => { fail Error.HandshakeNotComplete },
-        }
-        return ()
     }
 }
 
@@ -126,6 +118,8 @@ pub struct ClientHelloInput {
     pub session_id: SessionId,
     pub server_name: OwnedServerName,
     pub extension_order_seed: u16,
+    /// The session that this side offers to go on with.
+    pub resuming: Option[Tls13ClientSessionValue],
 }
 
 impl ClientHelloInput {
@@ -134,7 +128,11 @@ impl ClientHelloInput {
         server_name: ServerName,
         config: &ClientConfig,
     ) -> ClientHelloInput from config
-            uses Random {
+            uses Clock, Random {
+        mut resuming = config.sessions.take_tls13_ticket(server_name)
+        if resuming.as_ref() is Some(session) && session.has_expired(Clock.time().unix_s()) {
+            resuming = None
+        }
         let session_id = SessionId.random()
         mut seed = Array[u8, 2].filled(0)
         Random.fill(&mut seed)
@@ -146,12 +144,17 @@ impl ClientHelloInput {
             session_id:,
             server_name: OwnedServerName.from(heap, server_name),
             extension_order_seed: u16.from(seed[0]) << 8 | u16.from(seed[1]),
+            resuming: resuming.move(),
         )
     }
 
     pub fn start_handshake(self: Self, common: &mut CommonState) -> ClientState
-            uses Random {
-        let key_shares = tls13.KeyShares.initial(common.heap)
+            uses Clock, Random {
+        let key_shares = match self.config.sessions.kx_hint(self.server_name.as_ref()) {
+            // The group that the server chose before is the best one that it has.
+            Some(group) => tls13.KeyShares.single(common.heap, group),
+            None => tls13.KeyShares.initial(common.heap),
+        }
         emit_client_hello_for_retry(
             HandshakeHashBuffer.new(common.heap),
             None,
@@ -170,7 +173,8 @@ fn emit_client_hello_for_retry(
     suite: Option[Tls13CipherSuite],
     input: ClientHelloInput,
     common: &mut CommonState,
-) -> ClientState from input {
+) -> ClientState from input
+        uses Clock {
     mut transcript_buffer = transcript_buffer.move()
     mut input = input.move()
     let heap = common.heap
@@ -207,6 +211,17 @@ fn emit_client_hello_for_retry(
     // We could support PSK_KE here too. Such connections don't have forward secrecy, and are similar to TLS1.2 resumption.
     exts.preshared_key_modes = Some(PskKeyExchangeModes(psk_dhe: true, psk: false))
     exts.order_seed = input.extension_order_seed
+    // A server that asked for another hello chose the suite, and a session is by one hash.
+    if input.resuming.as_ref() is Some(session) &&
+            suite is Some(suite) &&
+            session.suite.hash() != suite.hash() {
+        input.resuming = None
+    }
+    if input.resuming.as_ref() is Some(session) {
+        exts.preshared_key_offer = Some(
+            tls13.prepare_resumption(heap, session, Clock.time().unix_s()),
+        )
+    }
 
     mut cipher_suites = Vec.new(heap)
     for one in &TLS13_CIPHER_SUITES {
@@ -215,7 +230,7 @@ fn emit_client_hello_for_retry(
 
     // Note what extensions we sent.
     input.hello.sent_extensions = exts.collect_used(heap)
-    let chp = HandshakePayload.ClientHello(
+    mut chp = HandshakePayload.ClientHello(
         ClientHelloPayload(
             client_version: ProtocolVersion.Tls12,
             random: input.random,
@@ -225,6 +240,9 @@ fn emit_client_hello_for_retry(
             extensions: exts.move(),
         ),
     )
+    if input.resuming.as_ref() is Some(session) {
+        tls13.fill_in_psk_binder(heap, session, &transcript_buffer, &mut chp)
+    }
     let is_retry = retryreq is Some(_)
     let ch = PlainMessage.build_handshake(
         heap,
@@ -367,7 +385,7 @@ impl ExpectServerHello {
 
     /// As `handle`, where the server may ask for another hello too.
     fn handle_first(self: Self, common: &mut CommonState, m: &Message) -> Result[ClientState, Error]
-            uses Random {
+            uses Clock, Random {
         if &m.payload is .Handshake(parsed: .HelloRetryRequest(hrr), encoded:) {
             self.move().handle_hello_retry_request(common, hrr, *encoded)
         } else {
@@ -381,7 +399,7 @@ impl ExpectServerHello {
         hrr: &HelloRetryRequest,
         encoded: &[u8],
     ) -> Result[ClientState, Error]
-            uses Random {
+            uses Clock, Random {
         common.check_aligned_handshake()?
         let illegal = AlertDescription.IllegalParameter
         let exts = &hrr.extensions

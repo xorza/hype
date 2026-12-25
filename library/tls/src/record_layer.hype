@@ -23,9 +23,12 @@ pub struct RecordLayer {
     write_seq: u64,
     read_seq: u64,
     has_decrypted: bool,
+    /// How much more is passed over that cannot be opened, as early data that this side did not take. `None` where nothing is.
+    trial_decryption_len: Option[usize],
 }
 
 /// Where the text of a record is, and whether this side has to say that it closes before what comes next.
+@derive(Copy)
 pub struct Opened { pub want_close_before_decrypt: bool, pub plaintext: MessageSpan }
 
 /// What has to be done before another record is sealed.
@@ -57,20 +60,25 @@ impl RecordLayer {
             write_seq: 0,
             read_seq: 0,
             has_decrypted: false,
+            trial_decryption_len: None,
         )
     }
 
     /// Decrypt a TLS message, whose bytes after its header are `payload`, in its place.
+    ///
+    /// It is `None` where there is nothing of it to be read, as it is early data that is passed over.
     pub fn decrypt_incoming(
         self: &mut Self,
         typ: ContentType,
         version: ProtocolVersion,
         payload: &mut [u8],
-    ) -> Result[Opened, Error] {
+    ) -> Result[Option[Opened], Error] {
         let decrypter = self.message_decrypter.as_ref() else {
-            return Opened(
-                want_close_before_decrypt: false,
-                plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
+            return Some(
+                Opened(
+                    want_close_before_decrypt: false,
+                    plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
+                ),
             )
         }
         // Set to `true` if the peer appears to getting close to encrypting too many messages with this key.
@@ -79,10 +87,16 @@ impl RecordLayer {
         //
         // Note that there's no reason to refuse to decrypt: the security failure has already happened.
         let want_close_before_decrypt = self.read_seq == SEQ_SOFT_LIMIT
-        let plaintext = decrypter.decrypt(payload, self.read_seq)?
+        let encrypted_len = payload.len()
+        let plaintext = decrypter.decrypt(payload, self.read_seq) catch error {
+            if error is .DecryptError && self.doing_trial_decryption(encrypted_len) {
+                return None
+            }
+            fail error
+        }
         self.read_seq += 1
         self.has_decrypted = true
-        Opened(want_close_before_decrypt:, plaintext:)
+        Some(Opened(want_close_before_decrypt:, plaintext:))
     }
 
     /// Writes the record of a TLS message to the end of `out`, encrypted once there is a key.
@@ -120,10 +134,29 @@ impl RecordLayer {
         self.write_seq_max = min(SEQ_SOFT_LIMIT, max_messages)
     }
 
+    /// Passes over messages that cannot be opened from now on, until they are longer than `max_length` together.
+    pub fn start_trial_decryption(self: &mut Self, max_length: usize) {
+        self.trial_decryption_len = Some(max_length)
+    }
+
+    pub fn finish_trial_decryption(self: &mut Self) {
+        self.trial_decryption_len = None
+    }
+
+    fn doing_trial_decryption(self: &mut Self, requested: usize) -> bool {
+        let len = self.trial_decryption_len else { return false }
+        if requested > len {
+            return false
+        }
+        self.trial_decryption_len = Some(len - requested)
+        true
+    }
+
     /// Set and start using the given `Tls13MessageDecrypter` for future incoming message decryption.
     pub fn set_message_decrypter(self: &mut Self, cipher: Tls13MessageDecrypter) {
         self.message_decrypter = Some(cipher.move())
         self.read_seq = 0
+        self.trial_decryption_len = None
     }
 
     /// Return a remedial action when we are near to encrypting too many messages.
@@ -174,6 +207,7 @@ test "each record has a number of its own by its key, and what comes before the 
     sender.encrypt_outgoing(typ, version, &[7], &mut out)
     assert(out.as_slice() == &[22, 3, 3, 0, 1, 7])
     let opened = receiver.decrypt_incoming(typ, version, &mut out[5..]) catch _ { panic("clear") }
+    let opened = opened else { panic("clear") }
     assert(opened.plaintext.end == 1)
     assert(!receiver.has_decrypted())
 
@@ -197,6 +231,7 @@ test "each record has a number of its own by its key, and what comes before the 
     for record in &mut records {
         let payload = &mut record[5..]
         let opened = receiver.decrypt_incoming(data, version, payload) catch _ { panic("sealed") }
+        let opened = opened else { panic("sealed") }
         assert(opened.plaintext.typ == typ)
         assert(payload[0] == 7)
         assert(!opened.want_close_before_decrypt)

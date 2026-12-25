@@ -1,7 +1,7 @@
 # hype.tls
 
-TLS 1.3 as a client, over a connection of `std` or over any bytes, and whether a certificate is that of the server one means to speak to, on every
-system Hype builds for. A server, and TLS 1.2, are [to come](../../docs/proposal-crypto-and-tls.md).
+TLS 1.3 as a client and as a server, over a connection of `std` or over any bytes, and whether a certificate is that of the server one means to
+speak to, on every system Hype builds for. TLS 1.2 is [to come](../../docs/proposal-crypto-and-tls.md).
 
 **Nobody has audited this package.** It is translated line by line of projects that are widely used and in part audited, and an audit of a source
 says nothing of a translation.
@@ -12,7 +12,7 @@ says nothing of a translation.
   | --- | --- | --- |
   | [webpki](https://github.com/rustls/webpki) 0.103.17 | `7d4f8d83cc13d3f4169ef774aebb6319a376e000` | `webpki` |
   | [pki-types](https://github.com/rustls/pki-types) 1.16.0 | `26de75cf1eab9143c5a97faa1effca237b401b86` | `pki_types` |
-  | [rustls](https://github.com/rustls/rustls) 0.23.49 | `b2228364e2f5165f81be82d9d1e8f871a22cf190` | `verification`, `client`, `msgs`, `provider`, `tls13`, `conn` and the others |
+  | [rustls](https://github.com/rustls/rustls) 0.23.49 | `b2228364e2f5165f81be82d9d1e8f871a22cf190` | `verification`, `client`, `server`, `msgs`, `provider`, `tls13`, `conn` and the others |
   | [rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) 0.7.1 | `252e25161a91af476cbea620e29d277592d27ec7` | `verification.apple`, `.windows` |
   | [rustls-native-certs](https://github.com/rustls/rustls-native-certs) 0.8.5 | `4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899` | `native_certs` |
   | [openssl-probe](https://github.com/rustls/openssl-probe) 0.2.2 | `f5964f9e8994251dea150d3e82fcabca8433731c` | `native_certs` |
@@ -44,10 +44,31 @@ let count = stream.read(&mut room).await()?
 stream.close()
 ```
 
+A server shows its certificate, whose key PKCS #8, PKCS #1 or SEC 1 has:
+
+```
+use tls.provider.sign.CertifiedKey
+use tls.server.config.ServerConfig
+
+let certified = CertifiedKey.from_pem(heap, certificates, key)?
+mut config = ServerConfig.new(heap, certified.move())
+config.offer_protocol("http/1.1")
+
+let tcp = listener.accept().await()?
+let stream = TlsStream.accept(heap, tcp.move(), &config).await()?
+```
+
 - **The settings and who is trusted are made once** and lent to each connection.
 - **A connection that ends without the other end's word is an error**, `TlsError.CutOff`, as anybody on the way can cut it. Some servers never say it,
   Google's among them, so a protocol that tells the length of what it sends, as HTTP does, goes by that and asks for no more.
-- **`Tasks.timeout` bounds a handshake**, as it does any other wait: `connect` itself waits for as long as the other end is there.
+- **`Tasks.timeout` bounds a handshake**, as it does any other wait: `connect` and `accept` themselves wait for as long as the other end is there. A
+  server that accepts without it is held up by whoever says nothing.
+- **A second connection by the same settings goes on with the session of the first**, which saves the certificates and their signatures. A client keeps
+  the sessions of 256 servers in its settings, and a server gives its own to the clients, sealed by a key that it keeps in its settings and changes
+  every six hours, so two processes that share a name do not know each other's.
+- **`ServerConfig.add_certificate` serves another name**, chosen by the one that the client asks for.
+- **`ServerConfig.ask_certificate` has clients show who they are**, by an authority of the program's own, and `peer_certificates` gives what one showed.
+  A client shows its own by `ClientConfig.present_certificate`.
 - **`conn.Connection` is the same with no input or output**, for a protocol that starts in the clear or runs over something else.
 - **`Trust.verify_server` answers about a certificate alone.**
 
@@ -95,9 +116,14 @@ The files, the functions, their names and their order are those of the sources, 
   by its place, `MessageSpan`.
 - **The extensions of a hello are a struct that is written and read by reflection**, for rustls' macro, and a random number sets their order, as there.
 - **What waits to be sent or read is one block of bytes**, `ByteQueue`, for rustls' list of records.
+- **A server looks at a client's certificate at once**, as an authority of the program's own is judged by webpki, which asks no network. It is judged
+  again each time that the client goes on with a session, and a client's sessions end seven days after the server showed its certificate.
+- **Tickets are the only sessions of a server**, for rustls' store of 256 of them, and its trait. ChaCha20-Poly1305 seals them.
+- **`CertifiedKey` is one type with an enum of keys**, for rustls' traits `SigningKey` and `Signer`, and a server's certificates are chosen by the
+  signatures that the client takes too.
 - **An error of the protocol has a name and no text**, so `Error` is `Copy`.
 - **A label for key material has 249 bytes at most, and a longer one panics**, as in rustls.
-- **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, a log of the keys, compressed
+- **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, an answer of OCSP that a server shows, a log of the keys, compressed
   certificates, a smaller size of records, and each setting by which a program may choose versions, ciphers or groups.
 
 ## License

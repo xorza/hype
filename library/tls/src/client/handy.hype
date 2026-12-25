@@ -1,0 +1,161 @@
+//! Where a client keeps what it knows of the servers it was at.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/handy.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/limited_cache.rs
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.assert
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use msgs.persist.{Tls13ClientSessionValue, session}
+use pki_types.server_name.{OwnedServerName, ServerName}
+use provider.kx.KxGroup
+use webpki.test_pki.some
+
+/// The most servers there are, of which the one that came first makes room for another.
+comptime MAX_SERVERS = 256_usize
+
+comptime MAX_TLS13_TICKETS_PER_SERVER = 8_usize
+
+/// A session that takes more is not kept, so that no server fills the memory.
+comptime SESSION_SIZE_MAX = 32 * 1024_usize
+
+struct ServerData {
+    name: OwnedServerName,
+    /// The group that the server chose the last time.
+    kx_hint: Option[KxGroup],
+    tls13: Deque[Tls13ClientSessionValue],
+}
+
+/// An implementer of `ClientSessionStore` in rustls that keeps the sessions in memory.
+pub struct ClientSessionMemoryCache { servers: Mutex[Servers] }
+
+struct Servers { heap: Heap, oldest_first: Vec[ServerData] }
+
+impl Servers {
+    fn find(self: &mut Self, name: ServerName) -> Option[&mut ServerData] {
+        for data in &mut self.oldest_first {
+            if data.name.as_ref() == name {
+                return Some(data)
+            }
+        }
+        None
+    }
+
+    fn position(self: &Self, name: ServerName) -> Option[usize] {
+        for i in 0..self.oldest_first.len() {
+            if self.oldest_first[i].name.as_ref() == name {
+                return Some(i)
+            }
+        }
+        None
+    }
+
+    fn get_or_insert(self: &mut Self, name: ServerName) -> &mut ServerData {
+        let at = self.position(name) else {
+            if self.oldest_first.len() == MAX_SERVERS {
+                self.oldest_first.remove(0).drop()
+            }
+            self.oldest_first.push(
+                ServerData(
+                    name: OwnedServerName.from(self.heap, name),
+                    kx_hint: None,
+                    tls13: Deque.new(self.heap),
+                ),
+            )
+            self.oldest_first.len() - 1
+        }
+        &mut self.oldest_first[at]
+    }
+}
+
+impl ClientSessionMemoryCache {
+    pub fn new(heap: Heap) -> ClientSessionMemoryCache {
+        ClientSessionMemoryCache(servers: Mutex.new(Servers(heap:, oldest_first: Vec.new(heap))))
+    }
+
+    pub fn set_kx_hint(self: &Self, server_name: ServerName, group: KxGroup) {
+        self.servers.lock(|servers| servers.get_or_insert(server_name).kx_hint = Some(group))
+    }
+
+    pub fn kx_hint(self: &Self, server_name: ServerName) -> Option[KxGroup] {
+        self.servers.lock(|servers| servers.find(server_name)?.kx_hint)
+    }
+
+    pub fn insert_tls13_ticket(
+        self: &Self,
+        server_name: ServerName,
+        value: Tls13ClientSessionValue,
+    ) {
+        if value.size() > SESSION_SIZE_MAX {
+            return
+        }
+        mut value = Some(value.move())
+        self.servers.lock(|servers| {
+            let data = servers.get_or_insert(server_name)
+            if data.tls13.len() == MAX_TLS13_TICKETS_PER_SERVER {
+                data.tls13.pop_front().drop()
+            }
+            if replace(&mut value, None) is Some(value) {
+                data.tls13.push_back(value.move())
+            }
+        })
+    }
+
+    /// The newest ticket, which is in no other connection then, so that who sees both does not know that they are of one client.
+    pub fn take_tls13_ticket(
+        self: &Self,
+        server_name: ServerName,
+    ) -> Option[Tls13ClientSessionValue] {
+        self.servers.lock(|servers| servers.find(server_name)?.tls13.pop_back())
+    }
+}
+
+test "a server's tickets are taken once each, the newest first, and there are eight at most" fn(
+    heap: Heap,
+) {
+    let cache = ClientSessionMemoryCache.new(heap)
+    let name = some(ServerName.parse("example.com"))
+    for i in 0..9_u8 {
+        cache.insert_tls13_ticket(name, session(heap, &[i]))
+    }
+    assert(cache.take_tls13_ticket(some(ServerName.parse("example.org"))) is None)
+    for i in 1..9_u8 {
+        let taken = some(cache.take_tls13_ticket(name))
+        assert(taken.ticket.as_slice() == &[9 - i])
+    }
+    assert(cache.take_tls13_ticket(name) is None)
+
+    cache.insert_tls13_ticket(
+        name,
+        session(heap, Vec.filled(heap, SESSION_SIZE_MAX + 1, 0_u8).as_slice()),
+    )
+    assert(cache.take_tls13_ticket(name) is None)
+    cache.insert_tls13_ticket(
+        name,
+        session(heap, Vec.filled(heap, SESSION_SIZE_MAX, 0_u8).as_slice()),
+    )
+    assert(cache.take_tls13_ticket(name) is Some(_))
+}
+
+test "the server that came first makes room for one more" fn(heap: Heap) {
+    let cache = ClientSessionMemoryCache.new(heap)
+    let name = |i: usize| String.from(heap, "server-${i}.example")
+    let group = KxGroup.Secp384r1
+    for i in 0..MAX_SERVERS {
+        cache.set_kx_hint(some(ServerName.parse(name(i).as_str())), group)
+    }
+    let first = some(ServerName.parse("server-0.example"))
+    let second = some(ServerName.parse("SERVER-1.example"))
+    assert(cache.kx_hint(first) == Some(group))
+    // One that is known takes no room.
+    cache.set_kx_hint(second, KxGroup.X25519)
+    assert(cache.kx_hint(first) == Some(group))
+    cache.set_kx_hint(some(ServerName.parse("another.example")), group)
+    assert(cache.kx_hint(first) is None)
+    assert(cache.kx_hint(second) == Some(KxGroup.X25519))
+}

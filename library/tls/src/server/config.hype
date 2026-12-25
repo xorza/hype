@@ -1,0 +1,100 @@
+//! What a program settles for all its connections as a server.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/server_conn.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/handy.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use enums.SignatureScheme
+use msgs.handshake.{ProtocolName, protocol_name}
+use pki_types.server_name.{DnsName, ServerName}
+use provider.sign.CertifiedKey
+use std.clock.Clock
+use std.random.Random
+use ticketer.TicketRotator
+use trust.Trust
+use webpki.end_entity.EndEntityCert
+
+/// What a server's connections have in common. It is made once, and lent to each connection: the sessions of one are known to
+/// all of the same settings.
+export struct ServerConfig {
+    /// One at least.
+    certified: Vec[CertifiedKey],
+    pub alpn_protocols: Vec[ProtocolName],
+    pub client_auth: Option[ClientAuth],
+    pub ticketer: TicketRotator,
+    heap: Heap,
+}
+
+/// What a client has to show of itself.
+pub struct ClientAuth { pub trust: Trust, pub need: ClientCertificate }
+
+/// Whether a client may do without a certificate.
+@derive(Copy, Eq)
+export enum ClientCertificate {
+    /// A client that has none is served too, and `peer_certificates` gives none of it.
+    Optional,
+    /// A client that has none is refused.
+    Required,
+}
+
+impl ServerConfig {
+    /// A server that shows this certificate.
+    export fn new(heap: Heap, certified: CertifiedKey) -> ServerConfig
+            uses Clock, Random {
+        ServerConfig(
+            certified: Vec.from(heap, [certified.move()]),
+            alpn_protocols: Vec.new(heap),
+            client_auth: None,
+            ticketer: TicketRotator.new(),
+            heap:,
+        )
+    }
+
+    /// Shows this certificate to a client that asks for a name that it has, and for a kind of signature that its key gives, unless
+    /// one that was added before is as good. A client that none suits is shown the first of all.
+    export fn add_certificate(self: &mut Self, certified: CertifiedKey) {
+        self.certified.push(certified.move())
+    }
+
+    /// Takes `protocol` to be spoken over the connection, such as `h2` or `http/1.1`, where the client offers it and none of those
+    /// that were taken before. A client that offers protocols and none of these is refused. A name has 1 to 255 bytes.
+    export fn offer_protocol(self: &mut Self, protocol: &Str) {
+        self.alpn_protocols.push(protocol_name(self.heap, protocol))
+    }
+
+    /// Asks each client for a certificate by an authority of `trust`, which `peer_certificates` gives then. `trust` is not
+    /// `Trust.system`: that says of the servers of the world who they are, and a program would let in whoever has a name.
+    export fn ask_certificate(self: &mut Self, trust: Trust, need: ClientCertificate) {
+        assert(!trust.is_system())
+        self.client_auth = Some(ClientAuth(trust: trust.move(), need:))
+    }
+
+    /// The certificate for a client that asks for this name and takes these signatures.
+    pub fn certified_for(
+        self: &Self,
+        name: Option[&Str],
+        schemes: &[SignatureScheme],
+    ) -> &CertifiedKey {
+        if self.certified.len() > 1 {
+            for certified in &self.certified {
+                if certified.key.choose_scheme(schemes) is Some(_) && is_for(certified, name) {
+                    return certified
+                }
+            }
+        }
+        &self.certified[0]
+    }
+}
+
+/// Whether a client that asks for `name` may be shown it. One that names none takes any.
+fn is_for(certified: &CertifiedKey, name: Option[&Str]) -> bool {
+    let name = name else { return true }
+    let name = DnsName.parse(name) else { return false }
+    let cert = EndEntityCert.from_der(certified.cert[0].bytes.as_slice()) catch _ { return false }
+    cert.verify_is_valid_for_subject_name(ServerName.DnsName(name)) is Ok(_)
+}

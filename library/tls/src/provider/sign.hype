@@ -1,0 +1,429 @@
+//! What an end signs a handshake with: its certificate, and the key of it.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/signer.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/sign.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.wipe
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use crypto.{ecdsa, ed25519, rsa, sha256, sha512}
+use crypto.rsa.pkcs1v15.HashName
+use enums.SignatureScheme
+use msgs.handshake.{CertificateChain, CertificateDer}
+use pki_types.{alg_id, pem}
+use pki_types.pem.{SectionKind, SliceIter}
+use std.random.Random
+use verification.error.CertificateError
+use webpki.cert.Cert
+use webpki.{der, error}
+use webpki.reader.Reader
+use webpki.test_pki.{Party, authority, pem_of, tagged}
+
+/// The certificate that an end shows of itself, those between it and an authority, and its key.
+export struct CertifiedKey {
+    /// The end's own is the first.
+    pub cert: CertificateChain,
+    pub key: SigningKey,
+}
+
+/// Why a certificate and its key are not taken.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum KeyError {
+    /// The text of PEM has something wrong.
+    Pem(error: pem.Error),
+    /// There is no certificate.
+    NoCertificate,
+    /// The certificate is none that can be read.
+    Certificate(error: CertificateError),
+    /// The text has no private key, or one that is encrypted.
+    NoPrivateKey,
+    /// The private key is none that can be read, or of an algorithm that is not for TLS here: RSA of 2048 to 8192 bits, ECDSA by
+    /// P-256 or P-384, and Ed25519 are.
+    PrivateKey,
+    /// The private key is not that of the certificate.
+    KeyMismatch,
+}
+
+impl CertifiedKey {
+    /// `certificates` is a text of PEM as a file with a chain of certificates has it, the end's own first, and `key` one with the
+    /// private key, by PKCS #8, PKCS #1 or SEC 1. The two may be one text, as what is neither is passed over in both.
+    export fn from_pem(
+        heap: Heap,
+        certificates: &[u8],
+        key: &[u8],
+    ) -> Result[CertifiedKey, KeyError] {
+        mut chain = Vec.new(heap)
+        for section in SliceIter.new(heap, certificates) {
+            mut section = section.move() catch error { fail KeyError.Pem(error) }
+            if section.kind == SectionKind.Certificate {
+                chain.push(CertificateDer(bytes: section.der.move()))
+            } else {
+                wipe(section.der.as_mut_slice())
+            }
+        }
+        for section in SliceIter.new(heap, key) {
+            mut section = section.move() catch error { fail KeyError.Pem(error) }
+            if section.kind != SectionKind.Certificate {
+                let key = SigningKey.parse(section.kind, section.der.as_slice())
+                wipe(section.der.as_mut_slice())
+                let key = key.move() else { fail KeyError.PrivateKey }
+                return CertifiedKey.new(chain.move(), key.move())
+            }
+        }
+        fail KeyError.NoPrivateKey
+    }
+
+    /// `certificates` are each in DER, the end's own first, and `key` the private key by PKCS #8.
+    export fn from_der(
+        heap: Heap,
+        certificates: &[&[u8]],
+        key: &[u8],
+    ) -> Result[CertifiedKey, KeyError] {
+        mut chain = Vec.new(heap)
+        for certificate in certificates {
+            chain.push(CertificateDer(bytes: Vec.from_slice(heap, *certificate)))
+        }
+        let key = SigningKey.parse(SectionKind.PrivateKey, key) else { fail KeyError.PrivateKey }
+        CertifiedKey.new(chain.move(), key.move())
+    }
+
+    /// Verify the consistency of this `CertifiedKey`'s public and private keys.
+    fn new(cert: CertificateChain, key: SigningKey) -> Result[CertifiedKey, KeyError] {
+        if cert.is_empty() {
+            fail KeyError.NoCertificate
+        }
+        {
+            let end_entity = Cert.from_der(cert[0].bytes.as_slice()) catch error {
+                fail KeyError.Certificate(CertificateError.of(error))
+            }
+            if !key.is_of(end_entity.spki) {
+                fail KeyError.KeyMismatch
+            }
+        }
+        CertifiedKey(cert: cert.move(), key: key.move())
+    }
+}
+
+impl Show for KeyError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Pem(error) => out.write("${error}"),
+            .NoCertificate => out.put("there is no certificate"),
+            .Certificate(error) => out.write("invalid certificate: ${error}"),
+            .NoPrivateKey => out.put("there is no private key that is not encrypted"),
+            .PrivateKey => out.put("the private key cannot be read, or is of an unsupported kind"),
+            .KeyMismatch => out.put("the private key is not that of the certificate"),
+        }
+    }
+}
+
+/// A private key that signs handshakes.
+pub enum SigningKey {
+    Rsa(key: rsa.PrivateKey),
+    Ecdsa(key: ecdsa.PrivateKey),
+    Ed25519(key: ed25519.PrivateKey),
+}
+
+/// The ways in which a key of RSA signs, the first of which that the other side takes is used.
+comptime ALL_RSA_SCHEMES: Array[SignatureScheme, 6] = [
+    SignatureScheme.RsaPssSha512,
+    SignatureScheme.RsaPssSha384,
+    SignatureScheme.RsaPssSha256,
+    SignatureScheme.RsaPkcs1Sha512,
+    SignatureScheme.RsaPkcs1Sha384,
+    SignatureScheme.RsaPkcs1Sha256,
+]
+
+impl SigningKey {
+    /// The private key in DER, of a section of this kind, or `None` where it is none that is used here.
+    fn parse(kind: SectionKind, bytes: &[u8]) -> Option[SigningKey] {
+        match kind {
+            .PrivateKey => {
+                let info = PrivateKeyInfo.from_der(bytes) catch _ { return None }
+                if info.algorithm == &alg_id.RSA_ENCRYPTION {
+                    Some(SigningKey.Rsa(rsa.PrivateKey.from_der(info.key)?))
+                } else if info.algorithm == &alg_id.ED25519 {
+                    ed25519_key(info.key)
+                } else if curve_of(info.algorithm) is Some(curve) {
+                    ecdsa_key(info.key, Some(curve))
+                } else {
+                    None
+                }
+            },
+            .RsaPrivateKey => Some(SigningKey.Rsa(rsa.PrivateKey.from_der(bytes)?)),
+            .EcPrivateKey => ecdsa_key(bytes, None),
+            .Certificate => None,
+        }
+    }
+
+    /// Whether the public key of the contents of a `SubjectPublicKeyInfo` is that of this one.
+    fn is_of(self: &Self, spki: &[u8]) -> bool {
+        let (algorithm:, key:) = read_spki(spki) catch _ { return false }
+        match self {
+            .Rsa(own) => algorithm == &alg_id.RSA_ENCRYPTION &&
+                rsa.PublicKey.from_der(key) is Some(key) &&
+                *own.public_key() == key,
+            .Ecdsa(own) => curve_of(algorithm) == Some(own.public_key().curve()) &&
+                ecdsa.PublicKey.from_bytes(own.public_key().curve(), key) is Some(key) &&
+                own.public_key().as_bytes() == key.as_bytes(),
+            .Ed25519(own) => algorithm == &alg_id.ED25519 &&
+                own.public_key().as_bytes().as_slice() == key,
+        }
+    }
+
+    /// Choose a `SignatureScheme` from those offered.
+    pub fn choose_scheme(self: &Self, offered: &[SignatureScheme]) -> Option[SignatureScheme] {
+        match self {
+            .Rsa(_) => {
+                for scheme in &ALL_RSA_SCHEMES {
+                    if offered.contains(scheme) {
+                        return Some(*scheme)
+                    }
+                }
+                None
+            },
+            .Ecdsa(key) => {
+                let scheme = match key.public_key().curve() {
+                    .P256 => SignatureScheme.EcdsaNistp256Sha256,
+                    .P384 => SignatureScheme.EcdsaNistp384Sha384,
+                }
+                if offered.contains(&scheme) { Some(scheme) } else { None }
+            },
+            .Ed25519(_) => {
+                let scheme = SignatureScheme.Ed25519
+                if offered.contains(&scheme) { Some(scheme) } else { None }
+            },
+        }
+    }
+
+    /// Signs `message` using the scheme that `choose_scheme` gave, or gives `None` where the numbers of a key of RSA are of no key.
+    pub fn sign(self: &Self, heap: Heap, scheme: SignatureScheme, message: &[u8]) -> Option[Vec[u8]]
+            uses Random {
+        match self {
+            .Rsa(key) => {
+                let signature = match scheme {
+                    .RsaPssSha512 => key.sign_pss(sha512.Digest.new(), &sha512.sum512(message))?,
+                    .RsaPssSha384 => key.sign_pss(sha512.Digest.new384(), &sha512.sum384(message))?,
+                    .RsaPssSha256 => key.sign_pss(sha256.Digest.new(), &sha256.sum256(message))?,
+                    .RsaPkcs1Sha512 => key.sign_pkcs1v15(HashName.Sha512, &sha512.sum512(message))?,
+                    .RsaPkcs1Sha384 => key.sign_pkcs1v15(HashName.Sha384, &sha512.sum384(message))?,
+                    .RsaPkcs1Sha256 => key.sign_pkcs1v15(HashName.Sha256, &sha256.sum256(message))?,
+                    _ => panic("a key of RSA signs by no other scheme"),
+                }
+                Some(Vec.from_slice(heap, signature.as_slice()))
+            },
+            .Ecdsa(key) => {
+                let signature = match key.public_key().curve() {
+                    .P256 => key.sign(&sha256.sum256(message)),
+                    .P384 => key.sign(&sha512.sum384(message)),
+                }
+                Some(Vec.from_slice(heap, signature.as_slice()))
+            },
+            .Ed25519(key) => Some(Vec.from_slice(heap, &key.sign(message))),
+        }
+    }
+}
+
+/// What a private key of PKCS #8 is in, by [RFC 5958](https://www.rfc-editor.org/rfc/rfc5958).
+struct PrivateKeyInfo { algorithm: &[u8], key: &[u8] }
+
+impl PrivateKeyInfo {
+    fn from_der(bytes: &[u8]) -> Result[PrivateKeyInfo, error.Error] {
+        mut outer = Reader.new(bytes)
+        mut input = der.nested(&mut outer, der.SEQUENCE, error.Error.BadDer)?
+        outer.end(error.Error.TrailingData)?
+        // Version 1 is of those that have the public key too.
+        let version = der.read_u8(&mut input)?
+        if version > 1 {
+            fail error.Error.BadDer
+        }
+        let algorithm = der.expect_tag(&mut input, der.SEQUENCE)?
+        let key = der.expect_tag(&mut input, der.OCTET_STRING)?
+        if input.peek(der.CONTEXT_SPECIFIC_CONSTRUCTED_0) {
+            let _ = der.expect_tag(&mut input, der.CONTEXT_SPECIFIC_CONSTRUCTED_0)?
+        }
+        // The public key, which the certificate has to have as well. Some write it as if it were explicitly tagged.
+        for tag in &[CONTEXT_SPECIFIC_1, CONTEXT_SPECIFIC_CONSTRUCTED_1] {
+            if version == 1 && input.peek(*tag) {
+                let _ = der.expect_tag(&mut input, *tag)?
+            }
+        }
+        input.end(error.Error.TrailingData)?
+        PrivateKeyInfo(algorithm:, key:)
+    }
+}
+
+comptime CONTEXT_SPECIFIC_1 = 0x81_u8
+comptime CONTEXT_SPECIFIC_CONSTRUCTED_1 = 0xa1_u8
+
+fn read_spki(spki: &[u8]) -> Result[(algorithm: &[u8], key: &[u8]), error.Error] {
+    mut input = Reader.new(spki)
+    let algorithm = der.expect_tag(&mut input, der.SEQUENCE)?
+    let key = der.bit_string_with_no_unused_bits(&mut input)?
+    input.end(error.Error.TrailingData)?
+    (algorithm:, key:)
+}
+
+fn curve_of(algorithm: &[u8]) -> Option[ecdsa.Curve] {
+    if algorithm == &alg_id.ECDSA_P256 {
+        Some(ecdsa.Curve.P256)
+    } else if algorithm == &alg_id.ECDSA_P384 {
+        Some(ecdsa.Curve.P384)
+    } else {
+        None
+    }
+}
+
+/// The key of an octet string with its seed, by [RFC 8410](https://www.rfc-editor.org/rfc/rfc8410#section-7).
+fn ed25519_key(bytes: &[u8]) -> Option[SigningKey] {
+    mut input = Reader.new(bytes)
+    let value = der.expect_tag(&mut input, der.OCTET_STRING) catch _ { return None }
+    if !input.at_end() || value.len() != ed25519.SEED_SIZE {
+        return None
+    }
+    mut seed = Array[u8, ed25519.SEED_SIZE].filled(0)
+    seed.as_mut_slice().copy_from(value)
+    let key = ed25519.PrivateKey.from_seed(&seed)
+    wipe(&mut seed)
+    Some(SigningKey.Ed25519(key.move()))
+}
+
+/// The key of an `ECPrivateKey` of [RFC 5915](https://www.rfc-editor.org/rfc/rfc5915), of a curve that it names, or that what holds
+/// it does.
+fn ecdsa_key(bytes: &[u8], curve: Option[ecdsa.Curve]) -> Option[SigningKey] {
+    let (named:, key:) = read_ec_private_key(bytes) catch _ { return None }
+    let curve = match named {
+        Some(oid) => {
+            let named = curve_of_oid(oid)?
+            if curve is Some(curve) && curve != named {
+                return None
+            }
+            named
+        },
+        None => curve?,
+    }
+    Some(SigningKey.Ecdsa(ecdsa.PrivateKey.from_bytes(curve, key)?))
+}
+
+fn read_ec_private_key(bytes: &[u8]) -> Result[(named: Option[&[u8]], key: &[u8]), error.Error] {
+    mut outer = Reader.new(bytes)
+    mut input = der.nested(&mut outer, der.SEQUENCE, error.Error.BadDer)?
+    outer.end(error.Error.TrailingData)?
+    if der.read_u8(&mut input)? != 1 {
+        fail error.Error.BadDer
+    }
+    let key = der.expect_tag(&mut input, der.OCTET_STRING)?
+    mut named: Option[&[u8]] = None
+    if input.peek(der.CONTEXT_SPECIFIC_CONSTRUCTED_0) {
+        named = Some(der.expect_tag(&mut input, der.CONTEXT_SPECIFIC_CONSTRUCTED_0)?)
+    }
+    if input.peek(CONTEXT_SPECIFIC_CONSTRUCTED_1) {
+        let _ = der.expect_tag(&mut input, CONTEXT_SPECIFIC_CONSTRUCTED_1)?
+    }
+    input.end(error.Error.TrailingData)?
+    (named:, key:)
+}
+
+/// The curve of an identifier with its tag, as it stands last in that of an algorithm.
+fn curve_of_oid(oid: &[u8]) -> Option[ecdsa.Curve] {
+    if oid == &alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..] {
+        Some(ecdsa.Curve.P256)
+    } else if oid == &alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..] {
+        Some(ecdsa.Curve.P384)
+    } else {
+        None
+    }
+}
+
+comptime ID_EC_PUBLIC_KEY_SIZE = 9_usize
+
+test "a certificate and its key are read from a text, in any order" fn(heap: Heap) {
+    let party = Party.new(heap, "server", 2)
+    let of_party = authority(heap, &party, &party)
+    let certificate = pem_of(heap, "CERTIFICATE", of_party.as_slice())
+    let key = pem_of(heap, "PRIVATE KEY", party.pkcs8(heap).as_slice())
+    let read = |certificates: &Str, key: &Str| {
+        CertifiedKey.from_pem(heap, certificates.as_bytes(), key.as_bytes())
+    }
+    let error = |certificates: &Str, key: &Str| {
+        if read(certificates, key) is Err(why) { why } else { panic("it is read") }
+    }
+    let both = String.from(heap, "${key}between\n${certificate}${certificate}")
+    let certified = read(both.as_str(), both.as_str()) catch why { panic("${why}") }
+    assert(certified.cert.len() == 2)
+    assert(certified.cert[0].bytes == of_party)
+
+    assert(error(key.as_str(), key.as_str()) == KeyError.NoCertificate)
+    assert(error(certificate.as_str(), certificate.as_str()) == KeyError.NoPrivateKey)
+    let encrypted = pem_of(heap, "ENCRYPTED PRIVATE KEY", &[0x30, 0])
+    assert(error(certificate.as_str(), encrypted.as_str()) == KeyError.NoPrivateKey)
+    let other = pem_of(heap, "PRIVATE KEY", Party.new(heap, "server", 3).pkcs8(heap).as_slice())
+    assert(error(certificate.as_str(), other.as_str()) == KeyError.KeyMismatch)
+    let bad = pem_of(heap, "PRIVATE KEY", &[0x30, 0])
+    assert(error(certificate.as_str(), bad.as_str()) == KeyError.PrivateKey)
+    let unreadable = KeyError.Certificate(CertificateError.BadEncoding)
+    assert(error(pem_of(heap, "CERTIFICATE", &[0x30, 0]).as_str(), key.as_str()) == unreadable)
+    let cut = &key.as_str()[..key.len() - 10]
+    assert(error(certificate.as_str(), cut) == KeyError.Pem(pem.Error.MissingSectionEnd))
+}
+
+test "a key of a curve is read where its two names of that are one" fn(heap: Heap) {
+    let secret = Array[u8, 32].filled(2)
+    let octets = tagged(heap, der.OCTET_STRING, &[&secret])
+    let of_curve = |curve: &[u8]| {
+        let name = tagged(heap, der.CONTEXT_SPECIFIC_CONSTRUCTED_0, &[curve])
+        tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice(), name.as_slice()])
+    }
+    let p256 = of_curve(&alg_id.ECDSA_P256[ID_EC_PUBLIC_KEY_SIZE..])
+    let p384 = of_curve(&alg_id.ECDSA_P384[ID_EC_PUBLIC_KEY_SIZE..])
+    let nameless = tagged(heap, der.SEQUENCE, &[&[der.INTEGER, 1, 1], octets.as_slice()])
+    let sec1 = |bytes: &Vec[u8]| SigningKey.parse(SectionKind.EcPrivateKey, bytes.as_slice())
+    assert(sec1(&p256) is Some(.Ecdsa(_)))
+    // A key of 32 bytes is none of P-384.
+    assert(sec1(&p384) is None)
+    assert(sec1(&nameless) is None)
+    assert(ecdsa_key(nameless.as_slice(), Some(ecdsa.Curve.P256)) is Some(_))
+    assert(ecdsa_key(p256.as_slice(), Some(ecdsa.Curve.P256)) is Some(_))
+    assert(ecdsa_key(p256.as_slice(), Some(ecdsa.Curve.P384)) is None)
+}
+
+test "a key of Ed25519 is read with its public key, or with none" fn(heap: Heap) {
+    let algorithm = tagged(heap, der.SEQUENCE, &[&alg_id.ED25519])
+    let info = |version: u8, seed_len: usize, public_tag: Option[u8]| {
+        let seed = tagged(heap, der.OCTET_STRING, &[Vec.filled(heap, seed_len, 1_u8).as_slice()])
+        let octets = tagged(heap, der.OCTET_STRING, &[seed.as_slice()])
+        let public = if public_tag is Some(tag) {
+            tagged(heap, tag, &[&[0], &Array[u8, 32].filled(9)])
+        } else {
+            Vec.new(heap)
+        }
+        let first = [der.INTEGER, 1, version]
+        let parts = [first.as_slice(), algorithm.as_slice(), octets.as_slice(), public.as_slice()]
+        let bytes = tagged(heap, der.SEQUENCE, &parts)
+        SigningKey.parse(SectionKind.PrivateKey, bytes.as_slice())
+    }
+    assert(info(0, 32, None) is Some(.Ed25519(_)))
+    assert(info(1, 32, Some(CONTEXT_SPECIFIC_1)) is Some(.Ed25519(_)))
+    assert(info(1, 32, Some(CONTEXT_SPECIFIC_CONSTRUCTED_1)) is Some(.Ed25519(_)))
+    // The first version has no public key, and there is no third.
+    assert(info(0, 32, Some(CONTEXT_SPECIFIC_1)) is None)
+    assert(info(2, 32, None) is None)
+    assert(info(0, 31, None) is None)
+}
+
+test "a key signs by the first scheme of its own that is offered" fn(heap: Heap) {
+    let party = Party.new(heap, "server", 2)
+    let certified = party.certified(heap, &[authority(heap, &party, &party).as_slice()])
+    let key = &certified.key
+    let p256 = SignatureScheme.EcdsaNistp256Sha256
+    assert(key.choose_scheme(&[SignatureScheme.Ed25519, p256]) == Some(p256))
+    assert(key.choose_scheme(&[SignatureScheme.EcdsaNistp384Sha384]) is None)
+    assert(key.choose_scheme(&[]) is None)
+}

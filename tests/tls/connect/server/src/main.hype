@@ -1,0 +1,94 @@
+//! Prints a port of this machine, and gives those who connect to it, one after the other, back what they send. Its arguments are
+//! how many come, how many bytes each sends, the files of a certificate and its key, a protocol to speak, and the file of the
+//! certificate of whom it trusts to say who a client is, each of which two may be empty. It prints a line for each: what sort of
+//! handshake it was, the protocol that was agreed on, and whether the client showed a certificate. An error is one line on the
+//! standard error, and the status 1.
+
+use core.alloc.Heap
+use core.number.Parse
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use std.clock.Clock
+use std.env.Env
+use std.fs.{File, Fs, OpenMode}
+use std.net.{Net, TcpStream}
+use std.net.address.{Address, Ip}
+use std.out.Out
+use std.random.Random
+use std.tasks.Tasks
+use tls.provider.sign.CertifiedKey
+use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.stream.{TlsError, TlsStream}
+use tls.trust.Trust
+
+async fn main(heap: Heap) -> u8
+        uses Clock, Env, Fs, Net, Out, Random, Tasks {
+    let args = Env.args() catch _ { panic("no arguments") }
+    if args.len() != 7 {
+        panic("six arguments: a count, a length, a certificate, a key, a protocol and an authority")
+    }
+    let count = u32.parse(args[1]) catch _ { panic("no count") }
+    let len = usize.parse(args[2]) catch _ { panic("no length") }
+    let certificate = read_file(heap, args[3])
+    let key = read_file(heap, args[4])
+    let certified = CertifiedKey.from_pem(heap, certificate.as_slice(), key.as_slice()) catch why {
+        panic("${why}")
+    }
+    mut config = ServerConfig.new(heap, certified.move())
+    if !args[5].is_empty() {
+        config.offer_protocol(args[5])
+    }
+    if !args[6].is_empty() {
+        mut trust = Trust.new(heap)
+        trust.add(heap, read_file(heap, args[6]).as_slice()) catch _ { panic("no authority") }
+        config.ask_certificate(trust.move(), ClientCertificate.Required)
+    }
+
+    let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch _ {
+        panic("cannot listen")
+    }
+    defer listener.close()
+    Out.print("${listener.address().port}")
+    for _ in 0..count {
+        let tcp = listener.accept().await() catch _ { panic("nobody came") }
+        serve(heap, tcp.move(), &config, len).await() catch error {
+            Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+            return 1
+        }
+    }
+    0
+}
+
+async fn serve(
+    heap: Heap,
+    tcp: TcpStream,
+    config: &ServerConfig,
+    len: usize,
+) -> Result[(), TlsError]
+        uses Clock, Net, Out, Random, Tasks {
+    let stream = TlsStream.accept(heap, tcp.move(), config).await()?
+    defer stream.close()
+    let protocol = stream.protocol(heap) else { String.from(heap, "-") }
+    let is_known = !stream.peer_certificates(heap).is_empty()
+    Out.print("${stream.handshake_kind()} ${protocol} ${is_known}")
+
+    mut left = len
+    mut room = Array[u8, 4096].filled(0)
+    while left > 0 {
+        let count = stream.read(&mut room).await()?
+        if count == 0 {
+            fail TlsError.CutOff
+        }
+        stream.write(&room[..count]).await()?
+        left -= count
+    }
+    stream.finish().await()
+}
+
+fn read_file(heap: Heap, path: &Str) -> Vec[u8]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
+    defer file.close()
+    file.read_all(heap) catch _ { panic("no file") }
+}

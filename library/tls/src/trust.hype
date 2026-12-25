@@ -6,9 +6,10 @@ use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, unreachable}
 use core.string.String
 use core.vec.Vec
+use msgs.handshake.{CertificateChain, DistinguishedName}
 use native_certs.{CERTIFICATE_DIRS, CERTIFICATE_FILE_NAMES, load_native_certs}
 use pki_types.pem.{Error, SectionKind, SliceIter}
 use pki_types.server_name.ServerName
@@ -20,7 +21,7 @@ use verification.{system, webpki}
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, pem, some}
 
 /// The authorities whose word on a certificate counts. It is made once, and lent to each connection.
-export struct Trust { judge: Judge }
+export struct Trust { judge: Judge, is_system: bool }
 
 /// Who says whether a certificate is to be trusted.
 enum Judge {
@@ -55,7 +56,7 @@ export enum AddError {
 impl Trust {
     /// Trusts nobody but who is added, on every system.
     export fn new(heap: Heap) -> Trust {
-        Trust(judge: Judge.WebPki(RootCertStore.empty(heap)))
+        Trust(judge: Judge.WebPki(RootCertStore.empty(heap)), is_system: false)
     }
 
     /// Trusts whom the system trusts, and who is added. On macOS and Windows the system is asked about each certificate, and on Linux
@@ -63,7 +64,7 @@ impl Trust {
     export fn system(heap: Heap) -> Result[Trust, TrustError]
             uses Fs {
         if system.IS_ASKED {
-            return Trust(judge: Judge.System(Vec.new(heap)))
+            return Trust(judge: Judge.System(Vec.new(heap)), is_system: true)
         }
         let found = load_native_certs(heap, &CERTIFICATE_FILE_NAMES, &CERTIFICATE_DIRS)
         mut roots = RootCertStore.empty(heap)
@@ -79,7 +80,7 @@ impl Trust {
                 TrustError.NoAuthorities
             }
         }
-        Trust(judge: Judge.WebPki(roots.move()))
+        Trust(judge: Judge.WebPki(roots.move()), is_system: true)
     }
 
     /// Trusts the authority of a certificate too, given as DER.
@@ -109,6 +110,31 @@ impl Trust {
         }
         if count == 0 {
             fail AddError.NoCertificate
+        }
+    }
+
+    pub fn is_system(self: &Self) -> bool {
+        self.is_system
+    }
+
+    /// Whether these certificates of a client, its own first, are by an authority trusted here, which is not `Trust.system`.
+    pub fn verify_client(
+        self: &Self,
+        heap: Heap,
+        chain: &CertificateChain,
+        now: Time,
+    ) -> Result[(), CertificateError] {
+        match &self.judge {
+            .WebPki(roots) => webpki.verify_client_cert(heap, roots, chain, now),
+            .System(_) => unreachable(),
+        }
+    }
+
+    /// The names of the authorities, by which a client knows which of its certificates to show.
+    pub fn root_hint_subjects(self: &Self, heap: Heap) -> Vec[DistinguishedName] {
+        match &self.judge {
+            .WebPki(roots) => roots.subjects(heap),
+            .System(_) => unreachable(),
         }
     }
 
