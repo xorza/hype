@@ -1,0 +1,53 @@
+//! The random numbers of a test, which follow from its name, so a failure comes again.
+
+use core.hash.{Hash, Hasher}
+use core.panic.assert
+use random.SeededRandom
+
+/// What one case of a test is made of. Who runs a test makes them too, to hand it others.
+export struct CaseNumbers {
+    /// What the values it is given are made of.
+    export of_values: SeededRandom,
+    /// What it asks for itself.
+    export of_test: SeededRandom,
+}
+
+/// How many numbers by chance the values of a case are made of: zeros come after them, so a value that
+/// holds others of its own type ends.
+export comptime BY_CHANCE = 4096_usize
+
+impl CaseNumbers {
+    /// Those of the case at the position `case` of a test whose numbers begin at `seed`.
+    export fn new(seed: u64, case: u64) -> CaseNumbers {
+        let seeds = SeededRandom.after(seed, 2 * case)
+        CaseNumbers(
+            of_values: SeededRandom.new(seeds.next()),
+            of_test: SeededRandom.new(seeds.next()),
+        )
+    }
+
+    /// Where the numbers of the test `name` begin.
+    export fn seed(name: &Str) -> u64 {
+        mut hash = Hasher.new()
+        name.hash(&mut hash)
+        hash.finish()
+    }
+}
+
+test "the numbers of a case stay as they are" {
+    let first = CaseNumbers.new(7, 0)
+    // The seeds are the first two numbers of 7.
+    let seeds = SeededRandom.new(7)
+    let values = SeededRandom.new(seeds.next())
+    let own = SeededRandom.new(seeds.next())
+    assert(first.of_values.next() == values.next())
+    assert(first.of_test.next() == own.next())
+    // Those of the third are the fifth and the sixth.
+    seeds.next().drop()
+    seeds.next().drop()
+    let third = CaseNumbers.new(7, 2)
+    assert(third.of_values.next() == SeededRandom.new(seeds.next()).next())
+    assert(third.of_test.next() == SeededRandom.new(seeds.next()).next())
+    assert(CaseNumbers.seed("app/main: a") == 7707971745821520551)
+    assert(CaseNumbers.seed("app/main: b") != CaseNumbers.seed("app/main: a"))
+}

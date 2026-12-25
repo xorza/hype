@@ -13,7 +13,7 @@ use program.error.effect_error.{EffectError, OperationWhy}
 use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
-use program.hint.{Hint, bare_marker, hint}
+use program.hint.{Hint, bare_marker, hint, marker_name}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_shapes.LangTy
@@ -148,6 +148,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     for nth in 0..attributes.len() {
         let marker = resolver.nth(attributes, nth)
         if is_lang(resolver, marker) || is_deprecated(resolver.program, resolver.file, marker) {
+            continue
+        }
+        // What it states is read where the runs of the tests are.
+        if resolver.node(function.node) is .Test(..) &&
+                marker_name(resolver.program, file, marker) == Some("cases") {
             continue
         }
         if is_marker(resolver, marker, "intrinsic") &&

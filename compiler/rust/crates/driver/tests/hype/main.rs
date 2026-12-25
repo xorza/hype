@@ -278,12 +278,18 @@ fn leave_out(package: &Path) {
     }
 }
 
-/// Copies the package that starts itself, and the library, to where each lies in the repository, of
+/// Copies the package `name` of `tests/packages`, and the library, to where each lies in the repository, of
 /// which `group` stands for the root. Returns the package's folder.
-fn children_beside(group: &str) -> PathBuf {
-    let package = SCRATCH.folder(&format!("{group}/tests/packages/children"), &[]);
-    copy_tree(&packages().join("children"), &package, 0);
+fn package_beside(group: &str, name: &str) -> PathBuf {
+    let package = SCRATCH.folder(&format!("{group}/tests/packages/{name}"), &[]);
+    copy_tree(&packages().join(name), &package, 0);
     library_beside(group);
+    package
+}
+
+/// The package that starts itself, as [`package_beside`] has it.
+fn children_beside(group: &str) -> PathBuf {
+    let package = package_beside(group, "children");
     fs::create_dir_all(package.join("inside")).unwrap();
     package
 }

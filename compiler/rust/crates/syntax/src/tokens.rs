@@ -24,11 +24,11 @@ impl Tokens {
     }
 
     /// Whether a file of the text `text` holds what the compiler in Hype alone checks: one of the
-    /// words `async` and `await`, the library of an `extern`, a variable of one, or a function that C
-    /// calls or its type. This one leaves it out of its package.
+    /// words `async` and `await`, the library of an `extern`, a variable of one, a function that C
+    /// calls or its type, or the marker `@cases` of a test. This one leaves it out of its package.
     pub fn leaves_out(text: &str) -> bool {
         use TokenKind as K;
-        let kinds = Self::lex(text, &mut Vec::new()).kinds;
+        let Self { kinds, starts } = Self::lex(text, &mut Vec::new());
         kinds
             .iter()
             .enumerate()
@@ -43,6 +43,10 @@ impl Tokens {
                     .iter()
                     .take_while(|&&kind| kind != K::Newline)
                     .any(|&kind| kind == K::LBrace),
+                (K::At, [K::Ident, _, ..]) => {
+                    let name = index::to_usize(starts[at + 1])..index::to_usize(starts[at + 2]);
+                    text[name].trim_end() == "cases"
+                }
                 _ => false,
             })
     }

@@ -15,7 +15,7 @@ fn no_test() {
     match Str.from_bytes(asked()) {
         Some(name) => {
             if name.is_empty() {
-                tell("error: an executable of tests takes one argument, the name of a test\n")
+                tell("error: an executable of tests takes the name of a test\n")
             } else {
                 tell("error: no test `${name}`\n")
             }
@@ -24,9 +24,10 @@ fn no_test() {
     }
 }
 
-/// The argument after the program's name, or nothing where it is not the only one.
+/// The argument after the program's name, or nothing where there is none. Those after it are for the cases of
+/// the test.
 fn asked() -> &[u8] {
-    unsafe { if system.start_words().read() == 2 { system.arg(1) } else { "".as_bytes() } }
+    unsafe { if system.start_words().read() > 1 { system.arg(1) } else { "".as_bytes() } }
 }
 
 fn tell(text: Fmt) {

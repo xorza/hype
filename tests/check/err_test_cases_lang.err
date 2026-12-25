@@ -1,0 +1,6 @@
+src/main.hype:4:4: error: `@lang(test_cases)` marks an item of another shape: `test_cases` is the function `fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases`
+fn test_cases(name: &Str, count: u32) -> u8 { 0 }
+   ^^^^^^^^^^
+src/main.hype:7:4: error: `@lang(next_case)` marks an item of another shape: `next_case` is the function `fn next_case(cases: &mut Cases) -> bool`
+fn next_case(cases: &u8) -> bool { false }
+   ^^^^^^^^^

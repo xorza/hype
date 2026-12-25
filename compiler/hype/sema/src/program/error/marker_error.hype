@@ -25,8 +25,12 @@ pub enum MarkerError {
     ExactPlace(at: Location),
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace(at: Location),
-    /// A marker on a test.
+    /// A marker on a test other than `@cases`.
     TestMarker(at: Location),
+    /// `@cases` without one number from 1 on.
+    CasesForm(at: Location),
+    /// `@cases` on a test that takes no value and uses nothing that gives another number in each run.
+    CasesAlike(at: Location),
     /// A test in an item of its module.
     TestPlace(at: Location),
     /// `@deprecated` without one text that says what to use.
@@ -93,7 +97,24 @@ impl MarkerError {
                 location: at,
             ),
             .TestMarker(at) => (
-                message: String.from(program.heap, "a test takes no marker"),
+                message: String.from(
+                    program.heap,
+                    "a test takes no marker but `@cases(100)`, how many times it runs",
+                ),
+                location: at,
+            ),
+            .CasesForm(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`",
+                ),
+                location: at,
+            ),
+            .CasesAlike(at) => (
+                message: String.from(
+                    program.heap,
+                    "each run of the test is alike: it takes no value beside the heap, and has no `uses Random`",
+                ),
                 location: at,
             ),
             .TestPlace(at) => (

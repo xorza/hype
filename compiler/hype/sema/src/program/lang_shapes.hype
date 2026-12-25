@@ -617,6 +617,18 @@ impl LangShapes {
         self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")
         // What it calls where it ran none.
         self.function(LangItem.NoTest, "no_test", "fn no_test()")
+        // What the cases of a test are run by: `Cases` is what the library names so.
+        self.function(
+            LangItem.TestCases,
+            "test_cases",
+            "fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases",
+        )
+        self.function(LangItem.NextCase, "next_case", "fn next_case(cases: &mut Cases) -> bool")
+        self.function(
+            LangItem.MadeValue,
+            "made_value",
+            "fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T",
+        )
         self.begin(LangItem.Parse, DefKind.Trait, "parse", "Parse")
         self.assoc("Error")
         let params = [self.field("text", text)]

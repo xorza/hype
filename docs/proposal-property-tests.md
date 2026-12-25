@@ -99,7 +99,5 @@ stands in a file of its own.
 
 ## Batches
 
-1. `Random.below` and the quotes, before the first release. Then `Made` in `std`, with its implementations, and the exact values of a seed.
-2. The parameters and `@cases` in `sema`, and a failure printed as it was found.
-3. The search in `driver`, held to the five wrong rules of the research, each with the value it ends at. `--seed` and `--times`.
-4. `DESIGN.md` takes the rules over.
+1. The search in `driver`, held to the five wrong rules of the research, each with the value it ends at. `--seed` and `--times`.
+2. `DESIGN.md` takes the rules over.

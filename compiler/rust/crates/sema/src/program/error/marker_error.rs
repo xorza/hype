@@ -86,7 +86,10 @@ impl MarkerError {
                 ),
                 at,
             ),
-            Self::TestMarker { at } => (String::from("a test takes no marker"), at),
+            Self::TestMarker { at } => (
+                String::from("a test takes no marker but `@cases(100)`, how many times it runs"),
+                at,
+            ),
             Self::TestPlace { at } => (
                 String::from("a test stands in a module, and in no other item"),
                 at,

@@ -126,17 +126,27 @@ export struct SeededRandom { seed: u64, asked: Atomic[u64] }
 
 impl SeededRandom {
     export fn new(seed: u64) -> SeededRandom {
-        SeededRandom(seed:, asked: Atomic.new(0))
+        SeededRandom.after(seed, 0)
     }
-}
 
-impl Random for SeededRandom {
-    fn bits(self: &Self) -> u64 {
+    /// One that has given `asked` numbers.
+    pub fn after(seed: u64, asked: u64) -> SeededRandom {
+        SeededRandom(seed:, asked: Atomic.new(asked))
+    }
+
+    /// The next number.
+    pub fn next(self: &Self) -> u64 {
         let nth = self.asked.add(1) + 1
         mut word = self.seed.wrapping_add(nth.wrapping_mul(0x9e37_79b9_7f4a_7c15))
         word = (word ^ word >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9)
         word = (word ^ word >> 27).wrapping_mul(0x94d0_49bb_1331_11eb)
         word ^ word >> 31
+    }
+}
+
+impl Random for SeededRandom {
+    fn bits(self: &Self) -> u64 {
+        self.next()
     }
 }
 
@@ -185,11 +195,7 @@ test "each number below an end is as likely" {
     }
 }
 
-test "the system's numbers differ" fn()
-        uses Random {
-    // Alike once in 2^64 runs.
-    assert(Random.bits() != Random.bits())
-    mut bytes: Array[u8, 32] = Array.filled(0)
-    Random.fill(bytes.as_mut_slice())
-    assert(!bytes.as_slice().iter().all(|byte| *byte == 0))
+test "the system's numbers differ" {
+    // Alike once in 2^64 runs. A test's own `Random` gives the same in each.
+    assert(runtime_random() != runtime_random())
 }

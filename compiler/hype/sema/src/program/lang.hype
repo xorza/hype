@@ -84,13 +84,16 @@ export enum LangItem {
     AssertFailedAt,
     IsTest,
     NoTest,
+    TestCases,
+    NextCase,
+    MadeValue,
     Parse,
     ParseError,
     ParseNumber,
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 66] = [
+pub comptime LANG_ITEMS: Array[LangItem, 69] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -154,6 +157,9 @@ pub comptime LANG_ITEMS: Array[LangItem, 66] = [
     LangItem.AssertFailedAt,
     LangItem.IsTest,
     LangItem.NoTest,
+    LangItem.TestCases,
+    LangItem.NextCase,
+    LangItem.MadeValue,
     LangItem.Parse,
     LangItem.ParseError,
     LangItem.ParseNumber,

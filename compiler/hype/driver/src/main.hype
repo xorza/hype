@@ -292,8 +292,8 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
             continue
         }
         mut names: Vec[String] = Vec.new(heap)
-        for def in &tests.defs {
-            let name = String.from(heap, test_name(&session.program, *def))
+        for test in &tests.tests {
+            let name = String.from(heap, test_name(&session.program, test.def))
             if name.as_str().contains(only else "") {
                 names.push(name.move())
             } else {

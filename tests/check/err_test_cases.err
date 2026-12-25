@@ -1,0 +1,54 @@
+src/main.hype:17:1: error: `@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`
+@cases
+^^^^^^
+src/main.hype:20:1: error: `@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`
+@cases()
+^^^^^^^^
+src/main.hype:23:1: error: `@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`
+@cases(1, 2)
+^^^^^^^^^^^^
+src/main.hype:26:1: error: `@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`
+@cases(0)
+^^^^^^^^^
+src/main.hype:29:1: error: `@cases` takes how many times the test runs, one number from 1 on: `@cases(100)`
+@cases(NONE)
+^^^^^^^^^^^^
+src/main.hype:32:8: error: expected a `u32`: an integer literal, a value parameter of the type, or a comptime value of it
+@cases("many")
+       ^^^^^^
+src/main.hype:36:1: error: `@cases(4)` is written twice
+@cases(4)
+^^^^^^^^^
+src/main.hype:35:1: note: the first is here
+@cases(3)
+^^^^^^^^^
+src/main.hype:40:7: error: each run of the test is alike: it takes no value beside the heap, and has no `uses Random`
+test "is alike" { }
+      ^^^^^^^^
+src/main.hype:43:7: error: each run of the test is alike: it takes no value beside the heap, and has no `uses Random`
+test "is alike with the heap" fn(heap: Heap) { }
+      ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:46:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+test "takes two heaps" fn(heap: Heap, a: u8, other: Heap) { }
+      ^^^^^^^^^^^^^^^
+src/main.hype:49:30: error: a test is given a value that is made and shown, and `Bare` has no impl of `Made`
+test "is not made" fn(a: u8, bare: Bare, rest: Vec[Bare]) { }
+                             ^^^^^^^^^^
+src/main.hype:49:42: error: a test is given a value that is made and shown, and `Vec[Bare, Heap]` has no impl of `Made`
+test "is not made" fn(a: u8, bare: Bare, rest: Vec[Bare]) { }
+                                         ^^^^^^^^^^^^^^^
+src/main.hype:52:24: error: a test is given a value that is made and shown, and `Unseen` has no impl of `Show`
+test "is not shown" fn(unseen: Unseen) { }
+                       ^^^^^^^^^^^^^^
+src/main.hype:55:29: error: a test is given a value that is made and shown, and `&u8` has no impl of `Made`
+test "takes a reference" fn(a: &u8) { }
+                            ^^^^^^
+src/main.hype:58:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+test "returns a number" fn(a: u8) -> u8 { a }
+      ^^^^^^^^^^^^^^^^
+src/main.hype:60:1: error: the compiler has no marker `@cases(3)` here, and one of the program's own is a struct, named with a capital
+@cases(3)
+^^^^^^^^^
+src/main.hype:63:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
+test "says nothing of its cases" fn(a: u8) { }
+      ^^^^^^^^^^^^^^^^^^^^^^^^^

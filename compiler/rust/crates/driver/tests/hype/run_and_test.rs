@@ -7,8 +7,8 @@ use std::process::Command;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
-use crate::run::{ended, fed, gave, printed};
-use crate::{SCRATCH, library_beside, workspace};
+use crate::run::{Run, ended, fed, gave, printed};
+use crate::{SCRATCH, library_beside, package_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -132,11 +132,10 @@ test world.wait: waits and fails ... failed
             "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
         )
     );
-    let several = "error: an executable of tests takes one argument, the name of a test\n";
+    let none = "error: an executable of tests takes the name of a test\n";
     for (args, error) in [
         (&["main: is not"][..], "error: no test `main: is not`\n"),
-        (&[], several),
-        (&["main: counts", "main: counts"], several),
+        (&[], none),
     ] {
         assert_eq!(
             ended(Command::new(&program).args(args), &folder),
@@ -172,6 +171,59 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         hype(&folder, &["test", "--only", "is not run"]),
         gave(1, "", "error: no test's name holds `is not run`\n")
     );
+}
+
+/// The executable runs the cases it is asked for, and prints the values of one that runs alone.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_case_of_a_test_runs_alone() {
+    let folder = package_beside("tests-cases", "properties");
+    assert_eq!(
+        hype(&folder, &["test", "--only", "is itself"]),
+        gave(
+            0,
+            "test main: an order is itself ... ok\n\n1 test passed, 7 not run\n",
+            ""
+        )
+    );
+    let program = folder.join(format!(
+        "build/{}/{}",
+        *HOST,
+        executable_name("corpus.properties.test", *HOST)
+    ));
+    let case =
+        |name: &str, args: &[&str]| ended(Command::new(&program).arg(name).args(args), &folder);
+    let list = "main: a list is the same backwards";
+    let found = gave(
+        101,
+        "list: [12, 10, 20, 0, 119]\n",
+        "src/main.hype:67:5: panic: assertion `left == right` failed\n  \
+         left:  [12, 10, 20, 0, 119]\n  right: [119, 0, 20, 10, 12]\n",
+    );
+    assert_eq!(case(list, &["7", "3", "4"]), found);
+    // One of several prints no value.
+    let several = case(list, &["7", "3", "100"]);
+    assert_eq!(
+        several,
+        Run {
+            stdout: String::new(),
+            ..found
+        }
+    );
+    // The same numbers handed over: how many the values are made of, those, and the test's own.
+    let given = |values: &[u64], own: &[u64]| {
+        let count = [values.len() as u64];
+        let words = count.iter().chain(values).chain(own);
+        let bytes: Vec<u8> = words.flat_map(|word| word.to_le_bytes()).collect();
+        let place = "main: a number at a place picked in the list is below 1000";
+        fed(
+            Command::new(&program).args([place, "numbers"]),
+            &folder,
+            &bytes,
+        )
+    };
+    assert_eq!(given(&[], &[]), printed("list: []\n"));
+    assert_eq!(given(&[1], &[]), printed("list: [0]\nat 0\n"));
 }
 
 #[test]

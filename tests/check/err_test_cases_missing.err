@@ -1,0 +1,6 @@
+src/main.hype:3:7: error: the cases of a test are run by the item marked `@lang(test_cases)`, which no package of the program declares
+test "of a value" fn(a: u8) { }
+      ^^^^^^^^^^
+src/main.hype:6:7: error: the cases of a test are run by the item marked `@lang(test_cases)`, which no package of the program declares
+test "of nothing" { }
+      ^^^^^^^^^^

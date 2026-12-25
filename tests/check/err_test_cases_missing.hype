@@ -1,0 +1,6 @@
+// A test of cases where no library makes them.
+@cases(3)
+test "of a value" fn(a: u8) { }
+
+@cases(3)
+test "of nothing" { }

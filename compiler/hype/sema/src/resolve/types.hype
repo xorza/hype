@@ -640,11 +640,7 @@ pub fn arg(
 
 /// The value written at `node` for a value parameter of the type `ty`: an integer
 /// literal, a value parameter of the type, or a comptime value of it.
-pub(parent) fn value_arg(
-    resolver: &mut Resolver,
-    node: NodeId,
-    ty: IntType,
-) -> Result[ValueId, Reported] {
+pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[ValueId, Reported] {
     let (literal:, is_negative:) = match resolver.node(node) {
         .Int => (literal: node, is_negative: false),
         .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {

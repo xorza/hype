@@ -551,6 +551,9 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
     let root = repository_beside("self/of-both");
+    // Where the repository has them, as one names the library by its path.
+    let packages = root.join("tests/packages");
+    copy_tree(&crate::packages(), &packages, 0);
     leave_out(&root);
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
@@ -571,9 +574,6 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
             });
         }
     }
-    // Where the repository has them, as one names the library by its path.
-    let packages = root.join("tests/packages");
-    copy_tree(&crate::packages(), &packages, 0);
     for entry in fs::read_dir(&packages).unwrap() {
         checks.push(Check {
             folder: packages.clone(),

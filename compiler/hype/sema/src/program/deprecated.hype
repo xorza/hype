@@ -6,6 +6,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
+use program.hint.marker_name
 use program.impl_block.OwnerRef
 use program.member_key.NodeKey
 use program.package.Symbol
@@ -19,18 +20,7 @@ use syntax.tokens.token_text
 
 /// Whether the marker `attribute` of `file` is `@deprecated`, whatever it takes.
 pub fn is_deprecated(program: &Program, file: FileId, attribute: NodeId) -> bool {
-    let ast = &program.asts[file]
-    let value = match ast.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    let named = match ast.node(value) {
-        .Call(callee:, ..) => callee,
-        _ => value,
-    }
-    let text = program.files[file].text()
-    ast.node(named) == Node.Name &&
-        token_text(ast.tokens(), text, ast.first_token(named)) == "deprecated"
+    marker_name(program, file, attribute) == Some("deprecated")
 }
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the

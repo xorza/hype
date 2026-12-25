@@ -1,0 +1,13 @@
+//- package
+name = "corpus.err_test_cases_lang"
+//- main
+// A test of cases in a program without the standard library, which makes them, and what makes them given
+// other forms.
+@lang(test_cases)
+fn test_cases(name: &Str, count: u32) -> u8 { 0 }
+
+@lang(next_case)
+fn next_case(cases: &u8) -> bool { false }
+
+@cases(3)
+test "of a value" fn(a: u8) { }

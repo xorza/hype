@@ -13,7 +13,7 @@ use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.error.trait_error.TraitError
-use program.hint.misplaced_marker
+use program.hint.{marker_name, misplaced_marker}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker, is_name}
 use program.lazy.Lazy
@@ -243,9 +243,19 @@ impl Collector {
             // Resolved once every module's items are known.
             .Use(..) => { },
             .Test(attributes:, name:, ..) => {
-                for attribute in self.program.asts[file].list(attributes) {
-                    let at = self.program.node_location(file, *attribute)
-                    self.program.errors.push(SemaError.Marker(MarkerError.TestMarker(at)))
+                mut first = None
+                for nth in 0..attributes.len() {
+                    let attribute = self.nth(module, attributes, nth)
+                    let at = self.program.node_location(file, attribute)
+                    if marker_name(self.program, file, attribute) != Some("cases") {
+                        self.program.errors.push(SemaError.Marker(MarkerError.TestMarker(at)))
+                    } else if first is Some(first) {
+                        self.program.errors.push(
+                            SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)),
+                        )
+                    } else {
+                        first = Some(at)
+                    }
                 }
                 self.test(module, item, name)
             },

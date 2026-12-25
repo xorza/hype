@@ -32,6 +32,9 @@ pub enum InstanceError {
     /// A `main` or a test that takes or returns something no run starts or ends with. `at` is
     /// its name.
     EntrySignature(entry: Entry, at: Location),
+    /// A test that takes a value of the type `ty`, at `at`, which has no `missing`, by which a value
+    /// is made or shown.
+    ValueNotMade(ty: TyId, missing: DefId, at: Location),
     /// A `main` or a test whose error, of the type `ty`, has no text. `at` is its name.
     EntryErrorHidden(entry: Entry, ty: TyId, at: Location),
     /// A `main` or a test whose error, of the type `ty`, is must-close. `at` is its name.
@@ -91,18 +94,21 @@ impl InstanceError {
                 location: at,
             ),
             .EntrySignature(entry:, at:) => {
-                let shown = match entry {
-                    .Main => "nothing, a `u8` or a `Result` of either",
-                    .Test => "nothing or a `Result` of nothing",
+                let rule = match entry {
+                    .Main =>
+                        "takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` or a `Result` of either",
+                    .Test =>
+                        "takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing",
                 }
-                (
-                    message: String.from(
-                        program.heap,
-                        "${entry} takes the heap, `heap: Heap`, or nothing, and returns ${shown}",
-                    ),
-                    location: at,
-                )
+                (message: String.from(program.heap, "${entry} ${rule}"), location: at)
             },
+            .ValueNotMade(ty:, missing:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "a test is given a value that is made and shown, and ${ty_phrase(program, ty)} has no impl of `${item_name(program, missing)}`",
+                ),
+                location: at,
+            ),
             .EntryErrorHidden(entry:, ty:, at:) => (
                 message: String.from(
                     program.heap,
