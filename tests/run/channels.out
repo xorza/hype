@@ -8,6 +8,11 @@ closed: true
 left: Ok("one")
 then: Err(Closed)
 sent: true
+first: None
+full: Some("two")
+late: Err(TimedOut), Ok("one")
+waited: Ok("three") None
+closed: Some("four")
 fair
 each 5 at 1: 15, 1
 each 100 at 8: 5050, 8

@@ -343,7 +343,9 @@ and all that waits goes on by `Task.call`.
   alone, and one around the `each` stops every connection.
 - **A `Channel` declares no effect, as a `Mutex` does not**, and hands a value from task to task where one waits, so each is served
   in the order it came. A value in it is not must-close, as one that nobody received is dropped with the channel. Refused: one with no
-  bound, which hides that the receiver is slower; a value given back where it could not be sent, more for each caller to take apart.
+  bound, which hides that the receiver is slower; a value given back where `send` failed, more for each caller to take apart.
+- **`try_send` of a `Channel` waits for nothing**, and gives the value back where it is not taken, as [Tokio's](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send).
+  So a turn is a channel of one: who takes the value out has it, and puts it back also where its task was stopped, when each wait fails.
 - **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as
   [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the

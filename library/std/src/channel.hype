@@ -93,6 +93,14 @@ impl[T, A: Alloc] Channel[T, A] {
         Ok(())
     }
 
+    /// Puts `value` in if there is room for it now, and else gives it back, as after `close`. It waits for nothing, so a
+    /// `defer` and a task that was stopped put back with it what they took out.
+    export fn try_send(self: &Self, value: T) -> Option[T] {
+        mut value = Some(value.move())
+        self.state.lock(|state| unsafe { state.try_send(&mut value) })
+        value
+    }
+
     /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
     export async fn receive(self: &Self) -> Result[T, ChannelError] {
         let task = this_task().await()
@@ -160,17 +168,26 @@ enum Side { Sender, Receiver }
 impl[T, A: Alloc] State[T, A] {
     unsafe fn send(self: &mut Self, at: *mut Waiter[T]) {
         unsafe {
-            if self.is_closed {
-                (*at).is_done = true
-            } else if self.receivers.pop() is Some(receiver) {
-                (*receiver).value = replace(&mut (*at).value, None)
-                Waiter.end(receiver)
-                (*at).is_done = true
-            } else if self.count < self.values.len() {
-                self.put(at)
+            self.try_send(&mut (*at).value)
+            if self.is_closed || (*at).value is None {
                 (*at).is_done = true
             } else {
                 self.senders.push(at)
+            }
+        }
+    }
+
+    /// Takes the value of `from`, unless it is closed or there is no room.
+    unsafe fn try_send(self: &mut Self, from: &mut Option[T]) {
+        unsafe {
+            if self.is_closed {
+                return
+            }
+            if self.receivers.pop() is Some(receiver) {
+                (*receiver).value = replace(from, None)
+                Waiter.end(receiver)
+            } else if self.count < self.values.len() {
+                self.put(from)
             }
         }
     }
@@ -182,7 +199,7 @@ impl[T, A: Alloc] State[T, A] {
                 self.first = (self.first + 1) % self.values.len()
                 self.count -= 1
                 if self.senders.pop() is Some(sender) {
-                    self.put(sender)
+                    self.put(&mut (*sender).value)
                     Waiter.end(sender)
                 }
                 (*at).is_done = true
@@ -198,10 +215,10 @@ impl[T, A: Alloc] State[T, A] {
         }
     }
 
-    /// Takes the value of a sender, as there is room for one.
-    unsafe fn put(self: &mut Self, sender: *mut Waiter[T]) {
+    /// Takes the value of `from`, as there is room for one.
+    fn put(self: &mut Self, from: &mut Option[T]) {
         let last = (self.first + self.count) % self.values.len()
-        self.values[last] = unsafe { replace(&mut (*sender).value, None) }
+        self.values[last] = replace(from, None)
         self.count += 1
     }
 }

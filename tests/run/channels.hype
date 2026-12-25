@@ -124,6 +124,32 @@ async fn left_over(heap: Heap)
     unread.send(String.from(heap, "is dropped with it")).await() catch _ { }
 }
 
+async fn hold(turn: &Channel[String]) -> Result[(), Error]
+        uses Tasks {
+    let held = receive(turn).await()?
+    let slept = Tasks.sleep(LONG).await()
+    turn.try_send(held.move()).drop()
+    Ok(slept?)
+}
+
+// What waits for nothing hands a value to who waits, or puts it in, or gives it back.
+async fn at_once(heap: Heap)
+        uses Out, Tasks {
+    let turn: Channel[String] = Channel.new(heap, 1)
+    Out.print("first: ${turn.try_send(String.from(heap, "one"))}")
+    Out.print("full: ${turn.try_send(String.from(heap, "two"))}")
+    // A task that was stopped puts back what it took.
+    let late = Tasks.timeout(ms(1), async || hold(&turn).await()).await()
+    Out.print("late: ${late}, ${receive(&turn).await()}")
+    let both = Tasks.join(async || receive(&turn).await(), async || {
+        Tasks.sleep(ms(1)).await().drop()
+        turn.try_send(String.from(heap, "three"))
+    }).await()
+    Out.print("waited: ${both.left} ${both.right}")
+    turn.close()
+    Out.print("closed: ${turn.try_send(String.from(heap, "four"))}")
+}
+
 // Tasks that wake each other do not keep a third from its turn, on one thread or many.
 async fn fair(heap: Heap)
         uses Out, Tasks {
@@ -320,6 +346,7 @@ async fn main(heap: Heap)
     passed(heap, 1, 1000).await()
     passed(heap, 64, 100_000).await()
     left_over(heap).await()
+    at_once(heap).await()
     fair(heap).await()
     each(heap, 1, 5).await()
     each(heap, 8, 100).await()
