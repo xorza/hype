@@ -7,7 +7,7 @@ use std::process::Command;
 use corpus::Dynamic;
 
 use crate::compiler::hype;
-use crate::host::{HOST, WINDOWS};
+use crate::host::{HOST, LINUX_HOSTS, WINDOWS};
 use crate::library_beside;
 use crate::program::Program;
 use crate::run::{ended, gave, transcript};
@@ -19,10 +19,12 @@ allow_unsafe = [\"hype.std\"]
 dependencies = (std: (path: \"../library/std\"))
 ";
 
-/// The targets where a library is loaded by glibc, each with the path of its loader.
-const LINUX: [(&str, &str); 2] = [
+/// The targets for Linux, each with the path of its C library's loader.
+const LINUX: [(&str, &str); 4] = [
     ("aarch64-linux", "/lib/ld-linux-aarch64.so.1"),
+    ("aarch64-linux-musl", "/lib/ld-musl-aarch64.so.1"),
     ("x86_64-linux", "/lib64/ld-linux-x86-64.so.2"),
+    ("x86_64-linux-musl", "/lib/ld-musl-x86_64.so.1"),
 ];
 
 /// An executable for Linux loads each library that a function it calls is declared of, C's last, and is
@@ -62,6 +64,17 @@ unsafe extern \"libb.so\" fn f()
 
 pub fn call() { unsafe { f() } }
 ";
+    const FOLDERS: &str = "\
+unsafe extern \"$ORIGIN/a/libf.so\" fn f()
+unsafe extern \"$ORIGIN/b/libf.so\" fn g()
+
+fn main() {
+    unsafe {
+        f()
+        g()
+    }
+}
+";
     library_beside("self/libraries_of_linux");
     let program = |case: &str, code: &str| {
         let text = format!("//- package\n{MANIFEST}//- main\n{code}");
@@ -93,15 +106,24 @@ pub fn call() { unsafe { f() } }
         assert_eq!(built(&alone, target), "--- status 0\n");
         let file = fs::read(alone.executable(target)).unwrap();
         assert_eq!(Dynamic::read(&file), None);
+        // One that loads nothing is the same for both C libraries.
+        let usual = target.strip_suffix("-musl").unwrap_or(target);
+        assert!(file == fs::read(alone.executable(usual)).unwrap());
     }
     // A name is looked up in every library, so one of the two would run for both.
     let twice = program("twice", TWICE);
     let refused = "--- stderr\nerror: `f` is of `libb.so` and of `liba.so`, and Linux looks a name up in \
                    every library, so one would run for both\n--- status 1\n";
     assert_eq!(built(&twice, "x86_64-linux"), refused);
-    if LINUX.iter().any(|(target, _)| *target == *HOST) {
-        let ran = ended(&mut calls.native(), &calls.above);
-        assert_eq!(ran, gave(7, "1.50 -3 0.5\n", ""));
+    // glibc is asked for each by its whole path, and musl by the name of the file.
+    let folders = program("folders", FOLDERS);
+    assert_eq!(built(&folders, "x86_64-linux"), "--- status 0\n");
+    let refused = "--- stderr\nerror: `g` is of `$ORIGIN/b/libf.so` and `f` of `$ORIGIN/a/libf.so`, and musl loads \
+                   one library of a file's name\n--- status 1\n";
+    assert_eq!(built(&folders, "x86_64-linux-musl"), refused);
+    for target in &*LINUX_HOSTS {
+        let ran = ended(&mut calls.native_of(target), &calls.above);
+        assert_eq!(ran, gave(7, "1.50 -3 0.5\n", ""), "{target}");
     }
 }
 
@@ -240,20 +262,29 @@ fn main() -> u8 uses Out, Threads {
     let program = PROGRAM.replace("PATH", path);
     let text = format!("//- package\n{MANIFEST}//- main\n{program}");
     let program = Program::of_case(group, "app", &text);
-    let built = hype(&program.above, &["build", "--verify", &program.name]);
-    assert_eq!(transcript(built), "--- status 0\n");
-
-    let executable = program.executable(*HOST);
-    let folder = executable.parent().unwrap();
-    fs::write(folder.join("foo.c"), LIBRARY).unwrap();
-    let (_, file) = path.split_once('/').unwrap();
-    let mut cc = Command::new("cc");
-    cc.args(["-shared", "-fPIC", "-o", file, "foo.c"]);
-    assert_eq!(transcript(ended(&mut cc, folder)), "--- status 0\n");
-
     // Of the nulls `b` is the second and `None` the fourth: 10 and 1000. 1 and 2, then 3 and 4: 12 * 100 + 34.
     // 5 * 0.5 + (1 + 2 + 3 + 4 + 5), then -1 + 20 - 300 + 4000 + 26 + 90000 - 700000 + 3000000.
     let expected = "42\n17.5\n2393745\n0\n60 true\n1010\n1234 0\nsaid 5\nended\n";
-    let ran = ended(&mut program.native(), &program.above);
-    assert_eq!(ran, gave(3, expected, ""));
+    let hosts = if LINUX_HOSTS.is_empty() {
+        &[*HOST][..]
+    } else {
+        &LINUX_HOSTS
+    };
+    for target in hosts {
+        let args = ["build", "--verify", "--target", target, &program.name];
+        let built = hype(&program.above, &args);
+        assert_eq!(transcript(built), "--- status 0\n");
+
+        let executable = program.executable(target);
+        let folder = executable.parent().unwrap();
+        fs::write(folder.join("foo.c"), LIBRARY).unwrap();
+        let (_, file) = path.split_once('/').unwrap();
+        let is_musl = target.ends_with("-musl");
+        let mut cc = Command::new(if is_musl { "musl-gcc" } else { "cc" });
+        cc.args(["-shared", "-fPIC", "-o", file, "foo.c"]);
+        assert_eq!(transcript(ended(&mut cc, folder)), "--- status 0\n");
+
+        let ran = ended(&mut program.native_of(target), &program.above);
+        assert_eq!(ran, gave(3, expected, ""), "{target}");
+    }
 }

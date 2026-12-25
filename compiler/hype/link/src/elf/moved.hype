@@ -9,7 +9,7 @@ use elf.{Part, SHF_ALLOC, Section, add_name}
 use file.File
 
 /// What stands before the words: where the table is in the file's own addresses, where the data starts that is
-/// read-only once it is moved, how many bytes that has, and how many words follow.
+/// writable only while it is moved, how many bytes that has, and how many words follow.
 comptime HEADER_LEN: usize = 32
 
 comptime WORD_LEN: usize = 8
@@ -23,7 +23,7 @@ comptime MARKS: usize = 63
 @derive(Copy)
 pub(parent) struct Moved { pub(parent) part: Part }
 
-/// What the program makes read-only, from the start of a page of the smallest size on. The larger page that this is
+/// What the program makes writable to move it, from the start of a page of the smallest size on. The larger page that this is
 /// in, where the system has such, holds nothing else of the program.
 @derive(Copy)
 pub(parent) struct Protected { pub(parent) addr: usize, pub(parent) size: usize }

@@ -148,7 +148,8 @@ pub comptime USAGE: &Str = "
       help         Print this text
 
     Options of check and build:
-      --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+      --target <arch>-<os>    What the program is compiled for, as aarch64-linux, or
+                              aarch64-linux-musl where the C library is musl: this machine
                               where none is named
 
     Options of build:

@@ -55,11 +55,9 @@ fn main(heap: Heap) -> u8
         },
     }
     match command.parse(&args[1..]) {
-        Ok(.Check(package:, target:, dump:)) => {
-            check(heap, package, target else host(heap), dump)
-        },
+        Ok(.Check(package:, target:, dump:)) => { check(heap, package, target else host(), dump) },
         Ok(.Build(package:, target:, output:, options:)) => {
-            build(heap, package, target else host(heap), output, options)
+            build(heap, package, target else host(), output, options)
         },
         Ok(.Run(package:, args:)) => run(heap, package, args),
         Ok(.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
@@ -257,9 +255,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let output = build_package(heap, package.move(), host(heap), None, ORDINARY) else {
-        return FAILURE
-    }
+    let output = build_package(heap, package.move(), host(), None, ORDINARY) else { return FAILURE }
     match executable.run(heap, output.as_str(), args) {
         Ok(status) => status,
         Err(error) => {
@@ -280,7 +276,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         Ok(folders) => folders.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let target = host(heap)
+    let target = host()
     let (session:, roots:) = checked(heap, folders.as_slice(), target, Building.Tests, None) else {
         return FAILURE
     }

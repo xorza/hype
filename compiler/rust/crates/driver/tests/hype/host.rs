@@ -1,9 +1,9 @@
 //! The targets a program is built for, and the one of them this machine is.
 
 use std::env::consts::{ARCH, OS};
-use std::fs;
 use std::path::Path;
 use std::sync::LazyLock;
+use std::{env, fs};
 
 pub(crate) const WINDOWS: &str = "x86_64-windows";
 
@@ -34,6 +34,23 @@ pub(crate) static HOST: LazyLock<&'static str> = LazyLock::new(|| {
     let found = TARGETS.into_iter().find(|&(target, _)| target == host);
     let (target, _) = found.expect("the compiler is developed on a machine it builds for");
     target
+});
+
+/// What a program for Linux that loads a library is built for to run here: this machine, and the same with musl where
+/// its loader is there, as in CI. None where the system is another.
+pub(crate) static LINUX_HOSTS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    if OS != "linux" {
+        return Vec::new();
+    }
+    let has_musl = Path::new(&format!("/lib/ld-musl-{ARCH}.so.1")).exists();
+    assert!(has_musl || env::var_os("CI").is_none(), "CI has musl");
+    let musl = match *HOST {
+        "aarch64-linux" => "aarch64-linux-musl",
+        _ => "x86_64-linux-musl",
+    };
+    let mut hosts = vec![*HOST];
+    hosts.extend(has_musl.then_some(musl));
+    hosts
 });
 
 /// The file of an executable for `target` in its folder, where no other name is given.

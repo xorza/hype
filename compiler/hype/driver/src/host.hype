@@ -1,23 +1,42 @@
 //! The machine the compiler itself runs on.
 
-use core.alloc.Heap
-use core.panic.panic
-use core.string.String
+use core.panic.{assert, panic}
 use core.target
-use target.platform.Target
+use std.fs.Fs
+use target.platform.{Arch, Libc, Os, Target}
 
-/// What the compiler was built for.
-pub fn host(heap: Heap) -> Target {
+/// What a program is built for where nothing is said: what the compiler was, with the C library that this machine has.
+pub fn host() -> Target
+        uses Fs {
     let arch = match target.arch {
-        .Aarch64 => "aarch64",
-        .X86_64 => "x86_64",
+        .Aarch64 => Arch.Aarch64,
+        .X86_64 => Arch.X86_64,
     }
     let os = match target.os {
-        .Linux => "linux",
-        .Macos => "macos",
-        .Windows => "windows",
+        .Linux => Os.Linux,
+        .Macos => Os.Macos,
+        .Windows => Os.Windows,
     }
-    Target.from_name(String.from(heap, "${arch}-${os}").as_str()) else {
-        panic("the compiler names every target it is built for")
+    let usual = Target(arch:, os:, libc: Libc.Usual)
+    if os != Os.Linux {
+        return usual
     }
+    one_of(usual, Target(arch:, os:, libc: Libc.Musl), |target| {
+        let loader = target.loader() else { panic("one for Linux has a loader") }
+        Fs.info(loader) is Ok(_)
+    })
+}
+
+/// `other` where its loader alone is there.
+fn one_of(usual: Target, other: Target, is_there: &fn(Target) -> bool) -> Target {
+    if !is_there(usual) && is_there(other) { other } else { usual }
+}
+
+test "a program is for musl where that alone is there" {
+    let usual = Target(arch: Arch.X86_64, os: Os.Linux, libc: Libc.Usual)
+    let musl = Target(arch: Arch.X86_64, os: Os.Linux, libc: Libc.Musl)
+    assert(one_of(usual, musl, |_| true) == usual)
+    assert(one_of(usual, musl, |_| false) == usual)
+    assert(one_of(usual, musl, |target| target.libc == Libc.Usual) == usual)
+    assert(one_of(usual, musl, |target| target.libc == Libc.Musl) == musl)
 }

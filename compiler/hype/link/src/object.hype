@@ -343,7 +343,7 @@ impl Object {
     ) -> Result[Linked, LinkError] {
         assert(self.functions.len() != 0)
         let executable = match target.os {
-            .Linux => elf.link(heap, self, target.arch)?,
+            .Linux => elf.link(heap, self, target)?,
             .Macos => {
                 if target.arch != Arch.Aarch64 {
                     fail LinkError.Unsupported(target)

@@ -18,7 +18,7 @@ use source::SourceFile;
 use syntax::{Ast, Tokens};
 
 use crate::compiler::{COMPILER, PACKAGE, hype};
-use crate::host::{HOST, TARGETS, WINDOWS, executable_name, mark_of_hype};
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{Run, WELL, ended, gave, printed, transcript};
@@ -789,21 +789,21 @@ fn main(heap: Heap) uses Env, Out {
 }
 ";
     library_beside("self/moved");
-    let mut programs = vec![("bare", "", "")];
-    if HOST.ends_with("linux") {
+    let mut programs = vec![("bare", *HOST, "", "")];
+    for target in &*LINUX_HOSTS {
         let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
-        programs.push(("linked", declared, "unsafe { getpid() }.drop()"));
+        programs.push(("linked", target, declared, "unsafe { getpid() }.drop()"));
     }
-    for (name, declared, call) in programs {
+    for (name, target, declared, call) in programs {
         let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
              dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
         );
         let program = Program::of_case("self/moved", name, &text);
-        let args = ["build", "--verify", &program.name];
+        let args = ["build", "--verify", "--target", target, &program.name];
         assert_eq!(hype(&program.above, &args), printed(""));
-        let run = |args: &[&str]| ended(program.native().args(args), &program.above);
+        let run = |args: &[&str]| ended(program.native_of(target).args(args), &program.above);
         let address = |run: &Run| {
             let line = run.stdout.lines().next().unwrap();
             line.strip_prefix("ab ").unwrap().parse::<u64>().unwrap()
@@ -966,31 +966,32 @@ fn main() uses Env, Out, Threads {
 }
 ";
     library_beside("self/stack");
-    let mut programs = vec![("alone", "", "")];
-    if HOST.ends_with("-linux") {
+    let mut programs = vec![("alone", *HOST, "", "")];
+    for target in &*LINUX_HOSTS {
         programs.push((
             "linked",
+            target,
             "unsafe extern \"libc.so.6\" fn getpid() -> i32\n",
             "unsafe { getpid() }.drop()",
         ));
     }
-    for (name, library, call) in programs {
+    for (name, target, library, call) in programs {
         let main = PROGRAM.replace("LIBRARY\n", library).replace("CALL", call);
         let text = format!(
             "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
              dependencies = (std: (path: \"../library/std\"))\n//- main\n{main}"
         );
         let program = Program::of_case("self/stack", name, &text);
-        let built = hype(&program.above, &["build", "--verify", &program.name]);
-        assert_eq!(built, printed(""));
+        let args = ["build", "--verify", "--target", target, &program.name];
+        assert_eq!(hype(&program.above, &args), printed(""));
         for how in ["down", "wide", "thread"] {
             assert_eq!(
-                ended(program.native().arg(how), &program.above),
+                ended(program.native_of(target).arg(how), &program.above),
                 gave(101, "started\n", "panic: out of stack\n"),
-                "{name} {how}"
+                "{name} {target} {how}"
             );
         }
-        let faulted = ended(program.native().arg("nowhere"), &program.above);
+        let faulted = ended(program.native_of(target).arg("nowhere"), &program.above);
         // `STATUS_ACCESS_VIOLATION`, and elsewhere a signal, which is no status.
         let status = (*HOST == WINDOWS).then_some(0xc000_0005_u32.cast_signed());
         assert_eq!((faulted.status, &*faulted.stderr), (status, ""), "{name}");

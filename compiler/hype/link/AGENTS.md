@@ -50,26 +50,31 @@ Decisions of the debug info and of the libraries a program names, which this com
   told of**, or it would move them once more. The code names the table by its distance, and it states its own address in the
   file, so where it lies says how far the program was moved. Refused: an address and a number for each place, 24 bytes and not 8
   or less; a search of the program's headers for what `link` knows.
-- **The moved data is read-only before `main`, by one `mprotect`**, and is out of `PT_GNU_RELRO`, which the loader makes read-only
-  before the program's first code. Its segment starts with a page of 4 KiB, the smallest there is, and on aarch64 the start code
+- **The moved data is read-only in the file, and the start code makes it writable while it moves it**, by two calls of `mprotect`. It is
+  out of `PT_GNU_RELRO`, which the loader makes read-only before the program's first code. Refused: a segment that is writable in
+  the file, a call less, as musl gives [what is left of its pages](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L614) to
+  `malloc`. Its segment starts with a page of 4 KiB, the smallest there is, and on aarch64 the start code
   goes down to a page of the size the kernel tells. Refused: a start with a page of 64 KiB, which in a small file holds the
   headers, and then [Linux tells the loader](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178) of those.
 - **One that loads a library has a `PT_PHDR`**, the only thing by which
   [glibc's](https://github.com/bminor/glibc/blob/glibc-2.41/elf/rtld.c#L1129) and
-  [musl's](https://github.com/bminor/musl/blob/v1.2.5/ldso/dynlink.c#L1843) loaders learn how far it was moved, and `DF_1_PIE`, by
+  [musl's](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L1837) loaders learn how far it was moved, and `DF_1_PIE`, by
   which a tool tells it from a library.
 - **A datum is aligned to 4 KiB at most**, as Linux before [6.11](https://github.com/torvalds/linux/blob/v6.11/fs/binfmt_elf.c)
   puts a static executable at any page. Nothing asks for more.
 
 ## Libraries
 
-- **An ELF executable with an import is one that glibc's loader starts, and any other is static**, so a program with none runs on every
+- **An ELF executable with an import is one that the C library's loader starts, glibc's or musl's, and any other is static**, so a program with none runs on every
   Linux.
 - **The loader's tables stand among the headers, in the code's segment**, as they are only read. What the loader writes is a
   segment of its own up to a page of 64 KiB, the largest there is, which it makes read-only whole, as
   [`-z relro`](https://sourceware.org/binutils/docs/ld/Options.html) has it.
 - **Every address is there before the program starts.** Refused: a function bound at its first call, by a table of jumps, as the
   code calls through the address itself.
+- **For musl, a library in a folder that starts with `$ORIGIN` is named by its file, and the folder is in `DT_RUNPATH`**, as its
+  loader [expands that word](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L899) there alone. Refused: the same for glibc,
+  whose loader takes the whole path as the name, and then loads that file and no other.
 - **The libraries are searched in the order reached, `libpthread.so.0` and `libc.so.6` last**, as a C compiler names them last,
   so a library with its own `malloc` is asked before C's.
 - **A Mach-O file loads 240 libraries at most**, as

@@ -9,15 +9,21 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 
-/// An architecture and a system: `aarch64-macos`.
+/// An architecture and a system, `aarch64-macos`, and for Linux the C library where it is not the usual one,
+/// `aarch64-linux-musl`.
 @derive(Copy, Eq)
-export struct Target { export arch: Arch, export os: Os }
+export struct Target { export arch: Arch, export os: Os, export libc: Libc }
 
 @derive(Copy, Eq, Hash, VariantIndex)
 export enum Arch { Aarch64, X86_64 }
 
 @derive(Copy, Eq, Hash, VariantIndex)
 export enum Os { Linux, Macos, Windows }
+
+/// The C library of a program that loads one: the one most systems have, on Linux glibc, or musl, which only one for
+/// Linux names. A program that loads none is the same for both.
+@derive(Copy, Eq)
+export enum Libc { Usual, Musl }
 
 impl Target {
     /// The target `name` spells, or `None` where the compiler has none of it.
@@ -28,15 +34,51 @@ impl Target {
             "x86_64" => Arch.X86_64,
             _ => return None,
         }
-        let os = match os {
-            "linux" => Os.Linux,
-            "macos" => Os.Macos,
-            "windows" => Os.Windows,
+        let (os:, libc:) = match os {
+            "linux" => (os: Os.Linux, libc: Libc.Usual),
+            "linux-musl" => (os: Os.Linux, libc: Libc.Musl),
+            "macos" => (os: Os.Macos, libc: Libc.Usual),
+            "windows" => (os: Os.Windows, libc: Libc.Usual),
             _ => return None,
         }
-        Some(Target(arch:, os:))
+        Some(Target(arch:, os:, libc:))
+    }
+
+    /// What the loader is asked for `library` by. One in a folder beside the executable, `$ORIGIN/libfoo.so`, is found by
+    /// glibc under that name, where musl
+    /// [reads `$ORIGIN`](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L899) in the folders it looks in alone.
+    export fn library_name(self: Self, library: &Str) -> LibraryName from library {
+        if self.libc == Libc.Musl && library.rfind('/') is Some(at) {
+            let folder = &library[..at]
+            if folder.contains('$') {
+                return LibraryName(name: &library[at + 1..], folder: Some(folder))
+            }
+        }
+        LibraryName(name: library, folder: None)
+    }
+
+    /// The path of what starts a program that loads a library, which each C library for Linux fixes. `None` where
+    /// the system is another.
+    export fn loader(self: Self) -> Option[&Str] {
+        if self.os != Os.Linux {
+            return None
+        }
+        Some(match self.libc {
+            .Usual => match self.arch {
+                .Aarch64 => "/lib/ld-linux-aarch64.so.1",
+                .X86_64 => "/lib64/ld-linux-x86-64.so.2",
+            },
+            .Musl => match self.arch {
+                .Aarch64 => "/lib/ld-musl-aarch64.so.1",
+                .X86_64 => "/lib/ld-musl-x86_64.so.1",
+            },
+        })
     }
 }
+
+/// What a loader is asked for a library by: its name, and the folder to look in where the name does not say it.
+@derive(Copy, Eq)
+export struct LibraryName { export name: &Str, export folder: Option[&Str] }
 
 /// The name, as `from_name` reads it.
 impl Show for Target {
@@ -50,17 +92,48 @@ impl Show for Target {
             .Macos => "macos",
             .Windows => "windows",
         })
+        if self.libc == Libc.Musl {
+            out.put("-musl")
+        }
     }
 }
 
 test "a target is read back from its name" fn(heap: Heap) {
-    let names = ["aarch64-linux", "aarch64-macos", "x86_64-linux", "x86_64-windows"]
+    let names = [
+        "aarch64-linux",
+        "aarch64-linux-musl",
+        "aarch64-macos",
+        "x86_64-linux",
+        "x86_64-linux-musl",
+        "x86_64-windows",
+    ]
     for name in &names {
         let target = Target.from_name(*name) else { panic("a target") }
         assert(String.from(heap, target).as_str() == *name)
     }
-    let others = ["", "linux", "aarch64", "riscv64-linux", "x86_64-Linux", "x86_64-linux-gnu"]
+    let others = [
+        "",
+        "linux",
+        "aarch64",
+        "riscv64-linux",
+        "x86_64-Linux",
+        "x86_64-linux-gnu",
+        "aarch64-macos-musl",
+    ]
     for name in &others {
         assert(Target.from_name(*name) is None)
     }
+}
+
+test "musl is told of the folder beside the executable apart" {
+    let usual = Target.from_name("x86_64-linux") else { panic("a target") }
+    let musl = Target.from_name("x86_64-linux-musl") else { panic("a target") }
+    for library in &["libc.so.6", "/opt/libfoo.so", "\$ORIGIN/lib/libfoo.so"] {
+        assert(usual.library_name(*library) == LibraryName(name: *library, folder: None))
+    }
+    for library in &["libc.so.6", "/opt/libfoo.so"] {
+        assert(musl.library_name(*library) == LibraryName(name: *library, folder: None))
+    }
+    let beside = musl.library_name("\$ORIGIN/lib/libfoo.so")
+    assert(beside == LibraryName(name: "libfoo.so", folder: Some("\$ORIGIN/lib")))
 }

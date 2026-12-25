@@ -170,5 +170,9 @@ pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
             heap,
             "error: `${program.name(callee)}` is of `${program.library_of(callee) else { "" }}` and of `${program.library_of(other) else { "" }}`, and Linux looks a name up in every library, so one would run for both",
         ),
+        .OneFile(callee:, other:) => String.from(
+            heap,
+            "error: `${program.name(callee)}` is of `${program.library_of(callee) else { "" }}` and `${program.name(other)}` of `${program.library_of(other) else { "" }}`, and musl loads one library of a file's name",
+        ),
     }
 }

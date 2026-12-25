@@ -60,8 +60,8 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
-- **Where a program for Linux loads a library, its threads are glibc's**, by `platform/linked.hype`, as a bare one shares `errno`
-  and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, which has them before glibc
+- **Where a program for Linux loads a library, its threads are the C library's**, by `platform/linked.hype`, as a bare one shares `errno`
+  and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, a name musl answers to, and which has them before glibc
   [2.34](https://sourceware.org/pipermail/libc-alpha/2021-August/129718.html) and is an empty file that leads to them after.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for
   good. A panic inside a panic's message finds its own. Refused: a lock of the system's, which ends the program where a

@@ -4,15 +4,16 @@
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
+use core.string.String
 use core.vec.Vec
 use elf.{
     GLOBAL_FUNCTION, Part, SHF_ALLOC, SHF_WRITE, SHT_PROGBITS, SHT_STRTAB, SYMBOL_LEN, Section,
     add_name,
 }
-use file.{File, next_multiple}
+use file.{File, count_of, next_multiple}
 use object.{Object, SLOT_LEN}
-use target.platform.Arch
+use target.platform.{Arch, LibraryName, Target}
 
 comptime RELOCATION_LEN: usize = 24
 
@@ -59,7 +60,10 @@ comptime SYMBOLS_SECTION: usize = 2
 
 comptime NAMES_SECTION: usize = 4
 
-/// How many entries the table has beside one a library: those of [`Tables::entries`].
+/// The folders to look in, with a `:` between them.
+comptime DT_RUNPATH: usize = 29
+
+/// How many entries the table has beside one a library and one of the folders: those of [`Tables::entries`].
 comptime ENTRY_COUNT: usize = 11
 
 /// The C library's own files, of which `libpthread.so.0` holds nothing since glibc 2.34. They are searched
@@ -71,12 +75,16 @@ comptime C_LIBRARIES: Array[&Str, 2] = ["libpthread.so.0", "libc.so.6"]
 pub(parent) struct Dynamic {
     pub(parent) tables: Tables,
     arch: Arch,
+    /// The loader's path.
+    loader: &Str,
     import_count: usize,
     symbols: File,
     hash: File,
     names: File,
     /// Where each library's name starts in `names`, in the order they are searched.
     libraries: Vec[usize],
+    /// Where the folders start in `names` that are looked in for those whose name is no path, where there are any.
+    folders: Option[usize],
 }
 
 /// Where each table is that is only read: they stand one after another among the headers.
@@ -93,19 +101,11 @@ pub(parent) struct Tables {
 @derive(Copy)
 pub(parent) struct Written { pub(parent) entries: Part, pub(parent) slots: Part }
 
-/// The path of glibc's loader, which its ABI fixes for each architecture.
-fn loader(arch: Arch) -> &Str {
-    match arch {
-        .Aarch64 => "/lib/ld-linux-aarch64.so.1",
-        .X86_64 => "/lib64/ld-linux-x86-64.so.2",
-    }
-}
-
 impl Dynamic {
     /// Of an object with an import, each of which names its library.
     /// The tables that are only read start at `offset` in the file, a
     /// multiple of 8.
-    pub(parent) fn new(heap: Heap, object: &Object, arch: Arch, offset: usize) -> Self {
+    pub(parent) fn new(heap: Heap, object: &Object, target: Target, offset: usize) -> Self {
         let import_count = object.imports.len()
         mut names = File.new(heap)
         names.put_u8(0)
@@ -131,10 +131,21 @@ impl Dynamic {
                 searched.push(*library)
             }
         }
-        let libraries = searched
-            .iter()
-            .map(|library| add_name(&mut names, "", *library))
-            .collect(heap)
+        mut libraries: Vec[usize] = Vec.new(heap)
+        mut folders: Vec[&Str] = Vec.new(heap)
+        for library in &searched {
+            let LibraryName(name:, folder:, ..) = target.library_name(*library)
+            libraries.push(add_name(&mut names, "", name))
+            if folder is Some(folder) && !folders.contains(&folder) {
+                folders.push(folder)
+            }
+        }
+        mut listed = String.new(heap)
+        for folder in &folders {
+            listed.append(if listed.is_empty() { "" } else { ":" })
+            listed.append(*folder)
+        }
+        let folders = (!listed.is_empty()).then(|| add_name(&mut names, "", listed.as_str()))
         // One list, which is empty: nobody finds a function in the executable.
         mut hash = File.new(heap)
         hash.put_u32(1)
@@ -144,7 +155,8 @@ impl Dynamic {
         let symbols_at = relocations.followed_by(symbols.len(), 8)
         let hash_at = symbols_at.followed_by(hash.len(), 4)
         let names_at = hash_at.followed_by(names.len(), 1)
-        let loader = names_at.followed_by(loader(arch).len() + 1, 1)
+        let loader_path = target.loader() else { panic("an ELF file is for Linux") }
+        let loader = names_at.followed_by(loader_path.len() + 1, 1)
         let tables = Tables(
             relocations:,
             symbols: symbols_at,
@@ -154,18 +166,21 @@ impl Dynamic {
         )
         Dynamic(
             tables:,
-            arch:,
+            arch: target.arch,
+            loader: loader_path,
             import_count:,
             symbols: symbols.move(),
             hash: hash.move(),
             names: names.move(),
             libraries: libraries.move(),
+            folders:,
         )
     }
 
     /// How many bytes the loader writes to.
     pub(parent) fn written_len(self: &Self) -> usize {
-        ENTRY_LEN * (self.libraries.len() + ENTRY_COUNT) + SLOT_LEN * self.import_count
+        let entry_count = self.libraries.len() + count_of(self.folders is Some(_)) + ENTRY_COUNT
+        ENTRY_LEN * entry_count + SLOT_LEN * self.import_count
     }
 
     /// Where what the loader writes is in the part of the file that holds it alone.
@@ -197,7 +212,7 @@ impl Dynamic {
         file.put_bytes(self.symbols.bytes.as_slice())
         file.put_bytes(self.hash.bytes.as_slice())
         file.put_bytes(self.names.bytes.as_slice())
-        file.put_text(loader(self.arch))
+        file.put_text(self.loader)
         assert(file.len() == self.tables.loader.end())
     }
 
@@ -207,6 +222,10 @@ impl Dynamic {
         for library in &self.libraries {
             file.put_u64(DT_NEEDED)
             file.put_u64(*library)
+        }
+        if self.folders is Some(folders) {
+            file.put_u64(DT_RUNPATH)
+            file.put_u64(folders)
         }
         for (tag:, value:) in &self.tables.entries() {
             file.put_u64(*tag)
@@ -275,6 +294,11 @@ impl Written {
     }
 }
 
+@when(test)
+fn linux(name: &Str) -> Target {
+    Target.from_name(name) else { panic("a target") }
+}
+
 test "the libraries are searched in the order reached, and C's last" fn(heap: Heap) {
     mut object = Object.new(heap)
     let imports = [
@@ -287,7 +311,7 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
     for (name:, library:) in &imports {
         object.add_import(*name, Some(*library)).drop()
     }
-    let dynamic = Dynamic.new(heap, &object, Arch.X86_64, 0x200)
+    let dynamic = Dynamic.new(heap, &object, linux("x86_64-linux"), 0x200)
     let names = "\0main\0f\0create\0g\0h\0libb.so\0liba.so\0libpthread.so.0\0libc.so.6\0"
     assert(dynamic.names.bytes.as_slice() == names.as_bytes())
     // 1 + 5 + 2 + 7 + 2 + 2 = 19, then each name and its zero: 8, 8 and 16.
@@ -305,12 +329,33 @@ test "the libraries are searched in the order reached, and C's last" fn(heap: He
     assert(dynamic.written_len() == 240 + 40)
 }
 
+test "musl looks for a library in its folder" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    for library in &["\$ORIGIN/liba.so", "\$ORIGIN/b/libb.so", "\$ORIGIN/libc.so", "/opt/libd.so"] {
+        object.add_import(*library, Some(*library)).drop()
+    }
+    let dynamic = Dynamic.new(heap, &object, linux("aarch64-linux-musl"), 0)
+    let names = dynamic.names.bytes.as_slice()
+    let end = "\0liba.so\0libb.so\0libc.so\0/opt/libd.so\0\$ORIGIN:\$ORIGIN/b\0"
+    assert(names.ends_with(end.as_bytes()))
+    // The last text, of 17 bytes and a zero.
+    assert(dynamic.folders == Some(names.len() - 18))
+    // Four libraries, the folders and eleven entries more, of 16 bytes, then four addresses.
+    assert(dynamic.written_len() == 256 + 32)
+}
+
 test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
-    for (arch:, kind:) in &[(arch: Arch.X86_64, kind: 6_usize), (arch: Arch.Aarch64, kind: 1025)] {
+    let cases = [
+        (name: "x86_64-linux", kind: 6_usize, loader: "/lib64/ld-linux-x86-64.so.2"),
+        (name: "x86_64-linux-musl", kind: 6, loader: "/lib/ld-musl-x86_64.so.1"),
+        (name: "aarch64-linux", kind: 1025, loader: "/lib/ld-linux-aarch64.so.1"),
+        (name: "aarch64-linux-musl", kind: 1025, loader: "/lib/ld-musl-aarch64.so.1"),
+    ]
+    for (name:, kind:, loader:) in &cases {
         mut object = Object.new(heap)
         object.add_import("f", Some("liba.so")).drop()
         object.add_import("g", Some("liba.so")).drop()
-        let dynamic = Dynamic.new(heap, &object, *arch, 0)
+        let dynamic = Dynamic.new(heap, &object, linux(*name), 0)
         mut file = File.new(heap)
         dynamic.put_tables(&mut file, &[0x50_0000, 0x50_0008])
         // The relocations.
@@ -327,7 +372,7 @@ test "each import has a symbol and a place its address goes to" fn(heap: Heap) {
             expected.put_u32(*number)
         }
         expected.put_bytes("\0f\0g\0liba.so\0".as_bytes())
-        expected.put_text(loader(*arch))
+        expected.put_text(*loader)
         assert(file.bytes == expected.bytes)
     }
 }

@@ -10,7 +10,7 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[The rest of C](proposal-c-interop.md)**: musl, a library's data, a function that C calls back, and a struct by value.
+1. **[The rest of C](proposal-c-interop.md)**: a library's data, a function that C calls back, and a struct by value.
 2. **[A request to stop, as Ctrl-C, and a connection whose other end is gone](proposal-stop-requests-and-keep-alive.md)**, in `std`. On Windows it is
    a function that C calls back.
 3. **[Tests by properties](proposal-property-tests.md)**: a rule held to many made values, and a failing one made smaller. `Simd`, `f16` and each
@@ -27,6 +27,20 @@ what an editor and a debugger lack.
     workspace.
 11. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
+
+## Decisions
+
+Taken as the items were built, where their proposals left them open.
+
+- **The data that a program for Linux moves is read-only in its file**, and its start code makes it writable for that time. Refused: writable in the
+  file, as the proposal had it, as musl gives [what is left of such pages](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L614) to
+  `malloc`, which then writes to what is read-only. Cost: a second system call at each start.
+- **That data starts with a page of 4 KiB**, where the proposal had one of 64 KiB: in a small file such a page
+  holds the headers, and Linux [tells the loader](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178) of the last segment that has
+  them. On aarch64 the start code asks the kernel for the size of a page. Refused: padding of up to 64 KiB in a small program.
+- **For musl, a library beside the executable is named by its file, and its folder is told apart**, in `DT_RUNPATH`, as musl
+  [expands `$ORIGIN`](https://github.com/kraj/musl/blob/v1.2.5/ldso/dynlink.c#L899) there alone. Two of one file's name are an error at
+  `hype build`. Refused: an error for every `$ORIGIN`, by which no program for musl has a library of its own.
 
 ## Not planned
 

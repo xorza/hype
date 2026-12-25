@@ -86,7 +86,7 @@ pub fn program(
 ) -> Result[Program, Unread]
         uses Clock, Env, Fs, Out, Processes {
     let reader = Reader.Editor(texts)
-    mut session = Session.for_editor(heap, host(heap), before.move())
+    mut session = Session.for_editor(heap, host(), before.move())
     let read = match asked.packages(heap, folder, reader) {
         Ok(packages) => session.load(packages.as_slice(), reader),
         Err(error) => Err(error.move()),

@@ -1,5 +1,5 @@
 //! An ELF executable for Linux, which the system puts at another address each time: static, with no loader, or,
-//! where it calls a function of a library, one that glibc's loader starts. Either moves the addresses its data
+//! where it calls a function of a library, one that the C library's loader starts. Either moves the addresses its data
 //! holds by itself.
 //!
 //! The file is the headers, what the loader only reads, where the addresses to move are, the code, the read-only
@@ -21,12 +21,12 @@ use elf.moved.{Protected, relr, table_at}
 use error.LinkError
 use file.{File, count_of, next_multiple}
 use object.{Addresses, DatumKind, FUNCTION_ALIGN, FunctionId, Object, SLOT_LEN}
-use target.platform.Arch
+use target.platform.{Arch, Target}
 
 /// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
 comptime SEGMENT_ALIGN: usize = 0x1_0000
 
-/// The smallest page. What the program makes read-only starts with one, and not with the file's first, or Linux
+/// The smallest page. What the program makes writable for a moment starts with one, and not with the file's first, or Linux
 /// would tell the loader of [the headers there](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178)
 /// and not of those before the code.
 comptime PAGE_MIN: usize = 0x1000
@@ -209,7 +209,7 @@ pub fn add_name(names: &mut File, start: &Str, name: &Str) -> usize {
     at
 }
 
-pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkError] {
+pub fn link(heap: Heap, object: &Object, target: Target) -> Result[Vec[u8], LinkError] {
     mut layout = object.lay_out_data(heap)
     let import_count = object.imports.len()
     let has_loader = import_count > 0
@@ -225,7 +225,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
 
     let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
     let dynamic = has_loader.then(|| {
-        Dynamic.new(heap, object, arch, next_multiple(headers_len, 8))
+        Dynamic.new(heap, object, target, next_multiple(headers_len, 8))
     })
     let read_end = match &dynamic {
         Some(dynamic) => dynamic.tables.loader.end(),
@@ -265,7 +265,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
             let is_moved = kind == DatumKind.Addresses
             let from = if is_moved { PAGE_MIN } else { 0 }
             last = last.next(data.bytes.len(), data.align, from)
-            let flags = if kind == DatumKind.ReadOnly { PF_R } else { PF_R | PF_W }
+            let flags = if kind == DatumKind.Writable { PF_R | PF_W } else { PF_R }
             let above = if is_moved { last.offset % PAGE_MIN } else { 0 }
             if is_moved {
                 protected = Protected(addr: last.addr - above, size: last.size + above)
@@ -305,7 +305,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     for data in &datas {
         let (name:, flags:) = match data.held {
             .Data(.ReadOnly) => (name: ".rodata", flags: SHF_ALLOC),
-            .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC | SHF_WRITE),
+            .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC),
             .Data(.Writable) => (name: ".data", flags: SHF_ALLOC | SHF_WRITE),
             .Written(written) => {
                 written.add_sections(&mut sections, &mut section_names)
@@ -362,7 +362,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     file.pad_to(16)
     // ET_DYN, the machine, version 1.
     file.put_u16(3)
-    file.put_u16(machine(arch))
+    file.put_u16(machine(target.arch))
     file.put_u32(1)
     file.put_u64(text.addr + entry.code.start())
     file.put_u64(HEADER_LEN)

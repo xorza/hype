@@ -187,10 +187,11 @@ fn calls_library(function: &Function) -> bool {
 }
 
 /// Whether a function of a library is called, on Linux: an error where two of one name are, of two
-/// libraries.
+/// libraries, or two libraries by one name.
 fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] {
     let Steps(heap:, program:, ..) = steps
     mut called: Map[&Str, DefId] = Map.new(heap)
+    mut files: Map[&Str, DefId] = Map.new(heap)
     for function in functions {
         for inst in &function.insts {
             let callee = match inst.op {
@@ -204,6 +205,13 @@ fn loads_library(steps: Steps, functions: &[Function]) -> Result[bool, Unbuilt] 
                 fail Unbuilt.TwoLibraries(callee: def, other:)
             }
             called.insert(name, other).drop()
+            let library = program.library_of(def) else { continue }
+            let file = program.target.library_name(library).name
+            let other = *(files.get(&file) else { &def })
+            if program.library_of(other) != Some(library) {
+                fail Unbuilt.OneFile(callee: def, other:)
+            }
+            files.insert(file, other).drop()
         }
     }
     Ok(!called.is_empty())

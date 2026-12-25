@@ -1,6 +1,6 @@
 # The rest of C
 
-A function that C calls back, a struct passed by value, a library's data, and programs for Linux with musl. Facts and sources are
+A function that C calls back, a struct passed by value and a library's data. Facts and sources are
 [here](research/2026-12-24-c-musl-paths-case-bench.md#a-struct-passed-by-value). Not here, until a program needs it: a union, which by pointer is an
 array of its size, and a library written in Hype that C loads.
 
@@ -23,7 +23,7 @@ unsafe extern "libc.so.6" let stdout: *mut u8
 
 ## Decided
 
-- **All four are built.** Refused: a struct by value once a library needs it, by which raylib and its like take a wrapper in C. Cost: a rule for each
+- **All three are built.** Refused: a struct by value once a library needs it, by which raylib and its like take a wrapper in C. Cost: a rule for each
   of the four targets.
 
 ## A function that C calls
@@ -71,22 +71,10 @@ Mine, to be refused:
   functions.
 - `stdout` of glibc is one such, `__stdoutp` of macOS too, and Windows' C library has a function in its place.
 
-## musl
-
-- **`--target x86_64-linux-musl` and `aarch64-linux-musl` name another loader, and nothing else differs.** A program that loads no library is the same
-  file and runs on every Linux already. `target.os` is `Linux`.
-- **With no `--target`, a program is for musl where musl's loader is on this machine and glibc's is not**, so `hype run` and `hype test` work on
-  Alpine. No `--target` means this machine already, and [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/zig/system.zig) looks too. Refused:
-  glibc always, by which a program that calls C never starts there; a `--target` for `run` and `test`, typed each time. Cost: one command names
-  another loader on another machine, for a program that calls C.
-- **`libc.so.6` stays the name to write**, as musl answers to it. A function that only glibc has is found missing by the loader, as for any library.
-- Those tests on Linux that load a library run by musl's loader too, which CI installs as it does gdb.
-
 ## Batches
 
-1. musl.
-2. A library's data.
-3. A function that C calls.
-4. A struct by value.
+1. A library's data.
+2. A function that C calls.
+3. A struct by value.
 
 It is built in the compiler in Hype alone. The one in Rust parses it, and leaves out each file that has it, as it does one that names a library.
