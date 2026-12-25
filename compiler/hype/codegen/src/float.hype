@@ -2,11 +2,12 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use ir.inst.Class
-use syntax.number_type.FloatType
 
 /// Which float a floating-point register is read as.
 @derive(Copy, Eq)
 pub enum FloatSize {
+    /// An `f16`, with a general register's low 16 bits.
+    H,
     /// An `f32`, with a general register read as its low 32 bits.
     S,
     /// An `f64`.
@@ -18,18 +19,17 @@ pub enum FloatSize {
 pub enum FloatOp { Add, Sub, Mul, Div }
 
 impl FloatSize {
-    pub fn of(ty: FloatType) -> Self {
-        match ty {
-            .F32 => FloatSize.S,
-            .F64 => FloatSize.D,
-        }
-    }
-
     pub fn of_class(class: Class) -> Self {
         match class {
+            .F16 => FloatSize.H,
             .F32 => FloatSize.S,
             .F64 => FloatSize.D,
             _ => panic("it is a float"),
         }
+    }
+
+    /// How many of a register's low bits are those of a float of the class, or of a vector as a word.
+    pub fn of_bits(class: Class) -> Self {
+        if class.is_vector() { FloatSize.D } else { FloatSize.of_class(class) }
     }
 }

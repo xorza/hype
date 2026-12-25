@@ -1,6 +1,6 @@
 use core.cmp.Eq
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
@@ -379,18 +379,21 @@ fn float_opcode(op: FloatOp) -> u8 {
 
 /// An instruction on one float of a size.
 fn scalar(size: FloatSize, opcode: u8) -> Vex {
-    let prefix = match size {
-        .S => Prefix.XF3,
-        .D => Prefix.XF2,
-    }
+    let prefix = if is_wide(size) { Prefix.XF2 } else { Prefix.XF3 }
     Vex(table: Table.X0f, prefix:, opcode:)
 }
 
 /// The bit that tells the size where the prefix does not.
 fn size_bit(size: FloatSize) -> Size {
+    if is_wide(size) { Size.Wide } else { Size.Least }
+}
+
+/// Whether a float is an `f64` and no `f32`.
+fn is_wide(size: FloatSize) -> bool {
     match size {
-        .S => Size.Least,
-        .D => Size.Wide,
+        .S => false,
+        .D => true,
+        .H => panic("only a conversion takes an `f16`"),
     }
 }
 
@@ -589,10 +592,7 @@ impl Inst {
                 out.vex(scalar(size, 0x51), Size.Least, rd.number, rn.number, rn.number)
             },
             .Round(mode:, size:, rd:, rn:) => {
-                let opcode: u8 = match size {
-                    .S => 0x0a,
-                    .D => 0x0b,
-                }
+                let opcode: u8 = if is_wide(size) { 0x0b } else { 0x0a }
                 let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
                 out.vex(of, Size.Least, rd.number, rn.number, rn.number)
                 out.byte(mode.number())
@@ -606,10 +606,7 @@ impl Inst {
                 out.vex(of, size_bit(size), rd.number, rn.number, rm.number)
             },
             .Ucomi(size:, rn:, rm:) => {
-                let prefix = match size {
-                    .S => Prefix.Nothing,
-                    .D => Prefix.X66,
-                }
+                let prefix = if is_wide(size) { Prefix.X66 } else { Prefix.Nothing }
                 let of = Vex(table: Table.X0f, prefix:, opcode: 0x2e)
                 out.vex(of, Size.Least, rn.number, 0, rm.number)
             },
@@ -621,10 +618,7 @@ impl Inst {
             },
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
-                let from = match to {
-                    .S => FloatSize.D,
-                    .D => FloatSize.S,
-                }
+                let from = if is_wide(to) { FloatSize.S } else { FloatSize.D }
                 out.vex(scalar(from, 0x5a), Size.Least, rd.number, rn.number, rn.number)
             },
             // As a store, `rn` is where a prefix of two bytes holds its high bit.

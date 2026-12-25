@@ -5,7 +5,6 @@ use std::path::{Component, Path, PathBuf};
 use manifest::{Manifest, PathBase};
 use sema::{PackageId, PackagePlace, Program, Role};
 use source::{FileId, SourceFile};
-use syntax::Tokens;
 
 use crate::error::LoadError;
 use crate::package_files::{self, io_at};
@@ -117,7 +116,7 @@ impl<'p> PackageLoader<'p> {
                 .and_then(|it| it.strip_suffix(".hype"));
             let names = module.expect("a module lies in `src`").split('/');
             self.program
-                .add_module(core, &names.collect::<Vec<_>>(), file);
+                .add_known_module(core, &names.collect::<Vec<_>>(), file);
         }
         Ok(())
     }
@@ -234,19 +233,10 @@ impl<'p> PackageLoader<'p> {
             },
         };
         let id = self.program.add_package(manifest, place);
-        // A module comes before those in its folder, which go with it.
-        let mut left_out: Vec<Vec<String>> = Vec::new();
         for module in package_files::modules(&folder.shown)? {
-            if left_out.iter().any(|above| module.names.starts_with(above)) {
-                continue;
-            }
             let file = package_files::read(module.path)?;
-            if Tokens::leaves_out(file.text()) {
-                left_out.push(module.names);
-                continue;
-            }
             let names: Vec<&str> = module.names.iter().map(String::as_str).collect();
-            self.program.add_module(id, &names, file);
+            self.program.add_known_module(id, &names, file);
         }
         self.loaded.insert(folder.real, id);
         Ok(Open {

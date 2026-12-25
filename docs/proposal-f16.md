@@ -59,7 +59,7 @@ fn energy(samples: &[f16]) -> f32 {
 - **An `f16` becomes an integer by way of `f32`**, which holds it exactly. An integer becomes an `f16` that way too: each that fits is exact in an
   `f32`, so it is rounded once. It is the first float that an integer may not fit.
 - **The one in Rust knows no `f16`, and leaves out a file that names it, a literal's `_f16` too**, as it does one with `async`. So its methods are a
-  module of `core` of their own, and no other file of `core` names the type. `Piece.F16` holds an `f32`, which has the number exactly, and
+  module of `core` of their own, and no other file of `core` names the type but in an `impl` of a trait for it, which that compiler reads as blank. `Piece.F16` holds an `f32`, which has the number exactly, and
   `parse_number` hands its bits over as a `T` by a pointer. The cases with `f16` are the compiler in Hype's alone, and `tests/syntax/` has none.
   Refused: the type in both compilers, for what neither uses.
 - **What takes one number is tested for all 65,536**, and what takes two for some made pairs in the suite, and for all four billion, seconds of work,
@@ -67,7 +67,5 @@ fn energy(samples: &[f16]) -> f32 {
 
 ## Batches
 
-1. The type, literals, conversions, text, arithmetic and `mul_add`, in the interpreter and on both processors, with the editors' lists of types, and
-   in the structs passed [to C by value](DESIGN.md#unsafe-code), where on aarch64 up to four alike go in registers.
-2. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
-3. `Simd[f16, N]`.
+1. The functions, from `f64`'s. All 65,536 of each are a `test` of `core`, as the interpreter would take too long over them.
+2. `Simd[f16, N]`.

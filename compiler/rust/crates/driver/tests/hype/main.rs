@@ -255,7 +255,8 @@ fn library_beside(group: &str) {
 }
 
 /// Removes from the folder `package`, and what is in it, the files that the compiler in Rust leaves out
-/// of a package, each with the modules in its folder: what is left is the same to both compilers.
+/// of a package, each with the modules in its folder, and what it reads as blank: what is left is the same to both
+/// compilers.
 fn leave_out(package: &Path) {
     let mut folders = vec![package.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -264,9 +265,17 @@ fn leave_out(package: &Path) {
             // The folder of a file that is left out went with it.
             if path.is_dir() {
                 folders.push(path);
-            } else if path.extension().is_some_and(|it| it == "hype")
-                && Tokens::leaves_out(&fs::read_to_string(&path).unwrap())
-            {
+                continue;
+            }
+            if path.extension().is_none_or(|it| it != "hype") {
+                continue;
+            }
+            let mut text = fs::read_to_string(&path).unwrap();
+            if let Some(known) = Tokens::without_halves(&text) {
+                text = known;
+                fs::write(&path, &text).unwrap();
+            }
+            if Tokens::leaves_out(&text) {
                 let below = path.with_extension("");
                 if below.exists() {
                     fs::remove_dir_all(&below).unwrap();

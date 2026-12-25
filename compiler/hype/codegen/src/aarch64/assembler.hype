@@ -376,9 +376,10 @@ impl Machine for A64Assembler {
                 let size = FloatSize.of_class(function.insts[value].class)
                 self.push(Inst.FloatToInt(extension:, size:, rd: given(result), rn: fp(places[0])))
             },
-            .FloatToFloat(..) => {
+            .FloatToFloat(value) => {
                 self.push(
                     Inst.Fcvt(
+                        from: FloatSize.of_class(function.insts[value].class),
                         to: FloatSize.of_class(class),
                         rd: given_fp(result),
                         rn: fp(places[0]),
@@ -387,11 +388,11 @@ impl Machine for A64Assembler {
             },
             .Bits(value) => match function.insts[value].class, class {
                 .Word, _ => {
-                    let size = if class == Class.F32 { FloatSize.S } else { FloatSize.D }
+                    let size = FloatSize.of_bits(class)
                     self.push(Inst.FmovToFp(size:, rd: given_fp(result), rn: word(places[0])))
                 },
                 from, .Word => {
-                    let size = if from == Class.F32 { FloatSize.S } else { FloatSize.D }
+                    let size = FloatSize.of_bits(from)
                     self.push(Inst.FmovFromFp(size:, rd: given(result), rn: fp(places[0])))
                 },
                 _, _ => self.push(Inst.Fmov(rd: given_fp(result), rn: fp(places[0]))),

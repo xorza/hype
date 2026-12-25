@@ -2,13 +2,24 @@ use core.cmp.Eq
 use core.float.{f32_bits, f64_bits, f64_of}
 use core.marker.Copy
 use core.panic.{assert, panic}
+use sema.value.half
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
-/// The bits, doubled so that the sign is gone, of the first finite `f64` that is an infinity as the
-/// `f32` nearest it, 2^128 - 2^103, halfway from the largest `f32` to what would follow it, and how
-/// far the infinity is above.
-pub comptime PAST_F32 = 0x8fdf_ffff_e000_0000_u64
-pub comptime PAST_F32_LEN = 0x7000_0000_2000_0000_u64
+/// The first whole number that is an infinity as the nearest `f16`, halfway from the largest to what would
+/// follow it.
+pub comptime PAST_F16: u64 = 65_520
+
+/// The bits, doubled so that the sign is gone, of the first finite float of the type `from` that is an
+/// infinity as the nearest one of the narrower type `to`, and how far the infinity is above.
+pub fn past(from: FloatType, to: FloatType) -> (first: u64, len: u64) {
+    let first = bits(from, match to {
+        .F16 => f64.from(PAST_F16),
+        // 2^128 - 2^103.
+        .F32 => 340_282_356_779_733_661_637_539_395_458_142_568_448.0,
+        .F64 => panic("no float is wider"),
+    })
+    (first: first * 2, len: (bits(from, 1.0 / 0.0) - first) * 2)
+}
 
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
 /// A bound is the bits of a float of the type converted from, which holds it exactly.
@@ -68,8 +79,9 @@ fn power(exponent: u64) -> f64 {
 
 /// The bits of a float's significand, the one before its point among them: the widest
 /// whole numbers it holds all of.
-fn precision(ty: FloatType) -> u64 {
+pub fn precision(ty: FloatType) -> u64 {
     match ty {
+        .F16 => 11,
         .F32 => 24,
         .F64 => 53,
     }
@@ -78,6 +90,11 @@ fn precision(ty: FloatType) -> u64 {
 /// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
 fn bits(ty: FloatType, value: f64) -> u64 {
     match ty {
+        .F16 => {
+            let bits = half.bits(value)
+            assert(half.number(bits) == value)
+            bits
+        },
         .F32 => {
             let narrow = f32.from(value)
             assert(f64.from(narrow) == value)
@@ -116,6 +133,15 @@ test "a bound is a float of the type converted from" {
     holds(wide, int(Signedness.Unsigned, 64), excluded, 18_446_744_073_709_551_616.0)
     let excluded = Least.Excluded(bits(narrow, -1.0))
     holds(narrow, int(Signedness.Unsigned, 8), excluded, 256.0)
+
+    // Each with its sign shifted out.
+    let (first:, len:) = past(wide, narrow)
+    assert(first == 0x8fdf_ffff_e000_0000)
+    assert(len == 0x7000_0000_2000_0000)
+    // 65520 is 0x477f_f000 as an `f32`, and an infinity 0x7f80_0000.
+    let (first:, len:) = past(narrow, FloatType.F16)
+    assert(first == 0x8eff_e000)
+    assert(len == 0x7000_2000)
 
     assert(pow2(narrow, 0) == 0x3f80_0000)
     assert(pow2(wide, 1) == 1 << 62)

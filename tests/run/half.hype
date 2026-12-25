@@ -1,0 +1,152 @@
+//- package
+name = "corpus.half"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An `f16` as any number: literals, text, conversions, what is passed and what is held.
+use core.alloc.Heap
+use core.half.{f16_bits, f16_of}
+use core.marker.Copy
+use core.mem.size_of
+use core.number.Parse
+use core.ops.Add
+use std.out.Out
+use std.random.{Random, SeededRandom}
+use std.random.made.Made
+
+struct Sample { is_on: bool, level: f16, name: char }
+enum Reading { Nothing, One(value: f16), Two(a: f16, b: f16) }
+
+comptime LARGEST: f16 = 65504.0
+
+comptime GATHERED: u32 = all_gathered()
+
+fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+    a + b
+}
+
+// More floats than registers hold, so the last ones are on the stack.
+fn weigh(
+    a: f16,
+    b: f16,
+    c: f16,
+    d: f16,
+    e: f16,
+    f: f16,
+    g: f16,
+    h: f16,
+    i: f16,
+    j: f16,
+    k: i32,
+) -> f16 {
+    a - b * c + d / e - f + g * h - i / j + f16.from(k)
+}
+
+fn total(samples: &[f16]) -> f16 {
+    mut sum = 0.0_f16
+    for sample in samples {
+        sum += *sample
+    }
+    sum
+}
+
+fn energy(samples: &[f16]) -> f32 {
+    mut sum = 0.0_f32
+    for sample in samples {
+        let wide = f32.from(*sample)
+        sum += wide * wide
+    }
+    sum
+}
+
+fn show(reading: Reading)
+        uses Out {
+    match reading {
+        .Nothing => Out.print("none"),
+        .One(value) => Out.print("one ${value}"),
+        .Two(a:, b:) => Out.print("two ${a} ${b}"),
+    }
+}
+
+/// The bits of what each operation gives of a number, each beside a smaller and a larger one, gathered.
+fn gathered(hash: u32, value: f16) -> u32 {
+    // Processors give a NaN of different bits.
+    let bits = if value == value { f16_bits(value) } else { 0x7e00 }
+    (hash ^ u32.from(bits)).wrapping_mul(16_777_619)
+}
+
+fn all_gathered() -> u32 {
+    mut hash = 2_166_136_261_u32
+    // An odd step meets numbers of each exponent.
+    mut bits = 0_u32
+    while bits < 0x1_0000 {
+        let value = f16_of(u16.from(bits))
+        let other = f16_of(u16.from(bits * 7 % 0x1_0000))
+        for made in &[
+            -value,
+            value.sqrt(),
+            value.floor(),
+            value + other,
+            value - other,
+            value * other,
+            value / other,
+            value.mul_add(other, value),
+            f16.from(f64.from(value)),
+        ] {
+            hash = gathered(hash, *made)
+        }
+        if value < other {
+            hash = hash.wrapping_add(1)
+        }
+        bits += 61
+    }
+    hash
+}
+
+fn main(heap: Heap)
+        uses Out {
+    let tenth: f16 = 0.1
+    Out.print("${tenth} ${-tenth} ${tenth + 0.2} ${tenth:.5} ${tenth:8}|")
+    Out.print("${LARGEST} ${LARGEST:.0} ${LARGEST + LARGEST} ${-1.0_f16 / 0.0} ${0.0_f16 / 0.0}")
+    Out.print("${f16_of(1)} ${f16_of(0x3ff)} ${f16_of(0x400)} ${1e-8_f16} ${2_f16}")
+    Out.print("${2048.0_f16 + 1.0} ${2049.0_f16} ${2051.0_f16} ${1024.5_f16}")
+    Out.print("${size_of[f16]()} ${size_of[Sample]()} ${size_of[Option[f16]]()} ${size_of[Array[f16, 5]]()}")
+    Out.print("${sum(1.5_f16, 0.25)} ${2.0_f16.sqrt()} ${(-2.5_f16).floor()} ${(-2.5_f16).ceil()} ${2.5_f16.trunc()}")
+    Out.print("${2.5_f16.round()} ${(-0.4_f16).round()} ${(-2.5_f16).abs()}")
+    // By an `f32` it would be -10160.
+    Out.print("${(-5376.0_f16).mul_add(1.890625, -0.00021076202)}")
+
+    Out.print("${f16.from(65_519.0_f32)} ${f16.checked_from(65_520.0_f32)}")
+    Out.print("${f16.checked_from(65_519_u16)} ${f16.checked_from(65_520_u16)} ${f16.checked_from(-65_520_i32)}")
+    Out.print("${f16.from(1.0_f64 / 3.0)} ${f16.checked_from(1e300_f64)} ${f16.from(-7_i8)}")
+    Out.print("${i32.from(-2.9_f16)} ${u8.checked_from(256.0_f16)} ${u8.checked_from(255.9_f16)}")
+    Out.print("${i64.from(LARGEST)} ${f64.from(tenth)} ${f32.from(tenth)} ${i8.checked_from(0.0_f16 / 0.0)}")
+    Out.print("${f16.parse("0.1")} ${f16.parse("-65519")} ${f16.parse("65520")} ${f16.parse("1e")}")
+    Out.print("${f16.parse("-inf")} ${f16.parse("NaN")}")
+
+    Out.print(weigh(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11))
+    let samples = [0.5_f16, 1.5, -2.0, 1000.0]
+    Out.print("${total(&samples)} ${energy(&samples)}")
+    let sample = Sample(is_on: true, level: -0.5, name: 'b')
+    Out.print("${sample.is_on} ${sample.level} ${sample.name}")
+    show(Reading.Nothing)
+    show(Reading.One(0.25))
+    show(Reading.Two(a: 0.5, b: -0.0))
+    let scale = 3.0_f16
+    let scaled = |x: f16| x * scale
+    Out.print("${scaled(1.5)} ${tenth < scale} ${tenth == 0.1} ${0.0_f16 / 0.0 == 0.0 / 0.0}")
+    match scale {
+        3.0 => Out.print("three"),
+        _ => Out.print("another"),
+    }
+
+    with Random = SeededRandom.new(1) {
+        let made: Array[f16, 12] = Made.made(heap)
+        Out.print(made)
+    }
+
+    // As it is compiled and as it runs.
+    Out.print("${all_gathered():x} ${all_gathered() == GATHERED}")
+    Out.print(f16.from(LARGEST.mul_add(1.0, 0.0) + f16.from(65_520_i32)))
+}

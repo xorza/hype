@@ -45,13 +45,16 @@ Decisions:
 - **A module has the name of its twin in Hype**, so `comptime_value`, `used_effect` and `effect_uses`, as `comptime`, `effect`
   and `uses` are keywords there.
 - **It leaves out of its package each file that holds what the compiler in Hype alone checks**, one of the words `async`
-  and `await`, an `extern` with a library's name, a variable of a library, a function that C calls or its type, the `@cases` of a test, a `bench`, told from the
+  and `await`, an `extern` with a library's name, a variable of a library, a function that C calls or its type, the `@cases` of a test, a `bench`, an `f16`, told from the
   tokens, and with it the modules in its folder, as rustc's library hid what the last compiler lacked behind
   [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html). So
   `std` is one package. Refused: a package of such files, to which `std` would export how it asks the system; an older
   `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file, and
   a struct given by value to a function of the system's library, which no token tells, is an error. The
   parser takes both, so the cases of `tests/syntax/` hold the two compilers to one tree.
+- **An `impl` of a trait for `f16` it reads as blank**, as such a one stands in the file of its trait, which the compiler needs. Refused:
+  the type in both compilers, for what neither uses; an `impl` that may stand elsewhere, a rule of the language bent for a compiler.
+  The files of `core` it leaves out or reads in part it puts whole into the compiler it builds.
 - **A stage gets its crate with its first code.** Refused: a crate for each planned stage up front,
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits

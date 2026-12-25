@@ -36,6 +36,8 @@ export enum Class {
     Nothing,
     /// A register of 64 bits. A narrower number is extended to them as its type says.
     Word,
+    /// The bits above are any, as of an `f32`.
+    F16,
     F32,
     F64,
     /// A vector, in a register of floats. Those of fewer bytes than the register lie in its low ones, and
@@ -78,7 +80,7 @@ export enum Op {
     FloatToInt(ty: IntType, value: ValueId),
     /// The float of the class nearest one of the other size.
     FloatToFloat(value: ValueId),
-    /// The bits of a float as a word, an `f32`'s in the low half with zeros above, or of a word as
+    /// The bits of a float as a word, an `f32`'s and an `f16`'s in the low ones with zeros above, or of a word as
     /// the float of the class. The low bits of a vector as either, and a word as those of a vector.
     Bits(value: ValueId),
     /// An operator of two vectors of the class.
@@ -151,6 +153,7 @@ export enum Access {
     I32,
     U32,
     Word,
+    F16,
     F32,
     F64,
     /// A vector, of as many bits.
@@ -169,6 +172,7 @@ impl Access {
             .Bool => Access.U8,
             .Char => Access.U32,
             .Pointer => Access.Word,
+            .Float(.F16) => Access.F16,
             .Float(.F32) => Access.F32,
             .Float(.F64) => Access.F64,
             .Int(ty) => match Layout.int(ty).size, ty.signedness() {
@@ -209,7 +213,7 @@ impl Access {
     export fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
-            .I16 | .U16 | .V16 => 2,
+            .I16 | .U16 | .F16 | .V16 => 2,
             .I32 | .U32 | .F32 | .V32 => 4,
             .Word | .F64 | .V64 => 8,
             .V128 => 16,
@@ -232,6 +236,7 @@ impl Access {
 
     export fn class(self: Self) -> Class {
         match self {
+            .F16 => Class.F16,
             .F32 => Class.F32,
             .F64 => Class.F64,
             .V16 | .V32 | .V64 | .V128 => Class.V128,
@@ -249,6 +254,7 @@ impl Access {
             .I32 => "i32",
             .U32 => "u32",
             .Word => "word",
+            .F16 => "f16",
             .F32 => "f32",
             .F64 => "f64",
             .V16 => "v16",
@@ -265,7 +271,7 @@ impl Class {
     export fn bytes(self: Self) -> u64 {
         match self {
             .Nothing => 0,
-            .Word | .F32 | .F64 => 8,
+            .Word | .F16 | .F32 | .F64 => 8,
             .V128 => 16,
             .V256 => 32,
         }
@@ -277,6 +283,7 @@ impl Class {
 
     pub fn of_float(ty: FloatType) -> Self {
         match ty {
+            .F16 => Class.F16,
             .F32 => Class.F32,
             .F64 => Class.F64,
         }
@@ -286,6 +293,7 @@ impl Class {
         match self {
             .Nothing => "nothing",
             .Word => "word",
+            .F16 => "f16",
             .F32 => "f32",
             .F64 => "f64",
             .V128 => "v128",

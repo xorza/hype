@@ -210,6 +210,29 @@ impl Made for f32 {
     }
 }
 
+/// The usual ones are too large, but for the half that fit.
+impl Made for f16 {
+    fn made(heap: Heap) -> f16
+            uses Random {
+        comptime ENDS = [-0.0_f16, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 6e-8, 65504.0]
+        match float_kind() {
+            .Usual(value) => if f16.checked_from(value) is Some(value) {
+                value
+            } else {
+                f16.from(value / 65536.0)
+            },
+            .Any => {
+                // The compiler in Rust reads the head of this file, and knows no `core.half`.
+                let bits = u16.wrapping_from(Random.bits())
+                let at: *u16 = &bits
+                let value: *f16 = at.cast()
+                unsafe { value.read() }
+            },
+            .End => ENDS[Random.below(ENDS.len())],
+        }
+    }
+}
+
 /// Mostly one of a keyboard, from `a` on, and else any there is, those of few bytes as likely as the others.
 impl Made for char {
     fn made(heap: Heap) -> char

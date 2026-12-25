@@ -10,13 +10,13 @@ use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
-use core.number.Parse
+use core.number.{Parse, parse_f16_bits}
 use core.panic.{assert, panic}
 use core.string.String
 use program.package.Symbol
 use source.width
 use syntax.number_type.{FloatType, IntType}
-use value.int
+use value.{half, int}
 use value.int.{Number, named}
 
 export comptime ValueId = Id[Value]
@@ -26,7 +26,7 @@ export comptime ValueId = Id[Value]
 export enum Value {
     /// `bits` is the value extended to 64 bits, by its sign where the type has one.
     Int(ty: IntType, bits: u64),
-    /// `bits` is the float's own, an `f32`'s in the low half.
+    /// `bits` is the float's own, an `f32`'s and an `f16`'s in the low ones.
     Float(ty: FloatType, bits: u64),
     Bool(value: bool),
     Char(value: char),
@@ -71,6 +71,10 @@ pub fn int_value(ty: IntType, magnitude: u64, is_negative: bool) -> Option[Value
 /// `None` where it is past the largest the type holds.
 pub fn float_value(ty: FloatType, decimal: &Str, is_negative: bool) -> Option[Value] {
     let bits = match ty {
+        .F16 => {
+            let bits = parse_f16_bits(decimal) catch _ { return None }
+            u64.from(if is_negative { bits | 1 << 15 } else { bits })
+        },
         .F32 => {
             let value = f32.parse(decimal) catch _ { return None }
             u64.from(f32_bits(if is_negative { -value } else { value }))
@@ -97,6 +101,7 @@ impl Show for ValueText {
             },
             .Float(ty:, bits:) => {
                 match ty {
+                    .F16 => float.show_f16(f32.from(half.number(bits)), out),
                     .F32 => f32_of(bits).show(out),
                     .F64 => f64_of(bits).show(out),
                 }
@@ -218,7 +223,16 @@ test "a float is the nearest its type holds" fn(heap: Heap) {
     assert(float_value(FloatType.F64, "1.8e308", true) is None)
     // Past the smallest is zero, which the type holds.
     float_shows(heap, FloatType.F64, "1e-999", true, "-0.0")
+    // The largest `f16`, 65504, which 65500 reads back as, and the first number that is as near to 65536.
+    float_shows(heap, FloatType.F16, "65519.9", true, "-65500.0")
+    assert(float_value(FloatType.F16, "65520", false) is None)
+    float_shows(heap, FloatType.F16, "0.1", false, "0.1")
+    float_shows(heap, FloatType.F16, "5.9e-8", false, "6e-8")
     // 0.1 is not exact, and each width rounds it for itself.
+    assert(
+        float_value(FloatType.F16, "0.1", false) ==
+            Some(Value.Float(ty: FloatType.F16, bits: 0x2e66)),
+    )
     let narrow = Some(Value.Float(ty: FloatType.F32, bits: u64.from(f32_bits(0.1))))
     assert(float_value(FloatType.F32, "0.1", false) == narrow)
     let wide = Some(Value.Float(ty: FloatType.F64, bits: f64_bits(0.1)))

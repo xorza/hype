@@ -105,6 +105,8 @@ export enum Piece {
     Signed(value: i64, width: usize),
     Unsigned(value: u64, width: usize),
     Hex(value: u64, width: usize),
+    /// An `f16`, as the `f32` that has its number.
+    F16(value: f32, width: usize),
     F32(value: f32, width: usize),
     F64(value: f64, width: usize),
     /// With `precision` digits after its point.
@@ -239,6 +241,7 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
         },
         .Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
         .Hex(value:, width:) => show_integer(value, false, 16, width, out),
+        .F16(value:, width:) => float.show_shortest(float.of_f16(value), width, out),
         .F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
         .F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
         .Fixed(value:, width:, precision:) => {

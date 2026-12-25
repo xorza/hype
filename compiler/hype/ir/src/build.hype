@@ -1,7 +1,7 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
-use build.vector
+use build.{float, vector}
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use c_rules.{CRules, Way, words}
 use collections.id.{Id, NO_RUN, Run}
@@ -12,7 +12,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Unbuilt
-use float_bounds.{FloatBounds, PAST_F32, PAST_F32_LEN}
+use float_bounds.{FloatBounds, PAST_F16, past, precision}
 use function.{BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use leaves.{Leaves, Passed}
@@ -874,11 +874,11 @@ impl Building {
                 let a = self.scalar(floats[0])
                 let b = self.scalar(floats[1])
                 let c = self.scalar(floats[2])
-                let class = match a.scalar {
-                    .Float(ty) => Class.of_float(ty),
+                let ty = match a.scalar {
+                    .Float(ty) => ty,
                     _ => panic("it takes floats"),
                 }
-                let value = self.push(Op.MulAdd(a: a.value, b: b.value, c: c.value), class)
+                let value = float.mul_add(self, ty, [a.value, b.value, c.value])
                 self.write_scalar(place, a.scalar, value)
             },
             .Convert(conversion:, operand:, to:) => {
@@ -1040,9 +1040,12 @@ impl Building {
             .Bool | .Pointer => IntType.Usize,
             .Float(ty) => {
                 if Cond.of(op, Signedness.Signed) is Some(cond) {
-                    return Read(value: self.compare(cond, lhs.value, rhs), scalar: Scalar.Bool)
+                    let by = float.computed(self, ty)
+                    let lhs = float.converted(self, lhs.value, ty, by)
+                    let rhs = float.converted(self, rhs, ty, by)
+                    return Read(value: self.compare(cond, lhs, rhs), scalar: Scalar.Bool)
                 }
-                let value = self.push(Op.Float(op:, lhs: lhs.value, rhs:), Class.of_float(ty))
+                let value = float.binary(self, op, ty, lhs.value, rhs)
                 return Read(value:, scalar: lhs.scalar)
             },
             .Unit => panic("no operator takes nothing"),
@@ -1062,7 +1065,7 @@ impl Building {
                 self.push(Op.Int(op: BinOp.Sub, ty:, lhs: zero, rhs: operand.value), Class.Word)
             },
             .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) => {
-                self.push(Op.FloatUnary(op:, value: operand.value), Class.of_float(ty))
+                float.unary(self, op, ty, operand.value)
             },
             .CountOnes, .Int(_) => self.push(Op.Count(op:, value: operand.value), Class.Word),
             .LeadingZeros, .Int(ty) => {
@@ -1091,6 +1094,14 @@ impl Building {
 
     /// An operand as one of the type `to`, or whether it fits, as `conversion` says.
     fn convert(self: &mut Self, conversion: Conversion, operand: Read, to: ConvertTy) -> Read {
+        // An `f32` has the number of each `f16`, and is one bound of every integer's type.
+        let operand = match operand.scalar, to {
+            .Float(.F16), .Number(.Int(..)) => {
+                let value = float.converted(self, operand.value, FloatType.F16, FloatType.F32)
+                Read(value:, scalar: Scalar.Float(FloatType.F32))
+            },
+            _, _ => operand,
+        }
         let from = ConvertTy.of(operand.scalar) else {
             panic("a conversion takes a number or a `char`, as it is checked")
         }
@@ -1133,15 +1144,14 @@ impl Building {
             } else {
                 value
             },
+            // Each integer that an `f16` does not make infinite is an `f32` exactly.
             .Int(from), .Float(to) => {
-                self.push(Op.IntToFloat(ty: from, value:), Class.of_float(to))
+                let by = if to == FloatType.F16 { FloatType.F32 } else { to }
+                let value = self.push(Op.IntToFloat(ty: from, value:), Class.of_float(by))
+                float.converted(self, value, by, to)
             },
             .Float(..), .Int(to) => self.push(Op.FloatToInt(ty: to, value:), Class.Word),
-            .Float(from), .Float(to) => if from == to {
-                value
-            } else {
-                self.push(Op.FloatToFloat(value), Class.of_float(to))
-            },
+            .Float(from), .Float(to) => float.converted(self, value, from, to),
         }
         Read(value:, scalar:)
     }
@@ -1157,16 +1167,20 @@ impl Building {
         let to = match to {
             .Number(.Int(to)) => to,
             .Number(.Float(to)) => {
-                if from != ConvertTy.Number(NumberType.Float(FloatType.F64)) ||
-                        to != FloatType.F32 {
+                let from = match from.number() {
+                    .Float(from) => from,
+                    .Int(from) => return self.fit_f16(value, from, to),
+                }
+                if precision(from) <= precision(to) {
                     return None
                 }
+                let (first:, len:) = past(from, to)
                 // The sign is shifted out. An infinity and a NaN are past the range.
                 let bits = self.push(Op.Bits(value), Class.Word)
                 let doubled = self.int(BinOp.AddWrapping, bits, bits)
-                let first = self.word(PAST_F32)
+                let first = self.word(first)
                 let past = self.int(BinOp.SubWrapping, doubled, first)
-                let len = self.word(PAST_F32_LEN)
+                let len = self.word(len)
                 return Some((first: Test(cond: Cond.AboveEq, lhs: past, rhs: len), second: None))
             },
             // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
@@ -1219,6 +1233,30 @@ impl Building {
             _, _ => Test(cond: Cond.BelowEq, lhs: value, rhs: self.word(largest(to))),
         }
         Some((first:, second: None))
+    }
+
+    /// The test that an integer of the type `from` is no infinity as the nearest float of the type `to`,
+    /// as only an `f16` may be.
+    fn fit_f16(
+        self: &mut Self,
+        value: ValueId,
+        from: IntType,
+        to: FloatType,
+    ) -> Option[(first: Test, second: Option[Test])] {
+        if to != FloatType.F16 || largest(from) < PAST_F16 {
+            return None
+        }
+        let last = PAST_F16 - 1
+        let (value:, last:) = match from.signedness() {
+            .Unsigned => (value:, last:),
+            // Those from the least on begin at zero.
+            .Signed => {
+                let least = self.word(last)
+                (value: self.int(BinOp.AddWrapping, value, least), last: last * 2)
+            },
+        }
+        let last = self.word(last)
+        Some((first: Test(cond: Cond.BelowEq, lhs: value, rhs: last), second: None))
     }
 
     /// The result where the caller asked for it, and the caller goes on.

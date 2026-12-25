@@ -88,8 +88,8 @@ fn to_int(extension: Extension, size: FloatSize, rd: Reg, rn: FpReg) -> Inst {
     Inst.FloatToInt(extension:, size:, rd:, rn:)
 }
 
-fn fcvt(to: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
-    Inst.Fcvt(to:, rd:, rn:)
+fn fcvt(from: FloatSize, to: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
+    Inst.Fcvt(from:, to:, rd:, rn:)
 }
 
 fn ldar(rt: Reg, base: Reg) -> Inst {
@@ -265,6 +265,8 @@ test "floats move and compute in both sizes" {
     encodes(from_fp(FloatSize.S, LR, V0), 0x1e26_0000 | 30)
     encodes(from_fp(FloatSize.D, X0, V31), 0x9e66_0000 | (31 << 5))
     encodes(from_fp(FloatSize.D, LR, V0), 0x9e66_0000 | 30)
+    encodes(to_fp(FloatSize.H, V31, LR), 0x1ee7_03df)
+    encodes(from_fp(FloatSize.H, LR, V31), 0x1ee6_03fe)
     // An `f64` sets bit 22. `rm` at bit 16.
     encodes(float(FloatOp.Mul, FloatSize.S, V0, V31, V0), 0x1e20_0800 | (31 << 5))
     encodes(
@@ -276,12 +278,14 @@ test "floats move and compute in both sizes" {
     encodes(float(FloatOp.Add, FloatSize.S, V0, V31, V31), 0x1e20_2800 | (31 << 16) | (31 << 5))
     encodes(float(FloatOp.Add, FloatSize.D, V31, V0, V0), 0x1e20_2800 | (1 << 22) | 31)
     encodes(float(FloatOp.Sub, FloatSize.S, V31, V0, V0), 0x1e20_3800 | 31)
+    encodes(float(FloatOp.Add, FloatSize.H, V31, V0, V1), 0x1ee1_281f)
     encodes(
         float(FloatOp.Sub, FloatSize.D, V0, V31, V31),
         0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5),
     )
     encodes(float_unary(FloatUnaryOp.Neg, FloatSize.S, V0, V31), 0x1e21_43e0)
     encodes(float_unary(FloatUnaryOp.Neg, FloatSize.D, V31, V0), 0x1e61_401f)
+    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.H, V0, V31), 0x1ee1_c3e0)
     encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.S, V0, V31), 0x1e21_c3e0)
     encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.D, V31, V0), 0x1e61_c01f)
     encodes(float_unary(FloatUnaryOp.Floor, FloatSize.D, V0, V31), 0x1e65_43e0)
@@ -294,6 +298,8 @@ test "floats move and compute in both sizes" {
     encodes(Inst.Clz(rd: X0, rn: LR), 0xdac0_13c0)
     encodes(Inst.Clz(rd: LR, rn: X0), 0xdac0_101e)
     encodes(Inst.Rbit(rd: X0, rn: LR), 0xdac0_03c0)
+    encodes(Inst.Fmadd(size: FloatSize.H, rd: V0, rn: V31, rm: V1, ra: V0), 0x1fc1_03e0)
+    encodes(Inst.Fcmp(size: FloatSize.H, rn: V31, rm: V0), 0x1ee0_23e0)
     encodes(Inst.Fcmp(size: FloatSize.S, rn: V0, rm: V31), 0x1e20_2000 | (31 << 16))
     encodes(Inst.Fcmp(size: FloatSize.D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
 }
@@ -310,9 +316,13 @@ test "a number converts between an integer and a float and between floats" {
     encodes(to_int(Extension.Zero, FloatSize.D, X0, V0), 0x9e79_0000)
     encodes(to_int(Extension.Zero, FloatSize.S, X0, V0), 0x9e39_0000)
     encodes(to_int(Extension.Sign, FloatSize.D, LR, V31), 0x9e78_03fe)
-    encodes(fcvt(FloatSize.D, V0, V0), 0x1e22_c000)
-    encodes(fcvt(FloatSize.S, V0, V0), 0x1e62_4000)
-    encodes(fcvt(FloatSize.S, V31, V30), 0x1e62_43df)
+    encodes(fcvt(FloatSize.S, FloatSize.D, V0, V0), 0x1e22_c000)
+    encodes(fcvt(FloatSize.D, FloatSize.S, V0, V0), 0x1e62_4000)
+    encodes(fcvt(FloatSize.D, FloatSize.S, V31, V30), 0x1e62_43df)
+    encodes(fcvt(FloatSize.H, FloatSize.S, V31, V30), 0x1ee2_43df)
+    encodes(fcvt(FloatSize.H, FloatSize.D, V30, V31), 0x1ee2_c3fe)
+    encodes(fcvt(FloatSize.S, FloatSize.H, V31, V30), 0x1e23_c3df)
+    encodes(fcvt(FloatSize.D, FloatSize.H, V30, V31), 0x1e63_c3fe)
 }
 
 test "a word changes at once" {

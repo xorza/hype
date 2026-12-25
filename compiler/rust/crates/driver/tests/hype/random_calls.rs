@@ -22,9 +22,12 @@ const PRELUDE_OF_C: &str = "\
 static uint64_t mix(uint64_t n) { n *= 0x9e3779b97f4a7c15u; return n ^ (n >> 29); }
 static uint64_t add(uint64_t h, uint64_t n) { return mix((h ^ n) + 1); }
 static uint64_t nth(uint64_t n, uint64_t k) { return mix(n + k); }
+static uint64_t f16_bits(_Float16 x) { uint16_t n; memcpy(&n, &x, 2); return n; }
 static uint64_t f32_bits(float x) { uint32_t n; memcpy(&n, &x, 4); return n; }
 static uint64_t f64_bits(double x) { uint64_t n; memcpy(&n, &x, 8); return n; }
 ";
+/// An `f16` is not stable there. In a struct it is a `u16`, and where Windows passes one by itself the low bits of an
+/// `f32`, as Clang does.
 const PRELUDE_OF_RUST: &str = "\
 #![crate_type = \"cdylib\"]
 #![allow(warnings)]
@@ -32,11 +35,18 @@ const PRELUDE_OF_RUST: &str = "\
 fn mix(n: u64) -> u64 { let n = n.wrapping_mul(0x9e3779b97f4a7c15); n ^ (n >> 29) }
 fn add(h: u64, n: u64) -> u64 { mix((h ^ n).wrapping_add(1)) }
 fn nth(n: u64, k: u64) -> u64 { mix(n.wrapping_add(k)) }
+/// The bits of the `f16` that is half of a number of up to 11 bits.
+fn half(n: u64) -> u16 {
+    if n == 0 { return 0 }
+    let exponent = 63 - n.leading_zeros() as u64;
+    ((exponent + 14 << 10) + (n << 10 - exponent & 0x3ff)) as u16
+}
 fn f32_bits(x: f32) -> u64 { x.to_bits() as u64 }
 fn f64_bits(x: f64) -> u64 { x.to_bits() }
 ";
 const PRELUDE_OF_HYPE: &str = "\
 use core.float.{f32_bits, f64_bits}
+use core.half.f16_bits
 use core.marker.Copy
 use std.out.Out
 
@@ -99,6 +109,8 @@ impl Scalar {
                 format!("{}{bits}", if is_signed { "i" } else { "u" })
             }
             (Self::Bool, _) => "bool".to_owned(),
+            (Self::Float { bits: 16 }, Language::C) => "_Float16".to_owned(),
+            (Self::Float { bits: 16 }, Language::Rust) => "u16".to_owned(),
             (Self::Float { bits: 32 }, Language::C) => "float".to_owned(),
             (Self::Float { .. }, Language::C) => "double".to_owned(),
             (Self::Float { bits }, _) => format!("f{bits}"),
@@ -113,6 +125,11 @@ impl Scalar {
             (Self::Int { .. }, Language::Rust) => format!("{n} as {name}"),
             (Self::Int { .. }, Language::Hype) => format!("{name}.wrapping_from({n})"),
             (Self::Bool, _) => format!("({n} >> 7) % 2 == 1"),
+            (Self::Float { bits: 16 }, Language::C) => format!("({name})({n} % 2048) / 2"),
+            (Self::Float { bits: 16 }, Language::Rust) => format!("half({n} % 2048)"),
+            (Self::Float { bits: 16 }, Language::Hype) => {
+                format!("{name}.from(u16.wrapping_from({n} % 2048)) / 2.0")
+            }
             (Self::Float { .. }, Language::C) => format!("({name})({n} % 9999) / 8"),
             (Self::Float { .. }, Language::Rust) => {
                 format!("({n} % 9999) as {name} / 8.0")
@@ -126,7 +143,15 @@ impl Scalar {
     /// The number of the scalar `x`, another for each.
     fn number(self, language: Language, x: &str) -> String {
         match (self, language) {
-            (Self::Float { bits: 32 }, Language::Hype) => format!("u64.from(f32_bits({x}))"),
+            (Self::Float { bits: 16 }, Language::Rust) => format!("{x} as u64"),
+            (
+                Self::Float {
+                    bits: bits @ (16 | 32),
+                },
+                Language::Hype,
+            ) => {
+                format!("u64.from(f{bits}_bits({x}))")
+            }
             (Self::Float { bits }, _) => format!("f{bits}_bits({x})"),
             (_, Language::C) => format!("(uint64_t){x}"),
             (_, Language::Rust) => format!("{x} as u64"),
@@ -144,6 +169,22 @@ impl Ty {
             (Self::Struct(nth), _) => format!("S{nth}"),
         }
     }
+
+    /// Whether it is by itself what Rust has no type for.
+    const fn is_half_of_rust(self, language: Language) -> bool {
+        matches!(
+            (self, language),
+            (Self::Scalar(Scalar::Float { bits: 16 }), Language::Rust)
+        )
+    }
+
+    /// Its name where it is passed by itself.
+    fn passed_name(self, language: Language) -> String {
+        if self.is_half_of_rust(language) {
+            return "f32".to_owned();
+        }
+        self.name(language)
+    }
 }
 
 /// The types of a seed, and the numbers they are made from.
@@ -158,12 +199,16 @@ impl Maker {
         usize::try_from(self.random.below(end)).unwrap()
     }
 
+    const fn float(&mut self) -> Scalar {
+        Scalar::Float {
+            bits: 16 << self.random.below(3),
+        }
+    }
+
     const fn scalar(&mut self) -> Scalar {
         match self.random.below(8) {
             0 => Scalar::Bool,
-            1 | 2 => Scalar::Float {
-                bits: 32 << self.random.below(2),
-            },
+            1 | 2 => self.float(),
             _ => Scalar::Int {
                 is_signed: self.random.is_one_of(2),
                 bits: 8 << self.random.below(4),
@@ -175,16 +220,12 @@ impl Maker {
     /// their own, and end where no register does.
     fn add_struct(&mut self) {
         let kind = self.random.below(6);
-        let float = Scalar::Float {
-            bits: 32 << self.random.below(2),
-        };
+        let float = self.float();
         let mut fields = Vec::new();
         for _ in 0..=self.random.below(FIELDS_MAX) {
             let ty = match kind {
                 0 => Ty::Scalar(float),
-                1 => Ty::Scalar(Scalar::Float {
-                    bits: 32 << self.random.below(2),
-                }),
+                1 => Ty::Scalar(self.float()),
                 2 => Ty::Scalar(Scalar::Int {
                     is_signed: self.random.is_one_of(2),
                     bits: 8 << self.random.below(2),
@@ -284,10 +325,24 @@ impl Maker {
         }
     }
 
-    /// The number of every scalar of the values, at their paths.
+    /// A value as [`Maker::value`] makes one, as it is passed by itself.
+    fn passed(&self, language: Language, ty: Ty, n: &str, next: &mut u64) -> String {
+        let value = self.value(language, ty, n, next);
+        if ty.is_half_of_rust(language) {
+            return format!("f32::from_bits({value} as u32)");
+        }
+        value
+    }
+
+    /// The number of every scalar of the values that are passed, at their paths.
     fn sum(&self, language: Language, values: &[(String, Ty)]) -> String {
         let mut sum = "7".to_owned();
         for (path, ty) in values {
+            let path = if ty.is_half_of_rust(language) {
+                &format!("({path}.to_bits() as u16)")
+            } else {
+                path
+            };
             for (path, scalar) in self.leaves(*ty, path) {
                 sum = format!("add({sum}, {})", scalar.number(language, &path));
             }
@@ -333,7 +388,7 @@ impl Signature {
     /// The parameters, as a declaration has them or their types alone.
     fn params(&self, language: Language, is_named: bool) -> String {
         let params = self.params.iter().map(|(name, ty)| {
-            let ty = ty.name(language);
+            let ty = ty.passed_name(language);
             match language {
                 _ if !is_named => ty,
                 Language::C => format!("{ty} {name}"),
@@ -354,8 +409,8 @@ impl Signature {
         let mut next = 0;
         let mut text = String::new();
         for (name, ty) in &self.params {
-            let value = maker.value(language, *ty, &seed.to_string(), &mut next);
-            let ty = ty.name(language);
+            let value = maker.passed(language, *ty, &seed.to_string(), &mut next);
+            let ty = ty.passed_name(language);
             match language {
                 Language::C => writeln!(text, "    {ty} {name} = {value};").unwrap(),
                 Language::Rust => writeln!(text, "    let {name}: {ty} = {value};").unwrap(),
@@ -375,8 +430,8 @@ impl Signature {
         let sum = maker.sum(language, &self.params);
         let of = |name: &str| maker.sum(language, &[(name.to_owned(), *ret)]);
         let is_right = format!("{} == {}", of("r"), of("e"));
-        let result = maker.value(language, *ret, "h", &mut 0);
-        let ret = ret.name(language);
+        let result = maker.passed(language, *ret, "h", &mut 0);
+        let ret = ret.passed_name(language);
         // What a function is given is its own to write to, and the caller's stays as it was.
         let written_to = |write: fn(&str) -> String| -> String {
             self.params.iter().map(|(name, _)| write(name)).collect()

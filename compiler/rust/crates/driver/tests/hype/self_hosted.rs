@@ -450,6 +450,12 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
+        // The parser in Rust knows no such suffix.
+        .filter(|path| {
+            !fs::read_to_string(root.join(path))
+                .unwrap()
+                .contains("_f16")
+        })
         .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
 
     let mut mutator = Mutator::new(SEED);

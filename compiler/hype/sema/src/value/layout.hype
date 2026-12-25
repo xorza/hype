@@ -47,6 +47,7 @@ impl Layout {
 
     pub fn float(ty: FloatType) -> Layout {
         Layout.scalar(match ty {
+            .F16 => 2,
             .F32 => 4,
             .F64 => 8,
         })

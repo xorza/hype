@@ -271,7 +271,7 @@ impl Checked {
 }
 
 fn is_float(class: Class) -> bool {
-    class == Class.F32 || class == Class.F64
+    class is .F16 | .F32 | .F64
 }
 
 /// What an instruction gives, or what it is said to where that is its own to say.

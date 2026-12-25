@@ -308,6 +308,7 @@ impl Dump {
         match inst.op {
             .Const(bits) => {
                 let value = match inst.class {
+                    .F16 => Value.Float(ty: FloatType.F16, bits:),
                     .F32 => Value.Float(ty: FloatType.F32, bits:),
                     .F64 => Value.Float(ty: FloatType.F64, bits:),
                     // The least of the two ways to write it.

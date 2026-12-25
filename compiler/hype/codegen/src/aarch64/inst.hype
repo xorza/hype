@@ -125,7 +125,7 @@ pub(parent) enum Inst {
     /// `movi`: each byte of a floating-point register is a number below 256.
     MovBytes(rd: FpReg, imm: u64),
     /// `fcvt`: the float of the size `to` nearest the float of the other size.
-    Fcvt(to: FloatSize, rd: FpReg, rn: FpReg),
+    Fcvt(from: FloatSize, to: FloatSize, rd: FpReg, rn: FpReg),
 }
 
 /// An operation on one float, the last three to a whole number.
@@ -385,11 +385,12 @@ impl Cond {
     }
 }
 
-/// The bit that tells an `f64` operation from an `f32` one.
+/// The bits that tell which float an operation is on.
 fn size_field(size: FloatSize) -> u64 {
     match size {
         .S => 0,
         .D => 1 << 22,
+        .H => 3 << 22,
     }
 }
 
@@ -608,6 +609,7 @@ impl Inst {
                 let word: u64 = match size {
                     .S => 0x1e27_0000,
                     .D => 0x9e67_0000,
+                    .H => 0x1ee7_0000,
                 }
                 word | or_zr(rn) << 5 | fp(rd)
             },
@@ -615,6 +617,7 @@ impl Inst {
                 let word: u64 = match size {
                     .S => 0x1e26_0000,
                     .D => 0x9e66_0000,
+                    .H => 0x1ee6_0000,
                 }
                 word | fp(rn) << 5 | or_zr(rd)
             },
@@ -663,12 +666,13 @@ impl Inst {
                 assert(imm < 1 << 8)
                 0x4f00_e400 | imm >> 5 << 16 | (imm & 31) << 5 | fp(rd)
             },
-            .Fcvt(to:, rd:, rn:) => {
-                let word: u64 = match to {
-                    .D => 0x1e22_c000,
-                    .S => 0x1e62_4000,
+            .Fcvt(from:, to:, rd:, rn:) => {
+                let to: u64 = match to {
+                    .S => 0,
+                    .D => 1,
+                    .H => 3,
                 }
-                word | fp(rn) << 5 | fp(rd)
+                0x1e22_4000 | size_field(from) | to << 15 | fp(rn) << 5 | fp(rd)
             },
         }
     }

@@ -164,6 +164,7 @@ fn power_of_two(value: u64) -> Option[u64] {
 
 fn float_ty(class: Class) -> FloatType {
     match class {
+        .F16 => FloatType.F16,
         .F32 => FloatType.F32,
         .F64 => FloatType.F64,
         _ => panic("a float is of a float's class"),
@@ -173,6 +174,7 @@ fn float_ty(class: Class) -> FloatType {
 /// A float that is computed here. Machines give a NaN of different bits, so one stays theirs.
 fn float(class: Class, bits: u64) -> Simpler {
     let is_nan = match float_ty(class) {
+        .F16 => bits & 0x7fff > 0x7c00,
         .F32 => bits & 0x7fff_ffff > 0x7f80_0000,
         .F64 => bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000,
     }

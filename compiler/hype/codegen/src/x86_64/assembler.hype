@@ -29,12 +29,14 @@ use sema.value.panic_kind.PanicKind
 use syntax.number_type.{IntType, Signedness}
 use system.System
 use width.Width
-use x86_64.encoding.is_imm32
+use x86_64.encoding.{Size, is_imm32}
 use x86_64.{inst, vector}
 use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
-use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
+use x86_64.reg.{
+    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
+}
 use x86_64.runtime.{Runtime, linux, write_main}
-use x86_64.vector.SECOND_TEMP
+use x86_64.vector.{SECOND_TEMP, second, third}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
@@ -374,7 +376,11 @@ impl Machine for X64Assembler {
                 )
             },
             .FloatUnary(op: .Neg, ..) => {
-                let sign: u64 = if class == Class.F32 { 1 << 31 } else { SIGN }
+                let sign: u64 = match class {
+                    .F16 => 1 << 15,
+                    .F32 => 1 << 31,
+                    _ => SIGN,
+                }
                 let rd = given_fp(result)
                 self.mov_imm(TEMP, sign)
                 self.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: TEMP))
@@ -439,20 +445,35 @@ impl Machine for X64Assembler {
                 let size = FloatSize.of_class(function.insts[value].class)
                 self.float_to_int(size, ty, given(result), fp(places[0]))
             },
-            .FloatToFloat(..) => self.push(
-                Inst.FloatToFloat(
-                    to: FloatSize.of_class(class),
-                    rd: given_fp(result),
-                    rn: fp(places[0]),
-                ),
-            ),
+            .FloatToFloat(value) => {
+                let (rd:, rn:) = (rd: given_fp(result), rn: fp(places[0]))
+                let size = Size.Least
+                self.push(match function.insts[value].class, class {
+                    // `vcvtph2ps`, of four of which one is meant.
+                    .F16, .F32 => Inst.Packed(of: second(0x13), size:, rd:, rn: XMM0, rm: rn),
+                    // `vcvtps2ph`, as a store, to the nearest and of two to the even one.
+                    .F32, .F16 => {
+                        Inst.PackedBy(of: third(0x1d), size:, rd: rn, rn: XMM0, rm: rd, by: 0)
+                    },
+                    _, _ => Inst.FloatToFloat(to: FloatSize.of_class(class), rd:, rn:),
+                })
+            },
             .Bits(value) => match function.insts[value].class, class {
                 .Word, _ => {
-                    let size = if class == Class.F32 { FloatSize.S } else { FloatSize.D }
+                    let size = if class == Class.F16 {
+                        FloatSize.S
+                    } else {
+                        FloatSize.of_bits(class)
+                    }
                     self.push(Inst.MovToFp(size:, rd: given_fp(result), rn: word(places[0])))
                 },
+                .F16, .Word => {
+                    let rd = given(result)
+                    self.push(Inst.MovFromFp(size: FloatSize.S, rd:, rn: fp(places[0])))
+                    self.push(Inst.Extend(width: Width.H, extension: Extension.Zero, rd:, rn: rd))
+                },
                 from, .Word => {
-                    let size = if from == Class.F32 { FloatSize.S } else { FloatSize.D }
+                    let size = FloatSize.of_bits(from)
                     self.push(Inst.MovFromFp(size:, rd: given(result), rn: fp(places[0])))
                 },
                 _, _ => self.mov_fp(given_fp(result), fp(places[0])),
@@ -460,10 +481,9 @@ impl Machine for X64Assembler {
             .Load(access:, from:) => {
                 let from = self.reached(from, places)
                 match access {
-                    .F32 | .F64 | .V32 | .V64 | .V128 | .V256 => {
+                    .F16 | .F32 | .F64 | .V16 | .V32 | .V64 | .V128 | .V256 => {
                         self.load_fp(given_fp(result), from, access.bytes())
                     },
-                    .V16 => self.push(Inst.LoadPair(rd: given_fp(result), from:)),
                     _ => {
                         let width = Width.of(access.bytes())
                         let extension = match access.int() {
@@ -482,9 +502,7 @@ impl Machine for X64Assembler {
                         let width = Width.of(access.bytes())
                         self.push(Inst.StoreImm(width:, imm: i64.wrapping_from(bits), to:))
                     },
-                    .Reg(reg) => if access == Access.V16 {
-                        self.push(Inst.StorePair(rn: reg.fp(), to:))
-                    } else if reg.is_float() {
+                    .Reg(reg) => if reg.is_float() {
                         self.store_fp(reg.fp(), to, access.bytes())
                     } else {
                         let width = Width.of(access.bytes())
@@ -770,9 +788,10 @@ impl X64Assembler {
         self.mov_vector(Block.B16, rd, rn)
     }
 
-    /// The low 4, 8, 16 or 32 bytes of a register of floats, from a place and to one.
+    /// The low 2, 4, 8, 16 or 32 bytes of a register of floats, from a place and to one.
     fn load_fp(self: &mut Self, rd: FpReg, from: inst.Address, bytes: u64) {
         self.push(match bytes {
+            2 => Inst.LoadPair(rd:, from:),
             4 => Inst.LoadFp(size: FloatSize.S, rd:, from:),
             8 => Inst.LoadFp(size: FloatSize.D, rd:, from:),
             16 => Inst.LoadBlock(block: Block.B16, rd:, from:),
@@ -782,6 +801,7 @@ impl X64Assembler {
 
     fn store_fp(self: &mut Self, rn: FpReg, to: inst.Address, bytes: u64) {
         self.push(match bytes {
+            2 => Inst.StorePair(rn:, to:),
             4 => Inst.StoreFp(size: FloatSize.S, rn:, to:),
             8 => Inst.StoreFp(size: FloatSize.D, rn:, to:),
             16 => Inst.StoreBlock(block: Block.B16, rn:, to:),
@@ -1240,6 +1260,7 @@ impl X64Assembler {
         let least = match size {
             .S => 0xdf00_0000_u64,
             .D => 0xc3e0_0000_0000_0000,
+            .H => panic("an `f16` becomes an integer by way of an `f32`"),
         }
         self.mov_imm(TEMP, least)
         self.push(Inst.MovToFp(size:, rd: FP_TEMP, rn: TEMP))

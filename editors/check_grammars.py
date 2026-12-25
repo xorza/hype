@@ -449,7 +449,7 @@ SOURCE_EXPECTATIONS = r"""
 (field "." @p05.punctuation.accessor)
 ((name) @p06.support.type
   (#match? @p06.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)$"
   ))
 ((name) @p06.support.constant (#any-of? @p06.support.constant "Some" "None" "Ok" "Err"))
 ((name) @p07.variable.other.constant (#match? @p07.variable.other.constant "^[A-Z][A-Z0-9_]+$"))
@@ -505,7 +505,7 @@ HIR_EXPECTATIONS = r"""
 (param name: (name) @p01.variable.parameter)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never|\\(\\)|\\{(integer|float|error)\\})$"
   ))
 (type) @p02.entity.name.type
 (label) @p01.variable.other.property
@@ -543,7 +543,7 @@ MIR_EXPECTATIONS = r"""
 (local name: (name) @p01.entity.name.variable)
 ((type) @p01.support.type
   (#match? @p01.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f32|f64|bool|char|Str|Never|\\(\\))$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Never|\\(\\))$"
   ))
 (type) @p02.entity.name.type
 (op) @p01.keyword.operator

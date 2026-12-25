@@ -598,6 +598,7 @@ impl LangShapes {
         self.piece("Signed", bits_64(Signedness.Signed))
         self.piece("Unsigned", bits_64(Signedness.Unsigned))
         self.piece("Hex", bits_64(Signedness.Unsigned))
+        self.piece("F16", LangTy.Float(FloatType.F32))
         self.piece("F32", LangTy.Float(FloatType.F32))
         self.piece("F64", LangTy.Float(FloatType.F64))
         let fields = [
@@ -917,7 +918,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Piece,
             shape:
-                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
+                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
         ),
         (
             item: LangItem.Iterator,

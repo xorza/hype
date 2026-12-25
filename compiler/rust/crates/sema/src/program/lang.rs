@@ -730,7 +730,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
-const PIECES: [LangVariant; 10] = [
+const PIECES: [LangVariant; 11] = [
     LangVariant {
         name: "Text",
         fields: &[field("value", STR), WIDTH],
@@ -746,6 +746,11 @@ const PIECES: [LangVariant; 10] = [
     LangVariant {
         name: "Hex",
         fields: &[field("value", bits_64(Signedness::Unsigned)), WIDTH],
+    },
+    // An `f16`, which only the compiler in Hype knows.
+    LangVariant {
+        name: "F16",
+        fields: &[field("value", LangTy::Float(FloatType::F32)), WIDTH],
     },
     LangVariant {
         name: "F32",
@@ -1064,6 +1069,8 @@ pub(crate) enum PieceKind {
     Signed,
     Unsigned,
     Hex,
+    #[expect(dead_code, reason = "only the compiler in Hype knows an `f16`")]
+    F16,
     F32,
     F64,
     Fixed,
@@ -1403,11 +1410,11 @@ mod tests {
             LangItem::Piece.shape().to_string(),
             "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, \
              with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: \
-             usize`, `Hex`, with `value: u64` and `width: usize`, `F32`, with `value: f32` and \
-             `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with \
-             `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` \
-             and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, \
-             with `value: &dyn Show`"
+             usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and \
+             `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: \
+             f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and \
+             `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with \
+             `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`"
         );
         assert_eq!(
             LangItem::Iterator.shape().to_string(),

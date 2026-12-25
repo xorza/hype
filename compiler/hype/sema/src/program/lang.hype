@@ -209,7 +209,7 @@ impl LangItem {
 /// A variant of `Piece`: how a value of the language's own types is shown. In the order `Piece`
 /// declares them.
 @derive(Copy, Eq, VariantIndex)
-pub enum PieceKind { Text, Signed, Unsigned, Hex, F32, F64, Fixed, Bool, Char, Value }
+pub enum PieceKind { Text, Signed, Unsigned, Hex, F16, F32, F64, Fixed, Bool, Char, Value }
 
 impl PieceKind {
     /// The type the number a piece holds is first made one of, where it is a number.
@@ -230,6 +230,7 @@ impl PieceKind {
                 .Signed => PieceKind.Signed,
                 .Unsigned => PieceKind.Unsigned,
             },
+            .Float(.F16) => PieceKind.F16,
             .Float(.F32) => PieceKind.F32,
             .Float(.F64) => PieceKind.F64,
             .Bool => PieceKind.Bool,
@@ -314,11 +315,12 @@ pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
 test "a piece stands where its variant does" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
     let variants = shapes.variants(LangItem.Piece)
-    assert(variants.len() == 10)
+    assert(variants.len() == 11)
     assert(shapes.text(variants[PieceKind.Text.variant_index()].name) == "Text")
     assert(shapes.text(variants[PieceKind.Hex.variant_index()].name) == "Hex")
     assert(shapes.text(variants[PieceKind.Fixed.variant_index()].name) == "Fixed")
     assert(shapes.text(variants[PieceKind.Value.variant_index()].name) == "Value")
+    assert(PieceKind.F16.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
     assert(PieceKind.Text.number(&shapes) is None)
 }

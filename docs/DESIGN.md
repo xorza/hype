@@ -778,7 +778,7 @@ let b = x.wrapping_add(10)      // wrapping only explicitly
 let c = i64.from(n)             // conversion only explicitly
 ```
 
-- An integer has any width from 1 to 64 bits: `i1` to `i64` and `u1` to `u64`, beside `isize` and `usize`. Floats are `f32` and `f64`. A value is stored in 1, 2, 4 or 8 bytes. `i` or `u` before a number from 1 to 64 names a type and nothing else, so a program cannot declare `u2`. Refused: widths past 64, arithmetic on several words in the interpreter and every backend.
+- An integer has any width from 1 to 64 bits: `i1` to `i64` and `u1` to `u64`, beside `isize` and `usize`. Floats are `f16`, `f32` and `f64`. A value is stored in 1, 2, 4 or 8 bytes. `i` or `u` before a number from 1 to 64 names a type and nothing else, so a program cannot declare `u2`. Refused: widths past 64, arithmetic on several words in the interpreter and every backend.
 - A number literal has no default type. It takes the type its place states: an annotation, a parameter, a field, the return type, or the operand, branch or element beside it. Elsewhere it carries a suffix, always after an underscore: `5_i32`, never `5i32`. Refused: Rust's fallback to `i32`; Go's untyped constants, a literal that takes a type per use.
 - Numbers are written as in Rust: decimal, `0x`, `0o`, `0b`, with `_` between digits. A float has a digit on both sides of the point, so `5.drop()` is a method call. A decimal number starts with no `0` before its digits, `007`, which C reads in base 8, and an exponent is `1e5` or `1e-5`, with no `E` and no `+`.
 - A literal with no point and no exponent is an integer: `let x: f32 = 5` is an error.

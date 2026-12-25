@@ -29,7 +29,7 @@ use program.def.{DefId, DefKind}
 use program.package.PackageId
 use program.ty.{TyId, TyKind}
 use syntax.number_type.{FloatType, IntType}
-use value.{ValueId, int}
+use value.{ValueId, half, int}
 use value.int.Number
 
 use value
@@ -821,6 +821,7 @@ impl Check {
 /// The bits of a float, `-0.0`'s as `0.0`'s: the two are one where values are compared.
 fn canonical(ty: FloatType, bits: u64) -> u64 {
     let is_zero = match ty {
+        .F16 => half.number(bits) == 0.0,
         .F32 => value.f32_of(bits) == 0.0,
         .F64 => f64_of(bits) == 0.0,
     }

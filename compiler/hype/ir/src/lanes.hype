@@ -48,6 +48,7 @@ impl Lanes {
     /// Those of a `Simd` whose parts are a scalar.
     pub fn of(scalar: Scalar) -> Self {
         match scalar {
+            .Float(.F16) => panic("no `Simd` is of them"),
             .Float(.F32) => Lanes.F32,
             .Float(.F64) => Lanes.F64,
             .Int(ty) => match Layout.int(ty).size, ty.signedness() {

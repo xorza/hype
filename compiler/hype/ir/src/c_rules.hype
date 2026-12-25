@@ -128,10 +128,12 @@ fn add_eights(program: &Program, ty: TyId, size: u64, parts: &mut Vec[Leaf]) {
         let left = size - 8 * nth
         let access = if has_word[usize.from(nth)] {
             word(left)
-        } else if left >= 8 {
-            Access.F64
         } else {
-            Access.F32
+            match left {
+                2 => Access.F16,
+                4 => Access.F32,
+                _ => Access.F64,
+            }
         }
         parts.push(Leaf(offset: 8 * nth, access:))
     }
