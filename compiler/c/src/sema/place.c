@@ -1,4 +1,5 @@
 #include "check.h"
+#include "inference.h"
 #include "instance.h"
 
 bool array_place(const Expr *value) {
@@ -116,7 +117,7 @@ void changeable(Checker *c, Expr *place, Change change) {
         return;
     }
     if (base->named || base->kind == PARAM_VALUE) {
-        const char *name = base->named ? base->named->item->name : base->value.parameter->name;
+        const char *name = copy_text(c->arena, span_text(c->syntax, span_of(base->node)));
         const char *first = combine(c->arena, "`", name,
                                     "` is known at compile time and never changes: `mut copy = ");
         check_error(c, base->node, combine(c->arena, first, name, "` makes a value that does"));
@@ -201,6 +202,10 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         return borrow(c, value->node, place, want.kind == SHARED_REF ? SHARED_REF : MUT_REF);
     }
     if (!is_place(value) || copyable(type)) {
+        return value;
+    }
+    if (unresolved_projection(type)) {
+        delay_use(c, expect == RETURNED ? GIVE_RESULT : GIVE_VALUE, value, want);
         return value;
     }
     if (type.kind == SLICE_TYPE) {

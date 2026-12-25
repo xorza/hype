@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "instance.h"
 #include "traits.h"
 #include <assert.h>
@@ -96,10 +97,11 @@ static Expr *counter(Checker *c, const Node *n, Expr *value) {
 static Expr *body(Checker *c, const Node *n, Expr *item, Expr *update, Expr *cond) {
     Expr *let = let_pattern(c, n, required(n, R_PATTERN), item, item->type);
     let->next = update;
-    while (update->next) {
-        update = update->next;
+    Expr *tail = let;
+    while (tail->next) {
+        tail = tail->next;
     }
-    update->next = check_as(c, required(n, R_BODY), unit, DISCARD);
+    tail->next = check_as(c, required(n, R_BODY), unit, DISCARD);
     cond->next = make_expr(c, n, BLOCK, unit, let);
     return make_expr(c, n, WHILE, unit, cond);
 }
@@ -193,20 +195,28 @@ Expr *for_loop(Checker *c, const Node *n) {
     const Node *source = required(n, R_ITERABLE);
     Expr *value = check_as(c, source, unknown, GIVEN);
     Type type = value->type;
+    if (!known_for(c, type, LI_INTO_ITERATOR, source)) {
+        return make_expr(c, n, LOOP, unknown, NULL);
+    }
     Binding *outer = c->bindings;
     Loop *enclosing = c->loop;
     Loop loop = {0};
     c->loop = &loop;
     Binding *var = bind_name(c, n->first, type);
     Expr *each = NULL;
-    if ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) && type.record->count == 2 &&
-        (type.record->members[0].type.kind == SIGNED ||
-         type.record->members[0].type.kind == UNSIGNED)) {
+    const bool range =
+        (is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) && type.record->count == 2;
+    const TypeKind scalar = range ? type.record->members[0].type.kind : type.kind;
+    if (scalar == NEVER) {
+        Expr *cond = make_expr(c, n, LITERAL, primitive("bool"), NULL);
+        cond->value.bits = 1;
+        each = body(c, n, range ? field(c, n, var, 0) : name(c, n, var), NULL, cond);
+    } else if (range && (scalar == SIGNED || scalar == UNSIGNED)) {
         each = count_range(c, n, var);
     } else if (reference(type) &&
                (type.element->kind == ARRAY_TYPE || type.element->kind == SLICE_TYPE)) {
         each = positions(c, n, var);
-    } else if (type.kind != UNKNOWN && type.kind != NEVER) {
+    } else if (type.kind != UNKNOWN) {
         Function *next = iterator_call(c, type, LI_ITERATOR, "next");
         if (!next) {
             Function *convert = iterator_call(c, type, LI_INTO_ITERATOR, "into_iter");

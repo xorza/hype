@@ -50,6 +50,61 @@ size_t argument_types(Generics g) {
     }
     return count;
 }
+// Only a diagnostic where two different types read the same needs every module.
+const char *qualified_type(Arena *arena, const Checked *checked, Type type) {
+    if (type.nested >= TYPE_LIMIT) {
+        return type.name;
+    }
+    if (type.element) {
+        Type element = *type.element;
+        element.name = qualified_type(arena, checked, element);
+        if (type.kind == ARRAY_TYPE) {
+            return array_of(arena, element,
+                            (Argument){.bits = type.count, .symbol = type.parameter})
+                .name;
+        }
+        return type.kind == SLICE_TYPE ? slice_of(arena, element).name
+                                       : reference_to(arena, type.kind, element).name;
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        Function f = *type.signature;
+        f.params = NEW(arena, Binding, f.arity);
+        for (size_t i = 0; i < f.arity; ++i) {
+            f.params[i] = type.signature->params[i];
+            f.params[i].type.name = qualified_type(arena, checked, f.params[i].type);
+        }
+        f.result.name = qualified_type(arena, checked, f.result);
+        return signature_type(arena, &f).name;
+    }
+    if (type.kind == TUPLE_TYPE) {
+        const Record *tuple = type.record;
+        Member *fields = NEW(arena, Member, tuple->count);
+        for (size_t i = 0; i < tuple->count; ++i) {
+            fields[i] = tuple->members[i];
+            fields[i].type.name = qualified_type(arena, checked, fields[i].type);
+        }
+        return tuple_type(arena, fields, tuple->count).name;
+    }
+    const Item *item = NULL;
+    Generics original = {0};
+    if (type.dynamic) {
+        item = type.dynamic->trait->item;
+        original = trait_arguments(type.dynamic);
+    } else if (type.record && type.record->item) {
+        item = type.record->item;
+        original = type.record->generics;
+    } else {
+        return type.name;
+    }
+    Generics g = fresh_arguments(arena, original);
+    for (size_t i = 0; i < g.count; ++i) {
+        g.args[i] = original.args[i];
+        g.args[i].type.name = qualified_type(arena, checked, original.args[i].type);
+    }
+    const char *head = qualified_name(arena, checked, item->module, item->name);
+    const char *name = instance_name(arena, head, g);
+    return type.dynamic ? combine(arena, "dyn ", name, "") : name;
+}
 const char *instance_name(Arena *arena, const char *name, Generics g) {
     if (!g.count) {
         return name;
@@ -400,6 +455,7 @@ Function *function_instance(Arena *arena, Function *master, Generics args) {
     f->first_closure = f->last_closure = f->next_closure = NULL;
     f->closure_count = 0;
     f->variables = NULL;
+    f->obligations = NULL;
     f->params = NEW(arena, Binding, master->arity);
     for (size_t i = 0; i < master->arity; i++) {
         f->params[i] = master->params[i];

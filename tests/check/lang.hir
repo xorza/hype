@@ -182,3 +182,5 @@ other.matched(r: Result[i32, bool]) -> i32
           error: Literal false: bool
         Literal 0: i32
       Binding r: Result[i32, bool]
+other."core is checked without a test runner"() -> ()
+  Block: ()

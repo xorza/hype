@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "instance.h"
 #include "traits.h"
 #include <string.h>
@@ -36,15 +37,14 @@ static bool candidate(Checker *c, Trait *trait, Type owner) {
     }
     return false;
 }
-Function *trait_method(Checker *c, Type owner, const Token *at) {
+static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bound *b) {
     if (owner.kind == UNKNOWN || owner.kind == NEVER ||
         (owner.kind == ARRAY_TYPE && !owner.element)) {
         return NULL;
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     Function *found = NULL;
-    const bool bounded = owner.kind == TYPE_PARAM;
-    const Bound *b = bounded ? owner.parameter->bounds : NULL;
+    const bool bounded = b != NULL;
     const Scope *scope = c->module->scope;
     for (size_t i = 0; bounded ? b != NULL : i < scope->capacity; ++i) {
         Trait *trait = NULL;
@@ -89,6 +89,39 @@ Function *trait_method(Checker *c, Type owner, const Token *at) {
     return found;
 }
 
+bool possible_method(Checker *c, Type owner, const Token *at) {
+    if (!owner.variable) {
+        return false;
+    }
+    if (owner.kind == TYPE_PARAM) {
+        return true;
+    }
+    const Scope *scope = c->module->scope;
+    const char *name = copy_text(c->arena, spelling(c->syntax, at));
+    for (size_t i = 0; i < scope->capacity; ++i) {
+        const Item *item = &scope->slots[i];
+        if (!item->node || item->node->kind != N_TRAIT || !method_of(item->value.trait, name)) {
+            continue;
+        }
+        for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
+            Type pattern = impl->header.args.args[0].type;
+            if (could_be(pattern, owner)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+Function *bound_method(Checker *c, Type owner, const Token *at) {
+    const Bound *bounds = bounds_of(c, owner);
+    return bounds ? lookup_method(c, owner, at, bounds) : NULL;
+}
+
+Function *trait_method(Checker *c, Type owner, const Token *at) {
+    return owner.kind == TYPE_PARAM ? bound_method(c, owner, at)
+                                    : lookup_method(c, owner, at, NULL);
+}
+
 Function *resolve_method(Arena *arena, Function *instance) {
     if (!instance->trait || !instance->origin) {
         return instance;
@@ -117,6 +150,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
     const char *name = copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
     Function *method = named_method(chosen.impl->methods, name);
     if (!method) {
+        instance->default_of = chosen.impl;
         if (f->index == SIZE_MAX && child(f->node, R_BODY)) {
             enqueue(f->trait->checked, f);
         }
@@ -147,8 +181,12 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
         }
         return NULL;
     }
+    Function *method = bound_method(c, owner, at);
+    if (method || owner.kind == TYPE_PARAM) {
+        return method;
+    }
     Function *own = method_named(c->checked, owner, name);
-    Function *method = trait_method(c, owner, at);
+    method = trait_method(c, owner, at);
     if (!method) {
         return own;
     }

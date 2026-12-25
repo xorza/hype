@@ -1,5 +1,7 @@
 #include "comptime.h"
+#include "condition.h"
 #include "instance.h"
+#include "traits.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -88,6 +90,13 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     }
     return g;
 }
+void value_in_header(Checker *c, Span at) {
+    diagnose(c->syntax,
+             (Problem){.span = at,
+                       .text =
+                           "the header of an `impl` and a bound name no comptime value, as they "
+                           "are read before one is computed: write the number"});
+}
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     if (n->kind == N_NAME) {
         const char *name = copy_text(c->arena, spelling(c->syntax, n->first));
@@ -115,14 +124,30 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     }
     if (!constant) {
         const Item *value = constant_item(c, n);
+        const Item *name = value ? NULL : path_item(c->module, n);
+        if (type_name(name) && named_type(c, name, n).kind == UNKNOWN) {
+            return false;
+        }
         if (value) {
             constant = value->value.constant;
+        }
+    }
+    if (constant || n->kind == N_FIELD) {
+        if (c->reading_header) {
+            value_in_header(c, n->last->span);
+            return false;
+        }
+        if (c->alias) {
+            c->alias->names_value = true;
         }
     }
     Expr *e = constant             ? computed(c, constant, n)
               : n->kind == N_FIELD ? associated_value(c, n)
                                    : NULL;
     if (e) {
+        if (c->function && (e->kind != LITERAL || !same_type(e->type, type))) {
+            c->function->invalid_value = true;
+        }
         if (e->type.kind == UNKNOWN) {
             return false;
         }
@@ -227,6 +252,31 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     p->reading_default = false;
     return p->fallback;
 }
+static bool gives_parameter(Type type) {
+    if (type.element) {
+        return gives_parameter(*type.element);
+    }
+    if (type.signature) {
+        return depends_on_arguments(type);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; ++i) {
+            if (gives_parameter(type.record->members[i].type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Generics g = type.dynamic  ? trait_arguments(type.dynamic)
+                       : type.record ? type.record->generics
+                                     : (Generics){0};
+    for (size_t i = 0; i < g.count; ++i) {
+        if (gives_parameter(g.args[i].type)) {
+            return true;
+        }
+    }
+    return false;
+}
 Type read_instance(Checker *c, const Item *item, const Node *site) {
     const Node *n = site->kind == N_CALL ? required(site, R_CALLEE) : site;
     Record *master = item->value.record;
@@ -250,6 +300,14 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     for (size_t i = written; i < g.count; i++) {
         const Type ty = default_type(c, item, g.params[i]);
         if (ty.kind == UNKNOWN) {
+            return unknown;
+        }
+        if (c->field && gives_parameter(ty)) {
+            const char *name = copy_text(c->arena, span_text(c->syntax, span_of(n)));
+            check_error(c, n,
+                        combine(c->arena, "a default of `", name,
+                                "` is a `fn` that gives or takes a parameter of the type, and a "
+                                "field's type writes such an argument out"));
             return unknown;
         }
         args.args[i].type = substitute(c->arena, args, ty);
@@ -293,13 +351,14 @@ void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
     infer(g, pattern, hint(c, n));
 }
 bool complete_arguments(Checker *c, const Node *n, Generics args) {
+    bool complete = true;
     for (size_t i = 0; i < args.count; i++) {
         if (args.args[i].type.kind == UNKNOWN) {
             check_error(c, n,
                         combine(c->arena, "nothing here states the argument of `",
                                 args.params[i]->name, "`: a call states it in `[]`"));
-            return false;
+            complete = false;
         }
     }
-    return true;
+    return complete;
 }

@@ -39,6 +39,10 @@ static Operand subject(Builder *b, const Expr *expr) {
 }
 
 static Operand part(Builder *b, Operand value, const Expr *p, size_t index) {
+    if (p->type.kind == NEVER) {
+        jump(b, b->block);
+        return value;
+    }
     const Member *member = &value.type.record->members[field_start(p) + index];
     Operand field = project(b->arena, value, member);
     field.moving = value.moving;

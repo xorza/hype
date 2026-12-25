@@ -1,6 +1,7 @@
 #pragma once
 #include "check.h"
 
+bool field_cycle(const Checked *checked, const Record *record);
 bool standalone_constant(const Function *f);
 Expr *keep_result(Checker *c);
 bool type_name(const Item *item);

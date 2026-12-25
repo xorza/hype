@@ -163,7 +163,11 @@ static Expr *wrong_type(Checker *c, const Node *n, Type type) {
     }
     return make_expr(c, n, MATCH, unknown, NULL);
 }
-static Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
+Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held) {
+    if (unresolved_projection(held->type)) {
+        delay_use(c, CONVERT_ERROR, held, expected);
+        return held;
+    }
     if (same_type(expected, held->type) ||
         ((expected.variable || held->type.variable) && equate(expected, held->type))) {
         return held;
@@ -202,6 +206,9 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Node *operand = required(n, R_VALUE);
     Expr *source = pattern_subject(c, check_as(c, operand, unknown, PLACE));
     const Type type = source->type;
+    if (!known_for(c, type, LI_NONE, operand)) {
+        return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
+    }
     const bool option = holds(type, LI_OPTION);
     const bool result = holds(type, LI_RESULT);
     if ((!option && !result) || (n->kind == N_ELSE && !option) || (n->kind == N_CATCH && !result)) {

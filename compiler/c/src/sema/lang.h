@@ -80,6 +80,7 @@ typedef enum { UNMARKED_IMPL, BUILTIN_IMPL, INTEGER_IMPL } ImplMark;
 ImplMark impl_mark(Syntax *s, const Node *block);
 Lang read_lang(Syntax *s, const Node *n);
 void register_lang(LangItems *items, Lang kind, const Item *item);
+const char *lang_label(Lang kind);
 Lang implicit_type(const char *name);
 Lang implicit_variant(Text name);
 const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use);

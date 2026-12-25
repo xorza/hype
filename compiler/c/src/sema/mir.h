@@ -123,6 +123,7 @@ void lower(Checked *checked, Function *first);
 void show_method(Checked *checked, Function *f);
 void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
+void note_instance(const Function *f, size_t first);
 void instantiate_body(Checked *checked, Function *f);
 void check_flow(Function *f, Arena *arena);
 BasicBlock *finalize_mir(Checked *checked, Function *f);

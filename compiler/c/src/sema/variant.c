@@ -83,12 +83,14 @@ Constructor constructor(Checker *c, const Node *n, Type want) {
     }
     return (Constructor){.type = type, .variant = variant, .base = base};
 }
-const Member *named_field(Checker *c, Type type, const Variant *variant, const Node *arg) {
+const Member *named_field(Checker *c, Constructor ctor, const Node *arg) {
+    const Type type = ctor.type;
+    const Variant *variant = ctor.variant;
     if (arg->kind == N_REST) {
         check_error(c, arg, "`..` stands for the fields a pattern leaves out, and this is none");
         return NULL;
     }
-    if (variant && variant->count == 1) {
+    if (ctor.fields == DECLARED_FIELDS && variant && variant->count == 1) {
         if (arg->kind == N_LABELED) {
             diagnose(
                 c->syntax,
@@ -119,7 +121,8 @@ const Member *named_field(Checker *c, Type type, const Variant *variant, const N
     if (member) {
         note_use(c->module, arg->first, type.record->item->module, member->at);
     } else {
-        const char *prefix = combine(c->arena, "`", variant->name, "` has no field `");
+        const char *owner = combine(c->arena, type.name, ".", variant->name);
+        const char *prefix = combine(c->arena, "`", owner, "` has no field `");
         diagnose(c->syntax,
                  (Problem){.span = arg->first->span, .text = combine(c->arena, prefix, name, "`")});
     }

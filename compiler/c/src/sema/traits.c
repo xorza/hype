@@ -147,6 +147,43 @@ static void append_bound(Arena *arena, Parameter *p, Bound value) {
         p->copyable = true;
     }
 }
+const Bound *bounds_of(Checker *c, Type type) {
+    Bound *found = NULL;
+    if (type.kind == TYPE_PARAM) {
+        found = type.parameter->bounds;
+    } else if (c->function && c->function->origin) {
+        Parameter held = {0};
+        for (size_t i = 0; i < c->generics.count; ++i) {
+            if (!same_type(c->generics.args[i].type, type)) {
+                continue;
+            }
+            for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
+                Bound bound = *b;
+                bound.args = substitute_arguments(c->arena, c->generics, b->args);
+                append_bound(c->arena, &held, bound);
+            }
+        }
+        found = held.bounds;
+    }
+    bool iter = false;
+    for (const Bound *b = found; b; b = b->next) {
+        if (b->trait->lang == LI_INTO_ITERATOR) {
+            return found;
+        }
+        if (b->trait->lang == LI_ITERATOR) {
+            iter = true;
+        }
+    }
+    const Item *into = c->checked->lang.items[LI_INTO_ITERATOR];
+    if (iter && into && into->value.trait && into->value.trait->generics.count == 1) {
+        Bound *first = NEW(c->arena, Bound, 1);
+        *first = goal_for(c->arena, into->value.trait, type);
+        first->next = found;
+        return first;
+    }
+    return found;
+}
+
 static void collect_bound(Checker *c, Parameter *p, Type type, const Node *constraint) {
     if (!constraint) {
         return;
@@ -156,7 +193,10 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         collect_bound(c, p, type, required(constraint, R_RHS));
         return;
     }
+    const bool header = c->reading_header;
+    c->reading_header = true;
     Bound b = read_bound(c, type, constraint);
+    c->reading_header = header;
     if (is_effect(b.trait)) {
         check_error(c, constraint, "expected a trait");
         return;
@@ -236,6 +276,10 @@ void trait_items(Checker *c, Trait *trait) {
             nested_test(c, n);
             continue;
         }
+        if (is_effect(trait) && n->kind != N_FN) {
+            check_error(c, n, "an effect holds functions alone");
+            continue;
+        }
         if (n->kind == N_ASSOC_TYPE) {
             continue;
         }
@@ -250,7 +294,8 @@ void trait_items(Checker *c, Trait *trait) {
     }
 }
 
-static Generics without_self(Generics args) {
+Generics trait_arguments(const Bound *bound) {
+    Generics args = bound->args;
     assert(args.count);
     ++args.args;
     ++args.params;
@@ -278,10 +323,12 @@ void implement(Checker *c, const Node *block) {
     unsafe_item(c, block, name->first);
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
-    c->indirect = c->module->scope->package->embedded;
+    c->reading_header = true;
+    c->indirect = true;
     Type owner = type_expression(c, at);
     Bound header = read_bound(c, owner, name);
     c->indirect = false;
+    c->reading_header = false;
     if (owner.kind == UNKNOWN || !header.trait) {
         return;
     }
@@ -295,9 +342,7 @@ void implement(Checker *c, const Node *block) {
                     "a tuple with fields has no traits and no methods of its own: a struct does");
         return;
     }
-    Trait *trait = header.trait;
-    const Item *item = trait->item;
-    const char *full = instance_name(c->arena, item->name, without_self(header.args));
+    const char *full = bound_name(c->arena, &header);
     const char *prefix = combine(c->arena, combine(c->arena, "<", owner.name, " as "), full, ">");
     Implementation *impl = register_impl(c, block, header);
     check_default(c, impl);

@@ -4,6 +4,7 @@
 #include "mir.h"
 #include "traits.h"
 #include <assert.h>
+#include <string.h>
 
 typedef struct {
     Arena *arena;
@@ -107,9 +108,10 @@ static void too_deep(Arena *arena, const Function *caller, const Function *calle
     while (root->caller && root->caller->origin) {
         root = root->caller;
     }
-    const char *name = callee->origin->name;
+    const char *name = caller->origin ? caller->origin->name : callee->origin->name;
     const Function *stated = i->at->kind == CALL ? i->at->value.callee : NULL;
-    const char *called_name = stated && stated->origin ? stated->origin->name : name;
+    const char *called_name =
+        stated && stated->origin ? stated->origin->name : callee->origin->name;
     Note *again = NEW(arena, Note, 1);
     *again = (Note){&caller->module->syntax.file, span_of(i->at->node),
                     combine(arena, "an instance of `", name, "` is made here")};
@@ -128,6 +130,59 @@ static void too_deep(Arena *arena, const Function *caller, const Function *calle
                   .note_count = same_module ? 1U : 0U,
                   .note = again->text});
 }
+void note_instance(const Function *f, size_t first) {
+    Syntax *s = &f->module->syntax;
+    if (first == s->problem_count) {
+        return;
+    }
+    const Function **path = (const Function **)NEW(s->arena, const Function *, f->depth + 1);
+    size_t depth = 0;
+    for (const Function *at = f->caller; at && at->origin && at->caller; at = at->caller) {
+        assert(depth < f->depth);
+        path[depth++] = at;
+    }
+    Note *chain = NEW(s->arena, Note, depth + 1);
+    chain[0] = (Note){.text = combine(s->arena, "found in the instance `", f->name, "`")};
+    if (f->caller) {
+        chain[0].file = &f->caller->module->syntax.file;
+        chain[0].span = span_of(f->called_at);
+    } else if (f->called_at && f->default_of) {
+        chain[0].file = &f->default_of->module->syntax.file;
+        chain[0].span = span_of(f->called_at);
+    }
+    size_t count = 1;
+    while (depth) {
+        const Function *at = path[--depth];
+        const Source *file = &at->caller->module->syntax.file;
+        const Span span = span_of(at->called_at);
+        size_t i = 1;
+        while (i < count && (chain[i].file != file || chain[i].span.start != span.start ||
+                             chain[i].span.end != span.end)) {
+            ++i;
+        }
+        if (i == count) {
+            chain[count++] = (Note){
+                .file = file,
+                .span = span,
+                .text = combine(s->arena, "an instance of `", at->origin->name, "` is made here")};
+        }
+    }
+    for (size_t i = first; i < s->problem_count; ++i) {
+        Problem *issue = &s->problems[i];
+        if (issue->warning.length) {
+            continue;
+        }
+        if (issue->note_count) {
+            Note *notes = NEW(s->arena, Note, issue->note_count + count);
+            memcpy(notes, issue->more_notes, issue->note_count * sizeof(*notes));
+            memcpy(notes + issue->note_count, chain, count * sizeof(*notes));
+            issue->more_notes = notes;
+        } else {
+            issue->more_notes = chain;
+        }
+        issue->note_count += count;
+    }
+}
 void instantiate_body(Checked *checked, Function *f) {
     if (!f->mir && f->trait) {
         const Lang lang = f->trait->lang;
@@ -138,8 +193,13 @@ void instantiate_body(Checked *checked, Function *f) {
         }
     }
     if (!f->mir && f->origin->per_instance && !f->origin->invalid) {
+        const size_t first = f->module->syntax.problem_count;
         check_body(checked, f);
         lower_body(checked, f);
+        if (!f->caller || !f->caller->constant || !f->caller->origin ||
+            f->module != f->caller->module) {
+            note_instance(f, first);
+        }
     } else if (!f->mir && f->origin->mir) {
         f->body = f->origin->body;
         f->mir = body(checked->program->arena, f);

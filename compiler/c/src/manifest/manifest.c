@@ -213,7 +213,7 @@ static Entry *options(Syntax *s, const Node *value) {
             wrong(s, v, "expected `true`, `false` or a number, as `8_usize`");
             break;
         }
-        tail = push(s, tail, name, v);
+        tail = push(s, tail, name, it);
     }
     return entries;
 }

@@ -63,6 +63,22 @@ static void cycle(Syntax *syntax, const Item *item, const Node *at) {
                        .note_span = item->at->span,
                        .note = "declared here"});
 }
+typedef struct FieldValue FieldValue;
+struct FieldValue {
+    const FieldValue *outer;
+    const Record *layout;
+    const Item *item;
+    const Node *at;
+};
+bool field_cycle(const Checked *checked, const Record *record) {
+    for (const FieldValue *v = checked->reading; v; v = v->outer) {
+        if (v->layout == record) {
+            cycle(&record->item->module->syntax, v->item, v->at);
+            return true;
+        }
+    }
+    return false;
+}
 typedef struct Pending Pending;
 struct Pending {
     Function *function;
@@ -319,7 +335,7 @@ static void evaluate(Checker *c) {
         value = required(n, R_VALUE);
         const Node *type = child(n, R_TY);
         if (value->kind == N_COMPTIME_FN) {
-            c->exposure = tag_of(n, R_VISIBILITY);
+            c->exposure = exposed_by(c->module, n, exposure_of_member(f));
             if (!heap_function(c, value, type)) {
                 f->invalid = true;
                 return;
@@ -327,7 +343,7 @@ static void evaluate(Checker *c) {
             c->exposure = V_PRIVATE;
             value = required(value, R_BODY);
         } else if (type) {
-            c->exposure = tag_of(n, R_VISIBILITY);
+            c->exposure = exposed_by(c->module, n, exposure_of_member(f));
             f->result = read_type(c, type);
             c->exposure = V_PRIVATE;
         }
@@ -350,6 +366,21 @@ static void evaluate(Checker *c) {
                                                            : RETURNED;
     f->body = check_as(c, value, f->result, expect);
     settle_body(c);
+    if (constant->setting) {
+        const OptionSetting *setting = constant->setting;
+        Checker from = *c;
+        from.syntax = setting->syntax;
+        const size_t errors = from.syntax->error_count;
+        const Type declared = f->body->type;
+        Expr *set = check_as(&from, required(setting->field, R_VALUE), declared, GIVEN);
+        settle_body(&from);
+        if (errors != from.syntax->error_count || set->kind != LITERAL) {
+            f->invalid = true;
+        } else {
+            set->node = value;
+            f->body = set;
+        }
+    }
     if (f->result.kind == UNKNOWN) {
         f->result = f->body->type;
     }
@@ -363,13 +394,20 @@ static void evaluate(Checker *c) {
         return;
     }
     lower_body(c->checked, f);
+    const size_t first = c->syntax->problem_count;
     if (f->invalid || !prepare_calls(c)) {
         f->invalid = true;
+        if (f->origin) {
+            note_instance(f, first);
+        }
         return;
     }
     const Execution result = evaluate_constant(c->checked, f);
     if (result.status != FINISHED) {
         failed(c, result);
+        if (f->origin) {
+            note_instance(f, first);
+        }
         f->invalid = true;
         return;
     }
@@ -409,11 +447,12 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     }
     constant->state = EVALUATING;
     c->checked->constant_depth++;
-    const size_t first = inner.syntax->problem_count;
-    evaluate(&inner);
-    if (inner.function->origin) {
-        instance_notes(inner.syntax, first, inner.function->name, NULL, (Span){0});
+    const FieldValue reading = {c->checked->reading, c->layout, item, at};
+    if (c->layout) {
+        c->checked->reading = &reading;
     }
+    evaluate(&inner);
+    c->checked->reading = reading.outer;
     c->checked->constant_depth--;
     constant->state = EVALUATED;
 }
@@ -450,17 +489,19 @@ Expr *pick_value(Checker *c, const Node *n) {
 }
 Expr *local_constant(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);
-    Type type = reflected_type(c, required(n, R_VALUE));
-    if (!child(n, R_TY) && type.kind != UNKNOWN) {
+    const Node *expr = required(n, R_VALUE);
+    const Type type = reflected_type(c, expr);
+    if (!child(n, R_TY) && (type.kind != UNKNOWN || starts_type(c, expr))) {
+        if (type.kind == UNKNOWN) {
+            check_error(c, expr,
+                        "a name for a type is declared in a module, outside its functions and its "
+                        "`impl` blocks");
+        }
         Turn *alias = NEW(c->arena, Turn, 1);
         *alias = (Turn){.name = copy_text(c->arena, spelling(c->syntax, id)),
                         .outer = c->turn,
                         .value = {.owner = type}};
         c->turn = alias;
-    } else if (!child(n, R_TY) && starts_type(c, required(n, R_VALUE))) {
-        diagnose(c->syntax, (Problem){.span = id->span,
-                                      .text = "a name for a type is declared in a module, outside "
-                                              "its functions and its `impl` blocks"});
     } else {
         Constant *value = local_value(c, n, id);
         bind_name(c, id, value->value ? value->type : unknown)->constant = value;
@@ -492,16 +533,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     if (!complete_arguments(c, base, g)) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    const Type expected = substitute(c->arena, g, f->owner);
-    if (!implicit && !same_type(owner, expected)) {
-        const char *name = copy_text(c->arena, spelling(c->syntax, id));
-        const char *start = combine(c->arena, "`", name, "` is declared for `");
-        const char *middle = combine(c->arena, start, expected.name, "`, not for `");
-        diagnose(c->syntax, (Problem){.span = id->span,
-                                      .text = combine(c->arena, middle, owner.name, "`"),
-                                      .note_file = &f->module->syntax.file,
-                                      .note_span = at->span,
-                                      .note = "declared here"});
+    if (!implicit && !accepts_owner(c, id, f, owner, g)) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     if (g.count && !c->function) {
@@ -556,10 +588,8 @@ Expr *associated_value(Checker *c, const Node *n) {
         return NULL;
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, head->first));
-    for (const Binding *b = c->bindings; b; b = b->outer) {
-        if (!strcmp(name, b->name)) {
-            return NULL;
-        }
+    if (local_binding(c, name)) {
+        return NULL;
     }
     Type owner = primitive(name);
     if (head->kind == N_NAME && !strcmp(name, "Self") && c->function) {
@@ -576,10 +606,23 @@ Expr *associated_value(Checker *c, const Node *n) {
         if (!item || !item->node) {
             return NULL;
         }
+        if (item->node->kind == N_EFFECT) {
+            const Token *id = token_of(n, R_NAME);
+            Function *value = named_method(item->value.trait->functions,
+                                           copy_text(c->arena, spelling(c->syntax, id)));
+            if (value && value->constant) {
+                return member_value(c, n, value, (Type){0});
+            }
+            check_error(c, base, "expected a value");
+            return make_expr(c, n, LITERAL, unknown, NULL);
+        }
         if (type_name(item)) {
             owner = named_type(c, item, base);
         } else if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
+            const bool indirect = c->indirect;
+            c->indirect = true;
             owner = declared_type(c, item, base);
+            c->indirect = indirect;
         }
     }
     if ((!owner.record || !owner.record->item) && owner.kind != SIGNED && owner.kind != UNSIGNED) {

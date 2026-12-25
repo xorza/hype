@@ -17,6 +17,8 @@ struct Item {
 
 typedef struct Deprecation Deprecation;
 void check_markers(Module *m, const Node *parent, const Node *n);
+bool program_marker(const Syntax *s, const Node *attr);
+void attach_marker(Module *m, const Node *declaration, const Node *attribute);
 bool deprecated_marker(const Syntax *s, const Node *attr);
 void deprecated_blocks(Module *m);
 void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
@@ -27,6 +29,7 @@ struct Scope {
     Checked *checked;
     Guard *guards;
     Deprecation *deprecated;
+    struct Marker *markers;
     Package *package;
     const LangItems *lang;
     Item *first;
@@ -34,15 +37,17 @@ struct Scope {
     size_t capacity;
 };
 
+void declare_options(Program *program);
+void set_options(Program *program);
 void resolve(Checked *checked);
 const Item *item_named(const Module *module, const char *name);
 const Item *lookup_item(Module *here, const Node *path);
 void check_name(Syntax *s, const Token *at, const char *name);
 void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous);
+Tag exposure_of_args(Generics args, Tag outer);
+Tag exposure_of_member(const Function *function);
 Tag exposed_by(Module *module, const Node *item, Tag outer);
 void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item);
 bool visible_from(const Module *from, const Module *owner, const Node *item);
-void check_default_visibility(Module *from, const Node *site, const Module *owner,
-                              const Member *field);
-void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared);

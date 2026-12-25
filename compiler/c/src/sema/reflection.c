@@ -1,4 +1,5 @@
 #include "reflection.h"
+#include "traits.h"
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -63,6 +64,10 @@ static bool chooses_instance(Checker *c, const Node *inner) {
 bool reflects(Checker *c, const Node *node) {
     if (node->kind == N_FIELD && parameter(c, required(node, R_BASE))) {
         const Text name = spelling(c->syntax, token_of(node, R_NAME));
+        if ((equals(name, "attr") || equals(name, "has")) &&
+            !bound_method(c, reflected_type(c, required(node, R_BASE)), token_of(node, R_NAME))) {
+            return true;
+        }
         if (equals(name, "fields") || equals(name, "variants") || equals(name, "name") ||
             equals(name, "is_number") || equals(name, "is_enum") || equals(name, "is_copy")) {
             return true;
@@ -146,13 +151,11 @@ static List reflected_list(Checker *c, const Node *n) {
         return (List){0};
     }
     if (fields && type.kind == ENUM_TYPE) {
-        check_error(c, n,
-                    combine(c->arena, "`", type.name,
-                            "` is an enum: which fields a value of it has, its variant says"));
-        return (List){.kind = INVALID_LIST};
-    }
-    if (!fields && type.kind != ENUM_TYPE) {
-        check_error(c, n, combine(c->arena, "`", type.name, "` has no variants: an enum has"));
+        diagnose(c->syntax,
+                 (Problem){.span = token_of(n, R_NAME)->span,
+                           .text = combine(
+                               c->arena, "`", type.name,
+                               "` is an enum: which fields a value of it has, its variant says")});
         return (List){.kind = INVALID_LIST};
     }
     List list = {.owner = type};
@@ -161,7 +164,7 @@ static List reflected_list(Checker *c, const Node *n) {
         list.count = type.record ? type.record->count : 0;
     } else {
         list.kind = VARIANT_LIST;
-        list.count = type.record->variant_count;
+        list.count = type.kind == ENUM_TYPE ? type.record->variant_count : 0;
     }
     return list;
 }
@@ -272,6 +275,86 @@ Expr *reflected_value(Checker *c, const Node *n) {
     return e;
 }
 
+static const char *field_argument(Checker *c, const Node *arg) {
+    const char *reflected = reflected_name(c, arg);
+    if (reflected) {
+        return reflected;
+    }
+    const Type text = reference_to(c->arena, SHARED_REF, primitive("Str"));
+    const Expr *value = check_as(c, arg, text, GIVEN);
+    if (!same_type(text, value->type)) {
+        return NULL;
+    }
+    if (value->kind != LITERAL) {
+        check_error(c, arg,
+                    "`field` takes a name known as the program is compiled, as a field's `name`");
+        return NULL;
+    }
+    return copy_text(c->arena, value->value.text);
+}
+
+static const char *variant_name(Arena *arena, Type owner, const Variant *variant) {
+    return combine(arena, owner.name, ".", variant->name);
+}
+
+static Expr *payload_field(Checker *c, const Node *n, const Expr *payload, const Turn *turn,
+                           const char *name) {
+    const Variant *variant = payload->value.variant;
+    if (turn &&
+        (!same_type(turn->value.owner, payload->type) || turn->value.field->variant != variant)) {
+        const char *source = turn->value.field->variant ? variant_name(c->arena, turn->value.owner,
+                                                                       turn->value.field->variant)
+                                                        : turn->value.owner.name;
+        const char *start =
+            combine(c->arena, "this reads a field of `", source, "`, and the value is of `");
+        check_error(c, n,
+                    combine(c->arena, start, variant_name(c->arena, payload->type, variant),
+                            "`: `field` reads one by its name"));
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    for (const Expr *part = payload->first; part; part = part->next) {
+        if (!strcmp(part->label->name, name)) {
+            Binding *binding = part->value.binding;
+            Expr *e = make_expr(c, n, BINDING, binding->type, NULL);
+            e->value.binding = binding;
+            return same_type(binding->type, part->label->type) ? e : deref(c, n, e);
+        }
+    }
+    const char *start =
+        combine(c->arena, "`", variant_name(c->arena, payload->type, variant), "` has no field `");
+    check_error(c, required(n, R_ARGS), combine(c->arena, start, name, "`"));
+    return make_expr(c, n, LITERAL, unknown, NULL);
+}
+
+static Expr *projection(Checker *c, const Node *n, Expr *value, const Member *field) {
+    if (field->declaration) {
+        const size_t before = c->syntax->error_count;
+        check_field_visibility(c, value->type, field, span_of(n), IMPLICIT_FIELD);
+        if (c->syntax->error_count != before) {
+            return make_expr(c, n, LITERAL, unknown, NULL);
+        }
+    }
+    Expr *e = make_expr(c, n, PROJECT, field->type, value);
+    e->value.member = field;
+    return e;
+}
+
+Expr *field_by_name(Checker *c, const Node *n, Expr *value) {
+    const Node *arg = required(n, R_ARGS);
+    const char *name = field_argument(c, arg);
+    if (!name) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    value = auto_deref(c, value);
+    const Member *field = member_of(value->type, name);
+    if (!field) {
+        const char *start = combine(c->arena, "`", value->type.name, "` has no field `");
+        check_error(c, arg, combine(c->arena, start, name, "`"));
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    return projection(c, n, value, field);
+}
+
 Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     const Node *base = required(callee, R_BASE);
     const Node *arg = child(n, R_ARGS);
@@ -288,54 +371,40 @@ Expr *reflected_call(Checker *c, const Node *n, const Node *callee) {
     if (!arg || arg->next) {
         return NULL;
     }
-    const Member *field = NULL;
-    const char *name = NULL;
-    const Turn *turn = NULL;
-    if (property(c, callee, "get")) {
-        turn = turn_named(c, arg);
-        if (!turn || !turn->value.field) {
-            return NULL;
-        }
-        field = turn->value.field;
-        name = field->name;
-    } else if (property(c, callee, "field")) {
-        name = reflected_name(c, arg);
-        if (!name) {
-            return NULL;
-        }
-    } else {
+    if (property(c, callee, "attr") || property(c, callee, "has")) {
+        return marker_call(c, n, callee, arg);
+    }
+    const Turn *turn = property(c, callee, "get") ? turn_named(c, arg) : NULL;
+    const Member *field = turn ? turn->value.field : NULL;
+    if (!field && !property(c, callee, "field")) {
         return NULL;
     }
-    if (field && field->variant && base->kind == N_NAME) {
-        for (Binding *b = c->bindings; b; b = b->outer) {
-            if (b->at == NULL || b->payload != field || !ident(c, base, b->name)) {
-                continue;
-            }
-            Expr *e = make_expr(c, n, BINDING, b->type, NULL);
-            e->value.binding = b;
-            return same_type(e->type, field->type) ? e : deref(c, n, e);
+    if (base->kind == N_NAME) {
+        const Binding *binding =
+            local_binding(c, copy_text(c->arena, spelling(c->syntax, base->first)));
+        if (binding && binding->payload &&
+            !(c->function->constant && binding->function != c->function)) {
+            const char *name = field ? field->name : field_argument(c, arg);
+            return name ? payload_field(c, n, binding->payload, turn, name)
+                        : make_expr(c, n, LITERAL, unknown, NULL);
         }
+    }
+    if (!field) {
+        return NULL;
     }
     Expr *value = auto_deref(c, check_as(c, base, unknown, PLACE));
     if (value->type.kind == UNKNOWN) {
         return value;
     }
-    if (turn && !same_type(value->type, turn->value.owner)) {
-        const char *start = combine(c->arena, "this reads a field of `", turn->value.owner.name,
-                                    "`, and the value is `");
+    if (!same_type(value->type, turn->value.owner) || field->variant) {
+        const char *source = field->variant
+                                 ? variant_name(c->arena, turn->value.owner, field->variant)
+                                 : turn->value.owner.name;
+        const char *start =
+            combine(c->arena, "this reads a field of `", source, "`, and the value is `");
         check_error(c, n,
                     combine(c->arena, start, value->type.name, "`: `field` reads one by its name"));
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
-    if (!field) {
-        field = member_of(value->type, name);
-    }
-    if (!field) {
-        const char *start = combine(c->arena, "`", value->type.name, "` has no field `");
-        check_error(c, arg, combine(c->arena, start, name, "`"));
-        return make_expr(c, n, LITERAL, unknown, NULL);
-    }
-    Expr *e = make_expr(c, n, PROJECT, field->type, value);
-    e->value.member = field;
-    return e;
+    return projection(c, n, value, field);
 }

@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "instance.h"
 #include "traits.h"
 #include <string.h>
@@ -9,6 +10,9 @@ struct Associated {
     Associated *next;
 };
 
+const char *projection_name(const Parameter *p) {
+    return p->projection->name;
+}
 Type projection_owner(const Parameter *p) {
     return p->projection->goal.args.args[0].type;
 }
@@ -31,7 +35,10 @@ static Type project_type(const Bound *goal, const char *name, const Node *node) 
     Arena *arena = m->syntax.arena;
     for (const Associated *a = trait->projections; a; a = a->next) {
         if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
-            return (Type){.name = a->value.name, .kind = TYPE_PARAM, .parameter = &a->value};
+            return (Type){.name = a->value.name,
+                          .kind = TYPE_PARAM,
+                          .parameter = &a->value,
+                          .variable = open_argument(a->goal.args)};
         }
     }
     const Type type = goal->args.args[0].type;
@@ -48,7 +55,10 @@ static Type project_type(const Bound *goal, const char *name, const Node *node) 
                  .syntax = &m->syntax,
                  .generics = goal->args};
     associated_bounds(&c, &a->value, node);
-    return (Type){.name = a->value.name, .kind = TYPE_PARAM, .parameter = &a->value};
+    return (Type){.name = a->value.name,
+                  .kind = TYPE_PARAM,
+                  .parameter = &a->value,
+                  .variable = open_argument(a->goal.args)};
 }
 static Association *binding(const Implementation *impl, const char *name) {
     for (Association *b = impl->associated; b; b = b->next) {
@@ -95,6 +105,8 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                  .syntax = &m->syntax,
                  .generics = impl->generics,
                  .function = &owner,
+                 .exposure = exposure_of_args(impl->header.args,
+                                              tag_of(impl->header.trait->item->node, R_VISIBILITY)),
                  .associated_value = value};
     assoc->type = type_expression(&c, value);
     assoc->resolving = false;
@@ -108,7 +120,8 @@ Type impl_type(const Implementation *impl, Association *assoc) {
 Type associated_type(Checker *c, Type base, const Node *path) {
     const Token *at = token_of(path, R_NAME);
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
-    const bool self = equals(spelling(c->syntax, path->first), "Self");
+    const bool self =
+        required(path, R_BASE)->kind == N_NAME && equals(spelling(c->syntax, path->first), "Self");
     if (self && c->function && c->function->implementation) {
         const Implementation *impl = c->function->implementation;
         Association *a = binding(impl, name);
@@ -121,7 +134,7 @@ Type associated_type(Checker *c, Type base, const Node *path) {
     } else if (base.kind == TYPE_PARAM) {
         const Bound *found = NULL;
         const Node *node = NULL;
-        for (const Bound *b = base.parameter->bounds; b; b = b->next) {
+        for (const Bound *b = bounds_of(c, base); b; b = b->next) {
             const Node *item = declaration(b->trait, name);
             if (item) {
                 if (found) {
@@ -137,6 +150,10 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             }
         }
         if (found) {
+            if (found->trait->lang == LI_INTO_ITERATOR &&
+                select_impl(c->arena, found).kind == BUILT_IN) {
+                return base;
+            }
             return project_type(found, name, node);
         }
     } else {
@@ -159,8 +176,11 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
         return unknown;
     }
     const Type type = goal.args.args[0].type;
+    if (type.kind == INFER_TYPE || unbound_number(type)) {
+        return project_type(&goal, a->name, param->node);
+    }
     const Selection selected = select_impl(arena, &goal);
-    if (selected.kind == ASSUMED) {
+    if (selected.kind == ASSUMED || (selected.kind == MISSING && open_argument(goal.args))) {
         return project_type(&goal, a->name, param->node);
     }
     if (selected.kind == BUILT_IN) {

@@ -35,12 +35,11 @@ Expr *check_condition(Checker *c, const Node *n, bool guarded) {
         value = pattern_subject(c, value);
     }
     const size_t before = c->syntax->error_count;
+    const size_t variants = c->variant_patterns;
     Expr *pat = check_pattern(c, required(n, R_PATTERN), value, outer);
     pat->next = value;
     Expr *e = make_expr(c, n, IS, boolean, pat);
-    const Node *pattern = required(n, R_PATTERN);
-    e->value.arm.looped =
-        pattern->kind == N_CALL && turn_named(c, required(pattern, R_CALLEE)) != NULL;
+    e->value.arm.looped = c->variant_patterns != variants;
     if (value->type.kind != UNKNOWN && c->syntax->error_count == before) {
         check_cases(c, e);
     }
@@ -87,7 +86,11 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
         tail = &(*tail)->next;
     }
     const Turn *saved = c->turn;
+    const size_t before_arms = c->syntax->error_count;
     const Expansion items = expand_list(c, arms, R_ARMS);
+    if (before_arms != c->syntax->error_count) {
+        complete = false;
+    }
     if (needs_ownership) {
         bool *split = NEW(c->arena, bool, arity);
         for (size_t i = 0; i < arity; i++) {
@@ -147,10 +150,8 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             continue;
         }
         Expr *branch = make_expr(c, arm, ARM, unknown, NULL);
-        if (it.selected && it.turn != saved) {
-            looped = true;
-        }
         branch->value.arm.looped = looped;
+        const size_t variants = c->variant_patterns;
         if (it.selected) {
             *tail = branch;
             tail = &branch->next;
@@ -165,9 +166,14 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             parts = &(*parts)->next;
             value = value->next;
         }
+        if (it.selected && (c->variant_patterns != variants ||
+                            (it.turn != saved && (!it.next || it.next->turn == saved)))) {
+            looped = true;
+        }
         if (before != c->syntax->error_count) {
             for (const Expr *p = branch->first; p; p = p->next) {
-                if (p->kind != ALTERNATIVE) {
+                if (p->kind != ALTERNATIVE || p->type.kind == UNKNOWN ||
+                    c->variant_patterns != variants) {
                     complete = false;
                     break;
                 }

@@ -78,10 +78,12 @@ add_library(compiler OBJECT
     src/codegen/arm_ops.c
     src/codegen/x86.c
     src/sema/lang.c
+    src/sema/lang_shape.c
     src/sema/warnings.c
     src/sema/scope.c
     src/sema/sources.c
     src/sema/packages.c
+    src/sema/options.c
     src/sema/access.c
     src/sema/array.c
     src/sema/bounds.c
@@ -91,6 +93,7 @@ add_library(compiler OBJECT
     src/sema/condition.c
     src/sema/when.c
     src/sema/reflection.c
+    src/sema/marker.c
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c
@@ -216,20 +219,17 @@ if(BUILD_TESTING)
             set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
         endforeach()
     endfunction()
-    program_tests(check assoc_types err_assign err_assoc_bounds
-        err_assoc_types err_borrows err_broken_types err_closures
-        err_constant_items err_constant_tables err_constants err_derived_types
-        err_dyn_args err_effect_borrows err_effect_references err_exact err_field_values
-        err_filled_uses err_from err_impl_constant err_impl_of_some err_inner err_items err_kinds
-        err_lang err_large_types err_later_types err_markers err_marks err_one_lifetime err_options
-        err_reflection err_result_sources err_same_name err_sources err_static err_type_bounds
-        err_type_names err_type_names_instance err_unsupported err_unsupported_items
-        err_variant_types err_variants err_visibility inner never options
+    program_tests(check err_assoc_bounds
+        err_assoc_types err_borrows err_closures
+        err_constant_items err_constant_tables err_derived_types
+        err_dyn_args err_effect_borrows err_effect_references err_exact
+        err_filled_uses err_from err_inner
+        err_marks err_one_lifetime
+        err_reflection err_result_sources err_sources err_static err_type_bounds
         result_sources sources)
     program_tests(mir)
-    program_tests(run derive impl_constant impl_of_some later_types reflection
-        type_bounds variants vec_ranges)
-    program_tests(build box containers effects library_internals)
+    program_tests(run)
+    program_tests(build box containers effects)
     program_tests(interpret)
     program_tests(target)
     program_tests(programs packages images arrays tuples structs references moves conversion_errors

@@ -71,6 +71,13 @@ size_t field_count(const Expr *e) {
     if (type.kind == ARRAY_TYPE) {
         return type.count;
     }
+    if (type.kind == NEVER) {
+        size_t count = 0;
+        for (const Expr *field = e->first; field; field = field->next) {
+            ++count;
+        }
+        return count;
+    }
     assert(type.record);
     return type.record->count;
 }

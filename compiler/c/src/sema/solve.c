@@ -214,6 +214,15 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
 
 static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
+    if (goal->trait->lang == LI_INTO_ITERATOR) {
+        const Item *item = goal->trait->checked->lang.items[LI_ITERATOR];
+        if (item && item->value.trait && item->value.trait->generics.count == 1) {
+            const Bound iter = goal_for(arena, item->value.trait, type);
+            if (solve(arena, &iter, depth + 1).kind != MISSING) {
+                return (Selection){.kind = BUILT_IN};
+            }
+        }
+    }
     if (type.kind == DYN_TYPE) {
         const Bound *bound = dynamic_bound(type, goal->trait);
         if (bound) {
@@ -299,6 +308,9 @@ const Selection *known_solution(const Bound *goal) {
     return NULL;
 }
 static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
+    if (argument_types(goal->args) > TYPE_LIMIT) {
+        return (Selection){.reason = GOAL_TOO_LARGE};
+    }
     if (depth > DEPTH_LIMIT) {
         return (Selection){.reason = TOO_DEEP};
     }
@@ -374,12 +386,7 @@ bool builtin_overlap(const Implementation *impl) {
     return provided(lang, sample);
 }
 const char *bound_name(Arena *arena, const Bound *bound) {
-    Generics args = bound->args;
-    assert(args.count);
-    --args.count;
-    ++args.args;
-    ++args.params;
-    return instance_name(arena, bound->trait->item->name, args);
+    return instance_name(arena, bound->trait->item->name, trait_arguments(bound));
 }
 
 bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
@@ -404,14 +411,15 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                                     "` does not implement `");
         problem.text = combine(c->arena, start, bound_name(c->arena, failed),
                                "`: an operation of the effect changes what implements it");
-    } else if (result.reason == TOO_DEEP || result.reason == OPEN_FIELDS) {
+    } else if (result.reason != NO_PROOF) {
         const char *start =
-            combine(c->arena, result.reason == TOO_DEEP ? "finding whether `" : "whether `",
+            combine(c->arena, result.reason == OPEN_FIELDS ? "whether `" : "finding whether `",
                     type.name, "` implements `");
-        problem.text = combine(c->arena, start, bound_name(c->arena, failed),
-                               result.reason == TOO_DEEP
-                                   ? "` follows more than 128 impls"
-                                   : "` is not known here: which fields it has, its arguments say");
+        const char *reason = result.reason == TOO_DEEP ? "` follows more than 128 impls"
+                             : result.reason == GOAL_TOO_LARGE
+                                 ? "` asks it of one written with more than 65536 types"
+                                 : "` is not known here: which fields it has, its arguments say";
+        problem.text = combine(c->arena, start, bound_name(c->arena, failed), reason);
     } else if (thread_trait(failed->trait->lang) &&
                (type.kind == DYN_TYPE || type.kind == FUNCTION_TYPE)) {
         problem.text = combine(c->arena, problem.text, ", as it does not end with `+ ",

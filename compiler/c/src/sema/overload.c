@@ -116,7 +116,8 @@ static Type rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
             continue;
         }
         const Type ty = substitute(c->arena, args, header.args[1].type);
-        if (lang == LI_INDEX && (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : range(ty))) {
+        if (lang == LI_INDEX &&
+            (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : at->kind == N_INT && range(ty))) {
             continue;
         }
         if (found.kind != UNKNOWN) {
@@ -142,6 +143,9 @@ static Expr *operator_argument(Checker *c, const Node *n, Type want) {
 
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index) {
     const Type owner = base->type;
+    if (!known_for(c, owner, LI_INDEX, base->node)) {
+        return make_expr(c, n, INDEX, unknown, base);
+    }
     Expr *place = borrow(c, base->node, base, SHARED_REF);
     Type want = rhs_hint(c, LI_INDEX, owner, index);
     Expr *value = operator_argument(c, index, want);
@@ -171,6 +175,9 @@ Expr *mutable_index(Checker *c, Expr *call) {
 
 Expr *negate_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
+    if (!known_for(c, type, LI_NEG, arg->node)) {
+        return make_expr(c, n, CALL, unknown, arg);
+    }
     Expr *value = given(c, arg, type, GIVEN);
     Function *method = operator_method(c, n, operators[V_NEG], type, unknown);
     return call_expr(c, n, method, value);
@@ -181,6 +188,9 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Operator op = operators[tag];
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
+    if (!known_for(c, type, op.lang, left->node)) {
+        return make_expr(c, n, CALL, unknown, left);
+    }
     if (!op.name) {
         check_error(c, left->node,
                     combine(c->arena, "this operator does not take `", type.name, "`"));
@@ -279,7 +289,7 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Lang lang = f->trait->lang;
-    if (lang < LI_ADD || lang > LI_ORD) {
+    if (lang != LI_INTO_ITERATOR && (lang < LI_ADD || lang > LI_ORD)) {
         return false;
     }
     Bound goal = {.trait = f->trait, .args = f->generics};
@@ -289,6 +299,17 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Text name = spelling(&f->module->syntax, token_of(f->node, R_NAME));
+    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
+    if (lang == LI_INTO_ITERATOR) {
+        if (call->arity != 1 || !equals(name, "into_iter")) {
+            return false;
+        }
+        const Instruction value = {
+            .kind = COPY, .at = call->at, .dest = call->dest, .left = call->args[0]};
+        BasicBlock *first = assign_operator(&builder, value, call->target);
+        *call = (Instruction){.kind = GOTO, .target = first};
+        return true;
+    }
     const bool cmp = lang == LI_ORD && equals(name, "cmp");
     Tag tag = V_PRIVATE;
     for (Tag op = V_NEG; op <= V_SHR_ASSIGN; op++) {
@@ -300,7 +321,6 @@ bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
     if ((!cmp && tag == V_PRIVATE) || call->arity != (tag == V_NEG ? 1U : 2U)) {
         return false;
     }
-    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
     Instruction value = {
         .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .left = call->args[0]};
     if (tag != V_NEG) {

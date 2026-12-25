@@ -96,6 +96,44 @@ static const char *privacy(Arena *arena, const Module *owner, Tag visible) {
     }
     return "` is private to its module";
 }
+static Tag with_item(const Item *item, Tag outer) {
+    const Tag visible = tag_of(item->node, R_VISIBILITY);
+    return visible < outer ? visible : outer;
+}
+static Tag exposure_of_type(Type type, Tag outer) {
+    if (type.element) {
+        return exposure_of_type(*type.element, outer);
+    }
+    if (type.dynamic) {
+        return exposure_of_args(trait_arguments(type.dynamic),
+                                with_item(type.dynamic->trait->item, outer));
+    }
+    if (type.signature) {
+        const Function *f = type.signature;
+        outer = exposure_of_type(f->result, outer);
+        for (size_t i = 0; i < f->arity; i++) {
+            outer = exposure_of_type(f->params[i].type, outer);
+        }
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; i++) {
+            outer = exposure_of_type(type.record->members[i].type, outer);
+        }
+    } else if (type.record && type.record->item) {
+        return exposure_of_args(type.record->generics, with_item(type.record->item, outer));
+    }
+    return outer;
+}
+Tag exposure_of_args(Generics args, Tag outer) {
+    for (size_t i = 0; i < args.count && outer > V_PRIVATE; i++) {
+        outer = exposure_of_type(args.args[i].type, outer);
+    }
+    return outer;
+}
+Tag exposure_of_member(const Function *function) {
+    return function->effect_owner ? with_item(function->effect_owner->item, V_EXPORTED)
+                                  : exposure_of_type(function->owner, V_EXPORTED);
+}
 Tag exposed_by(Module *module, const Node *item, Tag outer) {
     Tag visible = tag_of(item, R_VISIBILITY);
     if (visible == V_PARENT && !parent(module).length) {
@@ -134,7 +172,7 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
                           .text = combine(s->arena, start, ", and what is `",
                                           combine(s->arena, name, "` names it", "")),
                           .note_file = &item->module->syntax.file,
-                          .note_span = item->at->span,
+                          .note_span = token_of(item->node, R_NAME)->span,
                           .note = "declared here"});
 }
 bool visible_from(const Module *from, const Module *owner, const Node *item) {
@@ -149,23 +187,32 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
     }
     return false;
 }
-void check_default_visibility(Module *from, const Node *site, const Module *owner,
-                              const Member *field) {
+bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
+                            FieldAccess access) {
+    const Module *owner = type.record->item->module;
+    const Module *from = c->module;
+    const Function *body = c->function;
+    if (body && body->default_of && same_type(type, body->owner)) {
+        from = body->default_of->module;
+    }
     if (!visible_from(from, owner, field->declaration)) {
-        Syntax *s = &from->syntax;
+        Syntax *s = c->syntax;
         const Tag visible = tag_of(field->declaration, R_VISIBILITY);
-        diagnose(s, (Problem){.span = span_of(site),
-                              .text = combine(s->arena, "the field `", field->name,
+        const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
+        diagnose(s, (Problem){.span = at,
+                              .text = combine(s->arena, prefix, field->name,
                                               privacy(s->arena, owner, visible)),
                               .note_file = &owner->syntax.file,
                               .note_span = field->at->span,
                               .note = "declared here"});
+        return false;
     }
+    return true;
 }
-void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared) {
     if (visible_from(from, owner, item)) {
-        return;
+        return true;
     }
     const Tag visible = tag_of(item, R_VISIBILITY);
     Syntax *s = &from->syntax;
@@ -175,6 +222,7 @@ void check_visibility(Module *from, const Token *at, const Module *owner, const 
                      .note_file = &owner->syntax.file,
                      .note_span = declared->span,
                      .note = "declared here"});
+    return false;
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {
     Syntax *s = &from->syntax;
@@ -196,15 +244,15 @@ const Item *lookup_item(Module *here, const Node *path) {
         return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
                             "this names");
     }
-    if (!item) {
+    if (!item && (path->kind != N_FIELD || implicit_variant(spelling(s, path->first)) == LI_NONE)) {
         named(s, path->first, name, "` is not declared");
         return NULL;
     }
-    if (path->kind == N_NAME || !item->node) {
+    if (item && (path->kind == N_NAME || !item->node)) {
         check_available(here, path->last, item->module, item->node);
         return item;
     }
-    if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
+    if (item && path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
         item->node->kind == N_FILE) {
         const Item *member = item_of(here, item->module, token_of(path, R_NAME));
         if (member) {
@@ -214,8 +262,7 @@ const Item *lookup_item(Module *here, const Node *path) {
     }
     const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
     const Span span = span_of(root);
-    const char *prefix =
-        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    const char *prefix = copy_text(s->arena, span_text(s, span));
     diagnose(s,
              (Problem){.span = span,
                        .text = combine(s->arena, "`", prefix,
@@ -340,12 +387,16 @@ static void collect(LangItems *lang, Package *package, Module *m) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
             continue;
         }
-        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM && n->kind != N_TRAIT &&
-            n->kind != N_COMPTIME_LET && n->kind != N_EFFECT) {
-            if (!package->embedded) {
-                diagnose(s, (Problem){.span = span_of(n),
-                                      .text = "the C bootstrap does not check this yet"});
-            }
+        if (n->kind == N_LET) {
+            diagnose(s, (Problem){.span = span_of(n),
+                                  .text = "a binding outside a function is `comptime`: a program "
+                                          "has no global state"});
+            continue;
+        }
+        if (n->kind == N_ASSOC_TYPE) {
+            diagnose(s, (Problem){.span = span_of(n),
+                                  .text = "an associated type is a trait's or an impl's of one: "
+                                          "`comptime Name = …` names a type"});
             continue;
         }
         Item *item = insert(m, token_of(n, R_NAME));
@@ -391,6 +442,7 @@ void resolve(Checked *checked) {
             m->scope->checked = checked;
         }
     }
+    set_options(program);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             imports(program, m);

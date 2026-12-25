@@ -72,6 +72,9 @@ static const Spec specs[LI_COUNT] = {
     [LI_PARSE_ERROR] = {"parse_error", "ParseError", N_ENUM},
     [LI_PARSE_NUMBER] = {"parse_number", NULL, N_FN},
 };
+const char *lang_label(Lang kind) {
+    return specs[kind].marker;
+}
 Lang implicit_type(const char *name) {
     if (!strcmp(name, "Option")) {
         return LI_OPTION;
@@ -95,8 +98,7 @@ Lang implicit_variant(Text name) {
 }
 void unknown_marker(Syntax *s, const Node *attr) {
     const Span span = span_of(attr);
-    const char *name =
-        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    const char *name = copy_text(s->arena, span_text(s, span));
     diagnose(s, (Problem){
                     .span = span,
                     .text = combine(

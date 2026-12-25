@@ -138,6 +138,25 @@ static void check_header(Checker *c, const Implementation *impl) {
                     combine(c->arena, prefix, trait->item->name,
                             "` takes no such type: a trait that does is marked `@unsized`"));
     }
+    const Item *iterator = c->checked->lang.items[LI_ITERATOR];
+    if (trait->lang == LI_INTO_ITERATOR && iterator && iterator->value.trait &&
+        iterator->value.trait->generics.count == 1) {
+        for (const Implementation *it = iterator->value.trait->impls; it; it = it->next) {
+            if (matches_header(c->arena, it, header->args) ||
+                matches_header(c->arena, impl, it->header.args)) {
+                diagnose(
+                    c->syntax,
+                    (Problem){
+                        .span = span_of(at),
+                        .text = "this impl of `IntoIterator` fits an iterator, which is made one "
+                                "by itself: another way through its values is a method with a name",
+                        .note_file = &it->module->syntax.file,
+                        .note_span = span_of(it->header.at),
+                        .note = "it is an iterator by this"});
+                break;
+            }
+        }
+    }
     if (builtin_overlap(impl)) {
         check_error(c, at,
                     combine(c->arena, "this impl of `", bound_name(c->arena, header),
@@ -228,7 +247,7 @@ static bool same_signature(Arena *arena, const Function *f, const Function *decl
         }
     }
     const Type result = substitute(arena, g, decl->result);
-    if (result.kind != UNKNOWN && f->result.kind != UNKNOWN && !same_type(result, f->result)) {
+    if (result.kind != UNKNOWN && !same_type(result, f->result)) {
         return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {
@@ -253,7 +272,8 @@ static void check_method(Checker *c, Function *f) {
         return;
     }
     signature(c->checked, decl);
-    if (!decl->result.name || !f->result.name) {
+    if ((f->invalid && (f->result.kind != UNKNOWN || f->invalid_value)) || decl->invalid ||
+        !decl->result.name || !f->result.name) {
         return;
     }
     const bool unsafe_fn = tag_of(f->node, R_SAFETY) == V_UNSAFE;
@@ -282,7 +302,7 @@ static void check_items(Checker *c, const Implementation *impl) {
     const Item *item = trait->item;
     const Node *items = impl->node->kind == N_IMPL ? child(impl->node, R_ITEMS) : NULL;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-        if (n->kind != N_ASSOC_TYPE && (n->kind != N_FN || child(n, R_BODY))) {
+        if (n->kind != N_ASSOC_TYPE && n->kind != N_FN) {
             continue;
         }
         const Token *at = token_of(n, R_NAME);
@@ -295,7 +315,19 @@ static void check_items(Checker *c, const Implementation *impl) {
             }
             it = it->next;
         }
-        if (!it) {
+        if (!it && n->kind == N_FN && child(n, R_BODY)) {
+            Function *method = method_of(trait, name);
+            if (method && !impl->generics.count) {
+                signature(c->checked, method);
+                if (method->index == SIZE_MAX) {
+                    enqueue(c->checked, method);
+                }
+                DefaultTaken *taken = NEW(c->arena, DefaultTaken, 1);
+                *taken =
+                    (DefaultTaken){.impl = impl, .method = method, .next = c->checked->defaults};
+                c->checked->defaults = taken;
+            }
+        } else if (!it) {
             diagnose(c->syntax,
                      (Problem){.span = span_of(impl->header.at),
                                .text = combine(c->arena, "the impl lacks `", name,

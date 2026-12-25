@@ -7,6 +7,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
+use core.iter.Iterator
 use core.ops.Add
 use core.vec.Vec
 use std.out.Out
@@ -190,10 +191,37 @@ fn code(of: Result[i32, Big]) -> i32 {
     }
 }
 
+struct Slot[T] { index: usize }
+
+impl[T] Eq for Slot[T] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.index == other.index
+    }
+}
+
+impl[T] Slot[T] {
+    fn field(self: &Self, offset: usize) -> usize {
+        self.index + offset
+    }
+}
+
+fn end[T](items: &[T]) -> Slot[T] {
+    Slot(index: items.len())
+}
+
+fn inferred(heap: Heap) -> i32 {
+    mut slots = (0_usize..3).map(|_| None).collect(heap)
+    let empty = end(&[])
+    let first: Slot[u8] = Slot(index: 0)
+    slots[first.field(1)] = Some(42_i32)
+    if empty == first { slots[1] else { 0 } } else { -1 }
+}
+
 fn main(heap: Heap)
         uses Out {
     Out.print("${stated(heap)} ${other(heap)}")
     Out.print("${operators(heap)} ${closures(heap)} ${chained(heap)}")
     Out.print("${held(returned(heap, 0))} ${held(returned(heap, 1))} ${held(returned(heap, 2))}")
     Out.print("${code(converted(heap))} ${code(passed_on(heap))}")
+    Out.print("${inferred(heap)}")
 }

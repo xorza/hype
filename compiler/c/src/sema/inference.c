@@ -233,6 +233,147 @@ bool equate(Type left, Type right) {
     return unify(left, right, 0, ASSIGN_TYPES);
 }
 
+void type_needed(Checker *c, Type type, const Node *at) {
+    check_error(c, at, "nothing before this states its type: write it where the value is made");
+    Variable *v = type.variable;
+    if (v && !v->assigned.name && v->value.type.kind == UNKNOWN) {
+        v->assigned = (Type){.name = "?"};
+    }
+}
+
+bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
+    if (type.kind != TYPE_PARAM || !type.variable) {
+        return true;
+    }
+    if (trait != LI_NONE) {
+        for (const Bound *b = bounds_of(c, type); b; b = b->next) {
+            if (b->trait->lang == trait) {
+                return true;
+            }
+        }
+    }
+    type_needed(c, type, at);
+    return false;
+}
+
+bool unresolved_projection(Type type) {
+    if (!type.variable) {
+        return false;
+    }
+    if (type.kind == TYPE_PARAM) {
+        return type.parameter->projection != NULL;
+    }
+    if (type.element) {
+        return unresolved_projection(*type.element);
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = type.signature;
+        for (size_t i = 0; i < f->arity; ++i) {
+            if (unresolved_projection(f->params[i].type)) {
+                return true;
+            }
+        }
+        return unresolved_projection(f->result);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < type.record->count; ++i) {
+            if (unresolved_projection(type.record->members[i].type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (type.record || type.dynamic) {
+        Generics args = type.record ? type.record->generics : type.dynamic->args;
+        for (size_t i = type.dynamic ? 1U : 0U; i < args.count; ++i) {
+            if (unresolved_projection(args.args[i].type)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// An associated type does not determine the arguments of its owner. Its
+// bounds hold now, but a later line may select the impl and therefore its type.
+typedef struct Obligation Obligation;
+struct Obligation {
+    const Node *node;
+    Type want;
+    union {
+        Type found;
+        Expr *value;
+    } input;
+    enum { TYPE_EQUALITY, VALUE_USE } kind;
+    LateUse use;
+    Obligation *next;
+};
+
+static void remember(Checker *c, Obligation value) {
+    Obligation *pending = NEW(c->arena, Obligation, 1);
+    value.next = c->function->obligations;
+    *pending = value;
+    c->function->obligations = pending;
+}
+
+void delay_use(Checker *c, LateUse use, Expr *value, Type want) {
+    remember(c, (Obligation){.kind = VALUE_USE,
+                             .node = value->node,
+                             .input.value = value,
+                             .want = want,
+                             .use = use});
+}
+void delay_type(Checker *c, const Node *n, Type want, Type found) {
+    remember(c, (Obligation){.kind = TYPE_EQUALITY, .node = n, .input.found = found, .want = want});
+}
+
+static void apply_use(Checker *c, const Obligation *pending, Type want) {
+    Expr *slot = pending->input.value;
+    if (slot->type.variable) {
+        return;
+    }
+    Expr *input = NEW(c->arena, Expr, 1);
+    *input = *slot;
+    input->next = NULL;
+    input->label = NULL;
+    Expr *result = pending->use == WRAP_RESULT ? returned(c, input, want)
+                   : pending->use == CONVERT_ERROR
+                       ? convert_error(c, pending->node, want, input)
+                       : given(c, input, want, pending->use == GIVE_VALUE ? GIVEN : RETURNED);
+    if (pending->use == WRAP_RESULT) {
+        require_type(c, pending->node, want, result->type);
+    }
+    result->next = slot->next;
+    result->label = slot->label;
+    *slot = *result;
+}
+
+static void obligations(Checker *c, Function *f) {
+    Obligation *first = NULL;
+    while (f->obligations) {
+        Obligation *p = f->obligations;
+        f->obligations = p->next;
+        p->next = first;
+        first = p;
+    }
+    Checker body = *c;
+    body.function = f;
+    for (const Obligation *p = first; p; p = p->next) {
+        const Type want = resolve_type(c->arena, p->want);
+        if (want.variable) {
+            continue;
+        }
+        if (p->kind == TYPE_EQUALITY) {
+            const Type actual = resolve_type(c->arena, p->input.found);
+            if (!actual.variable) {
+                require_type(&body, p->node, want, actual);
+            }
+        } else {
+            apply_use(&body, p, want);
+        }
+    }
+}
+
 static void settle_expr(Checker *c, Expr *expr) {
     const bool pending = expr->kind == ERASE && (expr->type.variable || expr->first->type.variable);
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
@@ -336,6 +477,7 @@ void settle_body(Checker *c) {
     }
     if (solved && !root_fn->invalid) {
         settle_expr(c, root_fn->body);
+        obligations(c, root_fn);
     }
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
         if (!solved || root_fn->invalid) {
@@ -356,5 +498,6 @@ void settle_body(Checker *c) {
         }
         f->callable = resolve_type(c->arena, f->callable);
         settle_expr(c, f->body);
+        obligations(c, f);
     }
 }

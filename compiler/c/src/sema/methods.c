@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "inference.h"
 #include "instance.h"
 #include "traits.h"
 #include <string.h>
@@ -28,6 +29,22 @@ Function *associated_item(const Checked *checked, Type type, const char *name) {
     return NULL;
 }
 
+bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g) {
+    const Type expected = substitute(c->arena, g, f->owner);
+    if (equate(expected, owner)) {
+        return true;
+    }
+    const char *name = copy_text(c->arena, spelling(c->syntax, id));
+    const char *start = combine(c->arena, "`", name, "` is declared for `");
+    const char *middle = combine(c->arena, start, f->owner.name, "`, not for `");
+    diagnose(c->syntax,
+             (Problem){.span = id->span,
+                       .text = combine(c->arena, middle, resolve_type(c->arena, owner).name, "`"),
+                       .note_file = &f->module->syntax.file,
+                       .note_span = token_of(f->node, R_NAME)->span,
+                       .note = "declared here"});
+    return false;
+}
 Function *method_named(const Checked *checked, Type type, const char *name) {
     Function *f = associated_item(checked, type, name);
     return f && !f->constant ? f : NULL;
@@ -84,15 +101,21 @@ static void methods(Checker *c, const Node *block) {
         return;
     }
     const Node *ty = required(block, R_TY);
+    const size_t before_mark = c->syntax->error_count;
     const ImplMark mark = impl_mark(c->syntax, block);
+    if (before_mark != c->syntax->error_count) {
+        return;
+    }
     const bool builtin = mark != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
-    c->indirect = library;
+    c->reading_header = true;
+    c->indirect = true;
     const Item *target = path_item(c->module, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
     Type owner = effect ? (Type){0} : type_expression(c, ty);
     c->indirect = false;
+    c->reading_header = false;
     if (tag_of(block, R_SAFETY) == V_UNSAFE) {
         check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
     }
@@ -197,10 +220,15 @@ static void methods(Checker *c, const Node *block) {
             continue;
         }
         check_name(c->syntax, at, name);
-        const Variant *variant = record ? variant_named(record, name) : NULL;
-        if (variant) {
-            redeclared(c->syntax, at, name, variant->at);
-            continue;
+        if (record && item->node->kind == N_ENUM) {
+            const Node *v = child(item->node, R_VARIANTS);
+            while (v && !equals(spelling(c->syntax, token_of(v, R_NAME)), name)) {
+                v = v->next;
+            }
+            if (v) {
+                redeclared(c->syntax, at, name, token_of(v, R_NAME));
+                continue;
+            }
         }
         // Every integer shares one method namespace.
         const Type lookup = mark == INTEGER_IMPL ? primitive("i32") : owner;
@@ -272,7 +300,6 @@ void collect_functions(Checker *c) {
                     if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
                         trait_items(c, item->value.trait);
                     } else {
-                        collect_defaults(c->checked, item->value.record);
                         derive(c, item);
                     }
                 } else if (n->kind == N_TEST && !p->embedded) {

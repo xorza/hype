@@ -279,8 +279,7 @@ static const BuildCondition *asked(Module *m, const Node *n) {
     }
     repeat(&key, 0, 1);
     const Span span = span_of(n);
-    const char *written =
-        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    const char *written = copy_text(s->arena, span_text(s, span));
     return make(
         m, (BuildCondition){.form = ASKED, .value.asked = {.key = key.data, .written = written}});
 }
@@ -369,6 +368,10 @@ static const BuildCondition *read_expression(Module *m, const Node *n, size_t de
     }
     const Item *item = path_item(m, n);
     if (item && item->node->kind == N_COMPTIME_LET) {
+        const Package *p = item->module->scope->package;
+        if (p->manifest.options && item->module == p->modules) {
+            return asked(m, n);
+        }
         Constant *value = item->value.constant;
         if (!value->condition) {
             value->condition = asked(m, n);

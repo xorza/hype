@@ -162,6 +162,9 @@ Operand operand(Builder *b, const Expr *e) {
         return member;
     }
     if (e->kind == BINDING) {
+        if (e->type.kind == NEVER) {
+            jump(b, b->block);
+        }
         if (b->function->enclosing && e->value.binding->function != b->function) {
             const Type env = b->function->params[0].type;
             Operand base = {.slot = 1, .use = e, .type = env};

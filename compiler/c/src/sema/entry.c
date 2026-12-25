@@ -210,8 +210,16 @@ static Operand *test_name(Builder *b, const Function *test, Type type) {
     return arg;
 }
 static void start_tests(Checked *checked, Function *first) {
-    if (!checked->lang.items[LI_IS_TEST] || !checked->lang.items[LI_NO_TEST]) {
-        return;
+    const Span span = token_of(first->node, R_NAME)->span;
+    const Lang needed[] = {LI_IS_TEST, LI_NO_TEST};
+    for (size_t i = 0; i < sizeof(needed) / sizeof(*needed); ++i) {
+        if (!checked->lang.items[needed[i]]) {
+            if (first->package != checked->program->core) {
+                (void)require_lang(&first->module->syntax, &checked->lang, needed[i], span,
+                                   "a run of the tests calls");
+            }
+            return;
+        }
     }
     Function *select = checked->lang.items[LI_IS_TEST]->value.function;
     Function *missing = checked->lang.items[LI_NO_TEST]->value.function;
@@ -248,6 +256,16 @@ static void start_tests(Checked *checked, Function *first) {
 void start_entries(Checked *checked) {
     if (checked->entry) {
         checked->entry = start_entry(checked, checked->entry);
+    }
+    for (const Package *p = checked->program->packages; p; p = p->next) {
+        if (p->manifest.syntax.error_count) {
+            return;
+        }
+        for (const Module *m = p->modules; m; m = m->next) {
+            if (m->syntax.error_count) {
+                return;
+            }
+        }
     }
     Function *first = NULL;
     Function **end = checked->tail;

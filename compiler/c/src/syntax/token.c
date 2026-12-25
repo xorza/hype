@@ -89,8 +89,11 @@ static const char *const symbols[] = {
     [T_CARET] = "^",
 };
 
+Text span_text(const Syntax *s, Span span) {
+    return (Text){s->file.text.data + span.start, span.end - span.start};
+}
 Text spelling(const Syntax *s, const Token *token) {
-    return (Text){s->file.text.data + token->span.start, token->span.end - token->span.start};
+    return span_text(s, token->span);
 }
 
 Kind keyword(Text word) {
@@ -117,24 +120,6 @@ Kind punctuation(Text rest, size_t *length) {
     return T_INVALID;
 }
 
-void instance_notes(Syntax *s, size_t first, const char *name, const Source *file, Span span) {
-    if (s->problem_count == first) {
-        return;
-    }
-    const char *message = combine(s->arena, "found in the instance `", name, "`");
-    for (size_t i = first; i < s->problem_count; i++) {
-        Problem *issue = &s->problems[i];
-        if (issue->warning.length) {
-            continue;
-        }
-        Note *notes = NEW(s->arena, Note, issue->note_count + 1);
-        if (issue->note_count) {
-            memcpy(notes, issue->more_notes, issue->note_count * sizeof(*notes));
-        }
-        notes[issue->note_count++] = (Note){.file = file, .span = span, .text = message};
-        issue->more_notes = notes;
-    }
-}
 void diagnose(Syntax *s, Problem problem) {
     if (s->problem_count == s->capacity) {
         s->capacity = s->capacity ? s->capacity * 2 : 8;
@@ -334,6 +319,26 @@ static int by_place(const void *a, const void *b) {
     return (x.end > y.end) - (x.end < y.end);
 }
 
+static bool repeated(const Problem *first, const Problem *issue) {
+    for (const Problem *other = issue; other != first;) {
+        --other;
+        if (other->span.start != issue->span.start || other->span.end != issue->span.end) {
+            break;
+        }
+        if (other->place != issue->place) {
+            continue;
+        }
+        if (issue->text && other->text && !strcmp(issue->text, other->text)) {
+            return true;
+        }
+        if (issue->warning.length && issue->warning.length == other->warning.length &&
+            !memcmp(issue->warning.data, other->warning.data, issue->warning.length)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void report(Syntax *s, Buffer *out) {
     if (!s->problem_count) {
         return;
@@ -341,6 +346,10 @@ void report(Syntax *s, Buffer *out) {
     qsort(s->problems, s->problem_count, sizeof(Problem), by_place);
     Buffer text = {.arena = s->arena};
     for (size_t i = 0; i < s->problem_count; i++) {
+        const Problem *issue = &s->problems[i];
+        if (repeated(s->problems, issue)) {
+            continue;
+        }
         text.length = 0;
         if (s->problems[i].warning.length) {
             append(&text, s->problems[i].warning);
@@ -349,7 +358,6 @@ void report(Syntax *s, Buffer *out) {
         } else {
             message(s, s->problems[i], &text);
         }
-        const Problem *issue = &s->problems[i];
         if (issue->place == AT_FILE) {
             write_string(out, s->file.path);
             write_string(out, issue->warning.length ? ": warning: " : ": error: ");

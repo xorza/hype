@@ -67,6 +67,15 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     check_hints(s, n);
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (!deprecated_marker(s, a)) {
+            if ((n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_FIELD_DECL ||
+                 n->kind == N_VARIANT || n->kind == N_FN) &&
+                program_marker(s, a)) {
+                attach_marker(m, n, a);
+                continue;
+            }
+            if (n->kind == N_VARIANT && !speed_hint(s, a)) {
+                unknown_marker(s, a);
+            }
             if (n->kind == N_COMPTIME_LET && !lang_marker(s, a) && !speed_hint(s, a)) {
                 diagnose(s, (Problem){.span = span_of(a),
                                       .text = "no such marker stands here: a program's own is of a "
@@ -81,8 +90,7 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
                                           "function, a type, a trait, an effect, a `comptime` "
                                           "binding of a module, a field or a variant"});
         } else if (first) {
-            const char *mark =
-                copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+            const char *mark = copy_text(s->arena, span_text(s, span));
             diagnose(s, (Problem){.span = span,
                                   .text = combine(s->arena, "`", mark, "` is written twice"),
                                   .note_file = &s->file,
@@ -105,7 +113,9 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
     }
     for (size_t i = 0; i < n->count; ++i) {
         const Field field = n->fields[i];
-        if (field.kind == LIST && field.role != R_ATTRIBUTES) {
+        if ((field.kind == LIST && field.role != R_ATTRIBUTES) ||
+            (field.kind == CHILD &&
+             (n->kind == N_COMPTIME || n->kind == N_IF || n->kind == N_FOR))) {
             for (const Node *part = field.value.node; part; part = part->next) {
                 check_markers(m, n, part);
             }

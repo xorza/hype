@@ -74,7 +74,8 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
             continue;
         }
         for (const Node *a = child(d, R_ATTRIBUTES); a; a = a->next) {
-            if (!speed_hint(c->syntax, a) && !deprecated_marker(c->syntax, a)) {
+            if (!speed_hint(c->syntax, a) && !deprecated_marker(c->syntax, a) &&
+                !program_marker(c->syntax, a)) {
                 unknown_marker(c->syntax, a);
             }
         }
@@ -88,7 +89,10 @@ static void read_fields(Checker *c, Record *record, Type type, Variant *variant,
                                               : reflected_name(c, id);
         if (!name) {
             check_error(
-                c, id, "a field is named by a name, or by the `name` of a type's field or variant");
+                c, id,
+                record->derived
+                    ? "a field is named by a name, or by the `name` of a type's field or variant"
+                    : "expected a name");
             continue;
         }
         check_name(c->syntax, token, name);
@@ -182,6 +186,9 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
         return type;
     }
     if (record->state == READING) {
+        if (field_cycle(c->checked, record)) {
+            return unknown;
+        }
         check_error(c, c->field ? c->field : at,
                     combine(c->arena, "this field makes `", item->name, "` hold itself"));
         return unknown;
@@ -196,12 +203,14 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
     Checker inner = {.arena = c->arena,
                      .checked = c->checked,
                      .generics = record->generics,
+                     .layout = record,
                      .module = item->module,
                      .syntax = &item->module->syntax,
                      .type_depth = c->type_depth + 1};
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
         if (lang_marker(inner.syntax, a) || derive_marker(inner.syntax, a) ||
-            speed_hint(inner.syntax, a) || deprecated_marker(inner.syntax, a)) {
+            speed_hint(inner.syntax, a) || deprecated_marker(inner.syntax, a) ||
+            program_marker(inner.syntax, a)) {
             continue;
         }
         const Node *mark = required(a, R_VALUE);

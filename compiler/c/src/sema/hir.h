@@ -40,7 +40,7 @@ struct Binding {
     Constant *constant;
     Function *function;
     Trait *effect;
-    const Member *payload;
+    const struct Expr *payload;
     Binding *outer, *previous;
 };
 typedef struct Expr Expr;
@@ -164,19 +164,25 @@ struct Function {
     size_t closure_count;
     Type callable;
     Variable *variables;
+    struct Obligation *obligations;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
     Trait *trait, *effect_owner;
     Effects effects;
-    const Implementation *implementation;
+    const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, checking, per_instance, reflecting;
+    bool invalid, invalid_value, checking, per_instance, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
 };
+typedef struct {
+    Syntax *syntax;
+    const Node *field;
+} OptionSetting;
 struct Constant {
+    const OptionSetting *setting;
     const BuildCondition *condition;
     const Item *item;
     Function *function;
@@ -186,6 +192,7 @@ struct Constant {
     const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
+    bool names_value;
     Type type;
     Expr *value;
     size_t offset;
@@ -199,12 +206,21 @@ struct Relocation {
     Relocation *next;
 };
 
+typedef struct DefaultTaken DefaultTaken;
+struct DefaultTaken {
+    const Implementation *impl;
+    Function *method;
+    DefaultTaken *next;
+};
+
 typedef struct {
     Program *program;
+    DefaultTaken *defaults;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq;
     Function *bodies, **body_tail;
     size_t built, constant_depth, effect_count;
+    const struct FieldValue *reading;
     Machine *machine;
     Buffer constants;
     Relocation *relocations;

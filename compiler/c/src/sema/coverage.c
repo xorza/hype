@@ -45,7 +45,8 @@ typedef struct {
 } Head;
 
 static bool wild(const Shape *s) {
-    return !s || s->pattern->kind == WILD || s->pattern->kind == BOUND;
+    return !s || s->pattern->kind == WILD || s->pattern->kind == BOUND ||
+           s->pattern->type.kind == NEVER;
 }
 static Head constructor_of(const Shape *s) {
     const Expr *p = s->pattern;
@@ -186,6 +187,9 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
         return COVERED;
     }
     const Column first = m.columns[0];
+    if (first.type->kind == UNKNOWN) {
+        return out ? COVERED : REACHED;
+    }
     if (!wild(first.pattern)) {
         Head head = constructor_of(first.pattern);
         return select_head(q, m, &head, out);
@@ -370,6 +374,13 @@ void check_cases(Checker *c, Expr *expr) {
     const Expr *v = values;
     for (size_t j = 0; j < arity; ++j, v = v->next) {
         assert(v);
+        Type type = v->type;
+        while (reference(type)) {
+            type = *type.element;
+        }
+        if (type.kind == NEVER || type.kind == UNKNOWN) {
+            return;
+        }
         m.columns[j] = (Column){.type = &v->type};
     }
     size_t index = 0;

@@ -200,11 +200,25 @@ static void remember(Checker *c, Binding *b) {
     b->previous = c->history;
     c->history = b;
 }
-static bool closure_params(Checker *inner, Function *f, const Function *target,
-                           const Function *named, Expr ***before) {
+static bool closure_params(Checker *inner, Function *f, const Function *target, Function *named,
+                           Expr ***before) {
     const Node *p = named ? child(named->node, R_PARAMS) : child(f->node, R_PARAMS);
     const size_t count = node_count(p);
     if (target && count != target->arity - target->effects.passed) {
+        if (named) {
+            Type actual = signature_type(inner->arena, named);
+            if (named->generics.count) {
+                Generics g = fresh_arguments(inner->arena, named->generics);
+                for (size_t i = 0; i < g.count; ++i) {
+                    g.args[i].type =
+                        (Type){.kind = TYPE_PARAM, .name = "_", .parameter = g.params[i]};
+                }
+                actual = substitute_function(inner->arena, g, actual);
+            }
+            Function expected = *target;
+            require_type(inner, f->node, signature_type(inner->arena, &expected), actual);
+            return false;
+        }
         Buffer error = {.arena = inner->arena};
         write_string(&error, "the closure takes ");
         decimal(&error, count);
@@ -233,8 +247,11 @@ static bool closure_params(Checker *inner, Function *f, const Function *target,
         if (annotation) {
             Type stated = read_type(inner, annotation);
             require_type(inner, annotation, type, stated);
-            type = stated;
-        } else if (named && type.kind == UNKNOWN) {
+            if (!unresolved_projection(type)) {
+                type = stated;
+            }
+        } else if (named && (type.kind == UNKNOWN ||
+                             (!named->generics.count && unresolved_projection(type)))) {
             type = named->params[i].type;
         } else if (type.kind == UNKNOWN) {
             check_error(
@@ -293,7 +310,7 @@ static Expr *named_body(Checker *c, Function *named) {
         Binding *b = &f->params[i + 1];
         infer(args, named->params[i].type, b->type);
         Expr *param = binding(c, n, b);
-        if (!copyable(b->type)) {
+        if (!reference(b->type) && !copyable(b->type)) {
             param = make_expr(c, n, TAKE, b->type, param);
         }
         *tail = param;
@@ -305,10 +322,23 @@ static Expr *named_body(Checker *c, Function *named) {
         return body;
     }
     Function *call = function_instance(c->arena, named, args);
+    bool matches = true;
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
-        require_type(c, n, call->params[i].type, f->params[i + 1].type);
+        if (!equate(f->params[i + 1].type, call->params[i].type)) {
+            matches = false;
+        }
     }
-    require_type(c, n, f->result, call->result);
+    if (f->result.kind != UNKNOWN && !equate(f->result, call->result)) {
+        matches = false;
+    }
+    if (!matches) {
+        Function expected = {.node = n,
+                             .params = f->params + 1,
+                             .arity = f->arity - 1,
+                             .result = f->result,
+                             .effects = f->effects};
+        require_type(c, n, signature_type(c->arena, &expected), signature_type(c->arena, call));
+    }
     body->value.callee = call;
     body->type = call->result;
     return body;
@@ -455,7 +485,7 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
     inner.deferred = false;
     inner.loop = NULL;
     inner.in_unsafe = false;
-    inner.invalid_hint = NULL;
+    inner.invalid_hint = false;
     Expr *prefix = NULL, **tail = &prefix;
     // Constrain the written parameters of a named function independently of
     // the effects it captures at the conversion site.
@@ -474,6 +504,9 @@ Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {
         }
         f->result = substitute(c->arena, args, named->result);
         target = &inferred;
+    }
+    if (named && !named->generics.count && unresolved_projection(f->result)) {
+        f->result = named->result;
     }
     if (!closure_params(&inner, f, target, named, &tail)) {
         return make_expr(c, n, CLOSURE, unknown, NULL);
