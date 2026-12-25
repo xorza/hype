@@ -1,0 +1,96 @@
+//- package
+name = "corpus.letter_case"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.unicode.UNICODE_VERSION
+use std.out.Out
+
+fn main(heap: Heap)
+        uses Out {
+    let texts = [
+        "",
+        "Hello, World 42!",
+        "Straße",
+        // The upper case of a small letter that is two, and the large one that is the two together.
+        "\u{149}x \u{1e9e}",
+        "\u{130}stanbul \u{131}",
+        "ÀÉÎ àéî ÿ \u{178}",
+        // Greek: a letter that is three in upper case.
+        "\u{390} \u{1f80}",
+        // One that is before the next, every other, and Cherokee.
+        "ĀāĂă \u{13a0} \u{ab70} \u{13f8}",
+        // Past 16 bits.
+        "\u{10400}\u{10428} \u{1e900}",
+        "日本 😀",
+    ]
+    for text in &texts {
+        Out.print("${text}|${text.to_upper(heap)}|${text.to_lower(heap)}|${text.fold_case(heap)}")
+    }
+
+    // A sigma ends a word after a letter and what is passed over, with no letter after it.
+    for text in &[
+        "ΟΔΟΣ",
+        "ΟΔΟΣ ΣΟΦΟΣ.",
+        "Σ",
+        " Σ",
+        "ΑΣ'",
+        "ΑΣ'Α",
+        "Α'Σ",
+        "Α\u{301}Σ\u{301}",
+        "1Σ",
+        "ΣΣ",
+        "\u{2b0}Σ",
+    ] {
+        Out.print(text.to_lower(heap))
+    }
+
+    let pairs = [
+        (a: "STRASSE", b: "straße"),
+        (a: "STRASSE", b: "Stra\u{1e9e}e"),
+        (a: "ΟΔΟΣ", b: "οδος"),
+        (a: "ΟΔΟΣ", b: "οδοσ"),
+        (a: "K", b: "\u{212a}"),
+        (a: "I", b: "\u{131}"),
+        (a: "I", b: "\u{130}"),
+        (a: "é", b: "e\u{301}"),
+        (a: "ss", b: "sss"),
+        (a: "", b: ""),
+        (a: "", b: "a"),
+    ]
+    for (a:, b:) in &pairs {
+        Out.print(
+            "${a} ${b} ${a.eq_ignoring_case(*b)} ${b.eq_ignoring_case(*a)} ${a.eq_ignoring_ascii_case(*b)}",
+        )
+    }
+
+    // A character is up to three, and a sigma alone is never the last of a word.
+    for c in &['a', 'ß', '\u{390}', '\u{130}', 'Σ', '1'] {
+        mut upper = String.new(heap)
+        for large in c.to_upper() {
+            upper.append("${large}.")
+        }
+        mut lower = String.new(heap)
+        for small in c.to_lower() {
+            lower.append("${small}.")
+        }
+        Out.print("${c} ${upper} ${lower}")
+    }
+
+    // Each side of the letters of ASCII, and one past them that Unicode has another case of.
+    let edges = "@AZ[`az{é"
+    Out.print("${edges.to_ascii_upper(heap)} ${edges.to_ascii_lower(heap)}")
+    for c in &['@', 'A', 'Z', '[', '`', 'a', 'z', '{', 'é'] {
+        Out.print("${c.to_ascii_upper()}${c.to_ascii_lower()}")
+    }
+    assert('q'.eq_ignoring_ascii_case('Q'))
+    assert(!'@'.eq_ignoring_ascii_case('`'))
+    assert(!'é'.eq_ignoring_ascii_case('É'))
+    assert("Content-Length".eq_ignoring_ascii_case("CONTENT-length"))
+    assert(!"Content-Length".eq_ignoring_ascii_case("Content-Lengt"))
+    assert(!"é".eq_ignoring_ascii_case("É"))
+    Out.print(UNICODE_VERSION)
+}

@@ -1,5 +1,7 @@
 //! A character, `char`: a Unicode scalar value, any code point but a surrogate.
 
+use letter_case
+use letter_case.CaseChars
 use panic.assert
 
 @lang
@@ -21,14 +23,41 @@ impl char {
     }
 
     /// Whether it is one of the 25 characters with
-    /// [Unicode](https://www.unicode.org/Public/17.0.0/ucd/PropList.txt)'s `White_Space`, the same
-    /// from its version 6.3 to 17.
+    /// [Unicode](https://www.unicode.org/Public/18.0.0/ucd/PropList.txt)'s `White_Space`, the same
+    /// from its version 6.3 to 18.
     export fn is_whitespace(self: Self) -> bool {
         match self {
             ' ' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2028}' | '\u{2029}' | '\u{202f}' => true,
             '\u{205f}' | '\u{3000}' => true,
             _ => self >= '\t' && self <= '\r' || self >= '\u{2000}' && self <= '\u{200a}',
         }
+    }
+
+    /// The characters it is in upper case, up to three: `ß` is `SS`. Those of a text are given by
+    /// `Str.to_upper`.
+    export fn to_upper(self: Self) -> CaseChars {
+        letter_case.upper(self)
+    }
+
+    /// The characters it is in lower case, up to two. A sigma at the end of a word is another, which
+    /// `Str.to_lower` alone sees.
+    export fn to_lower(self: Self) -> CaseChars {
+        letter_case.lower(self)
+    }
+
+    /// The large letter of one of `a` to `z`, and any other character as it is.
+    export fn to_ascii_upper(self: Self) -> char {
+        if self >= 'a' && self <= 'z' { char.from(u32.from(self) - 0x20) } else { self }
+    }
+
+    /// The small letter of one of `A` to `Z`, and any other character as it is.
+    export fn to_ascii_lower(self: Self) -> char {
+        if self >= 'A' && self <= 'Z' { char.from(u32.from(self) + 0x20) } else { self }
+    }
+
+    /// Whether the two are one but for the case of a letter of ASCII.
+    export fn eq_ignoring_ascii_case(self: Self, other: char) -> bool {
+        self.to_ascii_lower() == other.to_ascii_lower()
     }
 
     /// What it stands for as a digit in `base`, 2 to 36: after `9` come the letters, large or

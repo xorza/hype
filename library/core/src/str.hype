@@ -4,6 +4,7 @@
 use alloc.Alloc
 use chars.Chars
 use iter.{DoubleEndedIterator, Iterator}
+use letter_case
 use panic.panic
 use pattern
 use pattern.{Pattern, text_of}
@@ -174,6 +175,44 @@ impl Str {
         self
             .trim_start_where(|c| c.is_ascii_whitespace())
             .trim_end_where(|c| c.is_ascii_whitespace())
+    }
+
+    /// It in upper case, by the rules of Unicode that are of no one language: `ß` is `SS`.
+    export fn to_upper[A: Alloc](self: &Self, alloc: A) -> String[A] {
+        letter_case.text_of(alloc.move(), self, letter_case.upper)
+    }
+
+    /// It in lower case, by the rules of Unicode that are of no one language: a sigma that ends a
+    /// word is `ς`, and any other `σ`.
+    export fn to_lower[A: Alloc](self: &Self, alloc: A) -> String[A] {
+        letter_case.text_to_lower(alloc.move(), self)
+    }
+
+    /// The text by which `eq_ignoring_case` compares it, for the key of a `Map` and not to be shown:
+    /// `STRASSE` and `Straße` give `strasse`.
+    export fn fold_case[A: Alloc](self: &Self, alloc: A) -> String[A] {
+        letter_case.text_of(alloc.move(), self, letter_case.folded)
+    }
+
+    /// Whether the two are one but for upper and lower case, by Unicode's folding: `ß` is `SS`. An `é` of one
+    /// character is not one of two.
+    export fn eq_ignoring_case(self: &Self, other: &Str) -> bool {
+        letter_case.is_same(self, other)
+    }
+
+    /// It with each of `a` to `z` made large.
+    export fn to_ascii_upper[A: Alloc](self: &Self, alloc: A) -> String[A] {
+        letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_upper())
+    }
+
+    /// It with each of `A` to `Z` made small.
+    export fn to_ascii_lower[A: Alloc](self: &Self, alloc: A) -> String[A] {
+        letter_case.text_of_ascii(alloc.move(), self, |c| c.to_ascii_lower())
+    }
+
+    /// Whether the two are one but for the case of the letters of ASCII, as a name of a format is.
+    export fn eq_ignoring_ascii_case(self: &Self, other: &Str) -> bool {
+        letter_case.is_same_ascii(self.as_bytes(), other.as_bytes())
     }
 
     fn trim_start_where(self: &Self, holds: &fn(char) -> bool) -> &Str {

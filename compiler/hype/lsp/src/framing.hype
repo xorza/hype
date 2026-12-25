@@ -82,19 +82,7 @@ fn length(header: &[u8]) -> Result[usize, FrameError] {
 
 /// Whether a header is the one of the length: the case of a name's letters says nothing.
 fn is_length(name: &Str) -> bool {
-    let wanted = "content-length".as_bytes()
-    let name = name.as_bytes()
-    if name.len() != wanted.len() {
-        return false
-    }
-    for at in 0..name.len() {
-        let byte = name[at]
-        let small = if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
-        if small != wanted[at] {
-            return false
-        }
-    }
-    true
+    name.eq_ignoring_ascii_case("content-length")
 }
 
 /// Appends a message with the lines before it.

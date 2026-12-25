@@ -180,21 +180,9 @@ pub(parent) fn is_batch(program: &Str) -> bool {
     if len < 4 {
         return false
     }
-    let end = &bytes[len - 4..len]
-    is_same(end, ".bat") || is_same(end, ".cmd")
-}
-
-/// Whether bytes are those of `text`, whatever case their letters are in.
-fn is_same(bytes: &[u8], text: &Str) -> bool {
-    let text = text.as_bytes()
-    for at in 0..text.len() {
-        let byte = bytes[at]
-        let small = if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
-        if small != text[at] {
-            return false
-        }
-    }
-    true
+    // Four bytes that part a character are no end of such a name.
+    let end = Str.from_bytes(&bytes[len - 4..len]) else { return false }
+    end.eq_ignoring_ascii_case(".bat") || end.eq_ignoring_ascii_case(".cmd")
 }
 
 /// What a command line is written of is what the library reads from it.
@@ -242,7 +230,7 @@ test "a batch file is told by the end of its name" {
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
         assert(is_batch(*name))
     }
-    for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". ."] {
+    for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". .", "é.ba", "😀a"] {
         assert(!is_batch(*name))
     }
 }

@@ -182,8 +182,22 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   has to choose. They are written out in the code: a table and its script are more than the list.
 - **The search for a text is Two-Way**, linear for any text and with no memory. Refused: comparing at each
   place, quadratic for a text someone chose to be.
-- **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
-  as upper and lower case do.
+- **A `char`'s method says `ascii` where Unicode has a wider answer.** A name of a format, as a header of HTTP, is compared by
+  `eq_ignoring_ascii_case`.
+- **`text.to_upper(heap)` and `text.to_lower(heap)` go by Unicode's whole rules**: `ß` is `SS`, and a sigma that ends a word is `ς`.
+  Refused: a rule of one language, as Turkish has for `i`, which neither is told; the system's language, by which one program
+  gives two results; a case for titles, until a program asks.
+- **`a.eq_ignoring_case(b)` compares by Unicode's whole folding, and `text.fold_case(heap)` gives the text it compares by**, for the
+  key of a `Map`, as Python's [`casefold`](https://docs.python.org/3/library/stdtypes.html#str.casefold). Unicode
+  [promises](https://www.unicode.org/policies/stability_policy.html) that no folding changes. Refused: the comparison alone, as Go
+  has it, by which people take `to_lower`, and `straße` and `STRASSE` are two keys; Go's folding of a character to one, by which
+  104 differ from their own upper case, where here `ı` alone does. Cost: `é` in one character and in two are not the same.
+- **`c.to_upper()` and `c.to_lower()` of a `char` give an iterator**, as Rust's, as one may become three. Cost: a text put together
+  from them has the wrong sigma at the end of a word.
+- **The tables of upper and lower case are written by the script of the widths**, `unicode.hype`, so the two are never of different
+  versions, and `UNICODE_VERSION` says which. The folding has none, as it is the lower case of the upper case but for five runs.
+  A program that calls nothing of it has none of them, and one that calls `to_upper` or `to_lower` has 3 or 4 KB
+  ([measured](../docs/research/2026-12-24-c-musl-paths-case-bench.md#upper-and-lower-case)).
 - **An `Iterator` has `map`, `filter`, `take`, `skip`, `enumerate`, `zip`, `rev` and `collect`**, under
   [Rust's](https://doc.rust-lang.org/std/iter/trait.Iterator.html) names, each a method of the trait that gives a struct over
   it. What it gives of two is a tuple with names, `(at:, item:)` and `(first:, second:)`, as a `Map`'s `(key:, value:)`. Refused: only

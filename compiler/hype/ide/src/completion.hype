@@ -60,7 +60,7 @@ impl AskedText {
 
 /// A name is letters, digits and `_`, all of them ASCII.
 fn is_of_word(byte: u8) -> bool {
-    is_digit(byte) || byte == 0x5f || lower(byte) >= 0x61 && lower(byte) <= 0x7a
+    is_digit(byte) || byte == 0x5f || char.from(byte).is_ascii_letter()
 }
 
 fn is_digit(byte: u8) -> bool {
@@ -463,18 +463,14 @@ impl Offers {
 
 /// Whether the letters are in the name, in their order, the case of each aside.
 fn has_letters(name: &Str, letters: &Str) -> bool {
-    let wanted = letters.as_bytes()
-    mut found = 0_usize
-    for byte in name.as_bytes() {
-        if found < wanted.len() && lower(*byte) == lower(wanted[found]) {
-            found += 1
+    mut wanted = letters.chars()
+    mut next = wanted.next()
+    for c in name.chars() {
+        if next is Some(letter) && c.eq_ignoring_ascii_case(letter) {
+            next = wanted.next()
         }
     }
-    found == wanted.len()
-}
-
-fn lower(byte: u8) -> u8 {
-    if byte >= 0x41 && byte < 0x5b { byte + 0x20 } else { byte }
+    next is None
 }
 
 /// `text` with one space for each run of them and of line ends.

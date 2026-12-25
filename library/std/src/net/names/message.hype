@@ -97,15 +97,11 @@ fn is_of(answer: &[u8], question: &[u8]) -> bool {
         return false
     }
     for nth in HEADER_SIZE..question.len() {
-        if lower(answer[nth]) != lower(question[nth]) {
+        if !char.from(answer[nth]).eq_ignoring_ascii_case(char.from(question[nth])) {
             return false
         }
     }
     true
-}
-
-pub(parent) fn lower(byte: u8) -> u8 {
-    if byte >= 65 && byte <= 90 { byte + 32 } else { byte }
 }
 
 /// Reads the addresses among the records of an answer, which has the names it goes by before them. `None` is one

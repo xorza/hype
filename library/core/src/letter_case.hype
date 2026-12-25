@@ -1,0 +1,287 @@
+//! Upper and lower case, by the rules of Unicode that are of no one language.
+
+use alloc.{Alloc, Heap}
+use character.encode
+use chars.Chars
+use iter.{DoubleEndedIterator, Iterator}
+use marker.Copy
+use panic.assert
+use string.String
+use unicode
+use vec.Vec
+
+/// The characters that one is in another case.
+export struct CaseChars { chars: Array[char, 3], at: usize, len: usize }
+
+/// `count` characters from `first` on, `step` apart, each of which is one other: `distance` after it, in the lowest
+/// 16 bits.
+@derive(Copy)
+pub struct CaseRun { pub first: char, pub count: u8, pub step: u8, pub distance: u16 }
+
+/// A character that is two or three others, with a zero for the third that is not there.
+@derive(Copy)
+pub struct Several { pub of: char, pub to: Array[u16, 3] }
+
+impl CaseChars {
+    fn one(c: char) -> CaseChars {
+        CaseChars(chars: [c, '\0', '\0'], at: 0, len: 1)
+    }
+}
+
+impl Iterator for CaseChars {
+    type Item = char
+
+    fn next(self: &mut Self) -> Option[char] {
+        if self.at == self.len {
+            return None
+        }
+        self.at += 1
+        Some(self.chars[self.at - 1])
+    }
+}
+
+pub fn upper(c: char) -> CaseChars {
+    if c < '\u{80}' {
+        return CaseChars.one(c.to_ascii_upper())
+    }
+    let several = &unicode.UPPER_SEVERAL
+    let at = count_to(several.len(), |at| several[at].of <= c)
+    if at > 0 && several[at - 1].of == c {
+        let to = several[at - 1].to
+        let chars = [
+            char.from(u32.from(to[0])),
+            char.from(u32.from(to[1])),
+            char.from(u32.from(to[2])),
+        ]
+        return CaseChars(chars:, at: 0, len: if to[2] == 0 { 2 } else { 3 })
+    }
+    CaseChars.one(one_in(&unicode.UPPER, c))
+}
+
+pub fn lower(c: char) -> CaseChars {
+    match c {
+        // The one that is several in lower case.
+        '\u{130}' => CaseChars(chars: ['i', '\u{307}', '\0'], at: 0, len: 2),
+        _ => CaseChars.one(one_lower(c)),
+    }
+}
+
+/// `c` in lower case, where that is one character.
+fn one_lower(c: char) -> char {
+    if c < '\u{80}' { c.to_ascii_lower() } else { one_in(&unicode.LOWER, c) }
+}
+
+/// Unicode's whole [folding](https://www.unicode.org/Public/18.0.0/ucd/CaseFolding.txt), which is the lower case of
+/// the upper case but for five runs.
+pub fn folded(c: char) -> CaseChars {
+    if c == '\u{1e9e}' {
+        return CaseChars(chars: ['s', 's', '\0'], at: 0, len: 2)
+    }
+    // Cherokee, whose small letters came later than its large ones.
+    if c >= '\u{13a0}' && c <= '\u{13fd}' || c >= '\u{ab70}' && c <= '\u{abbf}' {
+        return upper(c)
+    }
+    if c == '\u{131}' {
+        return CaseChars.one(c)
+    }
+    mut chars = upper(c)
+    if chars.len == 1 {
+        return lower(chars.chars[0])
+    }
+    for at in 0..chars.len {
+        chars.chars[at] = one_lower(chars.chars[at])
+    }
+    chars.move()
+}
+
+/// What `c` is by the runs of a table, itself where it is in none.
+fn one_in(runs: &[CaseRun], c: char) -> char {
+    let before = count_to(runs.len(), |at| runs[at].first <= c)
+    if before == 0 {
+        return c
+    }
+    let CaseRun(first:, count:, step:, distance:) = runs[before - 1]
+    let number = u32.from(c)
+    let past = number - u32.from(first)
+    if past % u32.from(step) != 0 || past / u32.from(step) >= u32.from(count) {
+        return c
+    }
+    char.from(number & 0x1f_0000 | number + u32.from(distance) & 0xffff)
+}
+
+/// Whether one of `runs`, each its first above 11 bits of how many follow, has `c`.
+fn has(runs: &[u32], c: char) -> bool {
+    let number = u32.from(c)
+    let before = count_to(runs.len(), |at| runs[at] >> 11 <= number)
+    before > 0 && number - (runs[before - 1] >> 11) <= runs[before - 1] & 0x7ff
+}
+
+/// How many of `len` things, from the first on, `is_before` is true for. It is for none after one it is false for.
+fn count_to(len: usize, is_before: &fn(usize) -> bool) -> usize {
+    mut low = 0_usize
+    mut high = len
+    while low < high {
+        let middle = (low + high) / 2
+        if is_before(middle) { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+/// `text` with what `other` gives for each character in its place.
+pub fn text_of[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> CaseChars) -> String[A] {
+    mut into = Vec.new(alloc.move())
+    into.reserve(text.len())
+    for c in text.chars() {
+        push(&mut into, other(c))
+    }
+    // Each is a character.
+    unsafe { String.from_bytes_unchecked(into.move()) }
+}
+
+pub fn text_to_lower[A: Alloc](alloc: A, text: &Str) -> String[A] {
+    mut into = Vec.new(alloc.move())
+    into.reserve(text.len())
+    mut chars = text.chars()
+    loop {
+        let before = &text[..text.len() - chars.as_str().len()]
+        let c = chars.next() else { break }
+        if c == '\u{3a3}' && ends_word(before, chars.as_str()) {
+            push(&mut into, CaseChars.one('\u{3c2}'))
+        } else {
+            push(&mut into, lower(c))
+        }
+    }
+    unsafe { String.from_bytes_unchecked(into.move()) }
+}
+
+/// `text` with each byte of ASCII as `other` has it, which gives one of ASCII.
+pub fn text_of_ascii[A: Alloc](alloc: A, text: &Str, other: &fn(char) -> char) -> String[A] {
+    mut into = Vec.new(alloc.move())
+    into.reserve(text.len())
+    for byte in text.as_bytes() {
+        into.push(if *byte < 0x80 { u8.from(u32.from(other(char.from(*byte)))) } else { *byte })
+    }
+    unsafe { String.from_bytes_unchecked(into.move()) }
+}
+
+fn push[A: Alloc](into: &mut Vec[u8, A], chars: CaseChars) {
+    for c in chars.move() {
+        if c < '\u{80}' {
+            into.push(u8.from(u32.from(c)))
+        } else {
+            into.push_all(encode(c, &mut [0_u8, 0, 0, 0]).as_bytes())
+        }
+    }
+}
+
+/// Whether a sigma between the two ends a word, by the
+/// [standard's](https://www.unicode.org/versions/latest/core-spec/chapter-3/) `Final_Sigma`: a cased
+/// letter is before it and none after, whatever stands between that is `Case_Ignorable`.
+fn ends_word(before: &Str, after: &Str) -> bool {
+    mut before = before.chars()
+    is_next_cased(|| before.next_back()) && {
+        mut after = after.chars()
+        !is_next_cased(|| after.next())
+    }
+}
+
+/// Whether the first of the characters given that is not passed over is a cased letter.
+fn is_next_cased(next: &mut fn() -> Option[char]) -> bool {
+    loop {
+        let c = next() else { return false }
+        if !has(unicode.IGNORABLE, c) {
+            return has(unicode.CASED, c)
+        }
+    }
+}
+
+/// The characters of a text's folding.
+struct Folded { chars: Chars, now: CaseChars }
+
+impl Folded {
+    fn new(text: &Str) -> Folded {
+        Folded(chars: text.chars(), now: CaseChars(chars: ['\0', '\0', '\0'], at: 0, len: 0))
+    }
+}
+
+impl Iterator for Folded {
+    type Item = char
+
+    fn next(self: &mut Self) -> Option[char] {
+        if self.now.at == self.now.len {
+            self.now = folded(self.chars.next()?)
+        }
+        self.now.next()
+    }
+}
+
+pub fn is_same(a: &Str, b: &Str) -> bool {
+    mut a = Folded.new(a)
+    mut b = Folded.new(b)
+    loop {
+        let next = a.next()
+        if next != b.next() {
+            return false
+        }
+        if next is None {
+            return true
+        }
+    }
+}
+
+pub fn is_same_ascii(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for at in 0..a.len() {
+        if !char.from(a[at]).eq_ignoring_ascii_case(char.from(b[at])) {
+            return false
+        }
+    }
+    true
+}
+
+/// One number of what `answer` gives for each character, as the script of the tables has it.
+@when(test)
+fn summed(answer: &fn(char) -> CaseChars) -> u64 {
+    mut sum = 0_u64
+    for number in 0..0x11_0000_u32 {
+        let c = char.checked_from(number) else { continue }
+        for part in answer(c) {
+            sum = sum.wrapping_mul(31).wrapping_add(u64.from(u32.from(part)))
+        }
+        sum = sum.wrapping_mul(31).wrapping_add(0x11_0000)
+    }
+    sum
+}
+
+test "each character is what Unicode's files say" {
+    assert(summed(upper) == unicode.SUMS[0])
+    assert(summed(lower) == unicode.SUMS[1])
+    assert(summed(folded) == unicode.SUMS[2])
+    let class = |c: char| {
+        CaseChars.one(
+            if has(unicode.IGNORABLE, c) {
+                '\u{1}'
+            } else if has(unicode.CASED, c) {
+                '\u{2}'
+            } else {
+                '\0'
+            },
+        )
+    }
+    assert(summed(&class) == unicode.SUMS[3])
+}
+
+test "a character is equal to its other case" fn(heap: Heap) {
+    for number in 0..0x11_0000_u32 {
+        let c = char.checked_from(number) else { continue }
+        let text = String.from(heap, c)
+        let large = text.as_str().to_upper(heap)
+        let small = text.as_str().to_lower(heap)
+        // The upper case of `ı` is that of `i`.
+        assert(text.as_str().eq_ignoring_case(large.as_str()) == (c != '\u{131}'))
+        assert(text.as_str().eq_ignoring_case(small.as_str()))
+        assert(text.as_str().fold_case(heap) == small.as_str().fold_case(heap))
+    }
+}

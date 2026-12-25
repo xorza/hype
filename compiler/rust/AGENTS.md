@@ -96,7 +96,7 @@ Decisions:
   folders of `crates/`, and CI's `--locked` keeps the lockfile current.
 - **Data the compiler needs from a standard is a table in this repository**, written by a script
   beside it and committed, as the grammars' parsers are: `source`'s `width/table.rs` holds
-  the cells of each character, which `width/table.py` writes from the files of the Unicode
+  the cells of each character, which `width/table.py` writes, with the upper and lower case of `core`, from the files of the Unicode
   Character Database it is handed, under the repository's `LICENSE-UNICODE`. The script runs by hand, when the
   table moves to a new Unicode version. Refused: reading the files at build time, a build script
   and a download the gate would wait on.
