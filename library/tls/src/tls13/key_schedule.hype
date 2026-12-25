@@ -1,0 +1,508 @@
+//! Key schedule maintenance for TLS1.3
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/tls13/key_schedule.rs
+
+use common_state.{CommonState, Side}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use crypto.aead.Aead
+use error.Error
+use msgs.enums.KeyUpdateRequest
+use msgs.message.PlainMessage
+use provider.cipher.{AeadKey, Iv, LessSafeKey}
+use provider.hash.Output
+use provider.secret.SecretBlock
+use provider.tls13.{HkdfExpander, hmac_sign, hmac_verify}
+use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
+
+// We express the state of a contained KeySchedule using these typestates.  This means we can write code that cannot
+// accidentally (e.g.) encrypt application data using a KeySchedule solely constructed with an empty or trivial secret, or
+// extract the wrong kind of secrets at a given point.
+
+/// KeySchedule before the exchange of keys.
+pub struct KeySchedulePreHandshake { ks: KeySchedule }
+
+impl KeySchedulePreHandshake {
+    pub fn new(suite: Tls13CipherSuite) -> KeySchedulePreHandshake {
+        KeySchedulePreHandshake(ks: KeySchedule.new_with_empty_secret(suite))
+    }
+
+    pub fn into_handshake(self: Self, shared_secret: &SecretBlock) -> KeyScheduleHandshakeStart {
+        mut ks = self.ks.move()
+        ks.input_secret(shared_secret.as_slice())
+        KeyScheduleHandshakeStart(ks: ks.move())
+    }
+}
+
+/// KeySchedule during handshake.
+pub struct KeyScheduleHandshakeStart { ks: KeySchedule }
+
+impl KeyScheduleHandshakeStart {
+    pub fn derive_client_handshake_secrets(
+        self: Self,
+        hs_hash: &Output,
+        common: &mut CommonState,
+    ) -> KeyScheduleHandshake {
+        assert(common.side == Side.Client)
+        let new = self.into_handshake(hs_hash)
+        // Decrypt with the peer's key, encrypt with our own.
+        new.ks.set_decrypter(&new.server_handshake_traffic_secret, common)
+        new.ks.set_encrypter(&new.client_handshake_traffic_secret, common)
+        new
+    }
+
+    fn into_handshake(self: Self, hs_hash: &Output) -> KeyScheduleHandshake {
+        let ks = self.ks.move()
+        KeyScheduleHandshake(
+            client_handshake_traffic_secret: ks.derive(
+                SecretKind.ClientHandshakeTrafficSecret,
+                hs_hash.as_slice(),
+            ),
+            server_handshake_traffic_secret: ks.derive(
+                SecretKind.ServerHandshakeTrafficSecret,
+                hs_hash.as_slice(),
+            ),
+            ks: ks.move(),
+        )
+    }
+}
+
+pub struct KeyScheduleHandshake {
+    ks: KeySchedule,
+    client_handshake_traffic_secret: SecretBlock,
+    server_handshake_traffic_secret: SecretBlock,
+}
+
+impl KeyScheduleHandshake {
+    /// Whether `verify_data` is what the server has to finish with, in constant time.
+    pub fn verify_server_finish(self: &Self, hs_hash: &Output, verify_data: &[u8]) -> bool {
+        let hmac_key = self.ks.suite.finished_key(&self.server_handshake_traffic_secret)
+        hmac_verify(self.ks.suite.suite.hash(), &hmac_key, hs_hash.as_slice(), verify_data)
+    }
+
+    pub fn into_pre_finished_client_traffic(
+        self: Self,
+        pre_finished_hash: &Output,
+        handshake_hash: &Output,
+    ) -> (key_schedule: KeyScheduleClientBeforeFinished, verify_data: Output) {
+        let KeyScheduleHandshake(ks:, client_handshake_traffic_secret:, ..) = self.move()
+        let before_finished = KeyScheduleBeforeFinished.new(ks.move(), pre_finished_hash)
+        let verify_data = before_finished.ks.sign_finish(
+            &client_handshake_traffic_secret,
+            handshake_hash,
+        )
+        (
+            key_schedule: KeyScheduleClientBeforeFinished(before_finished: before_finished.move()),
+            verify_data:,
+        )
+    }
+}
+
+/// Keys derived (but not installed) before client's Finished message.
+struct KeyScheduleBeforeFinished {
+    ks: KeySchedule,
+    current_client_traffic_secret: SecretBlock,
+    current_server_traffic_secret: SecretBlock,
+    current_exporter_secret: SecretBlock,
+}
+
+impl KeyScheduleBeforeFinished {
+    fn new(ks: KeySchedule, hs_hash: &Output) -> KeyScheduleBeforeFinished {
+        mut ks = ks.move()
+        ks.input_empty()
+        let hs_hash = hs_hash.as_slice()
+        KeyScheduleBeforeFinished(
+            current_client_traffic_secret: ks.derive(
+                SecretKind.ClientApplicationTrafficSecret,
+                hs_hash,
+            ),
+            current_server_traffic_secret: ks.derive(
+                SecretKind.ServerApplicationTrafficSecret,
+                hs_hash,
+            ),
+            current_exporter_secret: ks.derive(SecretKind.ExporterMasterSecret, hs_hash),
+            ks: ks.move(),
+        )
+    }
+
+    fn into_traffic(self: Self) -> KeyScheduleTraffic {
+        let KeyScheduleBeforeFinished(
+            ks:,
+            current_client_traffic_secret:,
+            current_server_traffic_secret:,
+            current_exporter_secret:,
+        ) = self.move()
+        KeyScheduleTraffic(
+            suite: ks.suite,
+            current_client_traffic_secret: current_client_traffic_secret.move(),
+            current_server_traffic_secret: current_server_traffic_secret.move(),
+            current_exporter_secret: current_exporter_secret.move(),
+        )
+    }
+}
+
+/// Client-side key schedule before the finished message is sent.
+///
+/// This differs from `KeyScheduleBeforeFinished` because on the client side, we can know the application traffic secrets
+/// before the `Finished` message is sent, but not the resumption secret.
+pub struct KeyScheduleClientBeforeFinished { before_finished: KeyScheduleBeforeFinished }
+
+impl KeyScheduleClientBeforeFinished {
+    pub fn into_traffic(self: Self, common: &mut CommonState) -> KeyScheduleTraffic {
+        let next = self.before_finished.move()
+        assert(common.side == Side.Client)
+        next.ks.set_decrypter(&next.current_server_traffic_secret, common)
+        next.ks.set_encrypter(&next.current_client_traffic_secret, common)
+        next.into_traffic()
+    }
+}
+
+/// KeySchedule during traffic stage.  All traffic & exporter keys are guaranteed to be available.
+pub struct KeyScheduleTraffic {
+    suite: KeyScheduleSuite,
+    current_client_traffic_secret: SecretBlock,
+    current_server_traffic_secret: SecretBlock,
+    current_exporter_secret: SecretBlock,
+}
+
+impl KeyScheduleTraffic {
+    pub fn update_encrypter_and_notify(self: &mut Self, common: &mut CommonState) {
+        let secret = self.next_application_traffic_secret(common.side)
+        common.enqueue_key_update_notification()
+        self.suite.set_encrypter(&secret, common)
+    }
+
+    pub fn request_key_update_and_update_encrypter(
+        self: &mut Self,
+        common: &mut CommonState,
+    ) -> Result[(), Error] {
+        common.check_aligned_handshake()?
+        common.send_msg(
+            &PlainMessage.build_key_update(common.heap, KeyUpdateRequest.UpdateRequested),
+        )
+        let secret = self.next_application_traffic_secret(common.side)
+        self.suite.set_encrypter(&secret, common)
+        common.refresh_traffic_keys_pending = false
+        return ()
+    }
+
+    pub fn update_decrypter(self: &mut Self, common: &mut CommonState) {
+        let secret = self.next_application_traffic_secret(common.side.peer())
+        self.suite.set_decrypter(&secret, common)
+    }
+
+    fn next_application_traffic_secret(self: &mut Self, side: Side) -> SecretBlock {
+        let current = match side {
+            .Client => &mut self.current_client_traffic_secret,
+            .Server => &mut self.current_server_traffic_secret,
+        }
+        let secret = self.suite.derive_next(current)
+        *current = secret.clone()
+        secret
+    }
+
+    pub fn export_keying_material(self: &Self, out: &mut [u8], label: &[u8], context: &[u8]) {
+        self.suite.export_keying_material(&self.current_exporter_secret, out, label, context)
+    }
+}
+
+/// This is the TLS1.3 key schedule.  It stores the current secret and the suite whose hash and cipher it is for.
+struct KeySchedule { current: HkdfExpander, suite: KeyScheduleSuite }
+
+impl KeySchedule {
+    fn new_with_empty_secret(suite: Tls13CipherSuite) -> KeySchedule {
+        KeySchedule(
+            current: HkdfExpander.extract_from_zero_ikm(suite.hash(), &[]),
+            suite: KeyScheduleSuite(suite:),
+        )
+    }
+
+    /// Input the empty secret.
+    fn input_empty(self: &mut Self) {
+        let salt = self.derive_for_empty_hash(SecretKind.DerivedSecret)
+        self.current = HkdfExpander.extract_from_zero_ikm(self.suite.suite.hash(), salt.as_slice())
+    }
+
+    /// Input the given secret.
+    fn input_secret(self: &mut Self, secret: &[u8]) {
+        let salt = self.derive_for_empty_hash(SecretKind.DerivedSecret)
+        self.current = HkdfExpander.extract_from_secret(
+            self.suite.suite.hash(),
+            salt.as_slice(),
+            secret,
+        )
+    }
+
+    /// Derive a secret of given `kind`, using current handshake hash `hs_hash`.
+    fn derive(self: &Self, kind: SecretKind, hs_hash: &[u8]) -> SecretBlock {
+        hkdf_expand_label_block(&self.current, kind.label(), hs_hash)
+    }
+
+    /// Derive a secret of given `kind` using the hash of the empty string for the handshake hash.  Useful only for
+    /// `SecretKind.ResumptionPSKBinderKey` and `SecretKind.DerivedSecret`.
+    fn derive_for_empty_hash(self: &Self, kind: SecretKind) -> SecretBlock {
+        self.derive(kind, self.suite.suite.hash().hash(&[]).as_slice())
+    }
+
+    fn set_encrypter(self: &Self, secret: &SecretBlock, common: &mut CommonState) {
+        self.suite.set_encrypter(secret, common)
+    }
+
+    fn set_decrypter(self: &Self, secret: &SecretBlock, common: &mut CommonState) {
+        self.suite.set_decrypter(secret, common)
+    }
+
+    /// Sign the finished message consisting of `hs_hash` using a current traffic secret.
+    fn sign_finish(self: &Self, base_key: &SecretBlock, hs_hash: &Output) -> Output {
+        self.suite.sign_verify_data(base_key, hs_hash)
+    }
+}
+
+/// The part of a key schedule that needs no secret but the one it is given.
+@derive(Copy)
+struct KeyScheduleSuite { suite: Tls13CipherSuite }
+
+impl KeyScheduleSuite {
+    fn set_encrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
+        let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
+        common.record_layer.set_message_encrypter(
+            Tls13MessageEncrypter(
+                enc_key: derive_traffic_key(&expander, self.suite),
+                iv: derive_traffic_iv(&expander),
+            ),
+            self.suite.confidentiality_limit(),
+        )
+    }
+
+    fn set_decrypter(self: Self, secret: &SecretBlock, common: &mut CommonState) {
+        let expander = HkdfExpander.for_okm(self.suite.hash(), secret)
+        common.record_layer.set_message_decrypter(
+            Tls13MessageDecrypter(
+                dec_key: derive_traffic_key(&expander, self.suite),
+                iv: derive_traffic_iv(&expander),
+            ),
+        )
+    }
+
+    /// Sign the finished message consisting of `hs_hash` using the key material `base_key`.
+    ///
+    /// See RFC 8446 section 4.4.4.
+    fn sign_verify_data(self: Self, base_key: &SecretBlock, hs_hash: &Output) -> Output {
+        hmac_sign(self.suite.hash(), &self.finished_key(base_key), hs_hash.as_slice())
+    }
+
+    fn finished_key(self: Self, base_key: &SecretBlock) -> SecretBlock {
+        let expander = HkdfExpander.for_okm(self.suite.hash(), base_key)
+        hkdf_expand_label_block(&expander, "finished", &[])
+    }
+
+    /// Derive the next application traffic secret, returning it.
+    fn derive_next(self: Self, base_key: &SecretBlock) -> SecretBlock {
+        let expander = HkdfExpander.for_okm(self.suite.hash(), base_key)
+        hkdf_expand_label_block(&expander, "traffic upd", &[])
+    }
+
+    fn export_keying_material(
+        self: Self,
+        current_exporter_secret: &SecretBlock,
+        out: &mut [u8],
+        label: &[u8],
+        context: &[u8],
+    ) {
+        let hash = self.suite.hash()
+        let secret = {
+            let h_empty = hash.hash(&[])
+            let expander = HkdfExpander.for_okm(hash, current_exporter_secret)
+            mut secret = SecretBlock.zeros(expander.hash_len())
+            hkdf_expand_label(&expander, label, h_empty.as_slice(), secret.as_mut_slice())
+            secret.move()
+        }
+        let h_context = hash.hash(context)
+        let expander = HkdfExpander.for_okm(hash, &secret)
+        hkdf_expand_label(&expander, "exporter".as_bytes(), h_context.as_slice(), out)
+    }
+}
+
+/// [HKDF-Expand-Label] where the output is an AEAD key.
+///
+/// [HKDF-Expand-Label]: <https://www.rfc-editor.org/rfc/rfc8446#section-7.1>
+fn derive_traffic_key(expander: &HkdfExpander, suite: Tls13CipherSuite) -> LessSafeKey {
+    mut key = AeadKey.zeros(suite.aead().key_len())
+    hkdf_expand_label(expander, "key".as_bytes(), &[], key.as_mut_slice())
+    LessSafeKey.new(suite.aead(), &key)
+}
+
+/// [HKDF-Expand-Label] where the output is an IV.
+///
+/// [HKDF-Expand-Label]: <https://www.rfc-editor.org/rfc/rfc8446#section-7.1>
+fn derive_traffic_iv(expander: &HkdfExpander) -> Iv {
+    mut iv = Iv(bytes: Array.filled(0))
+    hkdf_expand_label(expander, "iv".as_bytes(), &[], &mut iv.bytes)
+    iv
+}
+
+/// [HKDF-Expand-Label] where the output is one block in size.
+fn hkdf_expand_label_block(expander: &HkdfExpander, label: &Str, context: &[u8]) -> SecretBlock {
+    mut block = SecretBlock.zeros(expander.hash_len())
+    hkdf_expand_label(expander, label.as_bytes(), context, block.as_mut_slice())
+    block
+}
+
+comptime LABEL_PREFIX = "tls13 "
+
+/// The most bytes that a label and a context have, each with its length in one byte.
+comptime INFO_MAX = 2_usize + 1 + 255 + 1 + 255
+
+/// The longest label that there may be after `LABEL_PREFIX`.
+pub comptime LABEL_LEN_MAX = 255 - LABEL_PREFIX.len()
+
+/// [HKDF-Expand-Label] where the output is a slice.
+fn hkdf_expand_label(expander: &HkdfExpander, label: &[u8], context: &[u8], output: &mut [u8]) {
+    mut info = Array[u8, INFO_MAX].filled(0)
+    mut used = 0_usize
+    mut add = |bytes: &[u8]| {
+        (&mut info[used..used + bytes.len()]).copy_from(bytes)
+        used += bytes.len()
+    }
+    let len = u16.from(output.len())
+    add(&[u8.wrapping_from(len >> 8), u8.wrapping_from(len)])
+    add(&[u8.from(LABEL_PREFIX.len() + label.len())])
+    add(LABEL_PREFIX.as_bytes())
+    add(label)
+    add(&[u8.from(context.len())])
+    add(context)
+    expander.expand_slice(&info[..used], output)
+}
+
+/// The kinds of secret we can extract from `KeySchedule`.
+@derive(Copy)
+enum SecretKind {
+    ClientHandshakeTrafficSecret,
+    ServerHandshakeTrafficSecret,
+    ClientApplicationTrafficSecret,
+    ServerApplicationTrafficSecret,
+    ExporterMasterSecret,
+    DerivedSecret,
+}
+
+impl SecretKind {
+    fn label(self: Self) -> &Str {
+        match self {
+            .ClientHandshakeTrafficSecret => "c hs traffic",
+            .ServerHandshakeTrafficSecret => "s hs traffic",
+            .ClientApplicationTrafficSecret => "c ap traffic",
+            .ServerApplicationTrafficSecret => "s ap traffic",
+            .ExporterMasterSecret => "exp master",
+            .DerivedSecret => "derived",
+        }
+    }
+}
+
+test "the secrets and keys are those of vectors generated with OpenSSL" {
+    let hs_start_hash: Array[u8, 32] = [
+        0xec, 0x14, 0x7a, 0x06, 0xde, 0xa3, 0xc8, 0x84, 0x6c, 0x02, 0xb2, 0x23, 0x8e, 0x41, 0xbd,
+        0xdc, 0x9d, 0x89, 0xf9, 0xae, 0xa1, 0x7b, 0x5e, 0xfd, 0x4d, 0x74, 0x82, 0xaf, 0x75, 0x88,
+        0x1c, 0x0a,
+    ]
+    let hs_full_hash: Array[u8, 32] = [
+        0x75, 0x1a, 0x3d, 0x4a, 0x14, 0xdf, 0xab, 0xeb, 0x68, 0xe9, 0x2c, 0xa5, 0x91, 0x8e, 0x24,
+        0x08, 0xb9, 0xbc, 0xb0, 0x74, 0x89, 0x82, 0xec, 0x9c, 0x32, 0x30, 0xac, 0x30, 0xbb, 0xeb,
+        0x23, 0xe2,
+    ]
+    let ecdhe_secret: Array[u8, 32] = [
+        0xe7, 0xb8, 0xfe, 0xf8, 0x90, 0x3b, 0x52, 0x0c, 0xb9, 0xa1, 0x89, 0x71, 0xb6, 0x9d, 0xd4,
+        0x5d, 0xca, 0x53, 0xce, 0x2f, 0x12, 0xbf, 0x3b, 0xef, 0x93, 0x15, 0xe3, 0x12, 0x71, 0xdf,
+        0x4b, 0x40,
+    ]
+    mut ks = KeySchedule.new_with_empty_secret(Tls13CipherSuite.Aes128GcmSha256)
+    ks.input_secret(&ecdhe_secret)
+    assert_traffic_secret(
+        &ks,
+        SecretKind.ClientHandshakeTrafficSecret,
+        &hs_start_hash,
+        &[
+            0x61, 0x7b, 0x35, 0x07, 0x6b, 0x9d, 0x0e, 0x08, 0xcf, 0x73, 0x1d, 0x94, 0xa8, 0x66,
+            0x14, 0x78, 0x41, 0x09, 0xef, 0x25, 0x55, 0x51, 0x92, 0x1d, 0xd4, 0x6e, 0x04, 0x01,
+            0x35, 0xcf, 0x46, 0xab,
+        ],
+        &[
+            0x62, 0xd0, 0xdd, 0x00, 0xf6, 0x96, 0x19, 0xd3, 0xb8, 0x19, 0x3a, 0xb4, 0xa0, 0x95,
+            0x85, 0xa7,
+        ],
+        &[0xff, 0xf7, 0x5d, 0xf5, 0xad, 0x35, 0xd5, 0xcb, 0x3c, 0x53, 0xf3, 0xa9],
+    )
+    assert_traffic_secret(
+        &ks,
+        SecretKind.ServerHandshakeTrafficSecret,
+        &hs_start_hash,
+        &[
+            0xfc, 0xf7, 0xdf, 0xe6, 0x4f, 0xa2, 0xc0, 0x4f, 0x62, 0x35, 0x38, 0x7f, 0x43, 0x4e,
+            0x01, 0x42, 0x23, 0x36, 0xd9, 0xc0, 0x39, 0xde, 0x68, 0x47, 0xa0, 0xb9, 0xdd, 0xcf,
+            0x29, 0xa8, 0x87, 0x59,
+        ],
+        &[
+            0x04, 0x67, 0xf3, 0x16, 0xa8, 0x05, 0xb8, 0xc4, 0x97, 0xee, 0x67, 0x04, 0x7b, 0xbc,
+            0xbc, 0x54,
+        ],
+        &[0xde, 0x83, 0xa7, 0x3e, 0x9d, 0x81, 0x4b, 0x04, 0xc4, 0x8b, 0x78, 0x09],
+    )
+    ks.input_empty()
+    assert_traffic_secret(
+        &ks,
+        SecretKind.ClientApplicationTrafficSecret,
+        &hs_full_hash,
+        &[
+            0xc1, 0x4a, 0x6d, 0x79, 0x76, 0xd8, 0x10, 0x2b, 0x5a, 0x0c, 0x99, 0x51, 0x49, 0x3f,
+            0xee, 0x87, 0xdc, 0xaf, 0xf8, 0x2c, 0x24, 0xca, 0xb2, 0x14, 0xe8, 0xbe, 0x71, 0xa8,
+            0x20, 0x6d, 0xbd, 0xa5,
+        ],
+        &[
+            0xcc, 0x9f, 0x5f, 0x98, 0x0b, 0x5f, 0x10, 0x30, 0x6c, 0xba, 0xd7, 0xbe, 0x98, 0xd7,
+            0x57, 0x2e,
+        ],
+        &[0xb8, 0x09, 0x29, 0xe8, 0xd0, 0x2c, 0x70, 0xf6, 0x11, 0x62, 0xed, 0x6b],
+    )
+    assert_traffic_secret(
+        &ks,
+        SecretKind.ServerApplicationTrafficSecret,
+        &hs_full_hash,
+        &[
+            0x2c, 0x90, 0x77, 0x38, 0xd3, 0xf8, 0x37, 0x02, 0xd1, 0xe4, 0x59, 0x8f, 0x48, 0x48,
+            0x53, 0x1d, 0x9f, 0x93, 0x65, 0x49, 0x1b, 0x9f, 0x7f, 0x52, 0xc8, 0x22, 0x29, 0x0d,
+            0x4c, 0x23, 0x21, 0x92,
+        ],
+        &[
+            0x0c, 0xb2, 0x95, 0x62, 0xd8, 0xd8, 0x8f, 0x48, 0xb0, 0x2c, 0xbf, 0xbe, 0xd7, 0xe6,
+            0x2b, 0xb3,
+        ],
+        &[0x0d, 0xb2, 0x8f, 0x98, 0x85, 0x86, 0xa1, 0xb7, 0xe4, 0xd5, 0xc6, 0x9c],
+    )
+}
+
+@when(test)
+fn assert_traffic_secret(
+    ks: &KeySchedule,
+    kind: SecretKind,
+    hash: &[u8],
+    expected_traffic_secret: &[u8],
+    expected_key: &[u8],
+    expected_iv: &[u8],
+) {
+    let traffic_secret = ks.derive(kind, hash)
+    assert(traffic_secret.as_slice() == expected_traffic_secret)
+
+    let suite = ks.suite.suite
+    let expander = HkdfExpander.for_okm(suite.hash(), &traffic_secret)
+    let iv = derive_traffic_iv(&expander)
+    assert(iv.bytes.as_slice() == expected_iv)
+
+    // A cipher does not give its key back, so what both seal is compared.
+    mut key = AeadKey.zeros(expected_key.len())
+    key.as_mut_slice().copy_from(expected_key)
+    let expected = LessSafeKey.new(suite.aead(), &key)
+    let sealer = derive_traffic_key(&expander, suite)
+    let nonce = iv.nonce(0)
+    assert(sealer.seal(&nonce, &mut [], &[]) == expected.seal(&nonce, &mut [], &[]))
+}

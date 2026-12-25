@@ -1,0 +1,84 @@
+//! The hash of the messages of a handshake.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/hash_hs.rs
+
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
+use crypto.hash.Hash
+use msgs.codec.Codec
+use msgs.handshake.HandshakePayload
+use provider.hash.{HashAlgorithm, HashContext, Output}
+
+/// Early stage buffering of handshake payloads.
+///
+/// Before we know the hash algorithm to use to verify the handshake, we just buffer the messages. During the handshake, we
+/// may restart the transcript due to a HelloRetryRequest, reverting from the `HandshakeHash` to a `HandshakeHashBuffer`
+/// again.
+pub struct HandshakeHashBuffer { buffer: Vec[u8] }
+
+impl HandshakeHashBuffer {
+    pub fn new(heap: Heap) -> HandshakeHashBuffer {
+        HandshakeHashBuffer(buffer: Vec.new(heap))
+    }
+
+    /// Hash/buffer a handshake message, by its encoding.
+    pub fn add(self: &mut Self, encoded: &[u8]) {
+        self.buffer.push_all(encoded)
+    }
+
+    /// We now know what hash function the verify_data will use.
+    pub fn start_hash(self: Self, algorithm: HashAlgorithm) -> HandshakeHash {
+        mut context = algorithm.start()
+        context.write(self.buffer.as_slice())
+        HandshakeHash(algorithm:, context: context.move())
+    }
+}
+
+/// This deals with keeping a running hash of the handshake payloads.  This is computed by buffering initially.  Once we know
+/// what hash function we need to use we switch to incremental hashing.
+pub struct HandshakeHash { algorithm: HashAlgorithm, context: HashContext }
+
+impl HandshakeHash {
+    /// Hash a handshake message, by its encoding.
+    pub fn add(self: &mut Self, encoded: &[u8]) {
+        self.context.write(encoded)
+    }
+
+    /// What stands for the messages before a HelloRetryRequest, which is their hash.
+    pub fn into_hrr_buffer(self: Self, heap: Heap) -> HandshakeHashBuffer {
+        let old_hash = self.current_hash()
+        let old_handshake_hash_msg = HandshakePayload.build_handshake_hash(
+            heap,
+            old_hash.as_slice(),
+        )
+        HandshakeHashBuffer(buffer: old_handshake_hash_msg.get_encoding(heap))
+    }
+
+    /// Get the current hash value.
+    pub fn current_hash(self: &Self) -> Output {
+        self.context.finish()
+    }
+}
+
+test "messages are hashed the same before and after their hash is known" fn(heap: Heap) {
+    mut buffer = HandshakeHashBuffer.new(heap)
+    buffer.add("hello".as_bytes())
+    mut hash = buffer.start_hash(HashAlgorithm.Sha256)
+    let of_first = hash.current_hash()
+    assert(of_first.as_slice() == HashAlgorithm.Sha256.hash("hello".as_bytes()).as_slice())
+    hash.add("world".as_bytes())
+    let of_both = hash.current_hash()
+    assert(&of_both.as_slice()[..4] == &[0x93, 0x6a, 0x18, 0x5c])
+    assert(of_both.as_slice() == HashAlgorithm.Sha256.hash("helloworld".as_bytes()).as_slice())
+}
+
+test "the messages before a retry are one of their hash" fn(heap: Heap) {
+    mut buffer = HandshakeHashBuffer.new(heap)
+    buffer.add("hello".as_bytes())
+    let retried = buffer.start_hash(HashAlgorithm.Sha384).into_hrr_buffer(heap)
+    let hash = HashAlgorithm.Sha384.hash("hello".as_bytes())
+    // Of type 254, with the length in three bytes.
+    assert(&retried.buffer[..4] == &[254, 0, 0, 48])
+    assert(&retried.buffer[4..] == hash.as_slice())
+}

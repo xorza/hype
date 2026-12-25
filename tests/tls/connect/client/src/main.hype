@@ -1,0 +1,91 @@
+//! Connects to a port of this machine, writes the input while it reads what comes, and prints that. Its arguments are the port, the
+//! name that the server is to show, the file of the certificate that is trusted, and a protocol to offer, which may be empty. The
+//! first line of the output is the protocol that was agreed on; an error is one line on the standard error, and the status 1.
+
+use core.alloc.Heap
+use core.number.Parse
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use std.clock.Clock
+use std.env.Env
+use std.fs.{File, Fs, OpenMode}
+use std.input.In
+use std.net.Net
+use std.net.address.{Address, Ip}
+use std.out.Out
+use std.random.Random
+use std.tasks.Tasks
+use tls.client.config.ClientConfig
+use tls.pki_types.server_name.ServerName
+use tls.stream.{TlsError, TlsStream}
+use tls.trust.Trust
+
+async fn main(heap: Heap) -> u8
+        uses Clock, Env, Fs, In, Net, Out, Random, Tasks {
+    let args = Env.args() catch _ { panic("no arguments") }
+    if args.len() != 5 {
+        panic("four arguments: a port, a name, a certificate and a protocol")
+    }
+    let port = u16.parse(args[1]) catch _ { panic("no port") }
+    let server_name = ServerName.parse(args[2]) else { panic("no name of a server") }
+    let root = File.open(args[3], OpenMode.Read) catch _ { panic("no certificate") }
+    let certificate = root.read_all(heap) catch _ { panic("no certificate") }
+    root.close()
+    let input = In.read_text(heap) catch _ { panic("no input") }
+
+    mut trust = Trust.new(heap)
+    trust.add(heap, certificate.as_slice()) catch _ { panic("not a certificate") }
+    mut config = ClientConfig.new(heap, &trust)
+    if !args[4].is_empty() {
+        config.offer_protocol(args[4])
+    }
+
+    let tcp = Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
+        panic("cannot connect")
+    }
+    let stream = TlsStream.connect(heap, tcp.move(), &config, server_name).await() catch error {
+        return failed(heap, error)
+    }
+    let protocol = stream.protocol(heap) else { String.from(heap, "-") }
+    let result = talk(heap, &stream, input.as_str()).await()
+    stream.close()
+    let output = result.move() catch error { return failed(heap, error) }
+    Out.print("${protocol}\n${output}")
+    0
+}
+
+async fn talk(heap: Heap, stream: &TlsStream, input: &Str) -> Result[String, TlsError]
+        uses Net, Random, Tasks {
+    let done = Tasks.join(
+        async || write_all(stream, input).await(),
+        async || read_all(heap, stream).await(),
+    ).await()
+    done.left?
+    done.right
+}
+
+async fn write_all(stream: &TlsStream, input: &Str) -> Result[(), TlsError]
+        uses Net {
+    stream.write(input.as_bytes()).await()?
+    stream.finish().await()
+}
+
+async fn read_all(heap: Heap, stream: &TlsStream) -> Result[String, TlsError]
+        uses Net, Random {
+    mut output = Vec.new(heap)
+    mut room = Array[u8, 4096].filled(0)
+    loop {
+        let count = stream.read(&mut room).await()?
+        if count == 0 {
+            return String.from_bytes(output.move()) else { panic("no text came") }
+        }
+        output.push_all(&room[..count])
+    }
+}
+
+fn failed(heap: Heap, error: TlsError) -> u8
+        uses Out {
+    Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+    1
+}

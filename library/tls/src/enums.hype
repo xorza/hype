@@ -1,0 +1,380 @@
+//! What the numbers of the protocol stand for.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/enums.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/macros.rs
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.vec.Vec
+use error.InvalidMessage
+use msgs.codec.{CodePoint, Codec, ListLength, Reader, TlsListElement}
+
+/// What an end says of why it ends the connection.
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum AlertDescription {
+    CloseNotify,
+    UnexpectedMessage,
+    BadRecordMac,
+    DecryptionFailed,
+    RecordOverflow,
+    DecompressionFailure,
+    HandshakeFailure,
+    NoCertificate,
+    BadCertificate,
+    UnsupportedCertificate,
+    CertificateRevoked,
+    CertificateExpired,
+    CertificateUnknown,
+    IllegalParameter,
+    UnknownCa,
+    AccessDenied,
+    DecodeError,
+    DecryptError,
+    ExportRestriction,
+    ProtocolVersion,
+    InsufficientSecurity,
+    InternalError,
+    InappropriateFallback,
+    UserCanceled,
+    NoRenegotiation,
+    MissingExtension,
+    UnsupportedExtension,
+    CertificateUnobtainable,
+    UnrecognisedName,
+    BadCertificateStatusResponse,
+    BadCertificateHashValue,
+    UnknownPskIdentity,
+    CertificateRequired,
+    NoApplicationProtocol,
+    EncryptedClientHelloRequired,
+    Unknown(number: u8),
+}
+
+impl CodePoint for AlertDescription {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .CloseNotify => 0x00,
+            .UnexpectedMessage => 0x0a,
+            .BadRecordMac => 0x14,
+            .DecryptionFailed => 0x15,
+            .RecordOverflow => 0x16,
+            .DecompressionFailure => 0x1e,
+            .HandshakeFailure => 0x28,
+            .NoCertificate => 0x29,
+            .BadCertificate => 0x2a,
+            .UnsupportedCertificate => 0x2b,
+            .CertificateRevoked => 0x2c,
+            .CertificateExpired => 0x2d,
+            .CertificateUnknown => 0x2e,
+            .IllegalParameter => 0x2f,
+            .UnknownCa => 0x30,
+            .AccessDenied => 0x31,
+            .DecodeError => 0x32,
+            .DecryptError => 0x33,
+            .ExportRestriction => 0x3c,
+            .ProtocolVersion => 0x46,
+            .InsufficientSecurity => 0x47,
+            .InternalError => 0x50,
+            .InappropriateFallback => 0x56,
+            .UserCanceled => 0x5a,
+            .NoRenegotiation => 0x64,
+            .MissingExtension => 0x6d,
+            .UnsupportedExtension => 0x6e,
+            .CertificateUnobtainable => 0x6f,
+            .UnrecognisedName => 0x70,
+            .BadCertificateStatusResponse => 0x71,
+            .BadCertificateHashValue => 0x72,
+            .UnknownPskIdentity => 0x73,
+            .CertificateRequired => 0x74,
+            .NoApplicationProtocol => 0x78,
+            .EncryptedClientHelloRequired => 0x79,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for AlertDescription {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        AlertDescription.of(u8.read(r)?)
+    }
+}
+
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum HandshakeType {
+    HelloRequest,
+    ClientHello,
+    ServerHello,
+    HelloVerifyRequest,
+    NewSessionTicket,
+    EndOfEarlyData,
+    HelloRetryRequest,
+    EncryptedExtensions,
+    Certificate,
+    ServerKeyExchange,
+    CertificateRequest,
+    ServerHelloDone,
+    CertificateVerify,
+    ClientKeyExchange,
+    Finished,
+    CertificateUrl,
+    CertificateStatus,
+    KeyUpdate,
+    CompressedCertificate,
+    MessageHash,
+    Unknown(number: u8),
+}
+
+impl CodePoint for HandshakeType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .HelloRequest => 0x00,
+            .ClientHello => 0x01,
+            .ServerHello => 0x02,
+            .HelloVerifyRequest => 0x03,
+            .NewSessionTicket => 0x04,
+            .EndOfEarlyData => 0x05,
+            .HelloRetryRequest => 0x06,
+            .EncryptedExtensions => 0x08,
+            .Certificate => 0x0b,
+            .ServerKeyExchange => 0x0c,
+            .CertificateRequest => 0x0d,
+            .ServerHelloDone => 0x0e,
+            .CertificateVerify => 0x0f,
+            .ClientKeyExchange => 0x10,
+            .Finished => 0x14,
+            .CertificateUrl => 0x15,
+            .CertificateStatus => 0x16,
+            .KeyUpdate => 0x18,
+            .CompressedCertificate => 0x19,
+            .MessageHash => 0xfe,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for HandshakeType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        HandshakeType.of(u8.read(r)?)
+    }
+}
+
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum ContentType {
+    ChangeCipherSpec,
+    Alert,
+    Handshake,
+    ApplicationData,
+    Heartbeat,
+    Unknown(number: u8),
+}
+
+impl CodePoint for ContentType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .ChangeCipherSpec => 0x14,
+            .Alert => 0x15,
+            .Handshake => 0x16,
+            .ApplicationData => 0x17,
+            .Heartbeat => 0x18,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for ContentType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        ContentType.of(u8.read(r)?)
+    }
+}
+
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum ProtocolVersion {
+    Ssl2,
+    Ssl3,
+    Tls10,
+    Tls11,
+    Tls12,
+    Tls13,
+    Dtls10,
+    Dtls12,
+    Dtls13,
+    Unknown(number: u16),
+}
+
+impl CodePoint for ProtocolVersion {
+    type Number = u16
+
+    fn number(self: Self) -> u16 {
+        match self {
+            .Ssl2 => 0x0002,
+            .Ssl3 => 0x0300,
+            .Tls10 => 0x0301,
+            .Tls11 => 0x0302,
+            .Tls12 => 0x0303,
+            .Tls13 => 0x0304,
+            .Dtls10 => 0xfeff,
+            .Dtls12 => 0xfefd,
+            .Dtls13 => 0xfefc,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for ProtocolVersion {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        ProtocolVersion.of(u16.read(r)?)
+    }
+}
+
+impl TlsListElement for ProtocolVersion {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum CipherSuite {
+    TlsEmptyRenegotiationInfoScsv,
+    Tls13Aes128GcmSha256,
+    Tls13Aes256GcmSha384,
+    Tls13Chacha20Poly1305Sha256,
+    TlsEcdheEcdsaWithAes128GcmSha256,
+    TlsEcdheEcdsaWithAes256GcmSha384,
+    TlsEcdheRsaWithAes128GcmSha256,
+    TlsEcdheRsaWithAes256GcmSha384,
+    TlsEcdheRsaWithChacha20Poly1305Sha256,
+    TlsEcdheEcdsaWithChacha20Poly1305Sha256,
+    Unknown(number: u16),
+}
+
+impl CodePoint for CipherSuite {
+    type Number = u16
+
+    fn number(self: Self) -> u16 {
+        match self {
+            .TlsEmptyRenegotiationInfoScsv => 0x00ff,
+            .Tls13Aes128GcmSha256 => 0x1301,
+            .Tls13Aes256GcmSha384 => 0x1302,
+            .Tls13Chacha20Poly1305Sha256 => 0x1303,
+            .TlsEcdheEcdsaWithAes128GcmSha256 => 0xc02b,
+            .TlsEcdheEcdsaWithAes256GcmSha384 => 0xc02c,
+            .TlsEcdheRsaWithAes128GcmSha256 => 0xc02f,
+            .TlsEcdheRsaWithAes256GcmSha384 => 0xc030,
+            .TlsEcdheRsaWithChacha20Poly1305Sha256 => 0xcca8,
+            .TlsEcdheEcdsaWithChacha20Poly1305Sha256 => 0xcca9,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for CipherSuite {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        CipherSuite.of(u16.read(r)?)
+    }
+}
+
+/// RFC8446: `CipherSuite cipher_suites<2..2^16-2>;`
+impl TlsListElement for CipherSuite {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum SignatureScheme {
+    RsaPkcs1Sha256,
+    EcdsaNistp256Sha256,
+    RsaPkcs1Sha384,
+    EcdsaNistp384Sha384,
+    RsaPkcs1Sha512,
+    RsaPssSha256,
+    RsaPssSha384,
+    RsaPssSha512,
+    Ed25519,
+    Unknown(number: u16),
+}
+
+impl CodePoint for SignatureScheme {
+    type Number = u16
+
+    fn number(self: Self) -> u16 {
+        match self {
+            .RsaPkcs1Sha256 => 0x0401,
+            .EcdsaNistp256Sha256 => 0x0403,
+            .RsaPkcs1Sha384 => 0x0501,
+            .EcdsaNistp384Sha384 => 0x0503,
+            .RsaPkcs1Sha512 => 0x0601,
+            .RsaPssSha256 => 0x0804,
+            .RsaPssSha384 => 0x0805,
+            .RsaPssSha512 => 0x0806,
+            .Ed25519 => 0x0807,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for SignatureScheme {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        SignatureScheme.of(u16.read(r)?)
+    }
+}
+
+/// RFC8446: `SignatureScheme supported_signature_algorithms<2..2^16-2>;`
+impl TlsListElement for SignatureScheme {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU16(InvalidMessage.NoSignatureSchemes)
+    }
+}
+
+impl SignatureScheme {
+    /// Whether a handshake of TLS 1.3 is signed so.
+    ///
+    /// This prevents (eg) RSA_PKCS1_SHA256 being offered or accepted, even if our verifier supports it for other protocol versions.
+    pub fn supported_in_tls13(self: Self) -> bool {
+        match self {
+            .EcdsaNistp256Sha256 |
+            .EcdsaNistp384Sha384 |
+            .RsaPssSha256 |
+            .RsaPssSha384 |
+            .RsaPssSha512 |
+            .Ed25519 => true,
+            _ => false,
+        }
+    }
+}

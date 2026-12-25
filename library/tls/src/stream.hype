@@ -1,0 +1,302 @@
+//! TLS over a connection of `Net`.
+
+use client.config.ClientConfig
+use common_state.DEFAULT_BUFFER_LIMIT
+use conn.{Connection, ConnectionCore}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.mem.replace
+use core.panic.unreachable
+use core.string.String
+use core.sync.Mutex
+use error.Error
+use msgs.deframer.buffers.DeframerVecBuffer
+use pki_types.server_name.ServerName
+use std.channel.{Channel, ChannelError}
+use std.clock.Clock
+use std.net.{Net, TcpStream}
+use std.net.address.Address
+use std.net.net_error.NetError
+use std.random.Random
+use std.tasks.Tasks
+use vecbuf.ByteQueue
+
+/// A connection whose bytes nobody between the two ends reads or changes: what one end writes the other reads. One task may
+/// read while another writes, and of two that read, or write, at once, one waits for the other.
+@must_close
+export struct TlsStream {
+    tcp: TcpStream,
+    core: Mutex[ConnectionCore],
+    /// What was received and not handled. Who took it out is the one that reads.
+    reading: Channel[DeframerVecBuffer],
+    /// What was sealed and not sent. Who took it out is the one that writes, so records go out by their numbers.
+    writing: Channel[ByteQueue],
+}
+
+/// Why a connection is of no more use, or a task did not wait for it to be.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum TlsError {
+    /// One of the two ends does not keep to TLS, or does not trust the other.
+    Tls(error: Error),
+    /// The connection beneath.
+    Net(error: NetError),
+    /// It ended with no word of the other end that no more comes, so what was read may lack its end.
+    CutOff,
+}
+
+impl TlsStream {
+    /// Has the server that `tcp` leads to show that it is `server_name`, by one whom `config` trusts, and agrees with it on
+    /// keys. `tcp` is closed where that fails.
+    export async fn connect(
+        heap: Heap,
+        tcp: TcpStream,
+        config: &ClientConfig,
+        server_name: ServerName,
+    ) -> Result[TlsStream, TlsError] from (config, tcp)
+            uses Clock, Net, Random, Tasks {
+        mut connection = Connection.client(heap, config, server_name)
+        let result = shake_hands(&mut connection, &tcp).await()
+        result catch error {
+            tcp.close()
+            fail error
+        }
+        let Connection(core:, deframer_buffer:) = connection.move()
+        let reading = Channel.new(heap, 1)
+        reading.try_send(deframer_buffer.move()).drop()
+        let writing = Channel.new(heap, 1)
+        writing.try_send(ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT)).drop()
+        TlsStream(
+            tcp: tcp.move(),
+            core: Mutex.new(core.move()),
+            reading: reading.move(),
+            writing: writing.move(),
+        )
+    }
+
+    /// The address of the other end.
+    export fn peer(self: &Self) -> Address {
+        self.tcp.peer()
+    }
+
+    /// The protocol that both ends agreed to speak, of those that this one offered.
+    export fn protocol(self: &Self, heap: Heap) -> Option[String] {
+        self.core.lock(|core| {
+            match core.common_state.protocol() {
+                Some(name) => Some(String.from(heap, name)),
+                None => None,
+            }
+        })
+    }
+
+    /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
+    /// end has said that it writes no more.
+    export async fn read(self: &Self, into: &mut [u8]) -> Result[usize, TlsError]
+            uses Net, Random {
+        mut buffer = self.reading.receive().await()?
+        let result = self.read_in_turn(&mut buffer, into).await()
+        self.reading.try_send(buffer.move()).drop()
+        result
+    }
+
+    async fn read_in_turn(
+        self: &Self,
+        buffer: &mut DeframerVecBuffer,
+        into: &mut [u8],
+    ) -> Result[usize, TlsError]
+            uses Net, Random {
+        if into.is_empty() {
+            return 0
+        }
+        loop {
+            let handled = self.core.lock(|core| core.read(buffer, into))
+            let handled = handled catch error {
+                // What tells the other end why, if it is still there.
+                self.write(&[]).await().drop()
+                fail TlsError.Tls(error)
+            }
+            let in_handshake = match handled {
+                .Read(count) => { return count },
+                .Finished => { return 0 },
+                .NeedsMore(in_handshake) => in_handshake,
+            }
+            let room = buffer.unfilled(in_handshake) else {
+                // A message is refused before it is as long as the room for one.
+                unreachable()
+            }
+            let count = self.tcp.read(room).await()?
+            if count == 0 {
+                fail TlsError.CutOff
+            }
+            buffer.received(count)
+        }
+    }
+
+    /// Writes every byte: each is on its way, and none is known to have come. After an error some may have been written, and
+    /// where the task was stopped the others of those that were sealed go out before what is written next.
+    export async fn write(self: &Self, bytes: &[u8]) -> Result[(), TlsError]
+            uses Net {
+        mut queue = self.writing.receive().await()?
+        let result = self.write_in_turn(&mut queue, bytes).await()
+        self.writing.try_send(queue.move()).drop()
+        result
+    }
+
+    async fn write_in_turn(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result[(), TlsError]
+            uses Net {
+        mut done = 0_usize
+        loop {
+            self.send(queue).await()?
+            done += self.seal(queue, &bytes[done..])?
+            if queue.is_empty() {
+                return ()
+            }
+        }
+    }
+
+    /// Writes the first of `bytes`, 64 KiB at most, and gives how many: 0 where there are none. Where it was stopped, or
+    /// failed, it has written none of them, so what is left is known, and who writes after goes on from there.
+    export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, TlsError]
+            uses Net {
+        mut queue = self.writing.receive().await()?
+        let result = self.write_some_in_turn(&mut queue, bytes).await()
+        self.writing.try_send(queue.move()).drop()
+        result
+    }
+
+    async fn write_some_in_turn(
+        self: &Self,
+        queue: &mut ByteQueue,
+        bytes: &[u8],
+    ) -> Result[usize, TlsError]
+            uses Net {
+        self.send(queue).await()?
+        let count = self.seal(queue, bytes)?
+        // What is sealed counts as written: what is not sent now is sent before anything else, and who writes that is told
+        // of the error.
+        self.send(queue).await().drop()
+        count
+    }
+
+    /// Says that no more is written, which the other end reads as the end. What it writes is still read.
+    export async fn finish(self: &Self) -> Result[(), TlsError]
+            uses Net {
+        self.core.lock(|core| core.common_state.send_close_notify())
+        self.write(&[]).await()?
+        self.tcp.finish()?
+        return ()
+    }
+
+    /// Fills `out` with bytes that both ends have and nobody else, for the use that `label` names, and `context`, by
+    /// [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5). They are 8160 at most, and `label` has 249 bytes at most.
+    export fn export_keying_material(
+        self: &Self,
+        out: &mut [u8],
+        label: &[u8],
+        context: &[u8],
+    ) -> Result[(), Error] {
+        self.core.lock(|core| core.export_keying_material(out, label, context))
+    }
+
+    /// Ends it. It neither waits nor says so to the other end, to which it is cut off unless `finish` was called.
+    export fn close(self: Self)
+            uses Net {
+        let TlsStream(tcp:, ..) = self.move()
+        tcp.close()
+    }
+
+    /// Seals as many of `bytes` as there is room for, and gives their count. `queue` is empty, and has them then, with what
+    /// else is to be sent.
+    fn seal(self: &Self, queue: &mut ByteQueue, bytes: &[u8]) -> Result[usize, Error] {
+        self.core.lock(|core| {
+            let count = if bytes.is_empty() { Ok(0) } else { core.send_plaintext(bytes) }
+            let empty = replace(queue, ByteQueue.new(core.common_state.heap, DEFAULT_BUFFER_LIMIT))
+            *queue = replace(&mut core.common_state.sendable_tls, empty.move())
+            count
+        })
+    }
+
+    /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.
+    async fn send(self: &Self, queue: &mut ByteQueue) -> Result[(), NetError]
+            uses Net {
+        while !queue.is_empty() {
+            let count = self.tcp.write_some(queue.peek()).await()?
+            queue.consume(count)
+        }
+        return ()
+    }
+}
+
+/// Goes on until both ends agreed on keys, and the other has what it needs to know so.
+async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result[(), TlsError]
+        uses Clock, Net, Random, Tasks {
+    loop {
+        let result = shake_on(connection).await()
+        while !connection.sendable().is_empty() {
+            let count = tcp.write_some(connection.sendable()).await() catch error {
+                // Why the other end is gone is told by what it sent, if that has come.
+                result?
+                fail TlsError.Net(error)
+            }
+            connection.sent(count)
+        }
+        result?
+        if !connection.is_handshaking() {
+            return ()
+        }
+        let room = connection.room() else { unreachable() }
+        let count = tcp.read(room).await()?
+        if count == 0 {
+            fail TlsError.CutOff
+        }
+        connection.received(count)
+    }
+}
+
+/// Handles what has come.
+async fn shake_on(connection: &mut Connection) -> Result[(), Error]
+        uses Clock, Random, Tasks {
+    connection.process()?
+    if connection.is_certificate_awaited() {
+        // The system may ask the network, which holds up no other task on a thread of its own.
+        let now = Clock.time()
+        Tasks.blocking(|| connection.verify_certificate(now)).await()?
+        connection.process()?
+    }
+    return ()
+}
+
+impl Show for TlsError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Tls(error) => out.write("${error}"),
+            .Net(error) => out.write("${error}"),
+            .CutOff => out.put("the connection was cut off"),
+        }
+    }
+}
+
+impl From[Error] for TlsError {
+    fn from(error: Error) -> TlsError {
+        TlsError.Tls(error)
+    }
+}
+
+impl From[NetError] for TlsError {
+    fn from(error: NetError) -> TlsError {
+        TlsError.Net(error)
+    }
+}
+
+impl From[ChannelError] for TlsError {
+    fn from(error: ChannelError) -> TlsError {
+        match error {
+            .Stopped => TlsError.Net(NetError.Stopped),
+            // Neither of the two is ever closed.
+            .Closed => unreachable(),
+        }
+    }
+}

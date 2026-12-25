@@ -1,0 +1,238 @@
+//! The groups that keys are exchanged by.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/mod.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/kx.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/hybrid.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/aws_lc_rs/pq/mlkem.rs
+
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.Eq
+use core.marker.Copy
+use core.mem.wipe
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
+use crypto.{ecdh, mlkem}
+use crypto.ecdh.Curve
+use crypto.mlkem.DecapsulationKey
+use error.{Error, PeerMisbehaved}
+use msgs.enums.NamedGroup
+use provider.secret.SecretBlock
+use std.random.Random
+
+@derive(Copy, Eq)
+pub enum KxGroup { X25519MlKem768, X25519, Secp256r1, Secp384r1 }
+
+/// Those that there are, in the order they are asked for.
+pub comptime KX_GROUPS: Array[KxGroup, 4] = [
+    KxGroup.X25519MlKem768,
+    KxGroup.X25519,
+    KxGroup.Secp256r1,
+    KxGroup.Secp384r1,
+]
+
+comptime X25519_LEN = 32_usize
+
+impl KxGroup {
+    pub fn name(self: Self) -> NamedGroup {
+        match self {
+            .X25519MlKem768 => NamedGroup.X25519MlKem768,
+            .X25519 => NamedGroup.X25519,
+            .Secp256r1 => NamedGroup.Secp256r1,
+            .Secp384r1 => NamedGroup.Secp384r1,
+        }
+    }
+
+    /// The one that `name` is of, where there is one.
+    pub fn of(name: NamedGroup) -> Option[KxGroup] {
+        for group in &KX_GROUPS {
+            if group.name() == name {
+                return Some(*group)
+            }
+        }
+        None
+    }
+
+    /// Start a key exchange. This will prepare an ephemeral secret key of the supported group, and a corresponding public
+    /// key. The key exchange can be completed by calling `ActiveKeyExchange.complete()` or discarded.
+    pub fn start(self: Self, heap: Heap) -> ActiveKeyExchange
+            uses Random {
+        let generate = |curve: Curve| ActiveKeyExchange.Ecdh(ecdh.PrivateKey.generate(curve))
+        match self {
+            .X25519MlKem768 => {
+                ActiveKeyExchange.Hybrid(
+                    post_quantum: Box.new(heap, DecapsulationKey.generate()),
+                    classical: ecdh.PrivateKey.generate(Curve.X25519),
+                )
+            },
+            .X25519 => generate(Curve.X25519),
+            .Secp256r1 => generate(Curve.P256),
+            .Secp384r1 => generate(Curve.P384),
+        }
+    }
+}
+
+/// An in-progress key exchange originating from a `KxGroup`.
+pub enum ActiveKeyExchange {
+    Ecdh(key: ecdh.PrivateKey),
+    /// X25519MLKEM768, by [the draft](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/), section 4.
+    Hybrid(post_quantum: Box[DecapsulationKey], classical: ecdh.PrivateKey),
+}
+
+impl ActiveKeyExchange {
+    /// The public key being used: what the other side is sent.
+    pub fn pub_key(self: &Self, heap: Heap) -> Vec[u8] {
+        match self {
+            .Ecdh(key) => Vec.from_slice(heap, key.public_key().as_bytes()),
+            .Hybrid(post_quantum:, classical:) => {
+                mut share = Vec.from_slice(heap, &post_quantum.encapsulation_key().bytes())
+                share.push_all(classical.public_key().as_bytes())
+                share
+            },
+        }
+    }
+
+    pub fn group(self: &Self) -> KxGroup {
+        match self {
+            .Ecdh(key) => {
+                match key.public_key().curve() {
+                    .X25519 => KxGroup.X25519,
+                    .P256 => KxGroup.Secp256r1,
+                    .P384 => KxGroup.Secp384r1,
+                }
+            },
+            .Hybrid(..) => KxGroup.X25519MlKem768,
+        }
+    }
+
+    /// For hybrid key exchanges, returns the group and key share for the classical half of this key exchange.
+    ///
+    /// There is no requirement for a hybrid scheme (or any other!) to return `Some()` here, but it offers an optimization
+    /// for a server that knows no hybrid one: it takes this share, and needs no `HelloRetryRequest`.
+    pub fn hybrid_component(self: &Self) -> Option[(group: KxGroup, pub_key: &[u8])] {
+        match self {
+            .Ecdh(_) => None,
+            .Hybrid(classical:, ..) => {
+                Some((group: KxGroup.X25519, pub_key: classical.public_key().as_bytes()))
+            },
+        }
+    }
+
+    /// Completes the key exchange, given the peer's public key.
+    ///
+    /// This is an error where the peer's public key is invalid, such as one of a length that is not the group's or that is no
+    /// point of the curve.
+    pub fn complete(self: &Self, peer_pub_key: &[u8]) -> Result[SecretBlock, Error] {
+        match self {
+            .Ecdh(key) => agree(key, peer_pub_key),
+            .Hybrid(post_quantum:, classical:) => {
+                if peer_pub_key.len() != mlkem.CIPHERTEXT_SIZE + X25519_LEN {
+                    fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+                }
+                mut ciphertext = Array[u8, mlkem.CIPHERTEXT_SIZE].filled(0)
+                ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
+                let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
+                mut shared = post_quantum.decapsulate(&ciphertext)
+                let secret = joined(&shared, &classical)
+                wipe(&mut shared)
+                secret
+            },
+        }
+    }
+
+    /// Completes the classical component of the key exchange, given the peer's public key.
+    pub fn complete_hybrid_component(
+        self: &Self,
+        peer_pub_key: &[u8],
+    ) -> Result[SecretBlock, Error] {
+        match self {
+            .Ecdh(_) => unreachable(),
+            .Hybrid(classical:, ..) => agree(classical, peer_pub_key),
+        }
+    }
+}
+
+fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result[SecretBlock, Error] {
+    let peer = ecdh.PublicKey.from_bytes(key.public_key().curve(), peer) else {
+        fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare)
+    }
+    let secret = key.ecdh(&peer) else { fail Error.PeerMisbehaved(PeerMisbehaved.InvalidKeyShare) }
+    SecretBlock.from_slice(secret.as_bytes())
+}
+
+/// The secret of both, that of ML-KEM first.
+fn joined(post_quantum: &[u8], classical: &SecretBlock) -> SecretBlock {
+    let at = post_quantum.len()
+    mut secret = SecretBlock.zeros(at + classical.as_slice().len())
+    let bytes = secret.as_mut_slice()
+    (&mut bytes[..at]).copy_from(post_quantum)
+    (&mut bytes[at..]).copy_from(classical.as_slice())
+    secret
+}
+
+test "both sides of each group have one secret, and a share that is not of the group is refused" fn(
+    heap: Heap,
+)
+        uses Random {
+    for group in &KX_GROUPS {
+        let ours = group.start(heap)
+        assert(ours.group() == *group)
+        assert(KxGroup.of(group.name()) == Some(*group))
+        let share = ours.pub_key(heap)
+        let theirs = theirs_of(*group, share.as_slice(), heap)
+        let secret = ours.complete(theirs.share.as_slice()) catch _ { panic("it is right") }
+        assert(secret.as_slice() == theirs.secret.as_slice())
+
+        mut long = theirs.share.move()
+        long.push(0)
+        for wrong in &[long.as_slice(), &long[..long.len() - 2], &[]] {
+            assert(ours.complete(*wrong) is Err(.PeerMisbehaved(.InvalidKeyShare)))
+        }
+        // The point of X25519 that gives a secret of zeros, and no point of the others.
+        let zeros = Vec.filled(heap, long.len() - 1, 0_u8)
+        assert(ours.complete(zeros.as_slice()) is Err(.PeerMisbehaved(.InvalidKeyShare)))
+    }
+}
+
+test "the classical half of a hybrid share is one by itself" fn(heap: Heap)
+        uses Random {
+    let ours = KxGroup.X25519MlKem768.start(heap)
+    let half = ours.hybrid_component() else { panic("it has none") }
+    assert(half.group == KxGroup.X25519)
+    assert(half.pub_key == &ours.pub_key(heap)[mlkem.ENCAPSULATION_KEY_SIZE..])
+    let theirs = theirs_of(half.group, half.pub_key, heap)
+    let secret = ours.complete_hybrid_component(theirs.share.as_slice()) catch _ {
+        panic("it is right")
+    }
+    assert(secret.as_slice() == theirs.secret.as_slice())
+    assert(KxGroup.X25519.start(heap).hybrid_component() is None)
+}
+
+/// What the other side sends for `share`, and the secret it has, worked out by the primitives alone.
+@when(test)
+fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec[u8], secret: Vec[u8])
+        uses Random {
+    let curve = match group {
+        .X25519MlKem768 | .X25519 => Curve.X25519,
+        .Secp256r1 => Curve.P256,
+        .Secp384r1 => Curve.P384,
+    }
+    mut sent = Vec.new(heap)
+    mut secret = Vec.new(heap)
+    mut classical = share
+    if group == KxGroup.X25519MlKem768 {
+        mut bytes = Array[u8, mlkem.ENCAPSULATION_KEY_SIZE].filled(0)
+        bytes.as_mut_slice().copy_from(&share[..mlkem.ENCAPSULATION_KEY_SIZE])
+        let key = mlkem.EncapsulationKey.from_bytes(&bytes) else { panic("it is no key") }
+        let (shared_key:, ciphertext:) = key.encapsulate()
+        sent.push_all(&ciphertext)
+        secret.push_all(&shared_key)
+        classical = &share[mlkem.ENCAPSULATION_KEY_SIZE..]
+    }
+    let key = ecdh.PrivateKey.generate(curve)
+    let peer = ecdh.PublicKey.from_bytes(curve, classical) else { panic("it is no point") }
+    sent.push_all(key.public_key().as_bytes())
+    let agreed = key.ecdh(&peer) else { panic("it gives no secret") }
+    secret.push_all(agreed.as_bytes())
+    (share: sent.move(), secret: secret.move())
+}

@@ -1,0 +1,120 @@
+//! The hashes that a suite names.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/hash.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/hash.rs
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use crypto.hash.Hash
+use crypto.{sha256, sha512}
+
+@derive(Copy, Eq)
+pub enum HashAlgorithm { Sha256, Sha384 }
+
+impl HashAlgorithm {
+    pub fn start(self: Self) -> HashContext {
+        match self {
+            .Sha256 => HashContext.Sha256(sha256.Digest.new()),
+            .Sha384 => HashContext.Sha384(sha512.Digest.new384()),
+        }
+    }
+
+    pub fn hash(self: Self, data: &[u8]) -> Output {
+        mut context = self.start()
+        context.write(data)
+        context.finish()
+    }
+
+    pub fn output_len(self: Self) -> usize {
+        match self {
+            .Sha256 => 32,
+            .Sha384 => 48,
+        }
+    }
+}
+
+/// The hash of a text, or what authenticates one: rustls' `Output` and its `Tag`.
+@derive(Copy)
+pub struct Output { buf: Array[u8, OUTPUT_MAX], used: usize }
+
+pub comptime OUTPUT_MAX = 48_usize
+
+impl Output {
+    /// Of `used` bytes, for `as_mut_slice` to be written.
+    pub fn zeros(used: usize) -> Output {
+        Output(buf: Array.filled(0), used:)
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        &self.buf[..self.used]
+    }
+
+    pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
+        &mut self.buf[..self.used]
+    }
+}
+
+/// A hash that is being computed.
+pub enum HashContext { Sha256(context: sha256.Digest), Sha384(context: sha512.Digest) }
+
+impl HashContext {
+    pub fn finish(self: &Self) -> Output {
+        mut out = Output.zeros(self.size())
+        self.sum(out.as_mut_slice())
+        out
+    }
+}
+
+impl Hash for HashContext {
+    fn write(self: &mut Self, p: &[u8]) {
+        match self {
+            .Sha256(context) => context.write(p),
+            .Sha384(context) => context.write(p),
+        }
+    }
+
+    fn sum(self: &Self, out: &mut [u8]) {
+        match self {
+            .Sha256(context) => context.sum(out),
+            .Sha384(context) => context.sum(out),
+        }
+    }
+
+    fn reset(self: &mut Self) {
+        match self {
+            .Sha256(context) => context.reset(),
+            .Sha384(context) => context.reset(),
+        }
+    }
+
+    fn size(self: &Self) -> usize {
+        match self {
+            .Sha256(context) => context.size(),
+            .Sha384(context) => context.size(),
+        }
+    }
+
+    fn block_size(self: &Self) -> usize {
+        match self {
+            .Sha256(context) => context.block_size(),
+            .Sha384(context) => context.block_size(),
+        }
+    }
+
+    fn clone(self: &Self) -> Self {
+        match self {
+            .Sha256(context) => HashContext.Sha256(context.clone()),
+            .Sha384(context) => HashContext.Sha384(context.clone()),
+        }
+    }
+}
+
+test "the hash of a suite is that of its name" {
+    let sha256 = sha256.sum256("hello".as_bytes())
+    let sha384 = sha512.sum384("hello".as_bytes())
+    assert(HashAlgorithm.Sha256.hash("hello".as_bytes()).as_slice() == &sha256)
+    assert(HashAlgorithm.Sha384.hash("hello".as_bytes()).as_slice() == &sha384)
+    assert(HashAlgorithm.Sha256.output_len() == sha256.len())
+    assert(HashAlgorithm.Sha384.output_len() == sha384.len())
+}

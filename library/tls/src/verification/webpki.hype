@@ -5,6 +5,9 @@
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/mod.rs
 
 use core.alloc.Heap
+use enums.SignatureScheme
+use error.{Error, PeerMisbehaved}
+use msgs.handshake.DigitallySignedStruct
 use pki_types.server_name.ServerName
 use std.time.Time
 use verification.error.CertificateError
@@ -39,6 +42,54 @@ pub fn verify_server_cert(
     ) catch error { fail CertificateError.of(error) }
     cert.verify_is_valid_for_subject_name(server_name) catch error {
         fail CertificateError.of(error)
+    }
+}
+
+/// Whether `dss` is a signature of `msg` by the holder of the certificate `cert`.
+pub fn verify_tls13_signature(
+    msg: &[u8],
+    cert: &[u8],
+    dss: &DigitallySignedStruct,
+) -> Result[(), Error] {
+    let unadvertised = Error.PeerMisbehaved(PeerMisbehaved.SignedHandshakeWithUnadvertisedSigScheme)
+    if !dss.scheme.supported_in_tls13() {
+        fail unadvertised
+    }
+    let alg = algorithm_of(dss.scheme) else { fail unadvertised }
+    let cert = EndEntityCert.from_der(cert) catch error {
+        fail Error.InvalidCertificate(CertificateError.of(error))
+    }
+    cert.verify_signature(alg, msg, dss.signature()) catch error {
+        fail Error.InvalidCertificate(CertificateError.of(error))
+    }
+}
+
+/// The signatures of a handshake that are taken, as they are offered.
+pub comptime SUPPORTED_VERIFY_SCHEMES: Array[SignatureScheme, 9] = [
+    SignatureScheme.EcdsaNistp384Sha384,
+    SignatureScheme.EcdsaNistp256Sha256,
+    SignatureScheme.Ed25519,
+    SignatureScheme.RsaPssSha512,
+    SignatureScheme.RsaPssSha384,
+    SignatureScheme.RsaPssSha256,
+    SignatureScheme.RsaPkcs1Sha512,
+    SignatureScheme.RsaPkcs1Sha384,
+    SignatureScheme.RsaPkcs1Sha256,
+]
+
+/// What verifies a signature of `scheme` in TLS 1.3, where the curve of ECDSA is that which it names.
+fn algorithm_of(scheme: SignatureScheme) -> Option[Algorithm] {
+    match scheme {
+        .EcdsaNistp384Sha384 => Algorithm.EcdsaP384Sha384,
+        .EcdsaNistp256Sha256 => Algorithm.EcdsaP256Sha256,
+        .Ed25519 => Algorithm.Ed25519,
+        .RsaPssSha512 => Algorithm.RsaPssSha512,
+        .RsaPssSha384 => Algorithm.RsaPssSha384,
+        .RsaPssSha256 => Algorithm.RsaPssSha256,
+        .RsaPkcs1Sha512 => Algorithm.RsaPkcs1Sha512,
+        .RsaPkcs1Sha384 => Algorithm.RsaPkcs1Sha384,
+        .RsaPkcs1Sha256 => Algorithm.RsaPkcs1Sha256,
+        .Unknown(_) => return None,
     }
 }
 

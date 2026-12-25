@@ -1,0 +1,235 @@
+//! The messages, and the records they are sent in.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/message/mod.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/message/inbound.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/message/outbound.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/alert.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/ccs.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/fragmenter.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
+use error.InvalidMessage
+use msgs.codec.{CodePoint, Codec, Reader, put_u16}
+use msgs.enums.{AlertLevel, KeyUpdateRequest}
+use msgs.handshake.HandshakePayload
+
+/// What an alert says.
+@derive(Copy, Eq)
+pub struct AlertMessagePayload { pub level: AlertLevel, pub description: AlertDescription }
+
+impl Codec for AlertMessagePayload {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.level.encode(bytes)
+        self.description.encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        let level = AlertLevel.read(r)?
+        let description = AlertDescription.read(r)?
+        r.expect_empty()?
+        AlertMessagePayload(level:, description:)
+    }
+}
+
+/// What the other side sent, by its type. The bytes are those of its record.
+pub enum MessagePayload {
+    Alert(payload: AlertMessagePayload),
+    // one handshake message, parsed
+    Handshake(parsed: HandshakePayload, encoded: &[u8]),
+    ChangeCipherSpec,
+    ApplicationData(payload: &[u8]),
+}
+
+/// A message with decoded payload
+pub struct Message { pub version: ProtocolVersion, pub payload: MessagePayload }
+
+impl Message {
+    pub fn read(
+        heap: Heap,
+        plain: &InboundPlainMessage,
+    ) -> Result[Message, InvalidMessage] from inner(plain) {
+        mut r = Reader.init(heap, plain.payload)
+        let payload = match plain.typ {
+            .ApplicationData => MessagePayload.ApplicationData(plain.payload),
+            .Alert => MessagePayload.Alert(AlertMessagePayload.read(&mut r)?),
+            .Handshake => {
+                MessagePayload.Handshake(
+                    parsed: HandshakePayload.read_version(&mut r, plain.version)?,
+                    encoded: plain.payload,
+                )
+            },
+            .ChangeCipherSpec => {
+                if u8.read(&mut r)? != 1 {
+                    fail InvalidMessage.InvalidCcs
+                }
+                r.expect_empty()?
+                MessagePayload.ChangeCipherSpec
+            },
+            _ => { fail InvalidMessage.InvalidContentType },
+        }
+        Message(version: plain.version, payload: payload.move())
+    }
+
+    pub fn content_type(self: &Self) -> ContentType {
+        match &self.payload {
+            .Alert(_) => ContentType.Alert,
+            .Handshake(..) => ContentType.Handshake,
+            .ChangeCipherSpec => ContentType.ChangeCipherSpec,
+            .ApplicationData(_) => ContentType.ApplicationData,
+        }
+    }
+
+    /// The type of a message of a handshake.
+    pub fn handshake_type(self: &Self) -> Option[HandshakeType] {
+        match &self.payload {
+            .Handshake(parsed:, ..) => Some(parsed.handshake_type()),
+            _ => None,
+        }
+    }
+}
+
+/// A decrypted TLS frame, or one that needs no decryption, that was received.
+@derive(Copy)
+pub struct InboundPlainMessage {
+    pub typ: ContentType,
+    pub version: ProtocolVersion,
+    pub payload: &[u8],
+}
+
+impl InboundPlainMessage {
+    /// Returns true if the payload is a CCS message.
+    ///
+    /// We passthrough ChangeCipherSpec messages in the deframer without decrypting them. Note: this is prior to the record
+    /// layer, so is unencrypted. See third paragraph of section 5 in RFC8446.
+    pub fn is_valid_ccs(self: &Self) -> bool {
+        self.typ == ContentType.ChangeCipherSpec && self.payload == &[1]
+    }
+}
+
+/// Where a message is in the bytes that were received: that of a record after its header, before it is decrypted or after,
+/// or one of a handshake.
+@derive(Copy)
+pub struct MessageSpan {
+    pub typ: ContentType,
+    pub version: ProtocolVersion,
+    pub start: usize,
+    pub end: usize,
+}
+
+/// A message that this side sends, encoded and in no record yet.
+pub struct PlainMessage { pub typ: ContentType, pub version: ProtocolVersion, pub payload: Vec[u8] }
+
+impl PlainMessage {
+    pub fn build_alert(
+        heap: Heap,
+        level: AlertLevel,
+        description: AlertDescription,
+    ) -> PlainMessage {
+        PlainMessage(
+            typ: ContentType.Alert,
+            version: ProtocolVersion.Tls12,
+            payload: AlertMessagePayload(level:, description:).get_encoding(heap),
+        )
+    }
+
+    pub fn build_handshake(
+        heap: Heap,
+        version: ProtocolVersion,
+        parsed: &HandshakePayload,
+    ) -> PlainMessage {
+        PlainMessage(typ: ContentType.Handshake, version:, payload: parsed.get_encoding(heap))
+    }
+
+    pub fn build_change_cipher_spec(heap: Heap) -> PlainMessage {
+        PlainMessage(
+            typ: ContentType.ChangeCipherSpec,
+            version: ProtocolVersion.Tls12,
+            payload: Vec.from(heap, [1]),
+        )
+    }
+
+    pub fn build_key_update(heap: Heap, request: KeyUpdateRequest) -> PlainMessage {
+        PlainMessage.build_handshake(
+            heap,
+            ProtocolVersion.Tls13,
+            &HandshakePayload.KeyUpdate(request),
+        )
+    }
+}
+
+/// Content type, version and size.
+pub comptime HEADER_SIZE = 5_usize
+
+/// The most bytes of a text that one record holds.
+pub comptime MAX_FRAGMENT_LEN = 16384_usize
+
+/// Maximum message payload size.
+/// That's 2^14 payload bytes and a 2KB allowance for ciphertext overheads.
+comptime MAX_PAYLOAD = 16_384_u16 + 2048
+
+/// Maximum on-the-wire message size.
+pub comptime MAX_WIRE_SIZE = usize.from(MAX_PAYLOAD) + HEADER_SIZE
+
+pub fn encode_header(
+    typ: ContentType,
+    version: ProtocolVersion,
+    len: usize,
+) -> Array[u8, HEADER_SIZE] {
+    mut header = [typ.number(), 0, 0, 0, 0]
+    put_u16(version.number(), &mut header[1..])
+    put_u16(u16.from(len), &mut header[3..])
+    header
+}
+
+/// What stands before the bytes of a record.
+pub struct OpaqueMessageHeader {
+    pub typ: ContentType,
+    pub version: ProtocolVersion,
+    pub len: usize,
+}
+
+/// `None` where `bytes` is shorter than a header.
+pub fn read_opaque_message_header(
+    bytes: &[u8],
+) -> Result[Option[OpaqueMessageHeader], InvalidMessage] {
+    if bytes.is_empty() {
+        return None
+    }
+    let typ = ContentType.of(bytes[0])
+    // Don't accept any new content-types.
+    if typ is .Unknown(_) {
+        fail InvalidMessage.InvalidContentType
+    }
+    if bytes.len() < 3 {
+        return None
+    }
+    let version = ProtocolVersion.of(u16_at(bytes, 1))
+    // Accept only versions 0x03XX for any XX.
+    if version is .Unknown(v) && v & 0xff00 != 0x0300 {
+        fail InvalidMessage.UnknownProtocolVersion
+    }
+    if bytes.len() < HEADER_SIZE {
+        return None
+    }
+    let len = u16_at(bytes, 3)
+    // Reject undersize messages
+    //  implemented per section 5.1 of RFC8446 (TLSv1.3)
+    //              per section 6.2.1 of RFC5246 (TLSv1.2)
+    if typ != ContentType.ApplicationData && len == 0 {
+        fail InvalidMessage.InvalidEmptyPayload
+    }
+    // Reject oversize messages
+    if len >= MAX_PAYLOAD {
+        fail InvalidMessage.MessageTooLarge
+    }
+    Some(OpaqueMessageHeader(typ:, version:, len: usize.from(len)))
+}
+
+fn u16_at(bytes: &[u8], at: usize) -> u16 {
+    u16.from(bytes[at]) << 8 | u16.from(bytes[at + 1])
+}

@@ -26,8 +26,16 @@ promised.
 CI of its own. `compare.py` gives made inputs to Go and to `harness`, a program over the package, and Wycheproof's vectors to the second, and `timing/` is what
 Valgrind runs, with each secret marked as undefined.
 
-`tls/` is none either: its `compare.py` holds [`hype.tls`](../library/tls/README.md) to rustls in that job. `harness` and `peer` are one program, over
-the package and over rustls, which answer the same lines: chains of certificates that are right, wrong, and with bytes changed.
+`tls/` is none either, and holds [`hype.tls`](../library/tls/README.md) to others in that job:
+
+- **`compare.py`** gives chains of certificates that are right, wrong, and with bytes changed to `harness` and `peer`, one program over the package and
+  over rustls.
+- **`bogo.py`** runs BoringSSL's tests of the protocol, whose other end is made to do wrong what can be done wrong, against `bogo/main.hype`. Which of them are
+  left out, and what each error is called, is rustls' list with what differs here.
+- **`connect.py`** has `connect/client` speak with OpenSSL and with Go.
+- **`timing.py`** runs `timing/main.hype` under Valgrind, by the script of `crypto/`.
+
+`bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
 path, `//- package` the manifest, and what stands before the first is `main`, as rust-analyzer's

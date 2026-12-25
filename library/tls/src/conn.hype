@@ -1,0 +1,481 @@
+//! The records that are received, and what they are handed to.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/conn.rs
+
+use client.config.ClientConfig
+use client.hs.{ClientHelloInput, ClientState}
+use common_state.{CommonState, Side}
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use enums.{AlertDescription, ContentType}
+use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_message}
+use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer}
+use msgs.deframer.handshake.HandshakeDeframer
+use msgs.deframer.next_record
+use msgs.message.{InboundPlainMessage, Message, MessageSpan}
+use pki_types.server_name.ServerName
+use std.random.Random
+use std.time.Time
+use tls13.key_schedule.LABEL_LEN_MAX
+use verification.error.CertificateError
+
+/// A connection without the bytes that it received.
+pub struct ConnectionCore {
+    pub state: ClientState,
+    /// Why it failed, after which it takes nothing more.
+    error: Option[Error],
+    pub common_state: CommonState,
+    hs_deframer: HandshakeDeframer,
+    /// We limit consecutive empty fragments to avoid a route for the peer to send us significant but fruitless traffic.
+    seen_consecutive_empty_fragments: u8,
+}
+
+/// What there was to read.
+@derive(Copy)
+pub enum ReadOutcome {
+    Read(count: usize),
+    /// Nothing, and the other side said that no more comes.
+    Finished,
+    /// Nothing yet.
+    NeedsMore(is_in_handshake_message: bool),
+}
+
+/// cf. BoringSSL's `kMaxEmptyRecords`
+/// <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls_record.cc#L124-L128>
+comptime ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX = 32_u8
+
+impl ConnectionCore {
+    pub fn new(state: ClientState, common_state: CommonState) -> ConnectionCore {
+        let hs_deframer = HandshakeDeframer.new(common_state.heap)
+        ConnectionCore(
+            state: state.move(),
+            error: None,
+            common_state: common_state.move(),
+            hs_deframer: hs_deframer.move(),
+            seen_consecutive_empty_fragments: 0,
+        )
+    }
+
+    /// Whether a message was received in part, of which the rest is in records that come.
+    pub fn is_in_handshake_message(self: &Self) -> bool {
+        !self.hs_deframer.is_aligned()
+    }
+
+    pub fn check_error(self: &Self) -> Result[(), Error] {
+        if self.error is Some(e) {
+            fail e
+        }
+        return ()
+    }
+
+    /// The connection takes nothing more, and gives `error` each time.
+    pub fn failed(self: &mut Self, error: Error) -> Error {
+        self.error = Some(error)
+        error
+    }
+
+    /// Processes the records that were received, until there is a part of one alone or a certificate waits for a verdict.
+    ///
+    /// Where this fails, `sendable_tls` may hold an alert that tells the other side why.
+    pub fn process_new_packets(
+        self: &mut Self,
+        deframer_buffer: &mut DeframerVecBuffer,
+    ) -> Result[(), Error]
+            uses Random {
+        self.check_error()?
+        mut buffer_progress = self.hs_deframer.progress()
+        while !self.common_state.has_received_close_notify && self.state.awaited_verdict() is None {
+            let found = self.process_next(
+                deframer_buffer.filled_mut(),
+                &mut buffer_progress,
+            ) catch e {
+                deframer_buffer.discard(buffer_progress.take_discard())
+                fail self.failed(e)
+            }
+            deframer_buffer.discard(buffer_progress.take_discard())
+            if !found {
+                return ()
+            }
+        }
+        if self.common_state.has_received_close_notify {
+            // "Any data received after a closure alert has been received MUST be ignored."
+            // -- <https://datatracker.ietf.org/doc/html/rfc8446#section-6.1>
+            // This is data that has already been accepted in `read_tls`.
+            deframer_buffer.discard(deframer_buffer.filled().len())
+        }
+        return ()
+    }
+
+    /// Whether there was a message, which was handled.
+    fn process_next(
+        self: &mut Self,
+        buffer: &mut [u8],
+        buffer_progress: &mut BufferProgress,
+    ) -> Result[bool, Error]
+            uses Random {
+        let span = self.deframe(buffer, buffer_progress)? else { return false }
+        let MessageSpan(typ:, version:, start:, end:) = span
+        self.process_msg(&InboundPlainMessage(typ:, version:, payload: &buffer[start..end]))?
+        true
+    }
+
+    /// Pull a message out of the deframer and send any messages that need to be sent as a result.
+    fn deframe(
+        self: &mut Self,
+        buffer: &mut [u8],
+        buffer_progress: &mut BufferProgress,
+    ) -> Result[Option[MessageSpan], Error] {
+        if self.hs_deframer.has_message_ready() {
+            self.take_handshake_message(buffer_progress)
+        } else {
+            self.process_more_input(buffer, buffer_progress)
+        }
+    }
+
+    fn take_handshake_message(
+        self: &mut Self,
+        buffer_progress: &mut BufferProgress,
+    ) -> Option[MessageSpan] {
+        let (message:, discard:) = self.hs_deframer.take_message()?
+        buffer_progress.add_discard(discard)
+        self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
+        Some(message)
+    }
+
+    fn process_more_input(
+        self: &mut Self,
+        buffer: &mut [u8],
+        buffer_progress: &mut BufferProgress,
+    ) -> Result[Option[MessageSpan], Error] {
+        loop {
+            let found = next_record(buffer, buffer_progress.processed) catch e {
+                fail self.handle_deframe_error(Error.InvalidMessage(e))
+            }
+            let record = found else { return None }
+            let message = if self.is_allowed_in_the_clear(&record) {
+                record
+            } else {
+                self.open(buffer, record)?
+            }
+
+            if !self.hs_deframer.is_aligned() && message.typ != ContentType.Handshake {
+                // "Handshake messages MUST NOT be interleaved with other record types.  That is, if a handshake message is
+                // split over two or more records, there MUST NOT be any other records between them."
+                // https://www.rfc-editor.org/rfc/rfc8446#section-5.1
+                fail Error.PeerMisbehaved(PeerMisbehaved.MessageInterleavedWithHandshakeMessage)
+            }
+
+            if message.start < message.end {
+                self.seen_consecutive_empty_fragments = 0
+            } else {
+                if self.seen_consecutive_empty_fragments ==
+                        ALLOWED_CONSECUTIVE_EMPTY_FRAGMENTS_MAX {
+                    fail Error.PeerMisbehaved(PeerMisbehaved.TooManyEmptyFragments)
+                }
+                self.seen_consecutive_empty_fragments += 1
+            }
+
+            let processed = record.end - buffer_progress.processed
+            buffer_progress.add_processed(processed)
+
+            // do an end-run around the handshake deframer for all non-handshake messages, as it needs to be aligned
+            if message.typ != ContentType.Handshake {
+                buffer_progress.add_discard(processed)
+                return Some(message)
+            }
+
+            self.hs_deframer.input_message(
+                message.version,
+                message.start,
+                message.end,
+                buffer,
+                buffer_progress.processed,
+            )
+            self.hs_deframer.coalesce(buffer)?
+            self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
+
+            if self.hs_deframer.has_message_ready() {
+                return self.take_handshake_message(buffer_progress)
+            }
+        }
+    }
+
+    /// Whether the record is no ciphertext, whatever the keys are.
+    fn is_allowed_in_the_clear(self: &Self, record: &MessageSpan) -> bool {
+        let is_allowed = match record.typ {
+            // CCS messages are always plaintext.
+            .ChangeCipherSpec => true,
+            // Alerts are allowed to be plaintext if-and-only-if:
+            // * The negotiated protocol version is TLS 1.3. - In TLS 1.2 it is unambiguous when keying changes based on the
+            //   CCS message. Only TLS 1.3 requires these heuristics.
+            // * We have not yet decrypted any messages from the peer - if we have we don't expect any plaintext.
+            // * The payload size is indicative of a plaintext alert message.
+            .Alert => {
+                self.common_state.is_tls13() &&
+                    !self.common_state.record_layer.has_decrypted() &&
+                    record.end - record.start <= 2
+            },
+            _ => false,
+        }
+        is_allowed && self.hs_deframer.is_aligned()
+    }
+
+    /// Decrypts a record in its place, once there is a key for it.
+    fn open(self: &mut Self, buffer: &mut [u8], record: MessageSpan) -> Result[MessageSpan, Error] {
+        let opened = self.common_state.record_layer.decrypt_incoming(
+            record.typ,
+            record.version,
+            &mut buffer[record.start..record.end],
+        ) catch e { fail self.handle_deframe_error(e) }
+        if opened.want_close_before_decrypt {
+            self.common_state.send_close_notify()
+        }
+        let text = opened.plaintext
+        MessageSpan(
+            typ: text.typ,
+            version: text.version,
+            start: record.start + text.start,
+            end: record.start + text.end,
+        )
+    }
+
+    fn handle_deframe_error(self: &mut Self, error: Error) -> Error {
+        let alert = match error {
+            .InvalidMessage(_) => AlertDescription.DecodeError,
+            .PeerSentOversizedRecord => AlertDescription.RecordOverflow,
+            .DecryptError => AlertDescription.BadRecordMac,
+            .PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec) =>
+                AlertDescription.UnexpectedMessage,
+            _ => { return error },
+        }
+        self.common_state.send_fatal_alert(alert, error)
+    }
+
+    fn process_msg(self: &mut Self, msg: &InboundPlainMessage) -> Result[(), Error]
+            uses Random {
+        let common = &mut self.common_state
+        // Drop CCS messages during handshake in TLS1.3
+        if msg.typ == ContentType.ChangeCipherSpec &&
+                !common.may_receive_application_data &&
+                common.is_tls13() {
+            if !msg.is_valid_ccs() {
+                // "An implementation which receives any other change_cipher_spec value or which receives a protected
+                // change_cipher_spec record MUST abort the handshake with an "unexpected_message" alert."
+                fail common.send_fatal_alert(
+                    AlertDescription.UnexpectedMessage,
+                    Error.PeerMisbehaved(PeerMisbehaved.IllegalMiddleboxChangeCipherSpec),
+                )
+            }
+            return common.received_tls13_change_cipher_spec()
+        }
+
+        // Now we can fully parse the message payload.
+        let msg = Message.read(common.heap, msg) catch e {
+            fail common.send_fatal_alert(alert_of_message(e), Error.InvalidMessage(e))
+        }
+
+        // For alerts, we have separate logic.
+        if msg.payload is .Alert(alert) {
+            return common.process_alert(alert)
+        }
+
+        let handled = self.state.handle(common, msg.move())
+        if handled is Err(e) && e is .InappropriateMessage(_) | .InappropriateHandshakeMessage(_) {
+            common.send_fatal_alert(AlertDescription.UnexpectedMessage, e).drop()
+        }
+        handled
+    }
+
+    /// Handles what was received, unless there are bytes to read already, and reads those that there are then. The bytes before an
+    /// error are read first.
+    pub fn read(
+        self: &mut Self,
+        deframer_buffer: &mut DeframerVecBuffer,
+        into: &mut [u8],
+    ) -> Result[ReadOutcome, Error]
+            uses Random {
+        let processed = if self.common_state.received_plaintext.is_empty() {
+            self.process_new_packets(deframer_buffer)
+        } else {
+            Ok(())
+        }
+        let count = self.common_state.received_plaintext.read(into)
+        if count > 0 {
+            return ReadOutcome.Read(count)
+        }
+        processed?
+        if self.common_state.has_received_close_notify {
+            ReadOutcome.Finished
+        } else {
+            ReadOutcome.NeedsMore(self.is_in_handshake_message())
+        }
+    }
+
+    /// Asks who is trusted about the certificate that waits for it, and goes on with the answer.
+    fn verify_certificate(self: &mut Self, now: Time) -> Result[(), Error] {
+        self.check_error()?
+        let awaiting = self.state.awaited_verdict() else { panic("no certificate is awaited") }
+        self.handle_verdict(awaiting.verify_certificate(self.common_state.heap, now))
+    }
+
+    pub fn handle_verdict(
+        self: &mut Self,
+        verdict: Result[(), CertificateError],
+    ) -> Result[(), Error] {
+        self.state.handle_verdict(&mut self.common_state, verdict) catch error {
+            fail self.failed(error)
+        }
+        return ()
+    }
+
+    /// Fills `output` with key material that both sides have, for `label` and `context`.
+    pub fn export_keying_material(
+        self: &Self,
+        output: &mut [u8],
+        label: &[u8],
+        context: &[u8],
+    ) -> Result[(), Error] {
+        assert(label.len() <= LABEL_LEN_MAX)
+        self.check_error()?
+        self.state.export_keying_material(output, label, context)
+    }
+
+    /// Seals as many bytes of `payload` as there is room for, from its front, and gives their count.
+    pub fn send_plaintext(self: &mut Self, payload: &[u8]) -> Result[usize, Error] {
+        self.check_error()?
+        mut len = 0_usize
+        loop {
+            len += self.common_state.buffer_plaintext(&payload[len..])?
+            if !self.common_state.refresh_traffic_keys_pending {
+                return len
+            }
+            self.refresh_traffic_keys()?
+            if len == payload.len() {
+                return len
+            }
+        }
+    }
+
+    /// Sends a `key_update` message to refresh the traffic keys.
+    ///
+    /// Requires that both peers support TLS1.3.
+    pub fn refresh_traffic_keys(self: &mut Self) -> Result[(), Error] {
+        self.check_error()?
+        self.common_state.refresh_traffic_keys_pending = false
+        self.state.send_key_update_request(&mut self.common_state)
+    }
+}
+
+/// A TLS connection that does no input or output of its own, for a program that has a protocol before it, or its bytes from
+/// elsewhere than a `TcpStream`; [`TlsStream`] is one over that.
+///
+/// A program gives it what was received, by `room` and `received`, has it handled by `process`, and sends what `sendable`
+/// gives, until `is_handshaking` is no more. As `is_certificate_awaited` it calls `verify_certificate`, before which nothing
+/// goes on: on macOS and Windows that may wait for the network, so a program with tasks calls it by `Tasks.blocking`.
+export struct Connection { pub core: ConnectionCore, pub deframer_buffer: DeframerVecBuffer }
+
+impl Connection {
+    /// The side of a client, whose hello is there to be sent.
+    export fn client(
+        heap: Heap,
+        config: &ClientConfig,
+        server_name: ServerName,
+    ) -> Connection from config
+            uses Random {
+        mut common_state = CommonState.new(heap, Side.Client)
+        let state = ClientHelloInput.new(heap, server_name, config)
+            .start_handshake(&mut common_state)
+        Connection(
+            core: ConnectionCore.new(state.move(), common_state.move()),
+            deframer_buffer: DeframerVecBuffer.new(heap),
+        )
+    }
+
+    /// Where the next bytes that come go, of which `received` tells the count. It is `None` where there are as many as are
+    /// held, so `process` has to be called first, and `read` where that gives any.
+    export fn room(self: &mut Self) -> Option[&mut [u8]] {
+        if self.core.common_state.received_plaintext.apply_limit(1) == 0 {
+            return None
+        }
+        self.deframer_buffer.unfilled(self.core.is_in_handshake_message())
+    }
+
+    /// `count` bytes came and are at the front of what `room` gave.
+    export fn received(self: &mut Self, count: usize) {
+        self.deframer_buffer.received(count)
+    }
+
+    /// Handles what was received, up to a certificate that waits for a verdict.
+    ///
+    /// After an error the connection is of no more use, but `sendable` has what tells the other side of it.
+    export fn process(self: &mut Self) -> Result[(), Error]
+            uses Random {
+        self.core.process_new_packets(&mut self.deframer_buffer)
+    }
+
+    /// Whether the certificate of the other side is to be looked at before anything else.
+    export fn is_certificate_awaited(self: &Self) -> bool {
+        self.core.state.awaited_verdict() is Some(_)
+    }
+
+    /// Looks at the certificate of the other side, for which `is_certificate_awaited`, at the time `now`. `process` goes on
+    /// after it.
+    export fn verify_certificate(self: &mut Self, now: Time) -> Result[(), Error] {
+        self.core.verify_certificate(now)
+    }
+
+    /// The bytes to send to the other side, of which `sent` tells how many were.
+    export fn sendable(self: &Self) -> &[u8] {
+        self.core.common_state.sendable_tls.peek()
+    }
+
+    /// `count` bytes from the front of `sendable` were sent.
+    export fn sent(self: &mut Self, count: usize) {
+        self.core.common_state.sendable_tls.consume(count)
+    }
+
+    /// Whether neither side may send its own bytes yet.
+    export fn is_handshaking(self: &Self) -> bool {
+        self.core.common_state.is_handshaking()
+    }
+
+    /// Takes what the other side wrote into `into`, and gives the count of its bytes. It is 0 where there are none, also where
+    /// none come any more, which `is_finished` tells.
+    export fn read(self: &mut Self, into: &mut [u8]) -> usize {
+        self.core.common_state.received_plaintext.read(into)
+    }
+
+    /// Whether the other side said that it sends no more. A connection that ends before that was cut off.
+    export fn is_finished(self: &Self) -> bool {
+        self.core.common_state.has_received_close_notify
+    }
+
+    /// Seals `bytes` for the other side, and gives how many of them there was room for beside what was not `sent`: none while
+    /// `is_handshaking`.
+    export fn write(self: &mut Self, bytes: &[u8]) -> Result[usize, Error] {
+        self.core.send_plaintext(bytes)
+    }
+
+    /// Says to the other side that no more comes. What is written after that is an error.
+    export fn finish(self: &mut Self) {
+        self.core.common_state.send_close_notify()
+    }
+
+    /// The protocol that both sides agreed to speak, of those that this one offered.
+    export fn protocol(self: &Self) -> Option[&Str] {
+        self.core.common_state.protocol()
+    }
+
+    /// Fills `out` with bytes that both sides have and nobody else, for the use that `label` names, and `context`, by
+    /// [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-7.5). They are 8160 at most, and `label` has 249 bytes at most.
+    export fn export_keying_material(
+        self: &Self,
+        out: &mut [u8],
+        label: &[u8],
+        context: &[u8],
+    ) -> Result[(), Error] {
+        self.core.export_keying_material(out, label, context)
+    }
+}

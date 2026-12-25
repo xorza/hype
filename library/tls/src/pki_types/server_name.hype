@@ -2,11 +2,13 @@
 //!
 //! pki_types 26de75cf1eab9143c5a97faa1effca237b401b86: src/server_name.rs
 
+use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.string.String
 use std.net.address.Ip
 
 /// Encodes ways a client can know the expected name of the server.
@@ -34,6 +36,25 @@ impl Show for ServerName {
         match *self {
             .DnsName(name) => out.put(name.as_str()),
             .IpAddress(address) => out.write("${address}"),
+        }
+    }
+}
+
+/// A `ServerName` with its own text, for what outlives the text it was read from.
+pub enum OwnedServerName { DnsName(text: String), IpAddress(address: Ip) }
+
+impl OwnedServerName {
+    pub fn from(heap: Heap, name: ServerName) -> OwnedServerName {
+        match name {
+            .DnsName(name) => OwnedServerName.DnsName(String.from(heap, name.text)),
+            .IpAddress(address) => OwnedServerName.IpAddress(address),
+        }
+    }
+
+    pub fn as_ref(self: &Self) -> ServerName {
+        match self {
+            .DnsName(text) => ServerName.DnsName(DnsName(text: text.as_str())),
+            .IpAddress(address) => ServerName.IpAddress(*address),
         }
     }
 }

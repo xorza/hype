@@ -1,0 +1,276 @@
+//! The messages of a handshake among the records that hold them, where a message may be in several and a record may hold
+//! several.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/handshake.rs
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use enums.{ContentType, ProtocolVersion}
+use error.InvalidMessage
+use msgs.deframer.buffers.{BufferProgress, MAX_HANDSHAKE_SIZE}
+use msgs.message.MessageSpan
+
+pub struct HandshakeDeframer {
+    /// Spans covering individual handshake payloads, in order of receipt.
+    spans: Vec[FragmentSpan],
+
+    /// Discard value, tracking the rightmost extent of the last message in `spans`.
+    outer_discard: usize,
+}
+
+/// Where a message is in the bytes that were received, or as much of one as is there. Each starts with the header of a
+/// message, unless the one before it lacks its end.
+struct FragmentSpan {
+    /// version taken from containing message.
+    version: ProtocolVersion,
+
+    /// size of the handshake message body (excluding header), once the header was received.
+    size: Option[usize],
+
+    /// bytes of the span: header and body, or as much of them as there is.
+    start: usize,
+    end: usize,
+}
+
+/// A handshake message's type and length.
+comptime HANDSHAKE_HEADER_LEN = 1_usize + 3
+
+impl HandshakeDeframer {
+    pub fn new(heap: Heap) -> HandshakeDeframer {
+        // capacity: a typical upper limit on handshake messages in a single flight
+        mut spans = Vec.new(heap)
+        spans.reserve(16)
+        HandshakeDeframer(spans: spans.move(), outer_discard: 0)
+    }
+
+    /// Accepts the text of a record, which is the bytes from `start` to `end` of `containing_buffer`. The record itself ends
+    /// at `outer_discard`.
+    pub fn input_message(
+        self: &mut Self,
+        version: ProtocolVersion,
+        start: usize,
+        end: usize,
+        containing_buffer: &[u8],
+        outer_discard: usize,
+    ) {
+        assert(self.outer_discard <= outer_discard)
+        self.outer_discard = outer_discard
+
+        // if our last span is incomplete, we can blindly add this as a new span -- no need to attempt parsing it with
+        // `dissect`.
+        //
+        // `coalesce()` will later move this new message to be contiguous with it, and reparse the result.
+        if self.spans.last() is Some(last) && !last.is_complete() {
+            self.spans.push(FragmentSpan(version:, size: None, start:, end:))
+            return
+        }
+
+        // otherwise, we can expect it to contain a handshake header introducing a new message (and perhaps several of
+        // them.)
+        self.dissect(self.spans.len(), version, start, end, containing_buffer)
+    }
+
+    /// Returns a `BufferProgress` that skips over unprocessed handshake data.
+    pub fn progress(self: &Self) -> BufferProgress {
+        BufferProgress.new(self.outer_discard)
+    }
+
+    /// Do we have a message ready? ie, would `take_message()` return `Some`?
+    pub fn has_message_ready(self: &Self) -> bool {
+        !self.spans.is_empty() && self.spans[0].is_complete()
+    }
+
+    /// We are "aligned" if there are no pending handshake messages, complete or partial.
+    pub fn is_aligned(self: &Self) -> bool {
+        self.spans.is_empty()
+    }
+
+    /// The first message, where it is whole, and the bytes that may be discarded once it was read.
+    pub fn take_message(self: &mut Self) -> Option[(message: MessageSpan, discard: usize)] {
+        if !self.has_message_ready() {
+            return None
+        }
+        let span = self.spans.remove(0)
+        // if this is the last handshake message, then we'll end up with an empty `spans` and can discard the remainder of
+        // the input buffer.
+        mut discard = 0_usize
+        if self.spans.is_empty() {
+            discard = self.outer_discard
+            self.outer_discard = 0
+        }
+        let message = MessageSpan(
+            typ: ContentType.Handshake,
+            version: span.version,
+            start: span.start,
+            end: span.end,
+        )
+        Some((message:, discard:))
+    }
+
+    /// Coalesce the handshake portions of the given buffer, if needed.
+    ///
+    /// In a normal TLS stream, handshake messages need not be contiguous.  For example, each handshake message could be
+    /// delivered in its own outer TLS message.  This would mean the handshake messages are separated by the outer TLS message
+    /// headers, and likely also separated by encryption overhead (any explicit nonce in front, any padding and authentication
+    /// tag afterwards).
+    ///
+    /// Of one handshake message in two fragments, where `h` is its header, `H` its body and `x` what this code ignores, the
+    /// second is moved to the end of the first:
+    ///
+    ///     0 1 2 3 4 5 6 7 8 9 a b c d e f 0 1 2 3 4 5 6 7 8 9
+    ///     x x x x x h h h h H H H x x x x x H H H H H H x x x
+    ///     x x x x x h h h h H H H H H H H H H x x x x x x x x
+    pub fn coalesce(self: &mut Self, containing_buffer: &mut [u8]) -> Result[(), InvalidMessage] {
+        // Strategy: while there is work to do, scan `spans` for a pair where the first is not complete.  move the second down
+        // towards the first, then reparse the contents.
+        while self.requires_coalesce() is Some(i) {
+            self.coalesce_one(i, containing_buffer)
+        }
+
+        // check resulting spans pass our imposed length limit
+        for span in &self.spans {
+            if span.size is Some(size) && size > MAX_HANDSHAKE_SIZE {
+                fail InvalidMessage.HandshakePayloadTooLarge
+            }
+        }
+        return ()
+    }
+
+    /// Within `containing_buffer`, move `spans[index + 1]` to be contiguous with `spans[index]`.
+    fn coalesce_one(self: &mut Self, index: usize, containing_buffer: &mut [u8]) {
+        let second = self.spans.remove(index + 1)
+        let first = self.spans.remove(index)
+        containing_buffer.copy_within(second.start..second.end, first.end)
+        let end = first.end + (second.end - second.start)
+        self.dissect(index, first.version, first.start, end, containing_buffer)
+    }
+
+    /// We require coalescing if any span except the last is not complete.
+    ///
+    /// Returns an index into `spans` for the first non-complete span: this will never be the last item.
+    fn requires_coalesce(self: &Self) -> Option[usize] {
+        for i in 1..self.spans.len() {
+            if !self.spans[i - 1].is_complete() {
+                return Some(i - 1)
+            }
+        }
+        None
+    }
+
+    /// Inserts a span at `index` for each message, whole or not, that the bytes from `start` to `end` hold.
+    fn dissect(
+        self: &mut Self,
+        index: usize,
+        version: ProtocolVersion,
+        start: usize,
+        end: usize,
+        containing_buffer: &[u8],
+    ) {
+        mut index = index
+        mut start = start
+        while start < end {
+            mut size = None
+            mut span_end = end
+            // If there is not enough data to have a header the length is unknown
+            if end - start >= HANDSHAKE_HEADER_LEN {
+                let body = start + HANDSHAKE_HEADER_LEN
+                let len = u24_at(containing_buffer, start + 1)
+                size = Some(len)
+                if len < end - body {
+                    span_end = body + len
+                }
+            }
+            self.spans.insert(index, FragmentSpan(version:, size:, start:, end: span_end))
+            index += 1
+            start = span_end
+        }
+    }
+}
+
+fn u24_at(bytes: &[u8], at: usize) -> usize {
+    usize.from(bytes[at]) << 16 | usize.from(bytes[at + 1]) << 8 | usize.from(bytes[at + 2])
+}
+
+impl FragmentSpan {
+    /// A `FragmentSpan` is "complete" if its size is known, and its bounds exactly covers one handshake message.
+    fn is_complete(self: &Self) -> bool {
+        match self.size {
+            Some(size) => size + HANDSHAKE_HEADER_LEN == self.end - self.start,
+            None => false,
+        }
+    }
+}
+
+/// Accepts the bytes from `start` to `end` as the text of a record that ends with them.
+fn add_bytes(hs: &mut HandshakeDeframer, within: &[u8], start: usize, end: usize) {
+    hs.input_message(ProtocolVersion.Tls13, start, end, within, end)
+}
+
+test "parts of a message are moved together" fn(heap: Heap) {
+    mut input: Array[u8, 12] = [0, 0, 0, 0x21, 0, 0, 0, 0, 0x01, 0xff, 0x00, 0x01]
+    mut hs = HandshakeDeframer.new(heap)
+
+    add_bytes(&mut hs, &input, 3, 4)
+    assert(hs.requires_coalesce() == None)
+    add_bytes(&mut hs, &input, 4, 6)
+    assert(hs.requires_coalesce() == Some(0))
+    add_bytes(&mut hs, &input, 8, 10)
+    assert(hs.requires_coalesce() == Some(0))
+    assert(!hs.has_message_ready())
+    assert(hs.progress().processed == 10)
+
+    assert(hs.coalesce(&mut input) is Ok(_))
+    assert(hs.has_message_ready())
+    assert(!hs.is_aligned())
+    let (message:, discard:) = hs.take_message() else { panic("no message") }
+    assert(message.version == ProtocolVersion.Tls13)
+    assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x01, 0xff])
+    assert(discard == 10)
+    assert(hs.is_aligned())
+    assert(hs.progress().processed == 0)
+}
+
+test "a body is moved to the end of its header" fn(heap: Heap) {
+    mut input: Array[u8, 15] = [0, 0, 0, 0x21, 0, 0, 5, 0, 0, 1, 2, 3, 4, 5, 0]
+    mut hs = HandshakeDeframer.new(heap)
+
+    add_bytes(&mut hs, &input, 3, 7)
+    add_bytes(&mut hs, &input, 9, 14)
+    assert(hs.spans.len() == 2)
+
+    assert(hs.coalesce(&mut input) is Ok(_))
+    assert(hs.spans.len() == 1)
+
+    let (message:, discard:) = hs.take_message() else { panic("no message") }
+    assert(&input[message.start..message.end] == &[0x21, 0x00, 0x00, 0x05, 1, 2, 3, 4, 5])
+    assert(discard == 14)
+}
+
+test "a message of 64 KiB is refused, also by a header that came in parts" fn(heap: Heap) {
+    let coalesced = |header: Array[u8, 4]| {
+        mut input = [header[0], header[1], header[2], 0xff, header[3], 0xab, 0xff]
+        mut hs = HandshakeDeframer.new(heap)
+        add_bytes(&mut hs, &input, 0, 3)
+        add_bytes(&mut hs, &input, 4, 6)
+        hs.coalesce(&mut input)
+    }
+    assert(coalesced([0x21, 0x01, 0x00, 0x00]) == Err(InvalidMessage.HandshakePayloadTooLarge))
+    assert(coalesced([0x21, 0x00, 0xff, 0xff]) == Ok(()))
+}
+
+test "a record of several messages gives those that are whole" fn(heap: Heap) {
+    let input: Array[u8, 18] = [0, 0, 0, 0x21, 0, 0, 1, 0xab, 0x22, 0, 0, 0, 0x23, 0, 0, 2, 7, 0xff]
+    mut hs = HandshakeDeframer.new(heap)
+    add_bytes(&mut hs, &input, 3, 17)
+
+    let (message: first, discard:) = hs.take_message() else { panic("no message") }
+    assert(&input[first.start..first.end] == &[0x21, 0x00, 0x00, 0x01, 0xab])
+    assert(discard == 0)
+    let (message: second, discard:) = hs.take_message() else { panic("no message") }
+    assert(&input[second.start..second.end] == &[0x22, 0, 0, 0])
+    assert(discard == 0)
+    assert(hs.take_message() is None)
+    assert(!hs.is_aligned())
+}

@@ -1,0 +1,211 @@
+//! The numbers of the records, and by which key they are sealed and opened.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/record_layer.rs
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.vec.Vec
+use enums.{ContentType, ProtocolVersion}
+use error.Error
+use msgs.message.{MessageSpan, encode_header}
+use provider.cipher.{AeadKey, Iv, LessSafeKey}
+use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
+
+/// Record layer that tracks decryption and encryption keys.
+pub struct RecordLayer {
+    /// `None` while what is sent is in the clear.
+    message_encrypter: Option[Tls13MessageEncrypter],
+    /// `None` while what is received is in the clear.
+    message_decrypter: Option[Tls13MessageDecrypter],
+    write_seq_max: u64,
+    write_seq: u64,
+    read_seq: u64,
+    has_decrypted: bool,
+}
+
+/// Where the text of a record is, and whether this side has to say that it closes before what comes next.
+pub struct Opened { pub want_close_before_decrypt: bool, pub plaintext: MessageSpan }
+
+/// What has to be done before another record is sealed.
+@derive(Copy, Eq)
+pub enum PreEncryptAction {
+    /// No action is needed before calling `encrypt_outgoing`
+    Nothing,
+
+    /// A `key_update` request should be sent ASAP.
+    ///
+    /// If that is not possible (for example, the connection is TLS1.2), a `close_notify` alert should be sent instead.
+    RefreshOrClose,
+
+    /// Do not call `encrypt_outgoing` further, it will panic rather than over-use the key.
+    Refuse,
+}
+
+/// If we reach this sequence number, no more messages can be sent or received by the key: 2^16 before the numbers end.
+comptime SEQ_SOFT_LIMIT = 0xffff_ffff_ffff_0000_u64
+comptime SEQ_HARD_LIMIT = 0xffff_ffff_ffff_fffe_u64
+
+impl RecordLayer {
+    /// Create new record layer with no keys.
+    pub fn new() -> RecordLayer {
+        RecordLayer(
+            message_encrypter: None,
+            message_decrypter: None,
+            write_seq_max: 0,
+            write_seq: 0,
+            read_seq: 0,
+            has_decrypted: false,
+        )
+    }
+
+    /// Decrypt a TLS message, whose bytes after its header are `payload`, in its place.
+    pub fn decrypt_incoming(
+        self: &mut Self,
+        typ: ContentType,
+        version: ProtocolVersion,
+        payload: &mut [u8],
+    ) -> Result[Opened, Error] {
+        let decrypter = self.message_decrypter.as_ref() else {
+            return Opened(
+                want_close_before_decrypt: false,
+                plaintext: MessageSpan(typ:, version:, start: 0, end: payload.len()),
+            )
+        }
+        // Set to `true` if the peer appears to getting close to encrypting too many messages with this key.
+        //
+        // Perhaps if we send an alert well before their counter wraps, a buggy peer won't make a terrible mistake here?
+        //
+        // Note that there's no reason to refuse to decrypt: the security failure has already happened.
+        let want_close_before_decrypt = self.read_seq == SEQ_SOFT_LIMIT
+        let plaintext = decrypter.decrypt(payload, self.read_seq)?
+        self.read_seq += 1
+        self.has_decrypted = true
+        Opened(want_close_before_decrypt:, plaintext:)
+    }
+
+    /// Writes the record of a TLS message to the end of `out`, encrypted once there is a key.
+    ///
+    /// `payload` is a TLS message that has been fragmented. This panics if the key was used as often as it may be.
+    pub fn encrypt_outgoing(
+        self: &mut Self,
+        typ: ContentType,
+        version: ProtocolVersion,
+        payload: &[u8],
+        out: &mut Vec[u8],
+    ) {
+        let encrypter = self.message_encrypter.as_ref()
+        // The one message that both versions send in the clear, whatever the keys are.
+        if encrypter is None || typ == ContentType.ChangeCipherSpec {
+            out.push_all(&encode_header(typ, version, payload.len()))
+            out.push_all(payload)
+            return
+        }
+        let encrypter = encrypter else { unreachable() }
+        assert(self.pre_encrypt_action() != PreEncryptAction.Refuse)
+        let seq = self.write_seq
+        self.write_seq += 1
+        encrypter.encrypt(typ, payload, seq, out)
+    }
+
+    /// Set and start using the given `Tls13MessageEncrypter` for future outgoing message encryption.
+    pub fn set_message_encrypter(
+        self: &mut Self,
+        cipher: Tls13MessageEncrypter,
+        max_messages: u64,
+    ) {
+        self.message_encrypter = Some(cipher.move())
+        self.write_seq = 0
+        self.write_seq_max = min(SEQ_SOFT_LIMIT, max_messages)
+    }
+
+    /// Set and start using the given `Tls13MessageDecrypter` for future incoming message decryption.
+    pub fn set_message_decrypter(self: &mut Self, cipher: Tls13MessageDecrypter) {
+        self.message_decrypter = Some(cipher.move())
+        self.read_seq = 0
+    }
+
+    /// Return a remedial action when we are near to encrypting too many messages.
+    pub fn pre_encrypt_action(self: &Self) -> PreEncryptAction {
+        if self.message_encrypter is None {
+            return PreEncryptAction.Nothing
+        }
+        action_of(self.write_seq, self.write_seq_max)
+    }
+
+    /// Return true if we have ever decrypted a message. This is used in place of checking the read_seq since that will be
+    /// reset on key updates.
+    pub fn has_decrypted(self: &Self) -> bool {
+        self.has_decrypted
+    }
+}
+
+fn action_of(write_seq: u64, write_seq_max: u64) -> PreEncryptAction {
+    if write_seq >= SEQ_HARD_LIMIT {
+        PreEncryptAction.Refuse
+    } else if write_seq >= write_seq_max {
+        PreEncryptAction.RefreshOrClose
+    } else {
+        PreEncryptAction.Nothing
+    }
+}
+
+test "a key is refreshed as it nears the most it may seal, and refused at the end of the numbers" {
+    assert(action_of(8 + 1, 10) == PreEncryptAction.Nothing)
+    assert(action_of(8 + 2, 10) == PreEncryptAction.RefreshOrClose)
+    assert(action_of(11, 10) == PreEncryptAction.RefreshOrClose)
+    assert(action_of(SEQ_HARD_LIMIT - 1, SEQ_SOFT_LIMIT) == PreEncryptAction.RefreshOrClose)
+    assert(action_of(SEQ_HARD_LIMIT, SEQ_SOFT_LIMIT) == PreEncryptAction.Refuse)
+}
+
+test "each record has a number of its own by its key, and what comes before the key is in the clear" fn(
+    heap: Heap,
+) {
+    let suite = Tls13CipherSuite.Aes128GcmSha256
+    let key = || LessSafeKey.new(suite.aead(), &AeadKey.zeros(suite.aead().key_len()))
+    let iv = Iv(bytes: Array.filled(0))
+    mut sender = RecordLayer.new()
+    mut receiver = RecordLayer.new()
+    mut out = Vec.new(heap)
+    let typ = ContentType.Handshake
+    let version = ProtocolVersion.Tls12
+
+    sender.encrypt_outgoing(typ, version, &[7], &mut out)
+    assert(out.as_slice() == &[22, 3, 3, 0, 1, 7])
+    let opened = receiver.decrypt_incoming(typ, version, &mut out[5..]) catch _ { panic("clear") }
+    assert(opened.plaintext.end == 1)
+    assert(!receiver.has_decrypted())
+
+    sender.set_message_encrypter(Tls13MessageEncrypter(enc_key: key(), iv:), 2)
+    receiver.set_message_decrypter(Tls13MessageDecrypter(dec_key: key(), iv:))
+    mut records = Vec.new(heap)
+    for _ in 0..2_i32 {
+        mut out = Vec.new(heap)
+        sender.encrypt_outgoing(typ, version, &[7], &mut out)
+        records.push(out.move())
+    }
+    assert(records[0].as_slice() != records[1].as_slice())
+    // The key has sealed as many as it may.
+    assert(sender.pre_encrypt_action() == PreEncryptAction.RefreshOrClose)
+    // One that the peer takes for something else, as some boxes on the way want to see it.
+    out.clear()
+    sender.encrypt_outgoing(ContentType.ChangeCipherSpec, version, &[1], &mut out)
+    assert(out.as_slice() == &[20, 3, 3, 0, 1, 1])
+
+    let data = ContentType.ApplicationData
+    for record in &mut records {
+        let payload = &mut record[5..]
+        let opened = receiver.decrypt_incoming(data, version, payload) catch _ { panic("sealed") }
+        assert(opened.plaintext.typ == typ)
+        assert(payload[0] == 7)
+        assert(!opened.want_close_before_decrypt)
+    }
+    // Another key starts its numbers again, and that something was opened is not forgotten.
+    sender.set_message_encrypter(Tls13MessageEncrypter(enc_key: key(), iv:), 2)
+    receiver.set_message_decrypter(Tls13MessageDecrypter(dec_key: key(), iv:))
+    assert(receiver.has_decrypted())
+    out.clear()
+    sender.encrypt_outgoing(typ, version, &[7], &mut out)
+    assert(receiver.decrypt_incoming(data, version, &mut out[5..]) is Ok(_))
+}

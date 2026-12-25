@@ -1430,16 +1430,21 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         "app/src/main.hype",
         "use std.out.Out\nuse tls.pki_types.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
     )]);
-    // It asks two of the systems, and reads the list of the third.
+    // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);
     assert_eq!(refused.status, Some(1));
-    for grant in ["allow_unsafe = [\"hype.tls\"]", "Fs: [\"hype.tls\"]"] {
-        assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    let grant = "allow_unsafe = [\"hype.tls\"]";
+    assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    let mut effects = String::from("[\"hype.crypto\", \"hype.tls\"]");
+    for effect in ["Clock", "Fs", "Net", "Tasks"] {
+        let grant = format!("{effect}: [\"hype.tls\"]");
+        assert!(refused.stderr.contains(&grant), "{}", refused.stderr);
+        write!(effects, ", {grant}").unwrap();
     }
     let grants = remotes
         .read("app/package.hype")
         .replace("[\"hype.std\"]", "[\"hype.std\", \"hype.tls\"]")
-        .replace("[\"hype.crypto\"]", "[\"hype.crypto\"], Fs: [\"hype.tls\"]");
+        .replace("[\"hype.crypto\"]", &effects);
     remotes.write(&[("app/package.hype", &grants)]);
     assert_eq!(
         remotes.hype_in("app", &["run"]),

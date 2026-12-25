@@ -1,0 +1,126 @@
+//! The ciphers of the records.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/cipher.rs
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.mem.wipe
+use core.ops.Destroy
+use core.panic.assert
+use crypto.aead.{Aead, NONCE_SIZE, OpenError, TAG_SIZE}
+use crypto.aes.gcm.AesGcm
+use crypto.chacha20poly1305.ChaCha20Poly1305
+use msgs.codec.put_u64
+
+/// Which cipher a suite names.
+@derive(Copy, Eq)
+pub enum AeadAlgorithm { Aes128Gcm, Aes256Gcm, ChaCha20Poly1305 }
+
+impl AeadAlgorithm {
+    pub fn key_len(self: Self) -> usize {
+        match self {
+            .Aes128Gcm => 16,
+            .Aes256Gcm | .ChaCha20Poly1305 => 32,
+        }
+    }
+}
+
+comptime KEY_LEN_MAX = 32_usize
+
+/// The bytes of a key, which are wiped as it ends.
+pub struct AeadKey { buf: Array[u8, KEY_LEN_MAX], used: usize }
+
+impl AeadKey {
+    /// Of `used` bytes, for `as_mut_slice` to be written.
+    pub fn zeros(used: usize) -> AeadKey {
+        AeadKey(buf: Array.filled(0), used:)
+    }
+
+    pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
+        &mut self.buf[..self.used]
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        &self.buf[..self.used]
+    }
+}
+
+impl Destroy for AeadKey {
+    fn destroy(self: &mut Self) {
+        wipe(&mut self.buf)
+    }
+}
+
+/// A cipher with its key.
+pub enum LessSafeKey { Aes(cipher: AesGcm), ChaCha20(cipher: ChaCha20Poly1305) }
+
+impl LessSafeKey {
+    pub fn new(algorithm: AeadAlgorithm, key: &AeadKey) -> LessSafeKey {
+        assert(key.used == algorithm.key_len())
+        match algorithm {
+            .Aes128Gcm => {
+                mut half = Array[u8, 16].filled(0)
+                half.as_mut_slice().copy_from(key.as_slice())
+                let cipher = AesGcm.from_128(&half)
+                wipe(&mut half)
+                LessSafeKey.Aes(cipher.move())
+            },
+            .Aes256Gcm => LessSafeKey.Aes(AesGcm.from_256(&key.buf)),
+            .ChaCha20Poly1305 => LessSafeKey.ChaCha20(ChaCha20Poly1305.new(&key.buf)),
+        }
+    }
+}
+
+impl Aead for LessSafeKey {
+    fn seal(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        additional_data: &[u8],
+    ) -> Array[u8, TAG_SIZE] {
+        match self {
+            .Aes(cipher) => cipher.seal(nonce, text, additional_data),
+            .ChaCha20(cipher) => cipher.seal(nonce, text, additional_data),
+        }
+    }
+
+    fn open(
+        self: &Self,
+        nonce: &Array[u8, NONCE_SIZE],
+        text: &mut [u8],
+        tag: &Array[u8, TAG_SIZE],
+        additional_data: &[u8],
+    ) -> Result[(), OpenError] {
+        match self {
+            .Aes(cipher) => cipher.open(nonce, text, tag, additional_data),
+            .ChaCha20(cipher) => cipher.open(nonce, text, tag, additional_data),
+        }
+    }
+}
+
+/// A write or read IV.
+@derive(Copy)
+pub struct Iv { pub bytes: Array[u8, NONCE_SIZE] }
+
+impl Iv {
+    /// Combine an `Iv` and sequence number to produce a unique nonce.
+    ///
+    /// This is `iv ^ seq` where `seq` is encoded as a 96-bit big-endian integer.
+    pub fn nonce(self: &Self, seq: u64) -> Array[u8, NONCE_SIZE] {
+        mut nonce = Array[u8, NONCE_SIZE].filled(0)
+        put_u64(seq, &mut nonce[4..])
+        for i in 0..NONCE_SIZE {
+            nonce[i] ^= self.bytes[i]
+        }
+        nonce
+    }
+}
+
+test "a nonce is the IV with the number of the record in its last bytes" {
+    let iv = Iv(bytes: [0x6b, 0x26, 0x11, 0x4b, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0xdd, 0x4f])
+    assert(
+        iv.nonce(0xaead) ==
+            [0x6b, 0x26, 0x11, 0x4b, 0x9c, 0xba, 0x2b, 0x63, 0xa9, 0xe8, 0x73, 0xe2],
+    )
+    assert(iv.nonce(0xaead_0000_0000_0000)[4] == 0x9c ^ 0xae)
+}

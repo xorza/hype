@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs `timing` under Valgrind, which tells of each branch and each address made of a secret.
 #
-#     tests/crypto/timing.sh <hype> <folder>
+#     tests/crypto/timing.sh <hype> <folder> [<package>]
+#
+# `<package>` is one like `timing`, which it is without.
 set -euo pipefail
 
 hype=$(realpath "$1")
@@ -9,7 +11,9 @@ mkdir -p "$2"
 folder=$(realpath "$2")
 here=$(dirname "$(realpath "$0")")
 
-"$hype" build "$here/timing" --output "$folder/timing"
+package=${3:-$here/timing}
+
+"$hype" build "$package" --output "$folder/timing"
 if [ "$(uname -m)" = aarch64 ]; then
     "$here/timing/no_half_floats.py" "$folder/timing"
 fi

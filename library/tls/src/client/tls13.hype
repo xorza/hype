@@ -1,0 +1,501 @@
+//! The handshake of a client of TLS 1.3 after the hello of the server, and what follows it.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls13.rs
+
+use check.inappropriate_message
+use client.common.{ClientAuthDetails, ClientHelloDetails, ServerCertDetails}
+use client.config.ClientConfig
+use client.hs.{ClientHelloInput, ClientState, misbehaved, process_alpn_protocol}
+use common_state.{CommonState, HandshakeFlight, HandshakeKind}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.vec.Vec
+use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
+use error.{Error, InvalidMessage, PeerIncompatible, PeerMisbehaved}
+use hash_hs.HandshakeHash
+use msgs.base.{Payload, PayloadU8}
+use msgs.enums.{ExtensionType, KeyUpdateRequest, NamedGroup}
+use msgs.handshake.{
+    CertificatePayloadTls13, CertificateRequestPayloadTls13, DigitallySignedStruct, ExtensionStruct,
+    HandshakePayload, KeyShareEntry, ServerExtensions, ServerHelloPayload,
+}
+use msgs.message.{Message, MessagePayload, PlainMessage}
+use pki_types.server_name.OwnedServerName
+use provider.kx.{ActiveKeyExchange, KxGroup}
+use provider.secret.SecretBlock
+use std.random.Random
+use std.time.Time
+use tls13.{Tls13CipherSuite, VerifyMessage, construct_server_verify_message}
+use tls13.key_schedule.{KeyScheduleHandshake, KeySchedulePreHandshake, KeyScheduleTraffic}
+use verification.error.CertificateError
+use verification.webpki.verify_tls13_signature
+
+// Extensions we expect in plaintext in the ServerHello.
+comptime ALLOWED_PLAINTEXT_EXTS: Array[ExtensionType, 3] = [
+    ExtensionType.KeyShare,
+    ExtensionType.PreSharedKey,
+    ExtensionType.SupportedVersions,
+]
+
+// Only the intersection of things we offer, and those disallowed in TLS1.3
+comptime DISALLOWED_TLS13_EXTS: Array[ExtensionType, 4] = [
+    ExtensionType.EcPointFormats,
+    ExtensionType.SessionTicket,
+    ExtensionType.RenegotiationInfo,
+    ExtensionType.ExtendedMasterSecret,
+]
+
+/// The states that follow the hello of the server have this.
+struct Handshake {
+    config: &ClientConfig,
+    server_name: OwnedServerName,
+    transcript: HandshakeHash,
+    key_schedule: KeyScheduleHandshake,
+}
+
+pub fn handle_server_hello(
+    common: &mut CommonState,
+    server_hello: &ServerHelloPayload,
+    suite: Tls13CipherSuite,
+    transcript: HandshakeHash,
+    our_key_shares: KeyShares,
+    input: ClientHelloInput,
+) -> Result[ClientState, Error] from input {
+    if !server_hello.extensions.only_contains(&ALLOWED_PLAINTEXT_EXTS) {
+        fail misbehaved(
+            common,
+            AlertDescription.UnsupportedExtension,
+            PeerMisbehaved.UnexpectedCleartextExtension,
+        )
+    }
+
+    let their_key_share = server_hello.extensions.key_share.as_ref() else {
+        fail misbehaved(common, AlertDescription.MissingExtension, PeerMisbehaved.MissingKeyShare)
+    }
+
+    let group = our_key_shares.group_of(their_key_share.group) else {
+        fail misbehaved(
+            common,
+            AlertDescription.IllegalParameter,
+            PeerMisbehaved.WrongGroupForKeyShare,
+        )
+    }
+    if server_hello.extensions.preshared_key is Some(_) {
+        fail Error.PeerMisbehaved(PeerMisbehaved.SelectedUnofferedPsk)
+    }
+
+    let peer_pub_key = their_key_share.payload.bytes.as_slice()
+    let shared_secret = our_key_shares.complete(group, peer_pub_key) catch error {
+        fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
+    }
+    common.kx_group = Some(group)
+
+    let key_schedule = KeySchedulePreHandshake.new(suite).into_handshake(&shared_secret)
+
+    // Decrypting the next flight needs the keys, so no part of it may be there.
+    common.check_aligned_handshake()?
+
+    let hash_at_client_recvd_server_hello = transcript.current_hash()
+    let key_schedule = key_schedule
+        .move()
+        .derive_client_handshake_secrets(&hash_at_client_recvd_server_hello, common)
+
+    let ClientHelloInput(config:, sent_tls13_fake_ccs:, hello:, server_name:, ..) = input.move()
+    mut sent_tls13_fake_ccs = sent_tls13_fake_ccs
+    emit_fake_ccs(&mut sent_tls13_fake_ccs, common)
+
+    ClientState.ExpectEncryptedExtensions(
+        ExpectEncryptedExtensions(
+            hs: Handshake(
+                config:,
+                server_name: server_name.move(),
+                transcript: transcript.move(),
+                key_schedule: key_schedule.move(),
+            ),
+            hello: hello.move(),
+        ),
+    )
+}
+
+/// The key exchange that a hello offers, with the classical half of it by itself too where that is offered.
+pub struct KeyShares { kx: ActiveKeyExchange, offers_component: bool }
+
+impl KeyShares {
+    /// That of a first hello, which any server that knows X25519 takes one of.
+    pub fn initial(heap: Heap) -> KeyShares
+            uses Random {
+        KeyShares(kx: KxGroup.X25519MlKem768.start(heap), offers_component: true)
+    }
+
+    /// A single key exchange, that a server asked for.
+    pub fn single(heap: Heap, group: KxGroup) -> KeyShares
+            uses Random {
+        KeyShares(kx: group.start(heap), offers_component: false)
+    }
+
+    pub fn entries(self: &Self, heap: Heap) -> Vec[KeyShareEntry] {
+        mut entries = Vec.new(heap)
+        let pub_key = self.kx.pub_key(heap)
+        entries.push(KeyShareEntry.new(heap, self.kx.group().name(), pub_key.as_slice()))
+        if self.offers_component && self.kx.hybrid_component() is Some(component) {
+            entries.push(KeyShareEntry.new(heap, component.group.name(), component.pub_key))
+        }
+        entries
+    }
+
+    pub fn offers(self: &Self, name: NamedGroup) -> bool {
+        self.group_of(name) is Some(_)
+    }
+
+    /// The group that is offered by the name `name`.
+    fn group_of(self: &Self, name: NamedGroup) -> Option[KxGroup] {
+        if self.kx.group().name() == name {
+            return Some(self.kx.group())
+        }
+        if self.offers_component &&
+                self.kx.hybrid_component() is Some(component) &&
+                component.group.name() == name {
+            return Some(component.group)
+        }
+        None
+    }
+
+    fn complete(self: &Self, group: KxGroup, peer_pub_key: &[u8]) -> Result[SecretBlock, Error] {
+        if group == self.kx.group() {
+            self.kx.complete(peer_pub_key)
+        } else {
+            self.kx.complete_hybrid_component(peer_pub_key)
+        }
+    }
+}
+
+pub fn emit_fake_ccs(sent_tls13_fake_ccs: &mut bool, common: &mut CommonState) {
+    if replace(sent_tls13_fake_ccs, true) {
+        return
+    }
+    common.send_msg(&PlainMessage.build_change_cipher_spec(common.heap))
+}
+
+fn validate_encrypted_extensions(
+    common: &mut CommonState,
+    hello: &ClientHelloDetails,
+    exts: &ServerExtensions,
+) -> Result[(), Error] {
+    if hello.server_sent_unsolicited_extensions(common.heap, exts, &[]) {
+        fail misbehaved(
+            common,
+            AlertDescription.UnsupportedExtension,
+            PeerMisbehaved.UnsolicitedEncryptedExtension,
+        )
+    }
+    if exts.contains_any(&ALLOWED_PLAINTEXT_EXTS) || exts.contains_any(&DISALLOWED_TLS13_EXTS) {
+        fail misbehaved(
+            common,
+            AlertDescription.UnsupportedExtension,
+            PeerMisbehaved.DisallowedEncryptedExtension,
+        )
+    }
+    return ()
+}
+
+pub struct ExpectEncryptedExtensions { hs: Handshake, hello: ClientHelloDetails }
+
+impl ExpectEncryptedExtensions {
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ClientState, Error] {
+        let ExpectEncryptedExtensions(hs:, hello:) = self.move()
+        mut hs = hs.move()
+        let (exts:, encoded:) = match &m.payload {
+            .Handshake(parsed: .EncryptedExtensions(exts), encoded:) => (exts:, encoded: *encoded),
+            _ => { fail inappropriate_message(m) },
+        }
+        hs.transcript.add(encoded)
+
+        validate_encrypted_extensions(common, &hello, exts)?
+        let selected = match exts.selected_protocol.as_ref() {
+            Some(protocol) => Some(&protocol.name),
+            None => None,
+        }
+        process_alpn_protocol(common, hs.config.alpn_protocols.as_slice(), selected)?
+
+        if exts.early_data_ack is Some(_) {
+            fail Error.PeerMisbehaved(PeerMisbehaved.EarlyDataExtensionWithoutResumption)
+        }
+        if common.handshake_kind is None {
+            common.handshake_kind = Some(HandshakeKind.Full)
+        }
+        ClientState.ExpectCertificateOrCertReq(ExpectCertificateOrCertReq(hs: hs.move()))
+    }
+}
+
+pub struct ExpectCertificateOrCertReq { hs: Handshake }
+
+impl ExpectCertificateOrCertReq {
+    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[ClientState, Error] {
+        let hs = self.hs.move()
+        if &m.payload is .Handshake(parsed: .CertificateRequestTls13(certreq), encoded:) {
+            return hs.move().handle_certificate_request(common, certreq, *encoded)
+        }
+        ExpectCertificate(hs: hs.move(), client_auth: None).handle(common, m.move())
+    }
+}
+
+impl Handshake {
+    // TLS1.3 version of CertificateRequest handling.  We then move to expecting the server Certificate. Unfortunately the
+    // CertificateRequest type changed in an annoying way in TLS1.3.
+    fn handle_certificate_request(
+        self: Self,
+        common: &mut CommonState,
+        certreq: &CertificateRequestPayloadTls13,
+        encoded: &[u8],
+    ) -> Result[ClientState, Error] {
+        mut hs = self.move()
+        hs.transcript.add(encoded)
+
+        // Fortunately the problems here in TLS1.2 and prior are corrected in TLS1.3.
+
+        // Must be empty during handshake.
+        if !certreq.context.bytes.is_empty() {
+            fail common.send_fatal_alert(
+                AlertDescription.DecodeError,
+                Error.InvalidMessage(InvalidMessage.InvalidCertRequest),
+            )
+        }
+
+        mut has_compatible = false
+        if certreq.extensions.signature_algorithms.as_ref() is Some(schemes) {
+            for scheme in schemes {
+                has_compatible = has_compatible || scheme.supported_in_tls13()
+            }
+        }
+        if !has_compatible {
+            fail common.send_fatal_alert(
+                AlertDescription.HandshakeFailure,
+                Error.PeerIncompatible(
+                    PeerIncompatible.NoCertificateRequestSignatureSchemesInCommon,
+                ),
+            )
+        }
+
+        ClientState.ExpectCertificate(
+            ExpectCertificate(
+                hs: hs.move(),
+                client_auth: Some(ClientAuthDetails(auth_context_tls13: Vec.new(common.heap))),
+            ),
+        )
+    }
+}
+
+pub struct ExpectCertificate { hs: Handshake, client_auth: Option[ClientAuthDetails] }
+
+impl ExpectCertificate {
+    pub fn handle(self: Self, common: &mut CommonState, m: Message) -> Result[ClientState, Error] {
+        let ExpectCertificate(hs:, client_auth:) = self.move()
+        mut hs = hs.move()
+        let unexpected = inappropriate_message(&m)
+        let (cert_chain:, encoded:) = match m.payload.move() {
+            .Handshake(parsed: .CertificateTls13(cert_chain), encoded:) => (
+                cert_chain: cert_chain.move(),
+                encoded:,
+            ),
+            _ => { fail unexpected },
+        }
+        hs.transcript.add(encoded)
+
+        // This is only non-empty for client auth.
+        if !cert_chain.context.bytes.is_empty() {
+            fail common.send_fatal_alert(
+                AlertDescription.DecodeError,
+                Error.InvalidMessage(InvalidMessage.InvalidCertRequest),
+            )
+        }
+
+        let (chain:, ocsp:) = cert_chain.move().into_certificate_chain(common.heap)
+        ClientState.ExpectCertificateVerify(
+            ExpectCertificateVerify(
+                hs: hs.move(),
+                server_cert: ServerCertDetails(
+                    cert_chain: chain.move(),
+                    ocsp_response: ocsp.move(),
+                ),
+                client_auth: client_auth.move(),
+            ),
+        )
+    }
+}
+
+pub struct ExpectCertificateVerify {
+    hs: Handshake,
+    server_cert: ServerCertDetails,
+    client_auth: Option[ClientAuthDetails],
+}
+
+impl ExpectCertificateVerify {
+    pub fn handle(self: Self, m: Message) -> Result[ClientState, Error] {
+        let ExpectCertificateVerify(hs:, server_cert:, client_auth:) = self.move()
+        mut hs = hs.move()
+        let unexpected = inappropriate_message(&m)
+        let (cert_verify:, encoded:) = match m.payload.move() {
+            .Handshake(parsed: .CertificateVerify(cert_verify), encoded:) => {
+                (cert_verify: cert_verify.move(), encoded:)
+            },
+            _ => { fail unexpected },
+        }
+        if server_cert.cert_chain.is_empty() {
+            fail Error.NoCertificatesPresented
+        }
+        let signed = construct_server_verify_message(&hs.transcript.current_hash())
+        hs.transcript.add(encoded)
+        ClientState.AwaitVerdict(
+            AwaitVerdict(
+                hs: hs.move(),
+                server_cert: server_cert.move(),
+                client_auth: client_auth.move(),
+                cert_verify: cert_verify.move(),
+                signed:,
+            ),
+        )
+    }
+}
+
+/// Waits for the program to say whether the certificate is the server's by one that it trusts. The signature is looked at
+/// once it is, as rustls does, so it is the certificate that a program is told of where both are wrong.
+pub struct AwaitVerdict {
+    hs: Handshake,
+    server_cert: ServerCertDetails,
+    client_auth: Option[ClientAuthDetails],
+    cert_verify: DigitallySignedStruct,
+    /// What `cert_verify` is a signature of.
+    signed: VerifyMessage,
+}
+
+impl AwaitVerdict {
+    /// Asks the authorities that are trusted, as `Trust.verify_server` does.
+    pub fn verify_certificate(self: &Self, heap: Heap, now: Time) -> Result[(), CertificateError] {
+        let chain = &self.server_cert.cert_chain
+        mut intermediates = Vec.new(heap)
+        for certificate in &chain[1..] {
+            intermediates.push(certificate.bytes.as_slice())
+        }
+        self.hs.config.trust.verify_server(
+            heap,
+            chain[0].bytes.as_slice(),
+            intermediates.as_slice(),
+            self.hs.server_name.as_ref(),
+            self.server_cert.ocsp_response.as_slice(),
+            now,
+        )
+    }
+
+    pub fn handle_verdict(
+        self: Self,
+        common: &mut CommonState,
+        verdict: Result[(), CertificateError],
+    ) -> Result[ClientState, Error] {
+        verdict catch error {
+            fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
+        }
+        let AwaitVerdict(hs:, server_cert:, client_auth:, cert_verify:, signed:) = self.move()
+        let end_entity = server_cert.cert_chain[0].bytes.as_slice()
+        verify_tls13_signature(signed.as_slice(), end_entity, &cert_verify) catch error {
+            fail common.send_cert_verify_error_alert(error)
+        }
+        common.peer_certificates = Some(server_cert.cert_chain.move())
+        ClientState.ExpectFinished(ExpectFinished(hs: hs.move(), client_auth: client_auth.move()))
+    }
+}
+
+fn emit_certificate_tls13(
+    flight: &mut HandshakeFlight,
+    transcript: &mut HandshakeHash,
+    heap: Heap,
+    client_auth: ClientAuthDetails,
+) {
+    let context = PayloadU8.new(client_auth.auth_context_tls13.move())
+    let payload = CertificatePayloadTls13(context: context.move(), entries: Vec.new(heap))
+    flight.add(transcript, &HandshakePayload.CertificateTls13(payload.move()))
+}
+
+pub struct ExpectFinished { hs: Handshake, client_auth: Option[ClientAuthDetails] }
+
+impl ExpectFinished {
+    pub fn handle(self: Self, common: &mut CommonState, m: &Message) -> Result[ClientState, Error] {
+        let ExpectFinished(hs:, client_auth:) = self.move()
+        let Handshake(transcript:, key_schedule:, ..) = hs.move()
+        mut transcript = transcript.move()
+        let (finished:, encoded:) = match &m.payload {
+            .Handshake(parsed: .Finished(finished), encoded:) => (finished:, encoded: *encoded),
+            _ => { fail inappropriate_message(m) },
+        }
+
+        let handshake_hash = transcript.current_hash()
+        if !key_schedule.verify_server_finish(&handshake_hash, finished.bytes.as_slice()) {
+            fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
+        }
+
+        transcript.add(encoded)
+        let hash_after_handshake = transcript.current_hash()
+
+        // Send our authentication/finished messages.  These are still encrypted with our handshake keys.
+        mut flight = HandshakeFlight.new(common.heap, ProtocolVersion.Tls13)
+        if client_auth.move() is Some(client_auth) {
+            emit_certificate_tls13(&mut flight, &mut transcript, common.heap, client_auth.move())
+        }
+
+        let (key_schedule:, verify_data:) = key_schedule
+            .move()
+            .into_pre_finished_client_traffic(&hash_after_handshake, &transcript.current_hash())
+        let finished = Payload(bytes: Vec.from_slice(common.heap, verify_data.as_slice()))
+        flight.add(&mut transcript, &HandshakePayload.Finished(finished.move()))
+        flight.move().finish(common)
+
+        // Now move to our application traffic keys.
+        common.check_aligned_handshake()?
+        let key_schedule = key_schedule.move().into_traffic(common)
+        common.start_traffic()
+        ClientState.ExpectTraffic(ExpectTraffic(key_schedule: key_schedule.move()))
+    }
+}
+
+/// Everything has been set up: what comes are the bytes of a program, tickets, and new keys.
+pub struct ExpectTraffic { key_schedule: KeyScheduleTraffic }
+
+impl ExpectTraffic {
+    pub fn handle(self: &mut Self, common: &mut CommonState, m: Message) -> Result[(), Error] {
+        match &m.payload {
+            .ApplicationData(payload) => common.take_received_plaintext(*payload),
+            // Without resumption a ticket is of no use.
+            .Handshake(parsed: .NewSessionTicketTls13(_), ..) => { },
+            .Handshake(parsed: .KeyUpdate(key_update), ..) => {
+                self.handle_key_update(common, *key_update)?
+            },
+            _ => { fail inappropriate_message(&m) },
+        }
+        return ()
+    }
+
+    fn handle_key_update(
+        self: &mut Self,
+        common: &mut CommonState,
+        key_update_request: KeyUpdateRequest,
+    ) -> Result[(), Error] {
+        // Mustn't be interleaved with other handshake messages.
+        common.check_aligned_handshake()?
+
+        if common.should_update_key(key_update_request)? {
+            self.key_schedule.update_encrypter_and_notify(common)
+        }
+
+        // Update our read-side keys.
+        self.key_schedule.update_decrypter(common)
+        return ()
+    }
+
+    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) -> Result[(), Error] {
+        self.key_schedule.request_key_update_and_update_encrypter(common)
+    }
+
+    pub fn export_keying_material(self: &Self, output: &mut [u8], label: &[u8], context: &[u8]) {
+        self.key_schedule.export_keying_material(output, label, context)
+    }
+}

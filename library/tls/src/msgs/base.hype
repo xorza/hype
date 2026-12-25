@@ -1,0 +1,196 @@
+//! Bytes with their length before them.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/base.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.mem.wipe
+use core.ops.Destroy
+use core.panic.assert
+use core.vec.Vec
+use error.InvalidMessage
+use msgs.codec.{Codec, ListLength, Reader, TlsListElement, U24}
+use msgs.handshake.CERTIFICATE_MAX_SIZE_LIMIT
+
+/// How many bytes there are at least.
+pub trait Cardinality {
+    fn min() -> usize
+}
+
+pub struct MaybeEmpty { }
+
+impl Cardinality for MaybeEmpty {
+    fn min() -> usize {
+        0
+    }
+}
+
+pub struct NonEmpty { }
+
+impl Cardinality for NonEmpty {
+    fn min() -> usize {
+        1
+    }
+}
+
+/// Every byte that is left.
+pub struct Payload { pub bytes: Vec[u8] }
+
+impl Codec for Payload {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        bytes.push_all(self.bytes.as_slice())
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        Payload(bytes: Vec.from_slice(r.heap, r.rest()))
+    }
+}
+
+/// An arbitrary, unknown-content, u24-length-prefixed payload
+@derive(Eq)
+pub struct PayloadU24[C = MaybeEmpty] { pub bytes: Vec[u8] }
+
+impl[C: Cardinality] PayloadU24[C] {
+    pub fn new(bytes: Vec[u8]) -> PayloadU24[C] {
+        assert(bytes.len() >= C.min())
+        PayloadU24(bytes: bytes.move())
+    }
+
+    pub fn clone(self: &Self, heap: Heap) -> PayloadU24[C] {
+        PayloadU24(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+    }
+}
+
+impl[C: Cardinality] Codec for PayloadU24[C] {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        U24(value: u32.from(self.bytes.len())).encode(bytes)
+        bytes.push_all(self.bytes.as_slice())
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        let len = usize.from(U24.read(r)?.value)
+        if len < C.min() {
+            fail InvalidMessage.IllegalEmptyList
+        }
+        mut sub = r.sub(len)?
+        PayloadU24(bytes: Vec.from_slice(r.heap, sub.rest()))
+    }
+}
+
+/// An arbitrary, unknown-content, u16-length-prefixed payload
+@derive(Eq)
+pub struct PayloadU16[C = MaybeEmpty] { pub bytes: Vec[u8] }
+
+impl[C: Cardinality] PayloadU16[C] {
+    pub fn new(bytes: Vec[u8]) -> PayloadU16[C] {
+        assert(bytes.len() >= C.min())
+        PayloadU16(bytes: bytes.move())
+    }
+
+    pub fn clone(self: &Self, heap: Heap) -> PayloadU16[C] {
+        PayloadU16(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+    }
+}
+
+impl[C: Cardinality] Codec for PayloadU16[C] {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        u16.from(self.bytes.len()).encode(bytes)
+        bytes.push_all(self.bytes.as_slice())
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        let len = usize.from(u16.read(r)?)
+        if len < C.min() {
+            fail InvalidMessage.IllegalEmptyValue
+        }
+        mut sub = r.sub(len)?
+        PayloadU16(bytes: Vec.from_slice(r.heap, sub.rest()))
+    }
+}
+
+/// An arbitrary, unknown-content, u8-length-prefixed payload
+@derive(Eq)
+pub struct PayloadU8[C = MaybeEmpty] { pub bytes: Vec[u8] }
+
+impl[C: Cardinality] PayloadU8[C] {
+    pub fn encode_slice(slice: &[u8], bytes: &mut Vec[u8]) {
+        u8.from(slice.len()).encode(bytes)
+        bytes.push_all(slice)
+    }
+
+    pub fn new(bytes: Vec[u8]) -> PayloadU8[C] {
+        assert(bytes.len() >= C.min())
+        PayloadU8(bytes: bytes.move())
+    }
+
+    pub fn clone(self: &Self, heap: Heap) -> PayloadU8[C] {
+        PayloadU8(bytes: Vec.from_slice(heap, self.bytes.as_slice()))
+    }
+}
+
+impl[C: Cardinality] Codec for PayloadU8[C] {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        PayloadU8[C].encode_slice(self.bytes.as_slice(), bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        let len = usize.from(u8.read(r)?)
+        if len < C.min() {
+            fail InvalidMessage.IllegalEmptyValue
+        }
+        mut sub = r.sub(len)?
+        PayloadU8(bytes: Vec.from_slice(r.heap, sub.rest()))
+    }
+}
+
+/// RFC7301: `ProtocolName protocol_name_list<2..2^16-1>`, and
+/// RFC8446: `PskBinderEntry binders<33..2^16-1>;`
+impl TlsListElement for PayloadU8[NonEmpty] {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+/// RFC6066: `ResponderID responder_id_list<0..2^16-1>;`
+impl TlsListElement for PayloadU16[MaybeEmpty] {
+    fn size_len() -> ListLength {
+        ListLength.U16
+    }
+}
+
+impl TlsListElement for PayloadU24[MaybeEmpty] {
+    fn size_len() -> ListLength {
+        ListLength.U24(
+            max: CERTIFICATE_MAX_SIZE_LIMIT,
+            error: InvalidMessage.CertificatePayloadTooLarge,
+        )
+    }
+}
+
+/// RFC5246: `DistinguishedName certificate_authorities<0..2^16-1>;`
+/// RFC8446: `DistinguishedName authorities<3..2^16-1>;` however,
+/// RFC8446: `opaque DistinguishedName<1..2^16-1>;`
+impl TlsListElement for PayloadU16[NonEmpty] {
+    fn size_len() -> ListLength {
+        ListLength.U16
+    }
+}
+
+/// Bytes that are wiped as they end: rustls' `Zeroizing`.
+pub struct Secret { bytes: Vec[u8] }
+
+impl Secret {
+    pub fn from_slice(heap: Heap, bytes: &[u8]) -> Secret {
+        Secret(bytes: Vec.from_slice(heap, bytes))
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
+
+impl Destroy for Secret {
+    fn destroy(self: &mut Self) {
+        wipe(self.bytes.as_mut_slice())
+    }
+}

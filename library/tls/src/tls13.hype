@@ -1,0 +1,244 @@
+//! What is the same for a client and a server of TLS 1.3.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/tls13/mod.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/crypto/ring/tls13.rs
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use crypto.aead.{Aead, TAG_SIZE}
+use enums.{CipherSuite, ContentType, ProtocolVersion}
+use error.{Error, PeerMisbehaved}
+use msgs.codec.CodePoint
+use msgs.message.{HEADER_SIZE, MAX_FRAGMENT_LEN, MessageSpan, encode_header}
+use provider.cipher.{AeadAlgorithm, AeadKey, Iv, LessSafeKey}
+use provider.hash.{HashAlgorithm, OUTPUT_MAX, Output}
+
+/// A TLS 1.3 cipher suite.
+@derive(Copy, Eq)
+pub enum Tls13CipherSuite { Aes256GcmSha384, Aes128GcmSha256, ChaCha20Poly1305Sha256 }
+
+/// Those that there are, in the order they are offered.
+pub comptime TLS13_CIPHER_SUITES: Array[Tls13CipherSuite, 3] = [
+    Tls13CipherSuite.Aes256GcmSha384,
+    Tls13CipherSuite.Aes128GcmSha256,
+    Tls13CipherSuite.ChaCha20Poly1305Sha256,
+]
+
+impl Tls13CipherSuite {
+    pub fn suite(self: Self) -> CipherSuite {
+        match self {
+            .Aes256GcmSha384 => CipherSuite.Tls13Aes256GcmSha384,
+            .Aes128GcmSha256 => CipherSuite.Tls13Aes128GcmSha256,
+            .ChaCha20Poly1305Sha256 => CipherSuite.Tls13Chacha20Poly1305Sha256,
+        }
+    }
+
+    /// The one that `suite` names, where there is one.
+    pub fn of(suite: CipherSuite) -> Option[Tls13CipherSuite] {
+        for known in &TLS13_CIPHER_SUITES {
+            if known.suite() == suite {
+                return Some(*known)
+            }
+        }
+        None
+    }
+
+    pub fn hash(self: Self) -> HashAlgorithm {
+        match self {
+            .Aes256GcmSha384 => HashAlgorithm.Sha384,
+            .Aes128GcmSha256 | .ChaCha20Poly1305Sha256 => HashAlgorithm.Sha256,
+        }
+    }
+
+    pub fn aead(self: Self) -> AeadAlgorithm {
+        match self {
+            .Aes256GcmSha384 => AeadAlgorithm.Aes256Gcm,
+            .Aes128GcmSha256 => AeadAlgorithm.Aes128Gcm,
+            .ChaCha20Poly1305Sha256 => AeadAlgorithm.ChaCha20Poly1305,
+        }
+    }
+
+    /// Number of TCP-TLS messages that can be safely encrypted with a single key of this type
+    ///
+    /// Once a `MessageEncrypter` produced for this suite has encrypted more than `confidentiality_limit` messages, an
+    /// attacker gains an advantage in distinguishing it from an ideal pseudorandom permutation (PRP).
+    ///
+    /// For AES-GCM it is 2^24, by [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-5.5)'s limit for full-sized
+    /// records of 2^24.5. For ChaCha20-Poly1305 it is that of the number of a record, which comes first.
+    pub fn confidentiality_limit(self: Self) -> u64 {
+        match self {
+            .Aes256GcmSha384 | .Aes128GcmSha256 => 1 << 24,
+            .ChaCha20Poly1305Sha256 => 0xffff_ffff_ffff_ffff,
+        }
+    }
+}
+
+/// Seals the records of one side by one key.
+pub struct Tls13MessageEncrypter { pub enc_key: LessSafeKey, pub iv: Iv }
+
+impl Tls13MessageEncrypter {
+    /// Writes the record that `payload` is sent in to the end of `out`.
+    pub fn encrypt(self: &Self, typ: ContentType, payload: &[u8], seq: u64, out: &mut Vec[u8]) {
+        let total_len = payload.len() + 1 + TAG_SIZE
+        let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
+        out.reserve(HEADER_SIZE + total_len)
+        out.push_all(&aad)
+        let start = out.len()
+        out.push_all(payload)
+        out.push(typ.number())
+        let tag = self.enc_key.seal(&self.iv.nonce(seq), &mut out[start..], &aad)
+        out.push_all(&tag)
+    }
+}
+
+/// Opens the records of one side by one key.
+pub struct Tls13MessageDecrypter { pub dec_key: LessSafeKey, pub iv: Iv }
+
+impl Tls13MessageDecrypter {
+    /// Decrypt the given TLS message `payload`, using the sequence number `seq` which can be used to derive a unique nonce,
+    /// in its place.
+    pub fn decrypt(self: &Self, payload: &mut [u8], seq: u64) -> Result[MessageSpan, Error] {
+        let total_len = payload.len()
+        if total_len < TAG_SIZE {
+            fail Error.DecryptError
+        }
+        let aad = encode_header(ContentType.ApplicationData, ProtocolVersion.Tls12, total_len)
+        let len = total_len - TAG_SIZE
+        mut tag = Array[u8, TAG_SIZE].filled(0)
+        tag.as_mut_slice().copy_from(&payload[len..])
+        self.dec_key.open(&self.iv.nonce(seq), &mut payload[..len], &tag, &aad) catch _ {
+            fail Error.DecryptError
+        }
+        into_tls13_unpadded_message(&payload[..len])
+    }
+}
+
+/// For TLS1.3 (only), checks the length of the payload is valid and removes the padding.
+fn into_tls13_unpadded_message(payload: &[u8]) -> Result[MessageSpan, Error] {
+    if payload.len() > MAX_FRAGMENT_LEN + 1 {
+        fail Error.PeerSentOversizedRecord
+    }
+    let (typ:, len:) = unpad_tls13_payload(payload)
+    if typ == ContentType.Unknown(0) {
+        fail Error.PeerMisbehaved(PeerMisbehaved.IllegalTlsInnerPlaintext)
+    }
+    if typ == ContentType.ChangeCipherSpec {
+        fail Error.PeerMisbehaved(PeerMisbehaved.IllegalMiddleboxChangeCipherSpec)
+    }
+    if len > MAX_FRAGMENT_LEN {
+        fail Error.PeerSentOversizedRecord
+    }
+    MessageSpan(typ:, version: ProtocolVersion.Tls13, start: 0, end: len)
+}
+
+/// `v` is a message payload, immediately post-decryption.  This function removes zero padding bytes, until a non-zero byte
+/// is encountered which is the content type, which is returned. See RFC8446 s5.2.
+///
+/// ContentType(0) is returned if the message payload is empty or all zeroes.
+fn unpad_tls13_payload(p: &[u8]) -> (typ: ContentType, len: usize) {
+    mut len = p.len()
+    while len > 0 {
+        len -= 1
+        if p[len] != 0 {
+            return (typ: ContentType.of(p[len]), len:)
+        }
+    }
+    (typ: ContentType.Unknown(0), len:)
+}
+
+/// Constructs the signature message specified in section 4.4.3 of RFC8446.
+pub fn construct_client_verify_message(handshake_hash: &Output) -> VerifyMessage {
+    VerifyMessage.new(handshake_hash, CLIENT_CONSTANT)
+}
+
+/// Constructs the signature message specified in section 4.4.3 of RFC8446.
+pub fn construct_server_verify_message(handshake_hash: &Output) -> VerifyMessage {
+    VerifyMessage.new(handshake_hash, SERVER_CONSTANT)
+}
+
+/// What a side signs, to show that a certificate is its own.
+@derive(Copy)
+pub struct VerifyMessage { buf: Array[u8, MAX_VERIFY_MSG], used: usize }
+
+impl VerifyMessage {
+    fn new(handshake_hash: &Output, context_string_with_0: &Str) -> VerifyMessage {
+        let hash = handshake_hash.as_slice()
+        let context = context_string_with_0.as_bytes()
+        mut buf = Array[u8, MAX_VERIFY_MSG].filled(0x20)
+        let hash_start = VERIFY_SPACES + context.len()
+        let used = hash_start + hash.len()
+        (&mut buf[VERIFY_SPACES..hash_start]).copy_from(context)
+        (&mut buf[hash_start..used]).copy_from(hash)
+        VerifyMessage(buf:, used:)
+    }
+
+    pub fn as_slice(self: &Self) -> &[u8] {
+        &self.buf[..self.used]
+    }
+}
+
+comptime SERVER_CONSTANT = "TLS 1.3, server CertificateVerify\0"
+comptime CLIENT_CONSTANT = "TLS 1.3, client CertificateVerify\0"
+comptime VERIFY_SPACES = 64_usize
+comptime MAX_VERIFY_MSG = VERIFY_SPACES + CLIENT_CONSTANT.len() + OUTPUT_MAX
+
+test "a record opens to its text, with its padding off, and only by its number" fn(heap: Heap) {
+    for suite in &TLS13_CIPHER_SUITES {
+        let key = |mut key: AeadKey| {
+            key.as_mut_slice()[0] = 7
+            LessSafeKey.new(suite.aead(), &key)
+        }
+        let iv = Iv(bytes: Array.filled(3))
+        let sealer = Tls13MessageEncrypter(enc_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
+        let opener = Tls13MessageDecrypter(dec_key: key(AeadKey.zeros(suite.aead().key_len())), iv:)
+        mut record = Vec.new(heap)
+        sealer.encrypt(ContentType.Handshake, &[1, 2, 3, 0, 0], 5, &mut record)
+        // The text, its type and the tag: 5 + 1 + 16.
+        assert(&record[..HEADER_SIZE] == &[23, 3, 3, 0, 22])
+        assert(record.len() == HEADER_SIZE + 22)
+
+        mut other = Vec.from_slice(heap, &record[HEADER_SIZE..])
+        assert(opener.decrypt(other.as_mut_slice(), 6) is Err(.DecryptError))
+        let payload = &mut record[HEADER_SIZE..]
+        let span = opener.decrypt(payload, 5) catch _ { panic("it does not open") }
+        assert(span.typ == ContentType.Handshake)
+        assert(span.version == ProtocolVersion.Tls13)
+        assert(&payload[span.start..span.end] == &[1, 2, 3, 0, 0])
+        assert(opener.decrypt(&mut Array[u8, 15].filled(0), 0) is Err(.DecryptError))
+    }
+}
+
+test "the type of a record is its last byte that is not zero, and its text is no longer than one may be" fn(
+    heap: Heap,
+) {
+    let read = |payload: &[u8]| into_tls13_unpadded_message(payload)
+    let span = read(&[9, 0, 23, 0, 0, 0]) catch _ { panic("it is right") }
+    assert(span.typ == ContentType.ApplicationData)
+    assert(span.start == 0)
+    assert(span.end == 2)
+    assert(read(&[]) is Err(.PeerMisbehaved(.IllegalTlsInnerPlaintext)))
+    assert(read(&[0, 0]) is Err(.PeerMisbehaved(.IllegalTlsInnerPlaintext)))
+    assert(read(&[1, 20]) is Err(.PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec)))
+
+    let full = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 23_u8)
+    let span = read(full.as_slice()) catch _ { panic("it is right") }
+    assert(span.end == MAX_FRAGMENT_LEN)
+    let over = Vec.filled(heap, MAX_FRAGMENT_LEN + 2, 23_u8)
+    assert(read(over.as_slice()) is Err(.PeerSentOversizedRecord))
+}
+
+test "what a side signs is 64 spaces, its name, a zero and the hash" {
+    mut hash = Output.zeros(32)
+    hash.as_mut_slice()[0] = 1
+    let message = construct_server_verify_message(&hash)
+    let bytes = message.as_slice()
+    assert(bytes.len() == 64 + 34 + 32)
+    assert(&bytes[..64] == &Array[u8, 64].filled(0x20))
+    assert(&bytes[64..98] == "TLS 1.3, server CertificateVerify\0".as_bytes())
+    assert(&bytes[98..] == hash.as_slice())
+    let message = construct_client_verify_message(&hash)
+    assert(&message.as_slice()[64..98] == "TLS 1.3, client CertificateVerify\0".as_bytes())
+}

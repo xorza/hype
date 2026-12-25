@@ -1,0 +1,41 @@
+//! What the states of a client share, whatever the version.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/common.rs
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use enums.SignatureScheme
+use msgs.codec.CodePoint
+use msgs.enums.ExtensionType
+use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
+
+/// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
+pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec[u8] }
+
+/// What the hello of this side offered.
+pub struct ClientHelloDetails { pub sent_extensions: Vec[ExtensionType] }
+
+impl ClientHelloDetails {
+    pub fn server_sent_unsolicited_extensions(
+        self: &Self,
+        heap: Heap,
+        received_exts: &ServerExtensions,
+        allowed_unsolicited: &[ExtensionType],
+    ) -> bool {
+        mut extensions = received_exts.collect_used(heap)
+        for number in &received_exts.unknown_extensions {
+            extensions.push(ExtensionType.of(*number))
+        }
+        for ext_type in &extensions {
+            if !self.sent_extensions.as_slice().contains(ext_type) &&
+                    !allowed_unsolicited.contains(ext_type) {
+                return true
+            }
+        }
+        false
+    }
+}
+
+/// What this side answers to a server that asks for its certificate.
+pub struct ClientAuthDetails { pub auth_context_tls13: Vec[u8] }

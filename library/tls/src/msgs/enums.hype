@@ -1,0 +1,350 @@
+//! What the numbers of the protocol stand for within its messages.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/enums.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/macros.rs
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.vec.Vec
+use error.InvalidMessage
+use msgs.codec.{CodePoint, Codec, ListLength, Reader, TlsListElement}
+
+@derive(Copy, Eq, Show)
+pub enum ClientCertificateType { RsaSign, EcdsaSign, Unknown(number: u8) }
+
+impl CodePoint for ClientCertificateType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .RsaSign => 0x01,
+            .EcdsaSign => 0x40,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for ClientCertificateType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        ClientCertificateType.of(u8.read(r)?)
+    }
+}
+
+/// RFC5246: `ClientCertificateType certificate_types<1..2^8-1>;`
+impl TlsListElement for ClientCertificateType {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Compression { Null, Unknown(number: u8) }
+
+impl CodePoint for Compression {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .Null => 0x00,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for Compression {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        Compression.of(u8.read(r)?)
+    }
+}
+
+/// RFC5246: `CompressionMethod compression_methods<1..2^8-1>;`
+impl TlsListElement for Compression {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum AlertLevel { Warning, Fatal, Unknown(number: u8) }
+
+impl CodePoint for AlertLevel {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .Warning => 0x01,
+            .Fatal => 0x02,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for AlertLevel {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        AlertLevel.of(u8.read(r)?)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ExtensionType {
+    ServerName,
+    StatusRequest,
+    EllipticCurves,
+    EcPointFormats,
+    SignatureAlgorithms,
+    AlProtocolNegotiation,
+    ExtendedMasterSecret,
+    SessionTicket,
+    PreSharedKey,
+    EarlyData,
+    SupportedVersions,
+    Cookie,
+    PskKeyExchangeModes,
+    CertificateAuthorities,
+    KeyShare,
+    RenegotiationInfo,
+    Unknown(number: u16),
+}
+
+impl CodePoint for ExtensionType {
+    type Number = u16
+
+    fn number(self: Self) -> u16 {
+        match self {
+            .ServerName => 0x0000,
+            .StatusRequest => 0x0005,
+            .EllipticCurves => 0x000a,
+            .EcPointFormats => 0x000b,
+            .SignatureAlgorithms => 0x000d,
+            .AlProtocolNegotiation => 0x0010,
+            .ExtendedMasterSecret => 0x0017,
+            .SessionTicket => 0x0023,
+            .PreSharedKey => 0x0029,
+            .EarlyData => 0x002a,
+            .SupportedVersions => 0x002b,
+            .Cookie => 0x002c,
+            .PskKeyExchangeModes => 0x002d,
+            .CertificateAuthorities => 0x002f,
+            .KeyShare => 0x0033,
+            .RenegotiationInfo => 0xff01,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for ExtensionType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        ExtensionType.of(u16.read(r)?)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum ServerNameType { HostName, Unknown(number: u8) }
+
+impl CodePoint for ServerNameType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .HostName => 0x00,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for ServerNameType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        ServerNameType.of(u8.read(r)?)
+    }
+}
+
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum NamedGroup { Secp256r1, Secp384r1, X25519, X25519MlKem768, Unknown(number: u16) }
+
+impl CodePoint for NamedGroup {
+    type Number = u16
+
+    fn number(self: Self) -> u16 {
+        match self {
+            .Secp256r1 => 0x0017,
+            .Secp384r1 => 0x0018,
+            .X25519 => 0x001d,
+            .X25519MlKem768 => 0x11ec,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for NamedGroup {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        NamedGroup.of(u16.read(r)?)
+    }
+}
+
+/// RFC8422: `NamedCurve named_curve_list<2..2^16-1>`
+impl TlsListElement for NamedGroup {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU16(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum EcPointFormat { Uncompressed, Unknown(number: u8) }
+
+impl CodePoint for EcPointFormat {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .Uncompressed => 0x00,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for EcPointFormat {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        EcPointFormat.of(u8.read(r)?)
+    }
+}
+
+/// RFC8422: `ECPointFormat ec_point_format_list<1..2^8-1>`
+impl TlsListElement for EcPointFormat {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum EcCurveType { NamedCurve, Unknown(number: u8) }
+
+impl CodePoint for EcCurveType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .NamedCurve => 0x03,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for EcCurveType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        EcCurveType.of(u8.read(r)?)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum PskKeyExchangeMode { PskKe, PskDheKe, Unknown(number: u8) }
+
+impl CodePoint for PskKeyExchangeMode {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .PskKe => 0x00,
+            .PskDheKe => 0x01,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for PskKeyExchangeMode {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        PskKeyExchangeMode.of(u8.read(r)?)
+    }
+}
+
+impl TlsListElement for PskKeyExchangeMode {
+    fn size_len() -> ListLength {
+        ListLength.NonZeroU8(InvalidMessage.IllegalEmptyList)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum KeyUpdateRequest { UpdateNotRequested, UpdateRequested, Unknown(number: u8) }
+
+impl CodePoint for KeyUpdateRequest {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .UpdateNotRequested => 0x00,
+            .UpdateRequested => 0x01,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for KeyUpdateRequest {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        KeyUpdateRequest.of(u8.read(r)?)
+    }
+}
+
+@derive(Copy, Eq, Show)
+pub enum CertificateStatusType { Ocsp, Unknown(number: u8) }
+
+impl CodePoint for CertificateStatusType {
+    type Number = u8
+
+    fn number(self: Self) -> u8 {
+        match self {
+            .Ocsp => 0x01,
+            .Unknown(number) => number,
+        }
+    }
+}
+
+impl Codec for CertificateStatusType {
+    fn encode(self: &Self, bytes: &mut Vec[u8]) {
+        self.number().encode(bytes)
+    }
+
+    fn read(r: &mut Reader) -> Result[Self, InvalidMessage] {
+        CertificateStatusType.of(u8.read(r)?)
+    }
+}

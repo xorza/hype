@@ -1,0 +1,463 @@
+//! What is the same for a client and a server, of any version.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
+
+use core.alloc.Heap
+use core.cmp.{Eq, min}
+use core.fmt.Show
+use core.marker.Copy
+use core.mem.replace
+use core.panic.assert
+use core.vec.Vec
+use enums.{AlertDescription, ContentType, HandshakeType, ProtocolVersion}
+use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_certificate}
+use hash_hs.HandshakeHash
+use msgs.codec.Codec
+use msgs.enums.{AlertLevel, KeyUpdateRequest}
+use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName}
+use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
+use provider.kx.KxGroup
+use record_layer.{PreEncryptAction, RecordLayer}
+use tls13.Tls13CipherSuite
+use vecbuf.ByteQueue
+use verification.error.CertificateError
+
+/// Connection state common to both client and server connections.
+pub struct CommonState {
+    pub heap: Heap,
+    pub negotiated_version: Option[ProtocolVersion],
+    pub handshake_kind: Option[HandshakeKind],
+    pub side: Side,
+    pub record_layer: RecordLayer,
+    pub suite: Option[Tls13CipherSuite],
+    /// The group that keys were exchanged by.
+    pub kx_group: Option[KxGroup],
+    pub alpn_protocol: Option[ProtocolName],
+    pub aligned_handshake: bool,
+    pub may_send_application_data: bool,
+    pub may_receive_application_data: bool,
+    /// Whether the last alert that there may be was sent: one that is fatal, or that this side closes.
+    sent_fatal_alert: bool,
+    pub has_sent_close_notify: bool,
+    pub has_received_close_notify: bool,
+    pub peer_certificates: Option[CertificateChain],
+    pub received_plaintext: ByteQueue,
+    pub sendable_tls: ByteQueue,
+    /// A record that is sent before any other, and only with one, so that who asks for keys and reads nothing fills no
+    /// memory.
+    queued_key_update_message: Option[Vec[u8]],
+    temper_counters: TemperCounters,
+    pub refresh_traffic_keys_pending: bool,
+}
+
+/// Describes which sort of handshake happened.
+@derive(Copy, Eq, Show)
+export enum HandshakeKind {
+    /// A full handshake.
+    ///
+    /// This is the typical TLS connection initiation process when resumption is not yet unavailable, and the initial
+    /// `ClientHello` was accepted by the server.
+    Full,
+
+    /// A full TLS1.3 handshake, with an extra round-trip for a `HelloRetryRequest`.
+    ///
+    /// The server can respond with a `HelloRetryRequest` if the initial `ClientHello` is unacceptable for several reasons,
+    /// the most likely being if no supported key shares were offered by the client.
+    FullWithHelloRetryRequest,
+
+    /// A resumed handshake.
+    ///
+    /// Resumed handshakes involve fewer round trips and less cryptography than full ones, but can only happen when the peers
+    /// have previously done a full handshake together, and then remember data about it.
+    Resumed,
+}
+
+/// Side of the connection.
+@derive(Copy, Eq)
+pub enum Side { Client, Server }
+
+impl Side {
+    pub fn peer(self: Self) -> Side {
+        match self {
+            .Client => Side.Server,
+            .Server => Side.Client,
+        }
+    }
+}
+
+/// The most bytes of records that wait to be sent before a program's are taken.
+pub comptime DEFAULT_BUFFER_LIMIT = 64 * 1024_usize
+
+impl CommonState {
+    pub fn new(heap: Heap, side: Side) -> CommonState {
+        CommonState(
+            heap:,
+            negotiated_version: None,
+            handshake_kind: None,
+            side:,
+            record_layer: RecordLayer.new(),
+            suite: None,
+            kx_group: None,
+            alpn_protocol: None,
+            aligned_handshake: true,
+            may_send_application_data: false,
+            may_receive_application_data: false,
+            sent_fatal_alert: false,
+            has_sent_close_notify: false,
+            has_received_close_notify: false,
+            peer_certificates: None,
+            received_plaintext: ByteQueue.new(heap, MAX_FRAGMENT_LEN),
+            sendable_tls: ByteQueue.new(heap, DEFAULT_BUFFER_LIMIT),
+            queued_key_update_message: None,
+            temper_counters: TemperCounters.new(),
+            refresh_traffic_keys_pending: false,
+        )
+    }
+
+    /// Returns true if the connection is currently performing the TLS handshake.
+    pub fn is_handshaking(self: &Self) -> bool {
+        !(self.may_send_application_data && self.may_receive_application_data)
+    }
+
+    pub fn protocol(self: &Self) -> Option[&Str] {
+        let name = self.alpn_protocol.as_ref() else { return None }
+        // It is one of those that were given as a text.
+        Str.from_bytes(name.bytes.as_slice())
+    }
+
+    pub fn is_tls13(self: &Self) -> bool {
+        self.negotiated_version is Some(.Tls13)
+    }
+
+    /// Fail with an `UnexpectedMessage` alert if there are pending handshake bytes when the keys are about to change.
+    pub fn check_aligned_handshake(self: &mut Self) -> Result[(), Error] {
+        if !self.aligned_handshake {
+            fail self.send_fatal_alert(
+                AlertDescription.UnexpectedMessage,
+                Error.PeerMisbehaved(PeerMisbehaved.KeyEpochWithPendingFragment),
+            )
+        }
+        return ()
+    }
+
+    /// The bytes of `payload` that were sealed, from its front: as many as there is room for.
+    ///
+    /// It ends early, with `refresh_traffic_keys_pending`, where the key has sealed as much as it may.
+    pub fn buffer_plaintext(self: &mut Self, payload: &[u8]) -> Result[usize, Error] {
+        if self.sent_fatal_alert {
+            fail Error.EncryptError
+        }
+        if !self.may_send_application_data {
+            return 0
+        }
+        self.perhaps_write_key_update()
+        let len = self.sendable_tls.apply_limit(payload.len())
+        mut sent = 0_usize
+        while sent < len {
+            match self.record_layer.pre_encrypt_action() {
+                .Nothing => { },
+                .RefreshOrClose if self.is_tls13() => {
+                    self.refresh_traffic_keys_pending = true
+                    return sent
+                },
+                .RefreshOrClose | .Refuse => {
+                    // traffic keys exhausted, closing connection to prevent security failure
+                    self.send_close_notify()
+                    fail Error.EncryptError
+                },
+            }
+            let end = min(sent + MAX_FRAGMENT_LEN, len)
+            self.record_layer.encrypt_outgoing(
+                ContentType.ApplicationData,
+                ProtocolVersion.Tls12,
+                &payload[sent..end],
+                &mut self.sendable_tls.bytes,
+            )
+            sent = end
+        }
+        len
+    }
+
+    /// Mark the connection as ready to send and to receive application data.
+    pub fn start_traffic(self: &mut Self) {
+        self.may_receive_application_data = true
+        self.may_send_application_data = true
+    }
+
+    fn perhaps_write_key_update(self: &mut Self) {
+        if replace(&mut self.queued_key_update_message, None) is Some(message) {
+            self.sendable_tls.bytes.push_all(message.as_slice())
+        }
+    }
+
+    /// Fragment `m`, encrypt the fragments once there is a key, and then queue the encrypted fragments for sending.
+    pub fn send_msg(self: &mut Self, m: &PlainMessage) {
+        self.perhaps_write_key_update()
+        let payload = m.payload.as_slice()
+        mut sent = 0_usize
+        while sent < payload.len() {
+            // Alerts are always sendable -- never quashed by a PreEncryptAction.
+            if m.typ != ContentType.Alert &&
+                    self.record_layer.pre_encrypt_action() is .RefreshOrClose {
+                self.refresh_traffic_keys_pending = self.is_tls13()
+            }
+            let end = min(sent + MAX_FRAGMENT_LEN, payload.len())
+            self.record_layer.encrypt_outgoing(
+                m.typ,
+                m.version,
+                &payload[sent..end],
+                &mut self.sendable_tls.bytes,
+            )
+            sent = end
+        }
+    }
+
+    pub fn take_received_plaintext(self: &mut Self, bytes: &[u8]) {
+        self.temper_counters.received_app_data()
+        self.received_plaintext.bytes.push_all(bytes)
+    }
+
+    fn send_warning_alert(self: &mut Self, desc: AlertDescription) {
+        self.send_msg(&PlainMessage.build_alert(self.heap, AlertLevel.Warning, desc))
+    }
+
+    pub fn process_alert(self: &mut Self, alert: AlertMessagePayload) -> Result[(), Error] {
+        // Reject unknown AlertLevels.
+        let err = Error.AlertReceived(alert.description)
+        if alert.level is .Unknown(_) {
+            fail self.send_fatal_alert(AlertDescription.IllegalParameter, err)
+        }
+
+        // If we get a CloseNotify, make a note to declare EOF to our caller.  But do not treat unauthenticated alerts like
+        // this.
+        if self.may_receive_application_data && alert.description == AlertDescription.CloseNotify {
+            self.has_received_close_notify = true
+            return ()
+        }
+
+        // Warnings are nonfatal for TLS1.2, but outlawed in TLS1.3 (except, for no good reason, user_cancelled).
+        if alert.level == AlertLevel.Warning {
+            self.temper_counters.received_warning_alert()?
+            if self.is_tls13() && alert.description != AlertDescription.UserCanceled {
+                fail self.send_fatal_alert(AlertDescription.DecodeError, err)
+            }
+            return ()
+        }
+
+        fail err
+    }
+
+    /// Sends a fatal alert that a certificate is refused, and gives the error.
+    pub fn send_cert_verify_error_alert(self: &mut Self, err: Error) -> Error {
+        let desc = match err {
+            .InvalidCertificate(e) => alert_of_certificate(e),
+            .PeerMisbehaved(_) => AlertDescription.IllegalParameter,
+            _ => AlertDescription.HandshakeFailure,
+        }
+        self.send_fatal_alert(desc, err)
+    }
+
+    /// Sends a fatal alert, and gives `err` back.
+    pub fn send_fatal_alert(self: &mut Self, desc: AlertDescription, err: Error) -> Error {
+        assert(!self.sent_fatal_alert || self.has_sent_close_notify)
+        self.send_msg(&PlainMessage.build_alert(self.heap, AlertLevel.Fatal, desc))
+        self.sent_fatal_alert = true
+        err
+    }
+
+    /// Queues a `close_notify` warning alert to be sent in the next `write_tls` call.  This informs the peer that the
+    /// connection is being closed.
+    ///
+    /// Does nothing if any `close_notify` or fatal alert was already sent.
+    pub fn send_close_notify(self: &mut Self) {
+        if self.sent_fatal_alert {
+            return
+        }
+        self.sent_fatal_alert = true
+        self.has_sent_close_notify = true
+        self.send_warning_alert(AlertDescription.CloseNotify)
+    }
+
+    pub fn should_update_key(
+        self: &mut Self,
+        key_update_request: KeyUpdateRequest,
+    ) -> Result[bool, Error] {
+        self.temper_counters.received_key_update_request()?
+        match key_update_request {
+            .UpdateNotRequested => false,
+            .UpdateRequested => self.queued_key_update_message is None,
+            .Unknown(_) => {
+                fail self.send_fatal_alert(
+                    AlertDescription.IllegalParameter,
+                    Error.InvalidMessage(InvalidMessage.InvalidKeyUpdate),
+                )
+            },
+        }
+    }
+
+    pub fn enqueue_key_update_notification(self: &mut Self) {
+        let message = PlainMessage.build_key_update(self.heap, KeyUpdateRequest.UpdateNotRequested)
+        mut record = Vec.new(self.heap)
+        self.record_layer.encrypt_outgoing(
+            message.typ,
+            message.version,
+            message.payload.as_slice(),
+            &mut record,
+        )
+        self.queued_key_update_message = Some(record.move())
+    }
+
+    pub fn received_tls13_change_cipher_spec(self: &mut Self) -> Result[(), Error] {
+        self.temper_counters.received_tls13_change_cipher_spec()
+    }
+}
+
+/// Tracking technically-allowed protocol actions that we limit to avoid denial-of-service vectors.
+struct TemperCounters {
+    allowed_warning_alerts: u8,
+    allowed_key_update_requests: u8,
+    allowed_middlebox_ccs: u8,
+}
+
+/// cf. BoringSSL `kMaxKeyUpdates`
+/// <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls13_both.cc#L35-L38>
+comptime INITIAL_KEY_UPDATE_REQUESTS = 32_u8
+
+impl TemperCounters {
+    fn new() -> TemperCounters {
+        TemperCounters(
+            // cf. BoringSSL `kMaxWarningAlerts`
+            // <https://github.com/google/boringssl/blob/dec5989b793c56ad4dd32173bd2d8595ca78b398/ssl/tls_record.cc#L137-L139>
+            allowed_warning_alerts: 4,
+            allowed_key_update_requests: INITIAL_KEY_UPDATE_REQUESTS,
+            // At most two CCS are allowed: one after each ClientHello (recall a second ClientHello happens after a
+            // HelloRetryRequest).
+            //
+            // note BoringSSL allows up to 32.
+            allowed_middlebox_ccs: 2,
+        )
+    }
+
+    fn received_warning_alert(self: &mut Self) -> Result[(), Error] {
+        take_one(&mut self.allowed_warning_alerts, PeerMisbehaved.TooManyWarningAlertsReceived)
+    }
+
+    fn received_key_update_request(self: &mut Self) -> Result[(), Error] {
+        take_one(&mut self.allowed_key_update_requests, PeerMisbehaved.TooManyKeyUpdateRequests)
+    }
+
+    fn received_tls13_change_cipher_spec(self: &mut Self) -> Result[(), Error] {
+        take_one(&mut self.allowed_middlebox_ccs, PeerMisbehaved.IllegalMiddleboxChangeCipherSpec)
+    }
+
+    fn received_app_data(self: &mut Self) {
+        self.allowed_key_update_requests = INITIAL_KEY_UPDATE_REQUESTS
+    }
+}
+
+fn take_one(allowed: &mut u8, too_many: PeerMisbehaved) -> Result[(), Error] {
+    if *allowed == 0 {
+        fail Error.PeerMisbehaved(too_many)
+    }
+    *allowed -= 1
+    return ()
+}
+
+/// Messages of a handshake that are sent together, in as few records as they fit in.
+pub struct HandshakeFlight { version: ProtocolVersion, body: Vec[u8], heap: Heap }
+
+impl HandshakeFlight {
+    pub fn new(heap: Heap, version: ProtocolVersion) -> HandshakeFlight {
+        HandshakeFlight(version:, body: Vec.new(heap), heap:)
+    }
+
+    pub fn add(self: &mut Self, transcript: &mut HandshakeHash, hs: &HandshakePayload) {
+        let start_len = self.body.len()
+        hs.encode(&mut self.body)
+        transcript.add(&self.body[start_len..])
+    }
+
+    pub fn finish(self: Self, common: &mut CommonState) {
+        let HandshakeFlight(version:, body:, ..) = self.move()
+        common.send_msg(&PlainMessage(typ: ContentType.Handshake, version:, payload: body.move()))
+    }
+}
+
+test "each kind of thing that costs this side and does nothing is taken so many times" fn(
+    heap: Heap,
+) {
+    let alert = AlertMessagePayload(
+        level: AlertLevel.Warning,
+        description: AlertDescription.UserCanceled,
+    )
+    mut common = CommonState.new(heap, Side.Client)
+    for _ in 0..4_i32 {
+        assert(common.process_alert(alert) is Ok(_))
+    }
+    assert(common.process_alert(alert) is Err(.PeerMisbehaved(.TooManyWarningAlertsReceived)))
+
+    for _ in 0..2_i32 {
+        assert(common.received_tls13_change_cipher_spec() is Ok(_))
+    }
+    let third = common.received_tls13_change_cipher_spec()
+    assert(third is Err(.PeerMisbehaved(.IllegalMiddleboxChangeCipherSpec)))
+
+    let request = KeyUpdateRequest.UpdateNotRequested
+    for _ in 0..32_i32 {
+        assert(common.should_update_key(request) is Ok(false))
+    }
+    // What the peer has to say makes up for its new keys.
+    common.take_received_plaintext(&[1])
+    for _ in 0..32_i32 {
+        assert(common.should_update_key(request) is Ok(false))
+    }
+    assert(common.should_update_key(request) is Err(.PeerMisbehaved(.TooManyKeyUpdateRequests)))
+}
+
+test "an alert ends the connection or does not, by its kind and by when it comes" fn(heap: Heap) {
+    let of = |level: AlertLevel, description: AlertDescription| {
+        AlertMessagePayload(level:, description:)
+    }
+    let close = of(AlertLevel.Warning, AlertDescription.CloseNotify)
+    mut common = CommonState.new(heap, Side.Client)
+    // Anybody on the way could have sent it.
+    assert(common.process_alert(close) is Ok(_))
+    assert(!common.has_received_close_notify)
+    common.start_traffic()
+    assert(common.process_alert(close) is Ok(_))
+    assert(common.has_received_close_notify)
+
+    let fatal = of(AlertLevel.Fatal, AlertDescription.HandshakeFailure)
+    assert(common.process_alert(fatal) is Err(.AlertReceived(.HandshakeFailure)))
+    assert(common.sendable_tls.is_empty())
+
+    // 1.3 has no warnings, and is told so: a fatal one of 50, `decode_error`.
+    common.negotiated_version = Some(ProtocolVersion.Tls13)
+    let warning = of(AlertLevel.Warning, AlertDescription.HandshakeFailure)
+    assert(common.process_alert(warning) is Err(.AlertReceived(.HandshakeFailure)))
+    assert(common.sendable_tls.peek() == &[21, 3, 3, 0, 2, 2, 50])
+}
+
+test "nothing is written before both agreed, and nothing after the end was said" fn(heap: Heap) {
+    mut common = CommonState.new(heap, Side.Client)
+    assert(common.buffer_plaintext(&[1, 2]) is Ok(0))
+    common.start_traffic()
+    assert(common.buffer_plaintext(&[1, 2]) is Ok(2))
+    assert(common.sendable_tls.peek() == &[23, 3, 3, 0, 2, 1, 2])
+    common.sendable_tls.consume(7)
+    common.send_close_notify()
+    common.send_close_notify()
+    assert(common.sendable_tls.peek() == &[21, 3, 3, 0, 2, 1, 0])
+    assert(common.buffer_plaintext(&[1]) is Err(.EncryptError))
+}
+
+test "what is written goes in records of 16 KiB, as many as there is room for" fn(heap: Heap) {
+    mut common = CommonState.new(heap, Side.Client)
+    common.start_traffic()
+    let payload = Vec.filled(heap, DEFAULT_BUFFER_LIMIT + 1, 5_u8)
+    assert(common.buffer_plaintext(payload.as_slice()) is Ok(65536))
+    // Four full ones, each with its header.
+    assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)
+    assert(&common.sendable_tls.peek()[..5] == &[23, 3, 3, 0x40, 0])
+    assert(common.buffer_plaintext(payload.as_slice()) is Ok(0))
+}

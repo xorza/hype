@@ -1,0 +1,60 @@
+//! The records among the bytes that were received.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/mod.rs
+
+use core.panic.{assert, panic}
+use enums.{ContentType, ProtocolVersion}
+use error.InvalidMessage
+use msgs.message.{HEADER_SIZE, MessageSpan, OpaqueMessageHeader, read_opaque_message_header}
+
+/// The record that starts at `at` of `buf`, or `None` where not all of it was received: rustls' `DeframerIter`.
+pub fn next_record(buf: &[u8], at: usize) -> Result[Option[MessageSpan], InvalidMessage] {
+    let OpaqueMessageHeader(typ:, version:, len:) = read_opaque_message_header(&buf[at..])? else {
+        return None
+    }
+    let start = at + HEADER_SIZE
+    let end = start + len
+    if end > buf.len() {
+        return None
+    }
+    Some(MessageSpan(typ:, version:, start:, end:))
+}
+
+test "a record is none before all of it was received" {
+    let record: Array[u8, 6] = [0x17, 0x03, 0x03, 0x00, 0x01, 0x00]
+    for len in 0..record.len() {
+        assert(next_record(&record[..len], 0) is Ok(None))
+    }
+    let found = next_record(&record, 0)
+    assert(found is Ok(Some(message)) && message.typ == ContentType.ApplicationData)
+    assert(found is Ok(Some(message)) && message.version == ProtocolVersion.Tls12)
+    assert(found is Ok(Some(message)) && message.start == 5 && message.end == 6)
+    assert(next_record(&record, 6) is Ok(None))
+}
+
+test "a record follows another" {
+    let records: Array[u8, 12] = [
+        0x16, 0x03, 0x01, 0x00, 0x01, 0x00, 0x17, 0x03, 0x03, 0x00, 0x01, 0x00,
+    ]
+    let first = next_record(&records, 0)
+    assert(first is Ok(Some(message)) && message.typ == ContentType.Handshake && message.end == 6)
+    let second = next_record(&records, 6)
+    assert(second is Ok(Some(message)) && message.typ == ContentType.ApplicationData)
+    assert(second is Ok(Some(message)) && message.end == 12)
+}
+
+test "what starts no record is refused as soon as it is seen" {
+    let error = |record: &[u8]| {
+        match next_record(record, 0) {
+            Ok(_) => panic("read"),
+            Err(e) => e,
+        }
+    }
+    assert(error(&[0xff]) == InvalidMessage.InvalidContentType)
+    assert(error(&[0x16, 0x02, 0x03]) == InvalidMessage.UnknownProtocolVersion)
+    // 2^14 and 2 KB is one too many.
+    assert(error(&[0x16, 0x03, 0x03, 0x48, 0x00]) == InvalidMessage.MessageTooLarge)
+    assert(next_record(&[0x16, 0x03, 0x03, 0x47, 0xff], 0) is Ok(None))
+    assert(error(&[0x16, 0x03, 0x03, 0x00, 0x00]) == InvalidMessage.InvalidEmptyPayload)
+    assert(next_record(&[0x17, 0x03, 0x03, 0x00, 0x00], 0) is Ok(Some(_)))
+}

@@ -1,7 +1,7 @@
 # hype.tls
 
-Whether a certificate is that of the server one means to speak to, on every system Hype builds for. TLS itself is [to
-come](../../docs/proposal-crypto-and-tls.md).
+TLS 1.3 as a client, over a connection of `std` or over any bytes, and whether a certificate is that of the server one means to speak to, on every
+system Hype builds for. A server, and TLS 1.2, are [to come](../../docs/proposal-crypto-and-tls.md).
 
 **Nobody has audited this package.** It is translated line by line of projects that are widely used and in part audited, and an audit of a source
 says nothing of a translation.
@@ -12,7 +12,7 @@ says nothing of a translation.
   | --- | --- | --- |
   | [webpki](https://github.com/rustls/webpki) 0.103.17 | `7d4f8d83cc13d3f4169ef774aebb6319a376e000` | `webpki` |
   | [pki-types](https://github.com/rustls/pki-types) 1.16.0 | `26de75cf1eab9143c5a97faa1effca237b401b86` | `pki_types` |
-  | [rustls](https://github.com/rustls/rustls) 0.23.49 | `b2228364e2f5165f81be82d9d1e8f871a22cf190` | `verification` |
+  | [rustls](https://github.com/rustls/rustls) 0.23.49 | `b2228364e2f5165f81be82d9d1e8f871a22cf190` | `verification`, `client`, `msgs`, `provider`, `tls13`, `conn` and the others |
   | [rustls-platform-verifier](https://github.com/rustls/rustls-platform-verifier) 0.7.1 | `252e25161a91af476cbea620e29d277592d27ec7` | `verification.apple`, `.windows` |
   | [rustls-native-certs](https://github.com/rustls/rustls-native-certs) 0.8.5 | `4bcc4bb91d0b0bdffa49a9b3c85bb0fc03d49899` | `native_certs` |
   | [openssl-probe](https://github.com/rustls/openssl-probe) 0.2.2 | `f5964f9e8994251dea150d3e82fcabca8433731c` | `native_certs` |
@@ -20,20 +20,46 @@ says nothing of a translation.
 - **rustls and webpki were [audited in 2020](https://github.com/rustls/rustls/blob/main/audit/TLS-01-report.pdf)** by Cure53, in versions of then:
   four findings, two of them notes and two of low severity. The others were not.
 - **It is held to rustls**: by [`tests/tls`](../../tests/tls), where both are given the chains of [x509-limbo](https://github.com/C2SP/x509-limbo),
-  BetterTLS among them, and the same with bytes changed, and name the same error for each.
+  BetterTLS among them, and the same with bytes changed, and name the same error for each. It passes the tests of BoringSSL,
+  [`bogo`](https://github.com/google/boringssl/tree/master/ssl/test), that rustls passes, but for those of what is left out here, and speaks with OpenSSL
+  and Go there.
 - **`unsafe` code is in `verification.apple` and `verification.windows` alone**, which ask the system.
 
 ```
+use tls.client.config.ClientConfig
 use tls.pki_types.server_name.ServerName
+use tls.stream.TlsStream
 use tls.trust.Trust
 
-mut trust = Trust.system(heap)?
-trust.add_pem(heap, own_authority)?
+let trust = Trust.system(heap)?
+mut config = ClientConfig.new(heap, &trust)
+config.offer_protocol("http/1.1")
+
 let name = ServerName.parse("example.com")?
-trust.verify_server(heap, certificate, intermediates, name, &[], Clock.time())?
+let tcp = Net.connect(heap, "example.com", 443).await()?
+let stream = TlsStream.connect(heap, tcp.move(), &config, name).await()?
+stream.write(request).await()?
+stream.finish().await()?
+let count = stream.read(&mut room).await()?
+stream.close()
 ```
 
-`Trust.system` reads files on a Linux, so a program that names this package says `allow_effects = (Fs: ["hype.tls"])`, and allows it `unsafe`.
+- **The settings and who is trusted are made once** and lent to each connection.
+- **A connection that ends without the other end's word is an error**, `TlsError.CutOff`, as anybody on the way can cut it. Some servers never say it,
+  Google's among them, so a protocol that tells the length of what it sends, as HTTP does, goes by that and asks for no more.
+- **`Tasks.timeout` bounds a handshake**, as it does any other wait: `connect` itself waits for as long as the other end is there.
+- **`conn.Connection` is the same with no input or output**, for a protocol that starts in the clear or runs over something else.
+- **`Trust.verify_server` answers about a certificate alone.**
+
+It connects, and reads files on a Linux, so a program that names this package lets it:
+
+```
+allow_unsafe = ["hype.std", "hype.tls"]
+allow_effects = (
+    Clock: ["hype.tls"], Fs: ["hype.tls"], Net: ["hype.tls"], Tasks: ["hype.tls"],
+    Random: ["hype.crypto", "hype.tls"],
+)
+```
 
 ## Who decides
 
@@ -59,7 +85,20 @@ The files, the functions, their names and their order are those of the sources, 
   systems call one expired whose time is still to come, so the certificate is read to tell.
 - **On Windows the authorities that a program added are given to the system at each certificate it does not trust by itself**, where
   rustls-platform-verifier keeps the handle. Cost: some of the system's cache for them.
-- **Left out**: lists of what is revoked, keys without a certificate, and Android.
+- **A connection is one type, `Connection`, and so is what waits for the next message, an enum**, for rustls' `Connection` of three layers, its trait
+  `State` and a type of each side.
+- **The certificate is judged outside of the handshake**, which stops at it: `Connection.verify_certificate` asks whom the settings trust and goes on.
+  `TlsStream` calls it by `Tasks.blocking`, as macOS and Windows may ask the network. No program gives a verdict of its own.
+- **`provider` is rustls' `crypto` with its `ring`**, whose traits for a program's own ciphers, hashes and groups are enums of those that there are, in
+  rustls' order. Its folder has another name, as `crypto` is the package's.
+- **A message that was read has its bytes**, where rustls borrows from the buffer, and the bytes of an application are borrowed. A buffer's part is told
+  by its place, `MessageSpan`.
+- **The extensions of a hello are a struct that is written and read by reflection**, for rustls' macro, and a random number sets their order, as there.
+- **What waits to be sent or read is one block of bytes**, `ByteQueue`, for rustls' list of records.
+- **An error of the protocol has a name and no text**, so `Error` is `Copy`.
+- **A label for key material has 249 bytes at most, and a longer one panics**, as in rustls.
+- **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, a log of the keys, compressed
+  certificates, a smaller size of records, and each setting by which a program may choose versions, ciphers or groups.
 
 ## License
 

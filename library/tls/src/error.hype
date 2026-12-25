@@ -1,0 +1,290 @@
+//! What may go wrong with a connection.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/error.rs
+
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use enums.{AlertDescription, ContentType, HandshakeType}
+use verification.error.CertificateError
+
+/// Why a connection failed.
+@non_exhaustive
+@derive(Copy, Eq)
+export enum Error {
+    /// A TLS message was received that isn't valid right now.
+    InappropriateMessage(got: ContentType),
+
+    /// A TLS handshake message was received that isn't valid right now.
+    InappropriateHandshakeMessage(got: HandshakeType),
+
+    /// The peer sent a TLS message with invalid contents.
+    InvalidMessage(error: InvalidMessage),
+
+    /// The peer didn't give any certificates.
+    NoCertificatesPresented,
+
+    /// A message could not be decrypted. This almost always means the peer has got the message protection wrong.
+    DecryptError,
+
+    /// A message could not be encrypted because it is larger than the allowed message size, or no more may be by this key.
+    EncryptError,
+
+    /// What was asked for is there once the handshake is complete.
+    HandshakeNotComplete,
+
+    /// The peer doesn't support a protocol version/feature we require.
+    PeerIncompatible(error: PeerIncompatible),
+
+    /// The peer deviated from the standard TLS protocol.
+    PeerMisbehaved(error: PeerMisbehaved),
+
+    /// A fatal alert was received. This is the end of the connection.
+    AlertReceived(alert: AlertDescription),
+
+    /// The presented certificate(s) were invalid.
+    InvalidCertificate(error: CertificateError),
+
+    /// The peer sent an oversized record/fragment.
+    PeerSentOversizedRecord,
+
+    /// An incoming connection did not support any known application protocol.
+    NoApplicationProtocol,
+}
+
+/// A corrupt TLS message payload that resulted in an error.
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum InvalidMessage {
+    /// A certificate payload exceeded rustls's 64KB limit
+    CertificatePayloadTooLarge,
+
+    /// An advertised message was larger then expected.
+    HandshakePayloadTooLarge,
+
+    /// The peer sent us a syntactically incorrect ChangeCipherSpec payload.
+    InvalidCcs,
+
+    /// An unknown content type was encountered during message decoding.
+    InvalidContentType,
+
+    /// A peer sent an invalid certificate status type
+    InvalidCertificateStatusType,
+
+    /// Context was incorrectly attached to a certificate request during a handshake.
+    InvalidCertRequest,
+
+    /// A message was zero-length when its record kind forbids it.
+    InvalidEmptyPayload,
+
+    /// A peer sent an unexpected key update request.
+    InvalidKeyUpdate,
+
+    /// A peer's server name could not be decoded
+    InvalidServerName,
+
+    /// A TLS message payload was larger then allowed by the specification.
+    MessageTooLarge,
+
+    /// Message is shorter than the expected length
+    MessageTooShort,
+
+    /// Missing data for the named handshake payload value
+    MissingData,
+
+    /// A peer did not advertise its supported signature schemes.
+    NoSignatureSchemes,
+
+    /// Trailing data found for the named handshake payload value
+    TrailingData,
+
+    /// A peer sent an unexpected message type.
+    UnexpectedMessage,
+
+    /// An unknown TLS protocol was encountered during message decoding.
+    UnknownProtocolVersion,
+
+    /// A peer sent a non-null compression method.
+    UnsupportedCompression,
+
+    /// A peer sent an unknown elliptic curve type.
+    UnsupportedCurveType,
+
+    /// A server sent an empty ticket
+    EmptyTicketValue,
+
+    /// A peer sent an empty list of items, but a non-empty list is required.
+    IllegalEmptyList,
+
+    /// A peer sent an empty value, but a non-empty value is required.
+    IllegalEmptyValue,
+
+    /// A peer sent a message where a given extension type was repeated
+    DuplicateExtension(typ: u16),
+
+    /// A peer sent a message with a PSK offer extension in wrong position
+    PreSharedKeyIsNotFinalExtension,
+
+    /// A server sent a HelloRetryRequest with an unknown extension
+    UnknownHelloRetryRequestExtension,
+
+    /// The peer sent a TLS1.3 Certificate with an unknown extension
+    UnknownCertificateExtension,
+}
+
+/// The set of cases where we failed to make a connection because we thought the peer was misbehaving.
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum PeerMisbehaved {
+    AttemptedDowngradeToTls12WhenTls13IsSupported,
+    DisallowedEncryptedExtension,
+    EarlyDataAttemptedInSecondClientHello,
+    EarlyDataExtensionWithoutResumption,
+    IllegalHelloRetryRequestWithEmptyCookie,
+    IllegalHelloRetryRequestWithNoChanges,
+    IllegalHelloRetryRequestWithOfferedGroup,
+    IllegalHelloRetryRequestWithUnofferedCipherSuite,
+    IllegalHelloRetryRequestWithUnofferedNamedGroup,
+    IllegalHelloRetryRequestWithUnsupportedVersion,
+    IllegalHelloRetryRequestWithWrongSessionId,
+    IllegalMiddleboxChangeCipherSpec,
+    IllegalTlsInnerPlaintext,
+    IncorrectBinder,
+    InvalidKeyShare,
+    KeyEpochWithPendingFragment,
+    MessageInterleavedWithHandshakeMessage,
+    MissingBinderInPskExtension,
+    MissingKeyShare,
+    MissingPskModesExtension,
+    OfferedDuplicateKeyShares,
+    OfferedEmptyApplicationProtocol,
+    OfferedIncorrectCompressions,
+    PskExtensionMustBeLast,
+    PskExtensionWithMismatchedIdsAndBinders,
+    RefusedToFollowHelloRetryRequest,
+    RejectedEarlyDataInterleavedWithHandshakeMessage,
+    ResumptionAttemptedWithVariedEms,
+    ResumptionOfferedWithVariedCipherSuite,
+    ResumptionOfferedWithVariedEms,
+    ResumptionOfferedWithIncompatibleCipherSuite,
+    SelectedDifferentCipherSuiteAfterRetry,
+    SelectedInvalidPsk,
+    SelectedTls12UsingTls13VersionExtension,
+    SelectedUnofferedApplicationProtocol,
+    SelectedUnofferedCipherSuite,
+    SelectedUnofferedCompression,
+    SelectedUnofferedKxGroup,
+    SelectedUnofferedPsk,
+    SelectedUnusableCipherSuiteForVersion,
+    ServerEchoedCompatibilitySessionId,
+    ServerHelloMustOfferUncompressedEcPoints,
+    ServerNameDifferedOnRetry,
+    ServerNameMustContainOneHostName,
+    SignedKxWithWrongAlgorithm,
+    SignedHandshakeWithUnadvertisedSigScheme,
+    TooManyEmptyFragments,
+    TooManyKeyUpdateRequests,
+    TooManyRenegotiationRequests,
+    TooManyWarningAlertsReceived,
+    TooMuchEarlyDataReceived,
+    UnexpectedCleartextExtension,
+    UnsolicitedEncryptedExtension,
+    UnsolicitedServerHelloExtension,
+    WrongGroupForKeyShare,
+}
+
+/// The set of cases where we failed to make a connection because a peer doesn't support a TLS version/feature we require.
+@non_exhaustive
+@derive(Copy, Eq, Show)
+export enum PeerIncompatible {
+    ExtendedMasterSecretExtensionRequired,
+    KeyShareExtensionRequired,
+    NamedGroupsExtensionRequired,
+    NoCertificateRequestSignatureSchemesInCommon,
+    NoCipherSuitesInCommon,
+    NoKxGroupsInCommon,
+    NoSignatureSchemesInCommon,
+    NullCompressionRequired,
+    ServerDoesNotSupportTls12Or13,
+    ServerTlsVersionIsDisabledByOurConfig,
+    SignatureAlgorithmsExtensionRequired,
+    SupportedVersionsExtensionRequired,
+    Tls12NotOffered,
+    UncompressedEcPointsRequired,
+}
+
+impl From[InvalidMessage] for Error {
+    fn from(error: InvalidMessage) -> Error {
+        Error.InvalidMessage(error)
+    }
+}
+
+impl From[PeerMisbehaved] for Error {
+    fn from(error: PeerMisbehaved) -> Error {
+        Error.PeerMisbehaved(error)
+    }
+}
+
+impl From[PeerIncompatible] for Error {
+    fn from(error: PeerIncompatible) -> Error {
+        Error.PeerIncompatible(error)
+    }
+}
+
+impl From[CertificateError] for Error {
+    fn from(error: CertificateError) -> Error {
+        Error.InvalidCertificate(error)
+    }
+}
+
+/// What the peer is told of a message that cannot be read.
+pub fn alert_of_message(error: InvalidMessage) -> AlertDescription {
+    match error {
+        .PreSharedKeyIsNotFinalExtension | .DuplicateExtension(_) => {
+            AlertDescription.IllegalParameter
+        },
+        .UnknownHelloRetryRequestExtension => AlertDescription.UnsupportedExtension,
+        _ => AlertDescription.DecodeError,
+    }
+}
+
+/// What the peer is told of its certificate.
+pub fn alert_of_certificate(error: CertificateError) -> AlertDescription {
+    match error {
+        .BadEncoding | .NotValidForName => AlertDescription.BadCertificate,
+        // RFC 5246/RFC 8446
+        // certificate_expired
+        //  A certificate has expired or **is not currently valid**.
+        .Expired(_) | .NotValidYet(_) => AlertDescription.CertificateExpired,
+        .Revoked => AlertDescription.CertificateRevoked,
+        .UnknownIssuer => AlertDescription.UnknownCa,
+        .BadSignature |
+        .UnsupportedSignatureAlgorithm |
+        .UnsupportedSignatureAlgorithmForPublicKey => AlertDescription.DecryptError,
+        .InvalidPurpose => AlertDescription.UnsupportedCertificate,
+        .Other(_) | .System(_) => AlertDescription.CertificateUnknown,
+    }
+}
+
+impl Show for Error {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .InappropriateMessage(got) => out.write("received unexpected message: ${got}"),
+            .InappropriateHandshakeMessage(got) => {
+                out.write("received unexpected handshake message: ${got}")
+            },
+            .InvalidMessage(error) => out.write("received corrupt message: ${error}"),
+            .NoCertificatesPresented => out.put("peer sent no certificates"),
+            .DecryptError => out.put("cannot decrypt peer's message"),
+            .EncryptError => out.put("cannot encrypt message"),
+            .HandshakeNotComplete => out.put("handshake not complete"),
+            .PeerIncompatible(error) => out.write("peer is incompatible: ${error}"),
+            .PeerMisbehaved(error) => out.write("peer misbehaved: ${error}"),
+            .AlertReceived(alert) => out.write("received fatal alert: ${alert}"),
+            .InvalidCertificate(error) => out.write("invalid peer certificate: ${error}"),
+            .PeerSentOversizedRecord => out.put("peer sent excess record size"),
+            .NoApplicationProtocol => out.put("peer doesn't support any known protocol"),
+        }
+    }
+}

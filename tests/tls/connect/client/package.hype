@@ -1,0 +1,3 @@
+// Speaks TLS by `hype.tls` as a client, for `tests/tls/connect.py`.
+name = "tests.tls_client"
+dependencies = (std: workspace, tls: workspace)

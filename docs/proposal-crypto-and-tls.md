@@ -92,7 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
 6. The server of 1.3, resumption and certificates of a client.
 7. TLS 1.2, both sides.
 
@@ -140,3 +139,14 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   from which [rustls differs](https://x509-limbo.com/) in some, on purpose.
 - **What macOS or Windows finds and has no name here is an error with their number.** Refused: their text for it, in the system's language and one more
   call.
+- **One `Connection` and one `TlsStream` are for both sides**, whose state is an enum, as OpenSSL's `SSL` and Go's
+  [`tls.Conn`](https://pkg.go.dev/crypto/tls#Conn) are one. Refused: a type of each side as [rustls'](https://docs.rs/rustls/latest/rustls/enum.Connection.html),
+  by which all that takes a connection is written twice or is generic. Cost: which side it is is known as it runs.
+- **A program is not able to say that a certificate is right**: `Connection.verify_certificate` asks the settings' `Trust`, and the call that takes a verdict
+  is the package's own. Refused: the certificate handed out and any answer taken, by which `Ok(())` is the switch that takes any certificate.
+- **A turn to read or to write is a `Channel` of one, which holds that side's buffer.** It is given back by `try_send`, which `std` has for it, as a
+  stopped task has to give it back and may not wait. Refused: a lock that is held while a task waits, which `std`
+  has not, and which one stopped would have to free too.
+- **`bogo` drives a program that is built of a copy of the package's source**, as it takes any certificate, sends new keys when told, and looks at which group was
+  chosen. Refused: exports for a test, which every program would have.
+- **What a connection owes for new keys goes out with what is written next**, as in rustls, so who asks for keys and reads nothing fills no memory.

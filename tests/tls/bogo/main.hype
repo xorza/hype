@@ -1,0 +1,555 @@
+//! What BoringSSL's tests drive, as rustls' shim of the same name is: one connection by the options of a command line, and a word on
+//! what went wrong. It is built with a copy of the package beside it, by `tests/tls/bogo.py`, as it says itself which certificate
+//! counts, which no program may.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: bogo/src/main.rs
+
+use client.config.ClientConfig
+use common_state.HandshakeKind
+use conn.Connection
+use core.alloc.Heap
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use enums.AlertDescription
+use error.{Error, InvalidMessage, PeerMisbehaved}
+use msgs.codec.CodePoint
+use msgs.enums.NamedGroup
+use pki_types.server_name.ServerName
+use provider.kx.KxGroup
+use std.env.Env
+use std.net.{Net, TcpStream}
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.out.Out
+use std.random.Random
+use trust.Trust
+
+/// The status that says that an option is of something that is not there.
+comptime NACK = 89_u8
+
+comptime TLS13 = 0x0304_u16
+
+struct Options {
+    port: u16,
+    shim_id: u64,
+    host_name: &Str,
+    protocols: Vec[&Str],
+    read_size: usize,
+    queue_data: bool,
+    only_write_one_byte_after_handshake: bool,
+    shut_down_after_handshake: bool,
+    check_close_notify: bool,
+    send_key_update: bool,
+    export_keying_material: usize,
+    export_label: &Str,
+    export_context: &Str,
+    expect_handshake_kind: Option[HandshakeKind],
+    expect_curve_id: Option[NamedGroup],
+}
+
+/// Why the program ends, with what it says of it.
+struct Quit { status: u8, why: &Str }
+
+impl Options {
+    fn read(heap: Heap, args: &[&Str]) -> Result[Options, Quit] from inner(args) {
+        mut opts = Options(
+            port: 0,
+            shim_id: 0,
+            // An address, which a client does not say to the server.
+            host_name: "127.0.0.1",
+            protocols: Vec.new(heap),
+            read_size: 512,
+            queue_data: false,
+            only_write_one_byte_after_handshake: false,
+            shut_down_after_handshake: false,
+            check_close_notify: false,
+            send_key_update: false,
+            export_keying_material: 0,
+            export_label: "",
+            export_context: "",
+            expect_handshake_kind: None,
+            expect_curve_id: None,
+        )
+        mut at = 0_usize
+        while at < args.len() {
+            let arg = args[at]
+            at += 1
+            let value = if at < args.len() { args[at] } else { "" }
+            let has_value = match arg {
+                "-port" => {
+                    opts.port = number(value)
+                    true
+                },
+                "-shim-id" => {
+                    opts.shim_id = number(value)
+                    true
+                },
+                "-min-version" => true,
+                "-max-version" => {
+                    let version: u16 = number(value)
+                    if version < TLS13 {
+                        fail Quit(status: NACK, why: "a version there is not")
+                    }
+                    true
+                },
+                "-read-size" => {
+                    opts.read_size = number(value)
+                    true
+                },
+                "-tls13-variant" => true,
+                "-host-name" => {
+                    opts.host_name = value
+                    true
+                },
+                "-advertise-alpn" => {
+                    mut left = value
+                    while !left.is_empty() {
+                        let len = usize.from(left.as_bytes()[0])
+                        opts.protocols.push(&left[1..1 + len])
+                        left = &left[1 + len..]
+                    }
+                    true
+                },
+                "-shim-writes-first" => {
+                    opts.queue_data = true
+                    false
+                },
+                "-read-with-unfinished-write" => {
+                    opts.queue_data = true
+                    opts.only_write_one_byte_after_handshake = true
+                    false
+                },
+                "-shim-shuts-down" => {
+                    opts.shut_down_after_handshake = true
+                    false
+                },
+                "-check-close-notify" => {
+                    opts.check_close_notify = true
+                    false
+                },
+                "-key-update" => {
+                    opts.send_key_update = true
+                    false
+                },
+                "-export-keying-material" => {
+                    opts.export_keying_material = number(value)
+                    true
+                },
+                "-export-label" => {
+                    opts.export_label = value
+                    true
+                },
+                "-export-context" => {
+                    opts.export_context = value
+                    true
+                },
+                "-expect-hrr" => {
+                    opts.expect_handshake_kind = Some(HandshakeKind.FullWithHelloRetryRequest)
+                    false
+                },
+                "-expect-no-hrr" => {
+                    opts.expect_handshake_kind = Some(HandshakeKind.Full)
+                    false
+                },
+                "-expect-curve-id" | "-on-initial-expect-curve-id" => {
+                    opts.expect_curve_id = Some(NamedGroup.of(number(value)))
+                    true
+                },
+                "-curves" => {
+                    let group = NamedGroup.of(number(value))
+                    if KxGroup.of(group) is None {
+                        fail Quit(status: NACK, why: "a group there is not")
+                    }
+                    true
+                },
+                "-expect-version" => {
+                    let version: u16 = number(value)
+                    if version != TLS13 {
+                        fail Quit(status: NACK, why: "a version there is not")
+                    }
+                    true
+                },
+                // What is not looked at, and has a value.
+                "-trust-cert" |
+                "-max-cert-list" |
+                "-expect-peer-signature-algorithm" |
+                "-expect-peer-verify-pref" |
+                "-expect-advertised-alpn" |
+                "-expect-alpn" |
+                "-expect-server-name" |
+                "-expect-ocsp-response" |
+                "-expect-signed-cert-timestamps" |
+                "-expect-certificate-types" |
+                "-expect-client-ca-list" |
+                "-expect-ticket-age-skew" |
+                "-handshaker-path" |
+                "-application-settings" |
+                "-expect-msg-callback" => true,
+                // What is not looked at, or is so without the option.
+                "-verify-peer" |
+                "-no-tls12" |
+                "-use-export-context" |
+                "-expect-secure-renegotiation" |
+                "-expect-no-session-id" |
+                "-enable-ed25519" |
+                "-expect-tls13-downgrade" |
+                "-enable-signed-cert-timestamps" |
+                "-expect-session-id" |
+                "-enable-all-curves" |
+                "-renegotiate-ignore" |
+                "-no-tls11" |
+                "-no-tls1" |
+                "-no-ssl3" |
+                "-handoff" |
+                "-ipv6" |
+                "-no-legacy-server-connect" |
+                "-permute-extensions" |
+                "-expect-no-session" |
+                "-enable-ocsp-stapling" |
+                "-forbid-renegotiation-after-handshake" |
+                "-async" |
+                "-implicit-handshake" |
+                "-use-old-client-cert-callback" |
+                "-use-early-callback" |
+                "-use-custom-verify-callback" => false,
+                _ => { fail Quit(status: NACK, why: arg) },
+            }
+            if has_value {
+                at += 1
+            }
+        }
+        opts
+    }
+}
+
+fn number[T: Parse](text: &Str) -> T {
+    T.parse(text) catch _ { panic("no number") }
+}
+
+async fn main(heap: Heap) -> u8
+        uses Env, Net, Out, Random {
+    let args = Env.args() catch _ { return 1 }
+    if args.len() > 1 && args[1] == "-is-handshaker-supported" {
+        Out.print("No")
+        return 0
+    }
+    let opts = Options.read(heap, &args[1..]) catch quit { return tell(quit.move()) }
+    let trust = Trust.new(heap)
+    mut config = ClientConfig.new(heap, &trust)
+    for protocol in &opts.protocols {
+        config.offer_protocol(*protocol)
+    }
+    let server_name = ServerName.parse(opts.host_name) else { panic("no name of a server") }
+    let session = Connection.client(heap, &config, server_name)
+    match exec(heap, &opts, session.move()).await() {
+        Ok(_) => 0,
+        Err(quit) => tell(quit.move()),
+    }
+}
+
+fn tell(quit: Quit) -> u8
+        uses Out {
+    Out.write_error(quit.why) catch _ { }
+    Out.write_error("\n") catch _ { }
+    quit.status
+}
+
+async fn connected(port: u16) -> TcpStream from Net
+        uses Net {
+    let v6 = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])
+    match Net.connect_to(Address(ip: v6, port:)).await() {
+        Ok(stream) => stream.move(),
+        Err(_) => {
+            Net.connect_to(Address(ip: Ip.V4([127, 0, 0, 1]), port:)).await() catch _ {
+                panic("cannot connect")
+            }
+        },
+    }
+}
+
+async fn exec(heap: Heap, opts: &Options, session: Connection) -> Result[(), Quit] from static
+        uses Net, Random {
+    let tcp = connected(opts.port).await()
+    mut id = Array[u8, 8].filled(0)
+    for at in 0..8_u64 {
+        id[usize.wrapping_from(at)] = u8.wrapping_from(opts.shim_id >> (8 * at))
+    }
+    tcp.write(&id).await() catch _ { panic("cannot write") }
+    mut exchange = Exchange(
+        session: session.move(),
+        tcp: tcp.move(),
+        pending: Vec.new(heap),
+        is_cut: false,
+        sent_shutdown: false,
+    )
+    let result = exchange.run(opts).await()
+    let Exchange(tcp:, ..) = exchange.move()
+    tcp.close()
+    result
+}
+
+@must_close
+struct Exchange {
+    session: Connection,
+    tcp: TcpStream,
+    /// What is written once it can be.
+    pending: Vec[u8],
+    /// Whether the other end is gone.
+    is_cut: bool,
+    /// Whether this end said that no more comes.
+    sent_shutdown: bool,
+}
+
+impl Exchange {
+    async fn run(self: &mut Self, opts: &Options) -> Result[(), Quit] from static
+            uses Net, Random {
+        mut sent_message = false
+        mut sent_exporter = false
+        mut sent_key_update = false
+        mut quench_writes = false
+        loop {
+            if !sent_message && opts.queue_data && !opts.only_write_one_byte_after_handshake {
+                self.pending.push_all("hello".as_bytes())
+                sent_message = true
+            }
+
+            if !quench_writes {
+                self.flush().await()?
+            }
+
+            if self.wants_read() && !self.is_cut {
+                self.read_all_bytes().await()?
+            }
+
+            let is_done = !self.session.is_handshaking()
+            if is_done && opts.export_keying_material > 0 && !sent_exporter {
+                mut exported = Vec.filled(self.pending_heap(), opts.export_keying_material, 0_u8)
+                let label = opts.export_label.as_bytes()
+                let context = opts.export_context.as_bytes()
+                self.session.export_keying_material(
+                    exported.as_mut_slice(),
+                    label,
+                    context,
+                ) catch e { fail quit_of(e) }
+                self.pending.push_all(exported.as_slice())
+                sent_exporter = true
+            }
+
+            if is_done && opts.send_key_update && !sent_key_update {
+                self.session.core.refresh_traffic_keys() catch e { fail quit_of(e) }
+                sent_key_update = true
+            }
+
+            if is_done && opts.only_write_one_byte_after_handshake && !sent_message {
+                self.flush().await()?
+                self.pending.push_all("hello".as_bytes())
+                sent_message = true
+                self.write_pending()?
+                self.tcp.write(&self.session.sendable()[..1]).await() catch _ {
+                    fail Quit(status: 0, why: "IO error")
+                }
+                self.session.sent(1)
+                quench_writes = true
+            }
+
+            if is_done {
+                self.check(opts)
+            }
+
+            mut buf = Array[u8, 1024].filled(0)
+            let len = self.session.read(&mut buf[..opts.read_size])
+            if len == 0 {
+                if self.session.is_finished() {
+                    return ()
+                }
+                if self.is_cut {
+                    if opts.check_close_notify {
+                        fail Quit(status: 1, why: ":CLOSE_WITHOUT_CLOSE_NOTIFY:")
+                    }
+                    return ()
+                }
+            }
+
+            if opts.shut_down_after_handshake && !self.sent_shutdown && is_done {
+                self.write_pending()?
+                self.session.finish()
+                self.sent_shutdown = true
+            }
+
+            if len > 0 {
+                quench_writes = false
+            }
+            for b in &mut buf[..len] {
+                *b ^= 0xff
+            }
+            self.pending.push_all(&buf[..len])
+        }
+    }
+
+    /// Not while there is something to be read or, in a handshake, to be sent, and not after the end.
+    fn wants_read(self: &Self) -> bool {
+        let common = &self.session.core.common_state
+        common.received_plaintext.is_empty() &&
+            !common.has_received_close_notify &&
+            (common.may_send_application_data || common.sendable_tls.is_empty())
+    }
+
+    fn pending_heap(self: &Self) -> Heap {
+        self.session.core.common_state.heap
+    }
+
+    /// Whether what both sides agreed on is what the options say.
+    fn check(self: &Self, opts: &Options) {
+        let common = &self.session.core.common_state
+        if opts.expect_handshake_kind is Some(kind) && common.handshake_kind != Some(kind) {
+            panic("another kind of handshake")
+        }
+        if opts.expect_curve_id is Some(curve_id) {
+            let group = common.kx_group else { panic("no exchange of keys") }
+            if group.name() != curve_id {
+                panic("another group")
+            }
+        }
+    }
+
+    /// Seals what is pending, as much as there is room for.
+    fn write_pending(self: &mut Self) -> Result[(), Quit] from static {
+        if self.sent_shutdown {
+            self.pending.clear()
+        }
+        if self.pending.is_empty() {
+            return ()
+        }
+        let count = self.session.write(self.pending.as_slice()) catch e { fail quit_of(e) }
+        let len = self.pending.len()
+        self.pending.as_mut_slice().copy_within(count..len, 0)
+        self.pending.truncate(len - count)
+        return ()
+    }
+
+    async fn flush(self: &mut Self) -> Result[(), Quit] from static
+            uses Net {
+        loop {
+            self.write_pending()?
+            if self.session.sendable().is_empty() {
+                return ()
+            }
+            let count = self.tcp.write_some(self.session.sendable()).await() catch _ {
+                fail Quit(status: 0, why: "IO error")
+            }
+            self.session.sent(count)
+        }
+    }
+
+    async fn read_all_bytes(self: &mut Self) -> Result[(), Quit] from static
+            uses Net, Random {
+        let room = self.session.room() else { panic("no room") }
+        match self.tcp.read(room).await() {
+            Ok(0) | Err(.Reset) => self.is_cut = true,
+            Ok(count) => self.session.received(count),
+            Err(_) => panic("invalid read"),
+        }
+        self.process() catch error {
+            // Send any alerts before exiting, but don't swallow the error if we can't.
+            self.tcp.write(self.session.sendable()).await() catch _ { }
+            self.orderly_close().await()
+            fail quit_of(error)
+        }
+        return ()
+    }
+
+    fn process(self: &mut Self) -> Result[(), Error]
+            uses Random {
+        self.session.process()?
+        if self.session.is_certificate_awaited() {
+            // Any certificate is the server's, as those of the tests are.
+            self.session.core.handle_verdict(Ok(()))?
+            self.session.process()?
+        }
+        return ()
+    }
+
+    async fn orderly_close(self: &mut Self)
+            uses Net {
+        // assuming we just flush()'d, we will write no more.
+        self.tcp.finish() catch _ { }
+
+        // wait for EOF
+        mut buf = Array[u8, 512].filled(0)
+        loop {
+            match self.tcp.read(&mut buf).await() {
+                Ok(0) | Err(_) => { return },
+                Ok(_) => { },
+            }
+        }
+    }
+}
+
+fn quit_of(error: Error) -> Quit {
+    if error is
+            .PeerIncompatible(.ServerTlsVersionIsDisabledByOurConfig) |
+                .AlertReceived(.ProtocolVersion) {
+        // Of 1.2, which is not there.
+        return Quit(status: NACK, why: ":UNSUPPORTED_PROTOCOL:")
+    }
+    if error is .AlertReceived(.DecompressionFailure) {
+        return Quit(status: 1, why: ":SSLV3_ALERT_DECOMPRESSION_FAILURE:")
+    }
+    let why = match error {
+        .InappropriateHandshakeMessage(_) | .InappropriateMessage(_) => ":UNEXPECTED_MESSAGE:",
+        .AlertReceived(.RecordOverflow) => ":TLSV1_ALERT_RECORD_OVERFLOW:",
+        .AlertReceived(.HandshakeFailure) => ":HANDSHAKE_FAILURE:",
+        .AlertReceived(.InternalError) => ":PEER_ALERT_INTERNAL_ERROR:",
+        .AlertReceived(.UnexpectedMessage) => ":BAD_ALERT:",
+        .InvalidMessage(error) => match error {
+            .InvalidCcs => ":BAD_CHANGE_CIPHER_SPEC:",
+            .EmptyTicketValue | .IllegalEmptyList => ":DECODE_ERROR:",
+            .IllegalEmptyValue => ":ILLEGAL_EMPTY_VALUE:",
+            .InvalidContentType |
+            .InvalidEmptyPayload |
+            .UnknownProtocolVersion |
+            .MessageTooLarge |
+            .UnexpectedMessage => ":GARBAGE:",
+            .DuplicateExtension(_) => ":DUPLICATE_EXTENSION:",
+            .UnknownHelloRetryRequestExtension | .UnknownCertificateExtension => {
+                ":UNEXPECTED_EXTENSION:"
+            },
+            .PreSharedKeyIsNotFinalExtension => ":PRE_SHARED_KEY_MUST_BE_LAST:",
+            _ => ":BAD_HANDSHAKE_MSG:",
+        },
+        .DecryptError => ":DECRYPTION_FAILED_OR_BAD_RECORD_MAC:",
+        .NoApplicationProtocol => ":NO_APPLICATION_PROTOCOL:",
+        .PeerIncompatible(_) => ":INCOMPATIBLE:",
+        .PeerMisbehaved(error) => match error {
+            .MissingPskModesExtension => ":MISSING_EXTENSION:",
+            .TooMuchEarlyDataReceived => ":TOO_MUCH_READ_EARLY_DATA:",
+            .SignedHandshakeWithUnadvertisedSigScheme | .SignedKxWithWrongAlgorithm => {
+                ":WRONG_SIGNATURE_TYPE:"
+            },
+            .SelectedUnofferedCipherSuite => ":WRONG_CIPHER_RETURNED:",
+            .TooManyWarningAlertsReceived => ":TOO_MANY_WARNING_ALERTS:",
+            .TooManyKeyUpdateRequests => ":TOO_MANY_KEY_UPDATES:",
+            .ServerEchoedCompatibilitySessionId => ":SERVER_ECHOED_INVALID_SESSION_ID:",
+            .TooManyEmptyFragments => ":TOO_MANY_EMPTY_FRAGMENTS:",
+            .SelectedUnofferedKxGroup => ":WRONG_CURVE:",
+            .InvalidKeyShare => ":BAD_ECPOINT:",
+            .MessageInterleavedWithHandshakeMessage => ":UNEXPECTED_MESSAGE:",
+            .KeyEpochWithPendingFragment => ":EXCESS_HANDSHAKE_DATA:",
+            _ => ":PEER_MISBEHAVIOUR:",
+        },
+        .NoCertificatesPresented => ":NO_CERTS:",
+        .InvalidCertificate(.BadEncoding) => ":CANNOT_PARSE_LEAF_CERT:",
+        .InvalidCertificate(.BadSignature) => ":BAD_SIGNATURE:",
+        .InvalidCertificate(.UnsupportedSignatureAlgorithm) => ":WRONG_SIGNATURE_TYPE:",
+        .InvalidCertificate(.UnsupportedSignatureAlgorithmForPublicKey) => ":WRONG_SIGNATURE_TYPE:",
+        .InvalidCertificate(_) => ":BAD_CERT:",
+        .PeerSentOversizedRecord => ":DATA_LENGTH_TOO_LONG:",
+        _ => ":FIXME:",
+    }
+    Quit(status: 0, why:)
+}

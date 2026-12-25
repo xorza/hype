@@ -1,0 +1,109 @@
+//! Bytes that wait to be sent or read.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/vecbuf.rs
+
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.assert
+use core.vec.Vec
+
+/// Bytes that are added at the end and taken from the front, of which there are `limit` at most where a program adds them.
+/// They lie one after another, where rustls' `ChunkVecBuffer` has an allocation for each record.
+pub struct ByteQueue {
+    /// What is added, whose first `used` bytes were taken.
+    pub bytes: Vec[u8],
+    used: usize,
+    limit: usize,
+    heap: Heap,
+}
+
+/// The most bytes whose room is kept once all were taken, so that a connection that waits holds little: one record of the
+/// longest.
+comptime KEPT_ROOM = 17 * 1024_usize
+
+impl ByteQueue {
+    pub fn new(heap: Heap, limit: usize) -> ByteQueue {
+        ByteQueue(bytes: Vec.new(heap), used: 0, limit:, heap:)
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.bytes.len() - self.used
+    }
+
+    /// For a proposed append of `len` bytes, how many bytes should we actually append to adhere to the currently set
+    /// `limit`?
+    pub fn apply_limit(self: &Self, len: usize) -> usize {
+        min(len, if self.len() < self.limit { self.limit - self.len() } else { 0 })
+    }
+
+    /// The bytes that are there.
+    pub fn peek(self: &Self) -> &[u8] {
+        &self.bytes[self.used..]
+    }
+
+    /// Reads as many bytes as `buf` has room for, or as there are.
+    pub fn read(self: &mut Self, buf: &mut [u8]) -> usize {
+        let count = min(buf.len(), self.len())
+        buf[..count].copy_from(&self.peek()[..count])
+        self.consume(count)
+        count
+    }
+
+    /// Takes `used` bytes from the front.
+    pub fn consume(self: &mut Self, used: usize) {
+        self.used += used
+        let len = self.bytes.len()
+        assert(self.used <= len)
+        if self.used == len {
+            if len > KEPT_ROOM {
+                self.bytes = Vec.new(self.heap)
+            } else {
+                self.bytes.clear()
+            }
+            self.used = 0
+        } else if self.used >= len / 2 {
+            self.bytes.as_mut_slice().copy_within(self.used..len, 0)
+            self.bytes.truncate(len - self.used)
+            self.used = 0
+        }
+    }
+}
+
+test "bytes are read in the order they were added" fn(heap: Heap) {
+    mut queue = ByteQueue.new(heap, 10)
+    assert(queue.is_empty())
+    queue.bytes.push_all("hello".as_bytes())
+    mut two = Array[u8, 2].filled(0)
+    assert(queue.read(&mut two) == 2)
+    assert(two.as_slice() == "he".as_bytes())
+    assert(queue.peek() == "llo".as_bytes())
+    queue.bytes.push_all(" world".as_bytes())
+    assert(queue.len() == 9)
+    // One more fits.
+    assert(queue.apply_limit(0) == 0)
+    assert(queue.apply_limit(1) == 1)
+    assert(queue.apply_limit(5) == 1)
+    queue.consume(4)
+    assert(queue.peek() == "world".as_bytes())
+    mut ten = Array[u8, 10].filled(0)
+    assert(queue.read(&mut ten) == 5)
+    assert(&ten[..5] == "world".as_bytes())
+    assert(queue.is_empty())
+    assert(queue.apply_limit(20) == 10)
+}
+
+test "a queue that is never empty does not grow by what was taken" fn(heap: Heap) {
+    mut queue = ByteQueue.new(heap, 100)
+    queue.bytes.push_all(&[1, 2, 3])
+    for at in 4..200_u8 {
+        queue.bytes.push(at)
+        queue.consume(1)
+        assert(queue.len() == 3)
+        assert(queue.bytes.len() <= 6)
+        assert(queue.peek() == &[at - 2, at - 1, at])
+    }
+}

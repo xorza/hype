@@ -1,0 +1,158 @@
+//! The bytes that were received and are read yet.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/msgs/deframer/buffers.rs
+
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.panic.{assert, panic}
+use core.vec.Vec
+use msgs.message.MAX_WIRE_SIZE
+
+/// A tracker for amount of buffered bytes that were already processed, and those that are to be discarded.
+pub struct BufferProgress {
+    /// The bytes at the front that were read: what comes next starts after them.
+    pub processed: usize,
+    discard: usize,
+}
+
+impl BufferProgress {
+    pub fn new(processed: usize) -> BufferProgress {
+        BufferProgress(processed:, discard: 0)
+    }
+
+    pub fn add_discard(self: &mut Self, discard: usize) {
+        self.discard += discard
+    }
+
+    pub fn add_processed(self: &mut Self, processed: usize) {
+        self.processed += processed
+    }
+
+    pub fn take_discard(self: &mut Self) -> usize {
+        // the caller is about to discard `discard` bytes from the front of the buffer.  adjust `processed` down by the
+        // same amount.
+        let discard = self.discard
+        self.processed = if discard < self.processed { self.processed - discard } else { 0 }
+        self.discard = 0
+        discard
+    }
+}
+
+/// TLS allows for handshake messages of up to 16MB.  We restrict that to 64KB to limit potential for denial-of-service.
+pub comptime MAX_HANDSHAKE_SIZE = 0xffff_usize
+
+/// The room there is before it is known how much the other side sends.
+comptime FIRST_ROOM = 4096_usize
+
+/// The bytes that were received, in a room.
+pub struct DeframerVecBuffer {
+    /// The room, of which the bytes from `start` to `end` were received and are not discarded.
+    buf: Vec[u8],
+    start: usize,
+    end: usize,
+}
+
+impl DeframerVecBuffer {
+    pub fn new(heap: Heap) -> DeframerVecBuffer {
+        DeframerVecBuffer(buf: Vec.new(heap), start: 0, end: 0)
+    }
+
+    /// Discards `taken` bytes from the front.
+    pub fn discard(self: &mut Self, taken: usize) {
+        self.start += taken
+        assert(self.start <= self.end)
+        if self.start == self.end {
+            self.start = 0
+            self.end = 0
+        }
+    }
+
+    pub fn filled_mut(self: &mut Self) -> &mut [u8] {
+        &mut self.buf[self.start..self.end]
+    }
+
+    pub fn filled(self: &Self) -> &[u8] {
+        &self.buf[self.start..self.end]
+    }
+
+    /// The room for what comes next, or `None` where there are as many bytes as are taken: those of one record, or while
+    /// `in_handshake` those of a message of several. `received` says how many were written to it.
+    ///
+    /// The room doubles each time that all of it was used, so a connection that receives little holds little.
+    pub fn unfilled(self: &mut Self, in_handshake: bool) -> Option[&mut [u8]] {
+        let allow_max = if in_handshake { MAX_HANDSHAKE_SIZE } else { MAX_WIRE_SIZE }
+        if self.start > 0 {
+            self.buf.as_mut_slice().copy_within(self.start..self.end, 0)
+            self.end -= self.start
+            self.start = 0
+        }
+        if self.end >= allow_max {
+            return None
+        }
+        let room = self.buf.len()
+        if self.end == room {
+            self.buf.resize(min(max(2 * room, FIRST_ROOM), allow_max), 0)
+        }
+        Some(&mut self.buf[self.end..min(self.buf.len(), allow_max)])
+    }
+
+    /// `count` bytes were written to what `unfilled` gave.
+    pub fn received(self: &mut Self, count: usize) {
+        self.end += count
+        assert(self.end <= self.buf.len())
+    }
+}
+
+test "the room for what is received doubles where all of it was used, and has an end" fn(
+    heap: Heap,
+) {
+    mut buffer = DeframerVecBuffer.new(heap)
+    let room = |buffer: &mut DeframerVecBuffer, in_handshake: bool| {
+        match buffer.unfilled(in_handshake) {
+            Some(room) => room.len(),
+            None => 0,
+        }
+    }
+    assert(room(&mut buffer, false) == 4096)
+    buffer.received(96)
+    assert(room(&mut buffer, false) == 4000)
+    buffer.received(4000)
+    assert(room(&mut buffer, false) == 4096)
+    buffer.received(4096)
+    assert(room(&mut buffer, false) == 8192)
+    buffer.received(8192)
+    // 2^14 and 2 KB, and a header of five bytes, of which there is one too few.
+    assert(room(&mut buffer, false) == 18437 - 16384)
+    buffer.received(18437 - 16384)
+    assert(room(&mut buffer, false) == 0)
+    assert(room(&mut buffer, true) == 18437)
+    buffer.discard(37)
+    assert(buffer.filled().len() == 18400)
+    assert(room(&mut buffer, true) == 18437 + 37)
+}
+
+test "what is left after a part was discarded moves to the front" fn(heap: Heap) {
+    mut buffer = DeframerVecBuffer.new(heap)
+    let room = buffer.unfilled(false) else { panic("full") }
+    (&mut room[..5]).copy_from(&[1, 2, 3, 4, 5])
+    buffer.received(5)
+    buffer.discard(2)
+    assert(buffer.filled() == &[3, 4, 5])
+    buffer.unfilled(false).drop()
+    assert(buffer.filled() == &[3, 4, 5])
+    assert(buffer.filled_mut() == &mut [3, 4, 5])
+    buffer.discard(3)
+    assert(buffer.filled().is_empty())
+}
+
+test "what is discarded is no more of what was processed" {
+    mut progress = BufferProgress.new(10)
+    progress.add_processed(5)
+    progress.add_discard(4)
+    assert(progress.take_discard() == 4)
+    assert(progress.processed == 11)
+    progress.add_discard(20)
+    assert(progress.take_discard() == 20)
+    assert(progress.processed == 0)
+    assert(progress.take_discard() == 0)
+}

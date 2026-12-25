@@ -21,6 +21,7 @@ members = [
     "examples/echo",
     "tests/crypto/harness",
     "tests/crypto/timing",
+    "tests/tls/connect/client",
     "tests/tls/harness",
 ]
 dependencies = (

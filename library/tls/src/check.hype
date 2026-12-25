@@ -1,0 +1,13 @@
+//! What a message that was not to come now is told as.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/check.rs
+
+use error.Error
+use msgs.message.{Message, MessagePayload}
+
+pub fn inappropriate_message(message: &Message) -> Error {
+    match &message.payload {
+        .Handshake(parsed:, ..) => Error.InappropriateHandshakeMessage(parsed.handshake_type()),
+        _ => Error.InappropriateMessage(message.content_type()),
+    }
+}

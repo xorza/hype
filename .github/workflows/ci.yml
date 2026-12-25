@@ -145,7 +145,13 @@ jobs:
       - if: ${{ !cancelled() }}
         run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
       - if: ${{ !cancelled() }}
+        run: tests/tls/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - if: ${{ !cancelled() }}
+        run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      - if: ${{ !cancelled() }}
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
+      - if: ${{ !cancelled() }}
+        run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
 
   workflows:
     name: workflow checks

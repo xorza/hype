@@ -1,0 +1,87 @@
+//! Runs what is made of a secret, with the secret marked. It is built with a copy of the package beside it, by
+//! `tests/tls/timing.py`.
+
+use common_state.{CommonState, Side}
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.sync.Atomic
+use core.vec.Vec
+use crypto.mlkem
+use enums.{ContentType, ProtocolVersion}
+use marks.{is_under_valgrind, public, secret, told}
+use provider.hash.Output
+use provider.kx.{KX_GROUPS, KxGroup}
+use provider.secret.SecretBlock
+use std.out.Out
+use std.random.Random
+use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
+use tls13.key_schedule.KeySchedulePreHandshake
+
+/// Numbers that nobody is to be told, for the keys of an exchange.
+struct SecretRandom { asked: Atomic[u32] }
+
+impl Random for SecretRandom {
+    fn bits(self: &Self) -> u64 {
+        mut bits = 0_u64
+        for byte in &secret(Array[u8, 8].filled(u8.wrapping_from(self.asked.add(1)))) {
+            bits = bits << 8 | u64.from(*byte)
+        }
+        bits
+    }
+}
+
+fn main(heap: Heap)
+        uses Out {
+    assert(is_under_valgrind())
+    with Random = SecretRandom(asked: Atomic.new(1)) {
+        for group in &KX_GROUPS {
+            by_exchange(heap, *group)
+        }
+    }
+    for suite in &TLS13_CIPHER_SUITES {
+        by_suite(heap, *suite)
+    }
+    Out.print("every function ran")
+}
+
+fn by_exchange(heap: Heap, group: KxGroup)
+        uses Random {
+    let ours = group.start(heap)
+    mut peer = Vec.new(heap)
+    mut of_classical = group
+    if group == KxGroup.X25519MlKem768 {
+        // Any bytes are a ciphertext, by which each side has a secret of its own.
+        peer.resize(mlkem.CIPHERTEXT_SIZE, 1_u8)
+        of_classical = KxGroup.X25519
+    }
+    peer.push_all(of_classical.start(heap).pub_key(heap).as_slice())
+    public(peer.as_mut_slice())
+    assert(ours.complete(peer.as_slice()) is Ok(_))
+}
+
+fn by_suite(heap: Heap, suite: Tls13CipherSuite) {
+    mut common = CommonState.new(heap, Side.Client)
+    let shared = SecretBlock.from_slice(&secret(Array[u8, 32].filled(1)))
+    let hash = Output.zeros(suite.hash().output_len())
+    let schedule = KeySchedulePreHandshake.new(suite)
+        .into_handshake(&shared)
+        .derive_client_handshake_secrets(&hash, &mut common)
+    assert(!told(schedule.verify_server_finish(&hash, hash.as_slice())))
+    let (key_schedule:, ..) = schedule.move().into_pre_finished_client_traffic(&hash, &hash)
+    mut schedule = key_schedule.move().into_traffic(&mut common)
+    common.start_traffic()
+    schedule.update_encrypter_and_notify(&mut common)
+    schedule.update_decrypter(&mut common)
+    mut exported = Array[u8, 100].filled(0)
+    schedule.export_keying_material(&mut exported, &[1], &[2])
+
+    assert(common.buffer_plaintext(&secret(Array[u8, 100].filled(3))) is Ok(100))
+    // One that opens would tell of its padding, whose end is looked for byte by byte, as in rustls.
+    let typ = ContentType.ApplicationData
+    let opened = common.record_layer.decrypt_incoming(
+        typ,
+        ProtocolVersion.Tls12,
+        &mut Array[u8, 100].filled(3),
+    )
+    assert(opened is Err(.DecryptError))
+}
