@@ -1,7 +1,7 @@
 # `hype.http`
 
-A client and a server of HTTP/1.1 and HTTP/2, in a repository of its own, over `Net` and [`hype.tls`](proposal-crypto-and-tls.md). Facts and sources
-are [here](research/2026-12-24-cryptography-tls-http.md#http).
+A client and a server of HTTP/1.1 and HTTP/2, in [`library/http`](../library/AGENTS.md), over `Net` and [`hype.tls`](proposal-crypto-and-tls.md). Facts
+and sources are [here](research/2026-12-24-cryptography-tls-http.md#http).
 
 ## Decided one by one
 
@@ -17,6 +17,10 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
 - **It speaks 1.1 and 2 from the first version**, as half of the requests on the web are of 2 and gRPC needs it. Refused: 1.1 first. Cost: several
   times the code, and a class of attacks. HTTP/3 waits, as it takes QUIC.
 - **The version is no part of the API**: TLS settles it with the other end, and a program sends a request and reads an answer.
+- **It is a package in `library/`, beside `std` and `hype.tls`**, for the [reasons that `hype.tls` is](proposal-crypto-and-tls.md), and no part of
+  either, so a program that does not name it checks none of its lines. Refused: a repository of its own, by which a feature here waits for no fix of
+  TLS and none waits for it, but a change of `std` or of `hype.tls` that it needs is two commits. Cost: it has their version, so what is new in it
+  comes with a release of the compiler.
 
 ## What keeps it safe
 
@@ -36,6 +40,7 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
   counted whoever sent them, as MadeYouReset made servers send them. Cost: one byte each 59 s holds a place.
 - **It is held to [h2spec](https://github.com/summerwind/h2spec), to curl, nginx and Go both ways, and each attack named here and in the note is a
   test**, in [a world with its own clock and network](../library/AGENTS.md#tasks), so a slow client takes no time. `h2spec` holds the server alone.
+  What needs one of those programs runs in the [job of CI apart](proposal-crypto-and-tls.md) that `hype.tls` has.
   Parsers are held by [rules over made bytes](DESIGN.md#attributes), and may fail but not panic.
 
 ## Mine, to be refused
@@ -85,7 +90,7 @@ are [here](research/2026-12-24-cryptography-tls-http.md#http).
 
 ## Batches
 
-1. The messages of 1.1, as values and bytes with no network, and the client over a plain connection.
+1. `library/http`, a member of the workspace: the messages of 1.1, as values and bytes with no network, and the client over a plain connection.
 2. The server, its limits, and each attack on 1.1.
 3. TLS under both.
 4. HPACK and the frames of 2 with no network, then the server, the client, `h2spec` and the attacks on 2.
