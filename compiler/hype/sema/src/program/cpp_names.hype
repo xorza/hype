@@ -1,0 +1,279 @@
+//! What Microsoft's debuggers read a type as: a name in C++'s form, `main::Point` and
+//! `hype::core::vec::Vec<ref$<str$>,hype::core::alloc::Heap>`. A rule for how a type is shown finds it by that name
+//! and [matches no other form](https://github.com/rust-lang/rust/issues/36503).
+//!
+//! What C++ has no word for is a template with a `$`, as
+//! [rustc has it](https://github.com/rust-lang/rust/blob/master/compiler/rustc_codegen_ssa/src/debuginfo/type_names.rs).
+//! Two types of one name have one layout: they may differ in the regions and effects of a `fn` alone.
+
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.panic
+use program.Program
+use program.def.{Def, DefId, DefKind}
+use program.instance.Instance
+use program.names.value_text
+use program.specialize.specialized
+use program.ty.{Arg, ClosureTy, DynTy, FnTy, TyId}
+
+/// The type of what a program holds as it runs, by that name.
+export fn ty_cpp(program: &Program, ty: TyId) -> CppName {
+    CppName(program:, ty:)
+}
+
+@derive(Copy)
+export struct CppName { program: &Program, ty: TyId }
+
+impl CppName {
+    fn of(self: Self, ty: TyId) -> Self {
+        CppName(program: self.program, ty:)
+    }
+
+    /// Whether it ends in a `>`, after which another one takes a space: two in a row are a shift.
+    fn is_template(self: Self) -> bool {
+        match self.program.types[self.ty] {
+            .Bool | .Char | .Int(_) | .Float(_) | .NeverTy | .StrTy => false,
+            .Adt(args:, ..) => !self.program.types.args.get(args).is_empty(),
+            _ => true,
+        }
+    }
+
+    /// Writes the last type of a template, and its end.
+    fn end(self: Self, out: &mut Writer) {
+        out.write("${self}${if self.is_template() { " >" } else { ">" }}")
+    }
+
+    /// A `fn` by what it gives and then what it is given.
+    fn put_function(self: Self, ret: TyId, params: &[TyId], out: &mut Writer) {
+        if params.last() is Some(last) {
+            out.write("${self.of(ret)},")
+            for param in &params[..params.len() - 1] {
+                out.write("${self.of(*param)},")
+            }
+            self.of(*last).end(out)
+        } else {
+            self.of(ret).end(out)
+        }
+    }
+
+    /// The arguments of a template from the first on, `before` before that one, and its end.
+    fn put_args(self: Self, args: &[Arg], before: &Str, out: &mut Writer) {
+        for nth in 0..args.len() {
+            out.put(if nth == 0 { before } else { "," })
+            let is_last = nth + 1 == args.len()
+            match args[nth] {
+                .Ty(ty) if is_last => self.of(ty).end(out),
+                .Ty(ty) => out.write("${self.of(ty)}"),
+                .Value(value) => {
+                    out.write("${value_text(self.program, value)}${if is_last { ">" } else { "" }}")
+                },
+            }
+        }
+    }
+
+    /// An item by its module's path.
+    fn put_path(self: Self, def: DefId, out: &mut Writer) {
+        let program = self.program
+        let module = &program.modules[program.defs[def].module]
+        if program.package_name(module.package) is Some(name) {
+            for part in name.split('.') {
+                put_name(part, out)
+                out.put("::")
+            }
+        }
+        for part in program.paths.get(module.path) {
+            put_name(program.symbols.text(*part), out)
+            out.put("::")
+        }
+        self.put_item(def, out)
+    }
+
+    /// An item by its name in its module. A block has none, so what is in one has its number.
+    fn put_item(self: Self, def: DefId, out: &mut Writer) {
+        let program = self.program
+        let Def(name:, kind:, parent:, ..) = program.defs[def]
+        match parent {
+            .Module => { },
+            .Body(owner) | .Trait(owner) | .Struct(owner) => {
+                self.put_item(owner, out)
+                out.put("::")
+            },
+            .Impl(block) => {
+                out.put("impl$")
+                out.write("${block.index()}::")
+            },
+        }
+        let name = program.symbols.text(name)
+        if kind == DefKind.Closure {
+            let nth = name.strip_prefix("{closure#") else name
+            out.put("closure$")
+            out.put(nth.strip_suffix("}") else nth)
+        } else {
+            put_name(name, out)
+        }
+        // A body that only one instance has.
+        if kind == DefKind.Fn && specialized(program, def) is Some(Instance(args:, ..)) {
+            self.put_args(program.types.args.get(args), "<", out)
+        }
+    }
+}
+
+/// The words of C++ that are names here and that none of its names is, or a rule for the type is refused.
+comptime WORDS: Array[&Str, 77] = [
+    "alignas",
+    "alignof",
+    "and",
+    "and_eq",
+    "asm",
+    "auto",
+    "bitand",
+    "bitor",
+    "bool",
+    "case",
+    "char",
+    "char16_t",
+    "char32_t",
+    "char8_t",
+    "class",
+    "co_await",
+    "co_return",
+    "co_yield",
+    "compl",
+    "concept",
+    "const",
+    "const_cast",
+    "consteval",
+    "constexpr",
+    "constinit",
+    "decltype",
+    "default",
+    "delete",
+    "do",
+    "double",
+    "dynamic_cast",
+    "explicit",
+    "float",
+    "friend",
+    "goto",
+    "inline",
+    "int",
+    "long",
+    "mutable",
+    "namespace",
+    "new",
+    "noexcept",
+    "not",
+    "not_eq",
+    "nullptr",
+    "operator",
+    "or",
+    "or_eq",
+    "private",
+    "protected",
+    "public",
+    "register",
+    "reinterpret_cast",
+    "requires",
+    "short",
+    "signed",
+    "sizeof",
+    "static_assert",
+    "static_cast",
+    "switch",
+    "template",
+    "this",
+    "thread_local",
+    "throw",
+    "try",
+    "typedef",
+    "typeid",
+    "typename",
+    "union",
+    "unsigned",
+    "using",
+    "virtual",
+    "void",
+    "volatile",
+    "wchar_t",
+    "xor",
+    "xor_eq",
+]
+
+/// A part of a path, told apart from a word of C++ by a `$`.
+fn put_name(name: &Str, out: &mut Writer) {
+    out.put(name)
+    out.put(if WORDS.as_slice().contains(&name) { "$" } else { "" })
+}
+
+impl Show for CppName {
+    fn show(self: &Self, out: &mut Writer) {
+        let CppName(program:, ty:) = *self
+        let types = &program.types
+        match types[ty] {
+            .Bool => out.put("bool"),
+            .Char => out.put("char"),
+            .Int(ty) => ty.show(out),
+            .Float(ty) => ty.show(out),
+            .Unit => out.put("tuple$<>"),
+            .NeverTy => out.put("never$"),
+            .StrTy => out.put("str$"),
+            .ArrayTy(elem:, len:) => {
+                out.write("array$<${self.of(elem)},${value_text(program, len)}>")
+            },
+            .Slice(elem) => {
+                out.put("slice$<")
+                self.of(elem).end(out)
+            },
+            .Ref(mutability:, pointee:) => {
+                out.put(match mutability {
+                    .Shared => "ref$<",
+                    .Mutable => "ref_mut$<",
+                })
+                self.of(pointee).end(out)
+            },
+            .Ptr(mutability:, pointee:) => {
+                out.put(match mutability {
+                    .Shared => "ptr$<",
+                    .Mutable => "ptr_mut$<",
+                })
+                self.of(pointee).end(out)
+            },
+            .Dyn(DynTy(def:, args:, ..)) => {
+                out.put("dyn$<")
+                self.put_path(def, out)
+                let args = types.args.get(args)
+                self.put_args(args, "<", out)
+                out.put(if args.is_empty() { ">" } else { " >" })
+            },
+            .Fn(FnTy(params:, ret:, ..)) => {
+                out.put("fn$<")
+                self.put_function(ret, types.lists.get(params), out)
+            },
+            .ExternFn(params:, ret:) => {
+                out.put("extern_fn$<")
+                self.put_function(ret, types.lists.get(params), out)
+            },
+            .Closure(ClosureTy(def:, args:)) => {
+                self.put_path(def, out)
+                self.put_args(types.args.get(args), "<", out)
+            },
+            .Adt(def:, args:) => {
+                self.put_path(def, out)
+                self.put_args(types.args.get(args), "<", out)
+            },
+            .Tuple(fields) => {
+                out.put("tuple$<")
+                let fields = types.tuples.get(fields)
+                for nth in 0..fields.len() {
+                    out.put(if nth == 0 { "" } else { "," })
+                    out.write("${program.symbols.text(fields[nth].name)}$<")
+                    self.of(fields[nth].ty).end(out)
+                }
+                out.put(" >")
+            },
+            .Param(_) | .Assoc(_) | .Infer(_) | .Error => {
+                panic("what a program holds is of a known type")
+            },
+        }
+    }
+}

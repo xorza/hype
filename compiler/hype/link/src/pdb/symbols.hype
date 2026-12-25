@@ -1,14 +1,20 @@
-//! The symbols in that of a function, one for each call that what it calls stands in the place of.
+//! The symbols in that of a function: what a debugger shows where it stands in one.
 
 use collections.id.Id
 use core.alloc.Heap
+use core.cmp.Ord
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use file.{File, put_u32_at}
 use object.{Function, Object}
+use pdb.{S_END, TEXT}
 use pdb.records.{FIRST_TYPE, RECORD_LEN_MAX, begin_record, end_record}
+use pdb.variables.Variables
 use row.{InlinedCall, Inlinee, Row, Scope}
-use scopes.ScopeTree
+use scopes.{ScopeRun, ScopeTree}
+
+comptime S_BLOCK32: usize = 0x1103
 
 comptime S_INLINESITE: usize = 0x114d
 
@@ -25,42 +31,206 @@ comptime CHANGE_LINE_OFFSET: usize = 6
 /// Both steps in one number, the code's in its low four bits and the line's in three above.
 comptime CHANGE_CODE_AND_LINE_OFFSET: usize = 11
 
-/// A symbol for each call of a function that what it calls stands in the place of, inside that of the
-/// call it is in, or in the function's at `outside`.
-pub(parent) fn put_calls(
-    heap: Heap,
+/// The symbols in that of a function: its variables, one for each block, and one for each call that what it
+/// calls stands in the place of.
+///
+/// - **A block has one run of code here, so one with several is as many**, each with its variables: a debugger that
+///   stands where a check panics is in the second one of all that are open there. Refused: the variables of
+///   such a block in what is around it, as
+///   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp):
+///   a debugger takes the first of two of one name there, wherever it stands.
+/// - **The blocks of such a call are none here**, as Windows' debugger finds nothing in one: their variables are the
+///   call's, those of the innermost first, so that of two with one name none is shown for the other.
+pub(parent) struct Symbols {
     object: &Object,
-    function: &Function,
-    rows: &[Row],
-    scopes: &ScopeTree,
-    outside: usize,
-    symbols: &mut File,
-) {
-    // Where the symbol of each call that is open starts.
-    mut open: Vec[usize] = Vec.new(heap)
-    for step in &scopes.steps {
-        match *step {
-            .Open(scope:, ..) if object.scopes[scope].call() is Some(call) => {
-                let start = begin_record(symbols, S_INLINESITE)
-                symbols.put_u32(*(open.last() else { &outside }))
-                // Where it ends, filled in below.
-                symbols.put_u32(0)
-                symbols.put_u32(id_of(call.function))
-                put_code_of_call(object, function, rows, scopes, (scope:, call:), symbols)
-                // The record ends in zeros, where one is no annotation.
-                end_record(symbols, start, &[])
-                open.push(start)
-            },
-            .Close(scope:, ..) if object.scopes[scope].call() is Some(_) => {
-                let start = open.pop() else { panic("a call is open") }
-                let end = u32.from(symbols.len())
-                put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
-                symbols.put_u16(2)
-                symbols.put_u16(S_INLINESITE_END)
-            },
-            _ => { },
+    /// The number of each type.
+    types: &[usize],
+    variables: Variables,
+    /// The call that each scope of the function is in, or is, or `None` for the function itself.
+    calls: Vec[Option[Id[Scope]]],
+    /// The function's own blocks, each before those in it.
+    blocks: Vec[Block],
+    /// The scopes of each call in a row, the innermost first.
+    of_calls: Vec[(call: Id[Scope], scope: Id[Scope])],
+    /// Those that are open, by where the symbol of each starts, and those of the calls.
+    open_blocks: Vec[(start: usize, end: usize)],
+    open: Vec[usize],
+}
+
+/// A run of code of a block, by its place among all of them.
+@derive(Copy)
+struct Block { scope: Id[Scope], run: usize, start: usize, end: usize }
+
+impl Symbols {
+    pub(parent) fn new(
+        heap: Heap,
+        object: &Object,
+        types: &[usize],
+    ) -> Symbols from (object, types) {
+        Symbols(
+            object:,
+            types:,
+            variables: Variables.new(heap),
+            calls: Vec.new(heap),
+            blocks: Vec.new(heap),
+            of_calls: Vec.new(heap),
+            open_blocks: Vec.new(heap),
+            open: Vec.new(heap),
+        )
+    }
+
+    /// Puts those of a function, whose own starts at `outside`.
+    pub(parent) fn put(
+        self: &mut Self,
+        function: &Function,
+        rows: &[Row],
+        scopes: &ScopeTree,
+        outside: usize,
+        file: &mut File,
+    ) {
+        let object = self.object
+        self.find(function, scopes)
+        self.put_variables(function, None, None, file)
+        self.put_blocks(function, scopes, outside, file)
+        for step in &scopes.steps {
+            match *step {
+                .Open(scope: call, ..) if object.scopes[call].call() is Some(inlined) => {
+                    let start = begin_record(file, S_INLINESITE)
+                    file.put_u32(*(self.open.last() else { &outside }))
+                    // Where it ends, filled in below.
+                    file.put_u32(0)
+                    file.put_u32(id_of(inlined.function))
+                    put_code_of_call(
+                        object,
+                        function,
+                        rows,
+                        scopes,
+                        (scope: call, call: inlined),
+                        file,
+                    )
+                    // The record ends in zeros, where one is no annotation.
+                    end_record(file, start, &[])
+                    self.open.push(start)
+                    let first = self.of_calls.as_slice().count_before(|of| of.call < call)
+                    for nth in first..self.of_calls.len() {
+                        let (call: of, scope:) = self.of_calls[nth]
+                        if of != call {
+                            break
+                        }
+                        let runs = scopes.runs_of(function, scope)
+                        self.put_variables(function, Some(scope), Some(runs), file)
+                    }
+                },
+                .Close(scope: call, ..) if object.scopes[call].call() is Some(_) => {
+                    let start = self.open.pop() else { panic("a call is open") }
+                    end_symbol(file, start, S_INLINESITE_END)
+                },
+                _ => { },
+            }
         }
     }
+
+    /// Finds the scopes that have variables.
+    fn find(self: &mut Self, function: &Function, scopes: &ScopeTree) {
+        self.calls.clear()
+        self.blocks.clear()
+        self.of_calls.clear()
+        for nth in function.scopes {
+            let scope = Id[Scope].new(nth)
+            let Scope(kind:, above:) = self.object.scopes[scope]
+            let call = match kind, above {
+                .Call(_), _ => Some(scope),
+                .Block, Some(above) => self.calls[above.index() - function.scopes.start()],
+                .Block, None => None,
+            }
+            self.calls.push(call)
+            if self.object.variables_of(function, Some(scope)).is_empty() {
+                continue
+            }
+            if call is Some(call) {
+                self.of_calls.push((call:, scope:))
+                continue
+            }
+            let runs = scopes.runs_of(function, scope)
+            for run in 0..runs.len() {
+                self.blocks.push(Block(scope:, run:, start: runs[run].start, end: runs[run].end))
+            }
+        }
+        // One in another starts no earlier, ends no later and was added after it.
+        self.blocks.as_mut_slice().sort_by(|a, b| {
+            match a.start.cmp(&b.start), b.end.cmp(&a.end) {
+                .Equal, .Equal => a.scope.cmp(&b.scope),
+                .Equal, order => order,
+                order, _ => order,
+            }
+        })
+        self.of_calls.as_mut_slice().sort_by(|a, b| {
+            match a.call.cmp(&b.call) {
+                .Equal => b.scope.cmp(&a.scope),
+                order => order,
+            }
+        })
+    }
+
+    /// Puts the blocks of the function itself, whose symbol starts at `outside`.
+    fn put_blocks(
+        self: &mut Self,
+        function: &Function,
+        scopes: &ScopeTree,
+        outside: usize,
+        file: &mut File,
+    ) {
+        for nth in 0..self.blocks.len() {
+            let Block(scope:, run:, start:, end:) = self.blocks[nth]
+            self.end_blocks(start, file)
+            let symbol = begin_record(file, S_BLOCK32)
+            file.put_u32(match self.open_blocks.last() {
+                Some((start: above, ..)) => *above,
+                None => outside,
+            })
+            // Where it ends, filled in as it does.
+            file.put_u32(0)
+            file.put_u32(end - start)
+            file.put_u32(start)
+            file.put_u16(TEXT)
+            // It has no name.
+            end_record(file, symbol, &[])
+            self.open_blocks.push((start: symbol, end:))
+            let runs = &scopes.runs_of(function, scope)[run..run + 1]
+            self.put_variables(function, Some(scope), Some(runs), file)
+        }
+        self.end_blocks(function.code.end(), file)
+    }
+
+    /// Ends the open blocks whose code ends before `at`.
+    fn end_blocks(self: &mut Self, at: usize, file: &mut File) {
+        while self.open_blocks.last() is Some((start:, end:)) && *end <= at {
+            end_symbol(file, *start, S_END)
+            self.open_blocks.pop().drop()
+        }
+    }
+
+    /// Puts the variables of a scope as they are in some runs of its code, or those of the function itself.
+    fn put_variables(
+        self: &mut Self,
+        function: &Function,
+        scope: Option[Id[Scope]],
+        runs: Option[&[ScopeRun]],
+        file: &mut File,
+    ) {
+        for variable in self.object.variables_of(function, scope) {
+            let ty = self.types[variable.ty.index()]
+            self.variables.put(self.object, function, *variable, ty, runs, file)
+        }
+    }
+}
+
+/// Ends the symbol at `start`, which what follows it was in.
+pub(parent) fn end_symbol(file: &mut File, start: usize, kind: usize) {
+    let end = u32.from(file.len())
+    put_u32_at(file.bytes.as_mut_slice(), start + 8, end)
+    file.put_u16(2)
+    file.put_u16(kind)
 }
 
 /// The number of an inlined function among the ids.

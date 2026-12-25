@@ -4,8 +4,9 @@ use core.alloc.Heap
 use core.cmp.min
 use core.panic.assert
 use core.vec.Vec
-use file.{File, next_multiple}
+use file.{File, next_multiple, put_u16_at}
 use pdb.NO_STREAM
+use pdb.hash.{hash, record_hash}
 
 /// The most bytes a record takes, as Microsoft's linker holds one to.
 pub(parent) comptime RECORD_LEN_MAX: usize = 0xff00
@@ -14,54 +15,159 @@ pub(parent) comptime RECORD_LEN_MAX: usize = 0xff00
 pub(parent) comptime FIRST_TYPE: usize = 0x1000
 
 /// How many buckets the hashes of records are in, as LLVM's linker has it.
-pub(parent) comptime HASH_BUCKETS: usize = 0x3_ffff
+comptime HASH_BUCKETS: usize = 0x3_ffff
 
 /// The bytes of records from one whose offset is stated to the next.
-pub(parent) comptime RECORDS_PER_OFFSET: usize = 8192
+comptime RECORDS_PER_OFFSET: usize = 8192
+
+/// Fills a record of a type up to 4 bytes, each such byte with how many are left.
+comptime LF_PAD0: usize = 0xf0
+
+/// Before a number that takes more than the 15 bits a small one has, by its bytes.
+comptime LF_USHORT: usize = 0x8002
+
+comptime LF_ULONG: usize = 0x8004
+
+comptime LF_QUADWORD: usize = 0x8009
+
+comptime LF_UQUADWORD: usize = 0x800a
 
 /// The records of types or of ids, numbered from `FIRST_TYPE` on, and what finds one of them.
 pub(parent) struct Records {
-    pub(parent) count: usize,
-    pub(parent) records: File,
-    /// The hash of each, then the number and the offset of a few.
-    pub(parent) hashes: File,
+    pub(parent) file: File,
+    count: usize,
+    /// Where the one that is written starts.
+    start: usize,
+    /// The hash of each.
+    hashes: File,
+    /// The number and the offset of a few, and the last offset there.
+    offsets: File,
+    stated: usize,
 }
 
 impl Records {
     pub(parent) fn new(heap: Heap) -> Self {
-        Records(count: 0, records: File.new(heap), hashes: File.new(heap))
+        Records(
+            file: File.new(heap),
+            count: 0,
+            start: 0,
+            hashes: File.new(heap),
+            offsets: File.new(heap),
+            stated: 0,
+        )
+    }
+
+    pub(parent) fn begin(self: &mut Self, kind: usize) {
+        self.start = begin_record(&mut self.file, kind)
+        if self.count == 0 || self.start - self.stated >= RECORDS_PER_OFFSET {
+            self.offsets.put_u32(FIRST_TYPE + self.count)
+            self.offsets.put_u32(self.start)
+            self.stated = self.start
+        }
+    }
+
+    /// A name at the end of the record, cut where that would be too long.
+    pub(parent) fn put_name(self: &mut Self, name: &[u8]) {
+        let head_len = self.file.len() - self.start - 2
+        self.file.put_bytes(name_of_record(name, head_len))
+        self.file.put_u8(0)
+    }
+
+    /// Ends the record, which is found by its bytes, and gives its number.
+    pub(parent) fn end(self: &mut Self) -> usize {
+        self.close()
+        let hash = record_hash(&self.file.bytes[self.start..])
+        self.count_one(hash)
+    }
+
+    /// Ends the record with the name that it is found by.
+    pub(parent) fn end_by_name(self: &mut Self, name: &[u8]) -> usize {
+        let start = self.file.len()
+        self.put_name(name)
+        let hash = hash(&self.file.bytes[start..self.file.len() - 1])
+        self.close()
+        self.count_one(hash)
+    }
+
+    fn close(self: &mut Self) {
+        pad(&mut self.file, self.start)
+        end_at(&mut self.file, self.start)
+    }
+
+    fn count_one(self: &mut Self, hash: u32) -> usize {
+        self.hashes.put_u32(usize.from(hash) % HASH_BUCKETS)
+        self.count += 1
+        FIRST_TYPE + self.count - 1
+    }
+
+    /// The stream of them, whose hashes are the stream `hashes`.
+    pub(parent) fn stream(self: &Self, heap: Heap, hashes: usize) -> Vec[u8] {
+        mut file = File.new(heap)
+        // `V80`, the length of this header, the first record and the one past the last, and their bytes.
+        file.put_u32(20_040_203)
+        file.put_u32(56)
+        file.put_u32(FIRST_TYPE)
+        file.put_u32(FIRST_TYPE + self.count)
+        file.put_u32(self.file.len())
+        file.put_u16(hashes)
+        file.put_u16(NO_STREAM)
+        // The bytes of a hash.
+        file.put_u32(4)
+        file.put_u32(HASH_BUCKETS)
+        // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
+        file.put_u32(0)
+        file.put_u32(self.hashes.len())
+        file.put_u32(self.hashes.len())
+        file.put_u32(self.offsets.len())
+        file.put_u32(self.hashes.len() + self.offsets.len())
+        file.put_u32(0)
+        assert(file.len() == 56)
+        file.put_bytes(self.file.bytes.as_slice())
+        file.bytes.move()
+    }
+
+    /// The stream of their hashes.
+    pub(parent) fn hash_stream(self: Self) -> Vec[u8] {
+        mut file = self.hashes.move()
+        file.put_bytes(self.offsets.bytes.as_slice())
+        file.bytes.move()
     }
 }
 
-/// A stream of records, whose hashes are the stream `hashes`.
-pub(parent) fn record_stream(heap: Heap, records: &Records, hashes: usize) -> Vec[u8] {
-    mut file = File.new(heap)
-    // `V80`, the length of this header, the first record and the one past the last, and their bytes.
-    file.put_u32(20_040_203)
-    file.put_u32(56)
-    file.put_u32(FIRST_TYPE)
-    file.put_u32(FIRST_TYPE + records.count)
-    file.put_u32(records.records.len())
-    file.put_u16(hashes)
-    file.put_u16(NO_STREAM)
-    // The bytes of a hash.
-    file.put_u32(4)
-    file.put_u32(HASH_BUCKETS)
-    // Where the hashes are in their stream, the offsets, and the changes a linker in place made.
-    let hashes_len = 4 * records.count
-    file.put_u32(0)
-    file.put_u32(hashes_len)
-    file.put_u32(hashes_len)
-    file.put_u32(records.hashes.len() - hashes_len)
-    file.put_u32(records.hashes.len())
-    file.put_u32(0)
-    assert(file.len() == 56)
-    file.put_bytes(records.records.bytes.as_slice())
-    file.bytes.move()
+/// Fills what started at `start` up to 4 bytes.
+pub(parent) fn pad(file: &mut File, start: usize) {
+    while (file.len() - start) % 4 != 0 {
+        let left = 4 - (file.len() - start) % 4
+        file.put_u8(u8.from(LF_PAD0 + left))
+    }
 }
 
-/// Begins a record: room for its length, and its kind. Gives where it starts, for
-/// [`end_record`].
+/// A number of any size.
+pub(parent) fn put_number(file: &mut File, value: usize) {
+    if value < 0x8000 {
+        file.put_u16(value)
+    } else if value < 1 << 16 {
+        file.put_u16(LF_USHORT)
+        file.put_u16(value)
+    } else if value < 1 << 32 {
+        file.put_u16(LF_ULONG)
+        file.put_u32(value)
+    } else {
+        file.put_u16(LF_UQUADWORD)
+        file.put_u64(value)
+    }
+}
+
+/// A number with a sign.
+pub(parent) fn put_signed(file: &mut File, value: i64) {
+    if value >= 0 {
+        return put_number(file, usize.wrapping_from(value))
+    }
+    file.put_u16(LF_QUADWORD)
+    file.put_u64(usize.wrapping_from(value))
+}
+
+/// Begins a record: room for its length, and its kind. Gives where it starts.
 pub(parent) fn begin_record(file: &mut File, kind: usize) -> usize {
     let start = file.len()
     file.put_u16(0)
@@ -69,16 +175,23 @@ pub(parent) fn begin_record(file: &mut File, kind: usize) -> usize {
     start
 }
 
-/// Ends the record that began at `start` with a name, cut where the record would be too long,
-/// and zeros up to 4 bytes, and puts its length, which does not count itself, before it.
+/// Ends the record of a symbol that began at `start` with a name, cut where the record would be too
+/// long, and zeros up to 4 bytes.
 pub(parent) fn end_record(file: &mut File, start: usize, name: &[u8]) {
     let head_len = file.len() - start - 2
     file.put_bytes(name_of_record(name, head_len))
     file.put_u8(0)
     let len = next_multiple(file.len() - start, 4)
     file.pad_to(start + len)
-    file.bytes[start] = u8.wrapping_from(len - 2)
-    file.bytes[start + 1] = u8.wrapping_from(len - 2 >> 8)
+    end_at(file, start)
+}
+
+/// Puts the length of the record at `start`, whole words, before it, which does not count itself.
+pub(parent) fn end_at(file: &mut File, start: usize) {
+    let len = file.len() - start
+    assert(len % 4 == 0)
+    assert(len <= RECORD_LEN_MAX + 2)
+    put_u16_at(file.bytes.as_mut_slice(), start, len - 2)
 }
 
 /// As much of a name as a record of `head_len` bytes before it has room for.

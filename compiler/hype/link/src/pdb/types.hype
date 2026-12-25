@@ -1,0 +1,285 @@
+//! The records of the types, and what a variable names its type by.
+//!
+//! A record names those before it alone, so each struct and enum is told of twice: that there is one of its name
+//! comes first, and what it holds once all types that it names are there.
+
+use collections.id.{Id, items_of}
+use core.alloc.Heap
+use core.cmp.min
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use file.File
+use object.Object
+use pdb.records.{RECORD_LEN_MAX, Records, pad, put_number}
+use types.{Encoding, Field, Type, Variant}
+
+comptime LF_POINTER: usize = 0x1002
+
+comptime LF_FIELDLIST: usize = 0x1203
+
+/// Where the fields go on that one record has no room for.
+comptime LF_INDEX: usize = 0x1404
+
+comptime LF_ARRAY: usize = 0x1503
+
+comptime LF_STRUCTURE: usize = 0x1505
+
+comptime LF_UNION: usize = 0x1506
+
+comptime LF_MEMBER: usize = 0x150d
+
+/// A type that is told of by its name alone, here or anywhere.
+comptime IS_FORWARD: usize = 0x80
+
+comptime IS_PUBLIC: usize = 3
+
+/// A pointer of 8 bytes, as a record of one and in the number of one to a type that has a number of its own.
+comptime POINTER_FLAGS: usize = 0x1_000c
+
+comptime TO_SIMPLE: usize = 0x600
+
+/// The types that each PDB has, by their numbers.
+comptime T_VOID: usize = 0x03
+
+comptime T_INT8: usize = 0x13
+
+comptime T_UINT8: usize = 0x23
+
+/// What the length, the kind and the field that names the next record of fields take.
+comptime INDEX_LEN: usize = 12
+
+/// The most bytes a field's name has.
+comptime NAME_LEN_MAX: usize = 4096
+
+/// What the number is called that says which variant an enum is. No name of a program has a `$`.
+pub(parent) comptime TAG: &Str = "tag$"
+
+pub(parent) struct Types {
+    pub(parent) records: Records,
+    /// The number of each type of the object, by its index.
+    pub(parent) numbers: Vec[usize],
+}
+
+struct Writing {
+    object: &Object,
+    records: Records,
+    numbers: Vec[Option[usize]],
+    /// The fields of one type, and where those start that go to a record of their own.
+    fields: File,
+    parts: Vec[usize],
+    /// How many there are.
+    count: usize,
+    /// A name of two parts.
+    name: Vec[u8],
+    /// The numbers of what an enum holds as each variant with fields.
+    held: Vec[usize],
+}
+
+impl Types {
+    pub(parent) fn new(heap: Heap, object: &Object) -> Self {
+        mut writing = Writing(
+            object:,
+            records: Records.new(heap),
+            numbers: Vec.filled(heap, object.types.len(), None),
+            fields: File.new(heap),
+            parts: Vec.new(heap),
+            count: 0,
+            name: Vec.new(heap),
+            held: Vec.new(heap),
+        )
+        mut numbers = Vec.new(heap)
+        for ty in object.types.ids() {
+            numbers.push(writing.number(ty))
+        }
+        for ty in &object.types {
+            writing.define(ty)
+        }
+        Types(records: writing.records.move(), numbers: numbers.move())
+    }
+}
+
+impl Writing {
+    /// The number of a type, which is written with those that it names, if it is not.
+    fn number(self: &mut Self, id: Id[Type]) -> usize {
+        if self.numbers[id.index()] is Some(number) {
+            return number
+        }
+        let ty = self.object.types[id]
+        let number = match ty.kind {
+            .Unknown | .Struct(..) => self.declare(LF_STRUCTURE, ty),
+            .Enum(..) => self.declare(LF_UNION, ty),
+            .Number(encoding) => simple(encoding, ty.size),
+            .Pointer(None) => TO_SIMPLE | T_VOID,
+            .Pointer(Some(to)) => {
+                let to = self.number(to)
+                if to < TO_SIMPLE {
+                    TO_SIMPLE | to
+                } else {
+                    self.records.begin(LF_POINTER)
+                    self.records.file.put_u32(to)
+                    self.records.file.put_u32(POINTER_FLAGS)
+                    self.records.end()
+                }
+            },
+            .Values(of:, ..) => {
+                let of = self.number(of)
+                self.records.begin(LF_ARRAY)
+                self.records.file.put_u32(of)
+                self.records.file.put_u32(T_UINT8)
+                put_number(&mut self.records.file, ty.size)
+                self.records.put_name(&[])
+                self.records.end()
+            },
+        }
+        self.numbers[id.index()] = Some(number)
+        number
+    }
+
+    fn declare(self: &mut Self, kind: usize, ty: Type) -> usize {
+        self.head(kind, 0, IS_FORWARD, 0, 0)
+        self.records.put_name(self.object.text(ty.name).as_bytes())
+        self.records.end()
+    }
+
+    /// Begins the record of a struct or a union, up to its name.
+    fn head(
+        self: &mut Self,
+        kind: usize,
+        count: usize,
+        properties: usize,
+        fields: usize,
+        size: usize,
+    ) {
+        self.records.begin(kind)
+        let file = &mut self.records.file
+        file.put_u16(count)
+        file.put_u16(properties)
+        file.put_u32(fields)
+        if kind == LF_STRUCTURE {
+            // It is of no other one, and has no table.
+            file.put_u32(0)
+            file.put_u32(0)
+        }
+        put_number(file, size)
+    }
+
+    /// Says what a struct or an enum holds.
+    fn define(self: &mut Self, ty: &Type) {
+        let object = self.object
+        self.name.clear()
+        self.name.push_all(object.text(ty.name).as_bytes())
+        match ty.kind {
+            .Struct(fields) => {
+                self.put_fields(items_of(object.fields.as_slice(), fields))
+                self.end(LF_STRUCTURE, ty.size).drop()
+            },
+            .Enum(tag:, variants:) => {
+                let variants = items_of(object.variants.as_slice(), variants)
+                self.held.clear()
+                let len = self.name.len()
+                for Variant(name:, fields:, ..) in variants {
+                    if fields.is_empty() {
+                        continue
+                    }
+                    self.name.push_all("::".as_bytes())
+                    self.name.push_all(object.text(*name).as_bytes())
+                    self.put_fields(items_of(object.fields.as_slice(), *fields))
+                    let number = self.end(LF_STRUCTURE, ty.size)
+                    self.held.push(number)
+                    self.name.truncate(len)
+                }
+                mut nth = 0_usize
+                for Variant(name:, fields:, ..) in variants {
+                    if !fields.is_empty() {
+                        self.put_field(object.text(*name), self.held[nth], 0)
+                        nth += 1
+                    }
+                }
+                if tag is Some(tag) {
+                    self.put_field(TAG, self.numbered(tag.ty), tag.offset)
+                }
+                self.end(LF_UNION, ty.size).drop()
+            },
+            .Unknown | .Number(_) | .Pointer(_) | .Values(..) => { },
+        }
+    }
+
+    fn numbered(self: &Self, ty: Id[Type]) -> usize {
+        self.numbers[ty.index()] else { panic("every type has its number by then") }
+    }
+
+    fn put_fields(self: &mut Self, fields: &[Field]) {
+        for field in fields {
+            self.put_field(self.object.text(field.name), self.numbered(field.ty), field.offset)
+        }
+    }
+
+    fn put_field(self: &mut Self, name: &Str, ty: usize, offset: usize) {
+        let name = &name.as_bytes()[..min(name.len(), NAME_LEN_MAX)]
+        let part = self.parts.last() else { &0 }
+        // The rest of a field takes less than what is left for that.
+        if self.fields.len() - *part + name.len() + 32 > RECORD_LEN_MAX - INDEX_LEN {
+            self.parts.push(self.fields.len())
+        }
+        let start = self.fields.len()
+        self.fields.put_u16(LF_MEMBER)
+        self.fields.put_u16(IS_PUBLIC)
+        self.fields.put_u32(ty)
+        put_number(&mut self.fields, offset)
+        self.fields.put_bytes(name)
+        self.fields.put_u8(0)
+        pad(&mut self.fields, start)
+        self.count += 1
+    }
+
+    /// Writes the fields that were put, the last ones first, and what the name has them. Gives its number.
+    fn end(self: &mut Self, kind: usize, size: usize) -> usize {
+        mut end = self.fields.len()
+        mut next: Option[usize] = None
+        loop {
+            let start = self.parts.pop() else 0
+            self.records.begin(LF_FIELDLIST)
+            self.records.file.put_bytes(&self.fields.bytes[start..end])
+            if next is Some(next) {
+                self.records.file.put_u16(LF_INDEX)
+                self.records.file.put_u16(0)
+                self.records.file.put_u32(next)
+            }
+            let list = self.records.end()
+            next = Some(list)
+            end = start
+            if start == 0 {
+                // A count of 16 bits, which none reads where there are more.
+                self.head(kind, min(self.count, 0xffff), 0, list, size)
+                break
+            }
+        }
+        self.fields.bytes.clear()
+        self.count = 0
+        self.records.end_by_name(self.name.as_slice())
+    }
+}
+
+/// The number of a type that each PDB has, as LLVM
+/// [takes one](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp),
+/// but for an `i8`, which is C's `char`: by the number of a `signed char` the engine of WinDbg has another
+/// type under that name, and shows no text from then on.
+fn simple(encoding: Encoding, size: usize) -> usize {
+    match encoding, size {
+        .Bool, _ => 0x30,
+        .Char, _ => 0x7b,
+        .Signed, 1 => 0x70,
+        .Signed, 2 => 0x11,
+        .Signed, 4 => 0x74,
+        .Signed, 8 => T_INT8,
+        .Unsigned, 1 => 0x20,
+        .Unsigned, 2 => 0x21,
+        .Unsigned, 4 => 0x75,
+        .Unsigned, 8 => T_UINT8,
+        .Float, 2 => 0x46,
+        .Float, 4 => 0x40,
+        .Float, 8 => 0x41,
+        _, _ => panic("no number has the size"),
+    }
+}

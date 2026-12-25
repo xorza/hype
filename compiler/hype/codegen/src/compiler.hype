@@ -51,7 +51,7 @@ impl[M: Machine + Send] Compiler[M] {
             system:,
             registers: M.registers(heap, system),
             verify:,
-            symbols: Symbols.new(heap),
+            symbols: Symbols.new(heap, system),
             writers: writers.move(),
             places: Vec.new(heap),
             resolved: Vec.new(heap),

@@ -1,7 +1,7 @@
 //! The debuggers of the system a test runs on, over an executable the compiler in Hype writes: each
 //! stops at a function and at a line, steps by line, names the stack, and shows what a caller's
 //! registers held and what a variable is. Linux has gdb and LLDB. Windows has none of its
-//! own, so there it is the library its debuggers read a PDB by. No gate runs these but
+//! own, so there it is the libraries its debuggers read a PDB and run a program by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
 use std::env::consts::{ARCH, OS};
@@ -215,6 +215,86 @@ const LLDB_SHOWS: [(&str, &str); 39] = [
     ("continue", ""),
 ];
 
+/// The same of `dbgeng.dll`, which shows an enum and a text by the rules that the PDB has for them.
+const ENGINE_SHOWS: [(&str, &str); 53] = [
+    (".lines", ""),
+    ("l+t", ""),
+    ("bp pong!main.stop", ""),
+    ("g", ""),
+    ("gu", ""),
+    ("dx flag", "flag             : true [Type: bool]"),
+    ("dx small", "small            : -5 [Type: char]"),
+    ("dx half", "half             : 1.250000 [Type: double]"),
+    ("dx limit", "limit            : 1000000 [Type: __int64]"),
+    ("dx pair", "[+0x004] left             : -5 [Type: char]"),
+    ("g", ""),
+    ("gu", ""),
+    (
+        "dx shape",
+        "[+0x002] h                : 0x4 [Type: unsigned short]",
+    ),
+    (
+        "dx maybe",
+        "maybe            : Some {...} [Type: hype::core::option::Option<u32>]",
+    ),
+    (
+        "dx link.value",
+        "[+0x004] y                : 9.500000 [Type: float]",
+    ),
+    ("g", ""),
+    ("gu", ""),
+    ("dx text", "text             : \"abc\" [Type: ref$<str$>]"),
+    (
+        "dx list",
+        "list             : {length=0x2} [Type: ref$<slice$<i32> >]",
+    ),
+    ("dx list", "[1]              : 2 [Type: int]"),
+    ("dx *array", "[2]              : 0x7 [Type: unsigned short]"),
+    (
+        "dx count",
+        "count            : 0x5 [Type: unsigned __int64]",
+    ),
+    (
+        "dx vec->len",
+        "vec->len         : 0x3 [Type: unsigned __int64]",
+    ),
+    // What a function was given is there at its first instruction, where the engine stops.
+    ("bc *", ""),
+    ("bp pong!main.moving", ""),
+    ("g", ""),
+    (
+        "dx of.length",
+        "of.length        : 0x2 [Type: unsigned __int64]",
+    ),
+    ("p", ""),
+    ("p", ""),
+    ("dx sum", "sum              : 0 [Type: __int64]"),
+    ("p", ""),
+    ("dx x", "x                : 2 [Type: __int64]"),
+    ("p", ""),
+    ("p", ""),
+    ("dx sum", "sum              : 2 [Type: __int64]"),
+    ("p", ""),
+    ("dx x", "x                : 3 [Type: __int64]"),
+    ("bc *", ""),
+    ("bm pong!main.twice", ""),
+    ("g", ""),
+    ("dx n", "n                : 5 [Type: __int64]"),
+    (".frame 1", ""),
+    ("dx a", "a                : 5 [Type: __int64]"),
+    ("bc *", ""),
+    ("bp pong!main.call", ""),
+    ("g", ""),
+    // Past what makes the frame, and into the closure.
+    ("t", ""),
+    ("t", ""),
+    ("dx x", "x                : 3 [Type: __int64]"),
+    ("dx a", "a                : 5 [Type: __int64]"),
+    ("dx by", "by               : 7 [Type: __int64]"),
+    ("bc *", ""),
+    ("g", ""),
+];
+
 /// What `debugger/lines.ps1` answers: the lines each function's code goes through, in the
 /// order it stands in memory.
 const LINES: &str = "\
@@ -293,6 +373,22 @@ fn run_script(package: &Path, debugger: Debugger, script: &str) -> String {
     format!("{text}\n{errors}")
 }
 
+/// The engine of Windows' own debuggers, which each Windows has.
+const ENGINE: Debugger = Debugger {
+    program: "powershell",
+    script: "",
+    args: &[
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/hype/debugger/engine.ps1"
+        ),
+    ],
+};
+
 /// The registers that a call gives back, which `debugger/holds.hype` fills with the numbers from 1001 on.
 fn kept_registers() -> Vec<String> {
     match ARCH {
@@ -359,7 +455,7 @@ fn a_debugger_shows_variables() {
             check_shown(&package, lldb, &LLDB_SHOWS);
         }
         "macos" => check_shown(&package, lldb, &LLDB_SHOWS),
-        "windows" => {}
+        "windows" => check_shown(&package, ENGINE, &ENGINE_SHOWS),
         _ => panic!("no debugger is known for {OS}"),
     }
 }

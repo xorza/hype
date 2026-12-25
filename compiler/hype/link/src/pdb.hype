@@ -1,10 +1,10 @@
 //! The debug info of a PE executable as a PDB, the one form Microsoft's debuggers read: a file
 //! of streams beside the executable, which names it and shares an id with it.
 //!
-//! The program is one module. Its stream holds a symbol a function, with one for each call that a
-//! function stands in the place of, and the lines, and beside it stand the tables a debugger finds a
-//! function in by its name and by its address. No stream has a type yet. The layouts are those LLVM
-//! [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
+//! The program is one module. Its stream holds a symbol a function, with the [symbols](symbols) in it, and
+//! the lines, and beside it stand the tables a debugger finds a function in by its name and by its
+//! address, the [types](types) and the [rules](rules) by which a debugger shows them. The layouts are those
+//! LLVM [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
 
 use collections.id.Id
 use core.alloc.Heap
@@ -20,12 +20,11 @@ use object.{FunctionId, Object}
 use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
-use pdb.records.{
-    FIRST_TYPE, HASH_BUCKETS, RECORDS_PER_OFFSET, Records, begin_record, end_record, name_of_record,
-    record_stream,
-}
+use pdb.records.{Records, begin_record, end_record, name_of_record}
+use pdb.rules.rules
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use pdb.symbols.{id_of, put_calls}
+use pdb.symbols.{Symbols, end_symbol, id_of}
+use pdb.types.Types
 use row.{Source, SourcePlace}
 use scopes.ScopeTree
 
@@ -49,6 +48,13 @@ comptime NAMES: usize = 11
 
 comptime ID_HASHES: usize = 12
 
+comptime TYPE_HASHES: usize = 13
+
+/// What says of each file that the PDB holds itself which stream it is, and the one there is, of the rules.
+comptime ADDED_FILES: usize = 14
+
+comptime RULES: usize = 15
+
 pub comptime NO_STREAM: usize = 0xffff
 
 /// The bytes of a section's header in the executable.
@@ -59,9 +65,9 @@ comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
 comptime CV_CFL_X64: usize = 0xd0
 
 /// The section of the code, counted from 1.
-comptime TEXT: usize = 1
+pub comptime TEXT: usize = 1
 
-comptime S_END: usize = 0x0006
+pub comptime S_END: usize = 0x0006
 
 comptime S_OBJNAME: usize = 0x1101
 
@@ -108,13 +114,14 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Debu
     if object.sources.len() > 0xffff {
         fail LinkError.TooLarge
     }
-    let module = Module.new(heap, object)
+    let types = Types.new(heap, object)
+    let module = Module.new(heap, object, types.numbers.as_slice())?
     let symbols = SymbolStreams.new(heap, object, module.functions.as_slice())
-    let names = object.sources
+    mut sources = object.sources
         .iter()
         .map(|source| object.text(source.name).as_bytes())
         .collect(heap)
-    let names = names.as_slice()
+    let names = sources.as_slice()
     let program = program_stream(heap, object, &module, names, section_headers)
     mut module_stream = module.symbols.move()
     module_stream.put_bytes(module.lines.bytes.as_slice())
@@ -124,10 +131,10 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Debu
     // The directory of the file before this one, of which there is none.
     streams.push(Vec.new(heap))
     streams.push(info_stream(heap).bytes.move())
-    streams.push(record_stream(heap, &Records.new(heap), NO_STREAM))
+    streams.push(types.records.stream(heap, TYPE_HASHES))
     streams.push(program.bytes.move())
     let ids = function_ids(heap, object)
-    streams.push(record_stream(heap, &ids, ID_HASHES))
+    streams.push(ids.stream(heap, ID_HASHES))
     // `/LinkInfo`, which every linker leaves empty.
     streams.push(Vec.new(heap))
     streams.push(symbols.globals.bytes.move())
@@ -135,8 +142,18 @@ pub fn write(heap: Heap, object: &Object, section_headers: &[u8]) -> Result[Debu
     streams.push(symbols.records.bytes.move())
     streams.push(Vec.from_slice(heap, section_headers))
     streams.push(module_stream.bytes.move())
-    streams.push(string_table(heap, names).bytes.move())
-    streams.push(ids.hashes.bytes.move())
+    // The rules' name is a string after those of the sources.
+    let rules = rules(heap, object)
+    mut rules_name = 1_usize
+    for name in names {
+        rules_name += name.len() + 1
+    }
+    sources.push("hype.natvis".as_bytes())
+    streams.push(string_table(heap, sources.as_slice()).bytes.move())
+    streams.push(ids.hash_stream())
+    streams.push(types.records.hash_stream())
+    streams.push(added_files(heap, rules.as_str().as_bytes(), rules_name).bytes.move())
+    streams.push(Vec.from_slice(heap, rules.as_str().as_bytes()))
     let Streams(bytes:, starts:) = msf.write(heap, streams.as_slice())?
     Ok(DebugFile(bytes: bytes.move(), id_at: starts[1] + ID_AT))
 }
@@ -157,7 +174,12 @@ fn info_stream(heap: Heap) -> File {
     mut names = File.new(heap)
     // A hash table of eight places, each a name's offset among the names, and its stream.
     mut places = Vec.filled(heap, 8, NO_NAME)
-    let named = [(name: "/LinkInfo", stream: LINK_INFO), (name: "/names", stream: NAMES)]
+    let named = [
+        (name: "/LinkInfo", stream: LINK_INFO),
+        (name: "/names", stream: NAMES),
+        (name: "/src/headerblock", stream: ADDED_FILES),
+        (name: "/src/files/hype.natvis", stream: RULES),
+    ]
     for (name:, stream:) in &named {
         // The hash is cut to 16 bits, as Microsoft's own code has it.
         mut place = usize.from(hash(name.as_bytes())) & 0xffff & places.len() - 1
@@ -199,27 +221,49 @@ struct NamedStream { name: usize, stream: usize }
 
 comptime NO_NAME: Option[NamedStream] = None
 
+/// What the PDB holds of files beside the program's, by their names among the strings: `file` alone, as LLVM's linker
+/// [writes it](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/PDBFileBuilder.cpp).
+fn added_files(heap: Heap, bytes: &[u8], name: usize) -> File {
+    mut file = File.new(heap)
+    file.put_u32(ADDED_FILES_VERSION)
+    // The length of the stream, and no time.
+    file.put_u32(128)
+    file.put_u64(0)
+    file.put_u32(AGE)
+    file.pad_to(64)
+    // A hash table with one of its two places taken, that of the name, and no place that was.
+    file.put_u32(1)
+    file.put_u32(2)
+    file.put_u32(1)
+    file.put_u32(1 << name % 2)
+    file.put_u32(0)
+    file.put_u32(name)
+    file.put_u32(40)
+    file.put_u32(ADDED_FILES_VERSION)
+    file.put_u32(usize.from(record_hash(bytes)))
+    file.put_u32(bytes.len())
+    // Its name, that of what it was added by, the string after the empty one, and the name its stream has.
+    file.put_u32(name)
+    file.put_u32(1)
+    file.put_u32(name)
+    // As it is, and no part of it made.
+    file.pad_to(128)
+    file
+}
+
+comptime ADDED_FILES_VERSION: usize = 19_980_827
+
 /// An id for each function that stands in the place of a call, by its name.
 fn function_ids(heap: Heap, object: &Object) -> Records {
     mut ids = Records.new(heap)
-    mut offsets = File.new(heap)
-    mut stated = 0_usize
     for inlinee in &object.inlinees {
-        let start = begin_record(&mut ids.records, LF_FUNC_ID)
-        if ids.count == 0 || start - stated >= RECORDS_PER_OFFSET {
-            offsets.put_u32(FIRST_TYPE + ids.count)
-            offsets.put_u32(start)
-            stated = start
-        }
+        ids.begin(LF_FUNC_ID)
         // In no scope, as its name is the whole path, and of no type.
-        ids.records.put_u32(0)
-        ids.records.put_u32(0)
-        end_record(&mut ids.records, start, object.text(inlinee.name).as_bytes())
-        let hash = record_hash(&ids.records.bytes[start..])
-        ids.hashes.put_u32(usize.from(hash) % HASH_BUCKETS)
-        ids.count += 1
+        ids.file.put_u32(0)
+        ids.file.put_u32(0)
+        ids.put_name(object.text(inlinee.name).as_bytes())
+        ids.end().drop()
     }
-    ids.hashes.put_bytes(offsets.bytes.as_slice())
     ids
 }
 
@@ -254,7 +298,7 @@ fn string_table(heap: Heap, names: &[&[u8]]) -> File {
 }
 
 impl Module {
-    fn new(heap: Heap, object: &Object) -> Self {
+    fn new(heap: Heap, object: &Object, types: &[usize]) -> Result[Self, LinkError] {
         mut symbols = File.new(heap)
         // The format of what follows, `CV_SIGNATURE_C13`.
         symbols.put_u32(4)
@@ -275,6 +319,7 @@ impl Module {
 
         mut functions = Vec.new(heap)
         mut scopes = ScopeTree.new(heap)
+        mut of_function = Symbols.new(heap, object, types)
         for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
@@ -295,14 +340,15 @@ impl Module {
             symbols.put_u8(0)
             end_record(&mut symbols, start, object.text(function.name).as_bytes())
             scopes.fill(object, function, rows)
-            put_calls(heap, object, function, rows, &scopes, start, &mut symbols)
-            let end = u32.from(symbols.len())
-            put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
-            symbols.put_u16(2)
-            symbols.put_u16(S_END)
+            of_function.put(function, rows, &scopes, start, &mut symbols)
+            end_symbol(&mut symbols, start, S_END)
+            // Where a symbol is has 32 bits, of which one function takes less than half.
+            if symbols.len() >> 31 != 0 {
+                fail LinkError.TooLarge
+            }
         }
         let lines = lines(heap, object)
-        Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move())
+        Ok(Module(symbols: symbols.move(), lines: lines.move(), functions: functions.move()))
     }
 }
 
@@ -602,9 +648,9 @@ fn files(heap: Heap, names: &[&[u8]]) -> File {
     file
 }
 
-/// Whether an executable's debug info fits the 32 bits a PDB has for a size, before one is
-/// written: what a function, a row and a call take at most, a row once more in each call it is in,
-/// and each name, which stands six times.
+/// Whether what an executable's debug info has beside the symbols fits the 32 bits a PDB has for a size, before one
+/// is written: what a function, a row, a call, a type and a part of one take at most, a row once more in each
+/// call it is in, and each name, which stands eight times, that of an enum in each of its variants.
 pub fn fits(object: &Object) -> bool {
     let functions = 256 * object.functions.len()
     let sources = 64 * object.sources.len()
@@ -620,7 +666,14 @@ pub fn fits(object: &Object) -> bool {
             at = object.scopes[scope].above
         }
     }
-    functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31
+    let parts = 64 * object.fields.len() + 512 * object.variants.len()
+    mut types = 0_usize
+    for ty in &object.types {
+        let count = if ty.kind is .Enum(variants:, ..) { 1 + variants.len() } else { 1 }
+        types += count * (256 + 8 * ty.name.len())
+    }
+    functions + sources + rows + calls + rows_of_calls + parts + types + 8 * object.names.len() <
+        1 << 31
 }
 
 test "a line past what the format counts is of no source" {

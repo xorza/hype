@@ -25,6 +25,7 @@ use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
 use sema.program.vtable.{VTableId, vtable_upcasts}
 use source.source_file.FileId
+use system.System
 use types.Types
 use writer.{CodeLine, LinePlace, ScopeAt, VariableAt}
 
@@ -77,7 +78,7 @@ pub struct Shown {
 }
 
 impl Symbols {
-    pub fn new(heap: Heap) -> Self {
+    pub fn new(heap: Heap, system: System) -> Self {
         Symbols(
             heap:,
             object: Object.new(heap),
@@ -93,7 +94,7 @@ impl Symbols {
             imports: Map.new(heap),
             sources: Map.new(heap),
             inlinees: Map.new(heap),
-            types: Types.new(heap),
+            types: Types.new(heap, system),
             named: Vec.new(heap),
             names: Map.new(heap),
             text: String.new(heap),

@@ -60,6 +60,21 @@ Decisions of the debug info and of the libraries a program names, which this com
 - **The debug file is written first, then the executable, each moved into place whole.** Between the two a debugger finds another id and shows no
   lines. Nothing in it is compressed: it stays at home.
 - **A PDB is written after LLVM's [description](https://llvm.org/docs/PDB/index.html)** and, for the hashes, its source.
+- **In a PDB a type has its name in C++'s form**, `main::Shape` and `ref$<slice$<i32> >`, with a `$` in what C++ has no word for, as rustc's: a rule for
+  how a type is shown [matches no other](https://github.com/rust-lang/rust/issues/36503). The language it states is C. Refused: the name that
+  DWARF has.
+- **In a PDB an enum is a union of what its variants hold, and of its tag**, and the rules that show the one it is, a slice and a text stand [in the PDB
+  itself](https://learn.microsoft.com/en-us/cpp/build/reference/natvis-add-natvis-to-pdb), so no one installs them. Refused: rules for `Vec`, `String`
+  and `Box`, until someone asks.
+- **A block with several runs of code is as many blocks of a PDB**, whose form has one run for each, and each says where its variables are in its own. The
+  blocks of a call that was put in place are none, as Windows' debuggers find nothing in one: their variables are the call's, the innermost first.
+  Refused: the same for every block, as [LLVM has it](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/AsmPrinter/CodeViewDebug.cpp),
+  where the first of two locals of one name is taken wherever the code is.
+- **What a PDB has no form for is "optimized out" there**: a part of a variable that is a number, a number for a while alone, an address of data. So the
+  tag of an enum in registers is often gone, and nothing is said of which variant it is. Refused: a guess at it.
+- **A parameter that takes more than a register is a local of a PDB**: a debugger takes the register of such a parameter for its address, as C++
+  passes one.
+- **What a function was given in a register is there from its first instruction on**, where WinDbg stops at a function, and not from its body on.
 - **A line of the PDB has no column**, as Clang [leaves it out](https://github.com/llvm/llvm-project/blob/main/clang/lib/Driver/ToolChains/Clang.cpp):
   Microsoft's debuggers ask for the end of a column too, which no row knows.
 - **One unit for the program, and in it an entry a function.** Refused: a unit a module, which splits the generic

@@ -247,6 +247,7 @@ impl[M: Machine] Writer[M] {
         let code = self.asm.code()
         let calls = self.buffers.calls.as_slice()
         let size = code.bytes.len()
+        self.buffers.spots.fill_up(size)
         let spots = &self.buffers.spots
         self.scopes_of.fill(program, function, &code.rows, calls, size, spots.blocks_end)
         for scope in &self.scopes_of.list {

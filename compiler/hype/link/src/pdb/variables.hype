@@ -1,0 +1,471 @@
+//! The symbols of the variables: what each is, and after it a record for each part of it, and each place that has
+//! it, of the code in which it is there.
+
+use collections.id.items_of
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use file.{File, put_u16_at}
+use frame.{Caller, RegKind}
+use object.{DatumKind, Function, Object}
+use pdb.TEXT
+use pdb.records.{RECORD_LEN_MAX, begin_record, end_at, end_record, put_number, put_signed}
+use scopes.ScopeRun
+use spans.{Piece, Span, Spans}
+use types.{Encoding, Type, TypeKind}
+use variable.{Address, Base, Bytes, Place, ShownSpan, Variable, VariableKind}
+
+comptime S_CONSTANT: usize = 0x1107
+
+comptime S_LOCAL: usize = 0x113e
+
+comptime S_DEFRANGE_REGISTER: usize = 0x1141
+
+comptime S_DEFRANGE_SUBFIELD_REGISTER: usize = 0x1143
+
+comptime S_DEFRANGE_REGISTER_REL: usize = 0x1145
+
+comptime S_DEFRANGE_REGISTER_REL_INDIR: usize = 0x1177
+
+comptime IS_PARAMETER: usize = 1
+
+comptime IS_OPTIMIZED_OUT: usize = 0x100
+
+/// Of how much code one record tells, whose length has 16 bits, as LLVM has it.
+comptime RANGE_LEN_MAX: usize = 0xf000
+
+comptime GAP_LEN: usize = 4
+
+/// How far into a variable a part is at most, by the 12 bits there are for it.
+comptime PART_OFFSET_MAX: usize = 0xfff
+
+/// The frame pointer, by the number an instruction has, how far below the caller's stack pointer it points,
+/// and where in a function's code it does from on.
+comptime RBP: usize = 5
+
+comptime FRAME_RECORD_LEN: i64 = 16
+
+comptime FRAME_START: usize = 4
+
+/// The bytes of the instruction that returns, before which the frame pointer is the caller's again.
+comptime RETURN_LEN: usize = 1
+
+/// Says of a place in memory that a part of the variable is there, by where that starts in it.
+comptime IS_PART: usize = 1
+
+/// What each general register is to a debugger, by an instruction's number of it.
+comptime GENERAL: Array[usize, 16] = [
+    328, 330, 331, 329, 335, 334, 332, 333, 336, 337, 338, 339, 340, 341, 342, 343,
+]
+
+comptime FIRST_XMM: usize = 154
+
+comptime FIRST_HIGH_XMM: usize = 252
+
+/// What writes them, with its buffers.
+pub(parent) struct Variables {
+    spans: Spans,
+    /// The parts of the variable that is written.
+    parts: Vec[Bytes],
+    /// The code in which one of these is in the place that is written, in the function.
+    ranges: Vec[Range],
+    records: File,
+}
+
+@derive(Copy)
+struct Range { start: usize, end: usize }
+
+/// Where a part is, in what the records can say.
+@derive(Copy, Eq)
+enum Said {
+    General(number: u8),
+    Float(number: u8),
+    /// So far from where a general register points.
+    Past(number: u8, offset: i64),
+    /// So far from where the frame pointer does, once the function has its own.
+    InFrame(offset: i64),
+    /// So far from the address that is so far from where a general register points.
+    Behind(number: u8, offset: i64, past: i32),
+}
+
+impl Variables {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Variables(
+            spans: Spans.new(heap),
+            parts: Vec.new(heap),
+            ranges: Vec.new(heap),
+            records: File.new(heap),
+        )
+    }
+
+    /// One of a function, whose type has the number `ty`, as it is in runs of its scope's
+    /// code, or in all of the function's.
+    pub(parent) fn put(
+        self: &mut Self,
+        object: &Object,
+        function: &Function,
+        variable: Variable,
+        ty: usize,
+        runs: Option[&[ScopeRun]],
+        symbols: &mut File,
+    ) {
+        let name = object.text(variable.name).as_bytes()
+        let Type(size:, kind:, ..) = object.types[variable.ty]
+        self.spans.fill(object, function, variable, runs)
+        if self.spans.whole() is Some(pieces) &&
+                pieces.first() is Some(Piece(place: .Const(bits), bytes:)) &&
+                bytes.size == size &&
+                kind is .Number(encoding) &&
+                encoding != Encoding.Float {
+            let start = begin_record(symbols, S_CONSTANT)
+            symbols.put_u32(ty)
+            put_constant(encoding, size, *bits, symbols)
+            return end_record(symbols, start, name)
+        }
+        self.find_parts()
+        let returns = items_of(object.returns.as_slice(), function.returns)
+        self.records.bytes.clear()
+        for part in 0..self.parts.len() {
+            self.put_part(function, self.parts[part], size, returns)
+        }
+        let start = begin_record(symbols, S_LOCAL)
+        symbols.put_u32(ty)
+        // Of a parameter that C++ passes by its address, a debugger takes the register for that.
+        let is_by_value = size is 1 | 2 | 4 | 8
+        let is_given = match variable.kind {
+            .Parameter if is_by_value => IS_PARAMETER,
+            _ => 0,
+        }
+        let is_gone = if self.records.len() == 0 { IS_OPTIMIZED_OUT } else { 0 }
+        symbols.put_u16(is_given | is_gone)
+        end_record(symbols, start, name)
+        symbols.put_bytes(self.records.bytes.as_slice())
+    }
+
+    fn find_parts(self: &mut Self) {
+        self.parts.clear()
+        for Piece(bytes:, ..) in &self.spans.pieces {
+            if !self.parts.contains(bytes) {
+                self.parts.push(*bytes)
+            }
+        }
+    }
+
+    /// Tells of some bytes of a variable of `size`.
+    fn put_part(self: &mut Self, function: &Function, part: Bytes, size: usize, returns: &[usize]) {
+        mut last: Option[Said] = None
+        self.ranges.clear()
+        for nth in 0..self.spans.list.len() {
+            let Span(start:, end:, pieces:) = self.spans.list[nth]
+            let pieces = items_of(self.spans.pieces.as_slice(), pieces)
+            let piece = pieces.iter().find(|piece| piece.bytes == part)
+            let now = match piece {
+                Some(piece) => said(piece.place),
+                None => None,
+            }
+            if now != last {
+                self.end_ranges(function, last, part, size)
+                last = now
+            }
+            if now is Some(Said.InFrame(_)) {
+                self.add_framed(start, end, returns)
+            } else if now is Some(_) {
+                self.add(start, end)
+            }
+        }
+        self.end_ranges(function, last, part, size)
+    }
+
+    /// Adds code but for that in which the frame pointer is the caller's.
+    fn add_framed(self: &mut Self, start: usize, end: usize, returns: &[usize]) {
+        mut start = max(start, FRAME_START)
+        for at in &returns[returns.count_before(|at| *at < start)..] {
+            if *at >= end {
+                break
+            }
+            if start < *at {
+                self.add(start, *at)
+            }
+            start = *at + RETURN_LEN
+        }
+        if start < end {
+            self.add(start, end)
+        }
+    }
+
+    /// Adds code after that of the ranges.
+    fn add(self: &mut Self, start: usize, end: usize) {
+        if self.ranges.last_mut() is Some(last) && last.end == start {
+            last.end = end
+        } else {
+            self.ranges.push(Range(start:, end:))
+        }
+    }
+
+    /// Writes that the part is in one place in the code of the ranges, and ends them.
+    ///
+    /// A record tells of the gaps between them, as many as one has room for.
+    fn end_ranges(
+        self: &mut Self,
+        function: &Function,
+        said: Option[Said],
+        part: Bytes,
+        size: usize,
+    ) {
+        let is_whole = part.offset == 0 && part.size == size
+        let has_room = is_whole || part.offset <= PART_OFFSET_MAX
+        if said is Some(said) && has_room {
+            // Each turn has a range less, or a part of one.
+            mut nth = 0_usize
+            while nth < self.ranges.len() {
+                let first = self.ranges[nth].start
+                let limit = first + RANGE_LEN_MAX
+                let start = said.begin(is_whole, part.offset, &mut self.records)
+                self.records.put_u32(function.code.start() + first)
+                self.records.put_u16(TEXT)
+                let len_at = self.records.len()
+                self.records.put_u16(0)
+                mut end = first
+                while nth < self.ranges.len() && self.ranges[nth].start < limit {
+                    if self.records.len() - start >= RECORD_LEN_MAX - GAP_LEN {
+                        break
+                    }
+                    let range = self.ranges[nth]
+                    if end > first {
+                        self.records.put_u16(end - first)
+                        self.records.put_u16(range.start - end)
+                    }
+                    end = min(range.end, limit)
+                    if end < range.end {
+                        self.ranges[nth].start = limit
+                        break
+                    }
+                    nth += 1
+                }
+                put_u16_at(self.records.bytes.as_mut_slice(), len_at, end - first)
+                end_at(&mut self.records, start)
+            }
+        }
+        self.ranges.clear()
+    }
+}
+
+/// What the records say of a place, or `None` for one they have no form for, as a number or an address
+/// that the program makes again wherever it reads it.
+fn said(place: Place) -> Option[Said] {
+    match place {
+        .Reg(kind: .General, number:) => Some(Said.General(number)),
+        .Reg(kind: .Float, number:) => Some(Said.Float(number)),
+        .At(Address(base:, offset:, load_count: 0, ..)) => match base {
+            .Reg(number) => Some(Said.Past(number:, offset:)),
+            .Caller => Some(Said.InFrame(offset + FRAME_RECORD_LEN)),
+            .Datum(_) | .Function(_) => None,
+        },
+        .At(Address(base: .Reg(number), offset:, loads:, load_count: 1)) => {
+            Some(Said.Behind(number:, offset:, past: loads[0]))
+        },
+        _ => None,
+    }
+}
+
+impl Said {
+    /// Begins a record, up to where the code is told of that it holds for.
+    fn begin(self: Self, is_whole: bool, offset: usize, file: &mut File) -> usize {
+        let register = match self {
+            .General(number) => GENERAL[usize.from(number)],
+            .Float(number) => {
+                let number = usize.from(number)
+                if number < 8 { FIRST_XMM + number } else { FIRST_HIGH_XMM + number - 8 }
+            },
+            .Past(number:, ..) | .Behind(number:, ..) => GENERAL[usize.from(number)],
+            .InFrame(_) => GENERAL[RBP],
+        }
+        let past = match self {
+            .General(_) | .Float(_) => {
+                let start = begin_record(
+                    file,
+                    if is_whole { S_DEFRANGE_REGISTER } else { S_DEFRANGE_SUBFIELD_REGISTER },
+                )
+                file.put_u16(register)
+                file.put_u16(0)
+                if !is_whole {
+                    file.put_u32(offset)
+                }
+                return start
+            },
+            .Past(offset:, ..) | .InFrame(offset) | .Behind(offset:, ..) => offset,
+        }
+        let behind = match self {
+            .Behind(past:, ..) => Some(past),
+            _ => None,
+        }
+        let kind = if behind is Some(_) {
+            S_DEFRANGE_REGISTER_REL_INDIR
+        } else {
+            S_DEFRANGE_REGISTER_REL
+        }
+        let start = begin_record(file, kind)
+        file.put_u16(register)
+        file.put_u16(if is_whole { 0 } else { IS_PART | offset << 4 })
+        file.put_u32(usize.from(u32.wrapping_from(past)))
+        if behind is Some(past) {
+            file.put_u32(usize.from(u32.wrapping_from(past)))
+        }
+        start
+    }
+}
+
+/// The number in the low bytes of `bits` that a type of `size` has.
+fn put_constant(encoding: Encoding, size: usize, bits: u64, file: &mut File) {
+    let unused = 64 - 8 * u64.from(size)
+    let high = bits << unused
+    if encoding == Encoding.Signed {
+        put_signed(file, i64.wrapping_from(high) >> i64.from(unused))
+    } else {
+        put_number(file, usize.from(high >> unused))
+    }
+}
+
+test "a variable is told of by each place of each part" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    object.add_function("main.main", &[0, 0], Caller.OfRecord).drop()
+    let datum = object.add_datum(&[0], 1, DatumKind.ReadOnly)
+    let general = |number: u8| Place.Reg(kind: RegKind.General, number:)
+    let at = |base: Base, offset: i64, load_count: u8| {
+        Place.At(Address(base:, offset:, loads: [16, 0, 0], load_count:))
+    }
+    let all = Bytes(offset: 0, size: 8)
+    let high = Bytes(offset: 8, size: 8)
+    let shown = |start: usize, end: usize, bytes: Bytes, place: Place| {
+        ShownSpan(start:, end:, bytes:, place:)
+    }
+    let parameter = VariableKind.Parameter
+    let local = VariableKind.Local
+    // The flags of each, and what is told of its places. The function starts at 2.
+    let cases = [
+        (
+            kind: parameter,
+            size: 8_usize,
+            spans: Vec.from(heap, [shown(4, 16, all, general(3))]),
+            flags: 1_u8,
+            // `rbx`, from 6 on, 12 bytes of the first section.
+            places: Vec.from(heap, [14_u8, 0, 0x41, 0x11, 0x49, 1, 0, 0, 6, 0, 0, 0, 1, 0, 12, 0]),
+        ),
+        // In the function's frame, 16 bytes further from `rbp`, which it has from its byte 4 on and not
+        // where it returns, at 32.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(0, 64, all, at(Base.Caller, -32, 0))]),
+            flags: 0,
+            places: Vec.from(
+                heap,
+                [
+                    22, 0, 0x45, 0x11, 0x4e, 1, 0, 0, 0xf0, 0xff, 0xff, 0xff, 6, 0, 0, 0, 1, 0, 60,
+                    0, 28, 0, 1, 0,
+                ],
+            ),
+        ),
+        // In two parts, a parameter that a debugger would look for behind its address: `xmm9`, and 24 past `rdi`.
+        (
+            kind: parameter,
+            size: 16,
+            spans: Vec.from(
+                heap,
+                [
+                    shown(4, 8, all, Place.Reg(kind: RegKind.Float, number: 9)),
+                    shown(4, 8, high, at(Base.Reg(7), 24, 0)),
+                ],
+            ),
+            flags: 0,
+            places: Vec.from(
+                heap,
+                [
+                    18, 0, 0x43, 0x11, 0xfd, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0, 18, 0,
+                    0x45, 0x11, 0x4d, 1, 0x81, 0, 24, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0,
+                ],
+            ),
+        ),
+        // 16 past the address that is 8 past `rdi`.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Reg(7), 8, 1))]),
+            flags: 0,
+            places: Vec.from(
+                heap,
+                [22, 0, 0x77, 0x11, 0x4d, 1, 0, 0, 8, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0],
+            ),
+        ),
+        // More code than a record tells of.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(0, 0xf010, all, general(3))]),
+            flags: 0,
+            places: Vec.from(
+                heap,
+                [
+                    14, 0, 0x41, 0x11, 0x49, 1, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0xf0, 14, 0, 0x41, 0x11,
+                    0x49, 1, 0, 0, 2, 0xf0, 0, 0, 1, 0, 16, 0,
+                ],
+            ),
+        ),
+        // A number for a while, and data: no record has either.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(4, 8, all, Place.Const(1))]),
+            flags: 0,
+            places: Vec.new(heap),
+        ),
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Datum(datum), 0, 0))]),
+            flags: 0,
+            places: Vec.new(heap),
+        ),
+    ]
+    mut shown_end = 0_usize
+    for (kind:, size:, spans:, ..) in &cases {
+        let ty = object.add_type("T", *size)
+        let name = object.add_name("v")
+        object.add_shown(spans.as_slice())
+        shown_end += spans.len()
+        object.add_variable(name, ty, *kind, None, shown_end)
+    }
+    // One that is -7 wherever the code is.
+    let ty = object.add_type("i16", 2)
+    object.describe(ty, TypeKind.Number(Encoding.Signed))
+    let name = object.add_name("v")
+    let low = Bytes(offset: 0, size: 2)
+    object.add_shown(&[shown(0, 0xf020, low, Place.Const(0xfff9))])
+    object.add_variable(name, ty, local, None, shown_end + 1)
+    object.add_return(32)
+    let code = Vec.filled(heap, 0xf020, 0_u8)
+    let function = object.add_function("main.other", code.as_slice(), Caller.OfRecord)
+    let function = &object.functions[function]
+
+    mut variables = Variables.new(heap)
+    let all = object.variables_of(function, None)
+    for nth in 0..cases.len() {
+        let (flags:, places:, ..) = &cases[nth]
+        mut file = File.new(heap)
+        variables.put(&object, function, all[nth], 0x1234, None, &mut file)
+        let gone = if places.is_empty() { 1_u8 } else { 0 }
+        let head = [10_u8, 0, 0x3e, 0x11, 0x34, 0x12, 0, 0, *flags, gone, 118, 0]
+        assert(&file.bytes[..12] == head.as_slice())
+        assert(&file.bytes[12..] == places.as_slice())
+    }
+    mut file = File.new(heap)
+    variables.put(&object, function, all[cases.len()], 0x11, None, &mut file)
+    let expected = [
+        18_u8, 0, 0x07, 0x11, 0x11, 0, 0, 0, 0x09, 0x80, 0xf9, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+        0xff, 118, 0,
+    ]
+    assert(file.bytes.as_slice() == expected.as_slice())
+}

@@ -1,4 +1,5 @@
 use crate::byte_reader::ByteReader;
+use crate::pdb_types::{self, PdbTypes};
 
 /// A PDB, by its streams, and what they say of the program's one module: read apart from what
 /// wrote it, as an [`Executable`](crate::Executable) is.
@@ -7,6 +8,7 @@ pub struct Pdb {
     pub id: [u8; 16],
     pub age: u32,
     pub functions: Vec<PdbFunction>,
+    pub types: PdbTypes,
     /// The streams, by their numbers.
     streams: Vec<Vec<u8>>,
 }
@@ -24,6 +26,28 @@ pub struct PdbFunction {
     /// function: `None` for a function no file holds.
     pub lines: Option<(String, Vec<(u32, u32)>)>,
     pub calls: Vec<PdbCall>,
+    /// Its own and those of its blocks.
+    pub variables: Vec<PdbVariable>,
+}
+
+/// A parameter or a local, as it is in one run of the code its name is known in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PdbVariable {
+    pub name: String,
+    pub ty: String,
+    pub is_param: bool,
+    /// That code, or for one of a call the function's, from the start of the function's.
+    pub known: (u32, u32),
+    pub place: PdbPlace,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PdbPlace {
+    /// It is this number, wherever the code is.
+    Is(i128),
+    /// Where each part of it is: `rbx`, `[rbp-48]`, or `[[rdi+8]+0]` where its address is loaded, after `@` and
+    /// how far into it the part starts.
+    Moves(Vec<(u32, u32, String)>),
 }
 
 /// A call that what it calls stands in the place of.
@@ -36,19 +60,38 @@ pub struct PdbCall {
     pub lines: Vec<(u32, u32, u32)>,
     /// The calls in what it calls.
     pub calls: Vec<Self>,
+    pub variables: Vec<PdbVariable>,
+}
+
+/// A symbol that others are in.
+#[derive(Debug)]
+struct Open {
+    at: u64,
+    end: u64,
+    /// The code a name in it is known in.
+    known: (u32, u32),
+    call: Option<PdbCall>,
 }
 
 /// The streams with a number of their own, and what the others are found from.
 const INFO: usize = 1;
+const TYPES: usize = 2;
 const PROGRAM: usize = 3;
 const IDS: usize = 4;
 
 const S_END: u16 = 0x0006;
 const S_OBJNAME: u16 = 0x1101;
+const S_BLOCK32: u16 = 0x1103;
+const S_CONSTANT: u16 = 0x1107;
 const S_PUB32: u16 = 0x110e;
 const S_GPROC32: u16 = 0x1110;
 const S_PROCREF: u16 = 0x1125;
 const S_COMPILE3: u16 = 0x113c;
+const S_LOCAL: u16 = 0x113e;
+const S_DEFRANGE_REGISTER: u16 = 0x1141;
+const S_DEFRANGE_SUBFIELD_REGISTER: u16 = 0x1143;
+const S_DEFRANGE_REGISTER_REL: u16 = 0x1145;
+const S_DEFRANGE_REGISTER_REL_INDIR: u16 = 0x1177;
 const S_INLINESITE: u16 = 0x114d;
 const S_INLINESITE_END: u16 = 0x114e;
 const LF_FUNC_ID: u16 = 0x1601;
@@ -69,8 +112,10 @@ impl Pdb {
             id,
             age,
             functions: Vec::new(),
+            types: PdbTypes::read(Vec::new()),
             streams,
         };
+        pdb.types = PdbTypes::read(pdb.records(TYPES));
         pdb.functions = pdb.module();
         pdb
     }
@@ -295,27 +340,32 @@ impl Pdb {
         assert_eq!(reader.u32(), 4);
         let mut at = 4;
         let mut functions: Vec<PdbFunction> = Vec::new();
-        let mut open_until = None;
-        // Each call that is open, by where its symbol starts and ends, and its id.
-        let mut open: Vec<(u64, u64, PdbCall)> = Vec::new();
-        let mut function_at = 0;
+        let mut open: Vec<Open> = Vec::new();
         let ids = self.ids();
         let inlinees = self.inlinees(symbols_len, lines_len);
         while at < symbols_len {
             let mut record = ByteReader::at(stream, at);
             let len = u64::from(record.u16());
             assert_eq!((len + 2) % 4, 0);
-            match record.u16() {
-                S_OBJNAME | S_COMPILE3 => assert_eq!(open_until, None),
-                S_END => {
-                    assert!(open.is_empty());
-                    assert_eq!(open_until.take(), Some(at));
+            let kind = record.u16();
+            let mut record = ByteReader::at(record.bytes(len - 2), 0);
+            match kind {
+                S_OBJNAME | S_COMPILE3 => assert!(open.is_empty()),
+                S_END | S_INLINESITE_END => {
+                    let closed = open.pop().expect("a symbol is open");
+                    assert_eq!(closed.end, at);
+                    assert_eq!(kind == S_INLINESITE_END, closed.call.is_some());
+                    if let Some(call) = closed.call {
+                        match open.iter_mut().rev().find_map(|open| open.call.as_mut()) {
+                            Some(above) => above.calls.push(call),
+                            None => functions.last_mut().unwrap().calls.push(call),
+                        }
+                    }
                 }
                 S_INLINESITE => {
                     let function = functions.last().unwrap();
-                    assert!(open_until.is_some());
-                    let above = open.last().map_or(function_at, |call| call.0);
-                    assert_eq!(u64::from(record.u32()), above);
+                    let above = open.last().expect("a function is open");
+                    assert_eq!(u64::from(record.u32()), above.at);
                     let end = u64::from(record.u32());
                     let id = record.u32() as usize - 0x1000;
                     let declared = inlinees[id].clone();
@@ -325,22 +375,38 @@ impl Pdb {
                         lines: Self::lines_of_call(code, function.offset, declared.1),
                         declared,
                         calls: Vec::new(),
+                        variables: Vec::new(),
                     };
-                    open.push((at, end, call));
+                    open.push(Open {
+                        at,
+                        end,
+                        known: (0, function.len),
+                        call: Some(call),
+                    });
                 }
-                S_INLINESITE_END => {
-                    let (_, end, call) = open.pop().expect("a call is open");
-                    assert_eq!(end, at);
-                    let calls = match open.last_mut() {
-                        Some((_, _, above)) => &mut above.calls,
-                        None => &mut functions.last_mut().unwrap().calls,
-                    };
-                    calls.push(call);
+                S_BLOCK32 => {
+                    let function = functions.last().unwrap();
+                    let above = open.last().expect("a function is open");
+                    assert_eq!(u64::from(record.u32()), above.at);
+                    assert!(above.call.is_none(), "a debugger finds no block of a call");
+                    let end = u64::from(record.u32());
+                    let len = record.u32();
+                    let start = record.u32() - function.offset;
+                    assert_eq!((record.u16(), record.text()), (1, ""));
+                    let known = (start, start + len);
+                    assert!(start < known.1);
+                    assert!(above.known.0 <= start && known.1 <= above.known.1);
+                    open.push(Open {
+                        at,
+                        end,
+                        known,
+                        call: None,
+                    });
                 }
                 S_GPROC32 => {
-                    function_at = at;
+                    assert!(open.is_empty());
                     assert_eq!(record.u32(), 0);
-                    assert_eq!(open_until.replace(u64::from(record.u32())), None);
+                    let end = u64::from(record.u32());
                     assert_eq!(record.u32(), 0);
                     let len = record.u32();
                     let body = record.u32();
@@ -354,13 +420,67 @@ impl Pdb {
                         body,
                         lines: None,
                         calls: Vec::new(),
+                        variables: Vec::new(),
                     });
+                    open.push(Open {
+                        at,
+                        end,
+                        known: (0, len),
+                        call: None,
+                    });
+                }
+                S_LOCAL | S_CONSTANT => {
+                    let known = open.last().expect("a function is open").known;
+                    let ty = self.types.name(record.u32());
+                    let (is_param, place) = if kind == S_LOCAL {
+                        let flags = record.u16();
+                        assert_eq!(flags & !0x101, 0);
+                        // It says itself that no record of a place follows.
+                        let next = ByteReader::at(stream, at + len + 4).u16();
+                        let has_place = (S_DEFRANGE_REGISTER..=S_DEFRANGE_REGISTER_REL)
+                            .contains(&next)
+                            || next == S_DEFRANGE_REGISTER_REL_INDIR;
+                        assert_eq!(flags & 0x100 == 0, has_place);
+                        (flags & 1 == 1, PdbPlace::Moves(Vec::new()))
+                    } else {
+                        (false, PdbPlace::Is(pdb_types::signed_number(&mut record)))
+                    };
+                    let variable = PdbVariable {
+                        name: String::from(record.text()),
+                        ty,
+                        is_param,
+                        known,
+                        place,
+                    };
+                    variables(&mut open, &mut functions).push(variable);
+                }
+                S_DEFRANGE_REGISTER
+                | S_DEFRANGE_SUBFIELD_REGISTER
+                | S_DEFRANGE_REGISTER_REL
+                | S_DEFRANGE_REGISTER_REL_INDIR => {
+                    let place = place(kind, &mut record);
+                    let offset = functions.last().unwrap().offset;
+                    let mut start = record.u32() - offset;
+                    assert_eq!(record.u16(), 1);
+                    let end = start + u32::from(record.u16());
+                    let variable = variables(&mut open, &mut functions).last_mut().unwrap();
+                    let PdbPlace::Moves(places) = &mut variable.place else {
+                        panic!("a number is in no place");
+                    };
+                    let first = start;
+                    while !record.is_empty() {
+                        let gap = first + u32::from(record.u16());
+                        places.push((start, gap, place.clone()));
+                        start = gap + u32::from(record.u16());
+                    }
+                    places.push((start, end, place));
                 }
                 kind => panic!("the symbol {kind:#x}"),
             }
             at += len + 2;
         }
-        assert_eq!((at, open_until), (symbols_len, None));
+        assert_eq!(at, symbols_len);
+        assert!(open.is_empty());
 
         let files = self.files(symbols_len, lines_len);
         while at < symbols_len + lines_len {
@@ -434,15 +554,26 @@ impl Pdb {
         inlinees
     }
 
-    /// The name of each id, each a function's, which its hash and its place are stated of.
+    /// The name of each id, each a function's.
     fn ids(&self) -> Vec<String> {
-        let mut reader = ByteReader::at(&self.streams[IDS], 0);
+        let ids = self.records(IDS).into_iter();
+        ids.map(|(kind, mut record)| {
+            assert_eq!((kind, record.u64()), (LF_FUNC_ID, 0));
+            String::from(record.text())
+        })
+        .collect()
+    }
+
+    /// The records of the types or of the ids, each its kind and what follows that, which its hash and its place
+    /// are stated of.
+    fn records(&self, stream: usize) -> Vec<(u16, ByteReader<'_>)> {
+        let mut reader = ByteReader::at(&self.streams[stream], 0);
         assert_eq!(
             [(); 3].map(|()| reader.u32()),
-            [20_040_203, 56, 0x1000],
+            [20_040_203, 56, PdbTypes::FIRST],
             "the header"
         );
-        let count = reader.u32() - 0x1000;
+        let count = reader.u32() - PdbTypes::FIRST;
         let len = u64::from(reader.u32());
         let hashes = &self.streams[usize::from(reader.u16())];
         assert_eq!((reader.u16(), reader.u32()), (0xffff, 4));
@@ -455,29 +586,53 @@ impl Pdb {
         let mut offsets = ByteReader::at(hashes, u64::from(4 * count));
         let mut hashes = ByteReader::at(hashes, 0);
 
-        let records = reader.bytes(len);
+        let bytes = reader.bytes(len);
         assert!(reader.is_empty());
         let mut at = 0;
-        let mut names = Vec::new();
+        let mut records = Vec::new();
         let mut stated = None;
         while at < len {
             // The first record that starts 8 KiB or more past the one stated last.
             if stated.is_none_or(|stated| at - stated >= 8192) {
-                let number = 0x1000 + u32::try_from(names.len()).unwrap();
+                let number = PdbTypes::FIRST + u32::try_from(records.len()).unwrap();
                 assert_eq!((offsets.u32(), u64::from(offsets.u32())), (number, at));
                 stated = Some(at);
             }
-            let mut record = ByteReader::at(records, at);
+            let mut record = ByteReader::at(bytes, at);
             let record_len = u64::from(record.u16()) + 2;
             assert_eq!(record_len % 4, 0);
-            assert_eq!((record.u16(), record.u64()), (LF_FUNC_ID, 0));
-            names.push(String::from(record.text()));
-            let hash = record_hash(ByteReader::at(records, at).bytes(record_len));
+            let kind = record.u16();
+            let body = ByteReader::at(record.bytes(record_len - 4), 0);
+            let whole = ByteReader::at(bytes, at).bytes(record_len);
+            // What says what a name holds is found by that.
+            let hash = pdb_types::defined_name(kind, body.clone())
+                .map_or_else(|| record_hash(whole), |name| hash(name.as_bytes()));
             assert_eq!(hashes.u32(), hash % buckets);
+            records.push((kind, body));
             at += record_len;
         }
-        assert_eq!((names.len(), offsets.is_empty()), (count as usize, true));
-        names
+        assert_eq!((records.len(), offsets.is_empty()), (count as usize, true));
+        records
+    }
+
+    /// A file that the PDB holds itself, by the one record there is of such.
+    pub fn added_file(&self, name: &str) -> &[u8] {
+        let bytes = self.named(&format!("/src/files/{name}"));
+        let mut header = ByteReader::at(self.named("/src/headerblock"), 0);
+        assert_eq!((header.u32(), header.u32()), (19_980_827, 128));
+        header.skip(56);
+        // One of two places is taken, and none was.
+        assert_eq!([(); 3].map(|()| header.u32()), [1, 2, 1]);
+        let taken = header.u32();
+        assert_eq!(header.u32(), 0);
+        let key = header.u32();
+        assert_eq!(taken, 1 << (key % 2));
+        assert_eq!(self.string(key), name);
+        assert_eq!((header.u32(), header.u32()), (40, 19_980_827));
+        assert_eq!(header.u32(), record_hash(bytes));
+        assert_eq!(header.u32() as usize, bytes.len());
+        assert_eq!([(); 3].map(|()| header.u32()), [key, 1, key]);
+        bytes
     }
 
     /// The code of a call by its annotations, for a function that starts at `offset`.
@@ -532,6 +687,59 @@ impl Pdb {
             }
             lines.push((offset, offset, line));
             is_open = true;
+        }
+    }
+}
+
+/// Those of the innermost symbol that is open.
+const fn variables<'a>(
+    open: &'a mut [Open],
+    functions: &'a mut [PdbFunction],
+) -> &'a mut Vec<PdbVariable> {
+    match &mut open.last_mut().expect("a function is open").call {
+        Some(call) => &mut call.variables,
+        None => &mut functions.last_mut().unwrap().variables,
+    }
+}
+
+/// Where a record says a part of a variable is, read up to its code.
+fn place(kind: u16, record: &mut ByteReader<'_>) -> String {
+    const GENERAL: [&str; 16] = [
+        "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12",
+        "r13", "r14", "r15",
+    ];
+    let register = match record.u16() {
+        number @ 328..=343 => String::from(GENERAL[usize::from(number) - 328]),
+        number @ 154..=161 => format!("xmm{}", number - 154),
+        number @ 252..=259 => format!("xmm{}", number - 244),
+        number => panic!("the register {number}"),
+    };
+    let flags = record.u16();
+    let part = |offset: u32| format!("@{offset} ");
+    match kind {
+        S_DEFRANGE_REGISTER => {
+            assert_eq!(flags, 0);
+            register
+        }
+        S_DEFRANGE_SUBFIELD_REGISTER => {
+            assert_eq!(flags, 0);
+            format!("{}{register}", part(record.u32()))
+        }
+        _ => {
+            let part = if flags == 0 {
+                String::new()
+            } else {
+                assert_eq!(flags & 0xf, 1);
+                part(u32::from(flags >> 4))
+            };
+            let offset = record.u32().cast_signed();
+            let at = format!("[{register}{offset:+}]");
+            if kind == S_DEFRANGE_REGISTER_REL_INDIR {
+                let past = record.u32().cast_signed();
+                format!("{part}[{at}{past:+}]")
+            } else {
+                format!("{part}{at}")
+            }
         }
     }
 }
