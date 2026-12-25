@@ -1,10 +1,11 @@
 # hype.http
 
-HTTP/1.1, as a client and as a server, by `http` and by `https`, whose TLS is that of [`hype.tls`](../tls/README.md). The
-[proposal](../../docs/proposal-http.md) says what is still to come: HTTP/2.
+HTTP/1.1 and HTTP/2, as a client and as a server, by `http` and by `https`, whose TLS is that of [`hype.tls`](../tls/README.md). By `https` the two ends agree
+on a version, HTTP/2 where both have it, and a program is the same for either. Without TLS it is 1.1. Why it is as it is stands in [`AGENTS.md`](AGENTS.md).
 
 **Nobody has audited this package**, or attacked it yet. It is written for Hype from the RFCs,
-[9110](https://www.rfc-editor.org/rfc/rfc9110) and [9112](https://www.rfc-editor.org/rfc/rfc9112), and has no `unsafe` code.
+[9110](https://www.rfc-editor.org/rfc/rfc9110), [9112](https://www.rfc-editor.org/rfc/rfc9112), [9113](https://www.rfc-editor.org/rfc/rfc9113) and
+[7541](https://www.rfc-editor.org/rfc/rfc7541), and has no `unsafe` code.
 
 ```
 use http.client.Client
@@ -78,11 +79,12 @@ listener.close()
 - **It goes on until the closure before the handler ends**, here by a request to stop. Then it takes no more connections, gives the requests that are there 30 s
   to be answered, and returns.
 - **A request is must-close, so none is forgotten**: `request.answer` sends a whole body, `request.start` gives a `Reply` that is written piece by piece, and
-  `request.close` ends the connection with no answer.
+  `request.close` ends the connection with no answer, or of HTTP/2 the stream.
 - **`request.body.read_all(heap, max)` takes the most it may hold**, and `request.body.read` a piece. A client that waits to be asked for its body is, as the
   handler first reads it.
+- **A client of HTTP/2 may have 100 requests at once on a connection**, so the handler runs as often at once for it.
 - **What cannot be read in one way alone never comes to the handler**: it is answered by 400, or 414, 417, 431, 501 or 505, one that is late by 408, and the
-  connection ends. `ServerLimits` has each bound.
+  connection ends. Of HTTP/2 the stream does, with no status where the request is malformed. `ServerLimits` has each bound.
 - **`request.peer_certificates` tells who the client is**, where the settings of TLS ask for that by `ask_certificate`.
 
 It connects, so a program that names this package lets it and `hype.tls`:

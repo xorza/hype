@@ -33,8 +33,12 @@ Valgrind runs, with each secret marked as undefined.
 - **`connect.py`** has `connect/client` and `connect/server` speak with OpenSSL and with Go.
 - **`timing.py`** runs `timing/main.hype` under Valgrind, by the script of `crypto/`.
 
-`http/` holds [`hype.http`](../library/http/README.md) to others there too: its `connect.py` has `client` and `server` speak with Go, curl and nginx, each case with
-TLS and without. nginx passes what it is asked on to `server`, so one case holds both ends to it.
+`http/` holds [`hype.http`](../library/http/README.md) to others there too:
+
+- **`connect.py`** has `client` and `server` speak with Go, curl and nginx, each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
+  asked on to `server`, so one case holds both ends to it.
+- **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
+  its last release, whose tests take a closed connection for the refusal it is.
 
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 

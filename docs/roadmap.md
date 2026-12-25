@@ -7,8 +7,7 @@ this file when it lands.
 
 ## In order
 
-1. **`hype.http`**, by its [proposal](proposal-http.md), in `library/`. Its third batch puts `hype.tls` under the client and the server.
-2. **The compiler keeps what it made of a package, and takes it again where nothing it was made of has changed.** Every body of every dependency is
+1. **The compiler keeps what it made of a package, and takes it again where nothing it was made of has changed.** Every body of every dependency is
    checked, as now, and each once: of the 171 ms that a check of a small program with `std` takes, some 120 are the bodies of `std` that it does
    not reach, [anew each time](research/2026-12-25-self-hosting-by-test.md#after-the-refactorings). As much is kept as can be. Go keeps the output of
    each step by a [hash of all that goes into it](https://pkg.go.dev/cmd/go/internal/cache), and rustc the
