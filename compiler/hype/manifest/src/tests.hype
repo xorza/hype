@@ -255,9 +255,11 @@ test "each error says what is written there" fn(heap: Heap) {
         "members = 1\nallow_unsafe = 1",
         "members = [\"a\"]\nallow_unsafe = [\"a.b\", \"a.b\"]",
         "members = [\"a\"]\npins = (a: (path: \"a\", options: (b: 1)))",
+        "members = [\"a\"]\nallow_effects = [\"a.b\"]",
     ]
     let of_members = [
         "name = \"a.b\"\npins = ()",
+        "name = \"a.b\"\nallow_effects = ()",
         "name = \"a.b\"\ndependencies = (a: (path: \"../b\"))",
         "name = \"a.b\"\ndependencies = (b: workspace)",
     ]
@@ -266,6 +268,9 @@ test "each error says what is written there" fn(heap: Heap) {
         "name = \"game\"\nexecutable = \"Game\"\nunsafe = 1",
         "name = \"a.b\"\nversion = \"1\"",
         "name = \"a.b\"\nversion = 1",
+        "name = \"a.b\"\nallow_effects = (Fs: [\"a.b\"], Fs: [\"a.c\"])",
+        "name = \"a.b\"\nallow_effects = (Fs: \"a.b\", Net: [\"a.b\", \"a.b\"])",
+        "name = \"a.b\"\nallow_effects = (1, 2)",
         "name = \"a.b\"\ndependencies = 1",
         "name = \"a.b\"\ndependencies = (a: 1)",
         "name = \"a.b\"\ndependencies = (a: workspace)",
@@ -315,7 +320,9 @@ test "each error says what is written there" fn(heap: Heap) {
         1: expected an array of packages' names, as `["hype.std"]`
         "a.b": this package is listed twice
         a: a pin says where a package is, and its entry among the `dependencies` sets its options
+        ["a.b"]: expected a named tuple of effects, each with the packages that may use it, as `(Fs: ["mona.toml"])`
         pins: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
+        allow_effects: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
         (path: "../b"): the workspace has a dependency of this name, which is taken by `workspace`
         b: the workspace has no dependency of this name
         title: a manifest has no key of this name
@@ -325,6 +332,10 @@ test "each error says what is written there" fn(heap: Heap) {
         1: expected `true` or `false`
         "1": expected a version of three numbers, as `"1.4.0"`
         1: expected a string with no substitution
+        Fs: this effect is listed twice
+        "a.b": expected an array of packages' names, as `["hype.std"]`
+        "a.b": this package is listed twice
+        1: expected a named tuple of effects, each with the packages that may use it, as `(Fs: ["mona.toml"])`
         1: expected a named tuple of dependencies, as `(std: (path: "../std"))`
         1: expected where the package is, as `(path: "../std")`
         workspace: no workspace lists this package, so it has no dependency to take from one

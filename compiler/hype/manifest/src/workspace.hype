@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
+use effect_lists.EffectLists
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
@@ -26,6 +27,7 @@ export comptime ROOT: &Str = "."
 export struct Workspace {
     members: Vec[Member],
     allow_unsafe: Option[PackageList],
+    allow_effects: Option[EffectLists],
     dependencies: Vec[Dependency],
     pins: Vec[Dependency],
 }
@@ -40,13 +42,14 @@ export struct Member {
 
 /// A key of a workspace's file.
 @derive(Copy, Eq)
-enum Key { Members, AllowUnsafe, Dependencies, Pins }
+enum Key { Members, AllowUnsafe, AllowEffects, Dependencies, Pins }
 
 impl Key {
     fn from_name(name: &Str) -> Option[Self] {
         Some(match name {
             "members" => Key.Members,
             "allow_unsafe" => Key.AllowUnsafe,
+            "allow_effects" => Key.AllowEffects,
             "dependencies" => Key.Dependencies,
             "pins" => Key.Pins,
             _ => return None,
@@ -78,6 +81,10 @@ impl Workspace {
             Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
         }
+        let allow_effects = match find(entries, Key.AllowEffects) {
+            Some(entry) => Some(EffectLists.read(&mut reader, entry.value)),
+            None => None,
+        }
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),
@@ -93,6 +100,7 @@ impl Workspace {
             Workspace(
                 members: members.move(),
                 allow_unsafe: allow_unsafe.move(),
+                allow_effects: allow_effects.move(),
                 dependencies: dependencies.move(),
                 pins: pins.move(),
             ),
@@ -107,6 +115,11 @@ impl Workspace {
     /// The packages that may have `unsafe` code beside its members, whichever of those is built.
     export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
         self.allow_unsafe.as_ref()
+    }
+
+    /// The packages that may use an effect of another one, beside its members, whichever of those is built.
+    export fn allow_effects(self: &Self) -> Option[&EffectLists] {
+        self.allow_effects.as_ref()
     }
 
     /// What its members may take by `workspace`, in the order written.

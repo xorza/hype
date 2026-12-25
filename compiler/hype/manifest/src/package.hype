@@ -8,6 +8,7 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
+use effect_lists.EffectLists
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use package_list.PackageList
@@ -34,6 +35,7 @@ export struct Manifest {
     executable: Option[Executable],
     unsafe_code: UnsafeCode,
     allow_unsafe: Option[PackageList],
+    allow_effects: Option[EffectLists],
     dependencies: Vec[Dependency],
     pins: Vec[Dependency],
     options: Vec[PackageOption],
@@ -65,7 +67,17 @@ export enum Standing {
 
 /// A key of a package's manifest.
 @derive(Copy, Eq)
-enum Key { Name, Version, Executable, Unsafe, AllowUnsafe, Dependencies, Pins, Options }
+enum Key {
+    Name,
+    Version,
+    Executable,
+    Unsafe,
+    AllowUnsafe,
+    AllowEffects,
+    Dependencies,
+    Pins,
+    Options,
+}
 
 impl Key {
     fn from_name(name: &Str) -> Option[Self] {
@@ -75,6 +87,7 @@ impl Key {
             "executable" => Key.Executable,
             "unsafe" => Key.Unsafe,
             "allow_unsafe" => Key.AllowUnsafe,
+            "allow_effects" => Key.AllowEffects,
             "dependencies" => Key.Dependencies,
             "pins" => Key.Pins,
             "options" => Key.Options,
@@ -142,6 +155,10 @@ impl Manifest {
             Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
         }
+        let allow_effects = match find(entries, Key.AllowEffects) {
+            Some(entry) => Some(EffectLists.read(&mut reader, entry.value)),
+            None => None,
+        }
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
@@ -156,7 +173,7 @@ impl Manifest {
                 pins = Dependency.read_pins(&mut reader, entry.value)
             },
             .Member(..) => {
-                let of_workspace = [Key.AllowUnsafe, Key.Pins]
+                let of_workspace = [Key.AllowUnsafe, Key.AllowEffects, Key.Pins]
                 for key in &of_workspace {
                     if find(entries, *key) is Some(entry) {
                         reader.error(ManifestError.OfWorkspace(entry.key_at))
@@ -176,6 +193,7 @@ impl Manifest {
                 executable: executable.move(),
                 unsafe_code:,
                 allow_unsafe: allow_unsafe.move(),
+                allow_effects: allow_effects.move(),
                 dependencies: dependencies.move(),
                 pins: pins.move(),
                 options: options.move(),
@@ -219,6 +237,11 @@ impl Manifest {
     /// The packages that may have `unsafe` code where this one is built.
     export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
         self.allow_unsafe.as_ref()
+    }
+
+    /// The packages that may use an effect of another one, where this one is built.
+    export fn allow_effects(self: &Self) -> Option[&EffectLists] {
+        self.allow_effects.as_ref()
     }
 
     /// The packages it depends on, in the order written.
