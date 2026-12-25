@@ -291,8 +291,10 @@ fn main() -> u8 uses Out, Threads {
 ";
     // Windows' machine has no `cc`, and the functions of its libraries are called in every program there.
     if *HOST == WINDOWS {
+        let group = "self/library_of_c";
+        library_beside(group);
         let program = Program::of_case(
-            "self/library_of_c",
+            group,
             "app",
             &format!("//- package\n{MANIFEST}//- main\n{OF_WINDOWS}"),
         );
