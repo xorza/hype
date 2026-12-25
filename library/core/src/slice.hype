@@ -1,10 +1,11 @@
 //! Values of one type, one after another: a slice, `[T]`, and an array, `Array[T, N]`.
 
 use cmp.{Eq, Ord, Ordering}
-use copy.copy_values
+use copy.{copy_values, copy_values_down, copy_values_up}
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use marker.Copy
 use panic.assert
+use range.Range
 use sort
 
 @lang
@@ -127,6 +128,23 @@ impl[T: Copy] [T] {
         assert(self.len() == from.len())
         // Nothing else reaches what a `&mut` does, so the two share no byte.
         unsafe { copy_values(from.as_ptr(), self.as_mut_ptr(), from.len()) }
+    }
+
+    /// Copies the values of `from` to where `to` is the first of them, also where the two places share some.
+    export fn copy_within(self: &mut Self, from: Range[usize], to: usize) {
+        let Range(start: first, end:) = from
+        let count = self[first..end].len()
+        assert(to <= self.len())
+        assert(count <= self.len() - to)
+        let start = self.as_mut_ptr()
+        // Both places are in the slice, and each copy goes the way in which it reads no value that it wrote.
+        unsafe {
+            if to < first {
+                copy_values_down(start.add(first), start.add(to), count)
+            } else {
+                copy_values_up(start.add(first), start.add(to), count)
+            }
+        }
     }
 }
 
