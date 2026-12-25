@@ -6,7 +6,6 @@
 //! function in by its name and by its address. No stream has a type yet. The layouts are those LLVM
 //! [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
 
-use calls.CallTree
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{Ord, min}
@@ -22,7 +21,8 @@ use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
+use row.{Inlinee, Row, Scope, Source, SourcePlace}
+use scopes.ScopeTree
 
 /// How often the PDB was written since its id was made, which the executable states too.
 pub comptime AGE: usize = 1
@@ -363,7 +363,7 @@ impl Module {
         end_record(&mut symbols, start, "hype".as_bytes())
 
         mut functions = Vec.new(heap)
-        mut calls = CallTree.new(heap)
+        mut scopes = ScopeTree.new(heap)
         for (function:, rows:) in object.functions_with_rows() {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
@@ -383,8 +383,8 @@ impl Module {
             symbols.put_u16(TEXT)
             symbols.put_u8(0)
             end_record(&mut symbols, start, object.text(function.name).as_bytes())
-            calls.fill(object, function, rows)
-            put_calls(heap, object, function, rows, &calls, start, &mut symbols)
+            scopes.fill(object, function, rows)
+            put_calls(heap, object, function, rows, &scopes, start, &mut symbols)
             let end = u32.from(symbols.len())
             put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
             symbols.put_u16(2)
@@ -402,21 +402,21 @@ fn put_calls(
     object: &Object,
     function: &Function,
     rows: &[Row],
-    calls: &CallTree,
+    scopes: &ScopeTree,
     outside: usize,
     symbols: &mut File,
 ) {
     // Where the symbol of each call that is open starts.
     mut open: Vec[usize] = Vec.new(heap)
-    for step in &calls.steps {
+    for step in &scopes.steps {
         match *step {
-            .Open(call:, ..) => {
+            .Open(scope:, ..) => {
                 let start = begin_record(symbols, S_INLINESITE)
                 symbols.put_u32(*(open.last() else { &outside }))
                 // Where it ends, filled in below.
                 symbols.put_u32(0)
-                symbols.put_u32(id_of(object.calls[call].function))
-                put_code_of_call(object, function, rows, calls, call, symbols)
+                symbols.put_u32(id_of(object.scopes[scope].function))
+                put_code_of_call(object, function, rows, scopes, scope, symbols)
                 // The record ends in zeros, where one is no annotation.
                 end_record(symbols, start, &[])
                 open.push(start)
@@ -444,14 +444,14 @@ fn put_code_of_call(
     object: &Object,
     function: &Function,
     rows: &[Row],
-    calls: &CallTree,
-    call: Id[InlinedCall],
+    scopes: &ScopeTree,
+    call: Id[Scope],
     symbols: &mut File,
 ) {
     let start = symbols.len()
     mut offset = function.code.start()
-    mut line = i64.from(object.inlinees[object.calls[call].function].declared.line)
-    for run in calls.runs_of(function, call) {
+    mut line = i64.from(object.inlinees[object.scopes[call].function].declared.line)
+    for run in scopes.runs_of(function, call) {
         // A record holds so many bytes: what is past it is of the function around.
         if symbols.len() - start > RECORD_LEN_MAX / 2 {
             break
@@ -805,15 +805,15 @@ pub fn fits(object: &Object) -> bool {
     let functions = 256 * object.functions.len()
     let sources = 64 * object.sources.len()
     let rows = 8 * object.rows.len()
-    let calls = 64 * (object.calls.len() + object.inlinees.len())
+    let calls = 64 * (object.scopes.len() + object.inlinees.len())
     mut rows_of_calls = 0_usize
     for row in &object.rows {
-        mut at = row.call
+        mut at = row.scope
         // A call is added after the one it is in, so this ends.
         while at is Some(call) {
             // Three numbers and what each is.
             rows_of_calls += 15
-            at = object.calls[call].above
+            at = object.scopes[call].above
         }
     }
     functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31

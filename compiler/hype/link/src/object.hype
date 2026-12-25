@@ -15,7 +15,7 @@ use linked.Linked
 use macho
 use pe
 use relocation.{DataRelocation, Relocation, distance}
-use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
+use row.{Inlinee, Row, Scope, Source, SourcePlace}
 use std.threads.Threads
 use target.platform.{Arch, Target}
 
@@ -39,7 +39,7 @@ export struct Object {
     /// By their offsets. Each function starts with one.
     pub rows: Vec[Row],
     /// Those of each function in a row, each after the one it is in.
-    export calls: Table[InlinedCall],
+    export scopes: Table[Scope],
     pub inlinees: Table[Inlinee],
     /// Those of each function in a row, in the order it saves them.
     pub saved: Vec[SavedReg],
@@ -55,7 +55,7 @@ export struct Function {
     pub code: Run,
     pub name: Run,
     /// The calls that what they call stands in the place of.
-    pub calls: Run,
+    pub scopes: Run,
     pub caller: Caller,
     pub saved: Run,
     pub returns: Run,
@@ -186,7 +186,7 @@ impl Object {
             data_relocations: Vec.new(heap),
             sources: Table.new(heap),
             rows: Vec.new(heap),
-            calls: Table.new(heap),
+            scopes: Table.new(heap),
             inlinees: Table.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
@@ -201,16 +201,16 @@ impl Object {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
         let before = match self.functions.len() {
-            0 => (calls: 0, saved: 0, returns: 0),
+            0 => (scopes: 0, saved: 0, returns: 0),
             count => {
                 let last = &self.functions[FunctionId.new(count - 1)]
-                (calls: last.calls.end(), saved: last.saved.end(), returns: last.returns.end())
+                (scopes: last.scopes.end(), saved: last.saved.end(), returns: last.returns.end())
             },
         }
-        let calls = Run.new(before.calls, self.calls.len())
+        let scopes = Run.new(before.scopes, self.scopes.len())
         let saved = Run.new(before.saved, self.saved.len())
         let returns = Run.new(before.returns, self.returns.len())
-        self.functions.push(Function(code:, name:, calls:, caller:, saved:, returns:))
+        self.functions.push(Function(code:, name:, scopes:, caller:, saved:, returns:))
     }
 
     /// Adds a function of a library, or of the system's where that is `None`, by the name C has it
@@ -270,8 +270,8 @@ impl Object {
     }
 
     /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
-    export fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
-        self.calls.push(call)
+    export fn add_scope(self: &mut Self, scope: Scope) -> Id[Scope] {
+        self.scopes.push(scope)
     }
 
     /// Adds a register that the function added next saves, after those it saves before.
@@ -329,14 +329,14 @@ impl Object {
 
     /// Where a row is in the function that was called by `within`, or where that is `None` in the
     /// one whose code it is: the call there, for the code of a call inside it.
-    pub fn place_in(self: &Self, row: Row, within: Option[Id[InlinedCall]]) -> Option[SourcePlace] {
+    pub fn place_in(self: &Self, row: Row, within: Option[Id[Scope]]) -> Option[SourcePlace] {
         mut place = row.place
-        mut at = row.call
+        mut at = row.scope
         // A call is added after the one it is in, so this ends.
         while at != within {
-            let call = self.calls[at else { panic("the row is of the call") }]
-            place = Some(call.place)
-            at = call.above
+            let scope = self.scopes[at else { panic("the row is of the call") }]
+            place = Some(scope.place)
+            at = scope.above
         }
         place
     }
@@ -463,7 +463,7 @@ fn appended(buffer: &mut Vec[u8], bytes: &[u8]) -> Run {
 test "an executable is of the format of its target" fn(heap: Heap)
         uses Threads {
     mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, call: None, is_prologue_end: false))
+    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
     // What a function of a PE file starts with.
     object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
     let elf = [0x7f_u8, 0x45, 0x4c, 0x46]

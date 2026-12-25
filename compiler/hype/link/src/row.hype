@@ -18,7 +18,7 @@ export struct Row {
     /// `None` for code no source file holds.
     export place: Option[SourcePlace],
     /// The call it runs for, where what that calls stands in its place. The innermost of several.
-    export call: Option[Id[InlinedCall]],
+    export scope: Option[Id[Scope]],
     /// The first instruction past what makes a function's frame, where a debugger that stops
     /// at the function finds its arguments in place.
     export is_prologue_end: bool,
@@ -26,10 +26,10 @@ export struct Row {
 
 /// A call that what it calls stands in the place of.
 @derive(Copy, Eq)
-export struct InlinedCall {
+export struct Scope {
     export function: Id[Inlinee],
     /// The call it is itself in what stands in the place of.
-    export above: Option[Id[InlinedCall]],
+    export above: Option[Id[Scope]],
     /// Where the call is written.
     export place: SourcePlace,
 }

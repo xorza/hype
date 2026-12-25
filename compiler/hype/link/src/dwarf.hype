@@ -2,7 +2,6 @@
 //! for the program, an entry a function, with one for each call that a function stands in the place
 //! of, the table of lines, and how each function finds its [caller](frames). Every string stands where it is used, so there is no table of strings.
 
-use calls.{CallTree, Step}
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -11,6 +10,7 @@ use error.LinkError
 use file.File
 use object.{Function, Object}
 use row.SourcePlace
+use scopes.{ScopeTree, Step}
 use target.platform.Arch
 
 /// A section of debug info, which each format names in its own way.
@@ -295,10 +295,10 @@ impl Unit {
             file.put_uleb(inlinee.declared.source.index())
             file.put_uleb(inlinee.declared.line)
         }
-        mut calls = CallTree.new(heap)
+        mut scopes = ScopeTree.new(heap)
         for (function:, rows:) in object.functions_with_rows() {
-            calls.fill(object, function, rows)
-            unit.function(object, text, function, rows[0].place, &calls, inlinees.as_slice())
+            scopes.fill(object, function, rows)
+            unit.function(object, text, function, rows[0].place, &scopes, inlinees.as_slice())
         }
         // The end of the unit's children.
         unit.entries.put_uleb(0)
@@ -311,11 +311,11 @@ impl Unit {
         text: usize,
         function: &Function,
         declared: Option[SourcePlace],
-        calls: &CallTree,
+        scopes: &ScopeTree,
         inlinees: &[usize],
     ) {
         let file = &mut self.entries
-        let has_calls = !calls.steps.is_empty()
+        let has_calls = !scopes.steps.is_empty()
         file.put_uleb(
             if declared is None {
                 assert(!has_calls)
@@ -333,18 +333,18 @@ impl Unit {
             file.put_uleb(place.source.index())
             file.put_uleb(place.line)
         }
-        for nth in 0..calls.steps.len() {
-            match calls.steps[nth] {
-                .Open(call: id, has_calls:) => {
-                    let call = object.calls[id]
-                    file.put_uleb(if has_calls { CALL_WITH_CALLS } else { CALL })
+        for nth in 0..scopes.steps.len() {
+            match scopes.steps[nth] {
+                .Open(scope: id, has_inside:) => {
+                    let call = object.scopes[id]
+                    file.put_uleb(if has_inside { CALL_WITH_CALLS } else { CALL })
                     file.put_u32(inlinees[call.function.index()])
                     file.put_u32(LEN_LEN + self.ranges.len())
                     file.put_uleb(call.place.source.index())
                     file.put_uleb(call.place.line)
                     file.put_uleb(call.place.col)
                     // Each run by its distance from the unit's code.
-                    for run in calls.runs_of(function, id) {
+                    for run in scopes.runs_of(function, id) {
                         self.ranges.put_u8(DW_RLE_OFFSET_PAIR)
                         self.ranges.put_uleb(run.start)
                         self.ranges.put_uleb(run.end)
@@ -353,7 +353,7 @@ impl Unit {
                 },
                 .Close => {
                     // Of a call that had one inside, which closed right before.
-                    if calls.steps[nth - 1] == Step.Close {
+                    if scopes.steps[nth - 1] == Step.Close {
                         file.put_uleb(0)
                     }
                 },
