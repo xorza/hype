@@ -157,6 +157,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   one count, so threads share it with no lock. Refused: PCG and xoshiro, as [NumPy](https://numpy.org/doc/stable/reference/random/bit_generators/index.html) and
   Rust have, whose state of 128 bits and more asks for one; a choice of generators. Cost: no number comes twice in 2^64, which a simulation of
   some 2^32 draws could tell from chance.
+- **`Made` makes a value of any type by chance, for the tests that take one, and zeros make the simplest**: `@derive(Made)` is enough where every
+  part has it. So a failure is made smaller by lowering the numbers a value was made of, as
+  [Hypothesis](https://hypothesis.works/articles/compositional-shrinking/) does, and a type states nothing for it. Refused: a `shrink` for each type,
+  as QuickCheck's, which gives values that break the type's own rule.
+- **A made number has first a count of bits and then those, and is an end of its type one time in ten**, so 3 comes as often as what is past 2^62.
+  A list has one value more 7 times in 8. Refused: every number as likely, by which none is ever small.
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
   function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
   for a folder.

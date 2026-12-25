@@ -103,14 +103,13 @@ impl Random {
     }
 }
 
-/// As likely each: of the numbers of 64 bits, those before the first that leave a whole number of runs of `end`
-/// after them are passed over.
+/// As likely each: of the numbers of 64 bits, the last that make no whole run of `end` are passed over, so 0 gives 0.
 fn below_word(end: u64) -> u64
         uses Random {
-    let first = 0_u64.wrapping_sub(end) % end
+    let last = 0xffff_ffff_ffff_ffff - 0_u64.wrapping_sub(end) % end
     loop {
         let bits = Random.bits()
-        if bits >= first {
+        if bits <= last {
             return bits % end
         }
     }
@@ -177,10 +176,10 @@ test "a seed gives the same numbers for good" fn(heap: Heap) {
 
 test "each number below an end is as likely" {
     let most = 0xffff_ffff_ffff_ffff_u64
-    with Random = Told(words: &[0, 1, 0, 0, most, most], next: Atomic.new(0)) {
-        // 2^64 is one more than a number of threes, so the word 0 is passed over, and of fours it is a whole number.
-        assert(Random.below(3_u64) == 1)
-        assert(Random.below(4_u64) == 0)
+    with Random = Told(words: &[most, most - 1, most, 0, most], next: Atomic.new(0)) {
+        // 2^64 is one more than a number of threes, so its last word is passed over, and of fours it is a whole number.
+        assert(Random.below(3_u64) == 2)
+        assert(Random.below(4_u64) == 3)
         assert(Random.below(most) == 0)
         assert(Random.fraction() == 0.9999999999999999)
     }

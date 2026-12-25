@@ -1,0 +1,457 @@
+//! Values made of numbers left to chance: what a test that takes a value is given.
+
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.deque.Deque
+use core.float.{f32_of, f64_of}
+use core.fmt.Show
+use core.iter.Iterator
+use core.mem.{align_of, size_of}
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use random.{Random, SeededRandom}
+
+/// A type whose values can be made by chance. By `@derive(Made)` a struct's is made of each field's, in the
+/// order they are declared, and an enum's of any variant, each as likely.
+///
+/// **What `Random` gives as nothing but zeros makes the simplest value**: 0, an empty list, an enum's first
+/// variant. A failure of a test is made smaller by lowering the numbers its values were made of, so
+/// a variant that holds none of its own type stands first, or a value never ends.
+///
+/// A type whose values hold to a rule makes only those that do:
+///
+///     impl Made for Sorted {
+///         fn made(heap: Heap) -> Sorted uses Random {
+///             mut list: Vec[i64] = Made.made(heap)
+///             list.as_mut_slice().sort()
+///             Sorted(list: list.move())
+///         }
+///     }
+export trait Made {
+    fn made(heap: Heap) -> Self
+            uses Random {
+        comptime if Self.is_enum {
+            let index = Random.below(Self.variants.len())
+            comptime for v in Self.variants {
+                if index == v.index {
+                    let value = v(comptime for f in v.fields { f.name: made[f.type](heap) })
+                    return value.move()
+                }
+            }
+            panic("a variant has an index below their count")
+        } else {
+            Self(comptime for f in Self.fields { f.name: made[f.type](heap) })
+        }
+    }
+}
+
+/// One of any type that has it.
+fn made[T: Made](heap: Heap) -> T
+        uses Random {
+    T.made(heap)
+}
+
+/// One value more, of a list and of a text: 7 times in 8, so there are 7 as often as not, and never for a zero.
+fn is_more() -> bool
+        uses Random {
+    Random.below(8_u8) != 0
+}
+
+impl Made for () {
+    fn made(heap: Heap)
+            uses Random { }
+}
+
+impl Made for bool {
+    fn made(heap: Heap) -> bool
+            uses Random {
+        Random.below(2_u8) == 1
+    }
+}
+
+/// How many bits it has, and then those, so a small number is as likely as a large one. Some one in ten is
+/// the largest there is, or the smallest.
+fn number[T]() -> T
+        uses Random {
+    comptime ZERO: T = T.wrapping_from(0_u8)
+    comptime IS_SIGNED = T.wrapping_from(-1_i8) < ZERO
+    comptime BITS = u64.from(ZERO.leading_zeros()) - if IS_SIGNED { 1 } else { 0 }
+    comptime MOST = 0xffff_ffff_ffff_ffff_u64 >> 64 - BITS
+    let size = Random.below(BITS + 1 + (BITS + 5) / 10)
+    if size == 0 {
+        return ZERO
+    }
+    let is_end = size > BITS
+    let magnitude = if is_end { MOST } else { Random.bits() & MOST >> BITS - size }
+    if !IS_SIGNED || Random.below(2_u8) == 0 {
+        T.wrapping_from(magnitude)
+    } else if is_end {
+        T.wrapping_from(!magnitude)
+    } else {
+        T.wrapping_from(0_u64.wrapping_sub(magnitude))
+    }
+}
+
+impl Made for u8 {
+    fn made(heap: Heap) -> u8
+            uses Random {
+        number()
+    }
+}
+
+impl Made for u16 {
+    fn made(heap: Heap) -> u16
+            uses Random {
+        number()
+    }
+}
+
+impl Made for u32 {
+    fn made(heap: Heap) -> u32
+            uses Random {
+        number()
+    }
+}
+
+impl Made for u64 {
+    fn made(heap: Heap) -> u64
+            uses Random {
+        number()
+    }
+}
+
+impl Made for usize {
+    fn made(heap: Heap) -> usize
+            uses Random {
+        number()
+    }
+}
+
+impl Made for i8 {
+    fn made(heap: Heap) -> i8
+            uses Random {
+        number()
+    }
+}
+
+impl Made for i16 {
+    fn made(heap: Heap) -> i16
+            uses Random {
+        number()
+    }
+}
+
+impl Made for i32 {
+    fn made(heap: Heap) -> i32
+            uses Random {
+        number()
+    }
+}
+
+impl Made for i64 {
+    fn made(heap: Heap) -> i64
+            uses Random {
+        number()
+    }
+}
+
+impl Made for isize {
+    fn made(heap: Heap) -> isize
+            uses Random {
+        number()
+    }
+}
+
+/// How a float is made: half are whole, and one in eight is none that a program expects.
+enum FloatKind { Usual(value: f64), Any, End }
+
+fn float_kind() -> FloatKind
+        uses Random {
+    let nth = Random.below(16_u8)
+    if nth == 15 {
+        FloatKind.End
+    } else if nth == 14 {
+        FloatKind.Any
+    } else {
+        let whole = f64.from(number[i32]())
+        FloatKind.Usual(if nth < 8 { whole } else { whole + Random.fraction() })
+    }
+}
+
+/// Of any size and with any fraction, and now and then an infinity or a NaN.
+impl Made for f64 {
+    fn made(heap: Heap) -> f64
+            uses Random {
+        comptime ENDS = [-0.0_f64, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 5e-324, 1.7976931348623157e308]
+        match float_kind() {
+            .Usual(value) => value,
+            .Any => f64_of(Random.bits()),
+            .End => ENDS[Random.below(ENDS.len())],
+        }
+    }
+}
+
+impl Made for f32 {
+    fn made(heap: Heap) -> f32
+            uses Random {
+        comptime ENDS = [-0.0_f32, 1.0 / 0.0, -1.0 / 0.0, 0.0 / 0.0, 1e-45, 3.4028235e38]
+        match float_kind() {
+            .Usual(value) => f32.from(value),
+            .Any => f32_of(u32.wrapping_from(Random.bits())),
+            .End => ENDS[Random.below(ENDS.len())],
+        }
+    }
+}
+
+/// Mostly one of a keyboard, from `a` on, and else any there is, those of few bytes as likely as the others.
+impl Made for char {
+    fn made(heap: Heap) -> char
+            uses Random {
+        // Those from the space to `~`.
+        comptime TYPED = 95_u32
+        if Random.below(4_u8) < 3 {
+            let after = Random.below(TYPED)
+            return char.from(0x20 + (0x61 - 0x20 + after) % TYPED)
+        }
+        // Without the surrogates, which are none.
+        comptime COUNT = 0x11_0000_u32 - 0x800
+        let nth = Random.below(COUNT) >> Random.below(21_u32)
+        char.from(if nth < 0xd800 { nth } else { nth + 0x800 })
+    }
+}
+
+impl Made for String {
+    fn made(heap: Heap) -> String
+            uses Random {
+        mut text = String.new(heap)
+        while is_more() {
+            text.append(char.made(heap))
+        }
+        text.move()
+    }
+}
+
+impl[T: Made] Made for Vec[T] {
+    fn made(heap: Heap) -> Vec[T]
+            uses Random {
+        mut list = Vec.new(heap)
+        while is_more() {
+            list.push(T.made(heap))
+        }
+        list.move()
+    }
+}
+
+impl[T: Made] Made for Deque[T] {
+    fn made(heap: Heap) -> Deque[T]
+            uses Random {
+        mut list = Deque.new(heap)
+        while is_more() {
+            list.push_back(T.made(heap))
+        }
+        list.move()
+    }
+}
+
+impl[T: Made] Made for Box[T] {
+    fn made(heap: Heap) -> Box[T]
+            uses Random {
+        Box.new(heap, T.made(heap))
+    }
+}
+
+/// `None` is the simplest.
+impl[T: Made] Made for Option[T] {
+    fn made(heap: Heap) -> Option[T]
+            uses Random {
+        if Random.below(4_u8) == 0 { None } else { Some(T.made(heap)) }
+    }
+}
+
+impl[T: Made, E: Made] Made for Result[T, E] { }
+
+impl[T: Made, comptime N: usize] Made for Array[T, N] {
+    fn made(heap: Heap) -> Array[T, N]
+            uses Random {
+        comptime SIZE = size_of[Array[T, N]]()
+        comptime ALIGN = align_of[Array[T, N]]()
+        // An array is written whole, and its values come one by one.
+        let room = heap.alloc(SIZE, ALIGN)
+        let first: *mut T = room.cast()
+        for at in 0..N {
+            let value = T.made(heap)
+            unsafe { first.add(at).write(value.move()) }
+        }
+        let whole: *Array[T, N] = room.cast()
+        unsafe {
+            let values = whole.read()
+            heap.free(room, SIZE, ALIGN)
+            values.move()
+        }
+    }
+}
+
+/// Gives zeros for good.
+@when(test)
+struct Zeros { }
+
+impl Random for Zeros {
+    fn bits(self: &Self) -> u64 {
+        0
+    }
+}
+
+@when(test)
+@derive(Made, Show)
+struct Order { id: u32, tags: Vec[String], is_paid: bool }
+
+@when(test)
+@derive(Made, Show)
+enum Sum { Number(value: i64), Add(left: Box[Sum], right: Box[Sum]), Nothing }
+
+/// The values of `T` made of one seed, `count` of them.
+@when(test)
+fn made_of[T: Made + Show](heap: Heap, seed: u64, count: usize) -> String {
+    mut list: Vec[T] = Vec.new(heap)
+    with Random = SeededRandom.new(seed) {
+        for _ in 0..count {
+            list.push(T.made(heap))
+        }
+    }
+    String.from(heap, list.move())
+}
+
+@when(test)
+fn simplest[T: Made + Show](heap: Heap) -> String {
+    with Random = Zeros() { String.from(heap, "${T.made(heap)}") }
+}
+
+test "zeros make the simplest value" fn(heap: Heap) {
+    assert(simplest[()](heap).as_str() == "()")
+    assert(simplest[bool](heap).as_str() == "false")
+    assert(simplest[i8](heap).as_str() == "0")
+    assert(simplest[u64](heap).as_str() == "0")
+    assert(simplest[f32](heap).as_str() == "0.0")
+    assert(simplest[f64](heap).as_str() == "0.0")
+    assert(simplest[char](heap).as_str() == "a")
+    assert(simplest[String](heap).as_str() == "")
+    assert(simplest[Vec[u8]](heap).as_str() == "[]")
+    assert(simplest[Deque[u8]](heap).as_str() == "[]")
+    assert(simplest[Option[u8]](heap).as_str() == "None")
+    assert(simplest[Result[u8, char]](heap).as_str() == "Ok(0)")
+    assert(simplest[Array[Box[char], 2]](heap).as_str() == "['a', 'a']")
+    assert(simplest[Array[String, 0]](heap).as_str() == "[]")
+    assert(simplest[Order](heap).as_str() == "Order(id: 0, tags: [], is_paid: false)")
+    assert(simplest[Sum](heap).as_str() == "Number(0)")
+}
+
+test "a seed makes the same values for good" fn(heap: Heap) {
+    assert(made_of[bool](heap, 8, 4).as_str() == "[false, true, true, false]")
+    assert(made_of[i8](heap, 8, 12).as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
+    assert(made_of[u8](heap, 8, 8).as_str() == "[1, 20, 0, 255, 3, 0, 4, 6]")
+    assert(made_of[i16](heap, 8, 8).as_str() == "[-1, 32767, 0, -154, 3, 102, -781, 3]")
+    assert(made_of[u16](heap, 8, 8).as_str() == "[1, 180, 0, 8346, 108, 356, 6, 20]")
+    assert(
+        made_of[i32](heap, 8, 8).as_str() ==
+            "[-2147483648, 900532, 120363, -1013868, 13, 2147483647, 1621, -234468]",
+    )
+    assert(made_of[u32](heap, 8, 8).as_str() == "[4028417, 7604, 16, 154, 108, 14270308, 102, 20]")
+    assert(
+        made_of[i64](heap, 8, 8).as_str() ==
+            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -9561234452, 9223372036854775807, -234468]",
+    )
+    assert(
+        made_of[u64](heap, 8, 8).as_str() ==
+            "[1, 48564, 18446744073709551615, 11, 36714155671795715, 19824985172258675, 952109, 2243727769574]",
+    )
+    assert(
+        made_of[isize](heap, 8, 8).as_str() ==
+            "[-1199405057, 15381947696330, -336922071736474, 962419, 9223372036854775807, -9561234452, 9223372036854775807, -234468]",
+    )
+    assert(
+        made_of[usize](heap, 8, 8).as_str() ==
+            "[1, 48564, 18446744073709551615, 11, 36714155671795715, 19824985172258675, 952109, 2243727769574]",
+    )
+    assert(
+        made_of[f32](heap, 8, 20).as_str() ==
+            "[98991620.0, 120363.08, -638819.8, -29453.0, -234467.66, 12616834.0, -5533543.0, 79.12746, 80496.0, 2147483600.0, -397.74768, 1209.0, 3.0, 2147483600.0, 7.3805593e21, -257211.14, -1556986.4, 0.46612805, inf, -33.0]",
+    )
+    assert(
+        made_of[f64](heap, 8, 20).as_str() ==
+            "[98991617.0, 120363.08011527837, -638819.8048371964, -29453.0, -234467.6497496972, 12616834.0, -5533542.970502785, 79.12745477206279, 80496.0, 2147483647.405718, -397.7476758749651, 1209.0, 3.0, 2147483647.0, -1.976830434864703e127, -257211.1350702161, -1556986.3518650685, 0.4661280428154684, inf, -33.0]",
+    )
+    assert(
+        made_of[char](heap, 8, 20).as_str() ==
+            "[',', '`', 'E', 'উ', 'W', 'f', 'y', '|', 'R', '!', 'H', '|', 'A', '\\'', 'ᬶ', 'h', 'j', '}', 'q', '\\0']",
+    )
+    assert(
+        made_of[String](heap, 9, 4).as_str() ==
+            "[\"i\", \"}(\", \"1DS-loșuUbq[\\u{2}Vsy@d`\\u{80}\", \"㰭seT\"]",
+    )
+    assert(
+        made_of[Vec[u8]](heap, 9, 4).as_str() ==
+            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 177, 38, 7, 25]]",
+    )
+    assert(
+        made_of[Deque[u8]](heap, 9, 4).as_str() ==
+            "[[54], [0, 9, 1, 1, 0, 12, 0, 1, 83, 2, 116], [5, 0, 9, 0], [27, 0, 28, 3, 1, 255, 177, 38, 7, 25]]",
+    )
+    assert(
+        made_of[Option[u8]](heap, 9, 9).as_str() ==
+            "[None, Some(96), Some(0), None, Some(115), None, Some(0), Some(5), None]",
+    )
+    assert(made_of[Result[u8, char]](heap, 9, 4).as_str() == "[Ok(54), Ok(0), Ok(9), Err('@')]")
+    assert(made_of[Array[Box[u8], 2]](heap, 9, 3).as_str() == "[[98, 96], [0, 61], [115, 1]]")
+    assert(
+        made_of[Order](heap, 9, 1).as_str() ==
+            "[Order(id: 2, tags: [\"\", \"k򕦠rUKS-loșuUbq[\\u{2}Vsy@d`\\u{80}\", \"(seT\", \"[/\", \"v(\", \"~j{\"], is_paid: true)]",
+    )
+    assert(
+        made_of[Sum](heap, 9, 9).as_str() ==
+            "[Add(left: Add(left: Number(1953), right: Number(-25574286877033)), right: Add(left: Number(-1576322714416508), right: Nothing)), Nothing, Number(371381784842995146), Number(-1836463957151530), Nothing, Add(left: Number(-83), right: Number(-11246)), Nothing, Nothing, Add(left: Add(left: Nothing, right: Number(763996)), right: Nothing)]",
+    )
+}
+
+/// Each number of `u8` comes, a small one and the ends far more than the others.
+test "a small number is as likely as a large one" fn(heap: Heap) {
+    mut counts: Array[u32, 256] = Array.filled(0)
+    with Random = SeededRandom.new(1) {
+        for _ in 0..90_000_u32 {
+            counts[usize.from(u8.made(heap))] += 1
+        }
+    }
+    assert(counts.iter().all(|count| *count > 0))
+    // Each count of bits from 0 to 8 comes 9,000 times, and the end as often. A 0 is all of no bit, 1/2 of one,
+    // 1/4 of two, ..., some 9000 * (2 - 1/256) = 17,965, a 200 is 1/256 of 8 bits, 35, and a 255 is the end too, 9,035.
+    assert(counts[0] == 17931)
+    assert(counts[200] == 42)
+    assert(counts[255] == 9093)
+}
+
+test "each kind of a float and of a character comes" fn(heap: Heap) {
+    mut nans = 0_u32
+    mut infinite = 0_u32
+    mut whole = 0_u32
+    mut negative = 0_u32
+    // How many characters are of so many bytes.
+    mut lens = [0_u32, 0, 0, 0]
+    with Random = SeededRandom.new(1) {
+        for _ in 0..16_000_u32 {
+            let value = f64.made(heap)
+            nans += if value != value { 1 } else { 0 }
+            infinite += if value.abs() == 1.0 / 0.0 { 1 } else { 0 }
+            whole += if value.trunc() == value { 1 } else { 0 }
+            negative += if value < 0.0 { 1 } else { 0 }
+            lens[String.from(heap, char.made(heap)).len() - 1] += 1
+        }
+    }
+    // A sixteenth is an end, of which each is one of six: some 167 are a NaN and 333 infinite.
+    assert(nans == 166)
+    assert(infinite == 332)
+    // Half are made so, and so are 4 of the 6 ends, 667, and half of those of any bits, 500, as they are past 2^53.
+    assert(whole == 9153)
+    assert(negative == 7330)
+    // Three in four are of a keyboard.
+    assert(lens == [13611, 810, 961, 618])
+}

@@ -10,3 +10,8 @@
 - **Under QEMU's user mode no file opens for reading.** `std` tells a file from a folder on Linux by a `getdents64` with room for 0 bytes, to which
   `qemu-aarch64` answers `ENOMEM` for a file too, where the kernel answers `ENOTDIR`. So each file is `IsAFolder`: `tests/run/files.hype` prints
   nothing, and the compiler built for `aarch64-linux` says `package.hype: error: is a folder`.
+- **A function of a trait is not found through a type whose defaulted parameter is left out.** With `trait Made { fn made(heap: Heap) -> Self }`
+  implemented for `Vec[T]`, `Vec[u8].made(heap)` is "`Vec` has no method `made`", where `Vec[u8, Heap].made(heap)` and `let list: Vec[u8] =
+  Made.made(heap)` are taken. `DESIGN.md` says that an argument left out in an expression is inferred.
+- **A `return` of a loop's variant is refused where the enum is a `Result`.** In a trait's default body, `return v(comptime for f in v.fields { … })`
+  within `comptime for v in Self.variants` is "an error is returned by `fail`, as `fail e` in place of `Err(e)`" in the impl for `Result[T, E]`.
