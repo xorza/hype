@@ -1,0 +1,387 @@
+//! Keys that two sides agree on in the open, by the elliptic curves X25519, P-256 and P-384. Each side makes a key, sends
+//! the public one, and has the same secret of its own and the other's.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdh/ecdh.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdh/nist.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdh/x25519.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ecdh/ecdh.go
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.mem.wipe
+use core.ops.Destroy
+use core.panic.assert
+use edwards25519.field.Element
+use key_bytes.KeyBytes
+use nistec.Point
+use nistec.p256.P256Point
+use nistec.p384.P384Point
+use std.bench.Bench
+use std.random.Random
+use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
+use test_data.{hex, some, unhex}
+
+@derive(Copy, Eq)
+export enum Curve { X25519, P256, P384 }
+
+/// What the other side is sent.
+@derive(Copy)
+export struct PublicKey { curve: Curve, key: KeyBytes }
+
+/// What nobody is sent.
+export struct PrivateKey { curve: Curve, key: KeyBytes, public_key: PublicKey }
+
+/// What the two sides share, for a key to be derived of. It is no key itself, as its bits are not each as likely 1 as 0.
+export struct SharedSecret { bytes: KeyBytes }
+
+impl PublicKey {
+    /// The key that the other side sent, or `None` where it is none.
+    ///
+    /// For NIST curves, this decodes an uncompressed point according to SEC 1, Version 2.0, Section 2.3.4. Compressed
+    /// encodings and the point at infinity are rejected.
+    ///
+    /// For X25519, this only checks the length. Adversarially selected public keys can cause `ecdh` to give `None`.
+    export fn from_bytes(curve: Curve, key: &[u8]) -> Option[PublicKey] {
+        let valid = match curve {
+            .X25519 => key.len() == 32,
+            .P256 => is_point[P256Point](key),
+            .P384 => is_point[P384Point](key),
+        }
+        if valid { Some(PublicKey(curve:, key: KeyBytes.from_slice(key))) } else { None }
+    }
+
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.key.as_slice()
+    }
+
+    export fn curve(self: &Self) -> Curve {
+        self.curve
+    }
+}
+
+impl PrivateKey {
+    export fn generate(curve: Curve) -> PrivateKey
+            uses Random {
+        loop {
+            mut key = Array[u8, 48].filled(0)
+            let key = &mut key[..scalar_len(curve)]
+            Random.fill(key)
+            // The chance of a key that is not below the curve's order is negligible.
+            if PrivateKey.from_bytes(curve, key) is Some(private_key) {
+                return private_key.move()
+            }
+        }
+    }
+
+    /// The key of these bytes, or `None` where they are none.
+    ///
+    /// For NIST curves, this follows SEC 1, Version 2.0, Section 2.3.6, which amounts to decoding the bytes as a fixed length
+    /// big endian integer and checking that the result is lower than the order of the curve. The zero private key is also
+    /// rejected, as the encoding of the corresponding public key would be irregular.
+    ///
+    /// For X25519, this only checks the scalar length.
+    export fn from_bytes(curve: Curve, key: &[u8]) -> Option[PrivateKey] {
+        if key.len() != scalar_len(curve) {
+            return None
+        }
+        let public_key = match curve {
+            .X25519 => {
+                // We don't check for the all-zero public key here because the scalar is never zero because of clamping, and
+                // the basepoint is not the identity in the prime-order subgroup(s).
+                mut basepoint = Array[u8, 32].filled(0)
+                basepoint[0] = 9
+                KeyBytes.from_slice(&x25519_scalar_mult(key, &basepoint))
+            },
+            .P256 => public_key_of[P256Point](key)?,
+            .P384 => public_key_of[P384Point](key)?,
+        }
+        Some(
+            PrivateKey(
+                curve:,
+                key: KeyBytes.from_slice(key),
+                public_key: PublicKey(curve:, key: public_key),
+            ),
+        )
+    }
+
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.key.as_slice()
+    }
+
+    export fn public_key(self: &Self) -> &PublicKey {
+        &self.public_key
+    }
+
+    /// What this side shares with the one that has the private key of `remote`, or `None` where that is of another curve, or
+    /// was made by an attacker so that the secret is known.
+    export fn ecdh(self: &Self, remote: &PublicKey) -> Option[SharedSecret] {
+        if self.curve != remote.curve {
+            return None
+        }
+        let bytes = match self.curve {
+            .X25519 => {
+                mut point = Array[u8, 32].filled(0)
+                point.as_mut_slice().copy_from(remote.as_bytes())
+                let out = x25519_scalar_mult(self.as_bytes(), &point)
+                if is_zero(&out) {
+                    return None // low order point
+                }
+                KeyBytes.from_slice(&out)
+            },
+            .P256 => shared_secret[P256Point](self.as_bytes(), remote.as_bytes())?,
+            .P384 => shared_secret[P384Point](self.as_bytes(), remote.as_bytes())?,
+        }
+        Some(SharedSecret(bytes:))
+    }
+}
+
+impl SharedSecret {
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
+
+impl Destroy for SharedSecret {
+    fn destroy(self: &mut Self) {
+        wipe(self.bytes.as_mut_slice())
+    }
+}
+
+fn scalar_len(curve: Curve) -> usize {
+    match curve {
+        .X25519 | .P256 => 32,
+        .P384 => 48,
+    }
+}
+
+fn is_point[P: Point](key: &[u8]) -> bool {
+    // Reject the point at infinity and compressed encodings.
+    //
+    // from_bytes checks that x and y are in the interval [0, p - 1], and that the point is on the curve. Along with the
+    // rejection of the point at infinity (the identity element), this fulfills the requirements of NIST SP 800-56A Rev. 3,
+    // Section 5.6.2.3.4.
+    key.len() > 0 && key[0] == 4 && P.from_bytes(key) is Some(_)
+}
+
+fn public_key_of[P: Point](key: &[u8]) -> Option[KeyBytes] {
+    // SP 800-56A Rev. 3, Section 5.6.1.2.2 checks that c <= n – 2 and then returns d = c + 1. Note that it follows that
+    // 0 < d < n. Equivalently, we check that 0 < d < n, and return d.
+    if is_zero(key) || constant_time_less_or_eq_bytes(P.order(), key) == 1 {
+        return None
+    }
+    let public_key = P.scalar_base_mult(key).bytes()
+    // The encoding of the identity is a single 0x00 byte. This is unreachable because the only scalar that generates the
+    // identity is zero, which is rejected above.
+    assert(public_key.as_slice().len() > 1)
+    Some(public_key)
+}
+
+/// This applies the Shared Secret Computation of the Ephemeral Unified Model scheme specified in NIST SP 800-56A Rev. 3,
+/// Section 6.1.2.2.
+fn shared_secret[P: Point](key: &[u8], peer: &[u8]) -> Option[KeyBytes] {
+    // from_bytes checks that (x, y) are reduced modulo p, and that they are on the curve, performing Steps 2-3 of
+    // Section 5.6.2.3.4. The public key was made only where it is not the identity element, which is Step 1.
+    //
+    // bytes_x checks that the result is not the identity element, and returns the x-coordinate of the result, performing
+    // Steps 2-5 of Section 5.7.1.2.
+    P.from_bytes(peer)?.scalar_mult(key).bytes_x()
+}
+
+fn x25519_scalar_mult(scalar: &[u8], point: &Array[u8, 32]) -> Array[u8, 32] {
+    mut e = Array[u8, 32].filled(0)
+    e.as_mut_slice().copy_from(scalar)
+    e[0] &= 248
+    e[31] &= 127
+    e[31] |= 64
+
+    let x1 = Element.from_bytes(point)
+    mut x2 = Element.one()
+    mut z2 = Element.zero()
+    mut x3 = x1
+    mut z3 = Element.one()
+
+    mut swap = 0_u64
+    mut pos = 255_usize
+    while pos > 0 {
+        pos -= 1
+        let b = u64.from((e[pos / 8] >> u8.wrapping_from(pos & 7)) & 1)
+        swap ^= b
+        x2.swap(&mut x3, swap)
+        z2.swap(&mut z3, swap)
+        swap = b
+
+        mut tmp0 = x3.subtract(&z3)
+        mut tmp1 = x2.subtract(&z2)
+        x2 = x2.add(&z2)
+        z2 = x3.add(&z3)
+        z3 = tmp0.multiply(&x2)
+        z2 = z2.multiply(&tmp1)
+        tmp0 = tmp1.square()
+        tmp1 = x2.square()
+        x3 = z3.add(&z2)
+        z2 = z3.subtract(&z2)
+        x2 = tmp1.multiply(&tmp0)
+        tmp1 = tmp1.subtract(&tmp0)
+        z2 = z2.square()
+
+        z3 = tmp1.mult_32(121_666)
+        x3 = x3.square()
+        tmp0 = tmp0.add(&z3)
+        z3 = x1.multiply(&z2)
+        z2 = tmp1.multiply(&tmp0)
+    }
+
+    x2.swap(&mut x3, swap)
+    z2.swap(&mut z3, swap)
+
+    x2.multiply(&z2.invert()).bytes()
+}
+
+/// Whether `x` is all zeroes, in constant time.
+fn is_zero(x: &[u8]) -> bool {
+    mut acc = 0_u8
+    for b in x {
+        acc |= *b
+    }
+    acc == 0
+}
+
+test "the vectors of NIST and of RFC 7748" fn(heap: Heap)
+        uses Random {
+    for (curve:, private_key:, public_key:, peer:, shared:) in &[
+        (
+            curve: Curve.P256,
+            private_key: "7d7dc5f71eb29ddaf80d6214632eeae03d9058af1fb6d22ed80badb62bc1a534",
+            public_key:
+                "04ead218590119e8876b29146ff89ca61770c4edbbf97d38ce385ed281d8a6b23028af61281fd35e2fa7002523acc85a429cb06ee6648325389f59edfce1405141",
+            peer:
+                "04700c48f77f56584c5cc632ca65640db91b6bacce3a4df6b42ce7cc838833d287db71e509e3fd9b060ddb20ba5c51dcc5948d46fbf640dfe0441782cab85fa4ac",
+            shared: "46fc62106420ff012e54a434fbdd2d25ccc5852060561e68040dd7778997bd7b",
+        ),
+        (
+            curve: Curve.P384,
+            private_key:
+                "3cc3122a68f0d95027ad38c067916ba0eb8c38894d22e1b15618b6818a661774ad463b205da88cf699ab4d43c9cf98a1",
+            public_key:
+                "049803807f2f6d2fd966cdd0290bd410c0190352fbec7ff6247de1302df86f25d34fe4a97bef60cff548355c015dbb3e5fba26ca69ec2f5b5d9dad20cc9da711383a9dbe34ea3fa5a2af75b46502629ad54dd8b7d73a8abb06a3a3be47d650cc99",
+            peer:
+                "04a7c76b970c3b5fe8b05d2838ae04ab47697b9eaf52e764592efda27fe7513272734466b400091adbf2d68c58e0c50066ac68f19f2e1cb879aed43a9969b91a0839c4c38a49749b661efedf243451915ed0905a32b060992b468c64766fc8437a",
+            shared:
+                "5f9d29dc5e31a163060356213669c8ce132e22f57c9a04f40ba7fcead493b457e5621e766c40a2e3d4d6a04b25e533f1",
+        ),
+        (
+            curve: Curve.X25519,
+            private_key: "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+            public_key: "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+            peer: "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+            shared: "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        ),
+    ] {
+        let key = some(PrivateKey.from_bytes(*curve, unhex(heap, *private_key).as_slice()))
+        assert(hex(heap, key.as_bytes()).as_str() == *private_key)
+        assert(hex(heap, key.public_key().as_bytes()).as_str() == *public_key)
+        assert(key.public_key().curve() == *curve)
+        let peer = some(PublicKey.from_bytes(*curve, unhex(heap, *peer).as_slice()))
+        assert(hex(heap, some(key.ecdh(&peer)).as_bytes()).as_str() == *shared)
+
+        for other in &[Curve.X25519, Curve.P256, Curve.P384] {
+            let other = PrivateKey.generate(*other)
+            assert(key.ecdh(other.public_key()) is None || other.public_key().curve() == *curve)
+        }
+    }
+}
+
+test "X25519 a thousand times over, by RFC 7748" fn(heap: Heap) {
+    mut k = Array[u8, 32].filled(0)
+    k[0] = 9
+    mut u = k
+    for round in 0..1000_u32 {
+        let next = x25519_scalar_mult(&k, &u)
+        u = k
+        k = next
+        if round == 0 {
+            assert(
+                hex(heap, &k).as_str() ==
+                    "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079",
+            )
+        }
+    }
+    assert(
+        hex(heap, &k).as_str() ==
+            "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51",
+    )
+}
+
+test "both sides have the same secret" fn(heap: Heap)
+        uses Random {
+    for curve in &[Curve.X25519, Curve.P256, Curve.P384] {
+        let a = PrivateKey.generate(*curve)
+        let b = PrivateKey.generate(*curve)
+        assert(a.as_bytes() != b.as_bytes())
+        let ab = some(a.ecdh(b.public_key()))
+        assert(ab.as_bytes() == some(b.ecdh(a.public_key())).as_bytes())
+        assert(ab.as_bytes().len() == scalar_len(*curve))
+    }
+}
+
+test "a key that is none is refused" fn(heap: Heap)
+        uses Random {
+    for (curve:, order:) in &[
+        (
+            curve: Curve.P256,
+            order: "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+        ),
+        (
+            curve: Curve.P384,
+            order:
+                "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973",
+        ),
+    ] {
+        let curve = *curve
+        mut key = unhex(heap, *order)
+        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        let last = key.len() - 1
+        key[last] += 1
+        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        key[last] -= 2
+        let minus_one = some(PrivateKey.from_bytes(curve, key.as_slice()))
+        assert(PrivateKey.from_bytes(curve, &key[1..]) is None)
+        for byte in key.as_mut_slice() {
+            *byte = 0
+        }
+        assert(PrivateKey.from_bytes(curve, key.as_slice()) is None)
+        key[last] = 1
+        let one = some(PrivateKey.from_bytes(curve, key.as_slice()))
+
+        // The generator, and minus it, of the same x.
+        mut point = KeyBytes.from_slice(one.public_key().as_bytes())
+        assert(
+            one.public_key().as_bytes()[1..key.len() + 1] ==
+                minus_one.public_key().as_bytes()[1..key.len() + 1],
+        )
+        assert(one.public_key().as_bytes() != minus_one.public_key().as_bytes())
+
+        assert(PublicKey.from_bytes(curve, point.as_slice()) is Some(_))
+        assert(PublicKey.from_bytes(curve, &point.as_slice()[..key.len() * 2]) is None)
+        point.as_mut_slice()[key.len() * 2] ^= 1
+        assert(PublicKey.from_bytes(curve, point.as_slice()) is None)
+        assert(PublicKey.from_bytes(curve, &[0]) is None)
+        assert(PublicKey.from_bytes(curve, &[]) is None)
+
+        // Compressed, which the curve takes and an exchange of keys does not.
+        point.as_mut_slice()[0] = 2
+        assert(PublicKey.from_bytes(curve, &point.as_slice()[..key.len() + 1]) is None)
+    }
+
+    let key = PrivateKey.generate(Curve.X25519)
+    assert(PrivateKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
+    assert(PublicKey.from_bytes(Curve.X25519, &key.as_bytes()[1..]) is None)
+    let low_order = some(PublicKey.from_bytes(Curve.X25519, &Array[u8, 32].filled(0)))
+    assert(key.ecdh(&low_order) is None)
+}
+
+bench "X25519 shares a secret" fn(heap: Heap, bench: Bench) {
+    let scalar = Array[u8, 32].filled(0x5a)
+    bench.run(|| x25519_scalar_mult(&scalar, &scalar))
+}

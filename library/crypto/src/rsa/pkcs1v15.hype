@@ -1,0 +1,101 @@
+//! The padding of RSASSA-PKCS1-v1.5.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/rsa/pkcs1v15.go
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+
+/// The hash that a digest is of, which a signature of PKCS #1 v1.5 names.
+@derive(Copy, Eq)
+export enum HashName {
+    Sha224,
+    Sha256,
+    Sha384,
+    Sha512,
+    Sha512_224,
+    Sha512_256,
+    Sha3_224,
+    Sha3_256,
+    Sha3_384,
+    Sha3_512,
+}
+
+impl HashName {
+    /// The bytes of a digest.
+    export fn size(self: Self) -> usize {
+        match self {
+            .Sha224 | .Sha512_224 | .Sha3_224 => 28,
+            .Sha256 | .Sha512_256 | .Sha3_256 => 32,
+            .Sha384 | .Sha3_384 => 48,
+            .Sha512 | .Sha3_512 => 64,
+        }
+    }
+
+    /// ASN1 DER structures:
+    ///
+    ///     DigestInfo ::= SEQUENCE {
+    ///       digestAlgorithm AlgorithmIdentifier,
+    ///       digest OCTET STRING
+    ///     }
+    ///
+    /// We don't use an ASN1 encoder. Rather, we make a prefix of the digest value that makes a valid ASN1 DER string with
+    /// the correct contents.
+    fn prefix(self: Self) -> Array[u8, PREFIX_LEN] {
+        // The last number of 2.16.840.1.101.3.4.2, NIST's hash algorithms.
+        let id = match self {
+            .Sha256 => 1_u8,
+            .Sha384 => 2,
+            .Sha512 => 3,
+            .Sha224 => 4,
+            .Sha512_224 => 5,
+            .Sha512_256 => 6,
+            .Sha3_224 => 7,
+            .Sha3_256 => 8,
+            .Sha3_384 => 9,
+            .Sha3_512 => 10,
+        }
+        let size = u8.from(self.size())
+        [
+            0x30,
+            17 + size,
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x60,
+            0x86,
+            0x48,
+            0x01,
+            0x65,
+            0x03,
+            0x04,
+            0x02,
+            id,
+            0x05,
+            0x00,
+            0x04,
+            size,
+        ]
+    }
+}
+
+comptime PREFIX_LEN = 19_usize
+
+/// Writes what is signed for the digest `hashed` over `em`, which is as long as the modulus.
+pub fn pkcs1v15_construct_em(hash: HashName, hashed: &[u8], em: &mut [u8]) {
+    assert(hashed.len() == hash.size())
+
+    // EM = 0x00 || 0x01 || PS || 0x00 || T
+    let k = em.len()
+    let t = k - PREFIX_LEN - hashed.len()
+    assert(t >= 2 + 8 + 1)
+    em[0] = 0
+    em[1] = 1
+    for byte in &mut em[2..t - 1] {
+        *byte = 0xff
+    }
+    em[t - 1] = 0
+    (&mut em[t..t + PREFIX_LEN]).copy_from(&hash.prefix())
+    (&mut em[t + PREFIX_LEN..]).copy_from(hashed)
+}

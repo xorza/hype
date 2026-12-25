@@ -1,14 +1,16 @@
 //! Runs each function that takes a secret, with the secret marked.
 
 use core.alloc.Heap
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.vec.Vec
 use crypto.aead.Aead
 use crypto.chacha20poly1305.ChaCha20Poly1305
+use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
-use crypto.{hkdf, sha256, sha3, sha512}
 use crypto.hmac.Hmac
-use marks.{is_under_valgrind, public, secret, told}
+use crypto.rsa.pkcs1v15.HashName
+use marks.{is_under_valgrind, public, secret, secret_part, told}
+use rsa_key.{RSA_KEY, SECRETS_START}
 use std.out.Out
 
 fn main(heap: Heap)
@@ -18,6 +20,14 @@ fn main(heap: Heap)
     by_hash(sha512.Digest.new384())
     by_hash(sha3.Digest.new256())
     by_cipher(heap, &ChaCha20Poly1305.new(&secret(Array.filled(1))))
+    for curve in &[ecdh.Curve.X25519, ecdh.Curve.P256, ecdh.Curve.P384] {
+        by_agreement(*curve)
+    }
+    by_ecdsa(ecdsa.Curve.P256, &secret(Array[u8, 32].filled(5)))
+    by_ecdsa(ecdsa.Curve.P384, &secret(Array[u8, 48].filled(5)))
+    by_ed25519()
+    by_mlkem()
+    by_rsa()
     Out.print("every function ran")
 }
 
@@ -56,4 +66,58 @@ fn by_cipher(heap: Heap, cipher: &dyn Aead) {
         assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2, 3]) is Ok(_))
         assert(cipher.open(&nonce, text.as_mut_slice(), &tag, &[1, 2]) is Err(_))
     }
+}
+
+fn by_agreement(curve: ecdh.Curve) {
+    let len = if curve == ecdh.Curve.P384 { 48_usize } else { 32 }
+    let other = ecdh_key(curve, &Array[u8, 48].filled(7)[..len])
+    let key = ecdh_key(curve, &secret(Array[u8, 48].filled(5))[..len])
+    assert(key.ecdh(other.public_key()) is Some(_))
+}
+
+fn ecdh_key(curve: ecdh.Curve, scalar: &[u8]) -> ecdh.PrivateKey {
+    ecdh.PrivateKey.from_bytes(curve, scalar) else { panic("the scalar is below the order") }
+}
+
+fn by_ecdsa(curve: ecdsa.Curve, scalar: &[u8]) {
+    let digest = Array[u8, 32].filled(3)
+    let key = ecdsa.PrivateKey.from_bytes(curve, scalar) else {
+        panic("the scalar is below the order")
+    }
+    key.sign_deterministic(sha256.Digest.new(), &digest).drop()
+}
+
+fn by_ed25519() {
+    ed25519.PrivateKey.from_seed(&secret(Array.filled(5))).sign(&[1, 2, 3]).drop()
+}
+
+fn by_mlkem() {
+    let key = mlkem.DecapsulationKey.from_seed(&secret(Array.filled(5)))
+    mut public_key = key.encapsulation_key().bytes()
+    public(&mut public_key)
+    let public_key = mlkem.EncapsulationKey.from_bytes(&public_key) else { panic("the key is one") }
+    mut ciphertext = public_key.encapsulate_with(&secret(Array.filled(6))).ciphertext
+    public(&mut ciphertext)
+    key.decapsulate(&ciphertext).drop()
+    // One that was not made for the key takes the same way.
+    ciphertext[0] ^= 1
+    key.decapsulate(&ciphertext).drop()
+}
+
+fn by_rsa() {
+    mut der = RSA_KEY
+    // The numbers after the modulus and the exponent, with the bytes that tell how long each is left public.
+    mut at = SECRETS_START
+    while at < der.len() {
+        let is_long = der[at + 1] & 0x80 != 0
+        let header = if is_long { 2 + usize.from(der[at + 1] & 0x7f) } else { 2 }
+        mut len = if is_long { 0_usize } else { usize.from(der[at + 1]) }
+        for byte in &der[at + 2..at + header] {
+            len = len << 8 | usize.from(*byte)
+        }
+        secret_part(&mut der[at + header..at + header + len])
+        at += header + len
+    }
+    let key = rsa.PrivateKey.from_der(&der) else { panic("the key is one") }
+    assert(key.sign_pkcs1v15(HashName.Sha256, &Array[u8, 32].filled(3)) is Some(_))
 }

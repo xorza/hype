@@ -1,0 +1,203 @@
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/scalar.go
+
+use bits.sub_64
+use byteorder.le_u64
+use core.marker.Copy
+use core.panic.assert
+use edwards25519.scalar_fiat.{
+    fiat_scalar_add, fiat_scalar_from_bytes, fiat_scalar_from_montgomery, fiat_scalar_mul,
+    fiat_scalar_to_bytes, fiat_scalar_to_montgomery,
+}
+
+/// An integer modulo
+///
+///     l = 2²⁵² + 27742317777372353535851937790883648493
+///
+/// which is the prime order of the edwards25519 group.
+@derive(Copy)
+pub struct Scalar {
+    /// The scalar in the Montgomery domain, in the format of the fiat-crypto implementation.
+    s: Array[u64, 4],
+}
+
+/// 2¹⁶⁸ and 2³³⁶ modulo l, little-endian 4-limb values in the 2²⁵⁶ Montgomery domain.
+comptime SCALAR_TWO_168 = Scalar(
+    s: [0x5b8ab432eac74798, 0x38afddd6de59d5d7, 0xa2c131b399411b7c, 0x6329a7ed9ce5a30],
+)
+
+comptime SCALAR_TWO_336 = Scalar(
+    s: [0xbd3d108e2b35ecc5, 0x5c3a3718bdf9c90b, 0x63aa97a331b4f2ee, 0x3d217f5be65cb5c],
+)
+
+/// l - 1 in little endian.
+pub comptime SCALAR_MINUS_ONE_BYTES: Array[u8, 32] = [
+    236, 211, 245, 92, 26, 99, 18, 88, 214, 156, 247, 162, 222, 249, 222, 20, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 16,
+]
+
+impl Scalar {
+    /// It * y + z mod l.
+    pub fn multiply_add(self: &Self, y: &Scalar, z: &Scalar) -> Scalar {
+        self.multiply(y).add(z)
+    }
+
+    pub fn add(self: &Self, y: &Scalar) -> Scalar {
+        Scalar(s: fiat_scalar_add(&self.s, &y.s))
+    }
+
+    pub fn multiply(self: &Self, y: &Scalar) -> Scalar {
+        Scalar(s: fiat_scalar_mul(&self.s, &y.s))
+    }
+
+    /// x mod l, where x is a 64-byte little-endian integer.
+    ///
+    /// It gives a uniformly distributed value of 64 uniformly distributed random bytes.
+    pub fn from_uniform_bytes(x: &Array[u8, 64]) -> Scalar {
+        // We have a value x of 512 bits, but our fiat_scalar_from_bytes function expects an input lower than l, which is a
+        // little over 252 bits.
+        //
+        // Instead of writing a reduction function that operates on wider inputs, we can interpret x as the sum of three
+        // shorter values a, b, and c.
+        //
+        //    x = a + b * 2¹⁶⁸ + c * 2³³⁶  mod l
+        //
+        // We then precompute 2¹⁶⁸ and 2³³⁶ modulo l, and perform the reduction with two multiplications and two additions.
+        from_short_bytes(&x[..21])
+            .add(&from_short_bytes(&x[21..42]).multiply(&SCALAR_TWO_168))
+            .add(&from_short_bytes(&x[42..]).multiply(&SCALAR_TWO_336))
+    }
+
+    /// The scalar of a 32-byte little-endian encoding, or `None` where it is not the canonical one.
+    pub fn from_canonical_bytes(x: &Array[u8, 32]) -> Option[Scalar] {
+        if !is_reduced(x) {
+            return None
+        }
+        Some(Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(x))))
+    }
+
+    /// The scalar of `x` with the buffer pruning described in RFC 8032, Section 5.1.5 (also known as clamping).
+    ///
+    /// Note that since Scalar values are always reduced modulo the prime order of the curve, the resulting value will not
+    /// preserve any of the cofactor-clearing properties that clamping is meant to provide. It will however work as expected
+    /// as long as it is applied to points on the prime order subgroup, like in Ed25519. In fact, it is lost to history why
+    /// RFC 8032 adopted the irrelevant RFC 7748 clamping, but it is now required for compatibility.
+    pub fn from_bytes_with_clamping(x: &[u8]) -> Scalar {
+        // The description above omits the purpose of the high bits of the clamping for brevity, but those are also lost to
+        // reductions, and are also irrelevant to edwards25519 as they protect against a specific implementation bug that was
+        // once observed in a generic Montgomery ladder.
+        //
+        // We need to use the wide reduction from from_uniform_bytes, since clamping sets the 2²⁵⁴ bit, making the value
+        // higher than the order.
+        mut wide_bytes = Array[u8, 64].filled(0)
+        (&mut wide_bytes[..32]).copy_from(x)
+        wide_bytes[0] &= 248
+        wide_bytes[31] &= 63
+        wide_bytes[31] |= 64
+        Scalar.from_uniform_bytes(&wide_bytes)
+    }
+
+    /// The canonical 32-byte little-endian encoding.
+    pub fn bytes(self: &Self) -> Array[u8, 32] {
+        fiat_scalar_to_bytes(&fiat_scalar_from_montgomery(&self.s))
+    }
+
+    /// A width-w non-adjacent form for this scalar. `w` must be between 2 and 8.
+    pub fn non_adjacent_form(self: &Self, w: usize) -> Array[i8, 256] {
+        // This implementation is adapted from the one in curve25519-dalek and is documented there:
+        // https://github.com/dalek-cryptography/curve25519-dalek/blob/f630041af28e9a405255f98a8a93adca18e4315b/src/scalar.rs#L800-L871
+        let b = self.bytes()
+        assert(b[31] <= 127)
+        assert(w >= 2)
+        assert(w <= 8)
+
+        mut naf = Array[i8, 256].filled(0)
+        mut digits = Array[u64, 5].filled(0)
+        for i in 0..4_usize {
+            digits[i] = le_u64(&b[i * 8..])
+        }
+
+        let width = 1_u64 << u64.from(w)
+        let window_mask = width - 1
+
+        mut pos = 0_usize
+        mut carry = 0_u64
+        while pos < 256 {
+            let index_u64 = pos / 64
+            let index_bit = pos % 64
+            let bit_buf = if index_bit < 64 - w {
+                // This window's bits are contained in a single u64
+                digits[index_u64] >> u64.from(index_bit)
+            } else {
+                // Combine the current 64 bits with bits from the next 64
+                digits[index_u64] >> u64.from(index_bit) |
+                    digits[1 + index_u64] << u64.from(64 - index_bit)
+            }
+
+            // Add carry into the current window
+            let window = carry + (bit_buf & window_mask)
+
+            if window & 1 == 0 {
+                // If the window value is even, preserve the carry and continue.
+                // Why is the carry preserved?
+                // If carry == 0 and window & 1 == 0,
+                //    then the next carry should be 0
+                // If carry == 1 and window & 1 == 0,
+                //    then bit_buf & 1 == 1 so the next carry should be 1
+                pos += 1
+                continue
+            }
+
+            if window < width / 2 {
+                carry = 0
+                naf[pos] = i8.wrapping_from(window)
+            } else {
+                carry = 1
+                naf[pos] = i8.wrapping_from(window.wrapping_sub(width))
+            }
+
+            pos += w
+        }
+        naf
+    }
+
+    pub fn signed_radix_16(self: &Self) -> Array[i8, 64] {
+        let b = self.bytes()
+        mut digits = Array[i8, 64].filled(0)
+
+        // Compute unsigned radix-16 digits:
+        for i in 0..32_usize {
+            digits[2 * i] = i8.wrapping_from(b[i] & 15)
+            digits[2 * i + 1] = i8.wrapping_from(b[i] >> 4)
+        }
+
+        // Recenter coefficients:
+        for i in 0..63_usize {
+            let carry = digits[i].wrapping_add(8) >> 4
+            digits[i] = digits[i].wrapping_sub(carry << 4)
+            digits[i + 1] = digits[i + 1].wrapping_add(carry)
+        }
+
+        digits
+    }
+}
+
+/// x mod l, where x is a little-endian integer shorter than 32 bytes.
+fn from_short_bytes(x: &[u8]) -> Scalar {
+    assert(x.len() < 32)
+    mut buf = Array[u8, 32].filled(0)
+    (&mut buf[..x.len()]).copy_from(x)
+    Scalar(s: fiat_scalar_to_montgomery(&fiat_scalar_from_bytes(&buf)))
+}
+
+/// Whether the given scalar in 32-byte little endian encoded form is reduced modulo l.
+fn is_reduced(s: &Array[u8, 32]) -> bool {
+    // Do a constant time subtraction chain SCALAR_MINUS_ONE_BYTES - s. If there is a borrow at the end, then
+    // s > SCALAR_MINUS_ONE_BYTES.
+    mut b = 0_u64
+    for i in 0..4_usize {
+        let l = le_u64(&SCALAR_MINUS_ONE_BYTES[i * 8..])
+        let (diff: _, borrow_out:) = sub_64(l, le_u64(&s[i * 8..]), b)
+        b = borrow_out
+    }
+    b == 0
+}

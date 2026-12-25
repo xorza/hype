@@ -92,7 +92,6 @@ Two packages beside `std` in [`library/`](../library/AGENTS.md): `library/crypto
 
 ## Batches
 
-2. X25519, ML-KEM, P-256 and P-384, Ed25519, and RSA.
 3. AES-GCM, on [`Simd`](DESIGN.md#several-numbers-at-once).
 4. `library/tls`, with webpki and the three systems' trust.
 5. rustls' records and its client of 1.3, with `bogo` from the first handshake on, then `TlsStream`.
@@ -111,3 +110,16 @@ A version says nothing of an audit, as it is that of `std` and the compiler too:
   that is a test.
 - **A text is sealed and opened in its place, with its tag beside it**, as [rustls's provider](https://docs.rs/ring/latest/ring/aead/struct.LessSafeKey.html) does.
   Refused: a text and an output, which is one copy more of each record. Cost: a program that keeps the clear text copies it.
+- **A number of many limbs has a fixed most, `Nat[N]`, and no heap**, as [*ring*'s](https://github.com/briansmith/ring/blob/main/src/arithmetic.rs)
+  are bounded at 8192 bits. Refused: Go's slice that grows, an allocation for each step of a signature. Cost: 1 KB for each number of RSA, however short.
+- **P-256 has Go's table of its generator, 88 KB, and P-384 has none.** Refused: Go's table of P-384, 200 KB in each program, for a signature in 0.1 ms
+  and not in 0.6. Cost: that time, for each connection to a server whose certificate is of P-384.
+- **A signature of ECDSA is hedged**, made of the key, of the digest and of new random bytes, as [Go's](https://pkg.go.dev/crypto/ecdsa#SignASN1) is, so
+  a random source that fails gives no key away. `sign_deterministic` is there for who needs the same signature twice.
+- **RSA signs and verifies, by keys of 2048 to 8192 bits with two primes of the same length**, as
+  [*ring*](https://docs.rs/ring/latest/ring/signature/struct.RsaKeyPair.html). Refused: encryption, which TLS 1.2 without forward secrecy alone
+  uses, and the making of keys, for which no protocol here asks.
+- **A key of RSA that is of no primes tells so as it signs**, with `None`, as each signature is verified before it is given out. Refused: a test of
+  the primes as the key is read, as slow as many signatures.
+- **An answer of Wycheproof's that may be either is held to what this package does**: a public key of small order is taken by Ed25519, as by Go, and a
+  compressed point is refused by ECDH.

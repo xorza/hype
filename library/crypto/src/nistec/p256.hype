@@ -1,0 +1,524 @@
+//! The curve P-256.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/p256.go
+
+use bits.sub_64
+use byteorder.be_u64
+use core.alloc.Heap
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.marker.Copy
+use core.panic.{assert, panic}
+use key_bytes.KeyBytes
+use nistec.Point
+use nistec.fiat.p256.{P256Element, P256_ELEMENT_LEN}
+use nistec.p256_table.P256_PRECOMPUTED
+use std.bench.Bench
+use subtle.byte_eq
+
+/// A point of P-256, in projective coordinates (X:Y:Z), where x = X/Z and y = Y/Z. Infinity is (0:1:0).
+@derive(Copy)
+pub struct P256Point { x: P256Element, y: P256Element, z: P256Element }
+
+/// A point in affine coordinates (x, y). x and y are still Montgomery domain elements. The point can't be the point at
+/// infinity.
+@derive(Copy)
+struct P256AffinePoint { x: P256Element, y: P256Element }
+
+comptime P256_B: P256Element = p256_constant(
+    &[
+        0x5a, 0xc6, 0x35, 0xd8, 0xaa, 0x3a, 0x93, 0xe7, 0xb3, 0xeb, 0xbd, 0x55, 0x76, 0x98, 0x86,
+        0xbc, 0x65, 0x1d, 0x06, 0xb0, 0xcc, 0x53, 0xb0, 0xf6, 0x3b, 0xce, 0x3c, 0x3e, 0x27, 0xd2,
+        0x60, 0x4b,
+    ],
+)
+
+@when(test)
+comptime P256_GENERATOR = P256Point(
+    x: p256_constant(
+        &[
+            0x6b, 0x17, 0xd1, 0xf2, 0xe1, 0x2c, 0x42, 0x47, 0xf8, 0xbc, 0xe6, 0xe5, 0x63, 0xa4,
+            0x40, 0xf2, 0x77, 0x03, 0x7d, 0x81, 0x2d, 0xeb, 0x33, 0xa0, 0xf4, 0xa1, 0x39, 0x45,
+            0xd8, 0x98, 0xc2, 0x96,
+        ],
+    ),
+    y: p256_constant(
+        &[
+            0x4f, 0xe3, 0x42, 0xe2, 0xfe, 0x1a, 0x7f, 0x9b, 0x8e, 0xe7, 0xeb, 0x4a, 0x7c, 0x0f,
+            0x9e, 0x16, 0x2b, 0xce, 0x33, 0x57, 0x6b, 0x31, 0x5e, 0xce, 0xcb, 0xb6, 0x40, 0x68,
+            0x37, 0xbf, 0x51, 0xf5,
+        ],
+    ),
+    z: P256Element.one(),
+)
+
+fn p256_constant(bytes: &[u8]) -> P256Element {
+    P256Element.from_bytes(bytes) else { panic("this is above the prime") }
+}
+
+/// x³ - 3x + b.
+fn p256_polynomial(x: &P256Element) -> P256Element {
+    let three_x = x.add(x).add(x)
+    x.square().mul(x).sub(&three_x).add(&P256_B)
+}
+
+fn p256_is_on_curve(x: &P256Element, y: &P256Element) -> bool {
+    // y² = x³ - 3x + b
+    p256_polynomial(x).equal(&y.square()) == 1
+}
+
+impl P256AffinePoint {
+    fn projective(self: &Self) -> P256Point {
+        P256Point(x: self.x, y: self.y, z: P256Element.one())
+    }
+
+    /// Minus the point if `cond` is 1, and the point if it is 0.
+    fn negated(self: &Self, cond: u64) -> P256AffinePoint {
+        let neg_y = P256Element.zero().sub(&self.y)
+        P256AffinePoint(x: self.x, y: P256Element.select(&neg_y, &self.y, cond))
+    }
+}
+
+impl P256Point {
+    pub fn infinity() -> P256Point {
+        P256Point(x: P256Element.zero(), y: P256Element.one(), z: P256Element.zero())
+    }
+
+    fn double(self: &Self) -> P256Point {
+        // Complete addition formula for a = -3 from "Complete addition formulas for prime order elliptic curves"
+        // (https://eprint.iacr.org/2015/1060), §A.2.
+        mut t0 = self.x.square()
+        let t1 = self.y.square()
+        mut t2 = self.z.square()
+        mut t3 = self.x.mul(&self.y)
+        t3 = t3.add(&t3)
+        mut z3 = self.x.mul(&self.z)
+        z3 = z3.add(&z3)
+        mut y3 = P256_B.mul(&t2)
+        y3 = y3.sub(&z3)
+        mut x3 = y3.add(&y3)
+        y3 = x3.add(&y3)
+        x3 = t1.sub(&y3)
+        y3 = t1.add(&y3)
+        y3 = x3.mul(&y3)
+        x3 = x3.mul(&t3)
+        t3 = t2.add(&t2)
+        t2 = t2.add(&t3)
+        z3 = P256_B.mul(&z3)
+        z3 = z3.sub(&t2)
+        z3 = z3.sub(&t0)
+        t3 = z3.add(&z3)
+        z3 = z3.add(&t3)
+        t3 = t0.add(&t0)
+        t0 = t3.add(&t0)
+        t0 = t0.sub(&t2)
+        t0 = t0.mul(&z3)
+        y3 = y3.add(&t0)
+        t0 = self.y.mul(&self.z)
+        t0 = t0.add(&t0)
+        z3 = t0.mul(&z3)
+        x3 = x3.sub(&z3)
+        z3 = t0.mul(&t1)
+        z3 = z3.add(&z3)
+        z3 = z3.add(&z3)
+        P256Point(x: x3, y: y3, z: z3)
+    }
+
+    /// `p1` if `cond` is 1, and `p2` if it is 0.
+    fn select(p1: &P256Point, p2: &P256Point, cond: u64) -> P256Point {
+        P256Point(
+            x: P256Element.select(&p1.x, &p2.x, cond),
+            y: P256Element.select(&p1.y, &p2.y, cond),
+            z: P256Element.select(&p1.z, &p2.z, cond),
+        )
+    }
+
+    /// Minus the point if `cond` is 1, and the point if it is 0.
+    fn negated(self: &Self, cond: u64) -> P256Point {
+        let neg_y = P256Element.zero().sub(&self.y)
+        P256Point(x: self.x, y: P256Element.select(&neg_y, &self.y, cond), z: self.z)
+    }
+
+    /// The sum if `infinity` is 0, and the point if it is 1. `other` can't be the point at infinity as it can't be
+    /// represented in affine coordinates, instead callers can set `other` to an arbitrary point and set `infinity` to 1.
+    fn add_affine(self: &Self, other: &P256AffinePoint, infinity: u64) -> P256Point {
+        // Complete mixed addition formula for a = -3 from "Complete addition formulas for prime order elliptic curves"
+        // (https://eprint.iacr.org/2015/1060), Algorithm 5.
+        mut t0 = self.x.mul(&other.x)
+        mut t1 = self.y.mul(&other.y)
+        mut t3 = other.x.add(&other.y)
+        mut t4 = self.x.add(&self.y)
+        t3 = t3.mul(&t4)
+        t4 = t0.add(&t1)
+        t3 = t3.sub(&t4)
+        t4 = other.y.mul(&self.z)
+        t4 = t4.add(&self.y)
+        mut y3 = other.x.mul(&self.z)
+        y3 = y3.add(&self.x)
+        mut z3 = P256_B.mul(&self.z)
+        mut x3 = y3.sub(&z3)
+        z3 = x3.add(&x3)
+        x3 = x3.add(&z3)
+        z3 = t1.sub(&x3)
+        x3 = t1.add(&x3)
+        y3 = P256_B.mul(&y3)
+        t1 = self.z.add(&self.z)
+        mut t2 = t1.add(&self.z)
+        y3 = y3.sub(&t2)
+        y3 = y3.sub(&t0)
+        t1 = y3.add(&y3)
+        y3 = t1.add(&y3)
+        t1 = t0.add(&t0)
+        t0 = t1.add(&t0)
+        t0 = t0.sub(&t2)
+        t1 = t4.mul(&y3)
+        t2 = t0.mul(&y3)
+        y3 = x3.mul(&z3)
+        y3 = y3.add(&t2)
+        x3 = t3.mul(&x3)
+        x3 = x3.sub(&t1)
+        z3 = t4.mul(&z3)
+        t1 = t3.mul(&t0)
+        z3 = z3.add(&t1)
+        P256Point.select(self, &P256Point(x: x3, y: y3, z: z3), infinity)
+    }
+}
+
+impl Point for P256Point {
+    fn element_len() -> usize {
+        P256_ELEMENT_LEN
+    }
+
+    fn order() -> &[u8] {
+        &[
+            0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2,
+            0xfc, 0x63, 0x25, 0x51,
+        ]
+    }
+
+    fn from_bytes(b: &[u8]) -> Option[P256Point] {
+        // Point at infinity.
+        if b.len() == 1 && b[0] == 0 {
+            return Some(P256Point.infinity())
+        }
+
+        // Uncompressed form.
+        if b.len() == 1 + 2 * P256_ELEMENT_LEN && b[0] == 4 {
+            let x = P256Element.from_bytes(&b[1..1 + P256_ELEMENT_LEN])?
+            let y = P256Element.from_bytes(&b[1 + P256_ELEMENT_LEN..])?
+            if !p256_is_on_curve(&x, &y) {
+                return None
+            }
+            return Some(P256Point(x:, y:, z: P256Element.one()))
+        }
+
+        // Compressed form.
+        if b.len() == 1 + P256_ELEMENT_LEN && (b[0] == 2 || b[0] == 3) {
+            let x = P256Element.from_bytes(&b[1..])?
+
+            // y² = x³ - 3x + b
+            let y = p256_sqrt(&p256_polynomial(&x))?
+
+            // Select the positive or negative root, as indicated by the least significant bit, based on the encoding type
+            // byte.
+            let other_root = P256Element.zero().sub(&y)
+            let cond = u64.from((y.bytes()[P256_ELEMENT_LEN - 1] & 1) ^ (b[0] & 1))
+            return Some(
+                P256Point(x:, y: P256Element.select(&other_root, &y, cond), z: P256Element.one()),
+            )
+        }
+
+        None
+    }
+
+    fn bytes(self: &Self) -> KeyBytes {
+        mut out = KeyBytes.new()
+
+        // The SEC 1 representation of the point at infinity is a single zero byte, and only infinity has z = 0.
+        if self.z.is_zero() == 1 {
+            out.append(&[0])
+            return out
+        }
+
+        let zinv = self.z.invert()
+        out.append(&[4])
+        out.append(&self.x.mul(&zinv).bytes())
+        out.append(&self.y.mul(&zinv).bytes())
+        out
+    }
+
+    fn bytes_x(self: &Self) -> Option[KeyBytes] {
+        if self.z.is_zero() == 1 {
+            return None
+        }
+
+        mut out = KeyBytes.new()
+        out.append(&self.x.mul(&self.z.invert()).bytes())
+        out
+    }
+
+    fn add(self: &Self, other: &P256Point) -> P256Point {
+        // Complete addition formula for a = -3 from "Complete addition formulas for prime order elliptic curves"
+        // (https://eprint.iacr.org/2015/1060), §A.2.
+        mut t0 = self.x.mul(&other.x)
+        mut t1 = self.y.mul(&other.y)
+        mut t2 = self.z.mul(&other.z)
+        mut t3 = self.x.add(&self.y)
+        mut t4 = other.x.add(&other.y)
+        t3 = t3.mul(&t4)
+        t4 = t0.add(&t1)
+        t3 = t3.sub(&t4)
+        t4 = self.y.add(&self.z)
+        mut x3 = other.y.add(&other.z)
+        t4 = t4.mul(&x3)
+        x3 = t1.add(&t2)
+        t4 = t4.sub(&x3)
+        x3 = self.x.add(&self.z)
+        mut y3 = other.x.add(&other.z)
+        x3 = x3.mul(&y3)
+        y3 = t0.add(&t2)
+        y3 = x3.sub(&y3)
+        mut z3 = P256_B.mul(&t2)
+        x3 = y3.sub(&z3)
+        z3 = x3.add(&x3)
+        x3 = x3.add(&z3)
+        z3 = t1.sub(&x3)
+        x3 = t1.add(&x3)
+        y3 = P256_B.mul(&y3)
+        t1 = t2.add(&t2)
+        t2 = t1.add(&t2)
+        y3 = y3.sub(&t2)
+        y3 = y3.sub(&t0)
+        t1 = y3.add(&y3)
+        y3 = t1.add(&y3)
+        t1 = t0.add(&t0)
+        t0 = t1.add(&t0)
+        t0 = t0.sub(&t2)
+        t1 = t4.mul(&y3)
+        t2 = t0.mul(&y3)
+        y3 = x3.mul(&z3)
+        y3 = y3.add(&t2)
+        x3 = t3.mul(&x3)
+        x3 = x3.sub(&t1)
+        z3 = t4.mul(&z3)
+        t1 = t3.mul(&t0)
+        z3 = z3.add(&t1)
+        P256Point(x: x3, y: y3, z: z3)
+    }
+
+    fn scalar_mult(self: &Self, scalar: &[u8]) -> P256Point {
+        let s = P256OrdElement.from_bytes(scalar)
+
+        // Start scanning the window from the most significant bits. We move by 5 bits at a time and need to finish at -1,
+        // so -1 + 5 * 51 = 254. The sign of the first window is always zero because it is at most two bits long, so the
+        // top bit is never set.
+        mut index = 254_usize
+
+        // Neither select nor add have exceptions for the point at infinity / selector zero, so we don't need to check for
+        // it here or in the loop.
+        let table = P256Table.new(self)
+        mut p = table.select(booth_w5(s.rsh(index)).digit)
+        while index >= 4 {
+            p = p.double().double().double().double().double()
+
+            // Booth encoding considers a virtual zero bit at index -1, so we shift left the least significant limb.
+            let window = if index >= 5 { s.rsh(index - 5) } else { s.limbs[0] << 1 }
+            let (digit:, sign:) = booth_w5(window & 0b111111)
+            p = p.add(&table.select(digit).negated(sign))
+            index = if index >= 5 { index - 5 } else { 0 }
+        }
+        p
+    }
+
+    fn scalar_base_mult(scalar: &[u8]) -> P256Point {
+        // This function works like scalar_mult above, but the table is fixed and "pre-doubled" for each iteration, so
+        // instead of doubling we move to the next table at each iteration.
+        let s = P256OrdElement.from_bytes(scalar)
+
+        // Start scanning the window from the most significant bits. We move by 6 bits at a time and need to finish at -1,
+        // so -1 + 6 * 42 = 251. The sign of the first window is always zero because it is at most five bits long, so the
+        // top bit is never set.
+        mut index = 251_usize
+        let digit = booth_w6(s.rsh(index)).digit
+
+        // The table's selection is undefined if the digit is zero, when it should be the point at infinity (because
+        // infinity can't be represented in affine coordinates). Here we conditionally take the infinity if the digit is
+        // zero. In the loop, that's handled by add_affine.
+        let t = select_affine(&P256_GENERATOR_TABLES[(index + 1) / 6], digit)
+        mut p = P256Point.select(&P256Point.infinity(), &t.projective(), byte_eq(digit, 0))
+
+        for table in P256_GENERATOR_TABLES[..42].iter().rev() {
+            // Booth encoding considers a virtual zero bit at index -1, so we shift left the least significant limb.
+            let window = if index >= 6 { s.rsh(index - 6) } else { s.limbs[0] << 1 }
+            let (digit:, sign:) = booth_w6(window & 0b1111111)
+            p = p.add_affine(&select_affine(table, digit).negated(sign), byte_eq(digit, 0))
+            index = if index >= 6 { index - 6 } else { 0 }
+        }
+        p
+    }
+}
+
+/// A P-256 scalar field element in [0, ord(G)-1] as four u64 limbs in little-endian order.
+struct P256OrdElement { limbs: Array[u64, 4] }
+
+impl P256OrdElement {
+    /// The big-endian value of `x`, reduced as necessary.
+    fn from_bytes(x: &[u8]) -> P256OrdElement {
+        assert(x.len() == P256_ELEMENT_LEN)
+        mut s = [be_u64(&x[24..]), be_u64(&x[16..]), be_u64(&x[8..]), be_u64(x)]
+
+        // Ensure s is in the range [0, ord(G)-1]. Since 2 * ord(G) > 2²⁵⁶, we can just conditionally subtract ord(G),
+        // keeping the result if it doesn't underflow.
+        let (diff: t0, borrow_out: b) = sub_64(s[0], 0xf3b9cac2fc632551, 0)
+        let (diff: t1, borrow_out: b) = sub_64(s[1], 0xbce6faada7179e84, b)
+        let (diff: t2, borrow_out: b) = sub_64(s[2], 0xffffffffffffffff, b)
+        let (diff: t3, borrow_out: b) = sub_64(s[3], 0xffffffff00000000, b)
+        let mask = b.wrapping_sub(1) // zero if subtraction underflowed
+        s[0] ^= (t0 ^ s[0]) & mask
+        s[1] ^= (t1 ^ s[1]) & mask
+        s[2] ^= (t2 ^ s[2]) & mask
+        s[3] ^= (t3 ^ s[3]) & mask
+        P256OrdElement(limbs: s)
+    }
+
+    /// The 64 least significant bits of it shifted right by `n`, which must be lower than 256. The value of `n` leaks
+    /// through timing side-channels.
+    fn rsh(self: &Self, n: usize) -> u64 {
+        let i = n / 64
+        let n = u64.from(n % 64)
+        let res = self.limbs[i] >> n
+        // Shift in the more significant limb, if present.
+        if i + 1 < 4 && n > 0 { res | (self.limbs[i + 1] << (64 - n)) } else { res }
+    }
+}
+
+/// The first 16 multiples of a point. Points are stored at an index offset of -1 so [8]P is at index 7, P is at 0, and
+/// [16]P is at 15. [0]P is the point at infinity and it's not stored.
+struct P256Table { points: Array[P256Point, 16] }
+
+impl P256Table {
+    fn new(q: &P256Point) -> P256Table {
+        mut points = Array[P256Point, 16].filled(*q)
+        for i in 1..16_usize {
+            points[i] = if i % 2 == 1 { points[i / 2].double() } else { points[i - 1].add(q) }
+        }
+        P256Table(points:)
+    }
+
+    /// The `n`-th multiple of the table's base point. It works in constant time. `n` must be in [0, 16].
+    fn select(self: &Self, n: u8) -> P256Point {
+        mut p = P256Point.infinity()
+        for i in 1..=16_usize {
+            p = P256Point.select(&self.points[i - 1], &p, byte_eq(u8.wrapping_from(i), n))
+        }
+        p
+    }
+}
+
+fn booth_w5(window: u64) -> (digit: u8, sign: u64) {
+    let s = !(window >> 5).wrapping_sub(1)
+    let d = 63_u64.wrapping_sub(window)
+    let d = (d & s) | (window & !s)
+    (digit: u8.wrapping_from((d >> 1).wrapping_add(d & 1)), sign: s & 1)
+}
+
+/// The first 32 multiples of a point. Points are stored at an index offset of -1 like in P256Table, and [0]P is not
+/// stored.
+comptime P256AffineTable = Array[P256AffinePoint, 32]
+
+/// The `n`-th multiple of the table's base point. It works in constant time. `n` can be in [0, 32], but (unlike
+/// P256Table.select) if it is 0, the point is an undefined value.
+fn select_affine(table: &P256AffineTable, n: u8) -> P256AffinePoint {
+    mut p = P256AffinePoint(x: P256Element.zero(), y: P256Element.zero())
+    for i in 1..=32_usize {
+        let cond = byte_eq(u8.wrapping_from(i), n)
+        p.x = P256Element.select(&table[i - 1].x, &p.x, cond)
+        p.y = P256Element.select(&table[i - 1].y, &p.y, cond)
+    }
+    p
+}
+
+/// A series of precomputed multiples of G, the canonical generator. The first table contains multiples of G. The second
+/// one multiples of [2⁶]G, the third one of [2¹²]G, and so on, where each successive table is the previous table doubled
+/// six times. Six is the width of the sliding window used in scalar_base_mult, and having each table already pre-doubled
+/// lets us avoid the doublings between windows entirely.
+comptime P256_GENERATOR_TABLES: Array[P256AffineTable, 43] = p256_generator_tables()
+
+fn p256_generator_tables() -> Array[P256AffineTable, 43] {
+    let zero = P256AffinePoint(x: P256Element.zero(), y: P256Element.zero())
+    mut tables = Array[P256AffineTable, 43].filled(Array.filled(zero))
+    for i in 0..43_usize {
+        for j in 0..32_usize {
+            let limbs = &P256_PRECOMPUTED[(i * 32 + j) * 8..]
+            tables[i][j] = P256AffinePoint(
+                x: P256Element.from_montgomery([limbs[0], limbs[1], limbs[2], limbs[3]]),
+                y: P256Element.from_montgomery([limbs[4], limbs[5], limbs[6], limbs[7]]),
+            )
+        }
+    }
+    tables
+}
+
+fn booth_w6(window: u64) -> (digit: u8, sign: u64) {
+    let s = !(window >> 6).wrapping_sub(1)
+    let d = 127_u64.wrapping_sub(window)
+    let d = (d & s) | (window & !s)
+    (digit: u8.wrapping_from((d >> 1).wrapping_add(d & 1)), sign: s & 1)
+}
+
+/// A square root of `x`, or `None` where it is no square.
+fn p256_sqrt(x: &P256Element) -> Option[P256Element] {
+    // Since p = 3 mod 4, exponentiation by (p + 1) / 4 yields a square root candidate. The multiplications and squarings
+    // are derived from an addition chain generated with github.com/mmcloughlin/addchain v0.4.0.
+    mut t0 = p256_square(x, 1)
+    t0 = x.mul(&t0)
+    mut t1 = p256_square(&t0, 2)
+    t0 = t0.mul(&t1)
+    t1 = p256_square(&t0, 4)
+    t0 = t0.mul(&t1)
+    t1 = p256_square(&t0, 8)
+    t0 = t0.mul(&t1)
+    t1 = p256_square(&t0, 16)
+    t0 = t0.mul(&t1)
+    t0 = p256_square(&t0, 32)
+    t0 = x.mul(&t0)
+    t0 = p256_square(&t0, 96)
+    t0 = x.mul(&t0)
+    t0 = p256_square(&t0, 94)
+
+    // Check if the candidate t0 is indeed a square root of x.
+    if t0.square().equal(x) == 1 { Some(t0) } else { None }
+}
+
+/// `x` squared `n` times, which are above 0.
+fn p256_square(x: &P256Element, n: u32) -> P256Element {
+    mut e = x.square()
+    for _ in 1..n {
+        e = e.square()
+    }
+    e
+}
+
+test "the precomputed tables are the multiples of the generator" {
+    mut base = P256_GENERATOR
+    for table in &P256_GENERATOR_TABLES {
+        mut multiple = P256Point.infinity()
+        for point in table {
+            multiple = multiple.add(&base)
+            assert(point.x.mul(&multiple.z).equal(&multiple.x) == 1)
+            assert(point.y.mul(&multiple.z).equal(&multiple.y) == 1)
+        }
+        base = multiple.double()
+    }
+}
+
+bench "P-256 by the generator" fn(heap: Heap, bench: Bench) {
+    let scalar = Array[u8, P256_ELEMENT_LEN].filled(0x5a)
+    bench.run(|| P256Point.scalar_base_mult(&scalar))
+}
+
+bench "P-256 by a point" fn(heap: Heap, bench: Bench) {
+    let scalar = Array[u8, P256_ELEMENT_LEN].filled(0x5a)
+    let point = P256Point.scalar_base_mult(&scalar)
+    bench.run(|| point.scalar_mult(&scalar))
+}

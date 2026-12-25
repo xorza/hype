@@ -1,0 +1,277 @@
+//! The twisted Edwards curve of Ed25519, -x² + y² = 1 + -(121665/121666)x²y², which is that of Curve25519.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/edwards25519.go
+
+use core.marker.Copy
+use core.panic.panic
+use edwards25519.field.Element
+
+// Point types.
+
+@derive(Copy)
+pub struct ProjP1xP1 { x: Element, y: Element, z: Element, t: Element }
+
+@derive(Copy)
+pub struct ProjP2 { x: Element, y: Element, z: Element }
+
+/// A point on the edwards25519 curve, in extended coordinates (X, Y, Z, T) where x = X/Z, y = Y/Z, and xy = T/Z per
+/// https://eprint.iacr.org/2008/522.
+@derive(Copy)
+pub struct Point { x: Element, y: Element, z: Element, t: Element }
+
+@derive(Copy)
+pub struct ProjCached { y_plus_x: Element, y_minus_x: Element, z: Element, t2d: Element }
+
+@derive(Copy)
+pub struct AffineCached { y_plus_x: Element, y_minus_x: Element, t2d: Element }
+
+/// A constant in the curve equation.
+comptime D = Element.from_bytes(
+    &[
+        0xa3, 0x78, 0x59, 0x13, 0xca, 0x4d, 0xeb, 0x75, 0xab, 0xd8, 0x41, 0x41, 0x4d, 0x0a, 0x70,
+        0x00, 0x98, 0xe8, 0x79, 0x77, 0x79, 0x40, 0xc7, 0x8c, 0x73, 0xfe, 0x6f, 0x2b, 0xee, 0x6c,
+        0x03, 0x52,
+    ],
+)
+
+comptime D2 = D.add(&D)
+
+/// The canonical curve basepoint, by the encoding of RFC 8032.
+@when(test)
+pub comptime GENERATOR = generator()
+
+@when(test)
+fn generator() -> Point {
+    mut encoded = Array[u8, 32].filled(0x66)
+    encoded[0] = 0x58
+    Point.from_bytes(&encoded) else { panic("the generator is on the curve") }
+}
+
+impl Point {
+    /// The point at infinity.
+    pub fn identity() -> Point {
+        Point(x: Element.zero(), y: Element.one(), z: Element.one(), t: Element.zero())
+    }
+
+    /// The canonical 32-byte encoding, according to RFC 8032, Section 5.1.2.
+    pub fn bytes(self: &Self) -> Array[u8, 32] {
+        let z_inv = self.z.invert()
+        let x = self.x.multiply(&z_inv)
+        let y = self.y.multiply(&z_inv)
+
+        mut out = y.bytes()
+        out[31] |= u8.wrapping_from(x.is_negative() << 7)
+        out
+    }
+
+    /// The point that `x` encodes, or `None` where it represents no valid point on the curve.
+    ///
+    /// It accepts all non-canonical encodings of valid points. That is, it follows decoding rules that match most
+    /// implementations in the ecosystem rather than RFC 8032.
+    pub fn from_bytes(x: &Array[u8, 32]) -> Option[Point] {
+        // Specifically, the non-canonical encodings that are accepted are
+        //   1) the ones where the field element is not reduced (see the Element.from_bytes docs) and
+        //   2) the ones where the x-coordinate is zero and the sign bit is set.
+        //
+        // Read more at https://hdevalence.ca/blog/2020-10-04-its-25519am, specifically the "Canonical A, R" section.
+        let y = Element.from_bytes(x)
+
+        // -x² + y² = 1 + dx²y²
+        // x² + dx²y² = x²(dy² + 1) = y² - 1
+        // x² = (y² - 1) / (dy² + 1)
+
+        // u = y² - 1
+        let y2 = y.square()
+        let u = y2.subtract(&Element.one())
+
+        // v = dy² + 1
+        let v = y2.multiply(&D).add(&Element.one())
+
+        // x = +√(u/v)
+        let (r: xx, was_square:) = Element.sqrt_ratio(&u, &v)
+        if was_square == 0 {
+            return None
+        }
+
+        // Select the negative square root if the sign bit is set.
+        let xx = Element.select(&xx.negate(), &xx, u64.from(x[31] >> 7))
+        Some(Point(x: xx, y:, z: Element.one(), t: xx.multiply(&y)))
+    }
+
+    // Conversions.
+
+    pub fn from_p1xp1(p: &ProjP1xP1) -> Point {
+        Point(
+            x: p.x.multiply(&p.t),
+            y: p.y.multiply(&p.z),
+            z: p.z.multiply(&p.t),
+            t: p.x.multiply(&p.y),
+        )
+    }
+
+    pub fn from_p2(p: &ProjP2) -> Point {
+        Point(x: p.x.multiply(&p.z), y: p.y.multiply(&p.z), z: p.z.square(), t: p.x.multiply(&p.y))
+    }
+
+    pub fn add(self: &Self, q: &Point) -> Point {
+        Point.from_p1xp1(&ProjP1xP1.add(self, &ProjCached.from_p3(q)))
+    }
+
+    pub fn negate(self: &Self) -> Point {
+        Point(x: self.x.negate(), y: self.y, z: self.z, t: self.t.negate())
+    }
+
+    /// 1 if it is equivalent to `u`, and 0 otherwise.
+    pub fn equal(self: &Self, u: &Point) -> u64 {
+        let t1 = self.x.multiply(&u.z)
+        let t2 = u.x.multiply(&self.z)
+        let t3 = self.y.multiply(&u.z)
+        let t4 = u.y.multiply(&self.z)
+        t1.equal(&t2) & t3.equal(&t4)
+    }
+}
+
+impl ProjP2 {
+    pub fn zero() -> ProjP2 {
+        ProjP2(x: Element.zero(), y: Element.one(), z: Element.one())
+    }
+
+    pub fn from_p1xp1(p: &ProjP1xP1) -> ProjP2 {
+        ProjP2(x: p.x.multiply(&p.t), y: p.y.multiply(&p.z), z: p.z.multiply(&p.t))
+    }
+
+    pub fn from_p3(p: &Point) -> ProjP2 {
+        ProjP2(x: p.x, y: p.y, z: p.z)
+    }
+}
+
+impl ProjCached {
+    pub fn from_p3(p: &Point) -> ProjCached {
+        ProjCached(
+            y_plus_x: p.y.add(&p.x),
+            y_minus_x: p.y.subtract(&p.x),
+            z: p.z,
+            t2d: p.t.multiply(&D2),
+        )
+    }
+}
+
+impl AffineCached {
+    pub fn zero() -> AffineCached {
+        AffineCached(y_plus_x: Element.one(), y_minus_x: Element.one(), t2d: Element.zero())
+    }
+
+    /// The five limbs of each of its elements.
+    pub fn from_limbs(l: &[u64]) -> AffineCached {
+        AffineCached(
+            y_plus_x: Element.from_limbs(l[0], l[1], l[2], l[3], l[4]),
+            y_minus_x: Element.from_limbs(l[5], l[6], l[7], l[8], l[9]),
+            t2d: Element.from_limbs(l[10], l[11], l[12], l[13], l[14]),
+        )
+    }
+
+    /// 1 if it is of the point `p`, and 0 otherwise.
+    @when(test)
+    pub fn equal(self: &Self, p: &Point) -> u64 {
+        self.y_plus_x.multiply(&p.z).equal(&p.y.add(&p.x)) &
+            self.y_minus_x.multiply(&p.z).equal(&p.y.subtract(&p.x)) &
+            self.t2d.multiply(&p.z).equal(&p.t.multiply(&D2))
+    }
+
+    /// `a` if `cond` is 1, and `b` if it is 0.
+    pub fn select(a: &AffineCached, b: &AffineCached, cond: u64) -> AffineCached {
+        AffineCached(
+            y_plus_x: Element.select(&a.y_plus_x, &b.y_plus_x, cond),
+            y_minus_x: Element.select(&a.y_minus_x, &b.y_minus_x, cond),
+            t2d: Element.select(&a.t2d, &b.t2d, cond),
+        )
+    }
+
+    /// Negates it if `cond` is 1 and leaves it unchanged if it is 0.
+    pub fn cond_neg(self: &mut Self, cond: u64) {
+        self.y_plus_x.swap(&mut self.y_minus_x, cond)
+        self.t2d = Element.select(&self.t2d.negate(), &self.t2d, cond)
+    }
+}
+
+impl ProjP1xP1 {
+    // (Re)addition and subtraction.
+
+    pub fn add(p: &Point, q: &ProjCached) -> ProjP1xP1 {
+        let y_plus_x = p.y.add(&p.x)
+        let y_minus_x = p.y.subtract(&p.x)
+
+        let pp = y_plus_x.multiply(&q.y_plus_x)
+        let mm = y_minus_x.multiply(&q.y_minus_x)
+        let tt2d = p.t.multiply(&q.t2d)
+        let zz = p.z.multiply(&q.z)
+
+        let zz2 = zz.add(&zz)
+
+        ProjP1xP1(x: pp.subtract(&mm), y: pp.add(&mm), z: zz2.add(&tt2d), t: zz2.subtract(&tt2d))
+    }
+
+    pub fn sub(p: &Point, q: &ProjCached) -> ProjP1xP1 {
+        let y_plus_x = p.y.add(&p.x)
+        let y_minus_x = p.y.subtract(&p.x)
+
+        let pp = y_plus_x.multiply(&q.y_minus_x) // flipped sign
+        let mm = y_minus_x.multiply(&q.y_plus_x) // flipped sign
+        let tt2d = p.t.multiply(&q.t2d)
+        let zz = p.z.multiply(&q.z)
+
+        let zz2 = zz.add(&zz)
+
+        ProjP1xP1(
+            x: pp.subtract(&mm),
+            y: pp.add(&mm),
+            z: zz2.subtract(&tt2d), // flipped sign
+            t: zz2.add(&tt2d), // flipped sign
+        )
+    }
+
+    pub fn add_affine(p: &Point, q: &AffineCached) -> ProjP1xP1 {
+        let y_plus_x = p.y.add(&p.x)
+        let y_minus_x = p.y.subtract(&p.x)
+
+        let pp = y_plus_x.multiply(&q.y_plus_x)
+        let mm = y_minus_x.multiply(&q.y_minus_x)
+        let tt2d = p.t.multiply(&q.t2d)
+
+        let z2 = p.z.add(&p.z)
+
+        ProjP1xP1(x: pp.subtract(&mm), y: pp.add(&mm), z: z2.add(&tt2d), t: z2.subtract(&tt2d))
+    }
+
+    pub fn sub_affine(p: &Point, q: &AffineCached) -> ProjP1xP1 {
+        let y_plus_x = p.y.add(&p.x)
+        let y_minus_x = p.y.subtract(&p.x)
+
+        let pp = y_plus_x.multiply(&q.y_minus_x) // flipped sign
+        let mm = y_minus_x.multiply(&q.y_plus_x) // flipped sign
+        let tt2d = p.t.multiply(&q.t2d)
+
+        let z2 = p.z.add(&p.z)
+
+        ProjP1xP1(
+            x: pp.subtract(&mm),
+            y: pp.add(&mm),
+            z: z2.subtract(&tt2d), // flipped sign
+            t: z2.add(&tt2d), // flipped sign
+        )
+    }
+
+    // Doubling.
+
+    pub fn double(p: &ProjP2) -> ProjP1xP1 {
+        let xx = p.x.square()
+        let yy = p.y.square()
+        let zz = p.z.square()
+        let zz2 = zz.add(&zz)
+        let x_plus_y_sq = p.x.add(&p.y).square()
+
+        let y = yy.add(&xx)
+        let z = yy.subtract(&xx)
+        ProjP1xP1(x: x_plus_y_sq.subtract(&y), y:, z:, t: zz2.subtract(&z))
+    }
+}

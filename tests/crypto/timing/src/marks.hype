@@ -9,8 +9,13 @@ unsafe extern "$ORIGIN/libmarks.so" fn is_watched() -> i32
 /// `bytes`, of which nothing is to be told from now on.
 pub fn secret[comptime N: usize](bytes: Array[u8, N]) -> Array[u8, N] {
     mut bytes = bytes
-    unsafe { mark_secret(bytes.as_mut_slice().as_mut_ptr(), N) }
+    secret_part(&mut bytes)
     bytes
+}
+
+/// `secret` for bytes that lie within others.
+pub fn secret_part(bytes: &mut [u8]) {
+    unsafe { mark_secret(bytes.as_mut_ptr(), bytes.len()) }
 }
 
 /// What came of a secret and is given away.

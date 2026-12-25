@@ -1,0 +1,507 @@
+//! ECDSA signatures over P-256 and P-384, by [FIPS 186-5](https://doi.org/10.6028/NIST.FIPS.186-5).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/ecdsa/ecdsa.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/ecdsa/ecdsa.go
+
+use bigmod.{Modulus, Nat}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic}
+use cryptobyte.{SEQUENCE, String, add_asn1_int_bytes}
+use ecdsa.hmacdrbg.HmacDrbg
+use hash.Hash
+use key_bytes.KeyBytes
+use nistec.Point
+use nistec.p256.P256Point
+use nistec.p256_ordinv.p256_ord_inverse
+use nistec.p384.P384Point
+use sha256
+use sha512.Digest
+use std.bench.Bench
+use std.random.Random
+use test_data.{hex, pattern, some, unhex}
+
+@derive(Copy, Eq)
+export enum Curve { P256, P384 }
+
+@derive(Copy)
+export struct PublicKey {
+    curve: Curve,
+    /// The point's uncompressed encoding.
+    q: KeyBytes,
+}
+
+export struct PrivateKey {
+    public_key: PublicKey,
+    /// Big-endian, and as long as the curve's order.
+    d: KeyBytes,
+}
+
+impl PublicKey {
+    /// The key that the compressed or uncompressed encoding `q` is of, or `None` where it is none.
+    export fn from_bytes(curve: Curve, q: &[u8]) -> Option[PublicKey] {
+        Some(
+            PublicKey(curve:, q: match curve {
+                .P256 => encoded_point[P256Point](q)?,
+                .P384 => encoded_point[P384Point](q)?,
+            }),
+        )
+    }
+
+    /// The uncompressed encoding.
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.q.as_slice()
+    }
+
+    export fn curve(self: &Self) -> Curve {
+        self.curve
+    }
+
+    /// Whether `signature`, in ASN.1's DER, is one of `digest`, the hash of a larger message, by the private key of this
+    /// one. If the digest is longer than the bit-length of the curve's order, it is truncated to that length. No signature is
+    /// one of an empty digest.
+    ///
+    /// The inputs are not considered confidential, and may leak through timing side channels, or if an attacker has control
+    /// of part of the inputs.
+    export fn verify(self: &Self, digest: &[u8], signature: &[u8]) -> bool {
+        let verified = match self.curve {
+            .P256 => verify[P256Point](self, digest, signature),
+            .P384 => verify[P384Point](self, digest, signature),
+        }
+        verified is Some(_)
+    }
+}
+
+impl PrivateKey {
+    export fn generate(curve: Curve) -> PrivateKey
+            uses Random {
+        match curve {
+            .P256 => generate[P256Point](curve),
+            .P384 => generate[P384Point](curve),
+        }
+    }
+
+    /// The key of the fixed-length big-endian encoding `d` of the private scalar, or `None` where that is not of the curve's
+    /// order's length, 0, or not below the order.
+    export fn from_bytes(curve: Curve, d: &[u8]) -> Option[PrivateKey] {
+        Some(
+            PrivateKey(
+                public_key: PublicKey(curve:, q: match curve {
+                    .P256 => public_point[P256Point](d)?,
+                    .P384 => public_point[P384Point](d)?,
+                }),
+                d: KeyBytes.from_slice(d),
+            ),
+        )
+    }
+
+    export fn as_bytes(self: &Self) -> &[u8] {
+        self.d.as_slice()
+    }
+
+    export fn public_key(self: &Self) -> &PublicKey {
+        &self.public_key
+    }
+
+    /// Signs `digest`, which should be the hash of a larger message, and gives the signature in ASN.1's DER. If the digest is
+    /// longer than the bit-length of the curve's order, it is truncated to that length. It must not be empty.
+    export fn sign(self: &Self, digest: &[u8]) -> KeyBytes
+            uses Random {
+        // Random ECDSA is dangerous, because a failure of the RNG would immediately leak the private key. Instead, we use a
+        // "hedged" approach, as specified in draft-irtf-cfrg-det-sigs-with-noise-04, Section 4. This has also the advantage
+        // of closely resembling Deterministic ECDSA.
+        mut z = KeyBytes.from_slice(self.as_bytes())
+        Random.fill(z.as_mut_slice())
+
+        // Always using SHA-512 instead of the hash that computed the digest is technically a violation of
+        // draft-irtf-cfrg-det-sigs-with-noise-04 but in our API we don't get to know what it was, and this has no security
+        // impact.
+        let octets = self.bits2octets(digest)
+        self.sign_by(
+            HmacDrbg.new(Digest.new(), z.as_slice(), &[], &[self.as_bytes(), octets.as_slice()]),
+            digest,
+        )
+    }
+
+    /// Signs `digest` as `sign` does, by Deterministic ECDSA as specified in FIPS 186-5 and RFC 6979: the same digest always
+    /// gives the same signature. `hash` is the function that made the digest, with nothing written.
+    export fn sign_deterministic[H: Hash](self: &Self, hash: H, digest: &[u8]) -> KeyBytes {
+        let octets = self.bits2octets(digest)
+        // RFC 6979, Section 3.3
+        self.sign_by(HmacDrbg.new(hash.move(), self.as_bytes(), octets.as_slice(), &[]), digest)
+    }
+
+    /// As specified in FIPS 186-5, Appendix B.2.4 or RFC 6979, Section 2.3.4. See RFC 6979, Section 3.5 for the rationale.
+    fn bits2octets(self: &Self, digest: &[u8]) -> KeyBytes {
+        match self.public_key.curve {
+            .P256 => nat_bytes[P256Point](&hash_to_nat[P256Point](digest)),
+            .P384 => nat_bytes[P384Point](&hash_to_nat[P384Point](digest)),
+        }
+    }
+
+    fn sign_by[H: Hash](self: &Self, drbg: HmacDrbg[H], digest: &[u8]) -> KeyBytes {
+        mut drbg = drbg.move()
+        match self.public_key.curve {
+            .P256 => sign[P256Point, H](self, &mut drbg, digest),
+            .P384 => sign[P384Point, H](self, &mut drbg, digest),
+        }
+    }
+}
+
+/// The limbs of the longest order there is.
+comptime LIMBS = 6_usize
+
+/// A curve with the arithmetic modulo its order.
+trait Order: Point {
+    fn n() -> &Modulus[LIMBS]
+
+    /// The inverse of `k` modulo the order.
+    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS]
+}
+
+comptime P256_N = order_of[P256Point]()
+
+comptime P384_N = order_of[P384Point]()
+
+fn order_of[P: Point]() -> Modulus[LIMBS] {
+    Modulus.new(P.order()) else { panic("an order is above 1") }
+}
+
+impl Order for P256Point {
+    fn n() -> &Modulus[LIMBS] {
+        &P256_N
+    }
+
+    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS] {
+        let k = k.as_limbs()
+        Nat.from_limbs(&p256_ord_inverse(&[k[0], k[1], k[2], k[3]]))
+    }
+}
+
+impl Order for P384Point {
+    fn n() -> &Modulus[LIMBS] {
+        &P384_N
+    }
+
+    fn inverse(k: &Nat[LIMBS]) -> Nat[LIMBS] {
+        // Calculate the inverse of s in GF(N) using Fermat's method (exponentiation modulo P - 2, per Euler's theorem)
+        let n_minus_2 = Nat.from_uint(0, &P384_N).sub(&Nat.from_uint(2, &P384_N), &P384_N)
+        k.exp(nat_bytes[P384Point](&n_minus_2).as_slice(), &P384_N)
+    }
+}
+
+fn nat_bytes[P: Point](x: &Nat[LIMBS]) -> KeyBytes {
+    mut bytes = KeyBytes.from_slice(P.order())
+    x.write_bytes(bytes.as_mut_slice())
+    bytes
+}
+
+fn encoded_point[P: Point](q: &[u8]) -> Option[KeyBytes] {
+    // from_bytes checks that Q is a valid point on the curve, and that its coordinates are reduced modulo p, fulfilling the
+    // requirements of SP 800-89, Section 5.3.2.
+    if q.len() < 1 || q[0] == 0 {
+        return None
+    }
+    Some(P.from_bytes(q)?.bytes())
+}
+
+fn public_point[P: Order](d: &[u8]) -> Option[KeyBytes] {
+    if d.len() != P.element_len() || Nat.from_bytes(d, P.n())?.is_zero() == 1 {
+        return None
+    }
+    Some(P.scalar_base_mult(d).bytes())
+}
+
+fn generate[P: Order](curve: Curve) -> PrivateKey
+        uses Random {
+    mut d = KeyBytes.from_slice(P.order())
+    loop {
+        Random.fill(d.as_mut_slice())
+        if random_point[P](d.as_slice()) is Some((k: _, p:)) {
+            return PrivateKey(public_key: PublicKey(curve:, q: p.bytes()), d:)
+        }
+    }
+}
+
+/// The scalar of `b`, which are random bytes, and the corresponding point, or `None` where the bytes are to be made anew,
+/// using a procedure equivalent to FIPS 186-5, Appendix A.2.2 (ECDSA Key Pair Generation by Rejection Sampling) and to
+/// Appendix A.3.2 (Per-Message Secret Number Generation of Private Keys by Rejection Sampling) or Appendix A.3.3 (Per-Message
+/// Secret Number Generation for Deterministic ECDSA) followed by Step 5 of Section 6.4.1.
+fn random_point[P: Order](b: &[u8]) -> Option[(k: Nat[LIMBS], p: P)] {
+    // The order of each curve has a round number of bytes, so no bit of them is taken off.
+    //
+    // FIPS 186-5, Appendix A.4.2 makes us check x <= N - 2 and then return x + 1. Note that it follows that 0 < x + 1 < N.
+    // Instead, from_bytes checks that k < N, and we explicitly check 0 != k. Since k can't be negative, this is strictly
+    // equivalent. None of this matters anyway because the chance of selecting zero is cryptographically negligible.
+    let k = Nat.from_bytes(b, P.n())?
+    if k.is_zero() == 1 {
+        return None
+    }
+    Some((k:, p: P.scalar_base_mult(b)))
+}
+
+fn secret_number[P: Order, H: Hash](drbg: &mut HmacDrbg[H]) -> (k: Nat[LIMBS], p: P) {
+    mut b = KeyBytes.from_slice(P.order())
+    loop {
+        drbg.generate(b.as_mut_slice())
+        if random_point[P](b.as_slice()) is Some(found) {
+            return found
+        }
+    }
+}
+
+fn sign[P: Order, H: Hash](key: &PrivateKey, drbg: &mut HmacDrbg[H], digest: &[u8]) -> KeyBytes {
+    assert(!digest.is_empty())
+    let n = P.n()
+
+    // FIPS 186-5, Section 6.4.1
+    let (k:, p: r_point) = secret_number[P, H](drbg)
+
+    // k_inv = k⁻¹
+    let k_inv = P.inverse(&k)
+
+    let rx = r_point.bytes_x() else {
+        panic("a multiple of the generator below its order is not infinity")
+    }
+    let r = Nat.from_overflowing_bytes(rx.as_slice(), n) else {
+        panic("a coordinate has the bits of the order")
+    }
+
+    // The spec wants us to retry here, but the chance of hitting this condition on a large prime-order group like the NIST
+    // curves we support is cryptographically negligible. If we hit it, something is awfully wrong.
+    assert(r.is_zero() == 0)
+
+    let e = hash_to_nat[P](digest)
+
+    let d = Nat.from_bytes(key.as_bytes(), n) else { panic("a private key is below the order") }
+    let s = d.mul(&r, n).add(&e, n).mul(&k_inv, n)
+
+    // Again, the chance of this happening is cryptographically negligible.
+    assert(s.is_zero() == 0)
+
+    encode_signature(nat_bytes[P](&r).as_slice(), nat_bytes[P](&s).as_slice())
+}
+
+/// The left-most bits of `hash`, according to FIPS 186-5, Section 6.4.1, point 2 and Section 6.4.2, point 3.
+fn hash_to_nat[P: Order](hash: &[u8]) -> Nat[LIMBS] {
+    // ECDSA asks us to take the left-most log2(N) bits of hash, and use them as an integer modulo N. This is the absolute
+    // worst of all worlds: we still have to reduce, because the result might still overflow N.
+    let size = P.n().size()
+    let hash = if hash.len() >= size { &hash[..size] } else { hash }
+    Nat.from_overflowing_bytes(hash, P.n()) else {
+        panic("a truncated hash has the bits of the order")
+    }
+}
+
+fn verify[P: Order](key: &PublicKey, digest: &[u8], signature: &[u8]) -> Option[()] {
+    if digest.is_empty() {
+        return None
+    }
+    let (r:, s:) = parse_signature(signature)?
+    let n = P.n()
+
+    // FIPS 186-5, Section 6.4.2
+    let q = P.from_bytes(key.as_bytes())?
+
+    let r = Nat.from_bytes(r, n)?
+    let s = Nat.from_bytes(s, n)?
+    if r.is_zero() == 1 || s.is_zero() == 1 {
+        return None
+    }
+
+    let e = hash_to_nat[P](digest)
+
+    // w = s⁻¹
+    let w = P.inverse(&s)
+
+    // p₁ = [e * s⁻¹]G
+    let p1 = P.scalar_base_mult(nat_bytes[P](&e.mul(&w, n)).as_slice())
+    // p₂ = [r * s⁻¹]Q
+    let p2 = q.scalar_mult(nat_bytes[P](&w.mul(&r, n)).as_slice())
+    // bytes_x gives None for the point at infinity.
+    let rx = p1.add(&p2).bytes_x()?
+
+    let v = Nat.from_overflowing_bytes(rx.as_slice(), n)?
+    if v.equal(&r) == 1 { Some(()) } else { None }
+}
+
+fn encode_signature(r: &[u8], s: &[u8]) -> KeyBytes {
+    mut inner = KeyBytes.new()
+    add_asn1_int_bytes(&mut inner, r)
+    add_asn1_int_bytes(&mut inner, s)
+    let inner = inner.as_slice()
+    assert(inner.len() < 128)
+    mut b = KeyBytes.new()
+    b.append(&[SEQUENCE, u8.from(inner.len())])
+    b.append(inner)
+    b
+}
+
+fn parse_signature(sig: &[u8]) -> Option[(r: &[u8], s: &[u8])] {
+    mut input = String.new(sig)
+    mut inner = String.new(input.read_asn1(SEQUENCE)?)
+    if !input.is_empty() {
+        return None
+    }
+    let r = inner.read_asn1_integer()?
+    let s = inner.read_asn1_integer()?
+    if !inner.is_empty() {
+        return None
+    }
+    Some((r:, s:))
+}
+
+/// The key, the point and the signatures of RFC 6979, and one of a digest whose first number is above the order.
+test "the vectors of RFC 6979" fn(heap: Heap)
+        uses Random {
+    for (curve:, d:, q:, message:, signature:) in &[
+        (
+            curve: Curve.P256,
+            d: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+            q:
+                "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+            message: "wv[vnX",
+            signature:
+                "3045022100efd9073b652e76da1b5a019c0e4a2e3fa529b035a6abb91ef67f0ed7a1f2123402203db4706c9d9f4a4fe13bb5e08ef0fab53a57dbab2061c83a35fa411c68d2ba33",
+        ),
+        (
+            curve: Curve.P256,
+            d: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+            q:
+                "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+            message: "sample",
+            signature:
+                "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+        ),
+        (
+            curve: Curve.P256,
+            d: "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+            q:
+                "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+            message: "test",
+            signature:
+                "3045022100f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d383670220019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083",
+        ),
+        (
+            curve: Curve.P384,
+            d:
+                "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+            q:
+                "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+            message: "sample",
+            signature:
+                "3065023021b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cd023100f3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
+        ),
+        (
+            curve: Curve.P384,
+            d:
+                "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+            q:
+                "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+            message: "test",
+            signature:
+                "306402306d6defac9ab64dabafe36c6bf510352a4cc27001263638e5b16d9bb51d451559f918eedaf2293be5b475cc8f0188636b02302d46f3becbcc523d5f1a1256bf0c9b024d879ba9e838144c8ba6baeb4b53b47d51ab373f9845c0514eefb14024787265",
+        ),
+    ] {
+        let key = some(PrivateKey.from_bytes(*curve, unhex(heap, *d).as_slice()))
+        assert(hex(heap, key.as_bytes()).as_str() == *d)
+        assert(hex(heap, key.public_key().as_bytes()).as_str() == *q)
+        assert(key.public_key().curve() == *curve)
+
+        mut digest = Array[u8, 32].filled(0)
+        mut hash = sha256.Digest.new()
+        hash.write(message.as_bytes())
+        hash.sum(&mut digest)
+        let found = key.sign_deterministic(sha256.Digest.new(), &digest)
+        assert(hex(heap, found.as_slice()).as_str() == *signature)
+
+        let public_key = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
+        assert(public_key.verify(&digest, found.as_slice()))
+        assert(public_key.verify(&digest, key.sign(&digest).as_slice()))
+
+        // Each byte of what is signed and of the signature counts.
+        for at in 0..digest.len() {
+            mut digest = digest
+            digest[at] ^= 1
+            assert(!public_key.verify(&digest, found.as_slice()))
+        }
+        for at in 0..found.as_slice().len() {
+            mut wrong = found
+            wrong.as_mut_slice()[at] ^= 1
+            assert(!public_key.verify(&digest, wrong.as_slice()))
+        }
+        assert(!public_key.verify(&digest, &found.as_slice()[..found.as_slice().len() - 1]))
+        assert(!public_key.verify(&[], found.as_slice()))
+        let another = PrivateKey.generate(*curve)
+        assert(!another.public_key().verify(&digest, found.as_slice()))
+    }
+}
+
+test "a digest is cut at the length of the order" fn(heap: Heap)
+        uses Random {
+    let digest = pattern(heap, 64)
+    for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: Curve.P384, len: 48)] {
+        let key = PrivateKey.generate(*curve)
+        let signature = key.sign(digest.as_slice())
+        assert(key.public_key().verify(digest.as_slice(), signature.as_slice()))
+        assert(key.public_key().verify(&digest[..*len], signature.as_slice()))
+        assert(!key.public_key().verify(&digest[..*len - 1], signature.as_slice()))
+        // Two signatures of one digest have two secret numbers.
+        assert(key.sign(digest.as_slice()).as_slice() != signature.as_slice())
+    }
+}
+
+test "a signature of a number that is 0 or not below the order is refused" fn(heap: Heap)
+        uses Random {
+    let zero_digest = Array[u8, 32].filled(0)
+    let key = PrivateKey.generate(Curve.P256)
+    let order = P256Point.order()
+    mut one = Array[u8, 32].filled(0)
+    one[31] = 1
+    mut above = KeyBytes.from_slice(order)
+    above.as_mut_slice()[31] += 1
+    let zero = &[SEQUENCE, 6_u8, 2, 1, 0, 2, 1, 1]
+    assert(!key.public_key().verify(&zero_digest, zero))
+    assert(!key.public_key().verify(&zero_digest, &[SEQUENCE, 6_u8, 2, 1, 1, 2, 1, 0]))
+    for number in &[order, above.as_slice()] {
+        assert(!key.public_key().verify(&zero_digest, encode_signature(*number, &one).as_slice()))
+        assert(!key.public_key().verify(&zero_digest, encode_signature(&one, *number).as_slice()))
+    }
+
+    assert(PrivateKey.from_bytes(Curve.P256, order) is None)
+    assert(PrivateKey.from_bytes(Curve.P256, &zero_digest) is None)
+    assert(PrivateKey.from_bytes(Curve.P256, &one[1..]) is None)
+    assert(PrivateKey.from_bytes(Curve.P256, &one) is Some(_))
+    assert(PublicKey.from_bytes(Curve.P256, &[0]) is None)
+    assert(PublicKey.from_bytes(Curve.P256, &[]) is None)
+
+    // A key is read in its short form too, by the root whose lowest bit the first byte tells.
+    let q = key.public_key().as_bytes()
+    mut short = Array[u8, 33].filled(0)
+    short.as_mut_slice().copy_from(&q[..33])
+    short[0] = 2 + q[64] % 2
+    assert(some(PublicKey.from_bytes(Curve.P256, &short)).as_bytes() == q)
+    short[0] ^= 1
+    assert(some(PublicKey.from_bytes(Curve.P256, &short)).as_bytes() != q)
+}
+
+bench "ECDSA signs by P-256" fn(heap: Heap, bench: Bench)
+        uses Random {
+    let key = PrivateKey.generate(Curve.P256)
+    bench.run(|| key.sign(&[1, 2, 3]))
+}
+
+bench "ECDSA verifies by P-256" fn(heap: Heap, bench: Bench)
+        uses Random {
+    let key = PrivateKey.generate(Curve.P256)
+    let signature = key.sign(&[1, 2, 3])
+    bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
+}
+
+bench "ECDSA verifies by P-384" fn(heap: Heap, bench: Bench)
+        uses Random {
+    let key = PrivateKey.generate(Curve.P384)
+    let signature = key.sign(&[1, 2, 3])
+    bench.run(|| key.public_key().verify(&[1, 2, 3], signature.as_slice()))
+}

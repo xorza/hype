@@ -1,0 +1,359 @@
+//! ML-KEM-768 (formerly known as Kyber), a way to agree on a key that a quantum computer does not break, as specified in
+//! [NIST FIPS 203](https://doi.org/10.6028/NIST.FIPS.203). One side sends an encapsulation key, and the other encapsulates a
+//! shared key for it, which only the first has the key to take out.
+//!
+//! Variable and function names, as well as code layout, are selected to facilitate reviewing the implementation against the
+//! NIST FIPS 203 document. Reviewers unfamiliar with polynomials or linear algebra might find the background at
+//! https://words.filippo.io/kyber-math/ useful.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/mlkem/mlkem768.go
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use hash.Hash
+use mlkem.field.{NttElement, RingElement}
+use sha3.{Digest, sum256}
+use sha3.shake.Shake
+use std.bench.Bench
+use std.random.Random
+use subtle.{constant_time_compare, constant_time_copy}
+use test_data.{hex, some}
+
+// ML-KEM global constants.
+pub comptime N = 256_usize
+
+pub comptime Q = 3329_u16
+
+// ENCODING_SIZEX is the byte size of a RingElement or NttElement encoded by ByteEncode_X (FIPS 203, Algorithm 5).
+pub comptime ENCODING_SIZE12 = N * 12 / 8
+
+pub comptime ENCODING_SIZE10 = N * 10 / 8
+
+pub comptime ENCODING_SIZE4 = N * 4 / 8
+
+pub comptime ENCODING_SIZE1 = N * 1 / 8
+
+comptime MESSAGE_SIZE = ENCODING_SIZE1
+
+export comptime SHARED_KEY_SIZE = 32_usize
+
+export comptime SEED_SIZE = 64_usize
+
+// ML-KEM-768 parameters.
+comptime K = 3_usize
+
+comptime K_SQUARED = K * K
+
+export comptime CIPHERTEXT_SIZE = K * ENCODING_SIZE10 + ENCODING_SIZE4
+
+export comptime ENCAPSULATION_KEY_SIZE = K * ENCODING_SIZE12 + 32
+
+/// The secret key used to decapsulate a shared key from a ciphertext. It includes various precomputed values.
+export struct DecapsulationKey {
+    /// The decapsulation key seed, and the implicit rejection sampling seed.
+    d_and_z: Array[u8, SEED_SIZE],
+    encapsulation_key: EncapsulationKey,
+    /// ByteDecode₁₂(dk[:decryptionKeySize])
+    s: Array[NttElement, K],
+}
+
+/// The public key used to produce ciphertexts to be decapsulated by the corresponding `DecapsulationKey`.
+export struct EncapsulationKey {
+    /// sampleNTT seed for A
+    rho: Array[u8, 32],
+    /// H(ek)
+    h: Array[u8, 32],
+    /// ByteDecode₁₂(ek[:384k])
+    t: Array[NttElement, K],
+    /// A[i*k+j] = sampleNTT(ρ, j, i)
+    a: Array[NttElement, K_SQUARED],
+}
+
+impl DecapsulationKey {
+    /// A new decapsulation key. It must be kept secret.
+    export fn generate() -> DecapsulationKey
+            uses Random {
+        mut seed = Array[u8, SEED_SIZE].filled(0)
+        Random.fill(&mut seed)
+        DecapsulationKey.from_seed(&seed)
+    }
+
+    /// The key of a 64-byte seed in the "d || z" form. The seed must be uniformly random.
+    ///
+    /// It implements ML-KEM.KeyGen_internal according to FIPS 203, Algorithm 16, and K-PKE.KeyGen according to FIPS 203,
+    /// Algorithm 13. The two are merged to save copies and allocations.
+    export fn from_seed(seed: &Array[u8, SEED_SIZE]) -> DecapsulationKey {
+        mut g = Digest.new512()
+        g.write(&seed[..32])
+        g.write(&[u8.from(K)]) // Module dimension as a domain separator.
+        mut g_sum = Array[u8, 64].filled(0)
+        g.sum(&mut g_sum)
+        mut rho = Array[u8, 32].filled(0)
+        rho.as_mut_slice().copy_from(&g_sum[..32])
+        let sigma = &g_sum[32..]
+
+        let a = sample_a(&rho)
+        mut s = Array[NttElement, K].filled(NttElement.zero())
+        mut e = s
+        for i in 0..K {
+            s[i] = RingElement.sample_poly_cbd(sigma, u8.from(i)).ntt()
+            e[i] = RingElement.sample_poly_cbd(sigma, u8.from(K + i)).ntt()
+        }
+
+        mut t = e
+        for i in 0..K {
+            // t = A ◦ s + e
+            for j in 0..K {
+                t[i] = t[i].add(&a[i * K + j].mul(&s[j]))
+            }
+        }
+
+        mut encapsulation_key = EncapsulationKey(rho:, h: Array.filled(0), t:, a:)
+        encapsulation_key.h = sum256(&encapsulation_key.bytes())
+        DecapsulationKey(d_and_z: *seed, encapsulation_key: encapsulation_key.move(), s:)
+    }
+
+    /// The seed it is of.
+    export fn seed(self: &Self) -> &Array[u8, SEED_SIZE] {
+        &self.d_and_z
+    }
+
+    /// The public encapsulation key necessary to produce ciphertexts.
+    export fn encapsulation_key(self: &Self) -> &EncapsulationKey {
+        &self.encapsulation_key
+    }
+
+    /// The shared key of a ciphertext. That of one that was not made for this key is a key that nobody knows, so that what is
+    /// sealed by it does not open. It must be kept secret.
+    ///
+    /// It implements ML-KEM.Decaps_internal according to FIPS 203, Algorithm 18.
+    export fn decapsulate(
+        self: &Self,
+        c: &Array[u8, CIPHERTEXT_SIZE],
+    ) -> Array[u8, SHARED_KEY_SIZE] {
+        // Note that the hash check (step 3 of the decapsulation input check from FIPS 203, Section 7.3) is foregone as a
+        // DecapsulationKey is always validly generated by ML-KEM.KeyGen_internal.
+        let m = pke_decrypt(&self.s, c)
+        let ek = &self.encapsulation_key
+        let (k: k_prime, r:) = ek.key_and_randomness(&m)
+        mut j = Shake.new256()
+        j.write(&self.d_and_z[32..])
+        j.write(c)
+        mut k_out = Array[u8, SHARED_KEY_SIZE].filled(0)
+        j.read(&mut k_out)
+        let c1 = ek.pke_encrypt(&m, &r)
+        constant_time_copy(constant_time_compare(c, &c1), &mut k_out, &k_prime)
+        k_out
+    }
+}
+
+impl EncapsulationKey {
+    /// The key of its encoded form, or `None` where it is not a valid one.
+    ///
+    /// It implements the initial stages of K-PKE.Encrypt according to FIPS 203, Algorithm 14.
+    export fn from_bytes(ek_pke: &[u8]) -> Option[EncapsulationKey] {
+        if ek_pke.len() != ENCAPSULATION_KEY_SIZE {
+            return None
+        }
+        mut t = Array[NttElement, K].filled(NttElement.zero())
+        for i in 0..K {
+            t[i] = NttElement.byte_decode(&ek_pke[i * ENCODING_SIZE12..(i + 1) * ENCODING_SIZE12])?
+        }
+        mut rho = Array[u8, 32].filled(0)
+        rho.as_mut_slice().copy_from(&ek_pke[K * ENCODING_SIZE12..])
+        Some(EncapsulationKey(rho:, h: sum256(ek_pke), t:, a: sample_a(&rho)))
+    }
+
+    export fn bytes(self: &Self) -> Array[u8, ENCAPSULATION_KEY_SIZE] {
+        mut b = Array[u8, ENCAPSULATION_KEY_SIZE].filled(0)
+        for i in 0..K {
+            self.t[i].byte_encode(&mut b[i * ENCODING_SIZE12..(i + 1) * ENCODING_SIZE12])
+        }
+        (&mut b[K * ENCODING_SIZE12..]).copy_from(&self.rho)
+        b
+    }
+
+    /// A shared key, which must be kept secret, and the ciphertext that the decapsulation key makes it of.
+    export fn encapsulate(
+        self: &Self,
+    ) -> (shared_key: Array[u8, SHARED_KEY_SIZE], ciphertext: Array[u8, CIPHERTEXT_SIZE])
+            uses Random {
+        mut m = Array[u8, MESSAGE_SIZE].filled(0)
+        Random.fill(&mut m)
+        // Note that the modulus check (step 2 of the encapsulation key check from FIPS 203, Section 7.2) is performed by
+        // byte_decode in from_bytes.
+        self.encapsulate_with(&m)
+    }
+
+    /// `encapsulate` by the 32 bytes that must be random, for tests against other implementations alone.
+    ///
+    /// It implements ML-KEM.Encaps_internal according to FIPS 203, Algorithm 17.
+    export fn encapsulate_with(
+        self: &Self,
+        m: &Array[u8, 32],
+    ) -> (shared_key: Array[u8, SHARED_KEY_SIZE], ciphertext: Array[u8, CIPHERTEXT_SIZE]) {
+        let (k: shared_key, r:) = self.key_and_randomness(m)
+        (shared_key:, ciphertext: self.pke_encrypt(m, &r))
+    }
+
+    fn key_and_randomness(
+        self: &Self,
+        m: &Array[u8, MESSAGE_SIZE],
+    ) -> (k: Array[u8, 32], r: Array[u8, 32]) {
+        mut g = Digest.new512()
+        g.write(m)
+        g.write(&self.h)
+        mut sum = Array[u8, 64].filled(0)
+        g.sum(&mut sum)
+        mut k = Array[u8, 32].filled(0)
+        k.as_mut_slice().copy_from(&sum[..32])
+        mut r = Array[u8, 32].filled(0)
+        r.as_mut_slice().copy_from(&sum[32..])
+        (k:, r:)
+    }
+
+    /// Encrypts a plaintext message.
+    ///
+    /// It implements K-PKE.Encrypt according to FIPS 203, Algorithm 14, although the computation of t and AT is done in
+    /// from_bytes.
+    fn pke_encrypt(
+        self: &Self,
+        m: &Array[u8, MESSAGE_SIZE],
+        rnd: &Array[u8, 32],
+    ) -> Array[u8, CIPHERTEXT_SIZE] {
+        mut r = Array[NttElement, K].filled(NttElement.zero())
+        mut e1 = Array[RingElement, K].filled(RingElement.zero())
+        for i in 0..K {
+            r[i] = RingElement.sample_poly_cbd(rnd, u8.from(i)).ntt()
+            e1[i] = RingElement.sample_poly_cbd(rnd, u8.from(K + i))
+        }
+        let e2 = RingElement.sample_poly_cbd(rnd, u8.from(2 * K))
+
+        mut c = Array[u8, CIPHERTEXT_SIZE].filled(0)
+        for i in 0..K {
+            // u = NTT⁻¹(AT ◦ r) + e1
+            mut u_hat = NttElement.zero()
+            for j in 0..K {
+                // Note that i and j are inverted, as we need the transposed of A.
+                u_hat = u_hat.add(&self.a[j * K + i].mul(&r[j]))
+            }
+            let u = e1[i].add(&u_hat.inverse_ntt())
+            u.compress_and_encode_10(&mut c[i * ENCODING_SIZE10..(i + 1) * ENCODING_SIZE10])
+        }
+
+        let mu = RingElement.decode_and_decompress_1(m)
+
+        mut v_ntt = NttElement.zero() // t⊺ ◦ r
+        for i in 0..K {
+            v_ntt = v_ntt.add(&self.t[i].mul(&r[i]))
+        }
+        let v = v_ntt.inverse_ntt().add(&e2).add(&mu)
+        v.compress_and_encode_4(&mut c[K * ENCODING_SIZE10..])
+        c
+    }
+}
+
+/// Decrypts a ciphertext.
+///
+/// It implements K-PKE.Decrypt according to FIPS 203, Algorithm 15, although s is retained from the key's making.
+fn pke_decrypt(
+    s: &Array[NttElement, K],
+    c: &Array[u8, CIPHERTEXT_SIZE],
+) -> Array[u8, MESSAGE_SIZE] {
+    mut mask = NttElement.zero() // s⊺ ◦ NTT(u)
+    for i in 0..K {
+        let u = RingElement.decode_and_decompress_10(
+            &c[i * ENCODING_SIZE10..(i + 1) * ENCODING_SIZE10],
+        )
+        mask = mask.add(&s[i].mul(&u.ntt()))
+    }
+    let v = RingElement.decode_and_decompress_4(&c[K * ENCODING_SIZE10..])
+    v.sub(&mask.inverse_ntt()).compress_and_encode_1()
+}
+
+fn sample_a(rho: &[u8]) -> Array[NttElement, K_SQUARED] {
+    mut a = Array[NttElement, K_SQUARED].filled(NttElement.zero())
+    for i in 0..K {
+        for j in 0..K {
+            a[i * K + j] = NttElement.sample(rho, u8.from(j), u8.from(i))
+        }
+    }
+    a
+}
+
+/// Go's `TestAccumulated`: the hash of all that a hundred keys give.
+test "a hundred keys are those of Go" fn(heap: Heap) {
+    mut s = Shake.new128()
+    mut o = Shake.new128()
+    for _ in 0..100_u32 {
+        mut seed = Array[u8, SEED_SIZE].filled(0)
+        s.read(&mut seed)
+        let dk = DecapsulationKey.from_seed(&seed)
+        assert(dk.seed() == &seed)
+        let ek = dk.encapsulation_key().bytes()
+        o.write(&ek)
+
+        mut msg = Array[u8, 32].filled(0)
+        s.read(&mut msg)
+        let (shared_key:, ciphertext:) = some(EncapsulationKey.from_bytes(&ek)).encapsulate_with(
+            &msg,
+        )
+        o.write(&ciphertext)
+        o.write(&shared_key)
+        assert(dk.decapsulate(&ciphertext) == shared_key)
+
+        mut made_up = Array[u8, CIPHERTEXT_SIZE].filled(0)
+        s.read(&mut made_up)
+        o.write(&dk.decapsulate(&made_up))
+    }
+    mut sum = Array[u8, 32].filled(0)
+    o.read(&mut sum)
+    assert(
+        hex(heap, &sum).as_str() ==
+            "1114b1b6699ed191734fa339376afa7e285c9e6acf6ff0177d346696ce564415",
+    )
+}
+
+test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts" fn(
+    heap: Heap,
+)
+        uses Random {
+    let dk = DecapsulationKey.generate()
+    let ek = dk.encapsulation_key().bytes()
+    assert(EncapsulationKey.from_bytes(&ek[1..]) is None)
+    assert(EncapsulationKey.from_bytes(&[]) is None)
+    // The first number of each of the three polynomials.
+    for i in 0..K {
+        mut wrong = ek
+        wrong[i * ENCODING_SIZE12] = 0x01
+        wrong[i * ENCODING_SIZE12 + 1] = 0x0d
+        assert(EncapsulationKey.from_bytes(&wrong) is None)
+        wrong[i * ENCODING_SIZE12] = 0x00
+        assert(EncapsulationKey.from_bytes(&wrong) is Some(_))
+    }
+
+    let (shared_key:, ciphertext:) = dk.encapsulation_key().encapsulate()
+    assert(dk.decapsulate(&ciphertext) == shared_key)
+    assert(dk.encapsulation_key().encapsulate().shared_key != shared_key)
+    for at in &[0, 1, CIPHERTEXT_SIZE / 2, CIPHERTEXT_SIZE - 1] {
+        mut wrong = ciphertext
+        wrong[*at] ^= 1
+        assert(dk.decapsulate(&wrong) != shared_key)
+    }
+}
+
+bench "ML-KEM-768 makes a key" fn(heap: Heap, bench: Bench) {
+    bench.run(|| DecapsulationKey.from_seed(&Array.filled(7)))
+}
+
+bench "ML-KEM-768 encapsulates" fn(heap: Heap, bench: Bench) {
+    let dk = DecapsulationKey.from_seed(&Array.filled(7))
+    bench.run(|| dk.encapsulation_key().encapsulate_with(&Array.filled(5)))
+}
+
+bench "ML-KEM-768 decapsulates" fn(heap: Heap, bench: Bench) {
+    let dk = DecapsulationKey.from_seed(&Array.filled(7))
+    let ciphertext = dk.encapsulation_key().encapsulate_with(&Array.filled(5)).ciphertext
+    bench.run(|| dk.decapsulate(&ciphertext))
+}

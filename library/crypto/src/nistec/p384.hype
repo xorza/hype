@@ -1,0 +1,363 @@
+//! The curve P-384.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/p384.go
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use key_bytes.KeyBytes
+use nistec.Point
+use nistec.fiat.p384.{P384Element, P384_ELEMENT_LEN}
+use std.bench.Bench
+use subtle.byte_eq
+
+/// A point of P-384, in projective coordinates (X:Y:Z), where x = X/Z and y = Y/Z. Infinity is (0:1:0).
+@derive(Copy)
+pub struct P384Point { x: P384Element, y: P384Element, z: P384Element }
+
+comptime P384_B: P384Element = p384_constant(
+    &[
+        0xb3, 0x31, 0x2f, 0xa7, 0xe2, 0x3e, 0xe7, 0xe4, 0x98, 0x8e, 0x05, 0x6b, 0xe3, 0xf8, 0x2d,
+        0x19, 0x18, 0x1d, 0x9c, 0x6e, 0xfe, 0x81, 0x41, 0x12, 0x03, 0x14, 0x08, 0x8f, 0x50, 0x13,
+        0x87, 0x5a, 0xc6, 0x56, 0x39, 0x8d, 0x8a, 0x2e, 0xd1, 0x9d, 0x2a, 0x85, 0xc8, 0xed, 0xd3,
+        0xec, 0x2a, 0xef,
+    ],
+)
+
+comptime P384_GENERATOR = P384Point(
+    x: p384_constant(
+        &[
+            0xaa, 0x87, 0xca, 0x22, 0xbe, 0x8b, 0x05, 0x37, 0x8e, 0xb1, 0xc7, 0x1e, 0xf3, 0x20,
+            0xad, 0x74, 0x6e, 0x1d, 0x3b, 0x62, 0x8b, 0xa7, 0x9b, 0x98, 0x59, 0xf7, 0x41, 0xe0,
+            0x82, 0x54, 0x2a, 0x38, 0x55, 0x02, 0xf2, 0x5d, 0xbf, 0x55, 0x29, 0x6c, 0x3a, 0x54,
+            0x5e, 0x38, 0x72, 0x76, 0x0a, 0xb7,
+        ],
+    ),
+    y: p384_constant(
+        &[
+            0x36, 0x17, 0xde, 0x4a, 0x96, 0x26, 0x2c, 0x6f, 0x5d, 0x9e, 0x98, 0xbf, 0x92, 0x92,
+            0xdc, 0x29, 0xf8, 0xf4, 0x1d, 0xbd, 0x28, 0x9a, 0x14, 0x7c, 0xe9, 0xda, 0x31, 0x13,
+            0xb5, 0xf0, 0xb8, 0xc0, 0x0a, 0x60, 0xb1, 0xce, 0x1d, 0x7e, 0x81, 0x9d, 0x7a, 0x43,
+            0x1d, 0x7c, 0x90, 0xea, 0x0e, 0x5f,
+        ],
+    ),
+    z: P384Element.one(),
+)
+
+fn p384_constant(bytes: &[u8]) -> P384Element {
+    P384Element.from_bytes(bytes) else { panic("this is above the prime") }
+}
+
+/// x³ - 3x + b.
+fn p384_polynomial(x: &P384Element) -> P384Element {
+    let three_x = x.add(x).add(x)
+    x.square().mul(x).sub(&three_x).add(&P384_B)
+}
+
+fn p384_is_on_curve(x: &P384Element, y: &P384Element) -> bool {
+    // y² = x³ - 3x + b
+    p384_polynomial(x).equal(&y.square()) == 1
+}
+
+impl P384Point {
+    pub fn infinity() -> P384Point {
+        P384Point(x: P384Element.zero(), y: P384Element.one(), z: P384Element.zero())
+    }
+
+    fn double(self: &Self) -> P384Point {
+        // Complete addition formula for a = -3 from "Complete addition formulas for prime order elliptic curves"
+        // (https://eprint.iacr.org/2015/1060), §A.2.
+        mut t0 = self.x.square()
+        let t1 = self.y.square()
+        mut t2 = self.z.square()
+        mut t3 = self.x.mul(&self.y)
+        t3 = t3.add(&t3)
+        mut z3 = self.x.mul(&self.z)
+        z3 = z3.add(&z3)
+        mut y3 = P384_B.mul(&t2)
+        y3 = y3.sub(&z3)
+        mut x3 = y3.add(&y3)
+        y3 = x3.add(&y3)
+        x3 = t1.sub(&y3)
+        y3 = t1.add(&y3)
+        y3 = x3.mul(&y3)
+        x3 = x3.mul(&t3)
+        t3 = t2.add(&t2)
+        t2 = t2.add(&t3)
+        z3 = P384_B.mul(&z3)
+        z3 = z3.sub(&t2)
+        z3 = z3.sub(&t0)
+        t3 = z3.add(&z3)
+        z3 = z3.add(&t3)
+        t3 = t0.add(&t0)
+        t0 = t3.add(&t0)
+        t0 = t0.sub(&t2)
+        t0 = t0.mul(&z3)
+        y3 = y3.add(&t0)
+        t0 = self.y.mul(&self.z)
+        t0 = t0.add(&t0)
+        z3 = t0.mul(&z3)
+        x3 = x3.sub(&z3)
+        z3 = t0.mul(&t1)
+        z3 = z3.add(&z3)
+        z3 = z3.add(&z3)
+        P384Point(x: x3, y: y3, z: z3)
+    }
+
+    /// `p1` if `cond` is 1, and `p2` if it is 0.
+    fn select(p1: &P384Point, p2: &P384Point, cond: u64) -> P384Point {
+        P384Point(
+            x: P384Element.select(&p1.x, &p2.x, cond),
+            y: P384Element.select(&p1.y, &p2.y, cond),
+            z: P384Element.select(&p1.z, &p2.z, cond),
+        )
+    }
+}
+
+impl Point for P384Point {
+    fn element_len() -> usize {
+        P384_ELEMENT_LEN
+    }
+
+    fn order() -> &[u8] {
+        &[
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+            0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x63, 0x4d, 0x81,
+            0xf4, 0x37, 0x2d, 0xdf, 0x58, 0x1a, 0x0d, 0xb2, 0x48, 0xb0, 0xa7, 0x7a, 0xec, 0xec,
+            0x19, 0x6a, 0xcc, 0xc5, 0x29, 0x73,
+        ]
+    }
+
+    fn from_bytes(b: &[u8]) -> Option[P384Point] {
+        // Point at infinity.
+        if b.len() == 1 && b[0] == 0 {
+            return Some(P384Point.infinity())
+        }
+
+        // Uncompressed form.
+        if b.len() == 1 + 2 * P384_ELEMENT_LEN && b[0] == 4 {
+            let x = P384Element.from_bytes(&b[1..1 + P384_ELEMENT_LEN])?
+            let y = P384Element.from_bytes(&b[1 + P384_ELEMENT_LEN..])?
+            if !p384_is_on_curve(&x, &y) {
+                return None
+            }
+            return Some(P384Point(x:, y:, z: P384Element.one()))
+        }
+
+        // Compressed form.
+        if b.len() == 1 + P384_ELEMENT_LEN && (b[0] == 2 || b[0] == 3) {
+            let x = P384Element.from_bytes(&b[1..])?
+
+            // y² = x³ - 3x + b
+            let y = p384_sqrt(&p384_polynomial(&x))?
+
+            // Select the positive or negative root, as indicated by the least significant bit, based on the encoding type
+            // byte.
+            let other_root = P384Element.zero().sub(&y)
+            let cond = u64.from((y.bytes()[P384_ELEMENT_LEN - 1] & 1) ^ (b[0] & 1))
+            return Some(
+                P384Point(x:, y: P384Element.select(&other_root, &y, cond), z: P384Element.one()),
+            )
+        }
+
+        None
+    }
+
+    fn bytes(self: &Self) -> KeyBytes {
+        mut out = KeyBytes.new()
+
+        // The SEC 1 representation of the point at infinity is a single zero byte, and only infinity has z = 0.
+        if self.z.is_zero() == 1 {
+            out.append(&[0])
+            return out
+        }
+
+        let zinv = self.z.invert()
+        out.append(&[4])
+        out.append(&self.x.mul(&zinv).bytes())
+        out.append(&self.y.mul(&zinv).bytes())
+        out
+    }
+
+    fn bytes_x(self: &Self) -> Option[KeyBytes] {
+        if self.z.is_zero() == 1 {
+            return None
+        }
+
+        mut out = KeyBytes.new()
+        out.append(&self.x.mul(&self.z.invert()).bytes())
+        out
+    }
+
+    fn add(self: &Self, other: &P384Point) -> P384Point {
+        // Complete addition formula for a = -3 from "Complete addition formulas for prime order elliptic curves"
+        // (https://eprint.iacr.org/2015/1060), §A.2.
+        mut t0 = self.x.mul(&other.x)
+        mut t1 = self.y.mul(&other.y)
+        mut t2 = self.z.mul(&other.z)
+        mut t3 = self.x.add(&self.y)
+        mut t4 = other.x.add(&other.y)
+        t3 = t3.mul(&t4)
+        t4 = t0.add(&t1)
+        t3 = t3.sub(&t4)
+        t4 = self.y.add(&self.z)
+        mut x3 = other.y.add(&other.z)
+        t4 = t4.mul(&x3)
+        x3 = t1.add(&t2)
+        t4 = t4.sub(&x3)
+        x3 = self.x.add(&self.z)
+        mut y3 = other.x.add(&other.z)
+        x3 = x3.mul(&y3)
+        y3 = t0.add(&t2)
+        y3 = x3.sub(&y3)
+        mut z3 = P384_B.mul(&t2)
+        x3 = y3.sub(&z3)
+        z3 = x3.add(&x3)
+        x3 = x3.add(&z3)
+        z3 = t1.sub(&x3)
+        x3 = t1.add(&x3)
+        y3 = P384_B.mul(&y3)
+        t1 = t2.add(&t2)
+        t2 = t1.add(&t2)
+        y3 = y3.sub(&t2)
+        y3 = y3.sub(&t0)
+        t1 = y3.add(&y3)
+        y3 = t1.add(&y3)
+        t1 = t0.add(&t0)
+        t0 = t1.add(&t0)
+        t0 = t0.sub(&t2)
+        t1 = t4.mul(&y3)
+        t2 = t0.mul(&y3)
+        y3 = x3.mul(&z3)
+        y3 = y3.add(&t2)
+        x3 = t3.mul(&x3)
+        x3 = x3.sub(&t1)
+        z3 = t4.mul(&z3)
+        t1 = t3.mul(&t0)
+        z3 = z3.add(&t1)
+        P384Point(x: x3, y: y3, z: z3)
+    }
+
+    fn scalar_mult(self: &Self, scalar: &[u8]) -> P384Point {
+        assert(scalar.len() == P384_ELEMENT_LEN)
+        let table = P384Table.new(self)
+
+        // Instead of doing the classic double-and-add chain, we do it with a four-bit window: we double four times, and
+        // then add [0-15]P.
+        mut p = P384Point.infinity()
+        for byte in scalar {
+            for window_value in &[*byte >> 4, *byte & 0b1111] {
+                p = p.double().double().double().double()
+                p = p.add(&table.select(*window_value))
+            }
+        }
+        p
+    }
+
+    fn scalar_base_mult(scalar: &[u8]) -> P384Point {
+        P384_GENERATOR.scalar_mult(scalar)
+    }
+}
+
+/// The first 15 multiples of a point at offset -1, so [1]P is at table[0], [15]P is at table[14], and [0]P is implicitly
+/// the identity point.
+struct P384Table { points: Array[P384Point, 15] }
+
+impl P384Table {
+    fn new(q: &P384Point) -> P384Table {
+        mut points = Array[P384Point, 15].filled(*q)
+        for i in 1..15_usize {
+            points[i] = if i % 2 == 1 { points[i / 2].double() } else { points[i - 1].add(q) }
+        }
+        P384Table(points:)
+    }
+
+    /// The `n`-th multiple of the table's base point. It works in constant time by iterating over every entry of the
+    /// table. `n` must be in [0, 15].
+    fn select(self: &Self, n: u8) -> P384Point {
+        mut p = P384Point.infinity()
+        for i in 1..16_usize {
+            p = P384Point.select(&self.points[i - 1], &p, byte_eq(u8.wrapping_from(i), n))
+        }
+        p
+    }
+}
+
+/// A square root of `x`, or `None` where it is no square.
+fn p384_sqrt(x: &P384Element) -> Option[P384Element] {
+    let candidate = p384_sqrt_candidate(x)
+    if candidate.square().equal(x) == 1 { Some(candidate) } else { None }
+}
+
+fn p384_sqrt_candidate(x: &P384Element) -> P384Element {
+    // Since p = 3 mod 4, exponentiation by (p + 1) / 4 yields a square root candidate. The multiplications and squarings
+    // are derived from an addition chain generated with github.com/mmcloughlin/addchain v0.4.0.
+    mut z = x.square()
+    z = x.mul(&z)
+    z = z.square()
+    mut t0 = x.mul(&z)
+    z = t0.square()
+    for _ in 1_u32..3 {
+        z = z.square()
+    }
+    mut t1 = t0.mul(&z)
+    mut t2 = t1.square()
+    z = x.mul(&t2)
+    for _ in 0_u32..5 {
+        t2 = t2.square()
+    }
+    t1 = t1.mul(&t2)
+    t2 = t1.square()
+    for _ in 1_u32..12 {
+        t2 = t2.square()
+    }
+    t1 = t1.mul(&t2)
+    for _ in 0_u32..7 {
+        t1 = t1.square()
+    }
+    t1 = z.mul(&t1)
+    z = t1.square()
+    z = x.mul(&z)
+    t2 = z.square()
+    for _ in 1_u32..31 {
+        t2 = t2.square()
+    }
+    t1 = t1.mul(&t2)
+    t2 = t1.square()
+    for _ in 1_u32..63 {
+        t2 = t2.square()
+    }
+    t1 = t1.mul(&t2)
+    t2 = t1.square()
+    for _ in 1_u32..126 {
+        t2 = t2.square()
+    }
+    t1 = t1.mul(&t2)
+    for _ in 0_u32..3 {
+        t1 = t1.square()
+    }
+    t0 = t0.mul(&t1)
+    for _ in 0_u32..33 {
+        t0 = t0.square()
+    }
+    z = z.mul(&t0)
+    for _ in 0_u32..64 {
+        z = z.square()
+    }
+    z = x.mul(&z)
+    for _ in 0_u32..30 {
+        z = z.square()
+    }
+    z
+}
+
+bench "P-384 by the generator" fn(heap: Heap, bench: Bench) {
+    let scalar = Array[u8, P384_ELEMENT_LEN].filled(0x5a)
+    bench.run(|| P384Point.scalar_base_mult(&scalar))
+}
+
+bench "P-384 by a point" fn(heap: Heap, bench: Bench) {
+    let scalar = Array[u8, P384_ELEMENT_LEN].filled(0x5a)
+    let point = P384_GENERATOR.double()
+    bench.run(|| point.scalar_mult(&scalar))
+}

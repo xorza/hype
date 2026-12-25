@@ -1,0 +1,184 @@
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/scalarmult.go
+
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.panic.assert
+use edwards25519.{AffineCached, GENERATOR, Point, ProjP1xP1, ProjP2}
+use edwards25519.basepoint_table.{BASEPOINT_NAF_PRECOMPUTED, BASEPOINT_PRECOMPUTED}
+use edwards25519.scalar.{SCALAR_MINUS_ONE_BYTES, Scalar}
+use edwards25519.tables.{AffineLookupTable, NafLookupTable5, NafLookupTable8}
+use test_data.some
+
+/// A set of 32 AffineLookupTables, where table i is generated from 256i * basepoint.
+comptime BASEPOINT_TABLE = basepoint_table()
+
+fn basepoint_table() -> Array[AffineLookupTable, 32] {
+    let zero = AffineCached.zero()
+    mut tables = Array[AffineLookupTable, 32].filled(AffineLookupTable(points: Array.filled(zero)))
+    for i in 0..32_usize {
+        for j in 0..8_usize {
+            tables[i].points[j] = AffineCached.from_limbs(
+                &BASEPOINT_PRECOMPUTED[(i * 8 + j) * 15..],
+            )
+        }
+    }
+    tables
+}
+
+/// The NafLookupTable8 for the basepoint.
+comptime BASEPOINT_NAF_TABLE = basepoint_naf_table()
+
+fn basepoint_naf_table() -> NafLookupTable8 {
+    mut table = NafLookupTable8(points: Array.filled(AffineCached.zero()))
+    for i in 0..64_usize {
+        table.points[i] = AffineCached.from_limbs(&BASEPOINT_NAF_PRECOMPUTED[i * 15..])
+    }
+    table
+}
+
+/// x * B, where B is the canonical generator.
+///
+/// The scalar multiplication is done in constant time.
+pub fn scalar_base_mult(x: &Scalar) -> Point {
+    // Write x = sum(x_i * 16^i) so  x*B = sum( B*x_i*16^i )
+    // as described in the Ed25519 paper
+    //
+    // Group even and odd coefficients
+    // x*B     = x_0*16^0*B + x_2*16^2*B + ... + x_62*16^62*B
+    //         + x_1*16^1*B + x_3*16^3*B + ... + x_63*16^63*B
+    // x*B     = x_0*16^0*B + x_2*16^2*B + ... + x_62*16^62*B
+    //    + 16*( x_1*16^0*B + x_3*16^2*B + ... + x_63*16^62*B)
+    //
+    // We use a lookup table for each i to get x_i*16^(2*i)*B
+    // and do four doublings to multiply by 16.
+    let digits = x.signed_radix_16()
+
+    // Accumulate the odd components first
+    mut v = Point.identity()
+    for i in 0..32_usize {
+        let multiple = BASEPOINT_TABLE[i].select(digits[2 * i + 1])
+        v = Point.from_p1xp1(&ProjP1xP1.add_affine(&v, &multiple))
+    }
+
+    // Multiply by 16
+    v = Point.from_p1xp1(&times_16(ProjP2.from_p3(&v)))
+
+    // Accumulate the even components
+    for i in 0..32_usize {
+        let multiple = BASEPOINT_TABLE[i].select(digits[2 * i])
+        v = Point.from_p1xp1(&ProjP1xP1.add_affine(&v, &multiple))
+    }
+
+    v
+}
+
+/// a * A + b * B, where A is `a_point` and B the canonical generator.
+///
+/// Execution time depends on the inputs.
+pub fn var_time_double_scalar_base_mult(a: &Scalar, a_point: &Point, b: &Scalar) -> Point {
+    // Similarly to the single variable-base approach, we compute digits and use them with a lookup table. However,
+    // because we are allowed to do variable-time operations, we don't need constant-time lookups or constant-time digit
+    // computations.
+    //
+    // So we use a non-adjacent form of some width w instead of radix 16. This is like a binary representation (one digit
+    // for each binary place) but we allow the digits to grow in magnitude up to 2^{w-1} so that the nonzero digits are
+    // as sparse as possible. Intuitively, this "condenses" the "mass" of the scalar onto sparse coefficients (meaning
+    // fewer additions).
+    let a_table = NafLookupTable5.from_p3(a_point)
+    // Because the basepoint is fixed, we can use a wider NAF corresponding to a bigger table.
+    let a_naf = a.non_adjacent_form(5)
+    let b_naf = b.non_adjacent_form(8)
+
+    // Find the first nonzero coefficient.
+    mut len = 256_usize
+    while len > 0 && a_naf[len - 1] == 0 && b_naf[len - 1] == 0 {
+        len -= 1
+    }
+
+    // Move from high to low bits, doubling the accumulator at each iteration and checking whether there is a nonzero
+    // coefficient to look up a multiple of.
+    mut acc = ProjP2.zero()
+    for i in (0..len).rev() {
+        mut sum = ProjP1xP1.double(&acc)
+
+        // Only update v if we have a nonzero coeff to add in.
+        if a_naf[i] > 0 {
+            sum = ProjP1xP1.add(&Point.from_p1xp1(&sum), a_table.select(a_naf[i]))
+        } else if a_naf[i] < 0 {
+            sum = ProjP1xP1.sub(&Point.from_p1xp1(&sum), a_table.select(-a_naf[i]))
+        }
+
+        if b_naf[i] > 0 {
+            sum = ProjP1xP1.add_affine(
+                &Point.from_p1xp1(&sum),
+                BASEPOINT_NAF_TABLE.select(b_naf[i]),
+            )
+        } else if b_naf[i] < 0 {
+            sum = ProjP1xP1.sub_affine(
+                &Point.from_p1xp1(&sum),
+                BASEPOINT_NAF_TABLE.select(-b_naf[i]),
+            )
+        }
+
+        acc = ProjP2.from_p1xp1(&sum)
+    }
+
+    Point.from_p2(&acc)
+}
+
+fn times_16(p: ProjP2) -> ProjP1xP1 {
+    mut p = p
+    for _ in 0..3_u32 {
+        p = ProjP2.from_p1xp1(&ProjP1xP1.double(&p))
+    }
+    ProjP1xP1.double(&p)
+}
+
+test "the precomputed tables are the multiples of the generator" {
+    mut base = GENERATOR
+    for table in &BASEPOINT_TABLE {
+        mut multiple = base
+        for point in &table.points {
+            assert(point.equal(&multiple) == 1)
+            multiple = multiple.add(&base)
+        }
+        for _ in 0..8_u32 {
+            base = base.add(&base)
+        }
+    }
+
+    let twice = GENERATOR.add(&GENERATOR)
+    mut multiple = GENERATOR
+    for point in &BASEPOINT_NAF_TABLE.points {
+        assert(point.equal(&multiple) == 1)
+        multiple = multiple.add(&twice)
+    }
+}
+
+test "both multiplications by a scalar agree" {
+    mut a = Array[u8, 32].filled(0)
+    for round in 0..20_u8 {
+        for i in 0..32_usize {
+            a[i] = a[i].wrapping_mul(31).wrapping_add(u8.wrapping_from(i)).wrapping_add(round)
+        }
+        let x = Scalar.from_bytes_with_clamping(&a)
+        let y = x.multiply(&x)
+        let q = scalar_base_mult(&x)
+        // y * (x * B) + x * B
+        let right = scalar_base_mult(&x.multiply_add(&y, &x))
+        assert(var_time_double_scalar_base_mult(&y, &q, &x).equal(&right) == 1)
+    }
+
+    // The order of the group is that of the numbers: (l - 1) * B = -B, and 0 * B is the point at infinity.
+    mut one = Array[u8, 32].filled(0)
+    one[0] = 1
+    let one = some(Scalar.from_canonical_bytes(&one))
+    let minus_one = some(Scalar.from_canonical_bytes(&SCALAR_MINUS_ONE_BYTES))
+    let zero = minus_one.add(&one)
+    assert(scalar_base_mult(&one).equal(&GENERATOR) == 1)
+    assert(scalar_base_mult(&minus_one).equal(&GENERATOR.negate()) == 1)
+    assert(scalar_base_mult(&zero).equal(&Point.identity()) == 1)
+    let of_minus_one = var_time_double_scalar_base_mult(&minus_one, &GENERATOR, &zero)
+    assert(of_minus_one.equal(&GENERATOR.negate()) == 1)
+    let of_zero = var_time_double_scalar_base_mult(&zero, &GENERATOR, &zero)
+    assert(of_zero.equal(&Point.identity()) == 1)
+}

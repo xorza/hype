@@ -11,4 +11,4 @@ here=$(dirname "$(realpath "$0")")
 
 "$hype" build "$here/timing" --output "$folder/timing"
 cc -shared -fPIC -O2 -o "$folder/libmarks.so" "$here/timing/marks.c"
-valgrind --error-exitcode=1 --num-callers=20 --suppressions="$here/timing/public.supp" "$folder/timing"
+valgrind --error-exitcode=1 --gen-suppressions=all --num-callers=20 --suppressions="$here/timing/public.supp" "$folder/timing"

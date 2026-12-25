@@ -22,11 +22,15 @@ digest.write("a".as_bytes())
 digest.write("bc".as_bytes())
 ```
 
+Its keys come from `Random`, so a program that names it says `allow_effects = (Random: ["hype.crypto"])`.
+
 | Module | |
 | --- | --- |
 | `sha256`, `sha512`, `sha3`, `sha3.shake` | SHA-2, SHA-3 and SHAKE |
 | `hmac`, `hkdf` | over each of these hashes |
 | `chacha20poly1305` | a cipher that authenticates, an `aead.Aead` |
+| `ecdh`, `mlkem` | two sides agree on a key: X25519, P-256 and P-384, and ML-KEM-768 |
+| `ecdsa`, `ed25519`, `rsa` | signatures: over P-256 and P-384, Ed25519, and PKCS #1 v1.5 and PSS |
 | `legacy.md5`, `legacy.sha1` | broken, for protocols that name them |
 
 ## What differs from Go
@@ -41,10 +45,19 @@ The files, the functions, their names and their order are Go's, but for:
 - **A state is copied by `clone` where Go writes it as bytes and reads it back**, as `hmac` does for a second text by one key.
 - **An addition that may wrap says so**, `wrapping_add`, as `+` panics where it overflows, which is a branch. The panics of Poly1305 for what its
   own bounds rule out are gone with it, as they are a branch on a secret.
+- **A curve is an enum and a key a value of one type**, where Go has an interface, or a type parameter of its internal code.
+- **What may fail for one reason gives an `Option`**, and whether a signature is right is a `bool`, for Go's error with a text.
+- **A number has a fixed most, with no heap**: 8192 bits for RSA and the order's for a curve. So a longer key of RSA is refused, and a shorter one than
+  2048 bits, which Go takes from 1024 on.
+- **A key of RSA has two primes of the same length**, as FIPS 186-5 asks and *ring* does. Go signs by others too.
+- **A salt of PSS is as long as the hash**, both signed and verified, as TLS has it. Go finds the length out of a signature.
+- **P-384 has no table of the generator**, so a key is made as slow as an agreement: 0.6 ms for the 0.1 ms that 200 KB in every program would buy.
+- **The tables of edwards25519 are written out**, where Go computes them when they are first needed, as nothing here is global and changes.
 - **One implementation of each**, where Go has another in assembly for some processors.
 - **Left out**: what serves FIPS 140 alone, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
-  which nothing here uses.
+  which nothing here uses. Of the keys: P-224, P-521, ML-KEM-1024, the variants Ed25519ph and Ed25519ctx, and RSA's encryption and the making of its
+  keys.
 
 ## License
 
-Go's, [`LICENSE`](LICENSE): BSD with three clauses.
+Go's, and that of Fiat Cryptography, which wrote the arithmetic of three fields: [`LICENSE`](LICENSE), BSD with three clauses and with one.

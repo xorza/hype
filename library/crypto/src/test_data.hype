@@ -3,7 +3,7 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hash.{Hash, SIZE_MAX}
@@ -25,6 +25,11 @@ export fn array[comptime N: usize](bytes: &[u8]) -> Array[u8, N] {
     mut array = Array[u8, N].filled(0)
     array.as_mut_slice().copy_from(bytes)
     array
+}
+
+/// The value there is.
+export fn some[T](value: Option[T]) -> T {
+    value.move() else { panic("there is no value") }
 }
 
 fn digit(byte: u8) -> u8 {

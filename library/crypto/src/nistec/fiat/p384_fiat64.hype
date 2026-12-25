@@ -1,0 +1,1229 @@
+//! The field of P-384, in the domain of Montgomery, written out by Fiat Cryptography, whose arithmetic is proved. Each
+//! function takes elements that are strictly less than the prime, and gives such.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/fiat/p384_fiat64.go
+
+use bits.{add_64, sub_64}
+
+/// A single-word conditional move.
+fn p384_cmovznz_u64(arg1: u64, arg2: u64, arg3: u64) -> u64 {
+    let x1 = arg1.wrapping_mul(0xffffffffffffffff)
+    let x2 = (x1 & arg3) | (!x1 & arg2)
+    x2
+}
+
+/// Multiplies two field elements in the Montgomery domain.
+pub fn p384_mul(arg1: &Array[u64, 6], arg2: &Array[u64, 6]) -> Array[u64, 6] {
+    let x1 = arg1[1]
+    let x2 = arg1[2]
+    let x3 = arg1[3]
+    let x4 = arg1[4]
+    let x5 = arg1[5]
+    let x6 = arg1[0]
+    let (high: x8, low: x7) = x6.mul_wide(arg2[5])
+    let (high: x10, low: x9) = x6.mul_wide(arg2[4])
+    let (high: x12, low: x11) = x6.mul_wide(arg2[3])
+    let (high: x14, low: x13) = x6.mul_wide(arg2[2])
+    let (high: x16, low: x15) = x6.mul_wide(arg2[1])
+    let (high: x18, low: x17) = x6.mul_wide(arg2[0])
+    let (sum: x19, carry_out: x20) = add_64(x18, x15, 0x0)
+    let (sum: x21, carry_out: x22) = add_64(x16, x13, x20)
+    let (sum: x23, carry_out: x24) = add_64(x14, x11, x22)
+    let (sum: x25, carry_out: x26) = add_64(x12, x9, x24)
+    let (sum: x27, carry_out: x28) = add_64(x10, x7, x26)
+    let x29 = x28.wrapping_add(x8)
+    let (high: _, low: x30) = x17.mul_wide(0x100000001)
+    let (high: x33, low: x32) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x35, low: x34) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x37, low: x36) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x39, low: x38) = x30.mul_wide(0xfffffffffffffffe)
+    let (high: x41, low: x40) = x30.mul_wide(0xffffffff00000000)
+    let (high: x43, low: x42) = x30.mul_wide(0xffffffff)
+    let (sum: x44, carry_out: x45) = add_64(x43, x40, 0x0)
+    let (sum: x46, carry_out: x47) = add_64(x41, x38, x45)
+    let (sum: x48, carry_out: x49) = add_64(x39, x36, x47)
+    let (sum: x50, carry_out: x51) = add_64(x37, x34, x49)
+    let (sum: x52, carry_out: x53) = add_64(x35, x32, x51)
+    let x54 = x53.wrapping_add(x33)
+    let (sum: _, carry_out: x56) = add_64(x17, x42, 0x0)
+    let (sum: x57, carry_out: x58) = add_64(x19, x44, x56)
+    let (sum: x59, carry_out: x60) = add_64(x21, x46, x58)
+    let (sum: x61, carry_out: x62) = add_64(x23, x48, x60)
+    let (sum: x63, carry_out: x64) = add_64(x25, x50, x62)
+    let (sum: x65, carry_out: x66) = add_64(x27, x52, x64)
+    let (sum: x67, carry_out: x68) = add_64(x29, x54, x66)
+    let (high: x70, low: x69) = x1.mul_wide(arg2[5])
+    let (high: x72, low: x71) = x1.mul_wide(arg2[4])
+    let (high: x74, low: x73) = x1.mul_wide(arg2[3])
+    let (high: x76, low: x75) = x1.mul_wide(arg2[2])
+    let (high: x78, low: x77) = x1.mul_wide(arg2[1])
+    let (high: x80, low: x79) = x1.mul_wide(arg2[0])
+    let (sum: x81, carry_out: x82) = add_64(x80, x77, 0x0)
+    let (sum: x83, carry_out: x84) = add_64(x78, x75, x82)
+    let (sum: x85, carry_out: x86) = add_64(x76, x73, x84)
+    let (sum: x87, carry_out: x88) = add_64(x74, x71, x86)
+    let (sum: x89, carry_out: x90) = add_64(x72, x69, x88)
+    let x91 = x90.wrapping_add(x70)
+    let (sum: x92, carry_out: x93) = add_64(x57, x79, 0x0)
+    let (sum: x94, carry_out: x95) = add_64(x59, x81, x93)
+    let (sum: x96, carry_out: x97) = add_64(x61, x83, x95)
+    let (sum: x98, carry_out: x99) = add_64(x63, x85, x97)
+    let (sum: x100, carry_out: x101) = add_64(x65, x87, x99)
+    let (sum: x102, carry_out: x103) = add_64(x67, x89, x101)
+    let (sum: x104, carry_out: x105) = add_64(x68, x91, x103)
+    let (high: _, low: x106) = x92.mul_wide(0x100000001)
+    let (high: x109, low: x108) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x111, low: x110) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x113, low: x112) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x115, low: x114) = x106.mul_wide(0xfffffffffffffffe)
+    let (high: x117, low: x116) = x106.mul_wide(0xffffffff00000000)
+    let (high: x119, low: x118) = x106.mul_wide(0xffffffff)
+    let (sum: x120, carry_out: x121) = add_64(x119, x116, 0x0)
+    let (sum: x122, carry_out: x123) = add_64(x117, x114, x121)
+    let (sum: x124, carry_out: x125) = add_64(x115, x112, x123)
+    let (sum: x126, carry_out: x127) = add_64(x113, x110, x125)
+    let (sum: x128, carry_out: x129) = add_64(x111, x108, x127)
+    let x130 = x129.wrapping_add(x109)
+    let (sum: _, carry_out: x132) = add_64(x92, x118, 0x0)
+    let (sum: x133, carry_out: x134) = add_64(x94, x120, x132)
+    let (sum: x135, carry_out: x136) = add_64(x96, x122, x134)
+    let (sum: x137, carry_out: x138) = add_64(x98, x124, x136)
+    let (sum: x139, carry_out: x140) = add_64(x100, x126, x138)
+    let (sum: x141, carry_out: x142) = add_64(x102, x128, x140)
+    let (sum: x143, carry_out: x144) = add_64(x104, x130, x142)
+    let x145 = x144.wrapping_add(x105)
+    let (high: x147, low: x146) = x2.mul_wide(arg2[5])
+    let (high: x149, low: x148) = x2.mul_wide(arg2[4])
+    let (high: x151, low: x150) = x2.mul_wide(arg2[3])
+    let (high: x153, low: x152) = x2.mul_wide(arg2[2])
+    let (high: x155, low: x154) = x2.mul_wide(arg2[1])
+    let (high: x157, low: x156) = x2.mul_wide(arg2[0])
+    let (sum: x158, carry_out: x159) = add_64(x157, x154, 0x0)
+    let (sum: x160, carry_out: x161) = add_64(x155, x152, x159)
+    let (sum: x162, carry_out: x163) = add_64(x153, x150, x161)
+    let (sum: x164, carry_out: x165) = add_64(x151, x148, x163)
+    let (sum: x166, carry_out: x167) = add_64(x149, x146, x165)
+    let x168 = x167.wrapping_add(x147)
+    let (sum: x169, carry_out: x170) = add_64(x133, x156, 0x0)
+    let (sum: x171, carry_out: x172) = add_64(x135, x158, x170)
+    let (sum: x173, carry_out: x174) = add_64(x137, x160, x172)
+    let (sum: x175, carry_out: x176) = add_64(x139, x162, x174)
+    let (sum: x177, carry_out: x178) = add_64(x141, x164, x176)
+    let (sum: x179, carry_out: x180) = add_64(x143, x166, x178)
+    let (sum: x181, carry_out: x182) = add_64(x145, x168, x180)
+    let (high: _, low: x183) = x169.mul_wide(0x100000001)
+    let (high: x186, low: x185) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x188, low: x187) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x190, low: x189) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x192, low: x191) = x183.mul_wide(0xfffffffffffffffe)
+    let (high: x194, low: x193) = x183.mul_wide(0xffffffff00000000)
+    let (high: x196, low: x195) = x183.mul_wide(0xffffffff)
+    let (sum: x197, carry_out: x198) = add_64(x196, x193, 0x0)
+    let (sum: x199, carry_out: x200) = add_64(x194, x191, x198)
+    let (sum: x201, carry_out: x202) = add_64(x192, x189, x200)
+    let (sum: x203, carry_out: x204) = add_64(x190, x187, x202)
+    let (sum: x205, carry_out: x206) = add_64(x188, x185, x204)
+    let x207 = x206.wrapping_add(x186)
+    let (sum: _, carry_out: x209) = add_64(x169, x195, 0x0)
+    let (sum: x210, carry_out: x211) = add_64(x171, x197, x209)
+    let (sum: x212, carry_out: x213) = add_64(x173, x199, x211)
+    let (sum: x214, carry_out: x215) = add_64(x175, x201, x213)
+    let (sum: x216, carry_out: x217) = add_64(x177, x203, x215)
+    let (sum: x218, carry_out: x219) = add_64(x179, x205, x217)
+    let (sum: x220, carry_out: x221) = add_64(x181, x207, x219)
+    let x222 = x221.wrapping_add(x182)
+    let (high: x224, low: x223) = x3.mul_wide(arg2[5])
+    let (high: x226, low: x225) = x3.mul_wide(arg2[4])
+    let (high: x228, low: x227) = x3.mul_wide(arg2[3])
+    let (high: x230, low: x229) = x3.mul_wide(arg2[2])
+    let (high: x232, low: x231) = x3.mul_wide(arg2[1])
+    let (high: x234, low: x233) = x3.mul_wide(arg2[0])
+    let (sum: x235, carry_out: x236) = add_64(x234, x231, 0x0)
+    let (sum: x237, carry_out: x238) = add_64(x232, x229, x236)
+    let (sum: x239, carry_out: x240) = add_64(x230, x227, x238)
+    let (sum: x241, carry_out: x242) = add_64(x228, x225, x240)
+    let (sum: x243, carry_out: x244) = add_64(x226, x223, x242)
+    let x245 = x244.wrapping_add(x224)
+    let (sum: x246, carry_out: x247) = add_64(x210, x233, 0x0)
+    let (sum: x248, carry_out: x249) = add_64(x212, x235, x247)
+    let (sum: x250, carry_out: x251) = add_64(x214, x237, x249)
+    let (sum: x252, carry_out: x253) = add_64(x216, x239, x251)
+    let (sum: x254, carry_out: x255) = add_64(x218, x241, x253)
+    let (sum: x256, carry_out: x257) = add_64(x220, x243, x255)
+    let (sum: x258, carry_out: x259) = add_64(x222, x245, x257)
+    let (high: _, low: x260) = x246.mul_wide(0x100000001)
+    let (high: x263, low: x262) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x265, low: x264) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x267, low: x266) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x269, low: x268) = x260.mul_wide(0xfffffffffffffffe)
+    let (high: x271, low: x270) = x260.mul_wide(0xffffffff00000000)
+    let (high: x273, low: x272) = x260.mul_wide(0xffffffff)
+    let (sum: x274, carry_out: x275) = add_64(x273, x270, 0x0)
+    let (sum: x276, carry_out: x277) = add_64(x271, x268, x275)
+    let (sum: x278, carry_out: x279) = add_64(x269, x266, x277)
+    let (sum: x280, carry_out: x281) = add_64(x267, x264, x279)
+    let (sum: x282, carry_out: x283) = add_64(x265, x262, x281)
+    let x284 = x283.wrapping_add(x263)
+    let (sum: _, carry_out: x286) = add_64(x246, x272, 0x0)
+    let (sum: x287, carry_out: x288) = add_64(x248, x274, x286)
+    let (sum: x289, carry_out: x290) = add_64(x250, x276, x288)
+    let (sum: x291, carry_out: x292) = add_64(x252, x278, x290)
+    let (sum: x293, carry_out: x294) = add_64(x254, x280, x292)
+    let (sum: x295, carry_out: x296) = add_64(x256, x282, x294)
+    let (sum: x297, carry_out: x298) = add_64(x258, x284, x296)
+    let x299 = x298.wrapping_add(x259)
+    let (high: x301, low: x300) = x4.mul_wide(arg2[5])
+    let (high: x303, low: x302) = x4.mul_wide(arg2[4])
+    let (high: x305, low: x304) = x4.mul_wide(arg2[3])
+    let (high: x307, low: x306) = x4.mul_wide(arg2[2])
+    let (high: x309, low: x308) = x4.mul_wide(arg2[1])
+    let (high: x311, low: x310) = x4.mul_wide(arg2[0])
+    let (sum: x312, carry_out: x313) = add_64(x311, x308, 0x0)
+    let (sum: x314, carry_out: x315) = add_64(x309, x306, x313)
+    let (sum: x316, carry_out: x317) = add_64(x307, x304, x315)
+    let (sum: x318, carry_out: x319) = add_64(x305, x302, x317)
+    let (sum: x320, carry_out: x321) = add_64(x303, x300, x319)
+    let x322 = x321.wrapping_add(x301)
+    let (sum: x323, carry_out: x324) = add_64(x287, x310, 0x0)
+    let (sum: x325, carry_out: x326) = add_64(x289, x312, x324)
+    let (sum: x327, carry_out: x328) = add_64(x291, x314, x326)
+    let (sum: x329, carry_out: x330) = add_64(x293, x316, x328)
+    let (sum: x331, carry_out: x332) = add_64(x295, x318, x330)
+    let (sum: x333, carry_out: x334) = add_64(x297, x320, x332)
+    let (sum: x335, carry_out: x336) = add_64(x299, x322, x334)
+    let (high: _, low: x337) = x323.mul_wide(0x100000001)
+    let (high: x340, low: x339) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x342, low: x341) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x344, low: x343) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x346, low: x345) = x337.mul_wide(0xfffffffffffffffe)
+    let (high: x348, low: x347) = x337.mul_wide(0xffffffff00000000)
+    let (high: x350, low: x349) = x337.mul_wide(0xffffffff)
+    let (sum: x351, carry_out: x352) = add_64(x350, x347, 0x0)
+    let (sum: x353, carry_out: x354) = add_64(x348, x345, x352)
+    let (sum: x355, carry_out: x356) = add_64(x346, x343, x354)
+    let (sum: x357, carry_out: x358) = add_64(x344, x341, x356)
+    let (sum: x359, carry_out: x360) = add_64(x342, x339, x358)
+    let x361 = x360.wrapping_add(x340)
+    let (sum: _, carry_out: x363) = add_64(x323, x349, 0x0)
+    let (sum: x364, carry_out: x365) = add_64(x325, x351, x363)
+    let (sum: x366, carry_out: x367) = add_64(x327, x353, x365)
+    let (sum: x368, carry_out: x369) = add_64(x329, x355, x367)
+    let (sum: x370, carry_out: x371) = add_64(x331, x357, x369)
+    let (sum: x372, carry_out: x373) = add_64(x333, x359, x371)
+    let (sum: x374, carry_out: x375) = add_64(x335, x361, x373)
+    let x376 = x375.wrapping_add(x336)
+    let (high: x378, low: x377) = x5.mul_wide(arg2[5])
+    let (high: x380, low: x379) = x5.mul_wide(arg2[4])
+    let (high: x382, low: x381) = x5.mul_wide(arg2[3])
+    let (high: x384, low: x383) = x5.mul_wide(arg2[2])
+    let (high: x386, low: x385) = x5.mul_wide(arg2[1])
+    let (high: x388, low: x387) = x5.mul_wide(arg2[0])
+    let (sum: x389, carry_out: x390) = add_64(x388, x385, 0x0)
+    let (sum: x391, carry_out: x392) = add_64(x386, x383, x390)
+    let (sum: x393, carry_out: x394) = add_64(x384, x381, x392)
+    let (sum: x395, carry_out: x396) = add_64(x382, x379, x394)
+    let (sum: x397, carry_out: x398) = add_64(x380, x377, x396)
+    let x399 = x398.wrapping_add(x378)
+    let (sum: x400, carry_out: x401) = add_64(x364, x387, 0x0)
+    let (sum: x402, carry_out: x403) = add_64(x366, x389, x401)
+    let (sum: x404, carry_out: x405) = add_64(x368, x391, x403)
+    let (sum: x406, carry_out: x407) = add_64(x370, x393, x405)
+    let (sum: x408, carry_out: x409) = add_64(x372, x395, x407)
+    let (sum: x410, carry_out: x411) = add_64(x374, x397, x409)
+    let (sum: x412, carry_out: x413) = add_64(x376, x399, x411)
+    let (high: _, low: x414) = x400.mul_wide(0x100000001)
+    let (high: x417, low: x416) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x419, low: x418) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x421, low: x420) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x423, low: x422) = x414.mul_wide(0xfffffffffffffffe)
+    let (high: x425, low: x424) = x414.mul_wide(0xffffffff00000000)
+    let (high: x427, low: x426) = x414.mul_wide(0xffffffff)
+    let (sum: x428, carry_out: x429) = add_64(x427, x424, 0x0)
+    let (sum: x430, carry_out: x431) = add_64(x425, x422, x429)
+    let (sum: x432, carry_out: x433) = add_64(x423, x420, x431)
+    let (sum: x434, carry_out: x435) = add_64(x421, x418, x433)
+    let (sum: x436, carry_out: x437) = add_64(x419, x416, x435)
+    let x438 = x437.wrapping_add(x417)
+    let (sum: _, carry_out: x440) = add_64(x400, x426, 0x0)
+    let (sum: x441, carry_out: x442) = add_64(x402, x428, x440)
+    let (sum: x443, carry_out: x444) = add_64(x404, x430, x442)
+    let (sum: x445, carry_out: x446) = add_64(x406, x432, x444)
+    let (sum: x447, carry_out: x448) = add_64(x408, x434, x446)
+    let (sum: x449, carry_out: x450) = add_64(x410, x436, x448)
+    let (sum: x451, carry_out: x452) = add_64(x412, x438, x450)
+    let x453 = x452.wrapping_add(x413)
+    let (diff: x454, borrow_out: x455) = sub_64(x441, 0xffffffff, 0x0)
+    let (diff: x456, borrow_out: x457) = sub_64(x443, 0xffffffff00000000, x455)
+    let (diff: x458, borrow_out: x459) = sub_64(x445, 0xfffffffffffffffe, x457)
+    let (diff: x460, borrow_out: x461) = sub_64(x447, 0xffffffffffffffff, x459)
+    let (diff: x462, borrow_out: x463) = sub_64(x449, 0xffffffffffffffff, x461)
+    let (diff: x464, borrow_out: x465) = sub_64(x451, 0xffffffffffffffff, x463)
+    let (diff: _, borrow_out: x467) = sub_64(x453, 0x0, x465)
+    let x468 = p384_cmovznz_u64(x467, x454, x441)
+    let x469 = p384_cmovznz_u64(x467, x456, x443)
+    let x470 = p384_cmovznz_u64(x467, x458, x445)
+    let x471 = p384_cmovznz_u64(x467, x460, x447)
+    let x472 = p384_cmovznz_u64(x467, x462, x449)
+    let x473 = p384_cmovznz_u64(x467, x464, x451)
+    [x468, x469, x470, x471, x472, x473]
+}
+
+/// Squares a field element in the Montgomery domain.
+pub fn p384_square(arg1: &Array[u64, 6]) -> Array[u64, 6] {
+    let x1 = arg1[1]
+    let x2 = arg1[2]
+    let x3 = arg1[3]
+    let x4 = arg1[4]
+    let x5 = arg1[5]
+    let x6 = arg1[0]
+    let (high: x8, low: x7) = x6.mul_wide(arg1[5])
+    let (high: x10, low: x9) = x6.mul_wide(arg1[4])
+    let (high: x12, low: x11) = x6.mul_wide(arg1[3])
+    let (high: x14, low: x13) = x6.mul_wide(arg1[2])
+    let (high: x16, low: x15) = x6.mul_wide(arg1[1])
+    let (high: x18, low: x17) = x6.mul_wide(arg1[0])
+    let (sum: x19, carry_out: x20) = add_64(x18, x15, 0x0)
+    let (sum: x21, carry_out: x22) = add_64(x16, x13, x20)
+    let (sum: x23, carry_out: x24) = add_64(x14, x11, x22)
+    let (sum: x25, carry_out: x26) = add_64(x12, x9, x24)
+    let (sum: x27, carry_out: x28) = add_64(x10, x7, x26)
+    let x29 = x28.wrapping_add(x8)
+    let (high: _, low: x30) = x17.mul_wide(0x100000001)
+    let (high: x33, low: x32) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x35, low: x34) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x37, low: x36) = x30.mul_wide(0xffffffffffffffff)
+    let (high: x39, low: x38) = x30.mul_wide(0xfffffffffffffffe)
+    let (high: x41, low: x40) = x30.mul_wide(0xffffffff00000000)
+    let (high: x43, low: x42) = x30.mul_wide(0xffffffff)
+    let (sum: x44, carry_out: x45) = add_64(x43, x40, 0x0)
+    let (sum: x46, carry_out: x47) = add_64(x41, x38, x45)
+    let (sum: x48, carry_out: x49) = add_64(x39, x36, x47)
+    let (sum: x50, carry_out: x51) = add_64(x37, x34, x49)
+    let (sum: x52, carry_out: x53) = add_64(x35, x32, x51)
+    let x54 = x53.wrapping_add(x33)
+    let (sum: _, carry_out: x56) = add_64(x17, x42, 0x0)
+    let (sum: x57, carry_out: x58) = add_64(x19, x44, x56)
+    let (sum: x59, carry_out: x60) = add_64(x21, x46, x58)
+    let (sum: x61, carry_out: x62) = add_64(x23, x48, x60)
+    let (sum: x63, carry_out: x64) = add_64(x25, x50, x62)
+    let (sum: x65, carry_out: x66) = add_64(x27, x52, x64)
+    let (sum: x67, carry_out: x68) = add_64(x29, x54, x66)
+    let (high: x70, low: x69) = x1.mul_wide(arg1[5])
+    let (high: x72, low: x71) = x1.mul_wide(arg1[4])
+    let (high: x74, low: x73) = x1.mul_wide(arg1[3])
+    let (high: x76, low: x75) = x1.mul_wide(arg1[2])
+    let (high: x78, low: x77) = x1.mul_wide(arg1[1])
+    let (high: x80, low: x79) = x1.mul_wide(arg1[0])
+    let (sum: x81, carry_out: x82) = add_64(x80, x77, 0x0)
+    let (sum: x83, carry_out: x84) = add_64(x78, x75, x82)
+    let (sum: x85, carry_out: x86) = add_64(x76, x73, x84)
+    let (sum: x87, carry_out: x88) = add_64(x74, x71, x86)
+    let (sum: x89, carry_out: x90) = add_64(x72, x69, x88)
+    let x91 = x90.wrapping_add(x70)
+    let (sum: x92, carry_out: x93) = add_64(x57, x79, 0x0)
+    let (sum: x94, carry_out: x95) = add_64(x59, x81, x93)
+    let (sum: x96, carry_out: x97) = add_64(x61, x83, x95)
+    let (sum: x98, carry_out: x99) = add_64(x63, x85, x97)
+    let (sum: x100, carry_out: x101) = add_64(x65, x87, x99)
+    let (sum: x102, carry_out: x103) = add_64(x67, x89, x101)
+    let (sum: x104, carry_out: x105) = add_64(x68, x91, x103)
+    let (high: _, low: x106) = x92.mul_wide(0x100000001)
+    let (high: x109, low: x108) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x111, low: x110) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x113, low: x112) = x106.mul_wide(0xffffffffffffffff)
+    let (high: x115, low: x114) = x106.mul_wide(0xfffffffffffffffe)
+    let (high: x117, low: x116) = x106.mul_wide(0xffffffff00000000)
+    let (high: x119, low: x118) = x106.mul_wide(0xffffffff)
+    let (sum: x120, carry_out: x121) = add_64(x119, x116, 0x0)
+    let (sum: x122, carry_out: x123) = add_64(x117, x114, x121)
+    let (sum: x124, carry_out: x125) = add_64(x115, x112, x123)
+    let (sum: x126, carry_out: x127) = add_64(x113, x110, x125)
+    let (sum: x128, carry_out: x129) = add_64(x111, x108, x127)
+    let x130 = x129.wrapping_add(x109)
+    let (sum: _, carry_out: x132) = add_64(x92, x118, 0x0)
+    let (sum: x133, carry_out: x134) = add_64(x94, x120, x132)
+    let (sum: x135, carry_out: x136) = add_64(x96, x122, x134)
+    let (sum: x137, carry_out: x138) = add_64(x98, x124, x136)
+    let (sum: x139, carry_out: x140) = add_64(x100, x126, x138)
+    let (sum: x141, carry_out: x142) = add_64(x102, x128, x140)
+    let (sum: x143, carry_out: x144) = add_64(x104, x130, x142)
+    let x145 = x144.wrapping_add(x105)
+    let (high: x147, low: x146) = x2.mul_wide(arg1[5])
+    let (high: x149, low: x148) = x2.mul_wide(arg1[4])
+    let (high: x151, low: x150) = x2.mul_wide(arg1[3])
+    let (high: x153, low: x152) = x2.mul_wide(arg1[2])
+    let (high: x155, low: x154) = x2.mul_wide(arg1[1])
+    let (high: x157, low: x156) = x2.mul_wide(arg1[0])
+    let (sum: x158, carry_out: x159) = add_64(x157, x154, 0x0)
+    let (sum: x160, carry_out: x161) = add_64(x155, x152, x159)
+    let (sum: x162, carry_out: x163) = add_64(x153, x150, x161)
+    let (sum: x164, carry_out: x165) = add_64(x151, x148, x163)
+    let (sum: x166, carry_out: x167) = add_64(x149, x146, x165)
+    let x168 = x167.wrapping_add(x147)
+    let (sum: x169, carry_out: x170) = add_64(x133, x156, 0x0)
+    let (sum: x171, carry_out: x172) = add_64(x135, x158, x170)
+    let (sum: x173, carry_out: x174) = add_64(x137, x160, x172)
+    let (sum: x175, carry_out: x176) = add_64(x139, x162, x174)
+    let (sum: x177, carry_out: x178) = add_64(x141, x164, x176)
+    let (sum: x179, carry_out: x180) = add_64(x143, x166, x178)
+    let (sum: x181, carry_out: x182) = add_64(x145, x168, x180)
+    let (high: _, low: x183) = x169.mul_wide(0x100000001)
+    let (high: x186, low: x185) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x188, low: x187) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x190, low: x189) = x183.mul_wide(0xffffffffffffffff)
+    let (high: x192, low: x191) = x183.mul_wide(0xfffffffffffffffe)
+    let (high: x194, low: x193) = x183.mul_wide(0xffffffff00000000)
+    let (high: x196, low: x195) = x183.mul_wide(0xffffffff)
+    let (sum: x197, carry_out: x198) = add_64(x196, x193, 0x0)
+    let (sum: x199, carry_out: x200) = add_64(x194, x191, x198)
+    let (sum: x201, carry_out: x202) = add_64(x192, x189, x200)
+    let (sum: x203, carry_out: x204) = add_64(x190, x187, x202)
+    let (sum: x205, carry_out: x206) = add_64(x188, x185, x204)
+    let x207 = x206.wrapping_add(x186)
+    let (sum: _, carry_out: x209) = add_64(x169, x195, 0x0)
+    let (sum: x210, carry_out: x211) = add_64(x171, x197, x209)
+    let (sum: x212, carry_out: x213) = add_64(x173, x199, x211)
+    let (sum: x214, carry_out: x215) = add_64(x175, x201, x213)
+    let (sum: x216, carry_out: x217) = add_64(x177, x203, x215)
+    let (sum: x218, carry_out: x219) = add_64(x179, x205, x217)
+    let (sum: x220, carry_out: x221) = add_64(x181, x207, x219)
+    let x222 = x221.wrapping_add(x182)
+    let (high: x224, low: x223) = x3.mul_wide(arg1[5])
+    let (high: x226, low: x225) = x3.mul_wide(arg1[4])
+    let (high: x228, low: x227) = x3.mul_wide(arg1[3])
+    let (high: x230, low: x229) = x3.mul_wide(arg1[2])
+    let (high: x232, low: x231) = x3.mul_wide(arg1[1])
+    let (high: x234, low: x233) = x3.mul_wide(arg1[0])
+    let (sum: x235, carry_out: x236) = add_64(x234, x231, 0x0)
+    let (sum: x237, carry_out: x238) = add_64(x232, x229, x236)
+    let (sum: x239, carry_out: x240) = add_64(x230, x227, x238)
+    let (sum: x241, carry_out: x242) = add_64(x228, x225, x240)
+    let (sum: x243, carry_out: x244) = add_64(x226, x223, x242)
+    let x245 = x244.wrapping_add(x224)
+    let (sum: x246, carry_out: x247) = add_64(x210, x233, 0x0)
+    let (sum: x248, carry_out: x249) = add_64(x212, x235, x247)
+    let (sum: x250, carry_out: x251) = add_64(x214, x237, x249)
+    let (sum: x252, carry_out: x253) = add_64(x216, x239, x251)
+    let (sum: x254, carry_out: x255) = add_64(x218, x241, x253)
+    let (sum: x256, carry_out: x257) = add_64(x220, x243, x255)
+    let (sum: x258, carry_out: x259) = add_64(x222, x245, x257)
+    let (high: _, low: x260) = x246.mul_wide(0x100000001)
+    let (high: x263, low: x262) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x265, low: x264) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x267, low: x266) = x260.mul_wide(0xffffffffffffffff)
+    let (high: x269, low: x268) = x260.mul_wide(0xfffffffffffffffe)
+    let (high: x271, low: x270) = x260.mul_wide(0xffffffff00000000)
+    let (high: x273, low: x272) = x260.mul_wide(0xffffffff)
+    let (sum: x274, carry_out: x275) = add_64(x273, x270, 0x0)
+    let (sum: x276, carry_out: x277) = add_64(x271, x268, x275)
+    let (sum: x278, carry_out: x279) = add_64(x269, x266, x277)
+    let (sum: x280, carry_out: x281) = add_64(x267, x264, x279)
+    let (sum: x282, carry_out: x283) = add_64(x265, x262, x281)
+    let x284 = x283.wrapping_add(x263)
+    let (sum: _, carry_out: x286) = add_64(x246, x272, 0x0)
+    let (sum: x287, carry_out: x288) = add_64(x248, x274, x286)
+    let (sum: x289, carry_out: x290) = add_64(x250, x276, x288)
+    let (sum: x291, carry_out: x292) = add_64(x252, x278, x290)
+    let (sum: x293, carry_out: x294) = add_64(x254, x280, x292)
+    let (sum: x295, carry_out: x296) = add_64(x256, x282, x294)
+    let (sum: x297, carry_out: x298) = add_64(x258, x284, x296)
+    let x299 = x298.wrapping_add(x259)
+    let (high: x301, low: x300) = x4.mul_wide(arg1[5])
+    let (high: x303, low: x302) = x4.mul_wide(arg1[4])
+    let (high: x305, low: x304) = x4.mul_wide(arg1[3])
+    let (high: x307, low: x306) = x4.mul_wide(arg1[2])
+    let (high: x309, low: x308) = x4.mul_wide(arg1[1])
+    let (high: x311, low: x310) = x4.mul_wide(arg1[0])
+    let (sum: x312, carry_out: x313) = add_64(x311, x308, 0x0)
+    let (sum: x314, carry_out: x315) = add_64(x309, x306, x313)
+    let (sum: x316, carry_out: x317) = add_64(x307, x304, x315)
+    let (sum: x318, carry_out: x319) = add_64(x305, x302, x317)
+    let (sum: x320, carry_out: x321) = add_64(x303, x300, x319)
+    let x322 = x321.wrapping_add(x301)
+    let (sum: x323, carry_out: x324) = add_64(x287, x310, 0x0)
+    let (sum: x325, carry_out: x326) = add_64(x289, x312, x324)
+    let (sum: x327, carry_out: x328) = add_64(x291, x314, x326)
+    let (sum: x329, carry_out: x330) = add_64(x293, x316, x328)
+    let (sum: x331, carry_out: x332) = add_64(x295, x318, x330)
+    let (sum: x333, carry_out: x334) = add_64(x297, x320, x332)
+    let (sum: x335, carry_out: x336) = add_64(x299, x322, x334)
+    let (high: _, low: x337) = x323.mul_wide(0x100000001)
+    let (high: x340, low: x339) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x342, low: x341) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x344, low: x343) = x337.mul_wide(0xffffffffffffffff)
+    let (high: x346, low: x345) = x337.mul_wide(0xfffffffffffffffe)
+    let (high: x348, low: x347) = x337.mul_wide(0xffffffff00000000)
+    let (high: x350, low: x349) = x337.mul_wide(0xffffffff)
+    let (sum: x351, carry_out: x352) = add_64(x350, x347, 0x0)
+    let (sum: x353, carry_out: x354) = add_64(x348, x345, x352)
+    let (sum: x355, carry_out: x356) = add_64(x346, x343, x354)
+    let (sum: x357, carry_out: x358) = add_64(x344, x341, x356)
+    let (sum: x359, carry_out: x360) = add_64(x342, x339, x358)
+    let x361 = x360.wrapping_add(x340)
+    let (sum: _, carry_out: x363) = add_64(x323, x349, 0x0)
+    let (sum: x364, carry_out: x365) = add_64(x325, x351, x363)
+    let (sum: x366, carry_out: x367) = add_64(x327, x353, x365)
+    let (sum: x368, carry_out: x369) = add_64(x329, x355, x367)
+    let (sum: x370, carry_out: x371) = add_64(x331, x357, x369)
+    let (sum: x372, carry_out: x373) = add_64(x333, x359, x371)
+    let (sum: x374, carry_out: x375) = add_64(x335, x361, x373)
+    let x376 = x375.wrapping_add(x336)
+    let (high: x378, low: x377) = x5.mul_wide(arg1[5])
+    let (high: x380, low: x379) = x5.mul_wide(arg1[4])
+    let (high: x382, low: x381) = x5.mul_wide(arg1[3])
+    let (high: x384, low: x383) = x5.mul_wide(arg1[2])
+    let (high: x386, low: x385) = x5.mul_wide(arg1[1])
+    let (high: x388, low: x387) = x5.mul_wide(arg1[0])
+    let (sum: x389, carry_out: x390) = add_64(x388, x385, 0x0)
+    let (sum: x391, carry_out: x392) = add_64(x386, x383, x390)
+    let (sum: x393, carry_out: x394) = add_64(x384, x381, x392)
+    let (sum: x395, carry_out: x396) = add_64(x382, x379, x394)
+    let (sum: x397, carry_out: x398) = add_64(x380, x377, x396)
+    let x399 = x398.wrapping_add(x378)
+    let (sum: x400, carry_out: x401) = add_64(x364, x387, 0x0)
+    let (sum: x402, carry_out: x403) = add_64(x366, x389, x401)
+    let (sum: x404, carry_out: x405) = add_64(x368, x391, x403)
+    let (sum: x406, carry_out: x407) = add_64(x370, x393, x405)
+    let (sum: x408, carry_out: x409) = add_64(x372, x395, x407)
+    let (sum: x410, carry_out: x411) = add_64(x374, x397, x409)
+    let (sum: x412, carry_out: x413) = add_64(x376, x399, x411)
+    let (high: _, low: x414) = x400.mul_wide(0x100000001)
+    let (high: x417, low: x416) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x419, low: x418) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x421, low: x420) = x414.mul_wide(0xffffffffffffffff)
+    let (high: x423, low: x422) = x414.mul_wide(0xfffffffffffffffe)
+    let (high: x425, low: x424) = x414.mul_wide(0xffffffff00000000)
+    let (high: x427, low: x426) = x414.mul_wide(0xffffffff)
+    let (sum: x428, carry_out: x429) = add_64(x427, x424, 0x0)
+    let (sum: x430, carry_out: x431) = add_64(x425, x422, x429)
+    let (sum: x432, carry_out: x433) = add_64(x423, x420, x431)
+    let (sum: x434, carry_out: x435) = add_64(x421, x418, x433)
+    let (sum: x436, carry_out: x437) = add_64(x419, x416, x435)
+    let x438 = x437.wrapping_add(x417)
+    let (sum: _, carry_out: x440) = add_64(x400, x426, 0x0)
+    let (sum: x441, carry_out: x442) = add_64(x402, x428, x440)
+    let (sum: x443, carry_out: x444) = add_64(x404, x430, x442)
+    let (sum: x445, carry_out: x446) = add_64(x406, x432, x444)
+    let (sum: x447, carry_out: x448) = add_64(x408, x434, x446)
+    let (sum: x449, carry_out: x450) = add_64(x410, x436, x448)
+    let (sum: x451, carry_out: x452) = add_64(x412, x438, x450)
+    let x453 = x452.wrapping_add(x413)
+    let (diff: x454, borrow_out: x455) = sub_64(x441, 0xffffffff, 0x0)
+    let (diff: x456, borrow_out: x457) = sub_64(x443, 0xffffffff00000000, x455)
+    let (diff: x458, borrow_out: x459) = sub_64(x445, 0xfffffffffffffffe, x457)
+    let (diff: x460, borrow_out: x461) = sub_64(x447, 0xffffffffffffffff, x459)
+    let (diff: x462, borrow_out: x463) = sub_64(x449, 0xffffffffffffffff, x461)
+    let (diff: x464, borrow_out: x465) = sub_64(x451, 0xffffffffffffffff, x463)
+    let (diff: _, borrow_out: x467) = sub_64(x453, 0x0, x465)
+    let x468 = p384_cmovznz_u64(x467, x454, x441)
+    let x469 = p384_cmovznz_u64(x467, x456, x443)
+    let x470 = p384_cmovznz_u64(x467, x458, x445)
+    let x471 = p384_cmovznz_u64(x467, x460, x447)
+    let x472 = p384_cmovznz_u64(x467, x462, x449)
+    let x473 = p384_cmovznz_u64(x467, x464, x451)
+    [x468, x469, x470, x471, x472, x473]
+}
+
+/// Adds two field elements in the Montgomery domain.
+pub fn p384_add(arg1: &Array[u64, 6], arg2: &Array[u64, 6]) -> Array[u64, 6] {
+    let (sum: x1, carry_out: x2) = add_64(arg1[0], arg2[0], 0x0)
+    let (sum: x3, carry_out: x4) = add_64(arg1[1], arg2[1], x2)
+    let (sum: x5, carry_out: x6) = add_64(arg1[2], arg2[2], x4)
+    let (sum: x7, carry_out: x8) = add_64(arg1[3], arg2[3], x6)
+    let (sum: x9, carry_out: x10) = add_64(arg1[4], arg2[4], x8)
+    let (sum: x11, carry_out: x12) = add_64(arg1[5], arg2[5], x10)
+    let (diff: x13, borrow_out: x14) = sub_64(x1, 0xffffffff, 0x0)
+    let (diff: x15, borrow_out: x16) = sub_64(x3, 0xffffffff00000000, x14)
+    let (diff: x17, borrow_out: x18) = sub_64(x5, 0xfffffffffffffffe, x16)
+    let (diff: x19, borrow_out: x20) = sub_64(x7, 0xffffffffffffffff, x18)
+    let (diff: x21, borrow_out: x22) = sub_64(x9, 0xffffffffffffffff, x20)
+    let (diff: x23, borrow_out: x24) = sub_64(x11, 0xffffffffffffffff, x22)
+    let (diff: _, borrow_out: x26) = sub_64(x12, 0x0, x24)
+    let x27 = p384_cmovznz_u64(x26, x13, x1)
+    let x28 = p384_cmovznz_u64(x26, x15, x3)
+    let x29 = p384_cmovznz_u64(x26, x17, x5)
+    let x30 = p384_cmovznz_u64(x26, x19, x7)
+    let x31 = p384_cmovznz_u64(x26, x21, x9)
+    let x32 = p384_cmovznz_u64(x26, x23, x11)
+    [x27, x28, x29, x30, x31, x32]
+}
+
+/// Subtracts two field elements in the Montgomery domain.
+pub fn p384_sub(arg1: &Array[u64, 6], arg2: &Array[u64, 6]) -> Array[u64, 6] {
+    let (diff: x1, borrow_out: x2) = sub_64(arg1[0], arg2[0], 0x0)
+    let (diff: x3, borrow_out: x4) = sub_64(arg1[1], arg2[1], x2)
+    let (diff: x5, borrow_out: x6) = sub_64(arg1[2], arg2[2], x4)
+    let (diff: x7, borrow_out: x8) = sub_64(arg1[3], arg2[3], x6)
+    let (diff: x9, borrow_out: x10) = sub_64(arg1[4], arg2[4], x8)
+    let (diff: x11, borrow_out: x12) = sub_64(arg1[5], arg2[5], x10)
+    let x13 = p384_cmovznz_u64(x12, 0x0, 0xffffffffffffffff)
+    let (sum: x14, carry_out: x15) = add_64(x1, x13 & 0xffffffff, 0x0)
+    let (sum: x16, carry_out: x17) = add_64(x3, x13 & 0xffffffff00000000, x15)
+    let (sum: x18, carry_out: x19) = add_64(x5, x13 & 0xfffffffffffffffe, x17)
+    let (sum: x20, carry_out: x21) = add_64(x7, x13, x19)
+    let (sum: x22, carry_out: x23) = add_64(x9, x13, x21)
+    let (sum: x24, carry_out: _) = add_64(x11, x13, x23)
+    [x14, x16, x18, x20, x22, x24]
+}
+
+/// Returns the field element one in the Montgomery domain.
+pub fn p384_one() -> Array[u64, 6] {
+    [0xffffffff00000001, 0xffffffff, 0x1, 0x0, 0x0, 0x0]
+}
+
+/// Translates a field element out of the Montgomery domain.
+pub fn p384_from_montgomery(arg1: &Array[u64, 6]) -> Array[u64, 6] {
+    let x1 = arg1[0]
+    let (high: _, low: x2) = x1.mul_wide(0x100000001)
+    let (high: x5, low: x4) = x2.mul_wide(0xffffffffffffffff)
+    let (high: x7, low: x6) = x2.mul_wide(0xffffffffffffffff)
+    let (high: x9, low: x8) = x2.mul_wide(0xffffffffffffffff)
+    let (high: x11, low: x10) = x2.mul_wide(0xfffffffffffffffe)
+    let (high: x13, low: x12) = x2.mul_wide(0xffffffff00000000)
+    let (high: x15, low: x14) = x2.mul_wide(0xffffffff)
+    let (sum: x16, carry_out: x17) = add_64(x15, x12, 0x0)
+    let (sum: x18, carry_out: x19) = add_64(x13, x10, x17)
+    let (sum: x20, carry_out: x21) = add_64(x11, x8, x19)
+    let (sum: x22, carry_out: x23) = add_64(x9, x6, x21)
+    let (sum: x24, carry_out: x25) = add_64(x7, x4, x23)
+    let (sum: _, carry_out: x27) = add_64(x1, x14, 0x0)
+    let (sum: x28, carry_out: x29) = add_64(0x0, x16, x27)
+    let (sum: x30, carry_out: x31) = add_64(0x0, x18, x29)
+    let (sum: x32, carry_out: x33) = add_64(0x0, x20, x31)
+    let (sum: x34, carry_out: x35) = add_64(0x0, x22, x33)
+    let (sum: x36, carry_out: x37) = add_64(0x0, x24, x35)
+    let (sum: x38, carry_out: x39) = add_64(0x0, x25.wrapping_add(x5), x37)
+    let (sum: x40, carry_out: x41) = add_64(x28, arg1[1], 0x0)
+    let (sum: x42, carry_out: x43) = add_64(x30, 0x0, x41)
+    let (sum: x44, carry_out: x45) = add_64(x32, 0x0, x43)
+    let (sum: x46, carry_out: x47) = add_64(x34, 0x0, x45)
+    let (sum: x48, carry_out: x49) = add_64(x36, 0x0, x47)
+    let (sum: x50, carry_out: x51) = add_64(x38, 0x0, x49)
+    let (high: _, low: x52) = x40.mul_wide(0x100000001)
+    let (high: x55, low: x54) = x52.mul_wide(0xffffffffffffffff)
+    let (high: x57, low: x56) = x52.mul_wide(0xffffffffffffffff)
+    let (high: x59, low: x58) = x52.mul_wide(0xffffffffffffffff)
+    let (high: x61, low: x60) = x52.mul_wide(0xfffffffffffffffe)
+    let (high: x63, low: x62) = x52.mul_wide(0xffffffff00000000)
+    let (high: x65, low: x64) = x52.mul_wide(0xffffffff)
+    let (sum: x66, carry_out: x67) = add_64(x65, x62, 0x0)
+    let (sum: x68, carry_out: x69) = add_64(x63, x60, x67)
+    let (sum: x70, carry_out: x71) = add_64(x61, x58, x69)
+    let (sum: x72, carry_out: x73) = add_64(x59, x56, x71)
+    let (sum: x74, carry_out: x75) = add_64(x57, x54, x73)
+    let (sum: _, carry_out: x77) = add_64(x40, x64, 0x0)
+    let (sum: x78, carry_out: x79) = add_64(x42, x66, x77)
+    let (sum: x80, carry_out: x81) = add_64(x44, x68, x79)
+    let (sum: x82, carry_out: x83) = add_64(x46, x70, x81)
+    let (sum: x84, carry_out: x85) = add_64(x48, x72, x83)
+    let (sum: x86, carry_out: x87) = add_64(x50, x74, x85)
+    let (sum: x88, carry_out: x89) = add_64(x51.wrapping_add(x39), x75.wrapping_add(x55), x87)
+    let (sum: x90, carry_out: x91) = add_64(x78, arg1[2], 0x0)
+    let (sum: x92, carry_out: x93) = add_64(x80, 0x0, x91)
+    let (sum: x94, carry_out: x95) = add_64(x82, 0x0, x93)
+    let (sum: x96, carry_out: x97) = add_64(x84, 0x0, x95)
+    let (sum: x98, carry_out: x99) = add_64(x86, 0x0, x97)
+    let (sum: x100, carry_out: x101) = add_64(x88, 0x0, x99)
+    let (high: _, low: x102) = x90.mul_wide(0x100000001)
+    let (high: x105, low: x104) = x102.mul_wide(0xffffffffffffffff)
+    let (high: x107, low: x106) = x102.mul_wide(0xffffffffffffffff)
+    let (high: x109, low: x108) = x102.mul_wide(0xffffffffffffffff)
+    let (high: x111, low: x110) = x102.mul_wide(0xfffffffffffffffe)
+    let (high: x113, low: x112) = x102.mul_wide(0xffffffff00000000)
+    let (high: x115, low: x114) = x102.mul_wide(0xffffffff)
+    let (sum: x116, carry_out: x117) = add_64(x115, x112, 0x0)
+    let (sum: x118, carry_out: x119) = add_64(x113, x110, x117)
+    let (sum: x120, carry_out: x121) = add_64(x111, x108, x119)
+    let (sum: x122, carry_out: x123) = add_64(x109, x106, x121)
+    let (sum: x124, carry_out: x125) = add_64(x107, x104, x123)
+    let (sum: _, carry_out: x127) = add_64(x90, x114, 0x0)
+    let (sum: x128, carry_out: x129) = add_64(x92, x116, x127)
+    let (sum: x130, carry_out: x131) = add_64(x94, x118, x129)
+    let (sum: x132, carry_out: x133) = add_64(x96, x120, x131)
+    let (sum: x134, carry_out: x135) = add_64(x98, x122, x133)
+    let (sum: x136, carry_out: x137) = add_64(x100, x124, x135)
+    let (sum: x138, carry_out: x139) = add_64(x101.wrapping_add(x89), x125.wrapping_add(x105), x137)
+    let (sum: x140, carry_out: x141) = add_64(x128, arg1[3], 0x0)
+    let (sum: x142, carry_out: x143) = add_64(x130, 0x0, x141)
+    let (sum: x144, carry_out: x145) = add_64(x132, 0x0, x143)
+    let (sum: x146, carry_out: x147) = add_64(x134, 0x0, x145)
+    let (sum: x148, carry_out: x149) = add_64(x136, 0x0, x147)
+    let (sum: x150, carry_out: x151) = add_64(x138, 0x0, x149)
+    let (high: _, low: x152) = x140.mul_wide(0x100000001)
+    let (high: x155, low: x154) = x152.mul_wide(0xffffffffffffffff)
+    let (high: x157, low: x156) = x152.mul_wide(0xffffffffffffffff)
+    let (high: x159, low: x158) = x152.mul_wide(0xffffffffffffffff)
+    let (high: x161, low: x160) = x152.mul_wide(0xfffffffffffffffe)
+    let (high: x163, low: x162) = x152.mul_wide(0xffffffff00000000)
+    let (high: x165, low: x164) = x152.mul_wide(0xffffffff)
+    let (sum: x166, carry_out: x167) = add_64(x165, x162, 0x0)
+    let (sum: x168, carry_out: x169) = add_64(x163, x160, x167)
+    let (sum: x170, carry_out: x171) = add_64(x161, x158, x169)
+    let (sum: x172, carry_out: x173) = add_64(x159, x156, x171)
+    let (sum: x174, carry_out: x175) = add_64(x157, x154, x173)
+    let (sum: _, carry_out: x177) = add_64(x140, x164, 0x0)
+    let (sum: x178, carry_out: x179) = add_64(x142, x166, x177)
+    let (sum: x180, carry_out: x181) = add_64(x144, x168, x179)
+    let (sum: x182, carry_out: x183) = add_64(x146, x170, x181)
+    let (sum: x184, carry_out: x185) = add_64(x148, x172, x183)
+    let (sum: x186, carry_out: x187) = add_64(x150, x174, x185)
+    let (sum: x188, carry_out: x189) = add_64(
+        x151.wrapping_add(x139),
+        x175.wrapping_add(x155),
+        x187,
+    )
+    let (sum: x190, carry_out: x191) = add_64(x178, arg1[4], 0x0)
+    let (sum: x192, carry_out: x193) = add_64(x180, 0x0, x191)
+    let (sum: x194, carry_out: x195) = add_64(x182, 0x0, x193)
+    let (sum: x196, carry_out: x197) = add_64(x184, 0x0, x195)
+    let (sum: x198, carry_out: x199) = add_64(x186, 0x0, x197)
+    let (sum: x200, carry_out: x201) = add_64(x188, 0x0, x199)
+    let (high: _, low: x202) = x190.mul_wide(0x100000001)
+    let (high: x205, low: x204) = x202.mul_wide(0xffffffffffffffff)
+    let (high: x207, low: x206) = x202.mul_wide(0xffffffffffffffff)
+    let (high: x209, low: x208) = x202.mul_wide(0xffffffffffffffff)
+    let (high: x211, low: x210) = x202.mul_wide(0xfffffffffffffffe)
+    let (high: x213, low: x212) = x202.mul_wide(0xffffffff00000000)
+    let (high: x215, low: x214) = x202.mul_wide(0xffffffff)
+    let (sum: x216, carry_out: x217) = add_64(x215, x212, 0x0)
+    let (sum: x218, carry_out: x219) = add_64(x213, x210, x217)
+    let (sum: x220, carry_out: x221) = add_64(x211, x208, x219)
+    let (sum: x222, carry_out: x223) = add_64(x209, x206, x221)
+    let (sum: x224, carry_out: x225) = add_64(x207, x204, x223)
+    let (sum: _, carry_out: x227) = add_64(x190, x214, 0x0)
+    let (sum: x228, carry_out: x229) = add_64(x192, x216, x227)
+    let (sum: x230, carry_out: x231) = add_64(x194, x218, x229)
+    let (sum: x232, carry_out: x233) = add_64(x196, x220, x231)
+    let (sum: x234, carry_out: x235) = add_64(x198, x222, x233)
+    let (sum: x236, carry_out: x237) = add_64(x200, x224, x235)
+    let (sum: x238, carry_out: x239) = add_64(
+        x201.wrapping_add(x189),
+        x225.wrapping_add(x205),
+        x237,
+    )
+    let (sum: x240, carry_out: x241) = add_64(x228, arg1[5], 0x0)
+    let (sum: x242, carry_out: x243) = add_64(x230, 0x0, x241)
+    let (sum: x244, carry_out: x245) = add_64(x232, 0x0, x243)
+    let (sum: x246, carry_out: x247) = add_64(x234, 0x0, x245)
+    let (sum: x248, carry_out: x249) = add_64(x236, 0x0, x247)
+    let (sum: x250, carry_out: x251) = add_64(x238, 0x0, x249)
+    let (high: _, low: x252) = x240.mul_wide(0x100000001)
+    let (high: x255, low: x254) = x252.mul_wide(0xffffffffffffffff)
+    let (high: x257, low: x256) = x252.mul_wide(0xffffffffffffffff)
+    let (high: x259, low: x258) = x252.mul_wide(0xffffffffffffffff)
+    let (high: x261, low: x260) = x252.mul_wide(0xfffffffffffffffe)
+    let (high: x263, low: x262) = x252.mul_wide(0xffffffff00000000)
+    let (high: x265, low: x264) = x252.mul_wide(0xffffffff)
+    let (sum: x266, carry_out: x267) = add_64(x265, x262, 0x0)
+    let (sum: x268, carry_out: x269) = add_64(x263, x260, x267)
+    let (sum: x270, carry_out: x271) = add_64(x261, x258, x269)
+    let (sum: x272, carry_out: x273) = add_64(x259, x256, x271)
+    let (sum: x274, carry_out: x275) = add_64(x257, x254, x273)
+    let (sum: _, carry_out: x277) = add_64(x240, x264, 0x0)
+    let (sum: x278, carry_out: x279) = add_64(x242, x266, x277)
+    let (sum: x280, carry_out: x281) = add_64(x244, x268, x279)
+    let (sum: x282, carry_out: x283) = add_64(x246, x270, x281)
+    let (sum: x284, carry_out: x285) = add_64(x248, x272, x283)
+    let (sum: x286, carry_out: x287) = add_64(x250, x274, x285)
+    let (sum: x288, carry_out: x289) = add_64(
+        x251.wrapping_add(x239),
+        x275.wrapping_add(x255),
+        x287,
+    )
+    let (diff: x290, borrow_out: x291) = sub_64(x278, 0xffffffff, 0x0)
+    let (diff: x292, borrow_out: x293) = sub_64(x280, 0xffffffff00000000, x291)
+    let (diff: x294, borrow_out: x295) = sub_64(x282, 0xfffffffffffffffe, x293)
+    let (diff: x296, borrow_out: x297) = sub_64(x284, 0xffffffffffffffff, x295)
+    let (diff: x298, borrow_out: x299) = sub_64(x286, 0xffffffffffffffff, x297)
+    let (diff: x300, borrow_out: x301) = sub_64(x288, 0xffffffffffffffff, x299)
+    let (diff: _, borrow_out: x303) = sub_64(x289, 0x0, x301)
+    let x304 = p384_cmovznz_u64(x303, x290, x278)
+    let x305 = p384_cmovznz_u64(x303, x292, x280)
+    let x306 = p384_cmovznz_u64(x303, x294, x282)
+    let x307 = p384_cmovznz_u64(x303, x296, x284)
+    let x308 = p384_cmovznz_u64(x303, x298, x286)
+    let x309 = p384_cmovznz_u64(x303, x300, x288)
+    [x304, x305, x306, x307, x308, x309]
+}
+
+/// Translates a field element into the Montgomery domain.
+pub fn p384_to_montgomery(arg1: &Array[u64, 6]) -> Array[u64, 6] {
+    let x1 = arg1[1]
+    let x2 = arg1[2]
+    let x3 = arg1[3]
+    let x4 = arg1[4]
+    let x5 = arg1[5]
+    let x6 = arg1[0]
+    let (high: x8, low: x7) = x6.mul_wide(0x200000000)
+    let (high: x10, low: x9) = x6.mul_wide(0xfffffffe00000000)
+    let (high: x12, low: x11) = x6.mul_wide(0x200000000)
+    let (high: x14, low: x13) = x6.mul_wide(0xfffffffe00000001)
+    let (sum: x15, carry_out: x16) = add_64(x14, x11, 0x0)
+    let (sum: x17, carry_out: x18) = add_64(x12, x9, x16)
+    let (sum: x19, carry_out: x20) = add_64(x10, x7, x18)
+    let (sum: x21, carry_out: x22) = add_64(x8, x6, x20)
+    let (high: _, low: x23) = x13.mul_wide(0x100000001)
+    let (high: x26, low: x25) = x23.mul_wide(0xffffffffffffffff)
+    let (high: x28, low: x27) = x23.mul_wide(0xffffffffffffffff)
+    let (high: x30, low: x29) = x23.mul_wide(0xffffffffffffffff)
+    let (high: x32, low: x31) = x23.mul_wide(0xfffffffffffffffe)
+    let (high: x34, low: x33) = x23.mul_wide(0xffffffff00000000)
+    let (high: x36, low: x35) = x23.mul_wide(0xffffffff)
+    let (sum: x37, carry_out: x38) = add_64(x36, x33, 0x0)
+    let (sum: x39, carry_out: x40) = add_64(x34, x31, x38)
+    let (sum: x41, carry_out: x42) = add_64(x32, x29, x40)
+    let (sum: x43, carry_out: x44) = add_64(x30, x27, x42)
+    let (sum: x45, carry_out: x46) = add_64(x28, x25, x44)
+    let (sum: _, carry_out: x48) = add_64(x13, x35, 0x0)
+    let (sum: x49, carry_out: x50) = add_64(x15, x37, x48)
+    let (sum: x51, carry_out: x52) = add_64(x17, x39, x50)
+    let (sum: x53, carry_out: x54) = add_64(x19, x41, x52)
+    let (sum: x55, carry_out: x56) = add_64(x21, x43, x54)
+    let (sum: x57, carry_out: x58) = add_64(x22, x45, x56)
+    let (sum: x59, carry_out: x60) = add_64(0x0, x46.wrapping_add(x26), x58)
+    let (high: x62, low: x61) = x1.mul_wide(0x200000000)
+    let (high: x64, low: x63) = x1.mul_wide(0xfffffffe00000000)
+    let (high: x66, low: x65) = x1.mul_wide(0x200000000)
+    let (high: x68, low: x67) = x1.mul_wide(0xfffffffe00000001)
+    let (sum: x69, carry_out: x70) = add_64(x68, x65, 0x0)
+    let (sum: x71, carry_out: x72) = add_64(x66, x63, x70)
+    let (sum: x73, carry_out: x74) = add_64(x64, x61, x72)
+    let (sum: x75, carry_out: x76) = add_64(x62, x1, x74)
+    let (sum: x77, carry_out: x78) = add_64(x49, x67, 0x0)
+    let (sum: x79, carry_out: x80) = add_64(x51, x69, x78)
+    let (sum: x81, carry_out: x82) = add_64(x53, x71, x80)
+    let (sum: x83, carry_out: x84) = add_64(x55, x73, x82)
+    let (sum: x85, carry_out: x86) = add_64(x57, x75, x84)
+    let (sum: x87, carry_out: x88) = add_64(x59, x76, x86)
+    let (high: _, low: x89) = x77.mul_wide(0x100000001)
+    let (high: x92, low: x91) = x89.mul_wide(0xffffffffffffffff)
+    let (high: x94, low: x93) = x89.mul_wide(0xffffffffffffffff)
+    let (high: x96, low: x95) = x89.mul_wide(0xffffffffffffffff)
+    let (high: x98, low: x97) = x89.mul_wide(0xfffffffffffffffe)
+    let (high: x100, low: x99) = x89.mul_wide(0xffffffff00000000)
+    let (high: x102, low: x101) = x89.mul_wide(0xffffffff)
+    let (sum: x103, carry_out: x104) = add_64(x102, x99, 0x0)
+    let (sum: x105, carry_out: x106) = add_64(x100, x97, x104)
+    let (sum: x107, carry_out: x108) = add_64(x98, x95, x106)
+    let (sum: x109, carry_out: x110) = add_64(x96, x93, x108)
+    let (sum: x111, carry_out: x112) = add_64(x94, x91, x110)
+    let (sum: _, carry_out: x114) = add_64(x77, x101, 0x0)
+    let (sum: x115, carry_out: x116) = add_64(x79, x103, x114)
+    let (sum: x117, carry_out: x118) = add_64(x81, x105, x116)
+    let (sum: x119, carry_out: x120) = add_64(x83, x107, x118)
+    let (sum: x121, carry_out: x122) = add_64(x85, x109, x120)
+    let (sum: x123, carry_out: x124) = add_64(x87, x111, x122)
+    let (sum: x125, carry_out: x126) = add_64(x88.wrapping_add(x60), x112.wrapping_add(x92), x124)
+    let (high: x128, low: x127) = x2.mul_wide(0x200000000)
+    let (high: x130, low: x129) = x2.mul_wide(0xfffffffe00000000)
+    let (high: x132, low: x131) = x2.mul_wide(0x200000000)
+    let (high: x134, low: x133) = x2.mul_wide(0xfffffffe00000001)
+    let (sum: x135, carry_out: x136) = add_64(x134, x131, 0x0)
+    let (sum: x137, carry_out: x138) = add_64(x132, x129, x136)
+    let (sum: x139, carry_out: x140) = add_64(x130, x127, x138)
+    let (sum: x141, carry_out: x142) = add_64(x128, x2, x140)
+    let (sum: x143, carry_out: x144) = add_64(x115, x133, 0x0)
+    let (sum: x145, carry_out: x146) = add_64(x117, x135, x144)
+    let (sum: x147, carry_out: x148) = add_64(x119, x137, x146)
+    let (sum: x149, carry_out: x150) = add_64(x121, x139, x148)
+    let (sum: x151, carry_out: x152) = add_64(x123, x141, x150)
+    let (sum: x153, carry_out: x154) = add_64(x125, x142, x152)
+    let (high: _, low: x155) = x143.mul_wide(0x100000001)
+    let (high: x158, low: x157) = x155.mul_wide(0xffffffffffffffff)
+    let (high: x160, low: x159) = x155.mul_wide(0xffffffffffffffff)
+    let (high: x162, low: x161) = x155.mul_wide(0xffffffffffffffff)
+    let (high: x164, low: x163) = x155.mul_wide(0xfffffffffffffffe)
+    let (high: x166, low: x165) = x155.mul_wide(0xffffffff00000000)
+    let (high: x168, low: x167) = x155.mul_wide(0xffffffff)
+    let (sum: x169, carry_out: x170) = add_64(x168, x165, 0x0)
+    let (sum: x171, carry_out: x172) = add_64(x166, x163, x170)
+    let (sum: x173, carry_out: x174) = add_64(x164, x161, x172)
+    let (sum: x175, carry_out: x176) = add_64(x162, x159, x174)
+    let (sum: x177, carry_out: x178) = add_64(x160, x157, x176)
+    let (sum: _, carry_out: x180) = add_64(x143, x167, 0x0)
+    let (sum: x181, carry_out: x182) = add_64(x145, x169, x180)
+    let (sum: x183, carry_out: x184) = add_64(x147, x171, x182)
+    let (sum: x185, carry_out: x186) = add_64(x149, x173, x184)
+    let (sum: x187, carry_out: x188) = add_64(x151, x175, x186)
+    let (sum: x189, carry_out: x190) = add_64(x153, x177, x188)
+    let (sum: x191, carry_out: x192) = add_64(
+        x154.wrapping_add(x126),
+        x178.wrapping_add(x158),
+        x190,
+    )
+    let (high: x194, low: x193) = x3.mul_wide(0x200000000)
+    let (high: x196, low: x195) = x3.mul_wide(0xfffffffe00000000)
+    let (high: x198, low: x197) = x3.mul_wide(0x200000000)
+    let (high: x200, low: x199) = x3.mul_wide(0xfffffffe00000001)
+    let (sum: x201, carry_out: x202) = add_64(x200, x197, 0x0)
+    let (sum: x203, carry_out: x204) = add_64(x198, x195, x202)
+    let (sum: x205, carry_out: x206) = add_64(x196, x193, x204)
+    let (sum: x207, carry_out: x208) = add_64(x194, x3, x206)
+    let (sum: x209, carry_out: x210) = add_64(x181, x199, 0x0)
+    let (sum: x211, carry_out: x212) = add_64(x183, x201, x210)
+    let (sum: x213, carry_out: x214) = add_64(x185, x203, x212)
+    let (sum: x215, carry_out: x216) = add_64(x187, x205, x214)
+    let (sum: x217, carry_out: x218) = add_64(x189, x207, x216)
+    let (sum: x219, carry_out: x220) = add_64(x191, x208, x218)
+    let (high: _, low: x221) = x209.mul_wide(0x100000001)
+    let (high: x224, low: x223) = x221.mul_wide(0xffffffffffffffff)
+    let (high: x226, low: x225) = x221.mul_wide(0xffffffffffffffff)
+    let (high: x228, low: x227) = x221.mul_wide(0xffffffffffffffff)
+    let (high: x230, low: x229) = x221.mul_wide(0xfffffffffffffffe)
+    let (high: x232, low: x231) = x221.mul_wide(0xffffffff00000000)
+    let (high: x234, low: x233) = x221.mul_wide(0xffffffff)
+    let (sum: x235, carry_out: x236) = add_64(x234, x231, 0x0)
+    let (sum: x237, carry_out: x238) = add_64(x232, x229, x236)
+    let (sum: x239, carry_out: x240) = add_64(x230, x227, x238)
+    let (sum: x241, carry_out: x242) = add_64(x228, x225, x240)
+    let (sum: x243, carry_out: x244) = add_64(x226, x223, x242)
+    let (sum: _, carry_out: x246) = add_64(x209, x233, 0x0)
+    let (sum: x247, carry_out: x248) = add_64(x211, x235, x246)
+    let (sum: x249, carry_out: x250) = add_64(x213, x237, x248)
+    let (sum: x251, carry_out: x252) = add_64(x215, x239, x250)
+    let (sum: x253, carry_out: x254) = add_64(x217, x241, x252)
+    let (sum: x255, carry_out: x256) = add_64(x219, x243, x254)
+    let (sum: x257, carry_out: x258) = add_64(
+        x220.wrapping_add(x192),
+        x244.wrapping_add(x224),
+        x256,
+    )
+    let (high: x260, low: x259) = x4.mul_wide(0x200000000)
+    let (high: x262, low: x261) = x4.mul_wide(0xfffffffe00000000)
+    let (high: x264, low: x263) = x4.mul_wide(0x200000000)
+    let (high: x266, low: x265) = x4.mul_wide(0xfffffffe00000001)
+    let (sum: x267, carry_out: x268) = add_64(x266, x263, 0x0)
+    let (sum: x269, carry_out: x270) = add_64(x264, x261, x268)
+    let (sum: x271, carry_out: x272) = add_64(x262, x259, x270)
+    let (sum: x273, carry_out: x274) = add_64(x260, x4, x272)
+    let (sum: x275, carry_out: x276) = add_64(x247, x265, 0x0)
+    let (sum: x277, carry_out: x278) = add_64(x249, x267, x276)
+    let (sum: x279, carry_out: x280) = add_64(x251, x269, x278)
+    let (sum: x281, carry_out: x282) = add_64(x253, x271, x280)
+    let (sum: x283, carry_out: x284) = add_64(x255, x273, x282)
+    let (sum: x285, carry_out: x286) = add_64(x257, x274, x284)
+    let (high: _, low: x287) = x275.mul_wide(0x100000001)
+    let (high: x290, low: x289) = x287.mul_wide(0xffffffffffffffff)
+    let (high: x292, low: x291) = x287.mul_wide(0xffffffffffffffff)
+    let (high: x294, low: x293) = x287.mul_wide(0xffffffffffffffff)
+    let (high: x296, low: x295) = x287.mul_wide(0xfffffffffffffffe)
+    let (high: x298, low: x297) = x287.mul_wide(0xffffffff00000000)
+    let (high: x300, low: x299) = x287.mul_wide(0xffffffff)
+    let (sum: x301, carry_out: x302) = add_64(x300, x297, 0x0)
+    let (sum: x303, carry_out: x304) = add_64(x298, x295, x302)
+    let (sum: x305, carry_out: x306) = add_64(x296, x293, x304)
+    let (sum: x307, carry_out: x308) = add_64(x294, x291, x306)
+    let (sum: x309, carry_out: x310) = add_64(x292, x289, x308)
+    let (sum: _, carry_out: x312) = add_64(x275, x299, 0x0)
+    let (sum: x313, carry_out: x314) = add_64(x277, x301, x312)
+    let (sum: x315, carry_out: x316) = add_64(x279, x303, x314)
+    let (sum: x317, carry_out: x318) = add_64(x281, x305, x316)
+    let (sum: x319, carry_out: x320) = add_64(x283, x307, x318)
+    let (sum: x321, carry_out: x322) = add_64(x285, x309, x320)
+    let (sum: x323, carry_out: x324) = add_64(
+        x286.wrapping_add(x258),
+        x310.wrapping_add(x290),
+        x322,
+    )
+    let (high: x326, low: x325) = x5.mul_wide(0x200000000)
+    let (high: x328, low: x327) = x5.mul_wide(0xfffffffe00000000)
+    let (high: x330, low: x329) = x5.mul_wide(0x200000000)
+    let (high: x332, low: x331) = x5.mul_wide(0xfffffffe00000001)
+    let (sum: x333, carry_out: x334) = add_64(x332, x329, 0x0)
+    let (sum: x335, carry_out: x336) = add_64(x330, x327, x334)
+    let (sum: x337, carry_out: x338) = add_64(x328, x325, x336)
+    let (sum: x339, carry_out: x340) = add_64(x326, x5, x338)
+    let (sum: x341, carry_out: x342) = add_64(x313, x331, 0x0)
+    let (sum: x343, carry_out: x344) = add_64(x315, x333, x342)
+    let (sum: x345, carry_out: x346) = add_64(x317, x335, x344)
+    let (sum: x347, carry_out: x348) = add_64(x319, x337, x346)
+    let (sum: x349, carry_out: x350) = add_64(x321, x339, x348)
+    let (sum: x351, carry_out: x352) = add_64(x323, x340, x350)
+    let (high: _, low: x353) = x341.mul_wide(0x100000001)
+    let (high: x356, low: x355) = x353.mul_wide(0xffffffffffffffff)
+    let (high: x358, low: x357) = x353.mul_wide(0xffffffffffffffff)
+    let (high: x360, low: x359) = x353.mul_wide(0xffffffffffffffff)
+    let (high: x362, low: x361) = x353.mul_wide(0xfffffffffffffffe)
+    let (high: x364, low: x363) = x353.mul_wide(0xffffffff00000000)
+    let (high: x366, low: x365) = x353.mul_wide(0xffffffff)
+    let (sum: x367, carry_out: x368) = add_64(x366, x363, 0x0)
+    let (sum: x369, carry_out: x370) = add_64(x364, x361, x368)
+    let (sum: x371, carry_out: x372) = add_64(x362, x359, x370)
+    let (sum: x373, carry_out: x374) = add_64(x360, x357, x372)
+    let (sum: x375, carry_out: x376) = add_64(x358, x355, x374)
+    let (sum: _, carry_out: x378) = add_64(x341, x365, 0x0)
+    let (sum: x379, carry_out: x380) = add_64(x343, x367, x378)
+    let (sum: x381, carry_out: x382) = add_64(x345, x369, x380)
+    let (sum: x383, carry_out: x384) = add_64(x347, x371, x382)
+    let (sum: x385, carry_out: x386) = add_64(x349, x373, x384)
+    let (sum: x387, carry_out: x388) = add_64(x351, x375, x386)
+    let (sum: x389, carry_out: x390) = add_64(
+        x352.wrapping_add(x324),
+        x376.wrapping_add(x356),
+        x388,
+    )
+    let (diff: x391, borrow_out: x392) = sub_64(x379, 0xffffffff, 0x0)
+    let (diff: x393, borrow_out: x394) = sub_64(x381, 0xffffffff00000000, x392)
+    let (diff: x395, borrow_out: x396) = sub_64(x383, 0xfffffffffffffffe, x394)
+    let (diff: x397, borrow_out: x398) = sub_64(x385, 0xffffffffffffffff, x396)
+    let (diff: x399, borrow_out: x400) = sub_64(x387, 0xffffffffffffffff, x398)
+    let (diff: x401, borrow_out: x402) = sub_64(x389, 0xffffffffffffffff, x400)
+    let (diff: _, borrow_out: x404) = sub_64(x390, 0x0, x402)
+    let x405 = p384_cmovznz_u64(x404, x391, x379)
+    let x406 = p384_cmovznz_u64(x404, x393, x381)
+    let x407 = p384_cmovznz_u64(x404, x395, x383)
+    let x408 = p384_cmovznz_u64(x404, x397, x385)
+    let x409 = p384_cmovznz_u64(x404, x399, x387)
+    let x410 = p384_cmovznz_u64(x404, x401, x389)
+    [x405, x406, x407, x408, x409, x410]
+}
+
+/// Is a multi-limb conditional select.
+pub fn p384_selectznz(arg1: u64, arg2: &Array[u64, 6], arg3: &Array[u64, 6]) -> Array[u64, 6] {
+    let x1 = p384_cmovznz_u64(arg1, arg2[0], arg3[0])
+    let x2 = p384_cmovznz_u64(arg1, arg2[1], arg3[1])
+    let x3 = p384_cmovznz_u64(arg1, arg2[2], arg3[2])
+    let x4 = p384_cmovznz_u64(arg1, arg2[3], arg3[3])
+    let x5 = p384_cmovznz_u64(arg1, arg2[4], arg3[4])
+    let x6 = p384_cmovznz_u64(arg1, arg2[5], arg3[5])
+    [x1, x2, x3, x4, x5, x6]
+}
+
+/// Serializes a field element NOT in the Montgomery domain to bytes in little-endian order.
+pub fn p384_to_bytes(arg1: &Array[u64, 6]) -> Array[u8, 48] {
+    let x1 = arg1[5]
+    let x2 = arg1[4]
+    let x3 = arg1[3]
+    let x4 = arg1[2]
+    let x5 = arg1[1]
+    let x6 = arg1[0]
+    let x7 = u8.wrapping_from(x6) & 0xff
+    let x8 = x6 >> 8
+    let x9 = u8.wrapping_from(x8) & 0xff
+    let x10 = x8 >> 8
+    let x11 = u8.wrapping_from(x10) & 0xff
+    let x12 = x10 >> 8
+    let x13 = u8.wrapping_from(x12) & 0xff
+    let x14 = x12 >> 8
+    let x15 = u8.wrapping_from(x14) & 0xff
+    let x16 = x14 >> 8
+    let x17 = u8.wrapping_from(x16) & 0xff
+    let x18 = x16 >> 8
+    let x19 = u8.wrapping_from(x18) & 0xff
+    let x20 = u8.wrapping_from(x18 >> 8)
+    let x21 = u8.wrapping_from(x5) & 0xff
+    let x22 = x5 >> 8
+    let x23 = u8.wrapping_from(x22) & 0xff
+    let x24 = x22 >> 8
+    let x25 = u8.wrapping_from(x24) & 0xff
+    let x26 = x24 >> 8
+    let x27 = u8.wrapping_from(x26) & 0xff
+    let x28 = x26 >> 8
+    let x29 = u8.wrapping_from(x28) & 0xff
+    let x30 = x28 >> 8
+    let x31 = u8.wrapping_from(x30) & 0xff
+    let x32 = x30 >> 8
+    let x33 = u8.wrapping_from(x32) & 0xff
+    let x34 = u8.wrapping_from(x32 >> 8)
+    let x35 = u8.wrapping_from(x4) & 0xff
+    let x36 = x4 >> 8
+    let x37 = u8.wrapping_from(x36) & 0xff
+    let x38 = x36 >> 8
+    let x39 = u8.wrapping_from(x38) & 0xff
+    let x40 = x38 >> 8
+    let x41 = u8.wrapping_from(x40) & 0xff
+    let x42 = x40 >> 8
+    let x43 = u8.wrapping_from(x42) & 0xff
+    let x44 = x42 >> 8
+    let x45 = u8.wrapping_from(x44) & 0xff
+    let x46 = x44 >> 8
+    let x47 = u8.wrapping_from(x46) & 0xff
+    let x48 = u8.wrapping_from(x46 >> 8)
+    let x49 = u8.wrapping_from(x3) & 0xff
+    let x50 = x3 >> 8
+    let x51 = u8.wrapping_from(x50) & 0xff
+    let x52 = x50 >> 8
+    let x53 = u8.wrapping_from(x52) & 0xff
+    let x54 = x52 >> 8
+    let x55 = u8.wrapping_from(x54) & 0xff
+    let x56 = x54 >> 8
+    let x57 = u8.wrapping_from(x56) & 0xff
+    let x58 = x56 >> 8
+    let x59 = u8.wrapping_from(x58) & 0xff
+    let x60 = x58 >> 8
+    let x61 = u8.wrapping_from(x60) & 0xff
+    let x62 = u8.wrapping_from(x60 >> 8)
+    let x63 = u8.wrapping_from(x2) & 0xff
+    let x64 = x2 >> 8
+    let x65 = u8.wrapping_from(x64) & 0xff
+    let x66 = x64 >> 8
+    let x67 = u8.wrapping_from(x66) & 0xff
+    let x68 = x66 >> 8
+    let x69 = u8.wrapping_from(x68) & 0xff
+    let x70 = x68 >> 8
+    let x71 = u8.wrapping_from(x70) & 0xff
+    let x72 = x70 >> 8
+    let x73 = u8.wrapping_from(x72) & 0xff
+    let x74 = x72 >> 8
+    let x75 = u8.wrapping_from(x74) & 0xff
+    let x76 = u8.wrapping_from(x74 >> 8)
+    let x77 = u8.wrapping_from(x1) & 0xff
+    let x78 = x1 >> 8
+    let x79 = u8.wrapping_from(x78) & 0xff
+    let x80 = x78 >> 8
+    let x81 = u8.wrapping_from(x80) & 0xff
+    let x82 = x80 >> 8
+    let x83 = u8.wrapping_from(x82) & 0xff
+    let x84 = x82 >> 8
+    let x85 = u8.wrapping_from(x84) & 0xff
+    let x86 = x84 >> 8
+    let x87 = u8.wrapping_from(x86) & 0xff
+    let x88 = x86 >> 8
+    let x89 = u8.wrapping_from(x88) & 0xff
+    let x90 = u8.wrapping_from(x88 >> 8)
+    [
+        x7,
+        x9,
+        x11,
+        x13,
+        x15,
+        x17,
+        x19,
+        x20,
+        x21,
+        x23,
+        x25,
+        x27,
+        x29,
+        x31,
+        x33,
+        x34,
+        x35,
+        x37,
+        x39,
+        x41,
+        x43,
+        x45,
+        x47,
+        x48,
+        x49,
+        x51,
+        x53,
+        x55,
+        x57,
+        x59,
+        x61,
+        x62,
+        x63,
+        x65,
+        x67,
+        x69,
+        x71,
+        x73,
+        x75,
+        x76,
+        x77,
+        x79,
+        x81,
+        x83,
+        x85,
+        x87,
+        x89,
+        x90,
+    ]
+}
+
+/// Deserializes a field element NOT in the Montgomery domain from bytes in little-endian order.
+pub fn p384_from_bytes(arg1: &Array[u8, 48]) -> Array[u64, 6] {
+    let x1 = u64.from(arg1[47]) << 56
+    let x2 = u64.from(arg1[46]) << 48
+    let x3 = u64.from(arg1[45]) << 40
+    let x4 = u64.from(arg1[44]) << 32
+    let x5 = u64.from(arg1[43]) << 24
+    let x6 = u64.from(arg1[42]) << 16
+    let x7 = u64.from(arg1[41]) << 8
+    let x8 = arg1[40]
+    let x9 = u64.from(arg1[39]) << 56
+    let x10 = u64.from(arg1[38]) << 48
+    let x11 = u64.from(arg1[37]) << 40
+    let x12 = u64.from(arg1[36]) << 32
+    let x13 = u64.from(arg1[35]) << 24
+    let x14 = u64.from(arg1[34]) << 16
+    let x15 = u64.from(arg1[33]) << 8
+    let x16 = arg1[32]
+    let x17 = u64.from(arg1[31]) << 56
+    let x18 = u64.from(arg1[30]) << 48
+    let x19 = u64.from(arg1[29]) << 40
+    let x20 = u64.from(arg1[28]) << 32
+    let x21 = u64.from(arg1[27]) << 24
+    let x22 = u64.from(arg1[26]) << 16
+    let x23 = u64.from(arg1[25]) << 8
+    let x24 = arg1[24]
+    let x25 = u64.from(arg1[23]) << 56
+    let x26 = u64.from(arg1[22]) << 48
+    let x27 = u64.from(arg1[21]) << 40
+    let x28 = u64.from(arg1[20]) << 32
+    let x29 = u64.from(arg1[19]) << 24
+    let x30 = u64.from(arg1[18]) << 16
+    let x31 = u64.from(arg1[17]) << 8
+    let x32 = arg1[16]
+    let x33 = u64.from(arg1[15]) << 56
+    let x34 = u64.from(arg1[14]) << 48
+    let x35 = u64.from(arg1[13]) << 40
+    let x36 = u64.from(arg1[12]) << 32
+    let x37 = u64.from(arg1[11]) << 24
+    let x38 = u64.from(arg1[10]) << 16
+    let x39 = u64.from(arg1[9]) << 8
+    let x40 = arg1[8]
+    let x41 = u64.from(arg1[7]) << 56
+    let x42 = u64.from(arg1[6]) << 48
+    let x43 = u64.from(arg1[5]) << 40
+    let x44 = u64.from(arg1[4]) << 32
+    let x45 = u64.from(arg1[3]) << 24
+    let x46 = u64.from(arg1[2]) << 16
+    let x47 = u64.from(arg1[1]) << 8
+    let x48 = arg1[0]
+    let x49 = x47.wrapping_add(u64.from(x48))
+    let x50 = x46.wrapping_add(x49)
+    let x51 = x45.wrapping_add(x50)
+    let x52 = x44.wrapping_add(x51)
+    let x53 = x43.wrapping_add(x52)
+    let x54 = x42.wrapping_add(x53)
+    let x55 = x41.wrapping_add(x54)
+    let x56 = x39.wrapping_add(u64.from(x40))
+    let x57 = x38.wrapping_add(x56)
+    let x58 = x37.wrapping_add(x57)
+    let x59 = x36.wrapping_add(x58)
+    let x60 = x35.wrapping_add(x59)
+    let x61 = x34.wrapping_add(x60)
+    let x62 = x33.wrapping_add(x61)
+    let x63 = x31.wrapping_add(u64.from(x32))
+    let x64 = x30.wrapping_add(x63)
+    let x65 = x29.wrapping_add(x64)
+    let x66 = x28.wrapping_add(x65)
+    let x67 = x27.wrapping_add(x66)
+    let x68 = x26.wrapping_add(x67)
+    let x69 = x25.wrapping_add(x68)
+    let x70 = x23.wrapping_add(u64.from(x24))
+    let x71 = x22.wrapping_add(x70)
+    let x72 = x21.wrapping_add(x71)
+    let x73 = x20.wrapping_add(x72)
+    let x74 = x19.wrapping_add(x73)
+    let x75 = x18.wrapping_add(x74)
+    let x76 = x17.wrapping_add(x75)
+    let x77 = x15.wrapping_add(u64.from(x16))
+    let x78 = x14.wrapping_add(x77)
+    let x79 = x13.wrapping_add(x78)
+    let x80 = x12.wrapping_add(x79)
+    let x81 = x11.wrapping_add(x80)
+    let x82 = x10.wrapping_add(x81)
+    let x83 = x9.wrapping_add(x82)
+    let x84 = x7.wrapping_add(u64.from(x8))
+    let x85 = x6.wrapping_add(x84)
+    let x86 = x5.wrapping_add(x85)
+    let x87 = x4.wrapping_add(x86)
+    let x88 = x3.wrapping_add(x87)
+    let x89 = x2.wrapping_add(x88)
+    let x90 = x1.wrapping_add(x89)
+    [x55, x62, x69, x76, x83, x90]
+}

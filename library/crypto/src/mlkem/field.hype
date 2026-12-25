@@ -1,0 +1,474 @@
+//! The numbers modulo q and the polynomials of them that ML-KEM is made of.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/mlkem/field.go
+
+use core.marker.Copy
+use core.panic.assert
+use mlkem.{ENCODING_SIZE1, ENCODING_SIZE10, ENCODING_SIZE12, ENCODING_SIZE4, N, Q}
+use sha3.shake.Shake
+
+/// An integer modulo q, an element of ℤ_q. It is always reduced.
+@derive(Copy)
+pub struct FieldElement { value: u16 }
+
+/// It, where it is < q.
+fn field_check_reduced(a: u16) -> Option[FieldElement] {
+    if a >= Q { None } else { Some(FieldElement(value: a)) }
+}
+
+/// Reduces a value a < 2q.
+fn field_reduce_once(a: u16) -> FieldElement {
+    let x = a.wrapping_sub(Q)
+    // If x underflowed, then x >= 2¹⁶ - q > 2¹⁵, so the top bit is set.
+    FieldElement(value: x.wrapping_add((x >> 15).wrapping_mul(Q)))
+}
+
+fn field_add(a: FieldElement, b: FieldElement) -> FieldElement {
+    field_reduce_once(a.value.wrapping_add(b.value))
+}
+
+fn field_sub(a: FieldElement, b: FieldElement) -> FieldElement {
+    field_reduce_once(a.value.wrapping_sub(b.value).wrapping_add(Q))
+}
+
+/// 2¹² * 2¹² / q
+comptime BARRETT_MULTIPLIER = 5039_u64
+
+/// log₂(2¹² * 2¹²)
+comptime BARRETT_SHIFT = 24_u64
+
+/// The quotient of a value by q, and a remainder in the range [0, 2q).
+fn barrett(a: u32) -> (quotient: u32, remainder: u32) {
+    let quotient = u32.wrapping_from(u64.from(a).wrapping_mul(BARRETT_MULTIPLIER) >> BARRETT_SHIFT)
+    (quotient:, remainder: a.wrapping_sub(quotient.wrapping_mul(u32.from(Q))))
+}
+
+/// Reduces a value a < 2q² using Barrett reduction, to avoid potentially variable-time division.
+fn field_reduce(a: u32) -> FieldElement {
+    field_reduce_once(u16.wrapping_from(barrett(a).remainder))
+}
+
+fn field_mul(a: FieldElement, b: FieldElement) -> FieldElement {
+    field_reduce(u32.from(a.value).wrapping_mul(u32.from(b.value)))
+}
+
+/// a * (b - c). This operation is fused to save a field_reduce_once after the subtraction.
+fn field_mul_sub(a: FieldElement, b: FieldElement, c: FieldElement) -> FieldElement {
+    let diff = b.value.wrapping_sub(c.value).wrapping_add(Q)
+    field_reduce(u32.from(a.value).wrapping_mul(u32.from(diff)))
+}
+
+/// a * b + c * d. This operation is fused to save a field_reduce_once and a field_reduce.
+fn field_add_mul(
+    a: FieldElement,
+    b: FieldElement,
+    c: FieldElement,
+    d: FieldElement,
+) -> FieldElement {
+    let x = u32.from(a.value).wrapping_mul(u32.from(b.value))
+    field_reduce(x.wrapping_add(u32.from(c.value).wrapping_mul(u32.from(d.value))))
+}
+
+/// Maps a field element uniformly to the range 0 to 2ᵈ-1, according to FIPS 203, Definition 4.7.
+fn compress(x: FieldElement, d: u32) -> u16 {
+    // We want to compute (x * 2ᵈ) / q, rounded to nearest integer, with 1/2 rounding up (see FIPS 203, Section 2.3).
+
+    // Barrett reduction produces a quotient and a remainder in the range [0, 2q), such that
+    // dividend = quotient * q + remainder.
+    (mut quotient:, let remainder:) = barrett(u32.from(x.value) << d)
+
+    // Since the remainder is in the range [0, 2q), not [0, q), we need to portion it into three spans for rounding.
+    //
+    //     [ 0,       q/2     ) -> round to 0
+    //     [ q/2,     q + q/2 ) -> round to 1
+    //     [ q + q/2, 2q      ) -> round to 2
+    //
+    // We can convert that to the following logic: add 1 if remainder > q/2, then add 1 again if remainder > q + q/2.
+    //
+    // Note that if remainder > x, then ⌊x⌋ - remainder underflows, and the top bit of the difference will be set.
+    let q = u32.from(Q)
+    quotient = quotient.wrapping_add((q / 2).wrapping_sub(remainder) >> 31 & 1)
+    quotient = quotient.wrapping_add((q + q / 2).wrapping_sub(remainder) >> 31 & 1)
+
+    // quotient might have overflowed at this point, so reduce it by masking.
+    u16.wrapping_from(quotient & ((1 << d) - 1))
+}
+
+/// Maps a number x between 0 and 2ᵈ-1 uniformly to the full range of field elements, according to FIPS 203, Definition 4.8.
+fn decompress(y: u16, d: u32) -> FieldElement {
+    // We want to compute (y * q) / 2ᵈ, rounded to nearest integer, with 1/2 rounding up (see FIPS 203, Section 2.3).
+    let dividend = u32.from(y).wrapping_mul(u32.from(Q))
+    let quotient = dividend >> d // (y * q) / 2ᵈ
+
+    // The d'th least-significant bit of the dividend (the most significant bit of the remainder) is 1 for the top half of
+    // the values that divide to the same quotient, which are the ones that round up.
+    //
+    // The result is at most (2¹¹-1) * q / 2¹¹ + 1 = 3328, so it didn't overflow.
+    FieldElement(value: u16.wrapping_from(quotient.wrapping_add(dividend >> (d - 1) & 1)))
+}
+
+/// A polynomial, an element of R_q, represented as an array according to FIPS 203, Section 2.4.4.
+@derive(Copy)
+pub struct RingElement { f: Array[FieldElement, N] }
+
+/// An NTT representation, an element of T_q, represented as an array according to FIPS 203, Section 2.4.4.
+@derive(Copy)
+pub struct NttElement { f: Array[FieldElement, N] }
+
+comptime ZERO: Array[FieldElement, N] = Array.filled(FieldElement(value: 0))
+
+impl RingElement {
+    pub fn zero() -> RingElement {
+        RingElement(f: ZERO)
+    }
+
+    pub fn add(self: &Self, b: &RingElement) -> RingElement {
+        mut s = *self
+        for i in 0..N {
+            s.f[i] = field_add(s.f[i], b.f[i])
+        }
+        s
+    }
+
+    pub fn sub(self: &Self, b: &RingElement) -> RingElement {
+        mut s = *self
+        for i in 0..N {
+            s.f[i] = field_sub(s.f[i], b.f[i])
+        }
+        s
+    }
+
+    /// Its 32-byte encoding, compressing one coefficient per bit.
+    ///
+    /// It implements Compress₁, according to FIPS 203, Definition 4.7, followed by ByteEncode₁, according to FIPS 203,
+    /// Algorithm 5.
+    pub fn compress_and_encode_1(self: &Self) -> Array[u8, ENCODING_SIZE1] {
+        mut b = Array[u8, ENCODING_SIZE1].filled(0)
+        for i in 0..N {
+            b[i / 8] |= u8.wrapping_from(compress(self.f[i], 1) << u16.wrapping_from(i % 8))
+        }
+        b
+    }
+
+    /// The ring element of a 32-byte slice, where each bit is mapped to 0 or ⌈q/2⌋.
+    ///
+    /// It implements ByteDecode₁, according to FIPS 203, Algorithm 6, followed by Decompress₁, according to FIPS 203,
+    /// Definition 4.8.
+    pub fn decode_and_decompress_1(b: &Array[u8, ENCODING_SIZE1]) -> RingElement {
+        mut f = RingElement.zero()
+        for i in 0..N {
+            let b_i = b[i / 8] >> u8.wrapping_from(i % 8) & 1
+            let half_q = (Q + 1) / 2 // ⌈q/2⌋, rounded up per FIPS 203, Section 2.3
+            f.f[i] = FieldElement(value: u16.from(b_i).wrapping_mul(half_q)) // 0 decompresses to 0, and 1 to ⌈q/2⌋
+        }
+        f
+    }
+
+    /// Its 128-byte encoding, compressing two coefficients per byte.
+    ///
+    /// It implements Compress₄, according to FIPS 203, Definition 4.7, followed by ByteEncode₄, according to FIPS 203,
+    /// Algorithm 5.
+    pub fn compress_and_encode_4(self: &Self, b: &mut [u8]) {
+        assert(b.len() == ENCODING_SIZE4)
+        for i in 0..N / 2 {
+            b[i] = u8.wrapping_from(
+                compress(self.f[2 * i], 4) | compress(self.f[2 * i + 1], 4) << 4,
+            )
+        }
+    }
+
+    /// The ring element of a 128-byte encoding, where each four bits are mapped to an equidistant distribution.
+    ///
+    /// It implements ByteDecode₄, according to FIPS 203, Algorithm 6, followed by Decompress₄, according to FIPS 203,
+    /// Definition 4.8.
+    pub fn decode_and_decompress_4(b: &[u8]) -> RingElement {
+        assert(b.len() == ENCODING_SIZE4)
+        mut f = RingElement.zero()
+        for i in 0..N / 2 {
+            f.f[2 * i] = decompress(u16.from(b[i] & 0b1111), 4)
+            f.f[2 * i + 1] = decompress(u16.from(b[i] >> 4), 4)
+        }
+        f
+    }
+
+    /// Its 320-byte encoding, compressing four coefficients per five bytes.
+    ///
+    /// It implements Compress₁₀, according to FIPS 203, Definition 4.7, followed by ByteEncode₁₀, according to FIPS 203,
+    /// Algorithm 5.
+    pub fn compress_and_encode_10(self: &Self, b: &mut [u8]) {
+        assert(b.len() == ENCODING_SIZE10)
+        for i in 0..N / 4 {
+            let x = u64.from(compress(self.f[4 * i], 10)) |
+                u64.from(compress(self.f[4 * i + 1], 10)) << 10 |
+                u64.from(compress(self.f[4 * i + 2], 10)) << 20 |
+                u64.from(compress(self.f[4 * i + 3], 10)) << 30
+            b[5 * i] = u8.wrapping_from(x)
+            b[5 * i + 1] = u8.wrapping_from(x >> 8)
+            b[5 * i + 2] = u8.wrapping_from(x >> 16)
+            b[5 * i + 3] = u8.wrapping_from(x >> 24)
+            b[5 * i + 4] = u8.wrapping_from(x >> 32)
+        }
+    }
+
+    /// The ring element of a 320-byte encoding, where each ten bits are mapped to an equidistant distribution.
+    ///
+    /// It implements ByteDecode₁₀, according to FIPS 203, Algorithm 6, followed by Decompress₁₀, according to FIPS 203,
+    /// Definition 4.8.
+    pub fn decode_and_decompress_10(b: &[u8]) -> RingElement {
+        assert(b.len() == ENCODING_SIZE10)
+        mut f = RingElement.zero()
+        for i in 0..N / 4 {
+            let x = u64.from(b[5 * i]) |
+                u64.from(b[5 * i + 1]) << 8 |
+                u64.from(b[5 * i + 2]) << 16 |
+                u64.from(b[5 * i + 3]) << 24 |
+                u64.from(b[5 * i + 4]) << 32
+            f.f[4 * i] = decompress(u16.wrapping_from(x & 0b11_1111_1111), 10)
+            f.f[4 * i + 1] = decompress(u16.wrapping_from(x >> 10 & 0b11_1111_1111), 10)
+            f.f[4 * i + 2] = decompress(u16.wrapping_from(x >> 20 & 0b11_1111_1111), 10)
+            f.f[4 * i + 3] = decompress(u16.wrapping_from(x >> 30 & 0b11_1111_1111), 10)
+        }
+        f
+    }
+
+    /// Draws a ring element from the special Dη distribution given a stream of random bytes generated by the PRF function,
+    /// according to FIPS 203, Algorithm 8 and Definition 4.3.
+    pub fn sample_poly_cbd(s: &[u8], b: u8) -> RingElement {
+        mut prf = Shake.new256()
+        prf.write(s)
+        prf.write(&[b])
+        mut bytes = Array[u8, 128].filled(0) // η = 2
+        prf.read(&mut bytes)
+
+        // SamplePolyCBD simply draws four (2η) bits for each coefficient, and adds the first two and subtracts the last two.
+        mut f = RingElement.zero()
+        let bit = |b: u8, at: u8| u16.from(b >> at & 1)
+        for i in 0..N / 2 {
+            let b = bytes[i]
+            f.f[2 * i] = field_sub(
+                FieldElement(value: bit(b, 0).wrapping_add(bit(b, 1))),
+                FieldElement(value: bit(b, 2).wrapping_add(bit(b, 3))),
+            )
+            f.f[2 * i + 1] = field_sub(
+                FieldElement(value: bit(b, 4).wrapping_add(bit(b, 5))),
+                FieldElement(value: bit(b, 6).wrapping_add(bit(b, 7))),
+            )
+        }
+        f
+    }
+
+    /// Its NTT representation.
+    ///
+    /// It implements NTT, according to FIPS 203, Algorithm 9.
+    pub fn ntt(self: &Self) -> NttElement {
+        mut f = self.f
+        mut k = 1_usize
+        mut len = 128_usize
+        while len >= 2 {
+            mut start = 0_usize
+            while start < 256 {
+                let zeta = FieldElement(value: ZETAS[k])
+                k += 1
+                for j in start..start + len {
+                    let t = field_mul(zeta, f[j + len])
+                    let a = f[j]
+                    f[j + len] = field_sub(a, t)
+                    f[j] = field_add(a, t)
+                }
+                start += 2 * len
+            }
+            len /= 2
+        }
+        NttElement(f:)
+    }
+}
+
+impl NttElement {
+    pub fn zero() -> NttElement {
+        NttElement(f: ZERO)
+    }
+
+    pub fn add(self: &Self, b: &NttElement) -> NttElement {
+        mut s = *self
+        for i in 0..N {
+            s.f[i] = field_add(s.f[i], b.f[i])
+        }
+        s
+    }
+
+    /// Its 384-byte encoding.
+    ///
+    /// It implements ByteEncode₁₂, according to FIPS 203, Algorithm 5.
+    pub fn byte_encode(self: &Self, b: &mut [u8]) {
+        assert(b.len() == ENCODING_SIZE12)
+        for i in 0..N / 2 {
+            let x = u32.from(self.f[2 * i].value) | u32.from(self.f[2 * i + 1].value) << 12
+            b[3 * i] = u8.wrapping_from(x)
+            b[3 * i + 1] = u8.wrapping_from(x >> 8)
+            b[3 * i + 2] = u8.wrapping_from(x >> 16)
+        }
+    }
+
+    /// The polynomial of a 384-byte encoding, checking that all the coefficients are properly reduced. This fulfills the
+    /// "Modulus check" step of ML-KEM Encapsulation.
+    ///
+    /// It implements ByteDecode₁₂, according to FIPS 203, Algorithm 6.
+    pub fn byte_decode(b: &[u8]) -> Option[NttElement] {
+        assert(b.len() == ENCODING_SIZE12)
+        mut f = NttElement.zero()
+        for i in 0..N / 2 {
+            let d = u32.from(b[3 * i]) | u32.from(b[3 * i + 1]) << 8 | u32.from(b[3 * i + 2]) << 16
+            f.f[2 * i] = field_check_reduced(u16.wrapping_from(d & 0b1111_1111_1111))?
+            f.f[2 * i + 1] = field_check_reduced(u16.wrapping_from(d >> 12))?
+        }
+        Some(f)
+    }
+
+    /// Multiplies the two.
+    ///
+    /// It implements MultiplyNTTs, according to FIPS 203, Algorithm 11.
+    pub fn mul(self: &Self, g: &NttElement) -> NttElement {
+        mut h = NttElement.zero()
+        for i in 0..N / 2 {
+            let a0 = self.f[2 * i]
+            let a1 = self.f[2 * i + 1]
+            let b0 = g.f[2 * i]
+            let b1 = g.f[2 * i + 1]
+            h.f[2 * i] = field_add_mul(a0, b0, field_mul(a1, b1), FieldElement(value: GAMMAS[i]))
+            h.f[2 * i + 1] = field_add_mul(a0, b1, a1, b0)
+        }
+        h
+    }
+
+    /// The ring element it represents.
+    ///
+    /// It implements NTT⁻¹, according to FIPS 203, Algorithm 10.
+    pub fn inverse_ntt(self: &Self) -> RingElement {
+        mut f = self.f
+        mut k = 127_usize
+        mut len = 2_usize
+        while len <= 128 {
+            mut start = 0_usize
+            while start < 256 {
+                let zeta = FieldElement(value: ZETAS[k])
+                k -= 1
+                for j in start..start + len {
+                    let t = f[j]
+                    let b = f[j + len]
+                    f[j] = field_add(t, b)
+                    f[j + len] = field_mul_sub(zeta, b, t)
+                }
+                start += 2 * len
+            }
+            len *= 2
+        }
+        for i in 0..N {
+            f[i] = field_mul(f[i], FieldElement(value: 3303)) // 3303 = 128⁻¹ mod q
+        }
+        RingElement(f:)
+    }
+
+    /// Draws a uniformly random element from a stream of uniformly random bytes generated by the XOF function, according to
+    /// FIPS 203, Algorithm 7.
+    pub fn sample(rho: &[u8], ii: u8, jj: u8) -> NttElement {
+        mut stream = Shake.new128()
+        stream.write(rho)
+        stream.write(&[ii, jj])
+
+        // SampleNTT essentially draws 12 bits at a time from r, interprets them in little-endian, and rejects values higher
+        // than q, until it drew 256 values. (The rejection rate is approximately 19%.)
+        //
+        // To do this from a bytes stream, it draws three bytes at a time, and splits them into two u16 appropriately masked.
+        //
+        //               r₀              r₁              r₂
+        //       |- - - - - - - -|- - - - - - - -|- - - - - - - -|
+        //
+        //               u16(r₀ || r₁)
+        //       |- - - - - - - - - - - - - - - -|
+        //       |- - - - - - - - - - - -|
+        //                   d₁
+        //
+        //                                u16(r₁ || r₂)
+        //                       |- - - - - - - - - - - - - - - -|
+        //                               |- - - - - - - - - - - -|
+        //                                           d₂
+        //
+        // Note that in little-endian, the rightmost bits are the most significant bits (dropped with a mask) and the
+        // leftmost bits are the least significant bits (dropped with a right shift).
+        mut a = NttElement.zero()
+        mut j = 0_usize // index into a
+        mut buf = Array[u8, 24].filled(0) // buffered reads from the stream
+        mut off = buf.len() // index into buf, starts in a "buffer fully consumed" state
+        while j < N {
+            if off >= buf.len() {
+                stream.read(&mut buf)
+                off = 0
+            }
+            let d1 = (u16.from(buf[off]) | u16.from(buf[off + 1]) << 8) & 0b1111_1111_1111
+            let d2 = (u16.from(buf[off + 1]) | u16.from(buf[off + 2]) << 8) >> 4
+            off += 3
+            if d1 < Q {
+                a.f[j] = FieldElement(value: d1)
+                j += 1
+            }
+            if j < N && d2 < Q {
+                a.f[j] = FieldElement(value: d2)
+                j += 1
+            }
+        }
+        a
+    }
+}
+
+/// The values ζ^2BitRev7(i)+1 mod q for each index i, according to FIPS 203, Appendix A (with negative values reduced to
+/// positive).
+comptime GAMMAS: Array[u16, 128] = [
+    17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229, 1409,
+    1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279, 1703, 1626,
+    1651, 1678, 2789, 540, 1789, 1540, 1847, 1482, 952, 2377, 1461, 1868, 2687, 642, 939, 2390,
+    2308, 1021, 2437, 892, 2388, 941, 733, 2596, 2337, 992, 268, 3061, 641, 2688, 1584, 1745, 2298,
+    1031, 2037, 1292, 3220, 109, 375, 2954, 2549, 780, 2090, 1239, 1645, 1684, 1063, 2266, 319,
+    3010, 2773, 556, 757, 2572, 2099, 1230, 561, 2768, 2466, 863, 2594, 735, 2804, 525, 1092, 2237,
+    403, 2926, 1026, 2303, 1143, 2186, 2150, 1179, 2775, 554, 886, 2443, 1722, 1607, 1212, 2117,
+    1874, 1455, 1029, 2300, 2110, 1219, 2935, 394, 885, 2444, 2154, 1175,
+]
+
+/// The values ζ^BitRev7(k) mod q for each index k, according to FIPS 203, Appendix A.
+comptime ZETAS: Array[u16, 128] = [
+    1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1919, 193, 797, 2786, 3260, 569, 1746, 296,
+    2447, 1339, 1476, 3046, 56, 2240, 1333, 1426, 2094, 535, 2882, 2393, 2879, 1974, 821, 289, 331,
+    3253, 1756, 1197, 2304, 2277, 2055, 650, 1977, 2513, 632, 2865, 33, 1320, 1915, 2319, 1435, 807,
+    452, 1438, 2868, 1534, 2402, 2647, 2617, 1481, 648, 2474, 3110, 1227, 910, 17, 2761, 583, 2649,
+    1637, 723, 2288, 1100, 1409, 2662, 3281, 233, 756, 2156, 3015, 3050, 1703, 1651, 2789, 1789,
+    1847, 952, 1461, 2687, 939, 2308, 2437, 2388, 733, 2337, 268, 641, 1584, 2298, 2037, 3220, 375,
+    2549, 2090, 1645, 1063, 319, 2773, 757, 2099, 561, 2466, 2594, 2804, 1092, 403, 1026, 1143,
+    2150, 2775, 886, 1722, 1212, 1874, 1029, 2110, 2935, 885, 2154,
+]
+
+/// Rounding to the nearest is adding a half and cutting: (2 * x * 2ᵈ + q) / 2q, and (2 * y * q + 2ᵈ) / 2ᵈ⁺¹.
+test "each number is reduced, compressed and decompressed as by a division" {
+    let q = u32.from(Q)
+    for a in 0..Q {
+        for b in &[0, 1, 2, a, Q / 2, Q - 2, Q - 1] {
+            let (a:, b:) = (a: FieldElement(value: a), b: FieldElement(value: *b))
+            let (wide_a:, wide_b:) = (wide_a: u32.from(a.value), wide_b: u32.from(b.value))
+            assert(u32.from(field_add(a, b).value) == (wide_a + wide_b) % q)
+            assert(u32.from(field_sub(a, b).value) == (wide_a + q - wide_b) % q)
+            assert(u32.from(field_mul(a, b).value) == wide_a * wide_b % q)
+            assert(u32.from(field_mul_sub(a, b, a).value) == wide_a * (wide_b + q - wide_a) % q)
+            assert(u32.from(field_add_mul(a, b, b, b).value) == (wide_a + wide_b) * wide_b % q)
+        }
+        for d in &[1_u32, 4, 10] {
+            let exact = (2 * (u32.from(a) << *d) + q) / (2 * q) % (1 << *d)
+            assert(u32.from(compress(FieldElement(value: a), *d)) == exact)
+        }
+    }
+    for d in &[1_u32, 4, 10] {
+        for y in 0..1_u32 << *d {
+            let exact = (2 * y * q + (1 << *d)) >> (*d + 1)
+            assert(u32.from(decompress(u16.wrapping_from(y), *d).value) == exact)
+        }
+    }
+    assert(field_check_reduced(Q - 1) is Some(_))
+    assert(field_check_reduced(Q) is None)
+}

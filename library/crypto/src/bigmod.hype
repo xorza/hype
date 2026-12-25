@@ -1,0 +1,798 @@
+//! Numbers of many limbs and arithmetic modulo one, for the order of a curve and for RSA. What an operation takes and
+//! touches tells the length of a number, and nothing of its value, but for the functions that say otherwise.
+//!
+//! A choice is a `u64` that is 0 or 1.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/bigmod/nat.go
+
+use bits.{add_64, sub_64}
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use std.bench.Bench
+use test_data.{hex, some, unhex}
+
+/// A natural number, below 2^(64 × `N`).
+///
+/// It has an announced length, which is the number of limbs it has stored. Operations on this number are allowed to leak
+/// this length, but will not leak any information about the values contained in those limbs.
+@derive(Copy)
+pub struct Nat[comptime N: usize] {
+    // Little-endian in base 2⁶⁴, zeros from `len` on.
+    limbs: Array[u64, N],
+    len: usize,
+}
+
+/// All 1s if `on` is 1, and all 0s if it is 0.
+fn ct_mask(on: u64) -> u64 {
+    0_u64.wrapping_sub(on)
+}
+
+/// 1 if x == y, and 0 otherwise. The execution time of this function does not depend on its inputs.
+fn ct_eq(x: u64, y: u64) -> u64 {
+    // If x != y, then either x - y or y - x will generate a carry.
+    (sub_64(x, y, 0).borrow_out | sub_64(y, x, 0).borrow_out) ^ 1
+}
+
+impl[comptime N: usize] Nat[N] {
+    /// 0, in `len` limbs.
+    fn zero(len: usize) -> Nat[N] {
+        assert(len <= N)
+        Nat(limbs: Array.filled(0), len:)
+    }
+
+    /// `y`, with the length of `m`.
+    pub fn from_uint(y: u64, m: &Modulus[N]) -> Nat[N] {
+        mut x = Nat[N].zero(m.nat.len)
+        x.limbs[0] = y
+        x
+    }
+
+    /// The big-endian number `b`, or `None` where it is longer than any there is. The announced length is set based on the
+    /// actual size of the input, ignoring leading zeroes.
+    fn trimmed(b: &[u8]) -> Option[Nat[N]] {
+        mut x = Nat[N].zero(N)
+        if !x.set_bytes(b) {
+            return None
+        }
+        // Trim most significant (trailing in little-endian) zero limbs. We assume comparison with zero (but not the
+        // branch) is constant time.
+        while x.len > 0 && x.limbs[x.len - 1] == 0 {
+            x.len -= 1
+        }
+        Some(x)
+    }
+
+    /// The limbs, little-endian, as many as the announced length.
+    pub fn as_limbs(self: &Self) -> &[u64] {
+        &self.limbs[..self.len]
+    }
+
+    /// The number of the little-endian limbs `y`, with their count as its announced length.
+    pub fn from_limbs(y: &[u64]) -> Nat[N] {
+        mut x = Nat[N].zero(y.len())
+        (&mut x.limbs[..y.len()]).copy_from(y)
+        x
+    }
+
+    /// Writes it as a zero-extended big-endian byte slice, which has to have the room.
+    pub fn write_bytes(self: &Self, bytes: &mut [u8]) {
+        mut i = bytes.len()
+        for limb in self.as_limbs() {
+            mut limb = *limb
+            for _ in 0..8_u32 {
+                if i == 0 {
+                    assert(limb == 0)
+                    break
+                }
+                i -= 1
+                bytes[i] = u8.wrapping_from(limb)
+                limb >>= 8
+            }
+        }
+        for byte in &mut bytes[..i] {
+            *byte = 0
+        }
+    }
+
+    /// The big-endian number `b`, with the length of `m`, or `None` where it is not below `m`.
+    pub fn from_bytes(b: &[u8], m: &Modulus[N]) -> Option[Nat[N]] {
+        mut x = Nat[N].zero(m.nat.len)
+        if !x.set_bytes(b) || x.cmp_geq(&m.nat) == 1 {
+            return None
+        }
+        Some(x)
+    }
+
+    /// The big-endian number `b` modulo `m`, with the length of `m`, or `None` where it has more bits than `m`.
+    pub fn from_overflowing_bytes(b: &[u8], m: &Modulus[N]) -> Option[Nat[N]] {
+        mut x = Nat[N].zero(m.nat.len)
+        if !x.set_bytes(b) {
+            return None
+        }
+        // set_bytes would have failed if the input overflowed the limb size of the modulus, so now we only need to check
+        // if the most significant limb of x has more bits than the most significant limb of the modulus.
+        if bit_len(x.limbs[x.len - 1]) > bit_len(m.nat.limbs[x.len - 1]) {
+            return None
+        }
+        x.maybe_subtract_modulus(0, m)
+        Some(x)
+    }
+
+    /// Whether `b` fits in the announced length. The number has to be 0 before.
+    fn set_bytes(self: &mut Self, b: &[u8]) -> bool {
+        mut i = b.len()
+        mut k = 0_usize
+        mut s = 0_u64
+        while i > 0 && k < self.len {
+            i -= 1
+            self.limbs[k] |= u64.from(b[i]) << s
+            s += 8
+            if s == 64 {
+                s = 0
+                k += 1
+            }
+        }
+        mut rest = 0_u8
+        for byte in &b[..i] {
+            rest |= *byte
+        }
+        rest == 0
+    }
+
+    /// 1 if both are equal, and 0 otherwise. Both must have the same announced length.
+    pub fn equal(self: &Self, y: &Nat[N]) -> u64 {
+        assert(self.len == y.len)
+        mut equal = 1_u64
+        for i in 0..self.len {
+            equal &= ct_eq(self.limbs[i], y.limbs[i])
+        }
+        equal
+    }
+
+    /// 1 if it is 0, and 0 otherwise.
+    pub fn is_zero(self: &Self) -> u64 {
+        mut zero = 1_u64
+        for limb in self.as_limbs() {
+            zero &= ct_eq(*limb, 0)
+        }
+        zero
+    }
+
+    /// 1 if it is 1, and 0 otherwise.
+    pub fn is_one(self: &Self) -> u64 {
+        if self.len == 0 {
+            return 0
+        }
+        mut one = ct_eq(self.limbs[0], 1)
+        for limb in &self.limbs[1..self.len] {
+            one &= ct_eq(*limb, 0)
+        }
+        one
+    }
+
+    /// 1 if it is odd, and 0 otherwise.
+    pub fn is_odd(self: &Self) -> u64 {
+        self.limbs[0] & 1
+    }
+
+    /// 1 if it is not below `y`, and 0 otherwise. Both must have the same announced length.
+    fn cmp_geq(self: &Self, y: &Nat[N]) -> u64 {
+        assert(self.len == y.len)
+        mut c = 0_u64
+        for i in 0..self.len {
+            c = sub_64(self.limbs[i], y.limbs[i], c).borrow_out
+        }
+        // If there was a carry, then subtracting y underflowed, so x is not greater than or equal to y.
+        c ^ 1
+    }
+
+    /// Becomes `y` if `on` is 1, and stays if it is 0. Both must have the same announced length.
+    fn assign(self: &mut Self, on: u64, y: &Nat[N]) {
+        assert(self.len == y.len)
+        let mask = ct_mask(on)
+        for i in 0..self.len {
+            self.limbs[i] ^= mask & (self.limbs[i] ^ y.limbs[i])
+        }
+    }
+
+    /// Adds `y` and gives the carry. Both must have the same announced length.
+    fn add_limbs(self: &mut Self, y: &Nat[N]) -> u64 {
+        assert(self.len == y.len)
+        mut c = 0_u64
+        for i in 0..self.len {
+            let (sum:, carry_out:) = add_64(self.limbs[i], y.limbs[i], c)
+            self.limbs[i] = sum
+            c = carry_out
+        }
+        c
+    }
+
+    /// Subtracts `y` and gives the borrow. Both must have the same announced length.
+    fn sub_limbs(self: &mut Self, y: &Nat[N]) -> u64 {
+        assert(self.len == y.len)
+        mut c = 0_u64
+        for i in 0..self.len {
+            let (diff:, borrow_out:) = sub_64(self.limbs[i], y.limbs[i], c)
+            self.limbs[i] = diff
+            c = borrow_out
+        }
+        c
+    }
+
+    /// The actual size in bits, which leaks through timing side-channels, but nothing more. Note that this is ordinarily
+    /// secret, as opposed to the announced size.
+    pub fn bit_len_var_time(self: &Self) -> usize {
+        mut i = self.len
+        while i > 0 {
+            i -= 1
+            if self.limbs[i] != 0 {
+                return i * 64 + bit_len(self.limbs[i])
+            }
+        }
+        0
+    }
+
+    /// It × 2⁶⁴ + `y` mod `m`. It must be reduced already.
+    fn shift_in(self: &mut Self, y: u64, m: &Modulus[N]) {
+        let size = m.nat.len
+        assert(self.len == size)
+        mut d = Nat[N].zero(size)
+
+        // Each iteration of this loop computes x = 2x + b mod m, where b is a bit from y. Effectively, it left-shifts x
+        // and adds y one bit at a time, reducing it every time.
+        //
+        // To do the reduction, each iteration computes both 2x + b and 2x + b - m. The next iteration (and finally the
+        // last line) will use either result based on whether 2x + b overflows m.
+        mut need_subtraction = 0_u64
+        mut y = y
+        for _ in 0..64_u32 {
+            mut carry = y >> 63
+            y <<= 1
+            mut borrow = 0_u64
+            let mask = ct_mask(need_subtraction)
+            for i in 0..size {
+                let l = self.limbs[i] ^ (mask & (self.limbs[i] ^ d.limbs[i]))
+                let (sum:, carry_out:) = add_64(l, l, carry)
+                let (diff:, borrow_out:) = sub_64(sum, m.nat.limbs[i], borrow)
+                self.limbs[i] = sum
+                d.limbs[i] = diff
+                carry = carry_out
+                borrow = borrow_out
+            }
+            // Like in maybe_subtract_modulus, we need the subtraction if either it didn't underflow (meaning 2x + b > m)
+            // or if computing 2x + b overflowed (meaning 2x + b > 2^64*n > m).
+            need_subtraction = (borrow ^ 1) | carry
+        }
+        self.assign(need_subtraction, &d)
+    }
+
+    /// It modulo `m`, with the length of `m`. This works regardless how large the value is.
+    pub fn mod(self: &Self, m: &Modulus[N]) -> Nat[N] {
+        // Working our way from the most significant to the least significant limb, we can insert each limb at the least
+        // significant position, shifting all previous limbs left by 64. This way each limb will get shifted by the correct
+        // number of bits. We can insert at least len - 1 limbs without overflowing m. After that, we need to reduce every
+        // time we shift.
+        mut out = Nat[N].zero(m.nat.len)
+        let start = if self.len < m.nat.len { self.len } else { m.nat.len - 1 }
+        (&mut out.limbs[..start]).copy_from(&self.limbs[self.len - start..self.len])
+        mut i = self.len - start
+        while i > 0 {
+            i -= 1
+            out.shift_in(self.limbs[i], m)
+        }
+        out
+    }
+
+    /// The same number with the length of `m`, which must not be below its own.
+    pub fn expanded_for(self: &Self, m: &Modulus[N]) -> Nat[N] {
+        assert(self.len <= m.nat.len)
+        Nat(limbs: self.limbs, len: m.nat.len)
+    }
+
+    /// Subtracts `m` if and only if it is not below `m` or if `always` is 1.
+    ///
+    /// It can be used to reduce modulo m a value up to 2m - 1, which is a common range for results computed by higher level
+    /// operations.
+    ///
+    /// `always` is usually a carry that indicates that the operation that produced x overflowed its size, meaning
+    /// abstractly x > 2^64*n > m even if x < m.
+    fn maybe_subtract_modulus(self: &mut Self, always: u64, m: &Modulus[N]) {
+        mut t = *self
+        let underflow = t.sub_limbs(&m.nat)
+        // We keep the result if x - m didn't underflow (meaning x >= m) or if always was set.
+        self.assign((underflow ^ 1) | always, &t)
+    }
+
+    /// It - `y` mod `m`. The length of both must be that of the modulus, and both must already be reduced.
+    pub fn sub(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+        mut x = *self
+        let underflow = x.sub_limbs(y)
+        // If the subtraction underflowed, add m.
+        mut t = x
+        t.add_limbs(&m.nat).drop()
+        x.assign(underflow, &t)
+        x
+    }
+
+    /// It - 1 mod `m`. The length must be that of the modulus.
+    pub fn sub_one(self: &Self, m: &Modulus[N]) -> Nat[N] {
+        // sub asks for x to be reduced modulo m, while sub_one doesn't, but when y = 1, it works, and this is an internal
+        // use.
+        self.sub(&Nat.from_uint(1, m), m)
+    }
+
+    /// It + `y` mod `m`. The length of both must be that of the modulus, and both must already be reduced.
+    pub fn add(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+        mut x = *self
+        let overflow = x.add_limbs(y)
+        x.maybe_subtract_modulus(overflow, m)
+        x
+    }
+
+    /// It × R mod `m`, with R = 2^(64 * n) and n the length of `m`. It must be reduced already.
+    ///
+    /// Faster Montgomery multiplication replaces standard modular multiplication for numbers in this representation.
+    fn montgomery_representation(self: &Self, m: &Modulus[N]) -> Nat[N] {
+        // A Montgomery multiplication (which computes a * b / R) by R * R works out to a multiplication by R, which takes
+        // the value out of the Montgomery domain.
+        self.montgomery_mul(&m.rr, m)
+    }
+
+    /// It / R mod `m`, with R = 2^(64 * n) and n the length of `m`. It must be reduced already.
+    fn montgomery_reduction(self: &Self, m: &Modulus[N]) -> Nat[N] {
+        // By Montgomery multiplying with 1 not in Montgomery representation, we convert out back from Montgomery
+        // representation, because it works out to dividing by R.
+        self.montgomery_mul(&Nat.from_uint(1, m), m)
+    }
+
+    /// It × `b` / R mod `m`, with R = 2^(64 * n) and n the length of `m`, also known as a Montgomery multiplication. Both
+    /// must have the length of `m` and be reduced already.
+    fn montgomery_mul(self: &Self, b: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+        let n = m.nat.len
+        assert(self.len == n)
+        assert(b.len == n)
+
+        // This loop implements Word-by-Word Montgomery Multiplication, as described in Algorithm 4 (Fig. 3) of "Efficient
+        // Software Implementations of Modular Exponentiation" by Shay Gueron [https://eprint.iacr.org/2011/239.pdf].
+        //
+        // Of its T, `x` is the n limbs that an iteration works on: the lowest is not read after it, so instead of moving
+        // the window along 2n limbs, the limbs move down in it.
+        mut x = Nat[N].zero(n)
+        let window = &mut x.limbs[..n]
+        mut c = 0_u64
+        for d in b.as_limbs() {
+            // Step 1 (T = a × b) is computed as a large pen-and-paper column multiplication of two numbers with n base-2⁶⁴
+            // digits, one row of it here.
+            let c1 = add_mul_vvw(window, self.as_limbs(), *d)
+
+            // T1 in Step 2 (T mod 2⁶⁴) is simply the lowest limb. k0 in Step 3 is our m0inv.
+            let y = window[0].wrapping_mul(m.m0inv)
+
+            // Step 4 and 5 add Y × m to T. The two carries (from a × d and Y × m) are added up in the next word, and the
+            // carry bit from that addition is brought forward to the next iteration. Step 6 drops the lowest limb, which is
+            // 0 now.
+            let c2 = add_mul_vvw(window, m.nat.as_limbs(), y)
+            for i in 1..n {
+                window[i - 1] = window[i]
+            }
+            let (sum:, carry_out:) = add_64(c1, c2, c)
+            window[n - 1] = sum
+            c = carry_out
+        }
+
+        // Finally for Step 7 we subtract m if necessary (which as explained in maybe_subtract_modulus can be the case both
+        // if x >= m, or if x overflowed).
+        //
+        // The paper suggests in Section 4 that we can do an "Almost Montgomery Multiplication" by subtracting only in the
+        // overflow case, but the cost is very similar since the constant time subtraction tells us if x >= m as a side
+        // effect, and taking care of the broken invariant is highly undesirable (see https://go.dev/issue/13907).
+        x.maybe_subtract_modulus(c, m)
+        x
+    }
+
+    /// It × `y` mod `m`. The length of both must be that of the modulus, which has to be odd, and both must already be
+    /// reduced.
+    pub fn mul(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+        assert(m.nat.is_odd() == 1)
+        // A Montgomery multiplication by a value out of the Montgomery domain takes the result out of Montgomery
+        // representation.
+        self.montgomery_representation(m).montgomery_mul(y, m)
+    }
+
+    /// It × `y` mod `m`, where `m` is even too. The length of both must be that of the modulus, at most half of `N`, and
+    /// both must already be reduced.
+    pub fn mul_by_even(self: &Self, y: &Nat[N], m: &Modulus[N]) -> Nat[N] {
+        let n = m.nat.len
+        mut t = Nat[N].zero(n * 2)
+        for i in 0..n {
+            t.limbs[n + i] = add_mul_vvw(&mut t.limbs[i..n + i], self.as_limbs(), y.limbs[i])
+        }
+        t.mod(m)
+    }
+
+    /// It ^ `e` mod `m`, with `e` in big-endian order. It must already be reduced, and `m` must be odd.
+    pub fn exp(self: &Self, e: &[u8], m: &Modulus[N]) -> Nat[N] {
+        assert(m.nat.is_odd() == 1)
+
+        // We use a 4 bit window. For our RSA workload, 4 bit windows are faster than 2 bit windows, but use an extra 12
+        // nats worth of scratch space. Using bit sizes that don't divide 8 are more complex to implement, but are likely to
+        // be more efficient if necessary.
+        mut table = Array[Nat[N], 15].filled(self.montgomery_representation(m)) // table[i] = x ^ (i+1)
+        for i in 1..15_usize {
+            table[i] = table[i - 1].montgomery_mul(&table[0], m)
+        }
+
+        mut out = Nat[N].from_uint(1, m).montgomery_representation(m)
+        mut tmp = Nat[N].zero(m.nat.len)
+        for b in e {
+            for k in &[*b >> 4, *b & 0b1111] {
+                // Square four times. Optimization note: this can be implemented more efficiently than with generic
+                // Montgomery multiplication.
+                for _ in 0..4_u32 {
+                    out = out.montgomery_mul(&out, m)
+                }
+
+                // Select x^k in constant time from the table.
+                let k = u64.from(*k)
+                for i in 0..15_usize {
+                    tmp.assign(ct_eq(k, u64.from(i) + 1), &table[i])
+                }
+
+                // Multiply by x^k, discarding the result if k = 0.
+                tmp = out.montgomery_mul(&tmp, m)
+                out.assign(ct_eq(k, 0) ^ 1, &tmp)
+            }
+        }
+        out.montgomery_reduction(m)
+    }
+
+    /// It ^ `e` mod `m`. It must already be reduced, and `m` must be odd. This leaks the exponent, which is above 0,
+    /// through timing side-channels.
+    pub fn exp_short_var_time(self: &Self, e: u64, m: &Modulus[N]) -> Nat[N] {
+        assert(m.nat.is_odd() == 1)
+        assert(e > 0)
+        // For short exponents, precomputing a table and using a window like in exp doesn't pay off. Instead, we do a simple
+        // conditional square-and-multiply chain, skipping the initial run of zeroes.
+        let xr = self.montgomery_representation(m)
+        mut out = xr
+        mut i = u64.from(bit_len(e)) - 1
+        while i > 0 {
+            i -= 1
+            out = out.montgomery_mul(&out, m)
+            if (e >> i) & 1 != 0 {
+                out = out.montgomery_mul(&xr, m)
+            }
+        }
+        out.montgomery_reduction(m)
+    }
+}
+
+/// The bits of `n`. It only leaks this length, but not the value.
+fn bit_len(n: u64) -> usize {
+    mut n = n
+    mut len = 0_usize
+    // We assume, here and elsewhere, that comparison to zero is constant time with respect to different non-zero values.
+    while n != 0 {
+        len += 1
+        n >>= 1
+    }
+    len
+}
+
+/// Multiplies the multi-word value x by the single-word value y, adding the result to the multi-word value z and
+/// returning the final carry. It can be thought of as one row of a pen-and-paper column multiplication.
+fn add_mul_vvw(z: &mut [u64], x: &[u64], y: u64) -> u64 {
+    assert(z.len() == x.len())
+    mut carry = 0_u64
+    for i in 0..z.len() {
+        let (high:, low:) = x[i].mul_wide(y)
+        let (sum:, carry_out: c1) = add_64(low, z[i], 0)
+        let (sum:, carry_out: c2) = add_64(sum, carry, 0)
+        carry = high.wrapping_add(c1).wrapping_add(c2)
+        z[i] = sum
+    }
+    carry
+}
+
+/// What arithmetic is modulo of, with the relevant constants precomputed.
+///
+/// A Modulus can leak the exact number of bits needed to store its value and is stored without padding. Its actual value
+/// is still kept secret.
+@derive(Copy)
+pub struct Modulus[comptime N: usize] {
+    nat: Nat[N],
+    /// -nat.limbs[0]⁻¹ mod 2⁶⁴, and 0 where the modulus is even.
+    m0inv: u64,
+    /// R*R for montgomery_representation, and 0 where the modulus is even.
+    rr: Nat[N],
+}
+
+impl[comptime N: usize] Modulus[N] {
+    /// The big-endian number `b`, or `None` where it is not above 1 or has more than `N` limbs.
+    ///
+    /// The number of significant bits and whether the modulus is even is leaked through timing side-channels.
+    pub fn new(b: &[u8]) -> Option[Modulus[N]] {
+        let nat = Nat[N].trimmed(b)?
+        if nat.is_zero() == 1 || nat.is_one() == 1 {
+            return None
+        }
+        mut m = Modulus(nat:, m0inv: 0, rr: Nat.zero(nat.len))
+        if nat.is_odd() == 1 {
+            m.m0inv = minus_inverse_mod_w(nat.limbs[0])
+            m.rr = rr(&m)
+        }
+        Some(m)
+    }
+
+    /// The size in bytes.
+    pub fn size(self: &Self) -> usize {
+        (self.bit_len() + 7) / 8
+    }
+
+    /// The size in bits.
+    pub fn bit_len(self: &Self) -> usize {
+        self.nat.bit_len_var_time()
+    }
+
+    pub fn as_nat(self: &Self) -> &Nat[N] {
+        &self.nat
+    }
+}
+
+/// R*R with R = 2^(64 * n) and n the length of `m`.
+fn rr[comptime N: usize](m: &Modulus[N]) -> Nat[N] {
+    mut rr = Nat[N].zero(m.nat.len)
+    let n = m.nat.len
+    let m_len = m.bit_len()
+    let log_r = 64 * n
+
+    // We start by computing R = 2^(64 * n) mod m. We can get pretty close, to 2^⌊log₂m⌋, by setting the highest bit we can
+    // without having to reduce.
+    rr.limbs[n - 1] = 1_u64 << u64.from((m_len - 1) % 64)
+    // Then we double until we reach 2^(64 * n).
+    for _ in m_len - 1..log_r {
+        rr = rr.add(&rr, m)
+    }
+
+    // Next we need to get from R to 2^(64 * n) R mod m (aka from one to R in the Montgomery domain, meaning we can use
+    // Montgomery multiplication now). We could do that by doubling 64 * n times, or with a square-and-double chain
+    // log2(64 * n) long. Turns out the fastest thing is to start out with doublings, and switch to square-and-double once
+    // the exponent is large enough to justify the cost of the multiplications.
+
+    // The threshold is selected experimentally as a linear function of n.
+    let threshold = n / 4
+
+    // We calculate how many of the most-significant bits of the exponent we can compute before crossing the threshold, and
+    // we do it with doublings.
+    mut i = 0_usize
+    while (log_r >> i) > threshold {
+        i += 1
+    }
+    i -= 1
+    for _ in 0..log_r >> i {
+        rr = rr.add(&rr, m)
+    }
+
+    // Then we process the remaining bits of the exponent with a square-and-double chain.
+    while i > 0 {
+        rr = rr.montgomery_mul(&rr, m)
+        i -= 1
+        if (log_r >> i) & 1 != 0 {
+            rr = rr.add(&rr, m)
+        }
+    }
+    rr
+}
+
+/// Computes -x⁻¹ mod 2⁶⁴ with x odd.
+///
+/// This operation is used to precompute a constant involved in Montgomery multiplication.
+fn minus_inverse_mod_w(x: u64) -> u64 {
+    // Every iteration of this loop doubles the least-significant bits of correct inverse in y. The first three bits are
+    // already correct (1⁻¹ = 1, 3⁻¹ = 3, 5⁻¹ = 5, and 7⁻¹ = 7 mod 8), so doubling five times is enough for 64 bits.
+    //
+    // See https://crypto.stackexchange.com/a/47496.
+    mut y = x
+    for _ in 0..5_u32 {
+        y = y.wrapping_mul(2_u64.wrapping_sub(x.wrapping_mul(y)))
+    }
+    0_u64.wrapping_sub(y)
+}
+
+test "arithmetic modulo an odd number is that of Python" fn(heap: Heap) {
+    for (m:, a:, b: b_text, sum:, diff:, product:, power:, root:) in &[
+        (
+            m: "c164d8399f767c45",
+            a: "5bc8fbbcbde5c099",
+            b: "b0c11fdecb91ce37",
+            sum: "4b254361ea01128b",
+            diff: "6c6cb41791ca6ea7",
+            product: "a2495a5a46ad5643",
+            power: "03fee3325dd5bc1a",
+            root: "3b34c83df2dd57d8",
+        ),
+        (
+            m: "0000000000000001d76d4330f1446beb",
+            a: "0000000000000000d7210dff076ce2ef",
+            b: "0000000000000000f17fd374c6a53877",
+            sum: "0000000000000001c8a0e173ce121b66",
+            diff: "0000000000000001bd0e7dbb320c1663",
+            product: "00000000000000019357ee5859f77ec8",
+            power: "00000000000000019bc4f3ff78edb467",
+            root: "00000000000000010cba578ec1a49070",
+        ),
+        (
+            m: "6f2938807814e8a25f2dd97f1cfb10f62827688de6a16a3b0d464138a6233255",
+            a: "5d976d90035b73993fd4235992edcf451a1afe878b33e968617959ce3f1f65a8",
+            b: "31d914f8c4069545de11cc9dea959c212e9c82b1478c281d687c966c377b9aa2",
+            sum: "20474a084f4d203cbeb8167860885a70209018aaec1ea74abcafaf01d077cdf5",
+            diff: "2bbe58973f54de5361c256bba8583323eb7e7bd643a7c14af8fcc36207a3cb06",
+            product: "217bcccbada3720f7eefd32b7615982c226331cf8d33776ea7d7be9793c1460a",
+            power: "01aa242ce7c5806800639d21427e832d22c7fd4dbe544f607fba7cb47b6000aa",
+            root: "124c4ccdbeed0c1954556601557f2c4c576c63708f8953ae4062ecf17853a472",
+        ),
+        (
+            m: "f1e0c07e9e115e4b9e30691c238642ea126a1e48cc11d357c30d8b7628dbd25f",
+            a: "c60a3cab359eeefb015c33b2df1461aaf8eb18b90074513021da8978206f5c66",
+            b: "504b74ba4a0fe75d2a9eba0cdf561d802a759159fb7ff337f5cae3bf3729c619",
+            sum: "2474f0e6e19d780c8dca84a39ae43c4110f68bca2fe271105497e1c12ebd5020",
+            diff: "75bec7f0eb8f079dd6bd79a5ffbe442ace75875f04f45df82c0fa5b8e945964d",
+            product: "dd8bd262490241d1f7a02afd63058d02d1b8434bcb4211424164195a25beaba6",
+            power: "2a0bf30652709a4b16d3c48ce7db5a077fee84aa0cd3c577e4d13863f010eff5",
+            root: "4da7687ebba60eccd816ea218f3d41e6308430fb9c0a679e0caeb255a1d677fa",
+        ),
+        (
+            m:
+                "e21aef57e4cc4132f7108e96f770c2263266aa3bb0cde917f7f35634f0e3cd972e81d66d346c6e2ba02fdaa1ad864c44e049548e8a0a8c9632ea6928f6236bf3",
+            a:
+                "9892139600ddb74d960d5a8f9a656aafd14125844d25deb354f46a6910acff0043892dfc254cb864ef901b932a7c18806a3753915c76f18a0585a01c4c7d6df0",
+            b:
+                "2d1634b4b465325278f845f57b3120df2f4d4c8650d7d13fb24891917b121dc54e5a3a26d18a669a5af84e6b4f59672710e6d8e6568068b9b52a43abad8d194a",
+            sum:
+                "c5a8484ab542e9a00f05a08515968b8f008e720a9dfdaff3073cfbfa8bbf1cc591e36822f6d71eff4a8869fe79d57fa77b1e2c77b2f75a43baafe3c7fa0a873a",
+            diff:
+                "6b7bdee14c7884fb1d15149a1f3449d0a1f3d8fdfc4e0d73a2abd8d7959ae13af52ef3d553c251ca9497cd27db22b15959507aab05f688d0505b5c709ef054a6",
+            product:
+                "37a4c9713c03ae88860c1f380a35713ce221c114e3cebb2abb26fac0d66e2135f98ae1b0d4d759a21b6b19380cba602905a98d1e891b82b6e9b509106a2e3b02",
+            power:
+                "083a1bc15ca626752d74268ef8112d73adfd9a56b973483e0a91ea94f0a753db23d1424e08eda50ad05430e53be94cace90b4f1275e7a0b7772742ecd2383c62",
+            root:
+                "9da49173e8bb756acc5b8d628aff9b89a2fab20fa7511dd2f88eb9da44a5c2be7164f68ca2b024eccdb7076d56cd6f25db29f81c12ada098f247208a2dc35a7e",
+        ),
+        (
+            m: "ffffffffffffffffffffffffffffff61",
+            a: "ffffffffffffffffffffffffffffff60",
+            b: "ffffffffffffffffffffffffffffff5f",
+            sum: "ffffffffffffffffffffffffffffff5e",
+            diff: "00000000000000000000000000000001",
+            product: "00000000000000000000000000000002",
+            power: "ffffffffffffffffffffffffffffff60",
+            root: "ffffffffffffffffffffffffffffff60",
+        ),
+        (
+            m: "0000000000000003",
+            a: "0000000000000002",
+            b: "0000000000000002",
+            sum: "0000000000000001",
+            diff: "0000000000000000",
+            product: "0000000000000001",
+            power: "0000000000000001",
+            root: "0000000000000002",
+        ),
+    ] {
+        let modulus = some(Modulus[16].new(unhex(heap, *m).as_slice()))
+        let read = |text: &Str| some(Nat.from_bytes(unhex(heap, text).as_slice(), &modulus))
+        let holds = |found: &Nat[16], text: &Str| {
+            mut bytes = Vec.filled(heap, text.len() / 2, 1_u8)
+            found.write_bytes(bytes.as_mut_slice())
+            assert(hex(heap, bytes.as_slice()).as_str() == text)
+        }
+        let (a:, b:) = (a: read(*a), b: read(*b_text))
+        holds(&a.add(&b, &modulus), *sum)
+        holds(&a.sub(&b, &modulus), *diff)
+        holds(&a.mul(&b, &modulus), *product)
+        holds(&a.mul_by_even(&b, &modulus), *product)
+        holds(&a.exp(unhex(heap, *b_text).as_slice(), &modulus), *power)
+        holds(&a.exp_short_var_time(65_537, &modulus), *root)
+    }
+}
+
+test "a number is reduced and multiplied modulo an even one" fn(heap: Heap) {
+    let m = some(
+        Modulus[8].new(
+            unhex(
+                heap,
+                "db8e8fb2bff29101f3001cee05da8467f06313fff9a01fe8419521fe0e979cf2",
+            ).as_slice(),
+        ),
+    )
+    let a = some(
+        Nat.from_bytes(
+            unhex(
+                heap,
+                "60597bdc5dbe44096b384309c9a937a68c8f95ef04a012e8677fd139d84a1d3a",
+            ).as_slice(),
+            &m,
+        ),
+    )
+    let b = some(
+        Nat.from_bytes(
+            unhex(
+                heap,
+                "9faba8272e50bd4eb52fa53c0bf64ef773ec28d00252f615d75b1e249419cf4d",
+            ).as_slice(),
+            &m,
+        ),
+    )
+    mut bytes = Array[u8, 32].filled(0)
+    a.mul_by_even(&b, &m).write_bytes(&mut bytes)
+    assert(
+        hex(heap, &bytes).as_str() ==
+            "afbcb7c591225e4fee02193fa9dd9b2d7262b2209607ee722c6d07c82ff5b118",
+    )
+
+    let wide = some(
+        Nat[8].trimmed(
+            unhex(
+                heap,
+                "403a960a8652dbd0e488b6c85ad3ba328332f05a5829681876531737f129c8c6d1ca4dc4edfde4163eff8b3fc177f1131e782196324f3e81f453324ef486ab73",
+            ).as_slice(),
+        ),
+    )
+    wide.mod(&m).write_bytes(&mut bytes)
+    assert(
+        hex(heap, &bytes).as_str() ==
+            "0824c343431a02f12e52e29f88401aa61fccd716c3e0b92a7c1174b1ae0ffd99",
+    )
+    // Fewer limbs than the modulus has.
+    Nat[8].from_limbs(&[7, 9]).mod(&m).write_bytes(&mut bytes)
+    assert(
+        hex(heap, &bytes).as_str() ==
+            "0000000000000000000000000000000000000000000000090000000000000007",
+    )
+}
+
+test "a number at or above the modulus is refused, and one of its size reduced" fn(heap: Heap) {
+    assert(Modulus[2].new(&[]) is None)
+    assert(Modulus[2].new(&[0, 0]) is None)
+    assert(Modulus[2].new(&[0, 1]) is None)
+    assert(Modulus[2].new(&[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) is None)
+
+    let m = some(Modulus[2].new(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 200]))
+    assert(m.bit_len() == 8)
+    assert(m.size() == 1)
+    assert(some(Nat.from_bytes(&[199], &m)).as_limbs() == &[199])
+    assert(some(Nat.from_bytes(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 199], &m)).as_limbs() == &[199])
+    assert(Nat.from_bytes(&[200], &m) is None)
+    assert(Nat.from_bytes(&[1, 0, 0, 0, 0, 0, 0, 0, 0], &m) is None)
+    assert(some(Nat.from_overflowing_bytes(&[200], &m)).as_limbs() == &[0])
+    assert(some(Nat.from_overflowing_bytes(&[255], &m)).as_limbs() == &[55])
+    assert(Nat.from_overflowing_bytes(&[1, 0], &m) is None)
+
+    let zero = some(Nat.from_bytes(&[], &m))
+    assert(zero.is_zero() == 1)
+    assert(zero.is_one() == 0)
+    let one = Nat.from_uint(1, &m)
+    assert(one.is_zero() == 0)
+    assert(one.is_one() == 1)
+    assert(one.equal(&zero) == 0)
+    assert(one.equal(&Nat.from_uint(1, &m)) == 1)
+}
+
+bench "an RSA-2048 signature is raised to 65537" fn(heap: Heap, bench: Bench) {
+    mut n = Array[u8, 256].filled(0xa5)
+    let m = Modulus[128].new(&n) else { return }
+    n[0] = 0x55
+    let x = Nat.from_bytes(&n, &m) else { return }
+    bench.run(|| x.exp_short_var_time(65_537, &m))
+}
+
+bench "a number of 1024 bits is raised to one" fn(heap: Heap, bench: Bench) {
+    mut n = Array[u8, 128].filled(0xa5)
+    let m = Modulus[128].new(&n) else { return }
+    n[0] = 0x55
+    let x = Nat.from_bytes(&n, &m) else { return }
+    bench.run(|| x.exp(&n, &m))
+}

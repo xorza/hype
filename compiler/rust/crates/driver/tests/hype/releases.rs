@@ -1406,6 +1406,13 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         "app/src/main.hype",
         "use crypto.sha256.sum256\nuse std.out.Out\n\nfn main()\n        uses Out {\n    Out.print(sum256(\"abc\".as_bytes())[0])\n}\n",
     )]);
+    // Its keys come of `Random`, which the program allows it, whatever it calls of it.
+    let refused = remotes.hype_in("app", &["run"]);
+    assert_eq!(refused.status, Some(1));
+    let grant = "allow_effects = (Random: [\"hype.crypto\"])";
+    assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    let added = remotes.read("app/package.hype");
+    remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
     // The first byte of FIPS 180-4's example, `ba7816bf…`.
     assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "186\n", ""));
 }

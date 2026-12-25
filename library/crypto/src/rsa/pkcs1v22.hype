@@ -1,0 +1,183 @@
+//! The padding of RSASSA-PSS using the encoding of
+//! [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017), with a salt as long as the hash.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/rsa/pkcs1v22.go
+
+use byteorder.be_put_u32
+use core.panic.assert
+use hash.{Hash, SIZE_MAX}
+
+// Per RFC 8017, Section 9.1
+//
+//     EM = MGF1 xor DB || H( 8*0x00 || mHash || salt ) || 0xbc
+//
+// where
+//
+//     DB = PS || 0x01 || salt
+//
+// and PS can be empty so
+//
+//     emLen = dbLen + hLen + 1 = psLen + sLen + hLen + 2
+//
+
+/// XORs the bytes in `out` with a mask generated using the MGF1 function specified in PKCS #1 v2.1.
+fn mgf1_xor[H: Hash](out: &mut [u8], hash: &mut H, seed: &[u8]) {
+    mut digest = Array[u8, SIZE_MAX].filled(0)
+    let digest = &mut digest[..hash.size()]
+    mut counter = 0_u32
+    mut done = 0_usize
+    while done < out.len() {
+        mut counter_bytes = Array[u8, 4].filled(0)
+        be_put_u32(&mut counter_bytes, counter)
+        hash.reset()
+        hash.write(seed)
+        hash.write(&counter_bytes)
+        hash.sum(digest)
+
+        for byte in &*digest {
+            if done == out.len() {
+                return
+            }
+            out[done] ^= *byte
+            done += 1
+        }
+        counter += 1
+    }
+}
+
+/// Writes what is signed for the digest `m_hash` over `em`, of `em_bits` bits. See RFC 8017, Section 9.1.1.
+pub fn emsa_pss_encode[H: Hash](
+    m_hash: &[u8],
+    em: &mut [u8],
+    em_bits: usize,
+    salt: &[u8],
+    hash: &mut H,
+) {
+    let h_len = hash.size()
+    let s_len = salt.len()
+    let em_len = em.len()
+    assert(em_len == (em_bits + 7) / 8)
+
+    // 2.  Let mHash = Hash(M), an octet string of length hLen.
+    assert(m_hash.len() == h_len)
+
+    // 3.  If emLen < hLen + sLen + 2, output "encoding error" and stop.
+    assert(em_len >= h_len + s_len + 2)
+
+    let ps_len = em_len - s_len - h_len - 2
+    let db_len = ps_len + 1 + s_len
+
+    // 5.  Let
+    //       M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt;
+    //
+    //     M' is an octet string of length 8 + hLen + sLen with eight initial zero octets.
+    //
+    // 6.  Let H = Hash(M'), an octet string of length hLen.
+    mut h = Array[u8, SIZE_MAX].filled(0)
+    let h = &mut h[..h_len]
+    salted(m_hash, salt, hash, h)
+
+    // 7.  Generate an octet string PS consisting of emLen - sLen - hLen - 2 zero octets. The length of PS may be 0.
+    //
+    // 8.  Let DB = PS || 0x01 || salt; DB is an octet string of length emLen - hLen - 1.
+    for byte in &mut em[..ps_len] {
+        *byte = 0
+    }
+    em[ps_len] = 0x01
+    (&mut em[ps_len + 1..db_len]).copy_from(salt)
+
+    // 9.  Let dbMask = MGF(H, emLen - hLen - 1).
+    //
+    // 10. Let maskedDB = DB \xor dbMask.
+    mgf1_xor(&mut em[..db_len], hash, h)
+
+    // 11. Set the leftmost 8 * emLen - emBits bits of the leftmost octet in maskedDB to zero.
+    em[0] &= 0xff >> u8.from(8 * em_len - em_bits)
+
+    // 12. Let EM = maskedDB || H || 0xbc.
+    (&mut em[db_len..em_len - 1]).copy_from(h)
+    em[em_len - 1] = 0xbc
+}
+
+/// Whether `em`, of `em_bits` bits, is one that `emsa_pss_encode` writes for the digest `m_hash`. It is written over. See
+/// RFC 8017, Section 9.1.2.
+pub fn emsa_pss_verify[H: Hash](
+    m_hash: &[u8],
+    em: &mut [u8],
+    em_bits: usize,
+    hash: &mut H,
+) -> bool {
+    let h_len = hash.size()
+    let s_len = h_len
+    let em_len = em.len()
+    assert(em_len == (em_bits + 7) / 8)
+
+    // 2.  Let mHash = Hash(M), an octet string of length hLen.
+    assert(m_hash.len() == h_len)
+
+    // 3.  If emLen < hLen + sLen + 2, output "inconsistent" and stop.
+    assert(em_len >= h_len + s_len + 2)
+
+    // 4.  If the rightmost octet of EM does not have hexadecimal value 0xbc, output "inconsistent" and stop.
+    if em[em_len - 1] != 0xbc {
+        return false
+    }
+
+    // 5.  Let maskedDB be the leftmost emLen - hLen - 1 octets of EM, and let H be the next hLen octets.
+    let db_len = em_len - h_len - 1
+    mut h = Array[u8, SIZE_MAX].filled(0)
+    let h = &mut h[..h_len]
+    h.copy_from(&em[db_len..em_len - 1])
+
+    // 6.  If the leftmost 8 * emLen - emBits bits of the leftmost octet in maskedDB are not all equal to zero, output
+    //     "inconsistent" and stop.
+    let bit_mask = 0xff_u8 >> u8.from(8 * em_len - em_bits)
+    if em[0] & !bit_mask != 0 {
+        return false
+    }
+
+    // 7.  Let dbMask = MGF(H, emLen - hLen - 1).
+    //
+    // 8.  Let DB = maskedDB \xor dbMask.
+    let db = &mut em[..db_len]
+    mgf1_xor(db, hash, h)
+
+    // 9.  Set the leftmost 8 * emLen - emBits bits of the leftmost octet in DB to zero.
+    db[0] &= bit_mask
+
+    // 10. If the emLen - hLen - sLen - 2 leftmost octets of DB are not zero or if the octet at position
+    //     emLen - hLen - sLen - 1 (the leftmost position is "position 1") does not have hexadecimal value 0x01, output
+    //     "inconsistent" and stop.
+    let ps_len = em_len - h_len - s_len - 2
+    for byte in &db[..ps_len] {
+        if *byte != 0x00 {
+            return false
+        }
+    }
+    if db[ps_len] != 0x01 {
+        return false
+    }
+
+    // 11.  Let salt be the last sLen octets of DB.
+    //
+    // 12.  Let
+    //          M' = (0x)00 00 00 00 00 00 00 00 || mHash || salt ;
+    //     M' is an octet string of length 8 + hLen + sLen with eight initial zero octets.
+    //
+    // 13. Let H' = Hash(M'), an octet string of length hLen.
+    mut h0 = Array[u8, SIZE_MAX].filled(0)
+    let h0 = &mut h0[..h_len]
+    salted(m_hash, &db[db_len - s_len..], hash, h0)
+
+    // 14. If H = H', output "consistent." Otherwise, output "inconsistent."
+    h0 == h
+}
+
+/// Hash((0x)00 00 00 00 00 00 00 00 || mHash || salt).
+fn salted[H: Hash](m_hash: &[u8], salt: &[u8], hash: &mut H, out: &mut [u8]) {
+    hash.reset()
+    hash.write(&Array[u8, 8].filled(0))
+    hash.write(m_hash)
+    hash.write(salt)
+    hash.sum(out)
+}

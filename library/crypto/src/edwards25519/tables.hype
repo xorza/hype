@@ -1,0 +1,64 @@
+//! Tables of the multiples of a point, for the multiplication by a scalar.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/tables.go
+
+use core.marker.Copy
+use edwards25519.{AffineCached, Point, ProjCached, ProjP1xP1}
+use subtle.byte_eq
+
+/// A precomputed lookup table for fixed-base, constant-time scalar muls.
+@derive(Copy)
+pub struct AffineLookupTable { pub points: Array[AffineCached, 8] }
+
+/// A dynamic lookup table for variable-base, variable-time scalar muls.
+pub struct NafLookupTable5 { points: Array[ProjCached, 8] }
+
+/// A precomputed lookup table for fixed-base, variable-time scalar muls.
+pub struct NafLookupTable8 { pub points: Array[AffineCached, 64] }
+
+impl AffineLookupTable {
+    /// x*Q, where -8 <= x <= 8, in constant time.
+    pub fn select(self: &Self, x: i8) -> AffineCached {
+        let (abs:, is_negative:) = split(x)
+        mut dest = AffineCached.zero()
+        for j in 0..8_u8 {
+            // Set dest = j*Q if |x| = j
+            dest = AffineCached.select(&self.points[usize.from(j)], &dest, byte_eq(abs, j + 1))
+        }
+        // Now dest = |x|*Q, conditionally negate to get x*Q
+        dest.cond_neg(is_negative)
+        dest
+    }
+}
+
+impl NafLookupTable5 {
+    pub fn from_p3(q: &Point) -> NafLookupTable5 {
+        // Goal: points[i] = (2*i+1)*Q, i.e., Q, 3Q, 5Q, ..., 15Q
+        // This allows lookup of -15Q, ..., -3Q, -Q, 0, Q, 3Q, ..., 15Q
+        mut points = Array[ProjCached, 8].filled(ProjCached.from_p3(q))
+        let q2 = q.add(q)
+        for i in 0..7_usize {
+            points[i + 1] = ProjCached.from_p3(&Point.from_p1xp1(&ProjP1xP1.add(&q2, &points[i])))
+        }
+        NafLookupTable5(points:)
+    }
+
+    /// Given odd x with 0 < x < 2⁴, x*Q (in variable time).
+    pub fn select(self: &Self, x: i8) -> &ProjCached {
+        &self.points[usize.wrapping_from(x / 2)]
+    }
+}
+
+impl NafLookupTable8 {
+    /// Given odd x with 0 < x < 2⁷, x*Q (in variable time).
+    pub fn select(self: &Self, x: i8) -> &AffineCached {
+        &self.points[usize.wrapping_from(x / 2)]
+    }
+}
+
+/// |x|, and 1 where x is negative.
+fn split(x: i8) -> (abs: u8, is_negative: u64) {
+    let mask = x >> 7
+    let abs = u8.wrapping_from(x.wrapping_add(mask) ^ mask)
+    (abs:, is_negative: u64.wrapping_from(mask & 1))
+}

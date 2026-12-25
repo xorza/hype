@@ -74,6 +74,10 @@ impl[H: Hash] Hmac[H] {
         self.outer.size()
     }
 
+    pub fn block_size(self: &Self) -> usize {
+        self.outer.block_size()
+    }
+
     /// As if nothing was written since `new`.
     export fn reset(self: &mut Self) {
         self.inner = self.keyed.clone()

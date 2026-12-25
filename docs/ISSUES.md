@@ -5,3 +5,7 @@
   compiler of an earlier run is kept, as in CI. `a_program_in_another_form_does_what_it_did`, `no_text_of_a_file_ends_the_server`,
   `a_program_gives_what_its_case_says` and `a_changed_package_is_checked_as_the_one_in_rust_checks_it` are most of its work. Of the check of a
   program that uses `std`, three quarters are the bodies of `std`, which are checked anew each time, whether the program reaches them or not.
+- **A value read through a loan of the place it is written to is refused by both compilers.** With `mut x = 5_u64` and `let r = &x`, each of
+  `x = *r`, `x = *r + 1`, `x = f(r)` and `x += *r` is an error that `x` is lent and the loan still used, though the loan's last use is the
+  read, which is done before the write. So are `x = f(&x)` for an `x` that is a number, a tuple or an array of those, and `a[0] = r[1]` with
+  `let r = &a`. The same with an `x` of a struct or an enum is taken, as that value is made in a local of its own first.

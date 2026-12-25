@@ -1,0 +1,574 @@
+//! Fast arithmetic modulo 2²⁵⁵-19.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/field/fe.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/edwards25519/field/fe_generic.go
+
+use bits.add_64
+use byteorder.{le_put_u64, le_u64}
+use core.marker.Copy
+use subtle.{constant_time_compare, select}
+
+/// An element of the field GF(2²⁵⁵-19). Note that this is not a cryptographically secure group, and should only be used
+/// to interact with edwards25519 coordinates.
+@derive(Copy)
+pub struct Element {
+    // An element t represents the integer
+    //     t.l0 + t.l1*2⁵¹ + t.l2*2¹⁰² + t.l3*2¹⁵³ + t.l4*2²⁰⁴
+    //
+    // Between operations, all limbs are expected to be lower than 2⁵².
+    l0: u64,
+    l1: u64,
+    l2: u64,
+    l3: u64,
+    l4: u64,
+}
+
+comptime MASK_LOW_51_BITS = (1_u64 << 51) - 1
+
+impl Element {
+    pub fn zero() -> Element {
+        Element.from_limbs(0, 0, 0, 0, 0)
+    }
+
+    pub fn one() -> Element {
+        Element.from_limbs(1, 0, 0, 0, 0)
+    }
+
+    /// Each limb is below 2⁵².
+    pub fn from_limbs(l0: u64, l1: u64, l2: u64, l3: u64, l4: u64) -> Element {
+        Element(l0:, l1:, l2:, l3:, l4:)
+    }
+
+    /// It modulo 2²⁵⁵ - 19.
+    fn reduce(self: &Self) -> Element {
+        mut v = self.carry_propagate()
+
+        // After the light reduction we now have a field element representation v < 2²⁵⁵ + 2¹³ * 19, but need
+        // v < 2²⁵⁵ - 19.
+
+        // If v >= 2²⁵⁵ - 19, then v + 19 >= 2²⁵⁵, which would overflow 2²⁵⁵ - 1, generating a carry. That is, c will be 0
+        // if v < 2²⁵⁵ - 19, and 1 otherwise.
+        mut c = v.l0.wrapping_add(19) >> 51
+        c = v.l1.wrapping_add(c) >> 51
+        c = v.l2.wrapping_add(c) >> 51
+        c = v.l3.wrapping_add(c) >> 51
+        c = v.l4.wrapping_add(c) >> 51
+
+        // If v < 2²⁵⁵ - 19 and c = 0, this will be a no-op. Otherwise, it's effectively applying the reduction identity to
+        // the carry.
+        v.l0 = v.l0.wrapping_add(mul19(c))
+
+        v.l1 = v.l1.wrapping_add(v.l0 >> 51)
+        v.l0 &= MASK_LOW_51_BITS
+        v.l2 = v.l2.wrapping_add(v.l1 >> 51)
+        v.l1 &= MASK_LOW_51_BITS
+        v.l3 = v.l3.wrapping_add(v.l2 >> 51)
+        v.l2 &= MASK_LOW_51_BITS
+        v.l4 = v.l4.wrapping_add(v.l3 >> 51)
+        v.l3 &= MASK_LOW_51_BITS
+        // no additional carry
+        v.l4 &= MASK_LOW_51_BITS
+        v
+    }
+
+    pub fn add(self: &Self, b: &Element) -> Element {
+        Element(
+            l0: self.l0.wrapping_add(b.l0),
+            l1: self.l1.wrapping_add(b.l1),
+            l2: self.l2.wrapping_add(b.l2),
+            l3: self.l3.wrapping_add(b.l3),
+            l4: self.l4.wrapping_add(b.l4),
+        ).carry_propagate()
+    }
+
+    pub fn subtract(self: &Self, b: &Element) -> Element {
+        // We first add 2 * p, to guarantee the subtraction won't underflow, and then subtract b (which can be up to
+        // 2²⁵⁵ + 2¹³ * 19).
+        Element(
+            l0: self.l0.wrapping_add(0xf_ffff_ffff_ffda).wrapping_sub(b.l0),
+            l1: self.l1.wrapping_add(0xf_ffff_ffff_fffe).wrapping_sub(b.l1),
+            l2: self.l2.wrapping_add(0xf_ffff_ffff_fffe).wrapping_sub(b.l2),
+            l3: self.l3.wrapping_add(0xf_ffff_ffff_fffe).wrapping_sub(b.l3),
+            l4: self.l4.wrapping_add(0xf_ffff_ffff_fffe).wrapping_sub(b.l4),
+        ).carry_propagate()
+    }
+
+    pub fn negate(self: &Self) -> Element {
+        Element.zero().subtract(self)
+    }
+
+    /// 1 divided by it, and 0 of 0.
+    pub fn invert(self: &Self) -> Element {
+        // Inversion is implemented as exponentiation with exponent p − 2.
+        // It uses 254 squarings and 11 multiplications, grouping squarings to use SquareN.
+
+        mut t1 = self.square() // 2
+        mut t = t1.square() // 4
+        t = t.square() // 8
+        mut t2 = t.multiply(self) // 9
+        let z11 = t2.multiply(&t1) // 11
+        t = z11.square() // 22
+        mut t0 = t.multiply(&t2) // 31 = 2^5 - 2^0
+
+        t = t0.square_n(5) // 2^10 - 2^5
+        t2 = t.multiply(&t0) // 2^10 - 1
+
+        t = t2.square_n(5) // 2^15 - 2^5
+        t0 = t.multiply(&t0) // 2^15 - 1
+
+        t = t0.square_n(15) // 2^30 - 2^15
+        t1 = t.multiply(&t0) // 2^30 - 1
+
+        t = t1.square_n(30) // 2^60 - 2^30
+        t0 = t.multiply(&t1) // 2^60 - 1
+
+        t = t0.square_n(60) // 2^120 - 2^60
+        t1 = t.multiply(&t0) // 2^120 - 1
+
+        t = t1.square_n(120) // 2^240 - 2^120
+        t = t.multiply(&t1) // 2^240 - 1
+
+        t = t.square_n(10) // 2^250 - 2^10
+        t = t.multiply(&t2) // 2^250 - 1
+
+        t = t.square_n(5) // 2^255 - 2^5
+
+        t.multiply(&z11) // 2^255 - 21
+    }
+
+    /// The element that `x` encodes, little-endian.
+    ///
+    /// Consistent with RFC 7748, the most significant bit (the high bit of the last byte) is ignored, and non-canonical
+    /// values (2²⁵⁵-19 through 2²⁵⁵-1) are accepted. Note that this is laxer than specified by RFC 8032, but consistent with
+    /// most Ed25519 implementations.
+    pub fn from_bytes(x: &Array[u8, 32]) -> Element {
+        Element(
+            // Bits 0:51 (bytes 0:8, bits 0:64, shift 0, mask 51).
+            l0: le_u64(&x[0..8]) & MASK_LOW_51_BITS,
+            // Bits 51:102 (bytes 6:14, bits 48:112, shift 3, mask 51).
+            l1: (le_u64(&x[6..14]) >> 3) & MASK_LOW_51_BITS,
+            // Bits 102:153 (bytes 12:20, bits 96:160, shift 6, mask 51).
+            l2: (le_u64(&x[12..20]) >> 6) & MASK_LOW_51_BITS,
+            // Bits 153:204 (bytes 19:27, bits 152:216, shift 1, mask 51).
+            l3: (le_u64(&x[19..27]) >> 1) & MASK_LOW_51_BITS,
+            // Bits 204:255 (bytes 24:32, bits 192:256, shift 12, mask 51).
+            // Note: not bytes 25:33, shift 4, to avoid overread.
+            l4: (le_u64(&x[24..32]) >> 12) & MASK_LOW_51_BITS,
+        )
+    }
+
+    /// The canonical 32-byte little-endian encoding.
+    pub fn bytes(self: &Self) -> Array[u8, 32] {
+        let t = self.reduce()
+
+        // Pack five 51-bit limbs into four 64-bit words:
+        //
+        //  255    204    153    102     51      0
+        //    ├──l4──┼──l3──┼──l2──┼──l1──┼──l0──┤
+        //   ├───u3───┼───u2───┼───u1───┼───u0───┤
+        // 256      192      128       64        0
+        mut out = Array[u8, 32].filled(0)
+        le_put_u64(&mut out, (t.l1 << 51) | t.l0)
+        le_put_u64(&mut out[8..], (t.l2 << (102 - 64)) | (t.l1 >> (64 - 51)))
+        le_put_u64(&mut out[16..], (t.l3 << (153 - 128)) | (t.l2 >> (128 - 102)))
+        le_put_u64(&mut out[24..], (t.l4 << (204 - 192)) | (t.l3 >> (192 - 153)))
+        out
+    }
+
+    /// 1 where the two are equal, and 0 otherwise.
+    pub fn equal(self: &Self, u: &Element) -> u64 {
+        constant_time_compare(&self.bytes(), &u.bytes())
+    }
+
+    /// `a` if `cond` is 1, and `b` if it is 0.
+    pub fn select(a: &Element, b: &Element, cond: u64) -> Element {
+        Element(
+            l0: select(cond, a.l0, b.l0),
+            l1: select(cond, a.l1, b.l1),
+            l2: select(cond, a.l2, b.l2),
+            l3: select(cond, a.l3, b.l3),
+            l4: select(cond, a.l4, b.l4),
+        )
+    }
+
+    /// Swaps the two if `cond` is 1 or leaves them unchanged if it is 0.
+    pub fn swap(self: &mut Self, u: &mut Element, cond: u64) {
+        let a = Element.select(u, self, cond)
+        *u = Element.select(self, u, cond)
+        *self = a
+    }
+
+    /// 1 if it is negative, and 0 otherwise.
+    pub fn is_negative(self: &Self) -> u64 {
+        u64.from(self.bytes()[0] & 1)
+    }
+
+    pub fn absolute(self: &Self) -> Element {
+        Element.select(&self.negate(), self, self.is_negative())
+    }
+
+    pub fn multiply(self: &Self, y: &Element) -> Element {
+        fe_mul(self, y)
+    }
+
+    pub fn square(self: &Self) -> Element {
+        fe_square(self)
+    }
+
+    /// It raised to 2 to the `n`.
+    pub fn square_n(self: &Self, n: u32) -> Element {
+        mut v = *self
+        for _ in 0..n {
+            v = fe_square(&v)
+        }
+        v
+    }
+
+    pub fn mult_32(self: &Self, y: u32) -> Element {
+        let (lo: x0lo, hi: x0hi) = mul_51(self.l0, y)
+        let (lo: x1lo, hi: x1hi) = mul_51(self.l1, y)
+        let (lo: x2lo, hi: x2hi) = mul_51(self.l2, y)
+        let (lo: x3lo, hi: x3hi) = mul_51(self.l3, y)
+        let (lo: x4lo, hi: x4hi) = mul_51(self.l4, y)
+        // The hi portions are going to be only 32 bits, plus any previous excess, so we can skip the carry propagation.
+        Element(
+            l0: x0lo.wrapping_add(mul19(x4hi)), // carried over per the reduction identity
+            l1: x1lo.wrapping_add(x0hi),
+            l2: x2lo.wrapping_add(x1hi),
+            l3: x3lo.wrapping_add(x2hi),
+            l4: x4lo.wrapping_add(x3hi),
+        )
+    }
+
+    /// It raised to (p-5)/8, which is 2²⁵²-3.
+    fn pow_22523(self: &Self) -> Element {
+        mut t0 = self.square() // x^2
+        mut t1 = self.multiply(&t0) // x^3
+        t0 = t1.square() // x^6
+        t0 = t0.square() // x^12
+        t0 = t1.multiply(&t0) // x^15
+        t0 = t0.square() // x^30
+        t0 = self.multiply(&t0) // x^31 = 2^5 - 1
+
+        t1 = t0.square_n(5) // 2^10 - 2^5
+        t1 = t1.multiply(&t0) // 2^10 - 1
+
+        mut t2 = t1.square_n(5) // 2^15 - 2^5
+        t0 = t2.multiply(&t0) // 2^15 - 1
+
+        t2 = t0.square_n(15) // 2^30 - 2^15
+        t2 = t2.multiply(&t0) // 2^30 - 1
+
+        t0 = t2.square_n(30) // 2^60 - 2^30
+        t0 = t0.multiply(&t2) // 2^60 - 1
+
+        t2 = t0.square_n(60) // 2^120 - 2^60
+        t2 = t2.multiply(&t0) // 2^120 - 1
+
+        t0 = t2.square_n(120) // 2^240 - 2^120
+        t0 = t0.multiply(&t2) // 2^240 - 1
+
+        t0 = t0.square_n(10) // 2^250 - 2^10
+        t0 = t0.multiply(&t1) // 2^250 - 1
+
+        t0 = t0.square_n(2) // 2^252 - 4
+        t0.multiply(self) // 2^252 - 3
+    }
+
+    /// The non-negative square root of the ratio of `u` and `v`.
+    ///
+    /// If u/v is square, it is that and 1. If u/v is not square, it is by Section 4.3 of
+    /// draft-irtf-cfrg-ristretto255-decaf448-00, and 0.
+    pub fn sqrt_ratio(u: &Element, v: &Element) -> (r: Element, was_square: u64) {
+        // r = (u * v3) * (u * v7)^((p-5)/8)
+        let v2 = v.square()
+        let uv3 = u.multiply(&v2.multiply(v))
+        let uv7 = uv3.multiply(&v2.square())
+        let rr = uv3.multiply(&uv7.pow_22523())
+
+        let check = v.multiply(&rr.square()) // check = v * r^2
+
+        let u_neg = u.negate()
+        let correct_sign_sqrt = check.equal(u)
+        let flipped_sign_sqrt = check.equal(&u_neg)
+        let flipped_sign_sqrt_i = check.equal(&u_neg.multiply(&SQRT_M1))
+
+        let r_prime = rr.multiply(&SQRT_M1) // r_prime = SQRT_M1 * r
+        // r = CT_SELECT(r_prime IF flipped_sign_sqrt | flipped_sign_sqrt_i ELSE r)
+        let rr = Element.select(&r_prime, &rr, flipped_sign_sqrt | flipped_sign_sqrt_i)
+
+        (r: rr.absolute(), was_square: correct_sign_sqrt | flipped_sign_sqrt) // Choose the nonnegative square root.
+    }
+
+    /// Brings the limbs below 52 bits by applying the reduction identity (a * 2²⁵⁵ + b = a * 19 + b) to the l4 carry.
+    fn carry_propagate(self: &Self) -> Element {
+        // (l4>>51) is at most 64 - 51 = 13 bits, so (l4>>51)*19 is at most 18 bits, and the final l0 will be at most 52
+        // bits. Similarly for the rest.
+        Element(
+            l0: (self.l0 & MASK_LOW_51_BITS).wrapping_add(mul19(self.l4 >> 51)),
+            l1: (self.l1 & MASK_LOW_51_BITS).wrapping_add(self.l0 >> 51),
+            l2: (self.l2 & MASK_LOW_51_BITS).wrapping_add(self.l1 >> 51),
+            l3: (self.l3 & MASK_LOW_51_BITS).wrapping_add(self.l2 >> 51),
+            l4: (self.l4 & MASK_LOW_51_BITS).wrapping_add(self.l3 >> 51),
+        )
+    }
+}
+
+/// 2^((p-1)/4), which squared is equal to -1 by Euler's Criterion.
+comptime SQRT_M1 = Element.from_limbs(
+    1718705420411056,
+    234908883556509,
+    2233514472574048,
+    2117202627021982,
+    765476049583133,
+)
+
+/// lo + hi * 2⁵¹ = a * b.
+fn mul_51(a: u64, b: u32) -> (lo: u64, hi: u64) {
+    let (high:, low:) = a.mul_wide(u64.from(b))
+    (lo: low & MASK_LOW_51_BITS, hi: (high << 13) | (low >> 51))
+}
+
+/// A 128-bit number as two 64-bit limbs.
+@derive(Copy)
+struct Uint128 { lo: u64, hi: u64 }
+
+/// a * b.
+fn mul(a: u64, b: u64) -> Uint128 {
+    let (high:, low:) = a.mul_wide(b)
+    Uint128(lo: low, hi: high)
+}
+
+/// v + a * b.
+fn add_mul(v: Uint128, a: u64, b: u64) -> Uint128 {
+    let (high:, low:) = a.mul_wide(b)
+    let (sum: lo, carry_out: c) = add_64(low, v.lo, 0)
+    Uint128(lo:, hi: high.wrapping_add(v.hi).wrapping_add(c))
+}
+
+/// v * 19.
+fn mul19(v: u64) -> u64 {
+    v.wrapping_mul(19)
+}
+
+/// v + 19 * a * b, where a and b are at most 52 bits.
+fn add_mul19(v: Uint128, a: u64, b: u64) -> Uint128 {
+    add_mul(v, mul19(a), b)
+}
+
+/// v + 38 * a * b, where a and b are at most 52 bits.
+fn add_mul38(v: Uint128, a: u64, b: u64) -> Uint128 {
+    add_mul(v, mul19(a), b.wrapping_mul(2))
+}
+
+/// a >> 51. a is assumed to be at most 115 bits.
+fn shift_right_by_51(a: Uint128) -> u64 {
+    (a.hi << (64 - 51)) | (a.lo >> 51)
+}
+
+fn fe_mul(a: &Element, b: &Element) -> Element {
+    let a0 = a.l0
+    let a1 = a.l1
+    let a2 = a.l2
+    let a3 = a.l3
+    let a4 = a.l4
+
+    let b0 = b.l0
+    let b1 = b.l1
+    let b2 = b.l2
+    let b3 = b.l3
+    let b4 = b.l4
+
+    // Limb multiplication works like pen-and-paper columnar multiplication, but
+    // with 51-bit limbs instead of digits.
+    //
+    //                          a4   a3   a2   a1   a0  x
+    //                          b4   b3   b2   b1   b0  =
+    //                         ------------------------
+    //                        a4b0 a3b0 a2b0 a1b0 a0b0  +
+    //                   a4b1 a3b1 a2b1 a1b1 a0b1       +
+    //              a4b2 a3b2 a2b2 a1b2 a0b2            +
+    //         a4b3 a3b3 a2b3 a1b3 a0b3                 +
+    //    a4b4 a3b4 a2b4 a1b4 a0b4                      =
+    //   ----------------------------------------------
+    //      r8   r7   r6   r5   r4   r3   r2   r1   r0
+    //
+    // We can then use the reduction identity (a * 2²⁵⁵ + b = a * 19 + b) to
+    // reduce the limbs that would overflow 255 bits. r5 * 2²⁵⁵ becomes 19 * r5,
+    // r6 * 2³⁰⁶ becomes 19 * r6 * 2⁵¹, etc.
+    //
+    // Reduction can be carried out simultaneously to multiplication. For
+    // example, we do not compute r5: whenever the result of a multiplication
+    // belongs to r5, like a1b4, we multiply it by 19 and add the result to r0.
+    //
+    //            a4b0    a3b0    a2b0    a1b0    a0b0  +
+    //            a3b1    a2b1    a1b1    a0b1 19×a4b1  +
+    //            a2b2    a1b2    a0b2 19×a4b2 19×a3b2  +
+    //            a1b3    a0b3 19×a4b3 19×a3b3 19×a2b3  +
+    //            a0b4 19×a4b4 19×a3b4 19×a2b4 19×a1b4  =
+    //           --------------------------------------
+    //              r4      r3      r2      r1      r0
+    //
+    // Finally we add up the columns into wide, overlapping limbs.
+
+    // r0 = a0×b0 + 19×(a1×b4 + a2×b3 + a3×b2 + a4×b1)
+    mut r0 = mul(a0, b0)
+    r0 = add_mul19(r0, a1, b4)
+    r0 = add_mul19(r0, a2, b3)
+    r0 = add_mul19(r0, a3, b2)
+    r0 = add_mul19(r0, a4, b1)
+
+    // r1 = a0×b1 + a1×b0 + 19×(a2×b4 + a3×b3 + a4×b2)
+    mut r1 = mul(a0, b1)
+    r1 = add_mul(r1, a1, b0)
+    r1 = add_mul19(r1, a2, b4)
+    r1 = add_mul19(r1, a3, b3)
+    r1 = add_mul19(r1, a4, b2)
+
+    // r2 = a0×b2 + a1×b1 + a2×b0 + 19×(a3×b4 + a4×b3)
+    mut r2 = mul(a0, b2)
+    r2 = add_mul(r2, a1, b1)
+    r2 = add_mul(r2, a2, b0)
+    r2 = add_mul19(r2, a3, b4)
+    r2 = add_mul19(r2, a4, b3)
+
+    // r3 = a0×b3 + a1×b2 + a2×b1 + a3×b0 + 19×a4×b4
+    mut r3 = mul(a0, b3)
+    r3 = add_mul(r3, a1, b2)
+    r3 = add_mul(r3, a2, b1)
+    r3 = add_mul(r3, a3, b0)
+    r3 = add_mul19(r3, a4, b4)
+
+    // r4 = a0×b4 + a1×b3 + a2×b2 + a3×b1 + a4×b0
+    mut r4 = mul(a0, b4)
+    r4 = add_mul(r4, a1, b3)
+    r4 = add_mul(r4, a2, b2)
+    r4 = add_mul(r4, a3, b1)
+    r4 = add_mul(r4, a4, b0)
+
+    // After the multiplication, we need to reduce (carry) the five coefficients
+    // to obtain a result with limbs that are at most slightly larger than 2⁵¹,
+    // to respect the Element invariant.
+    //
+    // Overall, the reduction works the same as carryPropagate, except with
+    // wider inputs: we take the carry for each coefficient by shifting it right
+    // by 51, and add it to the limb above it. The top carry is multiplied by 19
+    // according to the reduction identity and added to the lowest limb.
+    //
+    // The largest coefficient (r0) will be at most 111 bits, which guarantees
+    // that all carries are at most 111 - 51 = 60 bits, which fits in a uint64.
+    //
+    //     r0 = a0×b0 + 19×(a1×b4 + a2×b3 + a3×b2 + a4×b1)
+    //     r0 < 2⁵²×2⁵² + 19×(2⁵²×2⁵² + 2⁵²×2⁵² + 2⁵²×2⁵² + 2⁵²×2⁵²)
+    //     r0 < (1 + 19 × 4) × 2⁵² × 2⁵²
+    //     r0 < 2⁷ × 2⁵² × 2⁵²
+    //     r0 < 2¹¹¹
+    //
+    // Moreover, the top coefficient (r4) is at most 107 bits, so c4 is at most
+    // 56 bits, and c4 * 19 is at most 61 bits, which again fits in a uint64 and
+    // allows us to easily apply the reduction identity.
+    //
+    //     r4 = a0×b4 + a1×b3 + a2×b2 + a3×b1 + a4×b0
+    //     r4 < 5 × 2⁵² × 2⁵²
+    //     r4 < 2¹⁰⁷
+    //
+
+    let c0 = shift_right_by_51(r0)
+    let c1 = shift_right_by_51(r1)
+    let c2 = shift_right_by_51(r2)
+    let c3 = shift_right_by_51(r3)
+    let c4 = shift_right_by_51(r4)
+
+    let rr0 = (r0.lo & MASK_LOW_51_BITS).wrapping_add(mul19(c4))
+    let rr1 = (r1.lo & MASK_LOW_51_BITS).wrapping_add(c0)
+    let rr2 = (r2.lo & MASK_LOW_51_BITS).wrapping_add(c1)
+    let rr3 = (r3.lo & MASK_LOW_51_BITS).wrapping_add(c2)
+    let rr4 = (r4.lo & MASK_LOW_51_BITS).wrapping_add(c3)
+
+    // Now all coefficients fit into 64-bit registers but are still too large to
+    // be passed around as an Element. We therefore do one last carry chain,
+    // where the carries will be small enough to fit in the wiggle room above 2⁵¹.
+
+    Element(
+        l0: (rr0 & MASK_LOW_51_BITS).wrapping_add(mul19(rr4 >> 51)),
+        l1: (rr1 & MASK_LOW_51_BITS).wrapping_add(rr0 >> 51),
+        l2: (rr2 & MASK_LOW_51_BITS).wrapping_add(rr1 >> 51),
+        l3: (rr3 & MASK_LOW_51_BITS).wrapping_add(rr2 >> 51),
+        l4: (rr4 & MASK_LOW_51_BITS).wrapping_add(rr3 >> 51),
+    )
+}
+
+fn fe_square(a: &Element) -> Element {
+    let l0 = a.l0
+    let l1 = a.l1
+    let l2 = a.l2
+    let l3 = a.l3
+    let l4 = a.l4
+
+    // Squaring works precisely like multiplication above, but thanks to its
+    // symmetry we get to group a few terms together.
+    //
+    //                          l4   l3   l2   l1   l0  x
+    //                          l4   l3   l2   l1   l0  =
+    //                         ------------------------
+    //                        l4l0 l3l0 l2l0 l1l0 l0l0  +
+    //                   l4l1 l3l1 l2l1 l1l1 l0l1       +
+    //              l4l2 l3l2 l2l2 l1l2 l0l2            +
+    //         l4l3 l3l3 l2l3 l1l3 l0l3                 +
+    //    l4l4 l3l4 l2l4 l1l4 l0l4                      =
+    //   ----------------------------------------------
+    //      r8   r7   r6   r5   r4   r3   r2   r1   r0
+    //
+    //            l4l0    l3l0    l2l0    l1l0    l0l0  +
+    //            l3l1    l2l1    l1l1    l0l1 19×l4l1  +
+    //            l2l2    l1l2    l0l2 19×l4l2 19×l3l2  +
+    //            l1l3    l0l3 19×l4l3 19×l3l3 19×l2l3  +
+    //            l0l4 19×l4l4 19×l3l4 19×l2l4 19×l1l4  =
+    //           --------------------------------------
+    //              r4      r3      r2      r1      r0
+
+    // r0 = l0×l0 + 19×(l1×l4 + l2×l3 + l3×l2 + l4×l1) = l0×l0 + 19×2×(l1×l4 + l2×l3)
+    mut r0 = mul(l0, l0)
+    r0 = add_mul38(r0, l1, l4)
+    r0 = add_mul38(r0, l2, l3)
+
+    // r1 = l0×l1 + l1×l0 + 19×(l2×l4 + l3×l3 + l4×l2) = 2×l0×l1 + 19×2×l2×l4 + 19×l3×l3
+    mut r1 = mul(l0.wrapping_mul(2), l1)
+    r1 = add_mul38(r1, l2, l4)
+    r1 = add_mul19(r1, l3, l3)
+
+    // r2 = l0×l2 + l1×l1 + l2×l0 + 19×(l3×l4 + l4×l3) = 2×l0×l2 + l1×l1 + 19×2×l3×l4
+    mut r2 = mul(l0.wrapping_mul(2), l2)
+    r2 = add_mul(r2, l1, l1)
+    r2 = add_mul38(r2, l3, l4)
+
+    // r3 = l0×l3 + l1×l2 + l2×l1 + l3×l0 + 19×l4×l4 = 2×l0×l3 + 2×l1×l2 + 19×l4×l4
+    mut r3 = mul(l0.wrapping_mul(2), l3)
+    r3 = add_mul(r3, l1.wrapping_mul(2), l2)
+    r3 = add_mul19(r3, l4, l4)
+
+    // r4 = l0×l4 + l1×l3 + l2×l2 + l3×l1 + l4×l0 = 2×l0×l4 + 2×l1×l3 + l2×l2
+    mut r4 = mul(l0.wrapping_mul(2), l4)
+    r4 = add_mul(r4, l1.wrapping_mul(2), l3)
+    r4 = add_mul(r4, l2, l2)
+
+    let c0 = shift_right_by_51(r0)
+    let c1 = shift_right_by_51(r1)
+    let c2 = shift_right_by_51(r2)
+    let c3 = shift_right_by_51(r3)
+    let c4 = shift_right_by_51(r4)
+
+    let rr0 = (r0.lo & MASK_LOW_51_BITS).wrapping_add(mul19(c4))
+    let rr1 = (r1.lo & MASK_LOW_51_BITS).wrapping_add(c0)
+    let rr2 = (r2.lo & MASK_LOW_51_BITS).wrapping_add(c1)
+    let rr3 = (r3.lo & MASK_LOW_51_BITS).wrapping_add(c2)
+    let rr4 = (r4.lo & MASK_LOW_51_BITS).wrapping_add(c3)
+
+    Element(
+        l0: (rr0 & MASK_LOW_51_BITS).wrapping_add(mul19(rr4 >> 51)),
+        l1: (rr1 & MASK_LOW_51_BITS).wrapping_add(rr0 >> 51),
+        l2: (rr2 & MASK_LOW_51_BITS).wrapping_add(rr1 >> 51),
+        l3: (rr3 & MASK_LOW_51_BITS).wrapping_add(rr2 >> 51),
+        l4: (rr4 & MASK_LOW_51_BITS).wrapping_add(rr3 >> 51),
+    )
+}

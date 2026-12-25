@@ -1,0 +1,35 @@
+//! The bytes that a key or a signature is written as.
+
+use core.marker.Copy
+
+/// The bytes of the longest, a signature by P-384 with its headers.
+comptime LEN_MAX = 104_usize
+
+/// Bytes, as many as the curve asks for.
+@derive(Copy)
+export struct KeyBytes { bytes: Array[u8, LEN_MAX], len: usize }
+
+impl KeyBytes {
+    pub fn new() -> KeyBytes {
+        KeyBytes(bytes: Array.filled(0), len: 0)
+    }
+
+    pub fn from_slice(bytes: &[u8]) -> KeyBytes {
+        mut key = KeyBytes.new()
+        key.append(bytes)
+        key
+    }
+
+    pub fn append(self: &mut Self, bytes: &[u8]) {
+        (&mut self.bytes[self.len..self.len + bytes.len()]).copy_from(bytes)
+        self.len += bytes.len()
+    }
+
+    export fn as_slice(self: &Self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+
+    pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
+        &mut self.bytes[..self.len]
+    }
+}

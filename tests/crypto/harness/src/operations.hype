@@ -5,17 +5,25 @@ use core.panic.panic
 use core.vec.Vec
 use crypto.aead.Aead
 use crypto.chacha20poly1305.ChaCha20Poly1305
+use crypto.{ecdh, ecdsa, ed25519, hkdf, mlkem, rsa, sha256, sha3, sha512}
 use crypto.hash.Hash
-use crypto.{hkdf, sha256, sha3, sha512}
 use crypto.hmac.Hmac
 use crypto.legacy.{md5, sha1}
+use crypto.rsa.pkcs1v15.HashName
 use crypto.sha3.shake.Shake
 use request.Request
 
 /// `None` where the package refuses what it is given.
 pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
     match asked.operation {
-        "hash" | "hmac" | "hkdf" => hashed(heap, asked),
+        "hash" |
+        "hmac" |
+        "hkdf" |
+        "ecdsa_sign" |
+        "ecdsa_verify" |
+        "rsa_sign" |
+        "rsa_verify" |
+        "rsa_pss_verify" => hashed(heap, asked),
         "shake" => Some(shaken(heap, asked)),
         "seal" => {
             let cipher = ChaCha20Poly1305.new(&asked.array(1)?)
@@ -33,6 +41,48 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
                 return None
             }
             Some(text.move())
+        },
+        "ecdh" => {
+            let curve = ecdh_curve(asked)
+            let private = ecdh.PrivateKey.from_bytes(curve, asked.bytes(1).as_slice())?
+            let public = ecdh.PublicKey.from_bytes(curve, asked.bytes(2).as_slice())?
+            Some(copied(heap, private.ecdh(&public)?.as_bytes()))
+        },
+        "ecdh_public" => {
+            let curve = ecdh_curve(asked)
+            let private = ecdh.PrivateKey.from_bytes(curve, asked.bytes(1).as_slice())?
+            Some(copied(heap, private.public_key().as_bytes()))
+        },
+        "ed25519_sign" => {
+            let key = ed25519.PrivateKey.from_seed(&asked.array(0)?)
+            mut answer = copied(heap, key.public_key().as_bytes())
+            answer.push_all(&key.sign(asked.bytes(1).as_slice()))
+            Some(answer.move())
+        },
+        "ed25519_verify" => {
+            let key = ed25519.PublicKey.from_bytes(asked.bytes(0).as_slice())
+            Some(
+                truth(
+                    heap,
+                    key is Some(key) &&
+                        key.verify(asked.bytes(1).as_slice(), asked.bytes(2).as_slice()),
+                ),
+            )
+        },
+        "mlkem_key" => {
+            let key = mlkem.DecapsulationKey.from_seed(&asked.array(0)?)
+            Some(copied(heap, &key.encapsulation_key().bytes()))
+        },
+        "mlkem_open" => {
+            let key = mlkem.DecapsulationKey.from_seed(&asked.array(0)?)
+            Some(copied(heap, &key.decapsulate(&asked.array(1)?)))
+        },
+        "mlkem_seal" => {
+            let key = mlkem.EncapsulationKey.from_bytes(asked.bytes(0).as_slice())?
+            let (shared_key:, ciphertext:) = key.encapsulate_with(&asked.array(1)?)
+            mut answer = copied(heap, &shared_key)
+            answer.push_all(&ciphertext)
+            Some(answer.move())
         },
         _ => panic("no operation has this name"),
     }
@@ -69,7 +119,7 @@ fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
             hmac.write(asked.bytes(2).as_slice())
             hmac.sum(out.as_mut_slice())
         },
-        _ => {
+        "hkdf" => {
             let key = asked.bytes(1)
             let salt = asked.bytes(2)
             let info = asked.bytes(3)
@@ -82,8 +132,95 @@ fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
             hkdf.expand(new.move(), out.as_slice(), info.as_slice(), made.as_mut_slice())
             return Some(made.move())
         },
+        _ => return by_digest(heap, new.move(), asked),
     }
     Some(out.move())
+}
+
+/// What takes a digest of the message, and not the message.
+fn by_digest[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
+    let digest = |at: usize| {
+        mut hash = new.clone()
+        hash.write(asked.bytes(at).as_slice())
+        mut digest = Vec.filled(heap, new.size(), 0_u8)
+        hash.sum(digest.as_mut_slice())
+        digest
+    }
+    match asked.operation {
+        "ecdsa_sign" => {
+            let key = ecdsa.PrivateKey.from_bytes(ecdsa_curve(asked), asked.bytes(2).as_slice())?
+            mut answer = copied(heap, key.public_key().as_bytes())
+            answer.push_all(key.sign_deterministic(new.clone(), digest(3).as_slice()).as_slice())
+            Some(answer.move())
+        },
+        "ecdsa_verify" => {
+            let key = ecdsa.PublicKey.from_bytes(ecdsa_curve(asked), asked.bytes(2).as_slice())?
+            Some(truth(heap, key.verify(digest(3).as_slice(), asked.bytes(4).as_slice())))
+        },
+        "rsa_sign" => {
+            let key = rsa.PrivateKey.from_der(asked.bytes(1).as_slice())?
+            Some(
+                copied(heap, key.sign_pkcs1v15(hash_name(asked), digest(2).as_slice())?.as_slice()),
+            )
+        },
+        _ => {
+            let key = rsa.PublicKey.from_der(asked.bytes(1).as_slice())?
+            let digest = digest(2)
+            let signature = asked.bytes(3)
+            Some(
+                truth(
+                    heap,
+                    if asked.operation == "rsa_verify" {
+                        key.verify_pkcs1v15(
+                            hash_name(asked),
+                            digest.as_slice(),
+                            signature.as_slice(),
+                        )
+                    } else {
+                        key.verify_pss(new.clone(), digest.as_slice(), signature.as_slice())
+                    },
+                ),
+            )
+        },
+    }
+}
+
+fn ecdh_curve(asked: &Request) -> ecdh.Curve {
+    match asked.name(0) {
+        "x25519" => ecdh.Curve.X25519,
+        "p256" => ecdh.Curve.P256,
+        _ => ecdh.Curve.P384,
+    }
+}
+
+fn ecdsa_curve(asked: &Request) -> ecdsa.Curve {
+    if asked.name(1) == "p256" { ecdsa.Curve.P256 } else { ecdsa.Curve.P384 }
+}
+
+fn hash_name(asked: &Request) -> HashName {
+    match asked.name(0) {
+        "sha224" => HashName.Sha224,
+        "sha256" => HashName.Sha256,
+        "sha384" => HashName.Sha384,
+        "sha512" => HashName.Sha512,
+        "sha512_224" => HashName.Sha512_224,
+        "sha512_256" => HashName.Sha512_256,
+        "sha3_224" => HashName.Sha3_224,
+        "sha3_256" => HashName.Sha3_256,
+        "sha3_384" => HashName.Sha3_384,
+        "sha3_512" => HashName.Sha3_512,
+        _ => panic("no signature is of this hash"),
+    }
+}
+
+fn copied(heap: Heap, bytes: &[u8]) -> Vec[u8] {
+    mut copy = Vec.new(heap)
+    copy.push_all(bytes)
+    copy
+}
+
+fn truth(heap: Heap, is_so: bool) -> Vec[u8] {
+    Vec.filled(heap, 1, if is_so { 1 } else { 0 })
 }
 
 fn shaken(heap: Heap, asked: &Request) -> Vec[u8] {

@@ -1,0 +1,154 @@
+//! An element of the field of P-384.
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/fiat/p384.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/nistec/fiat/p384_invert.go
+
+use core.marker.Copy
+use nistec.fiat.p384_fiat64.{
+    p384_add, p384_from_bytes, p384_from_montgomery, p384_mul, p384_one, p384_selectznz,
+    p384_square, p384_sub, p384_to_bytes, p384_to_montgomery,
+}
+use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
+
+/// An integer modulo 2³⁸⁴ - 2¹²⁸ - 2⁹⁶ + 2³² - 1. The all-zero value is a valid element.
+@derive(Copy)
+pub struct P384Element {
+    // Values are represented internally always in the Montgomery domain, and converted in `bytes` and `from_bytes`.
+    x: Array[u64, 6],
+}
+
+pub comptime P384_ELEMENT_LEN = 48_usize
+
+impl P384Element {
+    pub fn zero() -> P384Element {
+        P384Element(x: Array.filled(0))
+    }
+
+    pub fn one() -> P384Element {
+        P384Element(x: p384_one())
+    }
+
+    /// 1 where the two are equal, and 0 where they are not.
+    pub fn equal(self: &Self, t: &P384Element) -> u64 {
+        constant_time_compare(&self.bytes(), &t.bytes())
+    }
+
+    /// 1 where it is 0, and 0 where it is not.
+    pub fn is_zero(self: &Self) -> u64 {
+        constant_time_compare(&self.bytes(), &Array[u8, P384_ELEMENT_LEN].filled(0))
+    }
+
+    /// The 48-byte big-endian encoding.
+    pub fn bytes(self: &Self) -> Array[u8, P384_ELEMENT_LEN] {
+        mut out = p384_to_bytes(&p384_from_montgomery(&self.x))
+        out.as_mut_slice().reverse()
+        out
+    }
+
+    /// The element that `v` encodes, big-endian, or `None` where it is not 48 bytes or encodes a value higher than
+    /// 2³⁸⁴ - 2¹²⁸ - 2⁹⁶ + 2³² - 1.
+    pub fn from_bytes(v: &[u8]) -> Option[P384Element] {
+        if v.len() != P384_ELEMENT_LEN {
+            return None
+        }
+
+        // Check for non-canonical encodings (p + k, 2p + k, etc.) by comparing to the encoding of -1 mod p, so p - 1,
+        // the highest canonical encoding.
+        let minus_one_encoding = P384Element.zero().sub(&P384Element.one()).bytes()
+        if constant_time_less_or_eq_bytes(v, &minus_one_encoding) == 0 {
+            return None
+        }
+
+        mut little = Array[u8, P384_ELEMENT_LEN].filled(0)
+        little.as_mut_slice().copy_from(v)
+        little.as_mut_slice().reverse()
+        Some(P384Element(x: p384_to_montgomery(&p384_from_bytes(&little))))
+    }
+
+    pub fn add(self: &Self, t: &P384Element) -> P384Element {
+        P384Element(x: p384_add(&self.x, &t.x))
+    }
+
+    pub fn sub(self: &Self, t: &P384Element) -> P384Element {
+        P384Element(x: p384_sub(&self.x, &t.x))
+    }
+
+    pub fn mul(self: &Self, t: &P384Element) -> P384Element {
+        P384Element(x: p384_mul(&self.x, &t.x))
+    }
+
+    pub fn square(self: &Self) -> P384Element {
+        P384Element(x: p384_square(&self.x))
+    }
+
+    /// `a` if `cond` is 1, and `b` if it is 0.
+    pub fn select(a: &P384Element, b: &P384Element, cond: u64) -> P384Element {
+        P384Element(x: p384_selectznz(cond, &b.x, &a.x))
+    }
+
+    /// 1 divided by it, and 0 of 0.
+    pub fn invert(self: &Self) -> P384Element {
+        // Inversion is implemented as exponentiation with exponent p − 2. The multiplications and squarings are derived
+        // from an addition chain generated with github.com/mmcloughlin/addchain v0.4.0.
+        let x = self
+        mut z = x.square()
+        z = x.mul(&z)
+        z = z.square()
+        mut t1 = x.mul(&z)
+        z = t1.square()
+        for _ in 1_u32..3 {
+            z = z.square()
+        }
+        z = t1.mul(&z)
+        mut t0 = z.square()
+        for _ in 1_u32..6 {
+            t0 = t0.square()
+        }
+        t0 = z.mul(&t0)
+        mut t2 = t0.square()
+        for _ in 1_u32..12 {
+            t2 = t2.square()
+        }
+        t0 = t0.mul(&t2)
+        for _ in 0_u32..6 {
+            t0 = t0.square()
+        }
+        z = z.mul(&t0)
+        t0 = z.square()
+        t2 = x.mul(&t0)
+        t0 = t2.square()
+        t0 = x.mul(&t0)
+        mut t3 = t0.square()
+        for _ in 1_u32..31 {
+            t3 = t3.square()
+        }
+        t2 = t2.mul(&t3)
+        t3 = t2.square()
+        for _ in 1_u32..63 {
+            t3 = t3.square()
+        }
+        t2 = t2.mul(&t3)
+        t3 = t2.square()
+        for _ in 1_u32..126 {
+            t3 = t3.square()
+        }
+        t2 = t2.mul(&t3)
+        for _ in 0_u32..3 {
+            t2 = t2.square()
+        }
+        t1 = t1.mul(&t2)
+        for _ in 0_u32..33 {
+            t1 = t1.square()
+        }
+        t0 = t0.mul(&t1)
+        for _ in 0_u32..94 {
+            t0 = t0.square()
+        }
+        z = z.mul(&t0)
+        for _ in 0_u32..2 {
+            z = z.square()
+        }
+        z = x.mul(&z)
+        z
+    }
+}

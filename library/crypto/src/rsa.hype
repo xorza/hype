@@ -1,0 +1,427 @@
+//! RSA signatures, by PKCS #1 v1.5 and PSS of [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017).
+//!
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/rsa/rsa.go
+//! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/x509/pkcs1.go
+
+use bigmod.{Modulus, Nat}
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use cryptobyte.{SEQUENCE, String}
+use hash.{Hash, SIZE_MAX}
+use rsa.pkcs1v15.{HashName, pkcs1v15_construct_em}
+use rsa.pkcs1v22.{emsa_pss_encode, emsa_pss_verify}
+use rsa.test_keys.{
+    CLOSE_PRIMES, COMPOSITE, KEY, PKCS1V15_SHA256, PSS_2049_SHA256, PSS_SHA512, PSS_SHA512_SALT_32,
+    PUBLIC_KEY_2049,
+}
+use sha256
+use sha3
+use sha512
+use std.bench.Bench
+use std.random.Random
+use test_data.{hex, some, unhex}
+
+/// The sizes of a modulus. A shorter one is insecure, and no certificate has a longer one.
+export comptime BITS_MIN = 2048_usize
+
+export comptime BITS_MAX = 8192_usize
+
+comptime LIMBS = BITS_MAX / 64
+
+comptime SIZE_MAX_BYTES = BITS_MAX / 8
+
+@derive(Copy)
+export struct PublicKey { n: Modulus[LIMBS], e: u64 }
+
+export struct PrivateKey {
+    public_key: PublicKey,
+    p: Modulus[LIMBS],
+    q: Modulus[LIMBS], // p × q = n
+    // Used as exponents, so we store them as big-endian bytes to be passed to Nat.exp.
+    d_p: Bytes, // d mod (p - 1)
+    d_q: Bytes, // d mod (q - 1)
+    q_inv: Nat[LIMBS], // q⁻¹ mod p
+}
+
+/// A number as long as the modulus, big-endian.
+@derive(Copy)
+struct Bytes { bytes: Array[u8, SIZE_MAX_BYTES], len: usize }
+
+/// As long as the modulus of its key.
+@derive(Copy)
+export struct Signature { bytes: Bytes }
+
+impl Signature {
+    export fn as_slice(self: &Self) -> &[u8] {
+        self.bytes.as_slice()
+    }
+}
+
+impl Bytes {
+    fn zeros(len: usize) -> Bytes {
+        Bytes(bytes: Array.filled(0), len:)
+    }
+
+    fn of(x: &Nat[LIMBS], m: &Modulus[LIMBS]) -> Bytes {
+        mut bytes = Bytes.zeros(m.size())
+        x.write_bytes(bytes.as_mut_slice())
+        bytes
+    }
+
+    fn as_slice(self: &Self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+
+    fn as_mut_slice(self: &mut Self) -> &mut [u8] {
+        &mut self.bytes[..self.len]
+    }
+}
+
+impl PublicKey {
+    /// The key of an `RSAPublicKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
+    /// modulus has fewer bits than `BITS_MIN` or more than `BITS_MAX`, or its exponent has more than 31.
+    export fn from_der(der: &[u8]) -> Option[PublicKey] {
+        mut input = String.new(der)
+        mut key = String.new(input.read_asn1(SEQUENCE)?)
+        let n = key.read_asn1_integer()?
+        let e = key.read_asn1_integer()?
+        if !input.is_empty() || !key.is_empty() {
+            return None
+        }
+        PublicKey.from_parts(n, e)
+    }
+
+    /// The key of a big-endian modulus and exponent, or `None` as `from_der` gives it.
+    export fn from_parts(n: &[u8], e: &[u8]) -> Option[PublicKey] {
+        let n = Modulus.new(n)?
+        if n.as_nat().is_odd() == 0 || n.bit_len() < BITS_MIN {
+            return None
+        }
+
+        // e needs to be coprime with p-1 and q-1, since it must be invertible modulo λ(pq). Since p and q are prime, this
+        // means e needs to be odd. We require it to fit into a 32-bit integer. See also
+        // https://www.imperialviolet.org/2012/03/16/rsae.html.
+        if e.len() > 4 {
+            return None
+        }
+        mut exponent = 0_u64
+        for byte in e {
+            exponent = exponent << 8 | u64.from(*byte)
+        }
+        if exponent < 2 || exponent & 1 == 0 || exponent > (1 << 31) - 1 {
+            return None
+        }
+        Some(PublicKey(n:, e: exponent))
+    }
+
+    /// The size of the modulus in bytes, which is that of a signature.
+    export fn size(self: &Self) -> usize {
+        self.n.size()
+    }
+
+    /// Whether `signature` is one of the digest `hashed` by PKCS #1 v1.5. The digest must be as long as `hash` makes them.
+    export fn verify_pkcs1v15(
+        self: &Self,
+        hash: HashName,
+        hashed: &[u8],
+        signature: &[u8],
+    ) -> bool {
+        let em = self.encrypt(signature) else { return false }
+        mut expected = Bytes.zeros(self.size())
+        pkcs1v15_construct_em(hash, hashed, expected.as_mut_slice())
+        em.as_slice() == expected.as_slice()
+    }
+
+    /// Whether `signature` is one of the digest `hashed` by PSS, with a salt as long as the digest. The digest must be as
+    /// long as `hash` makes them, which is that function with nothing written.
+    export fn verify_pss[H: Hash](self: &Self, hash: H, hashed: &[u8], signature: &[u8]) -> bool {
+        mut hash = hash.move()
+        mut em = self.encrypt(signature) else { return false }
+        let em = em.as_mut_slice()
+        // The spec would have us wire the encoding's length into the encryption, but we'd rather always encode to the size
+        // of the modulus and then strip the leading zero if necessary. This only happens for weird modulus sizes anyway.
+        let em_bits = self.n.bit_len() - 1
+        let zeros = em.len() - (em_bits + 7) / 8
+        if zeros == 1 && em[0] != 0 {
+            return false
+        }
+        emsa_pss_verify(hashed, &mut em[zeros..], em_bits, &mut hash)
+    }
+
+    /// The RSA public key operation on what is as long as the modulus, or `None` where it is not, or not below it.
+    fn encrypt(self: &Self, plaintext: &[u8]) -> Option[Bytes] {
+        // RFC 8017 Section 8.2.2: If the length of the signature S is not k octets (where k is the length in octets of the
+        // RSA modulus n), output "invalid signature" and stop.
+        if plaintext.len() != self.size() {
+            return None
+        }
+        let m = Nat.from_bytes(plaintext, &self.n)?
+        Some(Bytes.of(&m.exp_short_var_time(self.e, &self.n), &self.n))
+    }
+}
+
+impl PrivateKey {
+    /// The key of an `RSAPrivateKey` of RFC 8017 in ASN.1's DER, or `None` where it is none, or one that is not used: its
+    /// public key is not, it has more than two primes, or they are not each of half the bits of the modulus.
+    export fn from_der(der: &[u8]) -> Option[PrivateKey] {
+        mut input = String.new(der)
+        mut key = String.new(input.read_asn1(SEQUENCE)?)
+        let version = key.read_asn1_integer()?
+        let n = key.read_asn1_integer()?
+        let e = key.read_asn1_integer()?
+        let d = key.read_asn1_integer()?
+        let p = key.read_asn1_integer()?
+        let q = key.read_asn1_integer()?
+        let d_p = key.read_asn1_integer()?
+        let d_q = key.read_asn1_integer()?
+        let q_inv = key.read_asn1_integer()?
+        // Version 0 is of two primes.
+        if !input.is_empty() || !key.is_empty() || version != &[0_u8] {
+            return None
+        }
+
+        let public_key = PublicKey.from_parts(n, e)?
+        let n = &public_key.n
+        let p = Modulus.new(p)?
+        let q = Modulus.new(q)?
+
+        // FIPS 186-5, Section 5.1 requires "that p and q be of the same bit length."
+        if 2 * p.bit_len() != n.bit_len() || 2 * q.bit_len() != n.bit_len() {
+            return None
+        }
+        if p.as_nat().is_odd() == 0 || q.as_nat().is_odd() == 0 {
+            return None
+        }
+
+        // Check that pq ≡ 0 mod N (and that p < N and q < N).
+        if p.as_nat().expanded_for(n).mul(&q.as_nat().expanded_for(n), n).is_zero() == 0 {
+            return None
+        }
+
+        // Check that de ≡ 1 mod p-1, and de ≡ 1 mod q-1.
+        //
+        // This implies that e is coprime to each p-1 as e has a multiplicative inverse. Therefore e is coprime to
+        // lcm(p-1,q-1) = λ(N). It also implies that a^de ≡ a mod p as a^(p-1) ≡ 1 mod p. Thus a^de ≡ a mod n for all a
+        // coprime to n, as required.
+        //
+        // This checks dP, dQ, and e. Check d against dP and dQ too, even though we never actually use d, to make sure the
+        // key is consistent.
+        let d = Nat.from_bytes(d, n)?
+        let d_p = checked_exponent(d_p, &d, public_key.e, &p)?
+        let d_q = checked_exponent(d_q, &d, public_key.e, &q)?
+
+        // Check that qInv * q ≡ 1 mod p.
+        let q_inv = Nat.from_bytes(q_inv, &p)?
+        if q.as_nat().mod(&p).mul(&q_inv, &p).is_one() == 0 {
+            return None
+        }
+
+        // Check that |p - q| > 2^(nlen/2 - 100).
+        //
+        // If p and q are very close to each other, then N=pq can be trivially factored using Fermat's factorization method.
+        // Broken RSA implementations do generate such keys. See Hanno Böck, Fermat Factorization in the Wild,
+        // https://eprint.iacr.org/2023/026.pdf.
+        //
+        // Of two numbers of the same length, the larger modulo the smaller is their difference, and the smaller modulo the
+        // larger is itself. A tiny bit of leakage is acceptable because it's not adaptive, an attacker only learns the
+        // magnitude of p - q.
+        let p_len = p.as_nat().mod(&q).bit_len_var_time()
+        let q_len = q.as_nat().mod(&p).bit_len_var_time()
+        let diff_len = if p_len < q_len { p_len } else { q_len }
+        if diff_len <= n.bit_len() / 2 - 100 {
+            return None
+        }
+
+        // Check that d > 2^(nlen/2).
+        //
+        // See section 3 of https://crypto.stanford.edu/~dabo/papers/RSA-survey.pdf for more details about attacks on small d
+        // values.
+        //
+        // Likewise, the leakage of the magnitude of d is not adaptive.
+        if d.bit_len_var_time() <= n.bit_len() / 2 {
+            return None
+        }
+        Some(PrivateKey(public_key:, p:, q:, d_p:, d_q:, q_inv:))
+    }
+
+    export fn public_key(self: &Self) -> &PublicKey {
+        &self.public_key
+    }
+
+    /// Signs the digest `hashed` by PKCS #1 v1.5, or gives `None` where the numbers of the key are of no key: `from_der`
+    /// does not know a prime from another number. The digest must be as long as `hash` makes them.
+    export fn sign_pkcs1v15(self: &Self, hash: HashName, hashed: &[u8]) -> Option[Signature] {
+        mut em = Bytes.zeros(self.public_key.size())
+        pkcs1v15_construct_em(hash, hashed, em.as_mut_slice())
+        self.decrypt(&em)
+    }
+
+    /// Signs the digest `hashed` by PSS with a random salt as long as the digest, or gives `None` as `sign_pkcs1v15` does.
+    /// The digest must be as long as `hash` makes them, which is that function with nothing written.
+    export fn sign_pss[H: Hash](self: &Self, hash: H, hashed: &[u8]) -> Option[Signature]
+            uses Random {
+        mut hash = hash.move()
+        mut salt = Array[u8, SIZE_MAX].filled(0)
+        let salt = &mut salt[..hash.size()]
+        Random.fill(salt)
+
+        // RFC 8017: "Note that the octet length of EM will be one less than k if modBits - 1 is divisible by 8 and equal to
+        // k otherwise, where k is the length in octets of the RSA modulus n." The modulus has an even number of bits here,
+        // so it is k.
+        mut em = Bytes.zeros(self.public_key.size())
+        emsa_pss_encode(hashed, em.as_mut_slice(), self.public_key.n.bit_len() - 1, salt, &mut hash)
+        self.decrypt(&em)
+    }
+
+    /// The RSA private key operation. It checks the result to defend against errors in the CRT computation.
+    fn decrypt(self: &Self, ciphertext: &Bytes) -> Option[Signature] {
+        let n = &self.public_key.n
+        let p = &self.p
+        let q = &self.q
+        let c = Nat.from_bytes(ciphertext.as_slice(), n)?
+
+        // m = c ^ Dp mod p
+        let m = c.mod(p).exp(self.d_p.as_slice(), p)
+        // m2 = c ^ Dq mod q
+        let m2 = c.mod(q).exp(self.d_q.as_slice(), q)
+        // m = m - m2 mod p
+        let m = m.sub(&m2.mod(p), p)
+        // m = m * Qinv mod p
+        let m = m.mul(&self.q_inv, p)
+        // m = m * q mod N
+        let m = m.expanded_for(n).mul(&q.as_nat().expanded_for(n), n)
+        // m = m + m2 mod N
+        let m = m.add(&m2.expanded_for(n), n)
+
+        let c1 = m.exp_short_var_time(self.public_key.e, n)
+        if c1.equal(&c) == 1 { Some(Signature(bytes: Bytes.of(&m, n))) } else { None }
+    }
+}
+
+/// `d_p` as `Nat.exp` takes it, or `None` where it is not that of `d` and of `e` for the prime `p`.
+fn checked_exponent(d_p: &[u8], d: &Nat[LIMBS], e: u64, p: &Modulus[LIMBS]) -> Option[Bytes] {
+    let p_minus_1 = Modulus.new(Bytes.of(&p.as_nat().sub_one(p), p).as_slice())?
+    let d_p = Nat.from_bytes(d_p, &p_minus_1)?
+    let de = Nat.from_uint(e, &p_minus_1).mul_by_even(&d_p, &p_minus_1)
+    if de.is_one() == 0 || d.mod(&p_minus_1).equal(&d_p) == 0 {
+        return None
+    }
+    Some(Bytes.of(&d_p, &p_minus_1))
+}
+
+fn digests() -> (short: Array[u8, 32], long: Array[u8, 64]) {
+    mut short = Array[u8, 32].filled(0)
+    mut hash = sha256.Digest.new()
+    hash.write("abc".as_bytes())
+    hash.sum(&mut short)
+    mut long = Array[u8, 64].filled(0)
+    mut hash = sha512.Digest.new()
+    hash.write("abc".as_bytes())
+    hash.sum(&mut long)
+    (short:, long:)
+}
+
+test "signatures are those of Go, and each byte of one counts" fn(heap: Heap)
+        uses Random {
+    let key = some(PrivateKey.from_der(unhex(heap, KEY).as_slice()))
+    let public_key = key.public_key()
+    assert(public_key.size() == 256)
+    let (short:, long:) = digests()
+
+    let made = some(key.sign_pkcs1v15(HashName.Sha256, &short))
+    assert(hex(heap, made.as_slice()).as_str() == PKCS1V15_SHA256)
+    assert(public_key.verify_pkcs1v15(HashName.Sha256, &short, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(HashName.Sha3_256, &short, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(HashName.Sha512, &long, made.as_slice()))
+    assert(!public_key.verify_pkcs1v15(HashName.Sha256, &short, &made.as_slice()[1..]))
+
+    let of_go = unhex(heap, PSS_SHA512)
+    let of_ours = some(key.sign_pss(sha512.Digest.new(), &long))
+    assert(of_ours.as_slice() != of_go.as_slice())
+    for signature in &[of_go.as_slice(), of_ours.as_slice()] {
+        assert(public_key.verify_pss(sha512.Digest.new(), &long, *signature))
+        assert(!public_key.verify_pss(sha3.Digest.new512(), &long, *signature))
+        assert(!public_key.verify_pss(sha256.Digest.new(), &short, *signature))
+        assert(!public_key.verify_pkcs1v15(HashName.Sha512, &long, *signature))
+    }
+    let salt_32 = unhex(heap, PSS_SHA512_SALT_32)
+    assert(!public_key.verify_pss(sha512.Digest.new(), &long, salt_32.as_slice()))
+
+    for at in 0..256_usize {
+        mut wrong = made
+        wrong.bytes.as_mut_slice()[at] ^= 1
+        assert(!public_key.verify_pkcs1v15(HashName.Sha256, &short, wrong.as_slice()))
+        mut wrong = of_ours
+        wrong.bytes.as_mut_slice()[at] ^= 1
+        assert(!public_key.verify_pss(sha512.Digest.new(), &long, wrong.as_slice()))
+    }
+}
+
+test "an encoding for PSS that is shorter than the modulus is read" fn(heap: Heap) {
+    let key = some(PublicKey.from_der(unhex(heap, PUBLIC_KEY_2049).as_slice()))
+    assert(key.size() == 257)
+    let signature = unhex(heap, PSS_2049_SHA256)
+    let (short:, long: _) = digests()
+    assert(key.verify_pss(sha256.Digest.new(), &short, signature.as_slice()))
+    assert(!key.verify_pss(sha256.Digest.new(), &Array[u8, 32].filled(1), signature.as_slice()))
+}
+
+test "a key whose numbers do not belong together is refused" fn(heap: Heap) {
+    let der = unhex(heap, KEY)
+    // Each number of the key with a bit changed, by where the number ends.
+    mut at = 4_usize
+    mut count = 0_u32
+    while at < der.len() {
+        let long_form = der[at + 1] & 0x80 != 0
+        let len_len = if long_form { usize.from(der[at + 1] & 0x7f) } else { 0 }
+        mut len = if long_form { 0_usize } else { usize.from(der[at + 1]) }
+        for byte in &der[at + 2..at + 2 + len_len] {
+            len = len << 8 | usize.from(*byte)
+        }
+        at += 2 + len_len + len
+        mut wrong = unhex(heap, KEY)
+        wrong[at - 1] ^= 2
+        assert(PrivateKey.from_der(wrong.as_slice()) is None)
+        count += 1
+    }
+    assert(count == 9)
+    assert(PrivateKey.from_der(&der[..der.len() - 1]) is None)
+    assert(PrivateKey.from_der(unhex(heap, CLOSE_PRIMES).as_slice()) is None)
+
+    // Nothing but a signature tells that a number of this one is no prime.
+    let key = some(PrivateKey.from_der(unhex(heap, COMPOSITE).as_slice()))
+    assert(key.sign_pkcs1v15(HashName.Sha256, &digests().short) is None)
+}
+
+test "a public key is refused by its size and its exponent" {
+    let of = |len: usize, first: u8, last: u8, e: &[u8]| {
+        mut n = Array[u8, 1025].filled(0xa5)
+        n[0] = first
+        n[len - 1] = last
+        PublicKey.from_parts(&n[..len], e) is Some(_)
+    }
+    let e = &[1_u8, 0, 1]
+    assert(of(256, 0x80, 1, e))
+    assert(!of(256, 0x7f, 1, e))
+    assert(!of(256, 0x80, 2, e))
+    assert(of(1024, 0xff, 1, e))
+    assert(!of(1025, 0x01, 1, e))
+    assert(of(256, 0x80, 1, &[3]))
+    assert(of(256, 0x80, 1, &[0x7f, 0xff, 0xff, 0xff]))
+    assert(!of(256, 0x80, 1, &[0x80, 0, 0, 1]))
+    assert(!of(256, 0x80, 1, &[1, 0, 0, 0, 1]))
+    assert(!of(256, 0x80, 1, &[1]))
+    assert(!of(256, 0x80, 1, &[1, 0, 0]))
+}
+
+bench "RSA-2048 verifies PKCS #1 v1.5" fn(heap: Heap, bench: Bench) {
+    let key = PublicKey.from_parts(&Array[u8, 256].filled(0xa5), &[1, 0, 1]) else { return }
+    bench.run(
+        || key.verify_pkcs1v15(
+            HashName.Sha256,
+            &Array[u8, 32].filled(1),
+            &Array[u8, 256].filled(5),
+        ),
+    )
+}
