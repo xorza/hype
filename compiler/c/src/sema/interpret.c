@@ -133,8 +133,8 @@ static bool convert(Type from, Type to, uint64_t a, Builtin op, uint64_t *result
 static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, uint64_t *result) {
     const Builtin op = i->at->value.operation.op;
     const Type to = i->at->type, from = i->left.type;
-    const uint64_t a = read_value(mir, stack, i->left);
-    const uint64_t b = method_arity(op) ? read_value(mir, stack, i->right) : 0;
+    const uint64_t a = read_value(mir, stack, &i->left);
+    const uint64_t b = method_arity(op) ? read_value(mir, stack, &i->right) : 0;
     const uint64_t mask = mask_of(to);
     switch (op) {
     case EXACT:
@@ -173,8 +173,8 @@ static bool intrinsic(const Mir *mir, const Instruction *i, const Stack *stack, 
         break;
     }
     default:
-        *result =
-            float_method(op, from.bits, a, b, op == MUL_ADD ? read_value(mir, stack, i->third) : 0);
+        *result = float_method(op, from.bits, a, b,
+                               op == MUL_ADD ? read_value(mir, stack, &i->third) : 0);
         break;
     }
     return true;
@@ -188,11 +188,12 @@ struct Machine {
 Storage *constant_storage(Machine *machine) {
     return &machine->storage;
 }
-static Word argument_word(const Mir *mir, const Stack *stack, Operand arg) {
-    if (layout_of(arg.type).size == 8) {
+static Word argument_word(const Mir *mir, const Stack *stack, const Operand *arg) {
+    const size_t width = layout_of(arg->type).size;
+    if (width == 8) {
         return operand_word(mir, stack, arg);
     }
-    if (layout_of(arg.type).size > 8) {
+    if (width > 8) {
         storage_error(stack->storage, BAD_VALUE);
         return (Word){0};
     }
@@ -209,7 +210,7 @@ static bool external_call(System *io, const Stack *stack, const Instruction *cal
         return false;
     }
     for (size_t j = 0; j < call->arity; j++) {
-        args[j] = argument_word(mir, stack, call->args[j]);
+        args[j] = argument_word(mir, stack, &call->args[j]);
         if (stack->storage->fault) {
             return false;
         }
@@ -236,7 +237,7 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
     const Mir *mir = stack->frame->function->mir;
     const Operand *args = call->args;
     const Intrinsic op = call->callee->intrinsic;
-    const Word ptr = operand_word(mir, stack, args[0]);
+    const Word ptr = operand_word(mir, stack, &args[0]);
     const AccessMode mode = op == ATOMIC_LOAD ? OBSERVE : MODIFY;
     const Cells at = access_memory(s, ptr, (Layout){8, 8}, mode);
     const uint64_t current = op == ATOMIC_STORE ? 0 : get_number(s, at, 8);
@@ -254,11 +255,11 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
         }
         put_number(at, 8, op == LOCK);
     } else if (op != ATOMIC_LOAD) {
-        const uint64_t value = read_value(mir, stack, args[1]);
+        const uint64_t value = read_value(mir, stack, &args[1]);
         if (op != ATOMIC_COMPARE_SWAP) {
             put_number(at, 8, value);
         } else if (current == value) {
-            put_number(at, 8, read_value(mir, stack, args[2]));
+            put_number(at, 8, read_value(mir, stack, &args[2]));
         }
     }
     if (dest.bytes && (op == ATOMIC_LOAD || op == ATOMIC_SWAP || op == ATOMIC_COMPARE_SWAP)) {
@@ -273,8 +274,8 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
     const Intrinsic op = call->callee->intrinsic;
     switch (op) {
     case HEAP_ALLOC: {
-        const size_t size = (size_t)read_value(mir, stack, args[0]);
-        const size_t alignment = (size_t)read_value(mir, stack, args[1]);
+        const size_t size = (size_t)read_value(mir, stack, &args[0]);
+        const size_t alignment = (size_t)read_value(mir, stack, &args[1]);
         const Word allocated = allocate_heap(s, (Layout){size, alignment});
         if (dest.bytes) {
             put_word(dest, allocated);
@@ -282,16 +283,16 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         break;
     }
     case HEAP_FREE: {
-        const Word at = operand_word(mir, stack, args[0]);
-        const size_t size = (size_t)read_value(mir, stack, args[1]);
-        const size_t alignment = (size_t)read_value(mir, stack, args[2]);
+        const Word at = operand_word(mir, stack, &args[0]);
+        const size_t size = (size_t)read_value(mir, stack, &args[1]);
+        const size_t alignment = (size_t)read_value(mir, stack, &args[2]);
         release_heap(s, at, (Layout){size, alignment});
         break;
     }
     case COPY_BYTES: {
-        const Word from = operand_word(mir, stack, args[0]);
-        const Word to = operand_word(mir, stack, args[1]);
-        const size_t length = (size_t)read_value(mir, stack, args[2]);
+        const Word from = operand_word(mir, stack, &args[0]);
+        const Word to = operand_word(mir, stack, &args[1]);
+        const size_t length = (size_t)read_value(mir, stack, &args[2]);
         copy_memory(s, from, to, length);
         break;
     }
@@ -318,7 +319,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         }
         break;
     case PANIC_TEXT: {
-        const Text text = text_value(mir, stack, args[0]);
+        const Text text = text_value(mir, stack, &args[0]);
         if (s->fault) {
             return false;
         }
@@ -340,14 +341,14 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
 }
 static void offset_pointer(const Stack *stack, const Mir *mir, const Instruction *i, Cells dest) {
     const Intrinsic op = i->at->value.callee->intrinsic;
-    const Word left = operand_word(mir, stack, i->left);
+    const Word left = operand_word(mir, stack, &i->left);
     const size_t stride = layout_of(*i->left.type.element).size;
     Word result = {0};
     if (op == PTR_DISTANCE) {
-        const Word right = operand_word(mir, stack, i->right);
+        const Word right = operand_word(mir, stack, &i->right);
         result.bits = pointer_distance(stack->storage, left, right, stride);
     } else {
-        const uint64_t right = read_value(mir, stack, i->right);
+        const uint64_t right = read_value(mir, stack, &i->right);
         result = move_pointer(stack->storage, left, stride, right, op);
     }
     if (dest.bytes) {
@@ -355,14 +356,14 @@ static void offset_pointer(const Stack *stack, const Mir *mir, const Instruction
     }
 }
 static const VTable *dynamic_table(const Checked *checked, const Stack *stack, const Mir *mir,
-                                   Operand obj) {
-    const Cells at = place_cells(stack, mir, obj.slot, obj.field, (Layout){16, 8}, OBSERVE);
+                                   const Operand *obj) {
+    const Cells at = place_cells(stack, mir, obj->slot, obj->field, (Layout){16, 8}, OBSERVE);
     const uint64_t address = get_number(stack->storage, cells_at(at, 8), 8);
     const VTable *table = checked->tables;
     while (table && address != table->offset) {
         table = table->next;
     }
-    Type object = reference(obj.type) || pointer(obj.type) ? *obj.type.element : obj.type;
+    Type object = reference(obj->type) || pointer(obj->type) ? *obj->type.element : obj->type;
     if (!table || stack->storage->fault) {
         storage_error(stack->storage, BAD_VALUE);
         return NULL;
@@ -376,7 +377,7 @@ static const VTable *dynamic_table(const Checked *checked, const Stack *stack, c
 }
 static const Function *dynamic_callee(const Checked *checked, const Stack *stack, const Mir *mir,
                                       const Instruction *i) {
-    const VTable *table = dynamic_table(checked, stack, mir, i->args[0]);
+    const VTable *table = dynamic_table(checked, stack, mir, &i->args[0]);
     if (!table || i->method_slot >= table->count || !table->methods[i->method_slot]) {
         storage_error(stack->storage, BAD_VALUE);
         return NULL;
@@ -394,7 +395,7 @@ static void pass_arguments(const Stack *stack, const Instruction *i, const Frame
     const Cells base = cells_at(s->stack, callee->base);
     unset_cells(base, function->mir->frame_size);
     for (size_t a = 0; a < function->arity; a++) {
-        Operand arg = i->args[a];
+        const Operand *arg = &i->args[a];
         const Cells dest = cells_at(base, function->mir->offsets[a + 1]);
         if (!a && i->method_slot) {
             const Word ptr = operand_word(mir, stack, arg);
@@ -496,10 +497,16 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         Cells dest = {0};
         Layout layout = {0, 1};
         if (i->dest != SIZE_MAX && i->kind >= COPY && i->kind <= INVOKE) {
-            layout = layout_of(written_type(i));
-            dest = place_cells(stack, mir, i->dest, i->field, layout, MODIFY);
-            if (s->fault) {
-                return;
+            // A call returning Never may target a local of any type.
+            if (!i->field && i->kind != INVOKE) {
+                layout = mir->layouts[i->dest];
+                dest = local_cells(stack, mir, i->dest);
+            } else {
+                layout = layout_of(written_type(i));
+                dest = place_cells(stack, mir, i->dest, i->field, layout, MODIFY);
+                if (s->fault) {
+                    return;
+                }
             }
         }
         const size_t width = layout.size;
@@ -534,8 +541,8 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         }
         case MAKE_SLICE:
             if (dest.bytes) {
-                const Word ptr = operand_word(mir, stack, i->left);
-                const uint64_t length = read_value(mir, stack, i->right);
+                const Word ptr = operand_word(mir, stack, &i->left);
+                const uint64_t length = read_value(mir, stack, &i->right);
                 put_word(dest, ptr);
                 put_number(cells_at(dest, 8), 8, length);
             }
@@ -543,14 +550,14 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         case CAST:
         case COPY:
             if (dest.bytes) {
-                copy_value(dest, mir, stack, i->left);
+                copy_value(dest, mir, stack, &i->left);
             }
             break;
         case REPEAT_VALUE:
             if (width) {
                 const size_t size = layout_of(i->left.type).size;
                 assert(size);
-                copy_value(dest, mir, stack, i->left);
+                copy_value(dest, mir, stack, &i->left);
                 for (size_t filled = size; filled < width;) {
                     const size_t take = filled < width - filled ? filled : width - filled;
                     transfer(cells_at(dest, filled), dest, take);
@@ -563,7 +570,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 const LayoutQuery query = value_layout(i);
                 size_t bytes = query.bytes;
                 if (query.kind == TABLE_LAYOUT) {
-                    const VTable *table = dynamic_table(checked, stack, mir, i->left);
+                    const VTable *table = dynamic_table(checked, stack, mir, &i->left);
                     if (!table) {
                         return;
                     }
@@ -587,18 +594,18 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             break;
         case LENGTH:
             if (dest.bytes) {
-                put_number(dest, 8, sequence_length(stack, mir, i->left));
+                put_number(dest, 8, sequence_length(stack, mir, &i->left));
             }
             break;
         case UPCAST_TYPE:
             if (dest.bytes) {
-                const VTable *table = dynamic_table(checked, stack, mir, i->left);
+                const VTable *table = dynamic_table(checked, stack, mir, &i->left);
                 if (!table) {
                     return;
                 }
                 const unsigned char *offset =
                     (const unsigned char *)checked->constants.data + table->offset + i->constant;
-                put_word(dest, operand_word(mir, stack, i->left));
+                put_word(dest, operand_word(mir, stack, &i->left));
                 put_number(cells_at(dest, 8), 8, table->offset + read_bits(offset, 8));
             }
             break;
@@ -608,30 +615,30 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 return;
             }
             if (dest.bytes) {
-                const Word ptr = i->at->kind == OWN ? address_of(stack, mir, i->left)
-                                                    : operand_word(mir, stack, i->left);
+                const Word ptr = i->at->kind == OWN ? address_of(stack, mir, &i->left)
+                                                    : operand_word(mir, stack, &i->left);
                 put_word(dest, ptr);
                 put_number(cells_at(dest, 8), 8, i->table->offset);
             }
             break;
         case TO_SLICE:
             if (dest.bytes) {
-                put_word(dest, operand_word(mir, stack, i->left));
+                put_word(dest, operand_word(mir, stack, &i->left));
                 put_number(cells_at(dest, 8), 8, i->left.type.element->count);
             }
             break;
         case ADDRESS:
             if (dest.bytes) {
-                const Operand of = i->left;
+                const Operand *of = &i->left;
                 Word ptr;
-                if (of.slot == SIZE_MAX) {
+                if (of->slot == SIZE_MAX) {
                     const Expr *value = i->at->kind == GLOBAL ? i->at : i->at->first;
-                    ptr = borrow_data(s, i->constant, layout_of(of.type),
+                    ptr = borrow_data(s, i->constant, layout_of(of->type),
                                       (DataSource){GLOBAL_BYTES, value});
                 } else {
                     ptr = address_of(stack, mir, of);
                 }
-                if (unsized(of.type)) {
+                if (unsized(of->type)) {
                     put_number(cells_at(dest, 8), 8, sequence_length(stack, mir, of));
                 }
                 put_word(dest, ptr);
@@ -647,13 +654,13 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             for (size_t j = 0; j < input_count(i); j++) {
                 copy_value(cells_at(dest, field_offset(i->at->type, field_start(i->at) + j)), mir,
-                           stack, i->args[j]);
+                           stack, &i->args[j]);
             }
             break;
         case CALCULATE: {
             if (reference(i->left.type) && i->left.type.element->kind == STR_TYPE) {
-                const Text x = text_value(mir, stack, i->left);
-                const Text y = text_value(mir, stack, i->right);
+                const Text x = text_value(mir, stack, &i->left);
+                const Text y = text_value(mir, stack, &i->right);
                 const bool same =
                     x.length == y.length && (!x.length || !memcmp(x.data, y.data, x.length));
                 if (dest.bytes) {
@@ -661,9 +668,9 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 }
                 break;
             }
-            const uint64_t a = read_value(mir, stack, i->left);
+            const uint64_t a = read_value(mir, stack, &i->left);
             const uint64_t b =
-                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, stack, i->right);
+                i->op == V_NEG || i->op == V_NOT ? 0 : read_value(mir, stack, &i->right);
             uint64_t result = 0;
             if (!calculate(i, a, b, &result)) {
                 const bool zero = (i->op == V_DIV || i->op == V_REM) && b == 0;
@@ -720,7 +727,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             i = i->target->first;
             continue;
         case ASSERT_VALUE:
-            if (!read_value(mir, stack, i->left)) {
+            if (!read_value(mir, stack, &i->left)) {
                 out->trap = i->trap;
                 out->status = PANICKED;
                 if (entry->constant && i->trap == FINISH_PANIC && out->message.length) {
@@ -731,7 +738,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             i = i->target->first;
             continue;
         case SWITCH: {
-            const uint64_t key = read_value(mir, stack, i->left);
+            const uint64_t key = read_value(mir, stack, &i->left);
             const SwitchCase first_arm = first_case(i);
             const SwitchCase *arm = &first_arm;
             while (arm && arm->value != key) {
@@ -747,17 +754,17 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 out->status = FINISHED;
                 return;
             }
-            const size_t size = layout_of(function->result).size;
+            const Layout result_layout = mir->layouts[0];
             Frame *caller = &frames[--depth];
             const Instruction *call = caller->call;
-            if (call->dest != SIZE_MAX && size) {
+            if (call->dest != SIZE_MAX && result_layout.size) {
                 const Stack parent = {s, caller};
                 const Cells into = place_cells(&parent, caller->function->mir, call->dest,
-                                               call->field, layout_of(function->result), MODIFY);
+                                               call->field, result_layout, MODIFY);
                 if (s->fault) {
                     return;
                 }
-                transfer(into, result, size);
+                transfer(into, result, result_layout.size);
             }
             end_frame(s, frame->locals);
             i = call->target->first;

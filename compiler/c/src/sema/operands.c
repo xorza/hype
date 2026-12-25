@@ -18,6 +18,16 @@ static size_t read_index(const Stack *stack, const Mir *mir, size_t slot) {
 static Word shifted(Storage *s, Location position) {
     return move_pointer(s, position.address, 1, position.offset, PTR_ADD);
 }
+static Cells local_part(const Stack *stack, const Mir *mir, size_t slot, size_t offset,
+                        size_t width) {
+    assert(slot < mir->count);
+    const size_t size = mir->layouts[slot].size;
+    if (offset > size || width > size - offset) {
+        storage_error(stack->storage, PAST_END);
+        return (Cells){0};
+    }
+    return cells_at(stack->storage->stack, stack->frame->base + mir->offsets[slot] + offset);
+}
 static Cells access_location(const Stack *stack, const Mir *mir, size_t slot, Location location,
                              Layout layout, AccessMode mode) {
     Storage *s = stack->storage;
@@ -28,18 +38,13 @@ static Cells access_location(const Stack *stack, const Mir *mir, size_t slot, Lo
         const Word address = shifted(s, location);
         return access_memory(s, address, layout, mode);
     }
-    const size_t size = mir->layouts[slot].size;
-    if (location.offset > size || layout.size > size - location.offset) {
-        storage_error(s, PAST_END);
-        return (Cells){0};
-    }
-    return cells_at(local_cells(stack, mir, slot), location.offset);
+    return local_part(stack, mir, slot, location.offset, layout.size);
 }
 static Location locate(const Stack *stack, const Mir *mir, size_t slot, const Projection *field) {
     if (!field) {
         return (Location){0};
     }
-    Location parent = locate(stack, mir, slot, field->parent);
+    Location parent = field->parent ? locate(stack, mir, slot, field->parent) : (Location){0};
     Storage *s = stack->storage;
     if (field->kind == DEREF_PATH) {
         const Cells at = access_location(stack, mir, slot, parent, (Layout){8, 8}, OBSERVE);
@@ -58,50 +63,53 @@ static Location locate(const Stack *stack, const Mir *mir, size_t slot, const Pr
 }
 Cells place_cells(const Stack *stack, const Mir *mir, size_t slot, const Projection *field,
                   Layout layout, AccessMode mode) {
+    if (!field) {
+        return stack->storage->fault ? (Cells){0} : local_part(stack, mir, slot, 0, layout.size);
+    }
     const Location location = locate(stack, mir, slot, field);
     return access_location(stack, mir, slot, location, layout, mode);
 }
-Word address_of(const Stack *stack, const Mir *mir, Operand of) {
-    Location location = locate(stack, mir, of.slot, of.field);
+Word address_of(const Stack *stack, const Mir *mir, const Operand *of) {
+    Location location = locate(stack, mir, of->slot, of->field);
     Storage *s = stack->storage;
     if (!location.indirect) {
-        location.address = borrow_local(s, &stack->frame->locals, of.slot,
-                                        local_cells(stack, mir, of.slot), mir->layouts[of.slot]);
+        location.address = borrow_local(s, &stack->frame->locals, of->slot,
+                                        local_cells(stack, mir, of->slot), mir->layouts[of->slot]);
     }
     Word result = shifted(s, location);
-    if (!unsized(of.type)) {
-        (void)access_memory(s, result, layout_of(of.type), OBSERVE);
+    if (!unsized(of->type)) {
+        (void)access_memory(s, result, layout_of(of->type), OBSERVE);
     }
     return result;
 }
-size_t sequence_length(const Stack *stack, const Mir *mir, Operand of) {
-    if (of.type.kind == ARRAY_TYPE) {
-        return of.type.count;
+size_t sequence_length(const Stack *stack, const Mir *mir, const Operand *of) {
+    if (of->type.kind == ARRAY_TYPE) {
+        return of->type.count;
     }
-    const Projection *field = of.field;
+    const Projection *field = of->field;
     assert(field);
     if (field->kind == RANGE_PATH) {
         return read_index(stack, mir, field->end) - read_index(stack, mir, field->start);
     }
     assert(field->kind == DEREF_PATH);
     const Cells descriptor =
-        place_cells(stack, mir, of.slot, field->parent, (Layout){16, 8}, OBSERVE);
+        place_cells(stack, mir, of->slot, field->parent, (Layout){16, 8}, OBSERVE);
     return (size_t)get_number(stack->storage, cells_at(descriptor, 8), 8);
 }
-static Cells source_of(const Mir *mir, const Stack *stack, Operand op, Layout layout) {
-    if (op.literal) {
+static Cells source_of(const Mir *mir, const Stack *stack, const Operand *op, Layout layout) {
+    if (op->literal) {
         Storage *s = stack->storage;
-        if (op.value > s->constant_length || layout.size > s->constant_length - op.value) {
+        if (op->value > s->constant_length || layout.size > s->constant_length - op->value) {
             storage_error(s, PAST_END);
             return (Cells){0};
         }
-        return cells_at(s->constants, (size_t)op.value);
+        return cells_at(s->constants, (size_t)op->value);
     }
-    return place_cells(stack, mir, op.slot, op.field, layout, OBSERVE);
+    return place_cells(stack, mir, op->slot, op->field, layout, OBSERVE);
 }
-Word operand_word(const Mir *mir, const Stack *stack, Operand op) {
-    if (op.slot == SIZE_MAX && !op.literal) {
-        return (Word){.bits = op.value};
+Word operand_word(const Mir *mir, const Stack *stack, const Operand *op) {
+    if (op->slot == SIZE_MAX && !op->literal) {
+        return (Word){.bits = op->value};
     }
     const Cells at = source_of(mir, stack, op, (Layout){8, 8});
     return get_word(stack->storage, at);
@@ -114,15 +122,15 @@ static uint64_t typed_bits(Storage *s, Cells at, Type type, size_t size) {
     }
     return bits & mask_of(type);
 }
-uint64_t read_value(const Mir *mir, const Stack *stack, Operand op) {
-    if (op.slot == SIZE_MAX && !op.literal) {
-        return op.value;
+uint64_t read_value(const Mir *mir, const Stack *stack, const Operand *op) {
+    if (op->slot == SIZE_MAX && !op->literal) {
+        return op->value;
     }
-    const Layout layout = layout_of(op.type);
+    const Layout layout = layout_of(op->type);
     const Cells at = source_of(mir, stack, op, layout);
-    return typed_bits(stack->storage, at, op.type, layout.size);
+    return typed_bits(stack->storage, at, op->type, layout.size);
 }
-Text text_value(const Mir *mir, const Stack *stack, Operand op) {
+Text text_value(const Mir *mir, const Stack *stack, const Operand *op) {
     const Cells descriptor = source_of(mir, stack, op, (Layout){16, 8});
     Storage *s = stack->storage;
     const Word ptr = get_word(s, descriptor);
@@ -133,26 +141,27 @@ Text text_value(const Mir *mir, const Stack *stack, Operand op) {
     }
     return (Text){(const char *)bytes.bytes, length};
 }
-void copy_value(Cells dest, const Mir *mir, const Stack *stack, Operand value) {
-    const Layout layout = layout_of(value.type);
+void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *value) {
+    const Layout layout = layout_of(value->type);
     if (!layout.size) {
         return;
     }
-    if (value.slot == SIZE_MAX && !value.literal) {
-        put_number(dest, layout.size, stored_bits(value.type, value.value));
+    if (value->slot == SIZE_MAX && !value->literal) {
+        put_number(dest, layout.size, stored_bits(value->type, value->value));
         return;
     }
     const Cells from = source_of(mir, stack, value, layout);
     if (stack->storage->fault) {
         return;
     }
-    if (layout.size == 8 && (pointer(value.type) || reference(value.type) ||
-                             (value.type.kind == UNSIGNED && !strcmp(value.type.name, "usize")))) {
+    if (layout.size == 8 &&
+        (pointer(value->type) || reference(value->type) ||
+         (value->type.kind == UNSIGNED && !strcmp(value->type.name, "usize")))) {
         const Word word = get_word(stack->storage, from);
         put_word(dest, word);
-    } else if (value.type.bits && layout.size <= 8) {
-        const uint64_t bits = typed_bits(stack->storage, from, value.type, layout.size);
-        put_number(dest, layout.size, stored_bits(value.type, bits));
+    } else if (value->type.bits && layout.size <= 8) {
+        const uint64_t bits = typed_bits(stack->storage, from, value->type, layout.size);
+        put_number(dest, layout.size, stored_bits(value->type, bits));
     } else {
         transfer(dest, from, layout.size);
     }
