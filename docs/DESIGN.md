@@ -1063,8 +1063,9 @@ fn enter(map: &Map) {
 - **`@when(condition)` before an item says in which builds it is there, and all of it is checked in every build.** The condition is any `comptime` expression that is a `bool`. An item under one is named only where its condition is known to hold; anywhere else is an error, on every machine, as Swift has it of what a [system's version](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability) brings. So one check covers every combination, and none has to be tried. Refused: Rust's [`#[cfg]`](https://doc.rust-lang.org/reference/conditional-compilation.html), where what is off is not read, so an error in it waits for the build that turns it on.
 - **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, an [option](#options), `test`, and `target.os` and `target.arch`, each of which is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Of two conditions at once 16 such expressions are told apart; past that, one is known under itself alone. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
 - **`test` in a condition is whether the tests are built**, true in the whole of what `hype test` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package. A `comptime if test` may ask for it in a body too, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html). Anywhere else it is a name like any other. Refused: `test fn` for what the tests share, which reads as a test. Cost: a test can pass on code that no user runs.
+- **`bench` in a condition is whether the benches are built**, as `test` is for `hype test`. In a build one of the two holds at most, so what both share is under `@when(test || bench)`.
 - **An `impl` is there where all that its header names is**, and an inherent one may state more. An `impl` of a trait states none, nor does an item of a trait, so a bound never holds in one build and not in another. Refused: a condition there, by which code that is checked once calls a function that is not there. Cost: an `impl` for one build alone needs a type or a trait under that condition.
-- **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test may take one: where it does not hold, the test is not run.
+- **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test or a bench may take one: where it does not hold, it is not run.
 - **A name is still declared once.** Two items of one name are an error, whatever their conditions, and what differs from system to system is one function with a `comptime match`. Refused: a function for each system, as Kotlin's [`expect` and `actual`](https://kotlinlang.org/docs/multiplatform-expect-actual.html), by which a name has several places.
 - **A whole file is under the condition of its first line, `@when(target.os == Os.Windows) module`**, after its doc comment. Refused: a file's name, as Go's [`_windows.go`](https://pkg.go.dev/cmd/go#hdr-Build_constraints), a second way to say it; a list in the manifest, by which nothing in the file says so.
 - **No module stands inside a file.** Rust has `mod` in one to hold what a condition turns on, which here stands before each item. Refused, as a path in a `use` would no longer say which file.
@@ -1267,6 +1268,28 @@ fn update(w: &mut World)
 ```
 
 `hype test` runs each test in a process of its own, with all its cases; how, and what it prints, is in [the driver](../compiler/hype/driver/AGENTS.md#hype-test).
+
+A bench is `bench "a key is found" fn(bench: Bench) { }`, an item with the rules of a test: where it stands, its name, its effects, that every command checks it and no program holds it. `hype bench` alone runs it.
+
+```
+use std.bench.{Bench, hidden}
+
+bench "a key is found" fn(heap: Heap, bench: Bench) {
+    let map = filled(heap, 1000)
+    bench.run(|| map.get(&hidden(7_u32)))
+}
+
+bench "a list is sorted" fn(heap: Heap, bench: Bench) {
+    bench.run_on(|| shuffled(heap, 1000), |list| list.as_mut_slice().sort())
+}
+```
+
+- **The body prepares, and what `bench.run(|| …)` is given is timed.** What the closure returns counts as used, so the work stays. As Rust's [`Bencher::iter`](https://doc.rust-lang.org/nightly/unstable-book/library-features/test.html), and [MoonBit](https://docs.moonbitlang.com/en/latest/language/benchmarks.html), which has a call beside it for what stays. Refused: the whole body, by which what is prepared is timed; a loop, as Go's [`b.Loop()`](https://pkg.go.dev/testing#B.Loop), for which the compiler needs a rule about that loop. Cost: a parameter in each bench.
+- **`bench.run_on(make, job)` makes an input for each call, and gives it as a `&mut`.** Neither making nor ending one is timed. As [Divan](https://docs.rs/divan/latest/divan/struct.Bencher.html)'s. Refused: a clock that is stopped and started, as Go's, two readings a call; nothing, by which a list is sorted once and then found sorted. Cost: a second function, and memory for the inputs.
+- **A bench takes one `Bench`, and `heap: Heap` where it needs it**, and no values made by chance, as one name would have the times of many inputs. `run` and `run_on` take the `Bench` itself, so a second call does not compile. Refused: a `&mut Bench`, which the closure could not use too.
+- **What is timed does not wait**, as nothing waits in a plain closure. A bench may be an `async fn`, and wait as it prepares.
+- **`hidden(x)` is `x`, of which the compiler knows nothing**, so a call with a constant is not computed beforehand. It serves benches alone: no safety may rest on it, as with Rust's [`black_box`](https://doc.rust-lang.org/std/hint/fn.black_box.html).
+- **The tests and the benches of a module share their names**, so one name says one thing in a path. A bench takes no marker but `@when`, and `bench` is a word of the language where `test` is.
 
 - **There is one `assert`, and it looks into the comparison written in it**: `assert(a == b)` that does not hold prints ``assertion `left == right` failed`` and both values, each evaluated once, and lent rather than given away. It does so for `!=`, `<`, `<=`, `>` and `>=` too, of whatever has the operator, a float among them. A type with no `Show` is compared as well, and the panic names the type in the value's place, as a function of any `T` does that asks for no `Show`. Any other condition, an `&&` of comparisons among them, panics with `assertion failed`. Swift Testing's [`#expect`](https://developer.apple.com/documentation/testing/expectations) and [pytest](https://docs.pytest.org/en/stable/how-to/assert.html) do so. Refused: `assert_eq` and five functions like it for the other comparisons, as Rust and [`more-asserts`](https://docs.rs/more-asserts) have, where the shortest name says least and is reached for first; an error for a type with no `Show`, which leaves it a comparison no `assert` takes. Cost: the compiler knows what an `assert` holds, and two texts that differ by a space at the end look alike.
 

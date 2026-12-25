@@ -56,6 +56,9 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   calls are changed once all is built. Refused: a `comptime` constant that says so, as what is reached is known after the check; a
   key of the manifest, which a person must remember; the start of a thread as the backend's own instructions, a call of five
   functions for each processor.
+- **`Hidden` gives an address of which nothing is known, nor of what is there**, so what lies there is stored before it and read after,
+  as through a pointer that a call gave. It is one move in the machine code. Refused: a function that is never put in its caller's place, a call in
+  what a bench times.
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 

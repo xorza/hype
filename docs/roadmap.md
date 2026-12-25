@@ -10,15 +10,14 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what an editor and a debugger lack.
 
-1. **[`hype bench`](proposal-bench.md)**, benches written as tests are and compared with an older build. The next ones are measured by it.
-2. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
-3. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
-4. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
+1. **[`Simd[T, N]`](proposal-simd.md)**, several numbers in one value on every target.
+2. **[`f16`](proposal-f16.md)**, a float of 16 bits. Its vectors take `Simd`.
+3. **[`hype.crypto` and `hype.tls`](proposal-crypto-and-tls.md)**, cryptography translated from Go and TLS from rustls, in a repository of their own.
     AES takes `Simd`.
-5. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
-6. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
+4. **[`hype.http`](proposal-http.md)**, a client and a server of HTTP/1.1 and 2. After TLS.
+5. **[The language server offers to write what is missing, and refactorings](proposal-language-server-actions.md)**, and finds a name in the whole
     workspace.
-7. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
+6. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**. The file of its own that they go to comes [before the first
     release](release-roadmap.md#before-it).
 
 ## Decisions
@@ -57,6 +56,12 @@ Taken as the items were built, where their proposals left them open.
 - **A test with no `@cases` that fails by its random numbers is not made smaller**: it runs once by what its author wrote.
 - **A request to stop on macOS** has a handler that does nothing, where the proposal had the signal ignored: a child would be started with it
   ignored.
+
+- **The tests and the benches of a module share their names**, which the proposal for benches left open.
+- **A bench that takes no `Bench` is an error of `hype check`**, where the proposal had it fail as it ran. One that never calls `run` still does.
+- **The compiler in Rust leaves out `std.bench`, as any file with a `bench`**, where the proposal had it know the names that are declared there. So
+  `core` has no benches, and a file of `std` that the reference needs has none: they stand in `std.bench`.
+- **A turn has 1,000 runs at most, and its two tenths of a second count what `run_on` takes to make its inputs**, where the proposal bounded neither.
 
 ## Not planned
 

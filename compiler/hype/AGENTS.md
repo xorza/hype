@@ -47,7 +47,7 @@ The compiler a user runs, with every tool of the language. What a program may wr
   `pins` that it does not check them. So the packages of this repository name each other, and `std`, by `path`.
 - **[The formatter](fmt/AGENTS.md) and [the debug info](link/AGENTS.md) are here alone**, so no second one says
   what they give: `cargo gate-self` holds them to the cases and to what reads them.
-- **`run` and `test` are here alone, and `interpret` the reference's**, as it tests a backend. The tests of a package
+- **`run`, `test` and `bench` are here alone, and `interpret` the reference's**, as it tests a backend. The tests of a package
   are made by both, so `check --dump mir` holds what an executable of them starts at.
 - **`fmt --stdin` tells a manifest from a module by what parses.** A text of comments alone is both, and is written
   alike. Where neither parses, the errors are of the one that got further, a module's where they are even, and name

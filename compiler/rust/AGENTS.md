@@ -45,7 +45,7 @@ Decisions:
 - **A module has the name of its twin in Hype**, so `comptime_value`, `used_effect` and `effect_uses`, as `comptime`, `effect`
   and `uses` are keywords there.
 - **It leaves out of its package each file that holds what the compiler in Hype alone checks**, one of the words `async`
-  and `await`, an `extern` with a library's name, a variable of a library, a function that C calls or its type, the `@cases` of a test, told from the
+  and `await`, an `extern` with a library's name, a variable of a library, a function that C calls or its type, the `@cases` of a test, a `bench`, told from the
   tokens, and with it the modules in its folder, as rustc's library hid what the last compiler lacked behind
   [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html). So
   `std` is one package. Refused: a package of such files, to which `std` would export how it asks the system; an older
