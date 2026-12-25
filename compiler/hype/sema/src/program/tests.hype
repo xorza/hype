@@ -46,7 +46,7 @@ pub fn rendered(program: &Program) -> String {
 
 /// Holds a program of one module, checked within `limits`, to its errors.
 fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
-    let (program: mut program, package:) = empty_program(heap)
+    (mut program:, let package:) = empty_program(heap)
     program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
     program.check_into(limits)
     assert(rendered(&program).as_str() == expected)

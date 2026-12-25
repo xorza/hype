@@ -5,6 +5,7 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
+use names.binding_word
 use rewrite.{Piece, Rewrite}
 use selected.{Selected, free_name}
 use sema.code.Code
@@ -380,33 +381,21 @@ impl Taken {
         let heap = self.program.heap
         let outputs = &self.apart.outputs
         if outputs.len() == 1 {
-            out.push(
-                self.word(match outputs[0].mutability {
-                    .Shared => "let ",
-                    .Mutable => "mut ",
-                }),
-            )
+            out.push(self.word(binding_word(outputs[0].mutability)))
             out.push(self.kept(self.token(outputs[0].token)))
             out.push(self.word(" = "))
         } else if outputs.len() > 1 {
-            out.push(self.word("let ("))
+            // One word before the brackets where it is the same of all.
+            let first = outputs[0].mutability
+            let is_one = outputs.iter().all(|one| one.mutability == first)
+            out.push(self.word(if is_one { binding_word(first) } else { "" }))
+            out.push(self.word("("))
             for nth in 0..outputs.len() {
-                let name = self.token(outputs[nth].token)
+                let word = if is_one { "" } else { binding_word(outputs[nth].mutability) }
                 out.push(self.word(if nth == 0 { "" } else { ", " }))
-                match outputs[nth].mutability {
-                    .Shared => {
-                        out.push(self.kept(name))
-                        out.push(self.word(":"))
-                    },
-                    .Mutable => {
-                        out.push(
-                            Piece.Text(
-                                String.from(heap, "${self.text_of(outputs[nth].token)}: mut "),
-                            ),
-                        )
-                        out.push(self.kept(name))
-                    },
-                }
+                out.push(self.word(word))
+                out.push(self.kept(self.token(outputs[nth].token)))
+                out.push(self.word(":"))
             }
             out.push(self.word(") = "))
         }

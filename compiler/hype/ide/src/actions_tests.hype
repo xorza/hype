@@ -311,8 +311,44 @@ test "what else is missing is written" fn(heap: Heap) {
         (
             text: "use shapes.Name\nfn f(o: Name) { let Name(a:) = o\n    ‹a = true }\n",
             title: "Declare `a` by `mut`",
+            written: "use shapes.Name\nfn f(o: Name) {\n    mut Name(a:) = o\n    a = true\n}\n",
+        ),
+        // Of several names one changes, and the word before the brackets is of them all.
+        (
+            text:
+                "struct P { x: u8, y: u8, z: u8 }\nfn f(p: P) { let P(x:, y: b, z:) = p\n    ‹b = 1 }\n",
+            title: "Declare `b` by `mut`",
             written:
-                "use shapes.Name\nfn f(o: Name) {\n    let Name(a: mut a) = o\n    a = true\n}\n",
+                "struct P { x: u8, y: u8, z: u8 }\nfn f(p: P) {\n    P(let x:, y: mut b, let z:) = p\n    b = 1\n}\n",
+        ),
+        (
+            text:
+                "struct P { x: u8, y: u8 }\nfn f(p: P) { (left: let (a:, b:), let c:) = (left: (a: 1_u8, b: 2_u8), c: p)\n    ‹b = 1 }\n",
+            title: "Declare `b` by `mut`",
+            written:
+                "struct P { x: u8, y: u8 }\nfn f(p: P) {\n    (left: (let a:, mut b:), let c:) = (left: (a: 1_u8, b: 2_u8), c: p)\n    b = 1\n}\n",
+        ),
+        // Both sides of a `|` have the word.
+        (
+            text:
+                "enum E { A(x: u8, y: u8), B(x: u8, y: u8) }\nfn f(e: E) { let E.A(x:, y:) | E.B(x:, y:) = e\n    ‹x = y }\n",
+            title: "Declare `x` by `mut`",
+            written:
+                "enum E { A(x: u8, y: u8), B(x: u8, y: u8) }\nfn f(e: E) {\n    E.A(mut x:, let y:) | E.B(mut x:, let y:) = e\n    x = y\n}\n",
+        ),
+        // One with its own word.
+        (
+            text:
+                "struct P { x: u8, y: u8 }\nfn f(p: P) { P(let x:, mut y:) = p\n    y = x\n    ‹x = y }\n",
+            title: "Declare `x` by `mut`",
+            written:
+                "struct P { x: u8, y: u8 }\nfn f(p: P) {\n    P(mut x:, mut y:) = p\n    y = x\n    x = y\n}\n",
+        ),
+        (
+            text: "struct P { x: u8 }\nfn f(p: P) { match p { P(x:) => { ‹x = 1 } } }\n",
+            title: "Declare `x` by `mut`",
+            written:
+                "struct P { x: u8 }\nfn f(p: P) {\n    match p {\n        P(mut x:) => { x = 1 },\n    }\n}\n",
         ),
     ]
     for case in &cases {
@@ -333,6 +369,7 @@ test "what else is missing is written" fn(heap: Heap) {
         "use shapes.Area\n@derive(‹Area) struct S { }\n",
         // A name for a part of what is lent, and that of an error.
         "fn f(o: &Option[u8]) { if o is Some(n) { ‹n = &2 } }\n",
+        "struct P { x: u8, y: u8 }\nfn f(p: &P) { let P(x:, y:) = p\n    ‹x = y }\n",
         "fn f(o: Result[u8, u8]) -> u8 { o catch e { ‹e = 2\n    e } }\n",
         // A type alone.
         "struct S { }\ntrait T { type Of }\nimpl ‹T for S { }\n",

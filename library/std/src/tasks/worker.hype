@@ -152,7 +152,7 @@ impl Worker {
                     }
                     return task
                 }
-                let (taken: mut taken, is_more:) = (*scheduler).steal(worker)
+                (mut taken:, let is_more:) = (*scheduler).steal(worker)
                 if taken.pop() is Some(task) {
                     let is_more = is_more || !taken.is_empty()
                     (*worker).queue.lock(|queue| unsafe { queue.append(&mut taken) })

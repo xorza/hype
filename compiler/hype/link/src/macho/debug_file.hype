@@ -116,7 +116,7 @@ pub(parent) fn write(
     for section in &debug {
         debug_len += section.bytes.len()
     }
-    let Symbols(table: mut table, names: mut names) = Symbols.new(heap)
+    mut Symbols(table:, names:) = Symbols.new(heap)
     for function in &object.functions {
         table.put_u32(names.len())
         // Local, and in the first section, `__text`.

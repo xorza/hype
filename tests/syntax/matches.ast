@@ -69,6 +69,15 @@ File
                           value: Name a
                         Rest ..
                   value: Int 3
+                Arm
+                  patterns:
+                    Tuple
+                      fields:
+                        Labeled name=a
+                          value: MutBind name=a
+                        Labeled name=b
+                          value: Name b
+                  value: Int 4
           Match
             scrutinees:
               Name x

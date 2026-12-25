@@ -43,6 +43,22 @@ main.tuples() -> i32
         max: Binding hi: i32
         min: Binding min: i32
       Binding r: (max: i32, min: i32)
+    Let: (max: i32, min: i32)
+      Tuple: (max: i32, min: i32)
+        max: Binding mut max: i32
+        min: Wild: i32
+      Binding r: (max: i32, min: i32)
+    Let: (max: i32, min: i32)
+      Tuple: (max: i32, min: i32)
+        max: Binding mut top: i32
+        min: Binding low: i32
+      Binding r: (max: i32, min: i32)
+    Assign Add: ()
+      Binding max: i32
+      Binding low: i32
+    Assign Add: ()
+      Binding top: i32
+      Binding max: i32
     Let nothing: ()
       Literal (): ()
     Let seven: u8
@@ -51,9 +67,11 @@ main.tuples() -> i32
     value: Add: i32
       Add: i32
         Add: i32
-          Call sum: i32
-            Binding ba: (a: i32, b: bool)
-          Field min: i32
-            Binding r: (max: i32, min: i32)
-        Binding min: i32
-      Binding hi: i32
+          Add: i32
+            Call sum: i32
+              Binding ba: (a: i32, b: bool)
+            Field min: i32
+              Binding r: (max: i32, min: i32)
+          Binding min: i32
+        Binding hi: i32
+      Binding top: i32

@@ -19,6 +19,7 @@ fn assign(count: i32, mut total: i32) {
     a + a = 8
     make() = make()
     invalid() = make()
+    (a:, p:) = q
     (q.y) = 9
     assign = 10_i32
 }

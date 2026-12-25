@@ -2,13 +2,14 @@
 
 use ast.Unreadable
 use core.cmp.{Eq, Ord}
+use core.mem.replace
 use core.panic.panic
 use error.{Expected, SyntaxErrorKind}
 use node.{
-    Asyncness, BinaryOp, Capture, NO_NODES, Node, NodeId, NodeList, RangeLimits, UnaryOp,
-    Visibility,
+    Asyncness, BinaryOp, Capture, Mutability, NO_NODES, Node, NodeId, NodeList, RangeLimits,
+    UnaryOp, Visibility,
 }
-use parser.{Body, Marks, Parser, UsesOf}
+use parser.{Body, Marks, Naming, Parser, UsesOf}
 use power.{ASSIGNMENT, BIT_OR, COMPARISON, ELSE, PREFIX, Power, RANGE}
 use token.{TokenId, TokenKind}
 
@@ -56,18 +57,21 @@ pub(parent) fn statement(parser: &mut Parser) -> NodeId {
     }
     let start = parser.pos()
     match parser.kind() {
-        .KwLet => {
-            parser.skip()
-            if parser.at(TokenKind.KwMut) {
+        .KwLet | .KwMut => {
+            mut word_at = start
+            mut word = parser.binding_word()
+            if word == Mutability.Shared && parser.at(TokenKind.KwMut) {
                 parser.error(SyntaxErrorKind.LetMut)
+                word_at = parser.pos()
+                word = parser.binding_word()
             }
-            let pattern = pattern(parser)
+            let pattern = covered(parser, word_at, word, pattern) else {
+                return parser.error_line(start)
+            }
             binding(parser, start, pattern)
         },
-        .KwMut => {
-            parser.skip()
-            let name = parser.name() else { return parser.error_line(start) }
-            let pattern = parser.finish(start, Node.MutBind(name))
+        _ if at_worded_pattern(parser) => {
+            let pattern = naming_by(parser, Naming.Each, pattern)
             binding(parser, start, pattern)
         },
         .KwComptime => {
@@ -89,7 +93,98 @@ pub(parent) fn statement(parser: &mut Parser) -> NodeId {
     }
 }
 
-/// `: ty = value`, after the pattern of a `let` or the name of a `mut`.
+/// What stands after `word`, which is at `word_at`: a name, or a pattern each name of which it is
+/// the word of, read by `read`.
+fn covered(
+    parser: &mut Parser,
+    word_at: usize,
+    word: Mutability,
+    read: &fn(&mut Parser) -> NodeId,
+) -> Option[NodeId] {
+    let has_brackets = match parser.kind() {
+        .LParen | .Dot => true,
+        .Ident => parser.nth(1) is .LParen | .LBracket | .Dot,
+        _ => false,
+    }
+    if word == Mutability.Mutable && !has_brackets {
+        let name = parser.name()?
+        return parser.finish(word_at, Node.MutBind(name))
+    }
+    Some(naming_by(parser, Naming.Covered(word), read))
+}
+
+fn naming_by[T](parser: &mut Parser, naming: Naming, read: &fn(&mut Parser) -> T) -> T {
+    let around = replace(&mut parser.naming, naming)
+    let read = read(parser)
+    parser.naming = around
+    read
+}
+
+/// Whether a pattern before its `=` is next, whose names have a word each: a `let` or a `mut` in
+/// the brackets tells it from a call.
+fn at_worded_pattern(parser: &Parser) -> bool {
+    if !(parser.kind() is .Ident | .LParen) {
+        return false
+    }
+    mut depth = 0_usize
+    mut has_word = false
+    mut before = TokenKind.Newline
+    mut n = 0_usize
+    loop {
+        let kind = parser.nth(n)
+        match kind {
+            .LParen | .LBracket => { depth += 1 },
+            .RParen | .RBracket if depth > 0 => { depth -= 1 },
+            .Eq | .Colon if depth == 0 => return has_word,
+            .Ident | .Dot | .Pipe => { },
+            // No pattern has a block, so each token is passed once.
+            .LBrace | .RBrace | .Eof => return false,
+            _ if depth == 0 => return false,
+            .KwLet => { has_word = true },
+            .KwMut if !(before is .Amp | .AmpAmp | .Star) => { has_word = true },
+            _ => { },
+        }
+        before = kind
+        n += 1
+    }
+}
+
+/// Whether a name that a pattern of a statement binds is next, and no type or variant: of those
+/// `None` alone stands with nothing around it.
+fn at_new_name(parser: &Parser) -> bool {
+    !(parser.naming is .Pattern) &&
+        parser.at(TokenKind.Ident) &&
+        parser.nth(1) is .Comma | .RParen | .Pipe &&
+        parser.word(parser.pos()) != "None"
+}
+
+/// The name at `name`, just read, which has no word of its own.
+fn new_name(parser: &mut Parser, name: TokenId) -> NodeId {
+    let node = match parser.naming {
+        .Covered(.Mutable) => Node.MutBind(name),
+        .Covered(.Shared) | .Pattern => Node.Name,
+        .Each => {
+            parser.error_at(name, SyntaxErrorKind.NameWithoutWord)
+            Node.Name
+        },
+    }
+    parser.finish(name.index(), node)
+}
+
+/// Whether the word of a name is next: a `let` is one in a statement alone.
+fn at_own_word(parser: &Parser) -> bool {
+    parser.at(TokenKind.KwMut) || parser.at(TokenKind.KwLet) && !(parser.naming is .Pattern)
+}
+
+/// Takes the word of a name, or of the brackets after it.
+fn own_word(parser: &mut Parser) -> Mutability {
+    if parser.naming is .Covered(_) {
+        parser.error(SyntaxErrorKind.SecondWord)
+    }
+    parser.binding_word()
+}
+
+/// `: ty = value`, after the pattern of a statement.
 fn binding(parser: &mut Parser, start: usize, pattern: NodeId) -> NodeId {
     let ty = parser.ty_after(TokenKind.Colon)
     parser.expect(TokenKind.Eq).drop()
@@ -365,7 +460,11 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
             .LBracket => {
                 parser.refuse_empty(TokenKind.RBracket, SyntaxErrorKind.EmptyBrackets)
                 parser.skip()
-                let args = parser.comma_list(TokenKind.RBracket, index_argument)
+                let args = naming_by(
+                    parser,
+                    Naming.Pattern,
+                    |parser| parser.comma_list(TokenKind.RBracket, index_argument),
+                )
                 Node.Bracket(base: node, args:)
             },
             .Dot => {
@@ -420,12 +519,22 @@ fn argument(parser: &mut Parser) -> NodeId {
     if parser.at(TokenKind.DotDot) && ends_argument(parser.nth(1)) {
         return word(parser, Node.Rest)
     }
+    if at_own_word(parser) &&
+            parser.nth(1) == TokenKind.Ident &&
+            parser.nth(2) == TokenKind.Colon &&
+            ends_argument(parser.nth(3)) {
+        let word = own_word(parser)
+        let name = parser.bump()
+        let value = naming_by(parser, Naming.Covered(word), |parser| new_name(parser, name))
+        parser.skip()
+        return parser.finish(start, Node.Labeled(name:, value:))
+    }
     if !parser.at(TokenKind.Ident) || parser.nth(1) != TokenKind.Colon {
         return expression(parser)
     }
     let name = parser.bump()
     let value = if ends_argument(parser.nth(1)) {
-        let value = parser.finish(start, Node.Name)
+        let value = new_name(parser, name)
         parser.skip()
         value
     } else {
@@ -448,6 +557,10 @@ fn primary(parser: &mut Parser) -> NodeId {
         return parser.finish(start, Node.VariantName(name))
     }
     match parser.kind() {
+        .Ident if at_new_name(parser) => {
+            let name = parser.bump()
+            new_name(parser, name)
+        },
         .Ident => word(parser, Node.Name),
         .Underscore => word(parser, Node.Wildcard),
         .Int => word(parser, Node.Int),
@@ -510,10 +623,19 @@ fn primary(parser: &mut Parser) -> NodeId {
             let value = binary(parser, ELSE)
             parser.finish(start, Node.Fail(value))
         },
-        .KwMut => {
+        .KwMut if parser.naming is .Pattern => {
             parser.skip()
             let name = parser.name() else { return parser.finish(start, Node.Error) }
             parser.finish(start, Node.MutBind(name))
+        },
+        .KwMut | .KwLet if !(parser.naming is .Pattern) => {
+            let word = own_word(parser)
+            parser.nested(
+                |parser| covered(parser, start, word, postfix) else parser.finish(
+                    start,
+                    Node.Error,
+                ),
+            )
         },
         _ => {
             parser.expected(Expected.Expression)

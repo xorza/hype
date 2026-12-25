@@ -2501,12 +2501,20 @@
             "named": true
           },
           {
+            "type": "let",
+            "named": false
+          },
+          {
             "type": "loop",
             "named": true
           },
           {
             "type": "match",
             "named": true
+          },
+          {
+            "type": "mut",
+            "named": false
           },
           {
             "type": "mut_bind",
@@ -9109,7 +9117,7 @@
         ]
       },
       "value": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
@@ -9209,12 +9217,20 @@
             "named": true
           },
           {
+            "type": "let",
+            "named": false
+          },
+          {
             "type": "loop",
             "named": true
           },
           {
             "type": "match",
             "named": true
+          },
+          {
+            "type": "mut",
+            "named": false
           },
           {
             "type": "mut_bind",
@@ -9289,7 +9305,7 @@
     "named": true,
     "fields": {
       "pattern": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -9381,12 +9397,20 @@
             "named": true
           },
           {
+            "type": "let",
+            "named": false
+          },
+          {
             "type": "loop",
             "named": true
           },
           {
             "type": "match",
             "named": true
+          },
+          {
+            "type": "mut",
+            "named": false
           },
           {
             "type": "mut_bind",
@@ -12112,12 +12136,20 @@
             "named": true
           },
           {
+            "type": "let",
+            "named": false
+          },
+          {
             "type": "loop",
             "named": true
           },
           {
             "type": "match",
             "named": true
+          },
+          {
+            "type": "mut",
+            "named": false
           },
           {
             "type": "mut_bind",

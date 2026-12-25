@@ -140,10 +140,16 @@ impl Formatter {
         }
     }
 
-    /// Goes past a value that its field's name stands for.
-    pub fn skip_name(self: &mut Self) {
-        assert(self.kind() == TokenKind.Ident)
+    /// Goes past a token of `kind` that what is written before it stands for.
+    pub fn skip(self: &mut Self, kind: TokenKind) {
+        assert(self.kind() == kind)
         self.reach(self.next.index() + 1)
+    }
+
+    /// Writes the word that a name of a pattern has, or the brackets around several.
+    pub fn binding_word(self: &mut Self) {
+        self.eat_word(TokenKind.KwLet)
+        self.eat_word(TokenKind.KwMut)
     }
 
     pub fn space(self: &mut Self) {

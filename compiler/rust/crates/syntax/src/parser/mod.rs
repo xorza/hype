@@ -36,6 +36,7 @@ pub(crate) struct Parser<'a> {
     block_end: u32,
     unclosed: Unclosed,
     limit: Limit,
+    naming: Naming,
     /// Where the last item with a `{` that nothing closes was left.
     cut_at: Option<u32>,
 }
@@ -81,6 +82,17 @@ pub(super) enum UsesOf {
     FnType,
 }
 
+/// What says whether a name that a pattern binds changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Naming {
+    /// A `mut` before it, or none: the pattern is no statement's.
+    Pattern,
+    /// The word before the brackets that it stands in.
+    Covered(Mutability),
+    /// The word before it, which it has.
+    Each,
+}
+
 /// What stands between the braces of an `if` or a `for`.
 #[derive(Clone, Copy)]
 pub(super) enum Body {
@@ -120,6 +132,7 @@ impl<'a> Parser<'a> {
             block_end: u32::MAX,
             unclosed: Unclosed::default(),
             limit,
+            naming: Naming::Pattern,
             cut_at: None,
         }
     }
@@ -820,14 +833,20 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
-    fn extern_let(&mut self, start: u32, marks: Marks, words: Words) -> NodeId {
-        let mutability = if self.at(T::KwMut) {
+    /// Takes `let` or `mut`, the next token.
+    fn binding_word(&mut self) -> Mutability {
+        let word = if self.at(T::KwMut) {
             Mutability::Mutable
         } else {
             Mutability::Shared
         };
         self.bump();
+        word
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(&mut self, start: u32, marks: Marks, words: Words) -> NodeId {
+        let mutability = self.binding_word();
         let Some(name) = self.name() else {
             return self.error_line(start);
         };

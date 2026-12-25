@@ -49,6 +49,7 @@ pub struct Parser {
     broken: Vec[Span],
     unclosed: Unclosed,
     limit: Limit,
+    pub naming: Naming,
     /// Where the last item with a `{` that nothing closes was left.
     cut_at: Option[usize],
 }
@@ -93,6 +94,17 @@ pub enum UsesOf {
     FnType,
 }
 
+/// What says whether a name that a pattern binds changes.
+@derive(Copy)
+pub enum Naming {
+    /// A `mut` before it, or none: the pattern is no statement's.
+    Pattern,
+    /// The word before the brackets that it stands in.
+    Covered(word: Mutability),
+    /// The word before it, which it has.
+    Each,
+}
+
 /// What stands between the braces of an `if` or a `for`.
 @derive(Copy)
 pub enum Body {
@@ -129,6 +141,7 @@ impl Parser {
             broken: Vec.new(heap),
             unclosed: Unclosed.new(heap),
             limit:,
+            naming: Naming.Pattern,
             cut_at: None,
         )
     }
@@ -749,7 +762,7 @@ impl Parser {
         self.at(TokenKind.Ident) && self.word(self.pos) == word
     }
 
-    fn word(self: &Self, token: usize) -> &Str {
+    pub fn word(self: &Self, token: usize) -> &Str {
         token_text(self.ast.tokens(), self.text, TokenId.new(token))
     }
 
@@ -930,14 +943,18 @@ impl Parser {
         }
     }
 
-    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
-    fn extern_let(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {
-        let mutability = if self.at(TokenKind.KwMut) {
-            Mutability.Mutable
-        } else {
-            Mutability.Shared
+    /// Takes `let` or `mut`, the next token.
+    pub fn binding_word(self: &mut Self) -> Mutability {
+        if self.eat(TokenKind.KwMut) {
+            return Mutability.Mutable
         }
         self.skip()
+        Mutability.Shared
+    }
+
+    /// `let name: T` or `mut name: T`, a variable of a library, after its `words`.
+    fn extern_let(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {
+        let mutability = self.binding_word()
         let name = self.name() else { return self.error_line(start) }
         self.expect(TokenKind.Colon).drop()
         let ty = expression.ty(self)

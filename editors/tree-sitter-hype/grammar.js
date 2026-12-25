@@ -492,17 +492,23 @@ module.exports = grammar({
 
     _statement: ($) => choice($.let, $.comptime_let, $.defer, $._expression),
 
-    // Above an expression that starts with `mut name`: a statement that does is a binding.
+    // Above an expression that starts with `mut name`, and above an assignment to what holds
+    // values, which is none: a statement that does is a binding.
     let: ($) =>
       prec(
         1,
         seq(
-          choice(seq("let", field("pattern", $._operand)), field("pattern", $.mut_bind)),
+          field("pattern", choice($._worded, $.mut_bind, $._split)),
           optional(seq(":", field("ty", $._operand))),
           "=",
           field("value", $._expression),
         ),
       ),
+
+    // A pattern after the word of each name in it, `mut` before a name alone being a `mut_bind`.
+    _worded: ($) => choice(seq("let", $._operand), seq("mut", $._split)),
+
+    _split: ($) => prec(1, choice($.tuple, $.call, $.binary)),
 
     comptime_let: ($) => comptimeBinding($),
 
@@ -662,10 +668,19 @@ module.exports = grammar({
 
     try: ($) => prec(POWER.POSTFIX, seq(field("value", $._postfix), "?")),
 
-    _argument: ($) => choice($.labeled, $.rest, $._expression),
+    _argument: ($) => choice($.labeled, $.rest, $._worded, $._expression),
 
     // `x:` alone is short for `x: x`, whose value the compiler's tree has at the same token.
-    labeled: ($) => seq(field("name", $.name), ":", optional(field("value", $._expression))),
+    // `mut x:` is short for `x: mut x`.
+    labeled: ($) =>
+      choice(
+        seq(
+          field("name", $.name),
+          ":",
+          optional(field("value", choice($._worded, $._expression))),
+        ),
+        seq(choice("let", "mut"), field("name", $.name), ":"),
+      ),
 
     rest: (_) => "..",
 
@@ -715,7 +730,7 @@ module.exports = grammar({
             field("fields", choice($.labeled, $.rest)),
             repeat(seq(",", field("fields", $._argument))),
           ),
-          seq(field("fields", $._expression), repeat1(seq(",", field("fields", $._argument)))),
+          seq(field("fields", choice($._worded, $._expression)), repeat1(seq(",", field("fields", $._argument)))),
         ),
         optional(","),
         ")",

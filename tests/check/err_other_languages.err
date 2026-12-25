@@ -1,27 +1,30 @@
 src/main.hype:12:27: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
     let Some(a) = find(1) else { return 0 }
                           ^^^^
-src/main.hype:13:23: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
+src/main.hype:13:30: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
+    Some(mut also) = find(1) else { return 0 }
+                             ^^^^
+src/main.hype:14:23: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
     let .On(b) = mode else { return 0 }
                       ^^^^
-src/main.hype:14:40: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
+src/main.hype:15:40: error: this `else` is for the `None` of an `Option`, as `(x else y)`, and not for what the pattern does not match, which an `if … is` or a `match` tests for
     let Mode.On(c) | Mode.On(c) = mode else { return 0 }
                                        ^^^^
-src/main.hype:26:17: error: expected `Result[(), Mode]`, found `()`: `return ()` gives one
+src/main.hype:27:17: error: expected `Result[(), Mode]`, found `()`: `return ()` gives one
     if n == 0 { return }
                 ^^^^^^
-src/main.hype:31:27: error: expected `Option[()]`, found `()`: `return ()` gives one
+src/main.hype:32:27: error: expected `Option[()]`, found `()`: `return ()` gives one
 fn seen() -> Option[()] { return }
                           ^^^^^^
-src/main.hype:33:36: error: expected `Result[i32, Mode]`, found `()`
+src/main.hype:34:36: error: expected `Result[i32, Mode]`, found `()`
 fn number() -> Result[i32, Mode] { return }
                                    ^^^^^^
-src/main.hype:36:18: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
+src/main.hype:37:18: error: `?` cannot leave a deferred call, which runs as its block ends: a call whose error is returned is made before
     defer save(2)?
                  ^
-src/main.hype:44:16: error: expected `&Str`, found `Fmt`, whose text `String.from` makes
+src/main.hype:45:16: error: expected `&Str`, found `Fmt`, whose text `String.from` makes
     takes_text("at ${n}")
                ^^^^^^^^^
-src/main.hype:45:24: error: expected `String[Heap]`, found `Fmt`, whose text `String.from` makes
+src/main.hype:46:24: error: expected `String[Heap]`, found `Fmt`, whose text `String.from` makes
     let kept: String = "at ${n}"
                        ^^^^^^^^^

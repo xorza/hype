@@ -99,7 +99,23 @@ fn more() -> i32 {
             a_long_value_to_compare_with_it(c, d, e, f, g, h, i) {
         f()
     }
-    let Point(x:, y: mut y, ..) = Point(x:, y: y.x) // short
+    Point(let x:, mut y:, ..) = Point(x:, y: y.x) // short
+    mut Point(x:, y: z) = p
+    let (a: b, c:) = p
+    (let x:, mut y:): Pair = p
+    (left: mut (x:, y:), right: let z, mut w:) = p
+    shapes.Point[i32](mut x, ..) = p
+    (
+        x: // of the value
+            mut x,
+        let y:, // after it
+    ) = p
+    (first: mut a_name_of_a_long_first_part, second: let a_name_of_a_long_second_part, mut third:) =
+        p
+    match p {
+        Point(mut x:, y:) => x,
+        (mut x:, ..) => x,
+    }
     let Point(
         x: // of the value
             x,

@@ -1,11 +1,14 @@
+use core::mem;
+
 use collections::Id;
 
 use crate::error::{Expected, SyntaxErrorKind};
 use crate::node::{
-    Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, RangeLimits, UnaryOp, Visibility,
+    Asyncness, BinaryOp, Capture, Mutability, Node, NodeId, NodeList, RangeLimits, UnaryOp,
+    Visibility,
 };
-use crate::parser::{Body, Marks, Parser, UsesOf};
-use crate::token::TokenKind as T;
+use crate::parser::{Body, Marks, Naming, Parser, UsesOf};
+use crate::token::{TokenId, TokenKind as T};
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
 /// assignment and the ranges.
@@ -92,20 +95,21 @@ impl Parser<'_> {
                 self.error(SyntaxErrorKind::ItemInBody);
                 self.item()
             }
-            T::KwLet => {
-                self.bump();
-                if self.at(T::KwMut) {
+            T::KwLet | T::KwMut => {
+                let mut word_at = start;
+                let mut word = self.binding_word();
+                if word == Mutability::Shared && self.at(T::KwMut) {
                     self.error(SyntaxErrorKind::LetMut);
+                    word_at = self.pos;
+                    word = self.binding_word();
                 }
-                let pattern = self.pattern();
-                self.binding(start, pattern)
-            }
-            T::KwMut => {
-                self.bump();
-                let Some(name) = self.name() else {
+                let Some(pattern) = self.covered(word_at, word, Self::pattern) else {
                     return self.error_line(start);
                 };
-                let pattern = self.finish(start, Node::MutBind { name });
+                self.binding(start, pattern)
+            }
+            _ if self.at_worded_pattern() => {
+                let pattern = self.naming_by(Naming::Each, Self::pattern);
                 self.binding(start, pattern)
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor | T::KwMatch) => {
@@ -125,7 +129,97 @@ impl Parser<'_> {
         }
     }
 
-    /// `: ty = value`, after the pattern of a `let` or the name of a `mut`.
+    /// What stands after `word`, which is at `word_at`: a name, or a pattern each name of which it
+    /// is the word of, read by `read`.
+    fn covered(
+        &mut self,
+        word_at: u32,
+        word: Mutability,
+        read: fn(&mut Self) -> NodeId,
+    ) -> Option<NodeId> {
+        let has_brackets = match self.kind() {
+            T::LParen | T::Dot => true,
+            T::Ident => matches!(self.nth(1), T::LParen | T::LBracket | T::Dot),
+            _ => false,
+        };
+        if word == Mutability::Mutable && !has_brackets {
+            let name = self.name()?;
+            return Some(self.finish(word_at, Node::MutBind { name }));
+        }
+        Some(self.naming_by(Naming::Covered(word), read))
+    }
+
+    fn naming_by<T>(&mut self, naming: Naming, read: impl FnOnce(&mut Self) -> T) -> T {
+        let around = mem::replace(&mut self.naming, naming);
+        let read = read(self);
+        self.naming = around;
+        read
+    }
+
+    /// Whether a pattern before its `=` is next, whose names have a word each: a `let` or a `mut`
+    /// in the brackets tells it from a call.
+    fn at_worded_pattern(&self) -> bool {
+        if !matches!(self.kind(), T::Ident | T::LParen) {
+            return false;
+        }
+        let mut depth = 0_u32;
+        let mut has_word = false;
+        let mut before = T::Newline;
+        for n in 0.. {
+            let kind = self.nth(n);
+            match kind {
+                T::LParen | T::LBracket => depth += 1,
+                T::RParen | T::RBracket if depth > 0 => depth -= 1,
+                T::Eq | T::Colon if depth == 0 => return has_word,
+                T::Ident | T::Dot | T::Pipe => {}
+                // No pattern has a block, so each token is passed once.
+                T::LBrace | T::RBrace | T::Eof => return false,
+                _ if depth == 0 => return false,
+                T::KwLet => has_word = true,
+                T::KwMut if !matches!(before, T::Amp | T::AmpAmp | T::Star) => has_word = true,
+                _ => {}
+            }
+            before = kind;
+        }
+        unreachable!("the tokens end with `Eof`");
+    }
+
+    /// Whether a name that a pattern of a statement binds is next, and no type or variant: of those
+    /// `None` alone stands with nothing around it.
+    fn at_new_name(&self) -> bool {
+        self.naming != Naming::Pattern
+            && self.at(T::Ident)
+            && matches!(self.nth(1), T::Comma | T::RParen | T::Pipe)
+            && self.word(self.pos) != "None"
+    }
+
+    /// The name at `name`, just read, which has no word of its own.
+    fn new_name(&mut self, name: TokenId) -> NodeId {
+        let node = match self.naming {
+            Naming::Covered(Mutability::Mutable) => Node::MutBind { name },
+            Naming::Covered(Mutability::Shared) | Naming::Pattern => Node::Name,
+            Naming::Each => {
+                self.error_at(name, SyntaxErrorKind::NameWithoutWord);
+                Node::Name
+            }
+        };
+        self.finish(name.index(), node)
+    }
+
+    /// Whether the word of a name is next: a `let` is one in a statement alone.
+    fn at_own_word(&self) -> bool {
+        self.at(T::KwMut) || self.at(T::KwLet) && self.naming != Naming::Pattern
+    }
+
+    /// Takes the word of a name, or of the brackets after it.
+    fn own_word(&mut self) -> Mutability {
+        if matches!(self.naming, Naming::Covered(_)) {
+            self.error(SyntaxErrorKind::SecondWord);
+        }
+        self.binding_word()
+    }
+
+    /// `: ty = value`, after the pattern of a statement.
     fn binding(&mut self, start: u32, pattern: NodeId) -> NodeId {
         let ty = self.eat(T::Colon).then(|| self.ty());
         self.expect(T::Eq);
@@ -476,7 +570,9 @@ impl Parser<'_> {
                 T::LBracket => {
                     self.refuse_empty(T::RBracket, SyntaxErrorKind::EmptyBrackets);
                     self.bump();
-                    let args = self.comma_list(T::RBracket, Self::index_argument);
+                    let args = self.naming_by(Naming::Pattern, |parser| {
+                        parser.comma_list(T::RBracket, Self::index_argument)
+                    });
                     Node::Bracket { base: node, args }
                 }
                 T::Dot => {
@@ -533,12 +629,23 @@ impl Parser<'_> {
             self.bump();
             return self.finish(start, Node::Rest);
         }
+        if self.at_own_word()
+            && self.nth(1) == T::Ident
+            && self.nth(2) == T::Colon
+            && matches!(self.nth(3), T::Comma | T::RParen)
+        {
+            let word = self.own_word();
+            let name = self.bump();
+            let value = self.naming_by(Naming::Covered(word), |parser| parser.new_name(name));
+            self.bump();
+            return self.finish(start, Node::Labeled { name, value });
+        }
         if !(self.at(T::Ident) && self.nth(1) == T::Colon) {
             return self.expression();
         }
         let name = self.bump();
         let value = if matches!(self.nth(1), T::Comma | T::RParen) {
-            let value = self.finish(start, Node::Name);
+            let value = self.new_name(name);
             self.bump();
             value
         } else {
@@ -551,6 +658,10 @@ impl Parser<'_> {
     fn primary(&mut self) -> NodeId {
         let start = self.pos;
         let node = match self.kind() {
+            T::Ident if self.at_new_name() => {
+                let name = self.bump();
+                return self.new_name(name);
+            }
             T::Ident => Node::Name,
             T::Underscore => Node::Wildcard,
             T::Dot if self.nth(1) == T::Ident => {
@@ -623,12 +734,20 @@ impl Parser<'_> {
                 let value = self.binary(Power::Else);
                 return self.finish(start, Node::Fail { value });
             }
-            T::KwMut => {
+            T::KwMut if self.naming == Naming::Pattern => {
                 self.bump();
                 let Some(name) = self.name() else {
                     return self.finish(start, Node::Error);
                 };
                 return self.finish(start, Node::MutBind { name });
+            }
+            T::KwMut | T::KwLet if self.naming != Naming::Pattern => {
+                let word = self.own_word();
+                return self.nested(|parser| {
+                    parser
+                        .covered(start, word, Self::postfix)
+                        .unwrap_or_else(|| parser.finish(start, Node::Error))
+                });
             }
             _ => {
                 self.expected(Expected::Expression);

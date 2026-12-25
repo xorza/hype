@@ -89,6 +89,10 @@ pub enum SyntaxErrorKind {
     VariantInBraces,
     /// `let mut n`, at the `mut`.
     LetMut,
+    /// A name with no word before it in a statement that has none before its brackets, at the name.
+    NameWithoutWord,
+    /// The word of a name that one before the brackets is the word of already, at the second.
+    SecondWord,
     /// An arm with no `,` after it, at the `=>` of the next, whose pattern was read as the end of it.
     ArmGoesOn,
     /// A `let` where a condition starts.
@@ -247,6 +251,13 @@ impl SyntaxErrorKind {
                 "the fields of a variant stand in parentheses, as `Circle(r: f32)`"
             }
             Self::LetMut => "a variable is declared by `mut` alone, as `mut n = 1`",
+            Self::NameWithoutWord => {
+                "a new name takes a `let` or a `mut`, before it or before the brackets around it"
+            }
+            Self::SecondWord => {
+                "this name has its `let` or `mut` already, before the brackets: where only some \
+                 change, each name takes its own and the brackets none"
+            }
             Self::ArmGoesOn => {
                 "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it"
             }

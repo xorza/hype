@@ -478,7 +478,8 @@ nodes! {
     /// braces there are none. The path is a `Name`, or `Field`s of one.
     Use { path: NodeId, names: NodeList },
 
-    /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
+    /// `let pattern: ty = value`, `mut pattern = value`, or a pattern alone whose names have a word
+    /// each. A name that changes is a `MutBind`, wherever its `mut` stands, and another a `Name`.
     Let { pattern: NodeId, ty: Option<NodeId>, value: NodeId },
     /// `comptime N = 64_usize`
     ComptimeLet {
@@ -594,7 +595,7 @@ nodes! {
     /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
     /// `signature` is a `FnType`.
     ComptimeFn { signature: NodeId, body: NodeId },
-    /// `mut name`, in a pattern.
+    /// `mut name`, in a pattern, or a name in brackets that a `mut` stands before.
     MutBind { name: TokenId },
     /// `_`, in a pattern.
     Wildcard,

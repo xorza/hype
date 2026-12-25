@@ -1,0 +1,258 @@
+err_bindings.hype:4:6: error: a new name takes a `let` or a `mut`, before it or before the brackets around it
+    (a:, let b:) = pair
+     ^
+err_bindings.hype:5:17: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    let (a:, b: mut b) = pair
+                ^^^
+err_bindings.hype:6:10: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    let (mut a:, b: let c) = pair
+         ^^^
+err_bindings.hype:6:21: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    let (mut a:, b: let c) = pair
+                    ^^^
+err_bindings.hype:7:14: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    mut (a:, mut b:) = pair
+             ^^^
+err_bindings.hype:8:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+    let mut n = 1
+        ^^^
+err_bindings.hype:9:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+    let mut (a:, b:) = pair
+        ^^^
+err_bindings.hype:10:21: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    (left: mut (a:, let b:), let c:) = pair
+                    ^^^
+err_bindings.hype:11:13: error: a new name takes a `let` or a `mut`, before it or before the brackets around it
+    (left: (a:, mut b:), c: Goal(d), e: None) = pair
+            ^
+err_bindings.hype:11:34: error: a new name takes a `let` or a `mut`, before it or before the brackets around it
+    (left: (a:, mut b:), c: Goal(d), e: None) = pair
+                                 ^
+err_bindings.hype:13:7: error: expected an expression, found `let`
+    f(let a)
+      ^^^
+err_bindings.hype:14:12: error: expected `,` or `)`, found `:`
+    f(mut x: 3)
+           ^
+err_bindings.hype:15:7: error: expected an expression, found `let`
+    a[let b] = 3
+      ^^^
+err_bindings.hype:16:14: error: expected an expression, found `let`
+    if x is (let a:, b:) { }
+             ^^^
+err_bindings.hype:17:13: error: expected a name, found `(`
+    for mut (a:, b:) in xs { }
+            ^
+err_bindings.hype:18:14: error: expected an expression, found `let`
+    let c = |let a| a
+             ^^^
+err_bindings.hype:19:9: error: expected a name, found a number
+    mut 3 = 4
+        ^
+err_bindings.hype:22:28: error: a new name takes a `let` or a `mut`, before it or before the brackets around it
+    (mut a:, b: Pair[x, y](z)) = 3
+                           ^
+err_bindings.hype:24:5: error: these parentheses hold nothing apart: leave them out
+    (let) = 3
+    ^
+err_bindings.hype:24:9: error: expected an expression, found `)`
+    (let) = 3
+        ^
+err_bindings.hype:25:5: error: these parentheses hold nothing apart: leave them out
+    (let let let a) = 3
+    ^
+err_bindings.hype:25:10: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    (let let let a) = 3
+         ^^^
+err_bindings.hype:25:14: error: this name has its `let` or `mut` already, before the brackets: where only some change, each name takes its own and the brackets none
+    (let let let a) = 3
+             ^^^
+err_bindings.hype:26:6: error: expected an expression, found `let`
+    (let a)
+     ^^^
+err_bindings.hype:27:6: error: expected an expression, found `let`
+    (let a:) += 3
+     ^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Binary op=Assign
+            lhs: Tuple
+              fields:
+                Labeled name=a
+                  value: Name a
+                Labeled name=b
+                  value: Name b
+            rhs: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: Name a
+                Labeled name=b
+                  value: Name b
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: Name a
+                Labeled name=b
+                  value: MutBind name=b
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: MutBind name=a
+                Labeled name=b
+                  value: Name c
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: MutBind name=a
+                Labeled name=b
+                  value: MutBind name=b
+            value: Name pair
+          Let
+            pattern: MutBind name=n
+            value: Int 1
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: MutBind name=a
+                Labeled name=b
+                  value: MutBind name=b
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=left
+                  value: Tuple
+                    fields:
+                      Labeled name=a
+                        value: MutBind name=a
+                      Labeled name=b
+                        value: Name b
+                Labeled name=c
+                  value: Name c
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=left
+                  value: Tuple
+                    fields:
+                      Labeled name=a
+                        value: Name a
+                      Labeled name=b
+                        value: MutBind name=b
+                Labeled name=c
+                  value: Call
+                    callee: Name Goal
+                    args:
+                      Name d
+                Labeled name=e
+                  value: Name None
+            value: Name pair
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=left
+                  value: Name None
+                Labeled name=right
+                  value: MutBind name=right
+            value: Name pair
+          Call
+            callee: Name f
+            args:
+              Error let
+          Call
+            callee: Name f
+            args:
+              MutBind name=x
+          Let
+            pattern: Bracket
+              base: Name a
+              args:
+                Error let
+            value: Int 3
+          If
+            condition: Is
+              value: Name x
+              pattern: Tuple
+                fields:
+                  Error let
+                  Labeled name=b
+                    value: Name b
+            then: Block
+          For
+            pattern: Call
+              callee: Error mut
+              args:
+                Labeled name=a
+                  value: Name a
+                Labeled name=b
+                  value: Name b
+            iterable: Name xs
+            body: Block
+          Let
+            pattern: Name c
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Error let
+              body: Name a
+          Error
+          Let
+            pattern: Field name=b
+              base: Name a
+            value: Int 3
+          Let
+            pattern: Bracket
+              base: Name a
+              args:
+                Int 0
+            value: Int 3
+          Let
+            pattern: Tuple
+              fields:
+                Labeled name=a
+                  value: MutBind name=a
+                Labeled name=b
+                  value: Call
+                    callee: Bracket
+                      base: Name Pair
+                      args:
+                        Name x
+                        Name y
+                    args:
+                      Name z
+            value: Int 3
+          Binary op=Assign
+            lhs: Call
+              callee: Name f
+              args:
+                Unary op=RefMut
+                  operand: Name x
+            rhs: Int 3
+          Let
+            pattern: Paren
+              inner: Error )
+            value: Int 3
+          Let
+            pattern: Paren
+              inner: Name a
+            value: Int 3
+          Paren
+            inner: Error let
+          Binary op=AddAssign
+            lhs: Paren
+              inner: Error let
+            rhs: Int 3

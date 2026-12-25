@@ -108,6 +108,29 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
             renamed:
                 "use shapes.Point\nfn f(p: Point) -> u8 { let Point(across: x) = p\n let q = Point(across: x\n)\n q.across + x }\n--\npub struct Point { pub across: u8 }\n",
         ),
+        // The word of a binding stays with it.
+        (
+            text: "use shapes.Point\nfn f(p: Point) -> u8 { Point(mut x:) = p\n x| += 1\n x }\n",
+            shapes: "pub struct Point { pub x: u8 }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f(p: Point) -> u8 { Point(x: mut across) = p\n across += 1\n across }\n--\npub struct Point { pub x: u8 }\n",
+        ),
+        (
+            text:
+                "use shapes.Point\nfn f(p: Point) -> u8 { let y = p.x|\n match p { Point(mut x:) => { x += y\n x }, } }\n",
+            shapes: "pub struct Point { pub x: u8 }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f(p: Point) -> u8 { let y = p.across\n match p { Point(across: mut x) => { x += y\n x }, } }\n--\npub struct Point { pub across: u8 }\n",
+        ),
+        (
+            text: "use shapes.Point\nfn f(p: Point) -> u8 { mut Point(x|:) = p\n x += 1\n x }\n",
+            shapes: "pub struct Point { pub x: u8 }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f(p: Point) -> u8 { mut Point(x: across) = p\n across += 1\n across }\n--\npub struct Point { pub x: u8 }\n",
+        ),
         // The field of a tuple is another thing than what it holds.
         (
             text: "fn f() -> u8 { let a| = 1_u8\n let t = (a:, b: a)\n t.a }\n",

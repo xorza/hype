@@ -10,6 +10,7 @@ fn find(n: i32) -> Option[i32] { n }
 // A reader takes the `else` of a `let` for the way out where the pattern does not match.
 fn lets(mode: Mode) -> i32 {
     let Some(a) = find(1) else { return 0 }
+    Some(mut also) = find(1) else { return 0 }
     let .On(b) = mode else { return 0 }
     let Mode.On(c) | Mode.On(c) = mode else { return 0 }
     a + b + c
