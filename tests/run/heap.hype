@@ -4,9 +4,8 @@ unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// A list of more nodes than one run of the program's pool holds, summed and freed, and a block
-// larger than any of its runs.
 use core.alloc.{Alloc, Heap}
+use core.panic.assert
 use std.out.Out
 
 struct Node { value: i64, next: Option[*mut Node] }
@@ -33,6 +32,26 @@ fn main(heap: Heap)
         }
     }
     Out.print(sum)
+    unsafe {
+        let aligned = heap.alloc(1, 4096)
+        let page = heap.alloc(4096, 4096)
+        let over = heap.alloc(4097, 4096)
+        *aligned = 17
+        *page = 23
+        *page.add(4095) = 29
+        *over.add(4096) = 31
+        assert(*aligned == 17)
+        heap.free(aligned, 1, 4096)
+        let smaller = heap.alloc(2048, 8)
+        *smaller = 37
+        assert(*page == 23)
+        assert(*page.add(4095) == 29)
+        heap.free(page, 4096, 4096)
+        assert(*over.add(4096) == 31)
+        heap.free(over, 4097, 4096)
+        assert(*smaller == 37)
+        heap.free(smaller, 2048, 8)
+    }
     let large: *mut i64 = heap.alloc(100_000, 8).cast()
     unsafe { *large.add(12_499) = 7 }
     Out.print(unsafe { *large.add(12_499) })
