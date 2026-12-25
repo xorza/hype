@@ -49,3 +49,24 @@ src/main.hype:23:7: error: an integer has no field `x`
 src/main.hype:24:16: error: `Never` has no field `x`
     (loop { }).x.drop()
                ^
+src/main.hype:25:11: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    Twice(1, true).drop()
+          ^
+src/main.hype:25:14: error: each field is written with its name, as `x: 0`, and `x:` is short for `x: x`
+    Twice(1, true).drop()
+             ^^^^
+src/main.hype:26:5: error: expected 0 arguments, found 1
+    number(..)
+    ^^^^^^^^^^
+src/main.hype:26:5: error: this value is not used: `.drop()` discards it
+    number(..)
+    ^^^^^^^^^^
+src/main.hype:26:12: error: `..` stands for the fields a pattern leaves out, and this is none
+    number(..)
+           ^^
+src/main.hype:27:5: error: expected a function
+    true() = p
+    ^^^^
+src/main.hype:27:14: error: `Point` is not copyable: `.move()` gives it away
+    true() = p
+             ^

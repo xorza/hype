@@ -40,3 +40,9 @@ impl[T: Named] Named for &T { fn id(self: &usize) -> i32 { self.missing } }
 src/main.hype:85:20: error: `Missing` is not declared
 struct Log { file: Missing, lines: u32 }
                    ^^^^^^^
+src/main.hype:92:22: error: `Missing` is not declared
+struct View { text: &Missing }
+                     ^^^^^^^
+src/main.hype:95:30: error: `Missing` is not declared
+fn invalid(pair: (a: i32, b: Missing)) -> (a: i32, b: i32) {
+                             ^^^^^^^

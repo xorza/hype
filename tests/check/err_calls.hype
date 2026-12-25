@@ -40,3 +40,12 @@ fn takes(p: Pair[u8, bool], a: Array[u8, 2]) {
     p.sized()
     p.sized()
 }
+
+fn first[T](items: &Pair[T, T]) -> &T { &items.a }
+
+fn wrong_inputs() {
+    let f = first(&2_u8)
+    lacking((p: absent(), n: 1))
+    lacking((n: 2, p: absent()))
+    lacking((p: 1_i32, n: 3))
+}

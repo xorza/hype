@@ -52,6 +52,7 @@ fn grows(shape: &Shape, unit: Unit) {
 }
 
 // And what a struct may.
+fn wrong(unit: Unit) { match unit { Size(w:, h:) => { }, _ => { } } }
 fn gains(size: Size) {
     let Size(w:, h:) = size
     let Size(w: a) = size

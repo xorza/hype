@@ -602,6 +602,8 @@ impl Checker {
         }
         settle_closures(self)
         refuse_fn_of_closure(self)
+        // A missing bound can leave a field's associated type without a layout.
+        settle_obligations(self)
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program
         for ty in &self.body.tys {
@@ -611,7 +613,6 @@ impl Checker {
             fill(program, *ty)
         }
         self.check_matched()
-        settle_obligations(self)
         settle_hidings(self)
         settle_crossings(self)
         note_bindings(self)

@@ -8,11 +8,14 @@ src/main.hype:11:10: error: expected `Simd[f32, 4]`, found `Simd[u32, 2]`
     (a + b).drop()
          ^
 src/main.hype:12:6: error: `f32` does not implement `IntegerPart`
-    (a & a).drop()
+    (a & a).missing()
      ^^^^^
 hype.core/src/simd.hype:500:41: note: required by this impl
 impl[T: IntegerPart, comptime N: usize] BitAnd[Simd[T, N]] for Simd[T, N] {
                                         ^^^^^^^^^^^^^^^^^^
+src/main.hype:12:13: error: `Simd` has no method `missing`
+    (a & a).missing()
+            ^^^^^^^
 src/main.hype:13:5: error: `f32` does not implement `IntegerPart`
     a.wrapping_add(a).drop()
     ^^^^^^^^^^^^^^^^^

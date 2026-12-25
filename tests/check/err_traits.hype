@@ -94,6 +94,7 @@ impl Eq for Coin {
     fn eq(self: &Self, other: &Self) -> i32 { 0 }
 
     fn extra(self: &Self) { }
+    fn absent(self: &Self)
 }
 
 trait Sized {

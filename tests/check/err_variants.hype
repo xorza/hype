@@ -61,9 +61,15 @@ fn made[E](e: E) -> E {
 }
 
 fn main() {
+    wrong_owner[Mark]()
     bind(&Mark.Bare)
     some_of(&Round.Dot)
     cover(Lone.Only(1), 1)
     other[Lone](1)
     made(Mark.Owned(Own(n: 1))).drop()
+}
+
+fn wrong_owner[E]() {
+    match absent { comptime for v in E.variants { v(a) => a.drop() } }
+    match made { comptime for v in E.variants { v(x, y) => {} } }
 }

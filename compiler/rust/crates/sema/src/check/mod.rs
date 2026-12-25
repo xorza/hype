@@ -572,13 +572,14 @@ impl<'p> Checker<'p> {
         }
         self.settle_closures();
         self.refuse_fn_of_closure();
+        // A missing bound can leave a field's associated type without a layout.
+        self.settle_obligations();
         // What is read of the fields of a type with arguments, from here on, is found once.
         let program = &mut *self.names.program;
         for &ty in self.body.tys.iter().chain(self.body.pat_tys.iter()) {
             program.fill(ty);
         }
         self.check_matched();
-        self.settle_obligations();
         self.settle_hidings();
         self.settle_crossings();
     }

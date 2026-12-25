@@ -13,3 +13,12 @@ struct Twice { first: Twice, second: Twice }
 src/other.hype:4:23: error: this field makes `Outer` hold itself
 struct Inner { outer: Outer }
                       ^^^^^
+src/other.hype:6:31: error: expected a name
+struct Unread { child: Child, a.move(): i32 }
+                              ^^^^^^^^
+src/other.hype:8:29: error: `n` is already declared
+struct TwiceNamed { n: i32, n: i32, other: TwiceNamed }
+                            ^
+src/other.hype:8:21: note: declared here
+struct TwiceNamed { n: i32, n: i32, other: TwiceNamed }
+                    ^

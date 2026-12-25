@@ -105,3 +105,18 @@ fn main() {
     let truth: Result[bool, Vec2] = bool.parse("true")
     let letter = char.parse("a")
 }
+
+trait Mark { }
+
+@lang(not)
+trait Not: Mark {
+    type Output
+    fn not(self: Self) -> Self.Output
+}
+
+fn invert[T: Not](x: T) { }
+
+fn flip() {
+    invert(1_i32)
+    invert(true)
+}

@@ -2,14 +2,17 @@ src/main.hype:9:11: error: expected `Array[u8, 2]`, found `Array[u8, 3]`
     takes(three)
           ^^^^^
 src/main.hype:12:23: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
-fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3], d: Array) { }
                       ^^^
 src/main.hype:12:32: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 1 is written
-fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3], d: Array) { }
                                ^^^^^^^^^
 src/main.hype:12:46: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 3 are written
-fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3]) { }
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3], d: Array) { }
                                              ^^^^^^^^^^^^^^^
+src/main.hype:12:66: error: `Array` takes the type of its values and their number, as `Array[u8, 64]`, and 0 are written
+fn types(a: Array[u8, i32], b: Array[u8], c: Array[u8, 2, 3], d: Array) { }
+                                                                 ^^^^^
 src/main.hype:15:19: error: `Handle` is must-close, and an array holds no must-close values: no pattern takes one apart
     let handles = [handle.move()]
                   ^^^^^^^^^^^^^^^

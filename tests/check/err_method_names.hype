@@ -52,6 +52,36 @@ fn of_alike() -> i32 { Trio[i32].code() }
 fn of_one() -> i32 { Lone[i32].code() }
 
 fn of_none() -> i32 { Lone[i64].code() }
+
+struct Row[T, comptime N: usize] { cells: Array[T, N] }
+
+impl Coded for Row[u8, 2] { fn code() -> i32 { 2 } }
+
+impl Coded for Row[u8, 3] { fn code() -> i32 { 3 } }
+
+fn missing_length() -> i32 { Row.code() }
+
+fn wrong_element() -> i32 { Row[u16].code() }
+
+trait Unread { fn broken(self: &Missing) -> i32 }
+
+impl Unread for Point { fn broken(self: &Self) -> i32 { 1 } }
+
+fn bad_receiver(p: Point) -> i32 { p.broken() }
+
+trait Label { fn label(self: &Self) -> i32 }
+struct Holder[T] { count: i32 }
+
+impl[T: Label] Label for Holder[T] {
+    fn label(self: &Self) -> i32 { self.count }
+}
+
+fn infer() {
+    let h = Holder(count: 1)
+    h.label().drop()
+    let x = Holder[u8](count: 1)
+    x.label().drop()
+}
 //- kept
 use shapes.Square
 
