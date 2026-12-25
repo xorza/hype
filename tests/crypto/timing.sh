@@ -10,5 +10,8 @@ folder=$(realpath "$2")
 here=$(dirname "$(realpath "$0")")
 
 "$hype" build "$here/timing" --output "$folder/timing"
+if [ "$(uname -m)" = aarch64 ]; then
+    "$here/timing/no_half_floats.py" "$folder/timing"
+fi
 cc -shared -fPIC -O2 -o "$folder/libmarks.so" "$here/timing/marks.c"
 valgrind --error-exitcode=1 --gen-suppressions=all --num-callers=20 --suppressions="$here/timing/public.supp" "$folder/timing"
