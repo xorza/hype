@@ -44,6 +44,8 @@ fn bound(n: i32) {
 }
 
 fn returned(n: i32) -> Fmt { "${n}" }
+
+fn impossible(value: &Never) { take("${value}") }
 //- fmt
 @lang(show)
 @unsized

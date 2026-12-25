@@ -376,3 +376,12 @@ fn sync[@must_close @unsized T: Sync]() { }
 src/main.hype:213:43: note: held by this field
 struct First { next: Option[Box[Second]], at: *mut u8 }
                                           ^^
+src/main.hype:223:24: error: `Missing` is not declared
+struct Unread { field: Missing }
+                       ^^^^^^^
+src/main.hype:228:22: error: `Missing` is not declared
+    sync[dyn Named + Missing]()
+                     ^^^^^^^
+src/main.hype:229:21: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
+    send[Box[fn() + Named]]()
+                    ^^^^^

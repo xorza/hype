@@ -86,3 +86,18 @@ src/main.hype:41:28: error: `Whole` has no field `c`
 src/main.hype:44:30: error: `Missing` is not declared
 fn defaults() -> (a: Divided[Missing], b: Divided[u8]) {
                              ^^^^^^^
+src/main.hype:49:15: error: `Unknown` is not declared
+    call: &fn(Unknown) -> i32 = double,
+              ^^^^^^^
+src/main.hype:50:13: error: `Unknown` is not declared
+    number: Unknown = 1_i32 / 0,
+            ^^^^^^^
+src/main.hype:51:12: error: `Unknown` is not declared
+    value: Unknown = absent(),
+           ^^^^^^^
+src/main.hype:51:22: error: `absent` is not declared
+    value: Unknown = absent(),
+                     ^^^^^^
+src/main.hype:53:34: error: `u32` is the language's name, and a program cannot declare it
+struct Unreadable { n: u8 = 400, u32: u16 = 10 }
+                                 ^^^

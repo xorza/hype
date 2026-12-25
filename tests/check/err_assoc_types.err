@@ -187,3 +187,12 @@ src/main.hype:254:10: error: the type `First` names needs itself
 src/main.hype:256:10: error: the type `Third` names needs itself
     type Third = Self.Third
          ^^^^^
+src/main.hype:261:6: error: this impl of `IntoIterator` fits an iterator, which is made one by itself: another way through its values is a method with a name
+impl IntoIterator for Already {
+     ^^^^^^^^^^^^
+src/main.hype:265:6: note: it is an iterator by this
+impl Iterator for Already {
+     ^^^^^^^^
+src/main.hype:262:18: error: `Missing` is not declared
+    type Wrong = Missing
+                 ^^^^^^^

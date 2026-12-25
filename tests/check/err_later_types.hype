@@ -153,3 +153,13 @@ fn before_error(heap: Heap) -> Option[u8] {
     v.push(1_u16)
     None
 }
+
+fn named(pair: (left: i32, right: f32)) { }
+
+fn numbers_in_other_types() {
+    same(&Kept(value: 1)).drop()
+    same(&1).drop()
+    named((a: 1, b: 2.0))
+    named((right: 2.0, z: 1))
+    let untyped = (a: 1, b: 2.0)
+}

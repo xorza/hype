@@ -67,3 +67,9 @@ fn returned(n: i32) -> Fmt { "${n}" }
 src/main.hype:43:30: note: a text with `${…}` ends with its statement: `String.from` keeps it
 fn returned(n: i32) -> Fmt { "${n}" }
                              ^^^^^^
+src/main.hype:45:40: error: `Never` does not implement `Show`
+fn impossible(value: &Never) { take("${value}") }
+                                       ^^^^^
+src/fmt.hype:29:24: note: required by this impl
+impl[@unsized T: Show] Show for &T {
+                       ^^^^

@@ -13,3 +13,6 @@ fn set(held: &mut Box[i32, i32]) { **held = 3 }
 src/main.hype:21:4: error: the error `main` returns is printed by the item marked `@lang(show)`, which no package of the program declares
 fn main() -> Result[(), i32] { Ok(()) }
    ^^^^
+src/main.hype:23:60: error: this operator calls the trait marked `@lang(from)`, which no package of the program declares
+fn converted(input: Result[i32, u8]) -> Result[i32, u32] { input? }
+                                                           ^^^^^^

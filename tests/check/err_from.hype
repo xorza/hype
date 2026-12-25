@@ -128,3 +128,9 @@ fn main() {
 fn other_closure() { takes(|a, b| b) }
 
 fn other_type(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { takes(f) }
+
+struct Unread { }
+impl Unread {
+    fn broken(Str: &Self) -> &Self from self { Str }
+}
+fn uses_broken(value: &Unread) { value.broken().drop() }

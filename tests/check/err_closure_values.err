@@ -148,3 +148,15 @@ src/main.hype:157:12: error: `Button` has no method `id`
 src/main.hype:158:12: error: `on_click` is a field, which is called as `(value.on_click)()`
     button.on_click(1) + (button.on_click)(2) + held()
            ^^^^^^^^
+src/main.hype:162:8: error: a closure does not implement `Ord`
+    if compared < 1 { }
+       ^^^^^^^^^^^^
+src/main.hype:162:8: error: a closure does not implement `Eq`
+    if compared < 1 { }
+       ^^^^^^^^^^^^
+hype.core/src/cmp.hype:99:19: note: required by this bound
+export trait Ord: Eq {
+                  ^^
+src/main.hype:162:19: error: expected a closure, found an integer
+    if compared < 1 { }
+                  ^

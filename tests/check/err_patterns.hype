@@ -182,3 +182,9 @@ fn empty_place(x: Round, y: u8) {
 }
 
 fn computed(text: &Str, n: i32) -> i32 { match text { "${n}" => 1, _ => 0 } }
+
+fn alternatives(p: Shape) {
+    match p { .Circle(i32) | .Rect(w: i32, h: _) => {}, _ => {} }
+    match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
+    match p { Missing.Circle(n) | Shape.Circle(n) => {}, _ => {} }
+}

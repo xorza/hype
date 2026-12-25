@@ -76,3 +76,21 @@ src/main.hype:147:8: error: `missing` is not declared
 src/main.hype:148:16: error: expected `Option[u8]`, found `Option[bool]`
         return conv_of(&v)
                ^^^^^^^^^^^
+src/main.hype:157:10: error: expected `u8`, found `&Kept[{integer}]`
+    same(&Kept(value: 1)).drop()
+         ^^^^^^^^^^^^^^^
+src/main.hype:158:10: error: expected `u8`, found `&{integer}`
+    same(&1).drop()
+         ^^
+src/main.hype:159:11: error: expected `(left: i32, right: f32)`, found `(a: {integer}, b: {float})`
+    named((a: 1, b: 2.0))
+          ^^^^^^^^^^^^^^
+src/main.hype:160:11: error: expected `(left: i32, right: f32)`, found `(right: f32, z: {integer})`
+    named((right: 2.0, z: 1))
+          ^^^^^^^^^^^^^^^^^^
+src/main.hype:161:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let untyped = (a: 1, b: 2.0)
+                      ^
+src/main.hype:161:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let untyped = (a: 1, b: 2.0)
+                            ^^^

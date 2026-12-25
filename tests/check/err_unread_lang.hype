@@ -19,6 +19,26 @@ effect Clock { fn now(self: &Self) }
 struct Stopped { }
 @default
 impl Clock for Stopped { fn now(self: &Self) { } }
+impl Clock for Stopped { fn now(self: &Self) { } }
 
 @lang(main_failed)
 fn Cell() { }
+
+comptime Other = Stopped
+@when(test)
+fn main() { }
+
+@lang(iterator)
+trait Iterator {
+    fn next(self: &Cell) -> Option[Self.Item]
+}
+
+@lang(into_iterator)
+trait IntoIterator {
+    type IntoIter
+    type IntoIter
+    fn into_iter(self: Self) -> Self.IntoIter
+}
+
+@inline
+test "marker" { }

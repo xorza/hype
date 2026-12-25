@@ -3,6 +3,20 @@ use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.ops.{Add, AddAssign, Neg}
 
+trait Amount[comptime N: usize] {
+    fn amount(self: &Self) -> usize
+}
+
+impl[comptime N: usize] Amount[N] for u8 {
+    fn amount(self: &Self) -> usize {
+        N
+    }
+}
+
+fn amount[comptime N: usize, T: Amount[N]](n: &T) -> usize {
+    n.amount()
+}
+
 trait Put[T] {
     fn put(self: &mut Self, value: T)
 }
@@ -272,6 +286,9 @@ fn main() -> u8
     }
     if slot.value != 37 {
         return 15
+    }
+    if amount[7, u8](&slot.value) != 7 || amount[3, u8](&slot.value) != 3 {
+        return 16
     }
     0
 }

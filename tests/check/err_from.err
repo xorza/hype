@@ -139,3 +139,6 @@ fn other_closure() { takes(|a, b| b) }
 src/main.hype:127:69: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
 fn other_type(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { takes(f) }
                                                                     ^
+src/main.hype:131:41: error: the function has no parameter `self`
+    fn broken(Str: &Self) -> &Self from self { Str }
+                                        ^^^^

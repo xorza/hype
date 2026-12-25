@@ -28,3 +28,63 @@ src/main.hype:19:12: error: expected a type
 src/main.hype:20:13: error: expected a function
     let n = map.LIMIT(1_i32)
             ^^^^^^^^^
+src/main.hype:26:18: error: expected a trait
+fn restricted[T: i32, U: Reads, V: Point[i32]]() { }
+                 ^^^
+src/main.hype:26:26: error: expected a trait
+fn restricted[T: i32, U: Reads, V: Point[i32]]() { }
+                         ^^^^^
+src/main.hype:26:36: error: expected a trait
+fn restricted[T: i32, U: Reads, V: Point[i32]]() { }
+                                   ^^^^^
+src/main.hype:27:20: error: expected a trait or an effect
+fn shared(of: &dyn Point) { }
+                   ^^^^^
+src/main.hype:28:22: error: expected a trait
+fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
+                     ^^^^^
+src/main.hype:28:40: error: expected a trait
+fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
+                                       ^^^^^
+src/main.hype:28:58: error: `Has` takes 1 generic argument, and 0 are written
+fn thread(f: &fn() + Reads, g: &fn() + Point, h: &fn() + Has) { }
+                                                         ^^^
+src/main.hype:29:18: error: expected an effect
+fn action() uses Has[i32] { }
+                 ^^^
+src/main.hype:30:9: error: expected a trait
+@derive(Point)
+        ^^^^^
+src/main.hype:32:6: error: expected a trait or an effect
+impl Point for Test { }
+     ^^^^^
+src/main.hype:38:20: error: `u32` does not implement `Has`
+fn use_derived() { need(Holder(value: 5_u32)) }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:12: note: required by this bound
+fn need[T: Has[i32]](value: T) { }
+           ^^^^^^^^
+src/main.hype:34:9: note: required by this impl
+@derive(Has[i32])
+        ^^^^^^^^
+src/main.hype:41:5: error: expected a value
+    i32[0] = 4
+    ^^^^^^
+src/main.hype:42:13: error: expected a value
+    let a = Array
+            ^^^^^
+src/main.hype:43:13: error: expected a value
+    let b = Array[bool, 2]
+            ^^^^^^^^^^^^^^
+src/main.hype:44:13: error: expected a value
+    let c = Point[2]
+            ^^^^^^^^
+src/main.hype:45:13: error: `T` is not declared
+    let d = T[0]
+            ^
+src/main.hype:46:13: error: `N` is not declared
+    let e = N[1]
+            ^
+src/main.hype:50:27: error: expected a value
+    fn inside() { let f = Self[1] }
+                          ^^^^^^^

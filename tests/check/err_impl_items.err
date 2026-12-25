@@ -76,3 +76,78 @@ src/main.hype:62:22: error: `Absent` is not declared
 src/main.hype:64:27: error: `self` is a method's first parameter, and a `Self`, a `&Self` or a `&mut Self`
     fn takes(self: &Self, self: &Self) { }
                           ^^^^
+src/main.hype:67:6: error: `Missing` is not declared
+impl Missing for Os {
+     ^^^^^^^
+src/main.hype:68:14: error: `MissingBound` is not declared
+    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+             ^^^^^^^^^^^^
+src/main.hype:68:46: error: `MissingEffect` is not declared
+    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+                                             ^^^^^^^^^^^^^
+src/main.hype:69:8: error: `of` is already declared
+    fn of() {}
+       ^^
+src/main.hype:68:8: note: declared here
+    fn of[T: MissingBound](self: &Self) uses MissingEffect {}
+       ^^
+src/main.hype:70:5: error: an impl of a trait holds the functions and the associated types of the trait
+    struct Inner { }
+    ^^^^^^^^^^^^^^^^
+src/main.hype:71:11: error: a test stands in a module, and in no other item
+    test "nested" {}
+          ^^^^^^
+src/main.hype:74:6: error: `Lost` is not declared
+impl Lost {
+     ^^^^
+src/main.hype:75:16: error: `MissingBound` is not declared
+    fn call[T: MissingBound]() uses MissingEffect {}
+               ^^^^^^^^^^^^
+src/main.hype:75:37: error: `MissingEffect` is not declared
+    fn call[T: MissingBound]() uses MissingEffect {}
+                                    ^^^^^^^^^^^^^
+src/main.hype:76:5: error: an `impl` block of no trait holds functions and `comptime` values alone
+    trait Nested { }
+    ^^^^^^^^^^^^^^^^
+src/main.hype:81:10: error: `Item` is already declared
+    type Item = u16
+         ^^^^
+src/main.hype:80:10: note: declared here
+    type Item = u8
+         ^^^^
+src/main.hype:82:8: error: `Item` is already declared
+    fn Item() { }
+       ^^^^
+src/main.hype:80:10: note: declared here
+    type Item = u8
+         ^^^^
+src/main.hype:89:9: error: this impl of `Mark` overlaps another: some type fits both
+impl[T] Mark for Pair[T, u8] { }
+        ^^^^
+src/main.hype:88:9: note: the other impl
+impl[T] Mark for Pair[i32, T] { }
+        ^^^^
+src/main.hype:90:6: error: this impl of `Mark` overlaps another: some type fits both
+impl Mark for Pair[i32, u8] { }
+     ^^^^
+src/main.hype:88:9: note: the other impl
+impl[T] Mark for Pair[i32, T] { }
+        ^^^^
+src/main.hype:98:9: error: this impl of `Cast[T]` overlaps another: some type fits both
+impl[T] Cast[T] for Pair[i32, i32] { }
+        ^^^^^^^
+src/main.hype:97:9: note: the other impl
+impl[T] Cast[bool] for Pair[T, T] { }
+        ^^^^^^^^^^
+src/main.hype:106:9: error: this impl of `Steps` overlaps another: some type fits both
+impl[T] Steps for Pair[Array[T, 3], u8] { }
+        ^^^^^
+src/main.hype:105:25: note: the other impl
+impl[comptime N: usize] Steps for Pair[Array[i32, N], u8] { }
+                        ^^^^^
+src/main.hype:110:9: error: this impl of `Count[7]` overlaps another: some type fits both
+impl[T] Count[7] for Pair[u8, T] { }
+        ^^^^^^^^
+src/main.hype:109:25: note: the other impl
+impl[comptime N: usize] Count[N] for Pair[u8, bool] { }
+                        ^^^^^^^^

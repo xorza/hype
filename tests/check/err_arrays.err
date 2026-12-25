@@ -61,3 +61,30 @@ src/main.hype:46:24: error: this is behind a `&`, and only a `&mut` changes what
 src/main.hype:47:41: error: expected `usize`, found `i32`
     let at_a_number_with_a_sign = &text[0_i32..1]
                                         ^^^^^
+src/main.hype:51:14: error: `missing` is not declared
+    let a = [missing, 1, 2]
+             ^^^^^^^
+src/main.hype:52:17: error: `missing` is not declared
+    let b = [1, missing, 2]
+                ^^^^^^^
+src/main.hype:53:14: error: `missing` is not declared
+    let c = [missing, 3, 4_i32]
+             ^^^^^^^
+src/main.hype:54:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let normal = [1, 2]
+                  ^
+src/main.hype:55:21: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let mismatch = [1, 2.0_f32]
+                    ^
+src/main.hype:55:24: error: expected an integer, found `f32`
+    let mismatch = [1, 2.0_f32]
+                       ^^^^^^^
+src/main.hype:56:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let other = [1.0, 2_i32]
+                 ^^^
+src/main.hype:56:23: error: expected a float, found `i32`
+    let other = [1.0, 2_i32]
+                      ^^^^^
+src/main.hype:57:27: error: expected an integer, found a float
+    let fixed_later = [1, 1.0, 2_u8]
+                          ^^^

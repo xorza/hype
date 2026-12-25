@@ -33,3 +33,6 @@ fn main() { }
 
 @inline comptime Never = 1_i32
 @deprecated() fn empty_list() { }
+
+@missing
+enum Unreadable { @deprecated Variant(@deprecated value: u8) }

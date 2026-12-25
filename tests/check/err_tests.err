@@ -61,6 +61,9 @@ test "missing type" fn() -> Missing { }
 src/main.hype:46:29: error: `Missing` is not declared
 test "missing type" fn() -> Missing { }
                             ^^^^^^^
+src/main.hype:48:42: error: expected an effect
+test "a type as an effect" fn() uses dyn i32 { }
+                                         ^^^
 lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "of a dependency" fn(count: i32) { }
       ^^^^^^^^^^^^^^^
