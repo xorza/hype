@@ -1,0 +1,367 @@
+//! What a function's variables are as it is written again: a slot that becomes values has each write to
+//! it say which value its variables are from there on.
+
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.vec.Vec
+use function.{BlockId, Function, Origin, Slot}
+use inst.{Op, ValueId}
+use live.Live
+use pieces.{Piece, Pieces}
+use sema.value.bin_op.BinOp
+use simplify.constant
+use variable.{Base, Bytes, Home, Mark, Reach, Shown, Told, Variable}
+use writer.Writer
+
+pub struct Tracker {
+    /// The variables as they are now.
+    variables: Vec[Variable],
+    /// Whether the marks of each say nothing any more.
+    is_settled: Vec[bool],
+    /// Those in each slot, in lists by their next one.
+    of_slot: Vec[Option[usize]],
+    next: Vec[Option[usize]],
+    /// The address that each is reached by, where its marks know one alone.
+    addresses: Vec[Known],
+    /// Which slot of the function before each is now, by its index.
+    slots: Vec[Id[Slot]],
+    /// Which variable each is once those with no code are gone.
+    numbers: Vec[Option[Id[Variable]]],
+    marks: Vec[Mark],
+    /// The last mark of each variable as it is now, and the one before each mark of its variable.
+    lasts: Vec[Option[usize]],
+    before: Vec[Option[usize]],
+}
+
+/// How many marks of a variable are looked back at, for one that says the same: a mark more is of no harm.
+comptime LOOK_BACK_MAX: usize = 8
+
+/// What the marks of a variable say of the address it is reached by.
+@derive(Copy)
+enum Known { Nothing, One(at: Within), Several }
+
+/// A place in a slot.
+@derive(Copy, Eq)
+struct Within { slot: Id[Slot], offset: u64 }
+
+impl Tracker {
+    pub fn new(heap: Heap) -> Self {
+        Tracker(
+            variables: Vec.new(heap),
+            is_settled: Vec.new(heap),
+            of_slot: Vec.new(heap),
+            next: Vec.new(heap),
+            addresses: Vec.new(heap),
+            slots: Vec.new(heap),
+            numbers: Vec.new(heap),
+            marks: Vec.new(heap),
+            lasts: Vec.new(heap),
+            before: Vec.new(heap),
+        )
+    }
+
+    /// Begins a function. A variable whose address is found to be in a slot is of that slot now.
+    pub fn start(self: &mut Self, old: &Function) {
+        self.slots.clear()
+        self.variables.clear()
+        self.is_settled.clear()
+        self.addresses.clear()
+        self.next.clear()
+        self.of_slot.clear()
+        self.of_slot.resize(old.slots.len(), None)
+        self.addresses.resize(old.variables.len(), Known.Nothing)
+        for mark in &old.marks {
+            let known = &mut self.addresses[mark.variable.index()]
+            if mark.shown is .Address(slot:, offset:) {
+                let at = Within(slot:, offset:)
+                *known = match *known {
+                    .One(other) if other != at => Known.Several,
+                    .Several => Known.Several,
+                    _ => Known.One(at),
+                }
+            } else if mark.shown != Shown.Nowhere {
+                *known = Known.Several
+            }
+        }
+        for id in old.variables.ids() {
+            mut variable = old.variables[id]
+            mut is_settled = false
+            if variable.reach != Reach.Own &&
+                    variable.home is None &&
+                    self.addresses[id.index()] is .One(at) {
+                variable = variable.reached(at.slot, at.offset)
+                is_settled = true
+            }
+            if variable.home is Some(home) && home.base is .Value(value) {
+                variable.home = Some(based(old, value, home.offset))
+            }
+            self.next.push(None)
+            if variable.home is Some(Home(base: .Slot(slot), ..)) {
+                self.next[id.index()] = self.of_slot[slot.index()]
+                self.of_slot[slot.index()] = Some(id.index())
+            }
+            self.variables.push(variable)
+            self.is_settled.push(is_settled)
+        }
+    }
+
+    /// The slot added last is what `old` is now.
+    pub fn moved(self: &mut Self, old: Id[Slot]) {
+        self.slots.push(old)
+    }
+
+    /// Writes a mark of the function before again: `now` is what each of its values is.
+    pub fn carry(
+        self: &Self,
+        old: &Function,
+        mark: Mark,
+        pieces: &Pieces,
+        now: &[Option[ValueId]],
+        writer: &mut Writer,
+    ) {
+        if self.is_settled[mark.variable.index()] {
+            return
+        }
+        let shown = match mark.shown {
+            .Value(value) => self.shown(old, value, now, writer),
+            .Home => return self.stay(mark, pieces, writer),
+            shown => shown,
+        }
+        writer.mark(mark.variable, mark.bytes, shown)
+    }
+
+    /// Says that bytes are in their home again, but for those that no memory holds now.
+    fn stay(self: &Self, mark: Mark, pieces: &Pieces, writer: &mut Writer) {
+        let home = self.variables[mark.variable.index()].home else { return }
+        let slot = match home.base {
+            .Slot(slot) if !pieces.is_whole(slot) => slot,
+            _ => return writer.mark(mark.variable, mark.bytes, mark.shown),
+        }
+        let told = Bytes(offset: home.offset + mark.bytes.offset, size: mark.bytes.size)
+        pieces.each_left(slot, |left| {
+            if left.common(told) is Some(Bytes(offset:, size:)) {
+                let bytes = Bytes(offset: offset - home.offset, size:)
+                writer.mark(mark.variable, bytes, Shown.Home)
+            }
+        })
+    }
+
+    /// What an instruction of the function before says of the variables in the slot it writes, where that is
+    /// no memory any more.
+    pub fn wrote(
+        self: &Self,
+        old: &Function,
+        id: ValueId,
+        live: &Live,
+        pieces: &Pieces,
+        now: &[Option[ValueId]],
+        writer: &mut Writer,
+    ) {
+        match old.insts[id].op {
+            .Store(access:, to:, value:) => {
+                let at = within(old, to.base) else { return }
+                if self.of_slot[at.slot.index()] is None ||
+                        live.has(id) && pieces.taken(id) is None {
+                    return
+                }
+                let offset = at.offset.wrapping_add(u64.wrapping_from(i64.from(to.offset)))
+                let shown = self.shown(old, value, now, writer)
+                self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)
+            },
+            .Copy(to:, size:, ..) if !live.has(id) => {
+                let at = within(old, to) else { return }
+                self.tell(at.slot, Bytes(offset: at.offset, size:), Shown.Nowhere, writer)
+            },
+            _ => { },
+        }
+    }
+
+    /// Says that a piece is a value from here on.
+    pub fn hold(self: &Self, piece: Piece, value: ValueId, writer: &mut Writer) {
+        let bytes = Bytes(offset: piece.offset, size: piece.access.bytes())
+        self.tell(piece.slot, bytes, Shown.Value(value), writer)
+    }
+
+    fn tell(self: &Self, slot: Id[Slot], bytes: Bytes, shown: Shown, writer: &mut Writer) {
+        mut next = self.of_slot[slot.index()]
+        // Each variable is in one list.
+        while next is Some(nth) {
+            if self.variables[nth].in_slot(slot, bytes, shown) is Some(Told(bytes:, shown:)) {
+                writer.mark(Id.new(nth), bytes, shown)
+            }
+            next = self.next[nth]
+        }
+    }
+
+    /// What a value of the function before is now. A slot is told of by what it was, up to `finish`.
+    fn shown(
+        self: &Self,
+        old: &Function,
+        value: ValueId,
+        now: &[Option[ValueId]],
+        writer: &Writer,
+    ) -> Shown {
+        if made(old, value) is Some(shown) {
+            return shown
+        }
+        let value = now[value.index()] else { return Shown.Nowhere }
+        match made(&writer.out, value) {
+            Some(.Address(slot:, offset:)) => {
+                Shown.Address(slot: self.slots[slot.index()], offset:)
+            },
+            Some(shown) => shown,
+            None => Shown.Value(value),
+        }
+    }
+
+    /// Gives the function written its variables, but for those of calls with no code left, and has its marks
+    /// tell of them by what the slots, the values and the origins of the one before are now.
+    pub fn finish(
+        self: &mut Self,
+        now: &[Option[ValueId]],
+        slots: &[Option[Id[Slot]]],
+        origins: &[Option[Id[Origin]]],
+        heap: Heap,
+        writer: &mut Writer,
+    ) {
+        self.numbers.clear()
+        for variable in &self.variables {
+            mut variable = *variable
+            if variable.call is Some(call) {
+                variable.call = origins[call.index()]
+                if variable.call is None {
+                    self.numbers.push(None)
+                    continue
+                }
+            }
+            if variable.home is Some(Home(base:, offset:)) {
+                variable.home = match base {
+                    .Slot(slot) => match slots[slot.index()] {
+                        Some(slot) => Some(Home(base: Base.Slot(slot), offset:)),
+                        None => None,
+                    },
+                    .Value(value) => match now[value.index()] {
+                        Some(value) => Some(based(&writer.out, value, offset)),
+                        None => None,
+                    },
+                    .Name(_) => variable.home,
+                }
+            }
+            self.numbers.push(Some(writer.out.variables.push(variable)))
+        }
+
+        let out = &mut writer.out
+        writer.lost.as_mut_slice().sort_by(|a, b| a.block.cmp(&b.block))
+        mut lost = 0_usize
+        self.marks.clear()
+        self.before.clear()
+        self.lasts.clear()
+        self.lasts.resize(out.variables.len(), None)
+        for id in out.blocks.ids() {
+            let start = self.marks.len()
+            while lost < writer.lost.len() && writer.lost[lost].block == id {
+                mut mark = out.marks[writer.lost[lost].mark]
+                mark.before = out.blocks[id].insts.start()
+                mark.shown = Shown.Nowhere
+                self.settle(mark, start, slots, out)
+                lost += 1
+            }
+            for nth in out.blocks[id].marks {
+                self.settle(out.marks[nth], start, slots, out)
+            }
+            out.blocks[id].marks = Run.new(start, self.marks.len())
+        }
+        let marks = replace(&mut out.marks, replace(&mut self.marks, Vec.new(heap)))
+        self.marks = marks.move()
+    }
+
+    /// Adds a mark of a block whose first is at `start`.
+    fn settle(
+        self: &mut Self,
+        mark: Mark,
+        start: usize,
+        slots: &[Option[Id[Slot]]],
+        out: &Function,
+    ) {
+        mut mark = mark
+        mark.variable = self.numbers[mark.variable.index()] else { return }
+        match mark.shown {
+            .Address(slot:, offset:) => mark.shown = match slots[slot.index()] {
+                Some(slot) => Shown.Address(slot:, offset:),
+                None => Shown.Nowhere,
+            },
+            .Home if out.variables[mark.variable].home is None => return,
+            _ => { },
+        }
+        let last = self.lasts[mark.variable.index()]
+        mut at = last
+        for _ in 0..LOOK_BACK_MAX {
+            let nth = at else { break }
+            if nth < start {
+                break
+            }
+            let other = &mut self.marks[nth]
+            if other.bytes.common(mark.bytes) is Some(_) {
+                if other.bytes == mark.bytes {
+                    if other.shown == mark.shown {
+                        return
+                    }
+                    if other.before == mark.before {
+                        other.shown = mark.shown
+                        return
+                    }
+                }
+                break
+            }
+            at = self.before[nth]
+        }
+        self.lasts[mark.variable.index()] = Some(self.marks.len())
+        self.before.push(last)
+        self.marks.push(mark)
+    }
+}
+
+/// What a value is that is made again wherever it is read, or an address in a slot.
+fn made(function: &Function, value: ValueId) -> Option[Shown] {
+    match function.insts[value].op {
+        .Const(bits) => Some(Shown.Const(bits)),
+        .Name(name) => Some(Shown.Name(name)),
+        .Undefined => Some(Shown.Nowhere),
+        _ => {
+            let Within(slot:, offset:) = within(function, value)?
+            Some(Shown.Address(slot:, offset:))
+        },
+    }
+}
+
+/// The home that is `offset` bytes past where a value points.
+fn based(function: &Function, value: ValueId, offset: u64) -> Home {
+    match made(function, value) {
+        Some(.Address(slot:, offset: past)) => {
+            Home(base: Base.Slot(slot), offset: past.wrapping_add(offset))
+        },
+        Some(.Name(name)) => Home(base: Base.Name(name), offset:),
+        _ => Home(base: Base.Value(value), offset:),
+    }
+}
+
+/// The place in a slot that a value is the address of.
+fn within(function: &Function, value: ValueId) -> Option[Within] {
+    mut value = value
+    mut offset = 0_u64
+    // An address is of values given before it.
+    loop {
+        match function.insts[value].op {
+            .Slot(slot) => return Some(Within(slot:, offset:)),
+            .Int(op: BinOp.AddWrapping, lhs:, rhs:, ..) => {
+                offset = offset.wrapping_add(constant(function, rhs)?)
+                value = lhs
+            },
+            _ => return None,
+        }
+    }
+}

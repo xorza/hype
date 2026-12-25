@@ -889,7 +889,8 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     file.pad_to(signature.offset)
 
     let segments = layout.segments(heap, import_count, &data)
-    mut debug = debug_file.write(heap, object, segments.as_slice(), BASE + fixups.offset)?
+    let end = BASE + fixups.offset
+    mut debug = debug_file.write(heap, object, segments.as_slice(), end, &data, addrs)?
     identify(heap, file.bytes.as_mut_slice(), HEADER_LEN + commands.uuid_at, &mut debug)
 
     sign(heap, &mut file, text_segment_size)
@@ -902,7 +903,7 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
 test "an executable loads as many libraries as an import can number" fn(heap: Heap)
         uses Threads {
     mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, call: None, is_prologue_end: false))
+    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
     object.add_function("start", &[0xc0, 0x03, 0x5f, 0xd6], Caller.Nobody).drop()
     // The system's library is the first, so 239 others fit.
     for nth in 0..239_u32 {

@@ -16,9 +16,9 @@ use registers.Registers
 use sema.program.Program
 use sema.program.instance.InstanceId
 use std.threads.Threads
-use symbols.Symbols
+use symbols.{Shown, Symbols}
 use system.System
-use writer.{Ends, Job, Writer}
+use writer.{Job, NO_ENDS, Writer}
 
 /// How many threads write functions at most, where the machine runs as many.
 comptime WRITERS_MAX: usize = 64
@@ -84,6 +84,7 @@ impl[M: Machine + Send] Compiler[M] {
                 self.join(program, self.places[nth])?
             }
         }
+        self.symbols.finish(program)
         Ok(self.symbols.object.move())
     }
 
@@ -123,11 +124,7 @@ impl[M: Machine + Send] Compiler[M] {
         if written.error is Some(error) {
             fail error
         }
-        let from = if place.index == 0 {
-            Ends(names: 0, code: 0, links: 0, lines: 0, calls: 0, saved: 0, returns: 0, symbols: 0)
-        } else {
-            writer.functions[place.index - 1].ends
-        }
+        let from = if place.index == 0 { NO_ENDS } else { writer.functions[place.index - 1].ends }
         let to = written.ends
         self.resolved.clear()
         for name in from.names..to.names {
@@ -148,7 +145,13 @@ impl[M: Machine + Send] Compiler[M] {
             &writer.code[from.code..to.code],
             written.caller,
             &writer.lines[from.lines..to.lines],
-            &writer.calls[from.calls..to.calls],
+            &writer.scopes[from.scopes..to.scopes],
+            Shown(
+                variables: &writer.variables[from.variables..to.variables],
+                first: from.spans,
+                spans: &writer.spans[from.spans..to.spans],
+                named: &writer.named[from.named..to.named],
+            ),
         )
         for link in &writer.links[from.links..to.links] {
             let target = self.resolved[link.target.index() - from.names]

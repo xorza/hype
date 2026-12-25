@@ -1,9 +1,11 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
-use build.{bodied, float}
+use build.{bodied, float, variables}
+use build.variables.Given
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use c_rules.{CRules, Way, words}
+use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
@@ -42,6 +44,7 @@ use sema.value.un_op.UnOp
 use syntax.node.{Linkage, NodeId}
 use syntax.number_type.{BitWidth, FloatType, IntType, NumberType, Signedness}
 use target.platform.Os
+use variable.{Bytes, Shown, Variable}
 
 /// Where the `Mir` starts.
 comptime FIRST: mir.BlockId = mir.ENTRY
@@ -64,6 +67,10 @@ pub struct Builder {
     /// The values of what is being read, and above them those of what that needs.
     pub values: Vec[ValueId],
     pub classes: Vec[Class],
+    /// The parts of the parameters that are stored to slots.
+    pub given: Vec[Given],
+    /// The variables in each slot that a local has.
+    pub in_slots: Groups[Id[Variable]],
 }
 
 /// One function being built.
@@ -113,6 +120,8 @@ impl Builder {
             walk: Vec.new(heap),
             values: Vec.new(heap),
             classes: Vec.new(heap),
+            given: Vec.new(heap),
+            in_slots: Groups.new(heap),
         )
     }
 
@@ -125,6 +134,7 @@ impl Builder {
         let mir = program.mir(instance)
         self.homes.clear()
         self.values.clear()
+        self.given.clear()
         self.lay_out_blocks(program, mir)
         mut out = Function.new(self.heap)
         let origin = out.origins.push(
@@ -225,7 +235,7 @@ fn way_on(mir: &Mir, block: mir.BlockId, nth: usize) -> mir.BlockId {
     }
 }
 
-fn layout_of(program: &Program, ty: TyId) -> Layout {
+pub fn layout_of(program: &Program, ty: TyId) -> Layout {
     layout(program, ty) else { panic("a type of a checked body has its layout") }
 }
 
@@ -330,7 +340,13 @@ impl Building {
                     self.by.homes.push(home)
                     for leaf in leaves {
                         let leaf = self.by.leaves.list[leaf]
+                        let slot = match self.out.insts[home].op {
+                            .Slot(slot) => slot,
+                            _ => panic("it is given a slot"),
+                        }
+                        let bytes = Bytes(offset: leaf.offset, size: leaf.access.bytes())
                         mut value = ValueId.new(next)
+                        self.by.given.push(Given(slot:, bytes:, value:))
                         if linkage == Linkage.Extern {
                             value = self.from_c(leaf.access, value)
                         }
@@ -345,6 +361,8 @@ impl Building {
                 },
             }
         }
+        variables.add(self)
+        variables.mark_given(self)
         self.end(End.Jump(to: self.target(FIRST), args: NO_RUN))
     }
 
@@ -372,6 +390,10 @@ impl Building {
                     }
                     self.written_at(mir.nodes[nth])
                     self.assign(place, value)
+                },
+                // Its home holds nothing yet in a run that went on from a wait before it.
+                .StorageLive(local) if self.frame is Some(_) => {
+                    variables.mark_whole(self, self.by.homes[local.index()], Shown.Home)
                 },
                 _ => { },
             }

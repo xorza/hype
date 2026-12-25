@@ -1,5 +1,6 @@
 main.main
     s0: 4 align 4
+    ; n in s0
 b0:
     Store[u32](s0, 1)
     Call main.for_nothing(1)
@@ -20,29 +21,47 @@ b2:
     jump b2
 main.for_nothing
     s0: 4 align 4
+    ; value of hidden in s0
 b0(v0: word):
+    ; n = v0
     v2: word = Mul[u32](v0, 3)
+    ; value of hidden = v2
     Store[u32](s0, v2)
+    ; at of hidden = s0 + 0
     v5: word = Hidden(s0)
+    ; at of hidden = v5
+    ; given of hidden = gone
     return
 main.known
 b0:
     return 5
 main.of_hidden
     s0: 4 align 4
+    ; value of hidden in s0
 b0:
+    ; value of hidden = 2
     Store[u32](s0, 2)
+    ; at of hidden = s0 + 0
     v3: word = Hidden(s0)
+    ; at of hidden = v3
     v4: word = Load[u32](v3)
+    ; given of hidden = v4
     v6: word = Add[u32](v4, 3)
     return v6
 main.behind
     s0: 8 align 8
+    ; value of hidden in s0
 b0(v0: word):
+    ; n = v0
     Store[u32](v0, 7)
+    ; value of hidden = v0
     Store[word](s0, v0)
+    ; at of hidden = s0 + 0
     v5: word = Hidden(s0)
+    ; at of hidden = v5
     v6: word = Load[word](v5)
+    ; given of hidden = v6
+    ; n = v6
     v7: word = Load[u32](v6)
     v9: word = Add[u32](v7, 1)
     return v9
@@ -54,11 +73,22 @@ b0(v0: word):
     return 5
 main.called
     s0: 16 align 8
+    ; value of hidden in s0
 b0(v0: word, v1: word):
+    ; f[0..8] = v0
+    ; f[8..16] = v1
+    ; value of hidden[0..8] = v0
+    ; value of hidden[8..16] = v1
     Store[word](s0, v0)
     Store[word](s0 + 8, v1)
+    ; at of hidden = s0 + 0
     v5: word = Hidden(s0)
+    ; at of hidden = v5
     v6: word = Load[word](v5)
     v7: word = Load[word](v5 + 8)
+    ; given of hidden[0..8] = v6
+    ; given of hidden[8..16] = v7
+    ; f[0..8] = v6
+    ; f[8..16] = v7
     v9: word = Call slot 1 of v7(v6)
     return v9

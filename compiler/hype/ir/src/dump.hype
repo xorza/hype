@@ -1,6 +1,7 @@
 //! A function as text. A constant and an address stand where they are read, as each use makes its own.
 
 use collections.id.Run
+use core.panic.panic
 use core.string.String
 use function.{BlockId, Function}
 use inst.{Address, Class, Test, ValueId}
@@ -12,6 +13,7 @@ use sema.program.names.{instance_path, ty_name}
 use sema.program.vtable.VTable
 use sema.value.{Value, ValueText}
 use syntax.number_type.{FloatType, IntType}
+use variable.{Bytes, Mark, Variable}
 
 /// Appends a function under the name of its instance: its slots, then each block.
 pub fn dump(program: &Program, instance: InstanceId, function: &Function, out: &mut String) {
@@ -21,6 +23,9 @@ pub fn dump(program: &Program, instance: InstanceId, function: &Function, out: &
         out.append("    s${id.index()}: ${slot.size} align ${slot.align}\n")
     }
     mut dump = Dump(program:, function:, out:)
+    for variable in &function.variables {
+        dump.variable(variable)
+    }
     for block in function.blocks.ids() {
         dump.block(block)
     }
@@ -43,8 +48,16 @@ impl Dump {
             self.out.append(')')
         }
         self.out.append(":\n")
+        mut mark = block.marks.start()
         for nth in block.insts {
+            while mark < block.marks.end() && function.marks[mark].before <= nth {
+                self.mark(function.marks[mark])
+                mark += 1
+            }
             self.inst(ValueId.new(nth))
+        }
+        for mark in mark..block.marks.end() {
+            self.mark(function.marks[mark])
         }
         self.out.append("    ")
         match block.end {
@@ -69,6 +82,62 @@ impl Dump {
                 }
             },
             .Stop => self.out.append("stop"),
+        }
+        self.out.append('\n')
+    }
+
+    /// A variable that has a home: where that is.
+    fn variable(self: &mut Self, variable: &Variable) {
+        let home = variable.home else { return }
+        self.out.append("    ; ")
+        self.variable_name(variable)
+        self.out.append(" in ")
+        match home.base {
+            .Slot(slot) => self.out.append("s${slot.index()}"),
+            .Value(value) => self.value(value),
+            .Name(name) => self.name(name),
+        }
+        if home.offset != 0 {
+            self.out.append(" + ${home.offset}")
+        }
+        self.out.append('\n')
+    }
+
+    /// The name of a variable, with a `*` where what is told of it is its address.
+    fn variable_name(self: &mut Self, variable: &Variable) {
+        self.out.append(match variable.reach {
+            .Own => "",
+            .Through(_) => "*",
+            .Lent(_) => "**",
+        })
+        let mir = self.program.mir(variable.instance)
+        let name = match variable.named {
+            .Local(id) => mir.locals[id].symbol() else panic("a variable has a name"),
+            .Captured(nth) => mir.captured[nth].name,
+        }
+        self.out.append(self.program.text(name))
+        if variable.call is Some(_) {
+            let name = self.program.name(self.program.instances[variable.instance].def)
+            self.out.append(" of ${name}")
+        }
+    }
+
+    fn mark(self: &mut Self, mark: Mark) {
+        let variable = self.function.variables[mark.variable]
+        self.out.append("    ; ")
+        self.variable_name(&variable)
+        let Bytes(offset:, size:) = mark.bytes
+        if size != variable.told() {
+            self.out.append("[${offset}..${offset + size}]")
+        }
+        self.out.append(" = ")
+        match mark.shown {
+            .Home => self.out.append("home"),
+            .Value(value) => self.value(value),
+            .Const(bits) => self.out.append("${bits}"),
+            .Name(name) => self.name(name),
+            .Address(slot:, offset:) => self.out.append("s${slot.index()} + ${offset}"),
+            .Nowhere => self.out.append("gone"),
         }
         self.out.append('\n')
     }

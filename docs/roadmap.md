@@ -10,7 +10,7 @@ this file when it lands.
 What a program of today misses comes first, the small before the large, then what the large items are tested and measured with, then those, and last
 what a debugger lacks.
 
-1. **[Parameters, locals and their types in the debug info](proposal-debug-info.md)**.
+1. **[Parameters, locals and their types in a PDB](proposal-debug-info.md)**, as DWARF has them.
 
 ## Decisions
 
@@ -43,6 +43,8 @@ Taken as the items were built, where their proposals left them open.
   an `f16` left out: `Simd` and `Made` are in files that the compiler needs. Refused: the type in both compilers.
 
 - **The debug file came before what else goes into it**, the first of its proposal's batches, as the others write to it.
+- **A type in the debug info has the name that a function's symbol has it by**, `hype.core/vec.Vec[i64, hype.core/alloc.Heap]`, where the proposal had
+  `Vec[i64]`: two packages may name a type alike, and the names of functions tell them apart in this way already.
 - **Its DWARF has a table of addresses, which the proposal did not name**: LLDB [takes a `dSYM`'s
   code](https://github.com/llvm/llvm-project/blob/main/lldb/source/Plugins/SymbolFile/DWARF/DWARFDebugInfo.cpp) from there alone. It is on every
   system, one form. A `dSYM` has no `Info.plist`, which nothing asks for that finds it beside its executable. Refused: one, for Spotlight's search.

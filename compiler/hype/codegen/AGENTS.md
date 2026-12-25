@@ -31,6 +31,15 @@ compilers share, the runtime, the data and the systems' conventions, is
 - **Every function keeps its frame record, and saves registers right below it**, those of floats too, so where each is from the
   frame pointer is no matter of the frame's size, and [what is said of them](../link/AGENTS.md) is the same for all functions that save alike. The one
   that prints a panic saves the two it writes to, though it never returns, as a debugger shows its caller by them.
+- **Where a variable is as the code runs is found once the code is written**: `Locator` runs the plan's steps on the names of the values, as the
+  checker of a plan does, and what the marks say of a value is where that value is. So neither the registers nor the assembler know of it. It is in the
+  value's memory where that has it, as it stays there over a call.
+- **What each variable is as a block starts is kept where that differs from the end of the block before it**, so the memory grows with the
+  function's length. The time takes each variable's blocks once, 0.1 s for a function of 2,000 locals.
+- **What a step writes is lost one byte into it**, so a debugger that stands at the instruction shows what was there, and one that looks for a caller's
+  variables, a byte before where it goes on, does not show what the call lost.
+- **In the code that panics a variable is where it was at the check, if a call keeps that**: a constant, memory, or a register that is given back. Of
+  moves that stand apart from the blocks nothing is said, as no debugger stops there.
 - **A float is in a float's register**, and no longer its bits in a general one.
 - **Functions and loops begin at multiples of 16 bytes on x86-64**, as
   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), or a change here

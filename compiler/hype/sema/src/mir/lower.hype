@@ -3,16 +3,18 @@ use collections.interner.SliceInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, max, min}
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use hir.{Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, LogicOp, Pat, PatId}
+use hir.{
+    Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, LogicOp, Pat, PatId, Role,
+}
 use mir.{
-    Block, BlockId, Callee, Case, ENTRY, Local, LocalId, LocalName, Measure, Mir, Operand, Place,
-    Point, Projection, RESULT, Rvalue, Statement, Step, Terminator, WHOLE,
+    Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, LocalName, Measure, Mir, Operand,
+    Place, Point, Projection, RESULT, Rvalue, Statement, Step, Terminator, WHOLE,
 }
 use mir.constant_writer.constant_data
 use mir.move_paths.{Effect, MovePaths}
@@ -31,8 +33,11 @@ use program.solve.{operator_of, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use source.source_file.FileId
+use source.span.Span
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.{IntType, U8}
+use syntax.token.TokenKind
+use syntax.tokens.token_text
 use target.platform.Target
 use value.{Value, ValueId}
 use value.bin_op.BinOp
@@ -233,6 +238,7 @@ pub struct Lowerer {
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
     elsewhere: Vec[(binding: BindingId, place: Place)],
+    captured: Vec[Captured],
     implementations: Vec[Implementation],
     uncopied: Vec[LocalId],
     branches: Branches,
@@ -297,6 +303,8 @@ struct Scope {
     temps: usize,
     /// Where its deferred calls start in `defers`.
     defers: usize,
+    /// Where it is written.
+    node: NodeId,
 }
 
 /// The comparison an `assert` holds, and its two sides.
@@ -410,6 +418,7 @@ impl Lowerer {
             projection: Vec.new(heap),
             param_count: 0,
             elsewhere: Vec.new(heap),
+            captured: Vec.new(heap),
             implementations: Vec.new(heap),
             uncopied: Vec.new(heap),
             branches:,
@@ -417,12 +426,13 @@ impl Lowerer {
         )
         let body = match root {
             .Function(ret) => {
-                lowerer.locals.push(Local(ty: ret, name: None)).drop()
+                lowerer.locals.push(Local(ty: ret, name: None, known: None)).drop()
+                let known = lowerer.span(hir.nodes[hir.root])
                 mut others = hir.bindings.ids()
                 for _ in 0..hir.param_count {
                     let id = others.next() else { break }
                     let binding = id
-                    lowerer.declare(binding).drop()
+                    lowerer.declare(binding, known).drop()
                 }
                 lowerer.param_count = hir.param_count
                 hir.root
@@ -448,13 +458,15 @@ impl Lowerer {
     /// The result and the parameters of a closure: what it captures, then its own, each
     /// binding it captures reached through the first. Its value.
     fn closure_params(self: &mut Self, closure: &ClosureBody) -> ExprId {
-        self.locals.push(Local(ty: closure.ret, name: None)).drop()
+        self.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
         let signature = self.program.signature(closure.def)
         let env_ty = self.program.types.lists.get(signature.params)[0]
         let captures_symbol = self.program.symbols.intern("captures")
-        let env = self.locals.push(Local(ty: env_ty, name: Some(LocalName.Name(captures_symbol))))
+        let name = LocalName.Name(captures_symbol)
+        let env = self.locals.push(Local(ty: env_ty, name: Some(name), known: None))
+        let known = self.span(self.hir.nodes[closure.root])
         for binding in closure.params {
-            self.declare(BindingId.new(binding)).drop()
+            self.declare(BindingId.new(binding), known).drop()
         }
         self.param_count = closure.params.end() - closure.params.start() + 1
         let captures = &self.hir.captures[closure.captures.start()..closure.captures.end()]
@@ -471,6 +483,10 @@ impl Lowerer {
             let projection = self.projections.intern(self.projection.as_slice())
             let place = Place(local: env, projection:)
             self.elsewhere.push((binding: capture.binding, place:))
+            if self.is_named(capture.binding) {
+                let name = self.hir.bindings[capture.binding].name
+                self.captured.push(Captured(name:, place:))
+            }
         }
         closure.root
     }
@@ -489,14 +505,51 @@ impl Lowerer {
         local else { panic("a binding is declared before it is read") }
     }
 
-    /// The local of a binding, which is declared here.
-    pub(parent) fn declare(self: &mut Self, binding: BindingId) -> LocalId {
+    /// Where a node of the body is written.
+    fn span(self: &Self, node: NodeId) -> Span {
+        self.program.node_location(self.file, node).span
+    }
+
+    /// Whether a name in the source declares a binding. The compiler names one of its own by the first
+    /// token of what it is for.
+    fn is_named(self: &Self, binding: BindingId) -> bool {
+        let Binding(name:, role:, ..) = self.hir.bindings[binding]
+        let token = self.hir.binding_tokens[binding.index()]
+        let tokens = self.program.asts[self.file].tokens()
+        role == Role.Named &&
+            tokens.get(token).kind == TokenKind.Ident &&
+            token_text(tokens, self.program.files[self.file].text(), token) ==
+                self.program.symbols.text(name)
+    }
+
+    /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
+    fn known_after(self: &Self, bindings: &[BindingId], end: usize) -> Span {
+        let tokens = self.program.asts[self.file].tokens()
+        let text = self.program.files[self.file].text()
+        mut start = 0_usize
+        for binding in bindings {
+            start = max(start, tokens.span(text, self.hir.binding_tokens[binding.index()]).end())
+        }
+        Span.new(min(start, end), end)
+    }
+
+    /// The same of a `let` at `node`, whose value does not know them, or of the `for` that it was made for.
+    fn known_after_let(self: &Self, bindings: &[BindingId], node: NodeId, end: usize) -> Span {
+        match self.program.asts[self.file].node(node) {
+            .For(..) => self.known_after(bindings, end),
+            _ => Span.new(self.span(node).end(), end),
+        }
+    }
+
+    /// The local of a binding, which is declared here, and whose name stands for it in `known`.
+    pub(parent) fn declare(self: &mut Self, binding: BindingId, known: Span) -> LocalId {
         let Binding(name:, ty:, role:, ..) = self.hir.bindings[binding]
         let name = match role {
             .Pattern => LocalName.Pattern(name),
             .Named | .Effect(..) | .Implementation(..) => LocalName.Name(name),
         }
-        let local = self.locals.push(Local(ty:, name: Some(name)))
+        let known = self.is_named(binding).then(|| known)
+        let local = self.locals.push(Local(ty:, name: Some(name), known:))
         let nth = binding.index() - self.first_binding
         if nth >= self.binding_locals.len() {
             self.binding_locals.resize(nth + 1, None)
@@ -508,7 +561,7 @@ impl Lowerer {
     /// A local of its own for a value in between, which lives to the end of the scope the
     /// lowering stands in. `node` is what needs it.
     fn temp(self: &mut Self, ty: TyId, node: NodeId) -> Place {
-        let local = self.locals.push(Local(ty:, name: None))
+        let local = self.locals.push(Local(ty:, name: None, known: None))
         self.begin(local, node)
         Place.whole(local)
     }
@@ -531,7 +584,7 @@ impl Lowerer {
 
     /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
     fn forget(self: &mut Self, ty: TyId, value: Operand, node: NodeId) {
-        let local = self.locals.push(Local(ty:, name: None))
+        let local = self.locals.push(Local(ty:, name: None, known: None))
         self.statements.push(Statement.StorageLive(local))
         self.nodes.push(node)
         self.push(Place.whole(local), Rvalue.Use(value), node)
@@ -607,11 +660,10 @@ impl Lowerer {
         self.exit(mark, self.hir.nodes[call])
     }
 
-    /// A scope begins, its locals from here on.
-    fn open_scope(self: &mut Self) {
-        self.scopes.push(
-            Scope(live: self.live.len(), temps: self.live.len(), defers: self.defers.len()),
-        )
+    /// The scope of what is written at `node` begins, its locals from here on.
+    fn open_scope(self: &mut Self, node: NodeId) {
+        let live = self.live.len()
+        self.scopes.push(Scope(live:, temps: live, defers: self.defers.len(), node:))
     }
 
     /// The statement lowered next in the innermost scope makes its temporaries from here.
@@ -622,19 +674,20 @@ impl Lowerer {
         mark
     }
 
+    fn innermost(self: &Self) -> Scope {
+        *(self.scopes.last() else { panic("a scope is open") })
+    }
+
     /// The innermost scope ends where its last statement did: its deferred calls, then its
     /// bindings.
-    fn close_scope(self: &mut Self, heap: Heap, node: NodeId) {
-        let scope = (match self.scopes.last() {
-            Some(found) => Some(*found),
-            None => None,
-        }) else { panic("a scope is open") }
+    fn close_scope(self: &mut Self, heap: Heap) {
+        let scope = self.innermost()
         assert(scope.temps == self.live.len())
         for defer_ in (scope.defers..self.defers.len()).rev() {
             self.lower_deferred(heap, self.defers[defer_])
         }
         self.defers.truncate(scope.defers)
-        self.exit(scope.live, node)
+        self.exit(scope.live, scope.node)
         self.scopes.pop().drop()
     }
 
@@ -1196,7 +1249,7 @@ impl Lowerer {
             },
             .Drop(value) => self.lower(heap, value, Dest.Discard),
             .Block(stmts:, tail:) => {
-                self.open_scope()
+                self.open_scope(node)
                 for statement in hir.lists.get(stmts) {
                     let node = hir.nodes[*statement]
                     // A binding lives to the block's end, and what its value is made with
@@ -1217,13 +1270,14 @@ impl Lowerer {
                     self.lower(heap, tail, dest)
                     self.exit(mark, hir.nodes[tail])
                 }
-                self.close_scope(heap, node)
+                self.close_scope(heap)
             },
             .If(cond:, then:, otherwise:) => {
                 let mark = self.live.len()
                 let join = self.block()
                 let else_block = (otherwise is Some(_)).then(|| self.block())
-                self.condition(heap, cond, mark, else_block else join)
+                let end = self.span(hir.nodes[then]).end()
+                self.condition(heap, cond, mark, else_block else join, end)
                 // With no `else` the block gives no value.
                 self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
                 self.exit(mark, node)
@@ -1245,7 +1299,7 @@ impl Lowerer {
                 self.enter(head)
                 let live = self.live.len()
                 // Outside the loop: a `break` in the condition leaves the loop around this one.
-                self.condition(heap, cond, live, exit)
+                self.condition(heap, cond, live, exit, self.span(hir.nodes[body]).end())
                 let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
                 self.lower_loop_body(heap, body, around, node)
             },
@@ -1347,19 +1401,27 @@ impl Lowerer {
 
     /// Goes on where the condition `cond` holds, with what its `is` bind and what those are of
     /// among the live, and to `fail_` where it does not, the locals from the first `mark` on
-    /// ended. What a part with no `is` is made with ends with it.
-    fn condition(self: &mut Self, heap: Heap, cond: ExprId, mark: usize, fail_: BlockId) {
+    /// ended. What a part with no `is` is made with ends with it. The names that its `is` bind stand
+    /// for that up to `end`.
+    fn condition(
+        self: &mut Self,
+        heap: Heap,
+        cond: ExprId,
+        mark: usize,
+        fail_: BlockId,
+        end: usize,
+    ) {
         let hir = self.hir
         let node = hir.nodes[cond]
         match hir.exprs[cond] {
             .Logic(op: .And, lhs:, rhs:) => {
-                self.condition(heap, lhs, mark, fail_)
-                self.condition(heap, rhs, mark, fail_)
+                self.condition(heap, lhs, mark, fail_, end)
+                self.condition(heap, rhs, mark, fail_, end)
             },
             .Is(scrutinee:, pat:, rest:) => {
                 let subject = self.scrutinee(heap, scrutinee)
                 mut locals = Vec.new(heap)
-                self.declare_bindings(pat, scrutinee, &mut locals)
+                self.declare_bindings(pat, scrutinee, end, &mut locals)
                 let matched = self.block()
                 let binds = Binds.PerCase
                 let untested = self.lower_cases(&[pat], &[subject], binds, matched, false)
@@ -1411,7 +1473,7 @@ impl Lowerer {
         let mark = self.live.len()
         let fail_ = self.block()
         let join = self.block()
-        self.condition(heap, cond, mark, fail_)
+        self.condition(heap, cond, mark, fail_, self.span(node).end())
         self.exit(mark, node)
         for holds in &[true, false] {
             let value = self.program.types.values.intern(Value.Bool(*holds))
@@ -1835,9 +1897,11 @@ impl Lowerer {
     /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
     /// block's end, and what the value is made with to the statement's.
     fn lower_let(self: &mut Self, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
+        let end = self.span(self.innermost().node).end()
         match self.hir.pats[pat] {
             .Binding(binding) => {
-                let local = self.declare(binding)
+                let known = self.known_after_let(&[binding], node, end)
+                let local = self.declare(binding, known)
                 self.begin(local, node)
                 let mark = self.start_statement()
                 self.lower(heap, value, Dest.Init(Place.whole(local)))
@@ -1847,8 +1911,9 @@ impl Lowerer {
             _ => { },
         }
         self.bindings_of(pat)
+        let known = self.known_after_let(self.pat_bindings.as_slice(), node, end)
         for nth in 0..self.pat_bindings.len() {
-            let local = self.declare(self.pat_bindings[nth])
+            let local = self.declare(self.pat_bindings[nth], known)
             self.begin(local, node)
         }
         self.pat_bindings.clear()
@@ -1978,27 +2043,28 @@ impl Lowerer {
             }
             let pats = hir.pat_lists.get(pats)
             let arm_node = hir.nodes[arm]
+            let end = self.span(arm_node).end()
             mut locals = Vec.new(heap)
             for at in 0..pats.len() {
-                self.declare_bindings(pats[at], scrutinees[at], &mut locals)
+                self.declare_bindings(pats[at], scrutinees[at], end, &mut locals)
             }
             let body = self.block()
             let untested = if guard is Some(guard) {
-                self.open_scope()
-                Some(self.lower_guard(heap, guard, pats, subjects.as_slice(), body))
+                self.open_scope(arm_node)
+                Some(self.lower_guard(heap, guard, pats, subjects.as_slice(), body, end))
             } else {
                 let is_last = last == Some(nth)
                 let of = subjects.as_slice()
                 let untested = self.lower_cases(pats, of, Binds.PerCase, body, is_last)
                 self.enter(body)
-                self.open_scope()
+                self.open_scope(arm_node)
                 untested
             }
             self.live.push_all(locals.as_slice())
             let mark = self.start_statement()
             self.lower(heap, value, dest)
             self.exit(mark, hir.nodes[value])
-            self.close_scope(heap, arm_node)
+            self.close_scope(heap)
             self.end(Terminator.Goto(join), arm_node)
             // The next arm is tested where this one's cases do not match.
             if untested is Some(untested) {
@@ -2052,11 +2118,11 @@ impl Lowerer {
 
     fn lower_in_braces(self: &mut Self, heap: Heap, value: ExprId, dest: Dest) {
         let node = self.hir.nodes[value]
-        self.open_scope()
+        self.open_scope(node)
         let mark = self.start_statement()
         self.lower(heap, value, dest)
         self.exit(mark, node)
-        self.close_scope(heap, node)
+        self.close_scope(heap)
     }
 
     /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
@@ -2073,6 +2139,7 @@ impl Lowerer {
         pats: &[PatId],
         subjects: &[Subject],
         body: BlockId,
+        end: usize,
     ) -> BlockId {
         let asked = self.block()
         let refused = self.block()
@@ -2099,7 +2166,7 @@ impl Lowerer {
         self.enter(asked)
         mut held = Vec.new(heap)
         self.hold(subjects, &mut held)
-        self.condition(heap, guard, self.live.len(), refused)
+        self.condition(heap, guard, self.live.len(), refused, end)
         self.elsewhere.truncate(elsewhere)
         self.release(held.as_slice())
         self.lower_cases(pats, subjects, Binds.PerCase, body, true).drop()
@@ -2123,12 +2190,19 @@ impl Lowerer {
     }
 
     /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
-    /// begins where it matches.
-    fn declare_bindings(self: &mut Self, pat: PatId, scrutinee: ExprId, locals: &mut Vec[LocalId]) {
+    /// begins where it matches. Their names stand for them up to `end`.
+    fn declare_bindings(
+        self: &mut Self,
+        pat: PatId,
+        scrutinee: ExprId,
+        end: usize,
+        locals: &mut Vec[LocalId],
+    ) {
         self.bindings_of(pat)
+        let known = self.known_after(self.pat_bindings.as_slice(), end)
         for nth in 0..self.pat_bindings.len() {
             let binding = self.pat_bindings[nth]
-            let local = self.declare(binding)
+            let local = self.declare(binding, known)
             locals.push(local)
             if self.hir.bindings[binding].role is .Implementation(effect_def) {
                 let node = self.hir.nodes[scrutinee]
@@ -2401,7 +2475,7 @@ impl Lowerer {
 
     /// A local for a value a pattern needs beside what it matches, whose storage is the call's.
     fn flag_local(self: &mut Self, ty: TyId) -> Place {
-        Place.whole(self.locals.push(Local(ty:, name: None)))
+        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
     }
 
     /// Goes on where `value` is `bits`, and to `fail` where it is not.
@@ -3022,6 +3096,7 @@ impl Lowerer {
             operands: replace(&mut self.operands, SliceInterner.new(heap)),
             cases: cases.move(),
             param_count: self.param_count,
+            captured: replace(&mut self.captured, Vec.new(heap)),
         )
         Lowered(
             mir: mir.move(),

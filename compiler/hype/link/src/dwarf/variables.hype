@@ -1,0 +1,103 @@
+//! The entries of the variables.
+
+use core.alloc.Heap
+use dwarf.{
+    DW_AT_NAME, DW_AT_TYPE, DW_FORM_EXPRLOC, DW_FORM_REF_UDATA, DW_FORM_SEC_OFFSET, DW_FORM_STRING,
+    abbreviation,
+}
+use dwarf.functions.{List, Written}
+use dwarf.places.Placed
+use file.File
+use object.Function
+use scopes.ScopeTree
+use spans.Spans
+use variable.{Variable, VariableKind}
+
+/// The kinds of the entry of a parameter, and of a local three more: with one place wherever its scope's
+/// code runs, with a list of them, and with none.
+comptime PARAMETER: usize = 0x20
+
+comptime LOCAL: usize = 0x23
+
+comptime STAYS: usize = 0
+
+comptime MOVES: usize = 1
+
+comptime IS_GONE: usize = 2
+
+comptime DW_TAG_FORMAL_PARAMETER: usize = 0x05
+
+comptime DW_TAG_VARIABLE: usize = 0x34
+
+comptime DW_AT_LOCATION: usize = 0x02
+
+/// What the entry of each kind holds.
+pub(parent) fn put_abbreviations(file: &mut File) {
+    let name = (name: DW_AT_NAME, form: DW_FORM_STRING)
+    let ty = (name: DW_AT_TYPE, form: DW_FORM_REF_UDATA)
+    let stays = (name: DW_AT_LOCATION, form: DW_FORM_EXPRLOC)
+    let moves = (name: DW_AT_LOCATION, form: DW_FORM_SEC_OFFSET)
+    for (kind:, tag:) in &[
+        (kind: PARAMETER, tag: DW_TAG_FORMAL_PARAMETER),
+        (kind: LOCAL, tag: DW_TAG_VARIABLE),
+    ] {
+        abbreviation(file, *kind + STAYS, *tag, 0, &[name, ty, stays])
+        abbreviation(file, *kind + MOVES, *tag, 0, &[name, ty, moves])
+        abbreviation(file, *kind + IS_GONE, *tag, 0, &[name, ty])
+    }
+}
+
+/// What writes them, with its buffers.
+pub(parent) struct Variables { spans: Spans, scratch: File }
+
+impl Variables {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Variables(spans: Spans.new(heap), scratch: File.new(heap))
+    }
+
+    /// One of a function. The entries of its types start in the unit where `types` says.
+    pub(parent) fn put(
+        self: &mut Self,
+        placed: Placed,
+        types: &[usize],
+        function: &Function,
+        variable: Variable,
+        scopes: &ScopeTree,
+        written: &mut Written,
+    ) {
+        let object = placed.object
+        let size = object.types[variable.ty].size
+        self.spans.fill(object, function, variable, scopes)
+        let whole = self.spans.whole()
+        let kind = match variable.kind {
+            .Parameter => PARAMETER,
+            .Local => LOCAL,
+        }
+        let entries = &mut written.entries
+        entries.put_uleb(kind + if whole is Some(_) {
+            STAYS
+        } else if self.spans.list.is_empty() {
+            IS_GONE
+        } else {
+            MOVES
+        })
+        entries.put_text(object.text(variable.name))
+        entries.put_uleb(types[variable.ty.index()])
+        if whole is Some(pieces) {
+            self.scratch.bytes.clear()
+            placed.put(pieces, size, &mut self.scratch)
+            entries.put_uleb(self.scratch.len())
+            entries.put_bytes(self.scratch.bytes.as_slice())
+        } else if !self.spans.list.is_empty() {
+            written.put_link(List.Places)
+            placed.put_list(
+                self.spans.list.as_slice(),
+                self.spans.pieces.as_slice(),
+                size,
+                function.code.start(),
+                &mut self.scratch,
+                &mut written.places,
+            )
+        }
+    }
+}

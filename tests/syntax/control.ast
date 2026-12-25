@@ -237,6 +237,19 @@ File
                     args:
                       Field name=name
                         base: Name f
+          Binary op=Assign
+            lhs: Comptime
+              inner: If
+                condition: Binary op=Gt
+                  lhs: Name MAX
+                  rhs: Int 32
+                then: Block
+                  statements:
+                    Name wide
+                otherwise: Block
+                  statements:
+                    Name narrow
+            rhs: Int 1
           If
             condition: Call
               callee: Field name=is_empty

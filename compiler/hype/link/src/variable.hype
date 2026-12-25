@@ -1,0 +1,75 @@
+//! The variables a debugger shows, with no format in them.
+
+use collections.id.{Id, Run}
+use core.cmp.Eq
+use core.marker.Copy
+use frame.RegKind
+use object.{DatumId, FunctionId}
+use row.Scope
+use types.Type
+
+@derive(Copy, Eq)
+export struct Variable {
+    /// In the object's names.
+    pub name: Run,
+    export ty: Id[Type],
+    export kind: VariableKind,
+    /// The innermost scope of its function's code it is of, or `None` for the function itself.
+    export scope: Option[Id[Scope]],
+    /// Those of the object's shown spans that say where it is: by the bytes of it that each has, then by
+    /// where that starts.
+    pub shown: Run,
+}
+
+@derive(Copy, Eq)
+export enum VariableKind { Parameter, Local }
+
+/// Where some bytes of a variable are as some of its function's code runs. In code of no span they are gone,
+/// and a span may have no code.
+@derive(Copy, Eq)
+export struct ShownSpan {
+    /// In bytes from the function's start.
+    export start: usize,
+    export end: usize,
+    export bytes: Bytes,
+    export place: Place,
+}
+
+/// Bytes of a variable.
+@derive(Copy, Eq)
+export struct Bytes { export offset: usize, export size: usize }
+
+@derive(Copy, Eq)
+export enum Place {
+    /// The low bytes of a register, by the number an instruction names it with.
+    Reg(kind: RegKind, number: u8),
+    /// In memory.
+    At(address: Address),
+    /// The bytes are this address.
+    Address(address: Address),
+    /// The low bytes of a number.
+    Const(bits: u64),
+}
+
+/// The most times an address is read from memory on the way.
+export comptime LOADS_MAX: usize = 3
+
+/// An address: so far from `base`, and then for each of the first `load_count` of `loads`, so far from
+/// the address that is there.
+@derive(Copy, Eq)
+export struct Address {
+    export base: Base,
+    export offset: i64,
+    export loads: Array[i32, LOADS_MAX],
+    export load_count: u8,
+}
+
+@derive(Copy, Eq)
+export enum Base {
+    /// What a general register holds.
+    Reg(number: u8),
+    /// What the caller's stack pointer was at the call.
+    Caller,
+    Datum(id: DatumId),
+    Function(id: FunctionId),
+}

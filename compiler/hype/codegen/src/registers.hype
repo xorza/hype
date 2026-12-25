@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use ir.inst.Class
+use link.frame.RegKind
 use reg.{FpReg, Reg}
 use syntax.node.Linkage
 
@@ -55,6 +56,17 @@ impl AnyReg {
     pub fn fp(self: Self) -> FpReg {
         assert(self.is_float())
         FpReg(number: self.number - KIND_COUNT)
+    }
+}
+
+impl AnyReg {
+    /// As the debug info names it.
+    pub fn kind_and_number(self: Self) -> (kind: RegKind, number: u8) {
+        if self.is_float() {
+            (kind: RegKind.Float, number: self.fp().number)
+        } else {
+            (kind: RegKind.General, number: self.reg().number)
+        }
     }
 }
 

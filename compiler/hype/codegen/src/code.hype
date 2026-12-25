@@ -4,7 +4,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use link.frame.{RegKind, SavedReg}
+use link.frame.SavedReg
 use link.relocation.RelocationKind
 use names.Named
 use registers.AnyReg
@@ -72,11 +72,7 @@ impl Code {
     /// The instruction written last put a register of the caller's into the frame, `below` bytes under what the
     /// frame pointer is.
     pub fn save(self: &mut Self, reg: AnyReg, below: u64) {
-        let (kind:, number:) = if reg.is_float() {
-            (kind: RegKind.Float, number: reg.fp().number)
-        } else {
-            (kind: RegKind.General, number: reg.reg().number)
-        }
+        let (kind:, number:) = reg.kind_and_number()
         self.saved.push(SavedReg(at: self.here(), kind:, number:, below: usize.from(below)))
     }
 

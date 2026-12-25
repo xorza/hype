@@ -14,6 +14,24 @@ Decisions of the debug info and of the libraries a program names, which this com
   lines both formats have, so a debugger shows a frame for each and stops at the function wherever it is. Refused: its
   code as lines of the caller, where a panic's stack and a breakpoint would miss it. Cost: some 7 MB
   of the 10 MB of the compiler's debug file.
+- **Variables and types are shown as a debugger that knows Rust shows them**: the unit is said to be of that language, and what gdb knows by its name
+  or its fields has these, a text `&str` and a slice `&[T]` with `data_ptr` and `length`, an enum a structure with a variant part. So an enum reads
+  as its variant, a text as a text and a slice as a list, with no script. Refused: a number of its own, by which gdb shows an enum as
+  `{2, Rect = {…}}` and LLDB leaves its variants out. Cost: a person asks in Rust's syntax.
+- **A type has the name that the symbol of a function has it by**, `main.Point` and `hype.core/vec.Vec[i64, hype.core/alloc.Heap]`, so no two are of one
+  name. It is written once a program, and only if a variable or a field has it. `Vec`, `String` and `Box` are the structs they are. Refused: `Vec[i64]`,
+  short and that of any package's `Vec`; a script for each debugger.
+- **The type of what a variant holds stands right in its enum**, not in the variant: gdb reads the fields of no type that is in there. The variant that
+  holds a hidden tag has no number, which a debugger takes where no other fits.
+- **A value that is gone is "optimized out"**, as the code is the same as if no debugger were ever to look. Refused: each kept to its block's end, by
+  which every program that ships is slower.
+- **Each `let` opens a block up to the end of the one it is in**, as [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/block.rs)
+  has it, so the later of two locals of one name is shown. What a call was given and what a closure captured are known in all its code. A name that no
+  code is after is left out.
+- **Where a variable is, is told of by its bytes**, as the backend knows each part of an `Option[&T]` apart, and composed as a format is written.
+- **The entries of the functions are written by several threads**, each a part of them, and put together in their order. An offset in another section
+  is mended then. Cost of all that is told of variables: [a file 2.3 times as large and a fifth of the time of a
+  build](../../../docs/research/2026-12-25-addresses-tests-editor-debug.md#locals-and-types-in-the-debug-info).
 - **The code of a call is a list of runs, in a section of lists**, as the ways that panic are written past the rest.
   Refused: a start and a length where it is one run, a second form to save a few bytes.
 - **A function that is both called and put in the place of calls has two entries that do not name each other**, against

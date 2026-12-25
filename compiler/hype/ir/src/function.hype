@@ -8,6 +8,7 @@ use core.vec.Vec
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
 use sema.program.instance.InstanceId
 use syntax.node.NodeId
+use variable.{Mark, Shown, Variable}
 
 export comptime BlockId = Id[Block]
 
@@ -23,6 +24,10 @@ export struct Function {
     export slots: Table[Slot],
     /// The first is the function's own, and one of a call is before those put in its place.
     export origins: Table[Origin],
+    /// What a debugger shows, which no instruction reads.
+    export variables: Table[Variable],
+    /// Those of a block in a row, in the order of what they stand before.
+    export marks: Vec[Mark],
 }
 
 /// Instructions that run one after another, then one way on. A panic ends the program, so no way on
@@ -33,6 +38,8 @@ export struct Block {
     export params: Run,
     /// Those after them.
     export insts: Run,
+    /// Those of the function's marks that stand in it.
+    export marks: Run,
     export end: End,
     /// Where the end was written.
     export origin: Id[Origin],
@@ -120,6 +127,8 @@ impl Function {
             values: Vec.new(heap),
             slots: Table.new(heap),
             origins: Table.new(heap),
+            variables: Table.new(heap),
+            marks: Vec.new(heap),
         )
     }
 
@@ -130,6 +139,52 @@ impl Function {
         self.values.clear()
         self.slots.clear()
         self.origins.clear()
+        self.variables.clear()
+        self.marks.clear()
+    }
+
+    /// Has the first instruction of a block say that what the marks of another tell of is nowhere: that
+    /// one is on no way there any more.
+    pub fn forget(self: &mut Self, block: BlockId, other: BlockId) {
+        let lost = self.blocks[other].marks
+        if lost.is_empty() {
+            return
+        }
+        let before = self.blocks[block].insts.start()
+        let start = self.marks.len()
+        for nth in lost {
+            let Mark(variable:, bytes:, ..) = self.marks[nth]
+            let mark = Mark(before:, variable:, bytes:, shown: Shown.Nowhere)
+            if !self.marks[start..].contains(&mark) {
+                self.marks.push(mark)
+            }
+        }
+        for nth in self.blocks[block].marks {
+            let mark = self.marks[nth]
+            self.marks.push(mark)
+        }
+        self.blocks[block].marks = Run.new(start, self.marks.len())
+    }
+
+    /// The same where one block now stands for both.
+    pub fn forget_both(self: &mut Self, block: BlockId, other: BlockId) {
+        let marks = self.blocks[block].marks
+        let others = self.blocks[other].marks
+        let is_same = marks.len() == others.len() &&
+            (0..marks.len()).all(|nth| {
+                let mark = self.marks[marks.start() + nth]
+                let other = self.marks[others.start() + nth]
+                mark.variable == other.variable &&
+                    mark.bytes == other.bytes &&
+                    mark.shown == other.shown
+            })
+        if is_same {
+            return
+        }
+        for nth in marks {
+            self.marks[nth].shown = Shown.Nowhere
+        }
+        self.forget(block, other)
     }
 
     /// The values of a run of the list.
@@ -151,17 +206,17 @@ impl Function {
             self.insts.push(Inst(op: Op.Param, class: *class, origin:)).drop()
         }
         let end = self.insts.len()
-        self.blocks.push(
-            Block(params: Run.new(start, end), insts: Run.new(end, end), end: End.Stop, origin:),
-        )
+        let marks = Run.new(self.marks.len(), self.marks.len())
+        let params = Run.new(start, end)
+        self.blocks.push(Block(params:, insts: Run.new(end, end), marks:, end: End.Stop, origin:))
     }
 
     /// Ends the block begun last.
     export fn end_block(self: &mut Self, end: End, origin: Id[Origin]) {
         let block = BlockId.new(self.blocks.len() - 1)
-        let start = self.blocks[block].insts.start()
         let block = &mut self.blocks[block]
-        block.insts = Run.new(start, self.insts.len())
+        block.insts = Run.new(block.insts.start(), self.insts.len())
+        block.marks = Run.new(block.marks.start(), self.marks.len())
         block.end = end
         block.origin = origin
     }

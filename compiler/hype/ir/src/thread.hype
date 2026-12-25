@@ -5,6 +5,7 @@
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use dominators.Dominators
@@ -13,6 +14,7 @@ use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
 use simplify
+use variable.Shown
 
 pub struct Threader {
     preds: Preds,
@@ -24,7 +26,7 @@ pub struct Threader {
     /// The nearest block that dominates all those that read a value, but the one that gives it.
     readers: Vec[Option[BlockId]],
     /// What reads a value in another block now, where that is not the value.
-    stands: Vec[Option[ValueId]],
+    stands: Vec[Option[Stand]],
     /// What each instruction of the block is in a copy of it, by its place there.
     copies: Vec[ValueId],
     /// The values of the block that those after it read, first those of one way on.
@@ -33,7 +35,15 @@ pub struct Threader {
     /// The new blocks that give what the block before them does, in their order.
     between: Vec[BlockId],
     order: Order,
+    /// Whether a way leads to a copy of each block now, by its index.
+    is_copied: Vec[bool],
+    /// The blocks that a way is led past.
+    passed: Vec[BlockId],
 }
+
+/// A parameter that stands for a value, and its block.
+@derive(Copy)
+struct Stand { param: ValueId, block: BlockId }
 
 /// The most instructions a block has that is copied, its parameters not among them.
 comptime COPIED_MAX: usize = 6
@@ -61,6 +71,8 @@ impl Threader {
             values: Vec.new(heap),
             between: Vec.new(heap),
             order: Order.new(heap),
+            is_copied: Vec.new(heap),
+            passed: Vec.new(heap),
         )
     }
 
@@ -134,6 +146,8 @@ impl Threader {
         }
         self.stands.clear()
         self.stands.resize(count, None)
+        self.is_copied.clear()
+        self.is_copied.resize(function.blocks.len(), false)
         self.between.clear()
     }
 
@@ -202,7 +216,7 @@ impl Threader {
             } else {
                 (to: no, of: Run.new(of_yes, self.read.len()))
             }
-            let copy = self.copy(function, block, args, to, of)
+            let copy = self.copy(function, id, args, to, of)
             function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
         }
     }
@@ -214,6 +228,7 @@ impl Threader {
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
             mut to = id
+            self.passed.clear()
             for _ in 0..PASSED_MAX {
                 let test = tested(function, to) else { break }
                 // A loop would be entered in two places.
@@ -225,9 +240,13 @@ impl Threader {
                     .Branch(yes:, no:, ..) => (yes:, no:),
                     _ => break,
                 }
+                self.passed.push(to)
                 to = if holds { yes } else { no }
             }
             if to != id {
+                for nth in 0..self.passed.len() {
+                    function.forget(to, self.passed[nth])
+                }
                 let end = function.blocks[way].end
                 function.blocks[way].end = end.to(|now| if now == id { to } else { now })
                 is_any = true
@@ -293,7 +312,7 @@ impl Threader {
         for nth in 0..self.preds.of(id).len() {
             let way = self.preds.of(id)[nth]
             let args = args_of(function, way)
-            let copy = self.copy(function, block, args, to, Run.new(0, self.read.len()))
+            let copy = self.copy(function, id, args, to, Run.new(0, self.read.len()))
             function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
         }
     }
@@ -374,12 +393,13 @@ impl Threader {
             let value = self.read[nth]
             let class = function.insts[value].class
             let param = function.insts.push(Inst(op: Op.Param, class:, origin:))
-            self.stands[value.index()] = Some(param)
+            self.stands[value.index()] = Some(Stand(param:, block: to))
         }
         function.blocks[to].params = Run.new(start, function.insts.len())
+        self.mark_taken(function, id, to)
         let args = function.push_list(&self.read[of.start()..of.end()])
         let between = function.blocks.push(
-            Block(params: NO_RUN, insts: NO_RUN, end: End.Jump(to:, args:), origin:),
+            Block(params: NO_RUN, insts: NO_RUN, marks: NO_RUN, end: End.Jump(to:, args:), origin:),
         )
         self.between.push(between)
         let end = function.blocks[id].end
@@ -390,18 +410,23 @@ impl Threader {
     fn copy(
         self: &mut Self,
         function: &mut Function,
-        block: Block,
+        id: BlockId,
         args: Run,
         to: BlockId,
         of: Run,
     ) -> BlockId {
+        let block = function.blocks[id]
+        self.is_copied[id.index()] = true
         let first = block.params.start()
         self.copies.clear()
         for nth in args {
             self.copies.push(function.values[nth])
         }
         let start = function.insts.len()
+        let marks = function.marks.len()
+        mut mark = block.marks.start()
         for nth in block.insts {
+            mark = self.copy_marks(function, first, Run.new(mark, block.marks.end()), nth)
             mut inst = function.insts[ValueId.new(nth)]
             if inst.op.is_remade() {
                 self.copies.push(ValueId.new(nth))
@@ -411,6 +436,7 @@ impl Threader {
             inst.op = inst.op.by(|value| copy_of(copies.as_slice(), first, value))
             self.copies.push(function.insts.push(inst))
         }
+        self.copy_marks(function, first, Run.new(mark, block.marks.end()), block.insts.end()).drop()
         let end = function.insts.len()
         self.values.clear()
         for nth in of {
@@ -422,14 +448,90 @@ impl Threader {
             Block(
                 params: NO_RUN,
                 insts: Run.new(start, end),
+                marks: Run.new(marks, function.marks.len()),
                 end: End.Jump(to:, args:),
                 origin: block.origin,
             ),
         )
     }
 
+    /// Copies those of the marks in `run` that stand before the instruction `before` or an earlier one, and
+    /// gives where the others start.
+    fn copy_marks(
+        self: &Self,
+        function: &mut Function,
+        first: usize,
+        run: Run,
+        before: usize,
+    ) -> usize {
+        for nth in run {
+            mut mark = function.marks[nth]
+            if mark.before > before {
+                return nth
+            }
+            mark.before = function.insts.len()
+            if mark.shown is .Value(value) {
+                mark.shown = Shown.Value(copy_of(self.copies.as_slice(), first, value))
+            }
+            function.marks.push(mark)
+        }
+        run.end()
+    }
+
+    /// Has a block tell of what it takes now from the block `id` as the marks there did.
+    fn mark_taken(self: &Self, function: &mut Function, id: BlockId, to: BlockId) {
+        let from = function.blocks[id].marks
+        let before = function.blocks[to].insts.start()
+        let start = function.marks.len()
+        for nth in from {
+            mut mark = function.marks[nth]
+            let is_last = (nth + 1..from.end()).all(|later| {
+                let later = function.marks[later]
+                later.variable != mark.variable || later.bytes.common(mark.bytes) is None
+            })
+            if is_last &&
+                    mark.shown is .Value(value) &&
+                    self.stands[value.index()] is Some(Stand(param:, block:)) &&
+                    block == to {
+                mark.before = before
+                mark.shown = Shown.Value(param)
+                function.marks.push(mark)
+            }
+        }
+        if function.marks.len() == start {
+            return
+        }
+        for nth in function.blocks[to].marks {
+            let mark = function.marks[nth]
+            function.marks.push(mark)
+        }
+        function.blocks[to].marks = Run.new(start, function.marks.len())
+    }
+
+    /// Has the marks tell of no value that a block gives on some ways to them alone.
+    fn replace_marks(self: &Self, function: &mut Function) {
+        for id in function.blocks.ids() {
+            for nth in function.blocks[id].marks {
+                let value = match function.marks[nth].shown {
+                    .Value(value) if value.index() < self.stands.len() => value,
+                    _ => continue,
+                }
+                let home = self.homes[value.index()]
+                if home == id || !self.is_copied[home.index()] {
+                    continue
+                }
+                function.marks[nth].shown = match self.stands[value.index()] {
+                    Some(Stand(param:, block:)) if id.index() < self.ends.len() &&
+                            self.dominators.is_dominated(id, block) => { Shown.Value(param) },
+                    _ => Shown.Nowhere,
+                }
+            }
+        }
+    }
+
     /// Gives what reads a value in another block than its own the one that stands for it.
     fn replace(self: &Self, function: &mut Function) {
+        self.replace_marks(function)
         if self.between.is_empty() {
             return
         }
@@ -474,7 +576,7 @@ impl Threader {
             return value
         }
         match self.stands[nth] {
-            Some(stand) => stand,
+            Some(stand) => stand.param,
             None => value,
         }
     }

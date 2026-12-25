@@ -18,6 +18,7 @@ use memory.{Cells, NOTHING}
 use order.Order
 use pieces.{Piece, Pieces}
 use preds.Preds
+use tracker.Tracker
 use writer.{Mark, Writer}
 
 /// What a thread writes functions again with, one after another.
@@ -60,6 +61,7 @@ pub struct Rewriter {
     /// A block was written before all that may lead to it.
     is_early: bool,
     order_of: Order,
+    tracker: Tracker,
 }
 
 /// A block that the walk is under, and what was known before it.
@@ -114,6 +116,7 @@ impl Rewriter {
             stands: Vec.new(heap),
             is_early: false,
             order_of: Order.new(heap),
+            tracker: Tracker.new(heap),
         )
     }
 
@@ -137,6 +140,13 @@ impl Rewriter {
         }
         self.leave(usize.from(0xffff_ffff_u32))
         self.finish()
+        self.tracker.finish(
+            self.now.as_slice(),
+            self.slots.as_slice(),
+            self.origins.as_slice(),
+            self.heap,
+            &mut self.writer,
+        )
         let old = replace(function, replace(&mut self.writer.out, Function.new(self.heap)))
         self.writer.out = old.move()
         self.pieces.list.ids().any(|piece| self.pieces.is_value(piece))
@@ -156,6 +166,7 @@ impl Rewriter {
         assert(is_ordered)
         self.pieces.find(old, &self.live)
         self.joins.find(old, &self.preds, &self.dominators, &self.pieces)
+        self.tracker.start(old)
 
         self.order.clear()
         self.order.resize(count, ENTRY)
@@ -229,16 +240,38 @@ impl Rewriter {
         let origin = self.origin(old, old.blocks[id].origin)
         self.writer.origin = origin
         self.enter(old, id, start)
+        let marks = old.blocks[id].marks
+        mut mark = marks.start()
         for nth in old.blocks[id].insts {
+            while mark < marks.end() && old.marks[mark].before <= nth {
+                self.carry(old, mark)
+                mark += 1
+            }
             let value = ValueId.new(nth)
             // One that is made again is where it is read.
             let is_remade = old.insts[value].op.is_remade()
             if !is_remade && self.live.has(value) && !self.pieces.is_gone(value) {
                 self.inst(old, value)
             }
+            self.tracker.wrote(
+                old,
+                value,
+                &self.live,
+                &self.pieces,
+                self.now.as_slice(),
+                &mut self.writer,
+            )
+        }
+        for mark in mark..marks.end() {
+            self.carry(old, mark)
         }
         self.writer.origin = origin
         self.end(old, id)
+    }
+
+    fn carry(self: &mut Self, old: &Function, mark: usize) {
+        let mark = old.marks[mark]
+        self.tracker.carry(old, mark, &self.pieces, self.now.as_slice(), &mut self.writer)
     }
 
     /// An origin as it is now. It calls itself for each call that what is written there was put in the
@@ -416,7 +449,13 @@ impl Rewriter {
             }
             match taken.what {
                 .Param(old) => self.now[old.index()] = Some(value),
-                .Piece(piece) => self.hold(piece, value),
+                .Piece(piece) => {
+                    self.hold(piece, value)
+                    // Where the ways agree, what each says holds here.
+                    if self.stands[nth] is None {
+                        self.tracker.hold(self.pieces.list[piece], value, &mut self.writer)
+                    }
+                },
             }
             nth += 1
         }
@@ -461,6 +500,7 @@ impl Rewriter {
                     None => {
                         let now = self.writer.out.slots.push(old.slots[slot])
                         self.slots[slot.index()] = Some(now)
+                        self.tracker.moved(slot)
                         now
                     },
                 }),

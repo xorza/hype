@@ -111,7 +111,7 @@ impl Elaborator {
         for each in 0..flow.paths.len() {
             let path = MovePathId.new(each)
             if elaborator.flagged.contains(path) {
-                let flag = elaborator.mir.locals.push(Local(ty: bool_ty, name: None))
+                let flag = elaborator.mir.locals.push(Local(ty: bool_ty, name: None, known: None))
                 elaborator.flags[path.index()] = Some(flag)
             }
         }

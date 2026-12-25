@@ -19,6 +19,8 @@ use simplify
 use simplify.Simpler
 use syntax.node.NodeId
 use syntax.number_type.{FloatType, IntType, U8}
+use variable
+use variable.{Bytes, Shown, Variable}
 
 /// Writes a function an instruction at a time, each as simple as it is known to be, and none whose
 /// value is known already.
@@ -36,7 +38,13 @@ pub struct Writer {
     stands: Vec[BlockId],
     /// The place of each among those that are left.
     numbers: Vec[usize],
+    /// The marks of the blocks that are gone.
+    pub lost: Vec[Lost],
 }
+
+/// A mark of a block that is gone, and the one that stands for it.
+@derive(Copy)
+pub struct Lost { pub block: BlockId, pub mark: usize }
 
 /// How much is known at a place.
 @derive(Copy)
@@ -68,6 +76,7 @@ impl Writer {
             origin: Id.new(0),
             stands: Vec.new(heap),
             numbers: Vec.new(heap),
+            lost: Vec.new(heap),
         )
     }
 
@@ -103,10 +112,12 @@ impl Writer {
             self.append(Op.Param, *class).drop()
         }
         let end = self.out.insts.len()
+        let marks = Run.new(self.out.marks.len(), self.out.marks.len())
         self.blocks.push(
             Block(
                 params: Run.new(start, end),
                 insts: Run.new(end, end),
+                marks:,
                 end: End.Stop,
                 origin: self.origin,
             ),
@@ -119,6 +130,7 @@ impl Writer {
         let last = self.blocks.len() - 1
         let block = &mut self.blocks[last]
         block.insts = Run.new(block.insts.start(), self.out.insts.len())
+        block.marks = Run.new(block.marks.start(), self.out.marks.len())
         block.end = end
         block.origin = self.origin
     }
@@ -152,8 +164,13 @@ impl Writer {
                 left += 1
             }
         }
+        self.lost.clear()
         for nth in 0..count {
             if self.stands[nth].index() != nth {
+                let block = BlockId.new(self.numbers[self.stands[nth].index()])
+                for mark in self.blocks[nth].marks {
+                    self.lost.push(Lost(block:, mark:))
+                }
                 continue
             }
             mut block = self.blocks[nth]
@@ -174,6 +191,12 @@ impl Writer {
             .Jump(to:, args:) if args.is_empty() && to.index() != nth => Some(to),
             _ => None,
         }
+    }
+
+    /// Says from the next instruction on what some bytes of a variable are.
+    pub fn mark(self: &mut Self, of: Id[Variable], bytes: Bytes, shown: Shown) {
+        let before = self.out.insts.len()
+        self.out.marks.push(variable.Mark(before:, variable: of, bytes:, shown:))
     }
 
     /// Adds an instruction as it is.

@@ -150,6 +150,11 @@ pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
 }
 
+/// The type as the name of an instance has it, by which no two types have one name.
+export fn ty_symbol(program: &Program, ty: TyId) -> TyName {
+    TyName(program:, ty:, naming: Naming.Symbol)
+}
+
 /// The type as a file may have it, less each last argument that is its parameter's default.
 export fn ty_source(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Source)

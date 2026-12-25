@@ -120,6 +120,11 @@ impl Frame {
         self.record - self.saved_float(nth)
     }
 
+    /// How far what is so many bytes above the stack pointer is from what the caller's was at the call.
+    pub fn from_caller(self: &Self, at: u64) -> i64 {
+        i64.wrapping_from(at) - i64.wrapping_from(self.record + RECORD_SIZE)
+    }
+
     /// Where a slot is, in bytes above the stack pointer.
     pub fn slot(self: &Self, slot: Id[Slot]) -> u64 {
         self.slots[slot.index()]

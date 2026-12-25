@@ -118,8 +118,14 @@ export fn tag(program: &Program, ty: TyId) -> Tag {
 
 /// The type of the integer a body reads the position of the variant of an enum, `ty`, as.
 pub fn position_ty(program: &Program, ty: TyId) -> TyId {
-    let position = TyKind.Int(position(program, ty))
-    program.types.get(&position) else { panic("each such type is interned as the check starts") }
+    int_ty(program, position(program, ty))
+}
+
+/// The type of an integer of 8, 16, 32 or 64 bits or of a word.
+export fn int_ty(program: &Program, ty: IntType) -> TyId {
+    program.types.get(&TyKind.Int(ty)) else {
+        panic("each such type is interned as the check starts")
+    }
 }
 
 /// The integer that numbers the variants of an enum, `ty`: the narrowest of 8, 16 and 32 bits.
@@ -129,6 +135,26 @@ export fn position(program: &Program, ty: TyId) -> IntType {
     IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth.new(bits) else {
         panic("8, 16 and 32 bits are widths")
     })
+}
+
+/// Whether the program knows how the values of a type lie in memory, and each part of one: it knows
+/// nothing of a type that it only points to.
+export fn is_laid_out(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Adt(..) => program.laid.contains(&ty),
+        .Tuple(fields) => {
+            program.types.tuples.get(fields).iter().all(|field| is_laid_out(program, field.ty))
+        },
+        .ArrayTy(elem:, len:) => {
+            program.types.values[len] is .Int(..) && is_laid_out(program, elem)
+        },
+        .Closure(..) => match program.closure_tuples.get(&ty) {
+            Some(captures) => is_laid_out(program, *captures),
+            None => false,
+        },
+        .StrTy | .Slice(..) | .Dyn(..) | .Param(..) | .Assoc(..) | .Infer(..) | .Error => false,
+        _ => true,
+    }
 }
 
 /// How a type's values lie in memory, or `None` for a type that is an error or holds

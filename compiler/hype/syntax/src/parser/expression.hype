@@ -72,7 +72,7 @@ pub(parent) fn statement(parser: &mut Parser) -> NodeId {
         },
         .KwComptime => {
             if parser.nth(1) is .KwIf | .KwFor | .KwMatch {
-                return expression(parser)
+                return action(parser)
             }
             parser.comptime_let(
                 start,

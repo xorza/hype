@@ -14,13 +14,17 @@ use error.CodegenError
 use frame.Frame
 use ir.name.Name
 use ir.program.Functions
+use ir.variable.Variable
 use ir.verify.{Stage, Verify, verify}
 use link.frame.{Caller, SavedReg}
+use link.variable.ShownSpan
+use locate.{Known, Locator, NamedSpan}
 use machine.{Machine, Main, Start, Status, Then}
 use names.{Item, Names}
 use plan.Plan
 use registers.Registers
 use rows.{CodeCall, CodePlace, Rows}
+use scopes.Scopes
 use select.{Selected, Target}
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
@@ -39,12 +43,17 @@ pub struct Writer[M] {
     plan: Plan,
     frame: Frame,
     buffers: Buffers,
+    scopes_of: Scopes,
+    locator: Locator,
     pub names: Names,
     pub functions: Vec[Written],
     pub code: Vec[u8],
     pub links: Vec[Link],
     pub lines: Vec[CodeLine],
-    pub calls: Vec[CalledAt],
+    pub scopes: Vec[ScopeAt],
+    pub variables: Vec[VariableAt],
+    pub spans: Vec[ShownSpan],
+    pub named: Vec[NamedSpan],
     pub saved: Vec[SavedReg],
     pub returns: Vec[usize],
     /// The name each function has in the executable's symbols.
@@ -53,21 +62,38 @@ pub struct Writer[M] {
 
 /// Where the instructions from `at` on, in bytes from the function's start, were written.
 @derive(Copy)
-pub struct CodeLine { pub at: usize, pub place: LinePlace }
+pub struct CodeLine {
+    pub at: usize,
+    pub place: LinePlace,
+    /// The scope among the function's that it is in.
+    pub scope: Option[usize],
+}
+
+/// A part of a function's code with names of its own.
+@derive(Copy)
+pub struct ScopeAt {
+    /// The one among the function's that it is in.
+    pub above: Option[usize],
+    /// The call that what it calls stands in the place of, or `None` for a block.
+    pub call: Option[CalledAt],
+}
 
 /// A call that what it calls stands in the place of.
 @derive(Copy)
 pub struct CalledAt { pub instance: InstanceId, pub place: LinePlace }
 
-/// A place in a file, the line and the column counted from one, and the call among the function's it
-/// is in.
+/// A variable that a debugger shows, and the scope among the function's that it is of.
 @derive(Copy)
-pub struct LinePlace {
-    pub call: Option[Id[CodeCall]],
-    pub file: FileId,
-    pub line: usize,
-    pub col: usize,
+pub struct VariableAt {
+    pub variable: Variable,
+    pub scope: Option[usize],
+    /// Where its spans end in the writer's list, and the next one's start.
+    pub spans_end: usize,
 }
+
+/// A place in a file, the line and the column counted from one.
+@derive(Copy)
+pub struct LinePlace { pub file: FileId, pub line: usize, pub col: usize }
 
 /// A function that is written: where in the writer's lists each part of it ends, and the next
 /// one's starts.
@@ -87,11 +113,28 @@ pub struct Ends {
     pub code: usize,
     pub links: usize,
     pub lines: usize,
-    pub calls: usize,
+    pub scopes: usize,
+    pub variables: usize,
+    pub spans: usize,
+    pub named: usize,
     pub saved: usize,
     pub returns: usize,
     pub symbols: usize,
 }
+
+pub comptime NO_ENDS: Ends = Ends(
+    names: 0,
+    code: 0,
+    links: 0,
+    lines: 0,
+    scopes: 0,
+    variables: 0,
+    spans: 0,
+    named: 0,
+    saved: 0,
+    returns: 0,
+    symbols: 0,
+)
 
 /// What every function of a program is written for.
 @derive(Copy)
@@ -117,12 +160,17 @@ impl[M: Machine] Writer[M] {
             plan: Plan.new(heap),
             frame: Frame.new(heap),
             buffers: Buffers.new(heap),
+            scopes_of: Scopes.new(heap),
+            locator: Locator.new(heap),
             names: Names.new(heap),
             functions: Vec.new(heap),
             code: Vec.new(heap),
             links: Vec.new(heap),
             lines: Vec.new(heap),
-            calls: Vec.new(heap),
+            scopes: Vec.new(heap),
+            variables: Vec.new(heap),
+            spans: Vec.new(heap),
+            named: Vec.new(heap),
             saved: Vec.new(heap),
             returns: Vec.new(heap),
             symbols: String.new(heap),
@@ -136,7 +184,10 @@ impl[M: Machine] Writer[M] {
         self.code.clear()
         self.links.clear()
         self.lines.clear()
-        self.calls.clear()
+        self.scopes.clear()
+        self.variables.clear()
+        self.spans.clear()
+        self.named.clear()
         self.saved.clear()
         self.returns.clear()
         self.symbols.clear()
@@ -161,13 +212,8 @@ impl[M: Machine] Writer[M] {
             self.returns.push_all(code.returns.as_slice())
             let program = job.program
             if items[nth] is .Instance(instance) {
-                for call in &code.rows.calls {
-                    let place = line_place(program, &code.rows, instance, call.place)
-                    self.calls.push(CalledAt(instance: call.instance, place:))
-                }
-                for row in &code.rows.list {
-                    let place = line_place(program, &code.rows, instance, row.place)
-                    self.lines.push(CodeLine(at: row.at, place:))
+                if error is None {
+                    self.tell(job, instance)
                 }
             } else {
                 assert(code.rows.list.is_empty())
@@ -178,7 +224,10 @@ impl[M: Machine] Writer[M] {
                 code: self.code.len(),
                 links: self.links.len(),
                 lines: self.lines.len(),
-                calls: self.calls.len(),
+                scopes: self.scopes.len(),
+                variables: self.variables.len(),
+                spans: self.spans.len(),
+                named: self.named.len(),
                 saved: self.saved.len(),
                 returns: self.returns.len(),
                 symbols: self.symbols.len(),
@@ -186,6 +235,58 @@ impl[M: Machine] Writer[M] {
             self.functions.push(
                 Written(nth:, caller: caller(items[nth], job.system), ends:, error:),
             )
+        }
+    }
+
+    /// Adds what debug info tells of the function that the assembler holds.
+    fn tell(self: &mut Self, job: Job, instance: InstanceId) {
+        let program = job.program
+        let function = job.functions.list.get(&instance) else {
+            panic("a function that is written is built")
+        }
+        let code = self.asm.code()
+        let calls = self.buffers.calls.as_slice()
+        let size = code.bytes.len()
+        let spots = &self.buffers.spots
+        self.scopes_of.fill(program, function, &code.rows, calls, size, spots.blocks_end)
+        for scope in &self.scopes_of.list {
+            let call = match scope.call {
+                Some(call) => {
+                    let call = code.rows.calls[call]
+                    let place = line_place(program, &code.rows, instance, call.place)
+                    Some(CalledAt(instance: call.instance, place:))
+                },
+                None => None,
+            }
+            self.scopes.push(ScopeAt(above: scope.above, call:))
+        }
+        for nth in 0..code.rows.list.len() {
+            let row = code.rows.list[nth]
+            let place = line_place(program, &code.rows, instance, row.place)
+            self.lines.push(CodeLine(at: row.at, place:, scope: self.scopes_of.of_rows[nth]))
+        }
+        self.locator.fill(
+            Known(
+                function:,
+                selected: &self.selected,
+                registers: job.registers,
+                plan: &self.plan,
+                frame: &self.frame,
+                spots:,
+                scopes: &self.scopes_of,
+                checks: self.buffers.checks.list.as_slice(),
+                size:,
+            ),
+        )
+        let first = self.spans.len()
+        self.spans.push_all(self.locator.spans.as_slice())
+        for NamedSpan(span:, name:) in &self.locator.named {
+            self.named.push(NamedSpan(span: first + *span, name: *name))
+        }
+        for located in &self.locator.variables {
+            let variable = function.variables[located.variable]
+            let spans_end = first + located.spans_end
+            self.variables.push(VariableAt(variable:, scope: located.scope, spans_end:))
         }
     }
 
@@ -305,7 +406,7 @@ fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodeP
     }
     let file = program.def_file(program.instances[instance].def)
     let at = program.files[file].line_col(place.source)
-    LinePlace(call: place.call, file:, line: at.line + 1, col: at.col + 1)
+    LinePlace(file:, line: at.line + 1, col: at.col + 1)
 }
 
 /// Appends the name a function has in the executable's symbols.

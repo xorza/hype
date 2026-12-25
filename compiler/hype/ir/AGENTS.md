@@ -80,6 +80,20 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 
+## What a debugger shows
+
+- **A mark beside the instructions says what some bytes of a local are from there on**: a value, a constant, an address, what is in the
+  local's memory, or nothing any more. No instruction reads it and no step asks it, so the code is the same with it as without.
+  Refused: an instruction for it, as LLVM had, which each step has to look past, and which
+  [LLVM left](https://llvm.org/docs/RemoveDIsDebugInfo.html). Cost: 8% of the time of a build.
+- **Each step that writes a function again carries them.** A local starts as a slot and is shown from there. Once the slot is values, each write
+  to a piece of it is a mark, also one that nobody reads and that goes. A value that is replaced takes its marks along.
+- **Where ways come together, a local is what all of them say**, and else gone, so a step that joins blocks or leads a way past one says of what
+  that block told that it is gone. `--verify` holds each mark to a value given before it on every way.
+- **A local of a call that was put in place is that call's**, so each such call has an origin of its own, also where two are written at one node.
+- **Of a waiting function's locals, one is shown from the memory of its run** where it lies there, and is gone from the start of a run
+  up to where it is read back.
+
 ## A function that waits
 
 - **It is one function, `run(frame, task)`, which gives whether it has ended**, and goes on from the state its frame names. A
@@ -89,6 +103,10 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`task` is a parameter**, as an effect's implementation is, so nothing is a thread's own.
 - **A local whose address goes nowhere stays a local**: it is written to the frame only where a wait does happen, and read
   back after. A call that has its answer at once costs the call and one test.
+- **What a run goes on by is the function's own code**, the tests of its state and what it loads for each wait, and no code of the call that waits.
+  Else each wait would cut the code of every block of the source that is open there, and the debug file grow by the square of them, to 7 MB for
+  2,000 waits, where it is 0.2 MB. Cost: a debugger that steps into a run that goes on stands at the
+  function's first line before it is at the call.
 - **A run always reaches its end**, as a task is stopped by an error, so a frame in the middle has no destructor.
 - **The table of an `async fn` states where the room of its run starts**, beside the size and the alignment, so whoever has
   the closure alone can run it.

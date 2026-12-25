@@ -18,7 +18,8 @@ use macho.{
     Commands, HEADER_LEN, LC_SYMTAB, Loaded, PAGE_SIZE, Part, Section, Segment, Symbols,
     VM_PROT_READ, put_header,
 }
-use object.Object
+use object.{Addresses, DataLayout, Object}
+use std.threads.Threads
 use target.platform.Arch
 
 comptime MH_DSYM: usize = 10
@@ -106,10 +107,11 @@ pub(parent) fn write(
     object: &Object,
     segments: &[Loaded],
     end: usize,
-) -> Result[DebugFile, LinkError] {
-    // After `__PAGEZERO`, the first section of the first segment is the code.
-    let text = segments[1].sections[0].addr
-    let debug = dwarf.sections(heap, object, Arch.Aarch64, text)?
+    data: &DataLayout,
+    addrs: Addresses,
+) -> Result[DebugFile, LinkError]
+        uses Threads {
+    let debug = dwarf.sections(heap, object, Arch.Aarch64, data, addrs)?
     mut debug_len = 0_usize
     for section in &debug {
         debug_len += section.bytes.len()
@@ -121,7 +123,7 @@ pub(parent) fn write(
         table.put_u8(0x0e)
         table.put_u8(1)
         table.put_u16(0)
-        table.put_u64(text + function.code.start())
+        table.put_u64(addrs.text + function.code.start())
         names.put_text(object.text(function.name))
     }
 

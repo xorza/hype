@@ -3,8 +3,6 @@ use code.Label
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
-use core.hash.Hash
-use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -20,8 +18,9 @@ use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
 use sema.program.def.DefId
-use sema.program.instance.{Instance, InstanceId}
+use sema.program.instance.Instance
 use sema.program.signature.Arity
+use spots.{BlockSpot, Spot, Spots}
 use syntax.node.Linkage
 
 /// What writing a function fills on its way, kept for the next one.
@@ -33,14 +32,10 @@ pub struct Buffers {
     is_header: Vec[bool],
     /// The ways on whose moves stand after the blocks.
     aside: Vec[Aside],
-    /// The calls of the function's rows.
-    calls: Map[CallKey, Id[CodeCall]],
+    /// The call of the function's rows that stands at each origin, by its index.
+    pub calls: Vec[Option[Id[CodeCall]]],
+    pub spots: Spots,
 }
-
-/// A call that what it calls stands in the place of. Several share an origin: what a block drops as
-/// it ends.
-@derive(Copy, Eq, Hash)
-struct CallKey { at: Id[Origin], instance: InstanceId }
 
 /// A way on that is written apart: where it is branched to, what it moves, and the block after it.
 @derive(Copy)
@@ -66,7 +61,8 @@ impl Buffers {
             labels: Vec.new(heap),
             is_header: Vec.new(heap),
             aside: Vec.new(heap),
-            calls: Map.new(heap),
+            calls: Vec.new(heap),
+            spots: Spots.new(heap),
         )
     }
 }
@@ -78,6 +74,8 @@ impl[M: Machine] Emitter[M] {
         self.buffers.labels.clear()
         self.buffers.aside.clear()
         self.buffers.calls.clear()
+        self.buffers.calls.resize(function.origins.len(), None)
+        self.buffers.spots.start(self.plan.actions.len())
         for _ in function.blocks.ids() {
             let label = self.asm.code_mut().label()
             self.buffers.labels.push(label)
@@ -107,6 +105,7 @@ impl[M: Machine] Emitter[M] {
         for block in function.blocks.ids() {
             self.block(block)
         }
+        self.buffers.spots.blocks_end = self.here()
         for nth in 0..self.buffers.aside.len() {
             let Aside(label:, moves:, to:) = self.buffers.aside[nth]
             self.asm.code_mut().bind(label)
@@ -114,6 +113,11 @@ impl[M: Machine] Emitter[M] {
             self.asm.branch(self.label(to))
         }
         self.panics()
+    }
+
+    /// Where the next instruction is written.
+    fn here(self: &Self) -> usize {
+        self.asm.code().here()
     }
 
     fn label(self: &Self, block: BlockId) -> Label {
@@ -126,10 +130,13 @@ impl[M: Machine] Emitter[M] {
         if self.buffers.is_header[id.index()] {
             self.asm.align_loop()
         }
+        // The function's own frame is made for its first block.
+        let start = if id == ENTRY { 0 } else { self.here() }
         self.asm.code_mut().bind(label)
         for nth in block.params {
             self.keep(ValueId.new(nth))
         }
+        let body = self.here()
         let run = self.plan.blocks[id.index()]
         mut is_row_open = false
         for nth in run {
@@ -139,11 +146,12 @@ impl[M: Machine] Emitter[M] {
                 self.row_ahead(nth, run, id)
                 is_row_open = true
             }
-            self.act(action)
+            self.act(nth)
             if action is .Inst(..) {
                 is_row_open = false
             }
         }
+        self.buffers.spots.blocks.push(BlockSpot(start:, body:, end: self.here()))
         self.end(id)
     }
 
@@ -171,17 +179,24 @@ impl[M: Machine] Emitter[M] {
         let Origin(instance:, node:, inlined_at:, ..) = self.function.origins[origin]
         let source = program.step_location(program.instances[instance].def, node).span.start()
         let at = inlined_at else { return CodePlace(call: None, source:) }
-        let key = CallKey(at:, instance:)
-        if self.buffers.calls.get(&key) is Some(call) {
-            return CodePlace(call: Some(*call), source:)
+        if self.buffers.calls[at.index()] is Some(call) {
+            return CodePlace(call: Some(call), source:)
         }
         let call = CodeCall(instance:, place: self.place(at))
         let call = self.asm.code_mut().rows.calls.push(call)
-        self.buffers.calls.insert(key, call).drop()
+        self.buffers.calls[at.index()] = Some(call)
         CodePlace(call: Some(call), source:)
     }
 
-    fn act(self: &mut Self, action: Action) {
+    /// Writes the action `nth` of the plan.
+    fn act(self: &mut Self, nth: usize) {
+        let start = self.here()
+        self.write(self.plan.actions[nth])
+        let end = self.here()
+        self.buffers.spots.actions[nth] = Spot(start:, end:)
+    }
+
+    fn write(self: &mut Self, action: Action) {
         match action {
             .Inst(value) => self.inst(value),
             .Move(to:, from:, class:) => self.asm.mov_any(to, from, class),
@@ -225,7 +240,7 @@ impl[M: Machine] Emitter[M] {
 
     fn moves(self: &mut Self, run: Run) {
         for nth in run {
-            self.act(self.plan.actions[nth])
+            self.act(nth)
         }
     }
 
@@ -292,7 +307,7 @@ impl[M: Machine] Emitter[M] {
                     result: self.plan.given[value.index()],
                     places: self.places(op.operands().own(), needs, reads),
                 )
-                self.asm.write(step, self.buffers.checks.at(inst.origin))
+                self.asm.write(step, self.buffers.checks.at(value, inst.origin))
             },
         }
         if inst.class != Class.Nothing {
@@ -405,6 +420,7 @@ impl[M: Machine] Emitter[M] {
     fn panics(self: &mut Self) {
         for nth in 0..self.buffers.checks.list.len() {
             let check = self.buffers.checks.list[nth]
+            let start = self.here()
             self.asm.code_mut().bind(check.label)
             let Origin(instance:, node:, ..) = self.function.origins[check.origin]
             let at = self.program.location(self.program.instances[instance].def, node)
@@ -415,6 +431,7 @@ impl[M: Machine] Emitter[M] {
             self.asm.constant(integers[1], line.len)
             let panic = self.names.function(Item.Panic)
             self.asm.call(panic)
+            self.buffers.spots.checks.push(Spot(start:, end: self.here()))
         }
     }
 }

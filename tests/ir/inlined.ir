@@ -8,11 +8,20 @@ b0:
     return
 main.small
 b0(v0: word):
+    ; at = v0
+    ; point[0..8] = v0
+    ; point[8..16] = 2
+    ; self of add = gone
+    ; by of add = 3
     v2: word = Add[i64](v0, 3)
+    ; point[0..8] = v2
     v4: word = Mul[i64](v2, 2)
     return v4
 main.signs
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
+    ; of of sign = v0
     branch v0 >= 0, b1, b4
 b1:
     branch v0 != 0, b2, b3
@@ -24,6 +33,7 @@ b4:
     jump b5(-1)
 b5(v6: word):
     v8: word = Mul[i64](v6, 10)
+    ; of of sign = v1
     branch v1 >= 0, b6, b9
 b6:
     branch v1 != 0, b7, b8
@@ -38,6 +48,7 @@ b10(v12: word):
     return v13
 main.rings
 b0(v0: word):
+    ; n = v0
     v2: word = Call main.is_even(v0)
     branch v2 == 0, b1, b2
 b1:
@@ -49,8 +60,16 @@ b3(v8: word):
     return v8
 main.total
 b0(v0: word):
+    ; values = v0
+    ; total = 0
+    ; values of each = v0
+    ; f of each[0..8] = gone
+    ; f of each[8..16] = table main.total.{closure#0} as fn(i64)
+    ; nth of each = 0
     jump b1(0, 0)
 b1(v2: word, v3: word):
+    ; total = v3
+    ; nth of each = v2
     branch v2 >=u 3, b2, b3
 b2:
     return v3
@@ -58,11 +77,16 @@ b3:
     v7: word = Shl[usize](v2, 3)
     v8: word = AddWrapping[usize](v0, v7)
     v9: word = Load[word](v8)
+    ; **total of {closure#0} = gone
+    ; value of {closure#0} = v9
     v10: word = Add[i64](v3, v9)
+    ; total = v10
     v11: word = AddWrapping[usize](v2, 1)
+    ; nth of each = v11
     jump b1(v11, v10)
 main.checked
 b0(v0: word):
+    ; at = v0
     branch v0 >= 0, b1, b2
 b1:
     return v0
@@ -71,6 +95,7 @@ b2:
     stop
 main.is_even
 b0(v0: word):
+    ; n = v0
     branch v0 != 0, b1, b2
 b1:
     v4: word = AddWrapping[u32](v0, 4294967295)
@@ -82,6 +107,7 @@ b3(v8: word):
     return v8
 main.depth
 b0(v0: word):
+    ; n = v0
     branch v0 != 0, b1, b2
 b1:
     v3: word = Shr[u32](v0, 1)
@@ -94,11 +120,13 @@ b3(v8: word):
     return v8
 main.stop
 b0(v0: word):
+    ; at = v0
     jump b1
 b1:
     jump b1
 main.is_odd
 b0(v0: word):
+    ; n = v0
     branch v0 != 0, b1, b2
 b1:
     v4: word = AddWrapping[u32](v0, 4294967295)

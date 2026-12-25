@@ -6,7 +6,6 @@
 //! function in by its name and by its address. No stream has a type yet. The layouts are those LLVM
 //! [describes](https://llvm.org/docs/PDB/index.html) and its linker writes.
 
-use calls.CallTree
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{Ord, min}
@@ -22,7 +21,8 @@ use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.{InlinedCall, Inlinee, Row, Source, SourcePlace}
+use row.{InlinedCall, Inlinee, Row, Scope, Source, SourcePlace}
+use scopes.ScopeTree
 
 /// How often the PDB was written since its id was made, which the executable states too.
 pub comptime AGE: usize = 1
@@ -363,8 +363,8 @@ impl Module {
         end_record(&mut symbols, start, "hype".as_bytes())
 
         mut functions = Vec.new(heap)
-        mut calls = CallTree.new(heap)
-        for (function:, rows:) in object.functions_with_rows() {
+        mut scopes = ScopeTree.new(heap)
+        for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
             let code = function.code
             // Where a debugger that stops at the function does: past what makes its frame.
             let body = if rows.len() > 1 { rows[1].offset - code.start() } else { 0 }
@@ -383,8 +383,8 @@ impl Module {
             symbols.put_u16(TEXT)
             symbols.put_u8(0)
             end_record(&mut symbols, start, object.text(function.name).as_bytes())
-            calls.fill(object, function, rows)
-            put_calls(heap, object, function, rows, &calls, start, &mut symbols)
+            scopes.fill(object, function, rows)
+            put_calls(heap, object, function, rows, &scopes, start, &mut symbols)
             let end = u32.from(symbols.len())
             put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
             symbols.put_u16(2)
@@ -402,32 +402,33 @@ fn put_calls(
     object: &Object,
     function: &Function,
     rows: &[Row],
-    calls: &CallTree,
+    scopes: &ScopeTree,
     outside: usize,
     symbols: &mut File,
 ) {
     // Where the symbol of each call that is open starts.
     mut open: Vec[usize] = Vec.new(heap)
-    for step in &calls.steps {
+    for step in &scopes.steps {
         match *step {
-            .Open(call:, ..) => {
+            .Open(scope:, ..) if object.scopes[scope].call() is Some(call) => {
                 let start = begin_record(symbols, S_INLINESITE)
                 symbols.put_u32(*(open.last() else { &outside }))
                 // Where it ends, filled in below.
                 symbols.put_u32(0)
-                symbols.put_u32(id_of(object.calls[call].function))
-                put_code_of_call(object, function, rows, calls, call, symbols)
+                symbols.put_u32(id_of(call.function))
+                put_code_of_call(object, function, rows, scopes, (scope:, call:), symbols)
                 // The record ends in zeros, where one is no annotation.
                 end_record(symbols, start, &[])
                 open.push(start)
             },
-            .Close => {
+            .Close(scope:, ..) if object.scopes[scope].call() is Some(_) => {
                 let start = open.pop() else { panic("a call is open") }
                 let end = u32.from(symbols.len())
                 put_u32_at(symbols.bytes.as_mut_slice(), start + 8, end)
                 symbols.put_u16(2)
                 symbols.put_u16(S_INLINESITE_END)
             },
+            _ => { },
         }
     }
 }
@@ -444,20 +445,22 @@ fn put_code_of_call(
     object: &Object,
     function: &Function,
     rows: &[Row],
-    calls: &CallTree,
-    call: Id[InlinedCall],
+    scopes: &ScopeTree,
+    of: (scope: Id[Scope], call: InlinedCall),
     symbols: &mut File,
 ) {
     let start = symbols.len()
     mut offset = function.code.start()
-    mut line = i64.from(object.inlinees[object.calls[call].function].declared.line)
-    for run in calls.runs_of(function, call) {
+    mut line = i64.from(object.inlinees[of.call.function].declared.line)
+    for run in scopes.runs_of(function, of.scope) {
         // A record holds so many bytes: what is past it is of the function around.
         if symbols.len() - start > RECORD_LEN_MAX / 2 {
             break
         }
         for nth in run.rows.from..run.rows.to {
-            let place = object.place_in(rows[nth], Some(call)) else { panic("a call has a file") }
+            let place = object.place_in(rows[nth], Some(of.scope)) else {
+                panic("a call has a file")
+            }
             let lines = i64.from(place.line) - line
             if nth != run.rows.from && lines == 0 {
                 continue
@@ -547,7 +550,7 @@ fn lines(heap: Heap, object: &Object) -> File {
         file.put_u32(declared.line)
     }
     end_part(&mut file, start)
-    for (function:, rows:) in object.functions_with_rows() {
+    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         // Where there is none, no source line wrote it.
         let place = rows[0].place else { continue }
         let start = begin_part(&mut file, DEBUG_S_LINES)
@@ -805,15 +808,15 @@ pub fn fits(object: &Object) -> bool {
     let functions = 256 * object.functions.len()
     let sources = 64 * object.sources.len()
     let rows = 8 * object.rows.len()
-    let calls = 64 * (object.calls.len() + object.inlinees.len())
+    let calls = 64 * (object.scopes.len() + object.inlinees.len())
     mut rows_of_calls = 0_usize
     for row in &object.rows {
-        mut at = row.call
-        // A call is added after the one it is in, so this ends.
-        while at is Some(call) {
+        mut at = row.scope
+        // A scope is added after the one it is in, so this ends.
+        while at is Some(scope) {
             // Three numbers and what each is.
             rows_of_calls += 15
-            at = object.calls[call].above
+            at = object.scopes[scope].above
         }
     }
     functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31

@@ -1,0 +1,122 @@
+//! Where some bytes of a variable are, as the values and the frame of a function say.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use ir.name.Name
+use ir.variable.Reach
+use link.variable
+use link.variable.LOADS_MAX
+use registers.AnyReg
+
+@derive(Copy, Eq)
+pub enum Place {
+    /// The low bytes of a register.
+    Reg(reg: AnyReg),
+    /// In memory.
+    At(address: Address),
+    /// The bytes are this address.
+    Address(address: Address),
+    /// The low bytes of a number.
+    Const(bits: u64),
+}
+
+/// An address, as [`link`](link.variable.Address) has one.
+@derive(Copy, Eq)
+pub struct Address {
+    pub base: Base,
+    pub offset: i64,
+    pub loads: Array[i32, LOADS_MAX],
+    pub load_count: u8,
+}
+
+@derive(Copy, Eq)
+pub enum Base {
+    Reg(reg: AnyReg),
+    /// What the caller's stack pointer was at the call.
+    Caller,
+    Name(name: Name),
+}
+
+impl Address {
+    pub fn new(base: Base, offset: i64) -> Self {
+        Address(base:, offset:, loads: Array.filled(0), load_count: 0)
+    }
+
+    fn in_object(self: Self) -> (address: variable.Address, name: Option[Name]) {
+        let Address(base:, offset:, loads:, load_count:) = self
+        let (base:, name:) = match base {
+            .Reg(reg) => (base: variable.Base.Reg(reg.reg().number), name: None),
+            .Caller => (base: variable.Base.Caller, name: None),
+            .Name(name) => (base: variable.Base.Caller, name: Some(name)),
+        }
+        (address: variable.Address(base:, offset:, loads:, load_count:), name:)
+    }
+
+    /// The address so far past the one that is there, or `None` for one further than it has numbers for.
+    fn loaded(self: Self, offset: i64) -> Option[Self] {
+        let count = usize.from(self.load_count)
+        assert(count < LOADS_MAX)
+        mut address = self
+        address.loads[count] = i32.checked_from(offset)?
+        address.load_count += 1
+        Some(address)
+    }
+}
+
+impl Place {
+    /// The place, so far from the start of memory that the word here is the address of.
+    pub fn pointed(self: Self, offset: i64) -> Option[Address] {
+        match self {
+            .Reg(reg) if !reg.is_float() => Some(Address.new(Base.Reg(reg), offset)),
+            .At(address) => address.loaded(offset),
+            .Address(address) => {
+                assert(address.load_count == 0)
+                Some(Address.new(address.base, address.offset + offset))
+            },
+            // No memory of the program is at a number that it knows, and one that is a float is no address.
+            .Reg(_) | .Const(_) => None,
+        }
+    }
+
+    /// Where a variable is that is reached so, of which this is what is told.
+    pub fn reached(self: Self, reach: Reach) -> Option[Self] {
+        match reach {
+            .Own => Some(self),
+            .Through(offset) => Some(Place.At(self.pointed(i64.wrapping_from(offset))?)),
+            .Lent(offset) => {
+                Some(Place.At(Place.At(self.pointed(i64.wrapping_from(offset))?).pointed(0)?))
+            },
+        }
+    }
+
+    /// The place in an object, and the name that its address starts at, for which the caller's stack
+    /// pointer stands in there.
+    pub fn in_object(self: Self) -> (place: variable.Place, name: Option[Name]) {
+        match self {
+            .Reg(reg) => {
+                let (kind:, number:) = reg.kind_and_number()
+                (place: variable.Place.Reg(kind:, number:), name: None)
+            },
+            .At(address) => {
+                let (address:, name:) = address.in_object()
+                (place: variable.Place.At(address), name:)
+            },
+            .Address(address) => {
+                let (address:, name:) = address.in_object()
+                (place: variable.Place.Address(address), name:)
+            },
+            .Const(bits) => (place: variable.Place.Const(bits), name: None),
+        }
+    }
+
+    /// The register it needs, where it does.
+    pub fn reg(self: Self) -> Option[AnyReg] {
+        match self {
+            .Reg(reg) |
+            .At(Address(base: .Reg(reg), ..)) |
+            .Address(Address(base: .Reg(reg), ..)) => { Some(reg) },
+            _ => None,
+        }
+    }
+}

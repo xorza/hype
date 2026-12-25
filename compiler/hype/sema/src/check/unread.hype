@@ -19,7 +19,7 @@ pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
             continue
         }
         let Binding(name:, ty:, role:, ..) = hir.bindings[id]
-        let token = checker.body.binding_tokens[id.index()]
+        let token = hir.binding_tokens[id.index()]
         if checker.names.program.types[ty] is .Adt(def:, ..) &&
                 Some(def) == result &&
                 role == Role.Named &&
@@ -48,7 +48,7 @@ pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
         }
     }
     for binding in unread.iter() {
-        let token = checker.body.binding_tokens[binding.index()]
+        let token = hir.binding_tokens[binding.index()]
         let kind = WarningKind.UnreadResult(checker.names.symbol(token))
         let at = checker.names.at_token(token)
         warn(checker.names.program, Warning(kind:, at:))

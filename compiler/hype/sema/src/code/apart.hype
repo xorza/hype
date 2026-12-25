@@ -163,7 +163,7 @@ impl Cut {
     }
 
     fn token_of(self: &Self, binding: BindingId) -> TokenId {
-        self.code.body.binding_tokens[binding.index()]
+        self.hir().binding_tokens[binding.index()]
     }
 
     /// Whether a value that the statements bind ends by a destructor with their function, and not with the block.

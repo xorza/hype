@@ -670,17 +670,8 @@ impl Checker {
                 }
             }
             if &mut self.names.program.record is Some(record) {
-                let tokens = self.body.binding_tokens.as_slice()
-                let binding_tokens = Vec.from_slice(self.heap, tokens)
                 record.bodies
-                    .insert(
-                        def,
-                        CheckedBody(
-                            hir: hir.move(),
-                            binding_tokens: binding_tokens.move(),
-                            copied: copied.move(),
-                        ),
-                    )
+                    .insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))
                     .drop()
             }
         }

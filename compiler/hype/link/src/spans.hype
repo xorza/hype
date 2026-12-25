@@ -1,0 +1,290 @@
+//! Where a variable is as its scope's code runs, made of what is known of each part of it.
+
+use collections.id.{Run, items_of}
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use frame.Caller
+use object.{Function, Object}
+use row.{Row, Scope, ScopeKind, SourcePlace}
+use scopes.{ScopeRun, ScopeTree}
+use variable.{Bytes, Place, ShownSpan, Variable, VariableKind}
+
+/// Those of one variable, filled anew for each.
+pub struct Spans {
+    pub list: Vec[Span],
+    /// Those of each span in a row.
+    pub pieces: Vec[Piece],
+    /// Where a place starts or ends.
+    cuts: Vec[usize],
+    /// The spans of each part of the variable that have not ended yet.
+    parts: Vec[Run],
+    /// The code of the scope, in the function.
+    code: Vec[(start: usize, end: usize)],
+}
+
+/// Code in which all of a variable stays where it is, in bytes from the function's start.
+@derive(Copy, Eq)
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+    /// Those of the variable's spans that it has.
+    pub pieces: Run,
+}
+
+/// Some bytes of a variable and where they are. What no piece has is gone.
+@derive(Copy, Eq)
+pub struct Piece { pub bytes: Bytes, pub place: Place }
+
+impl Spans {
+    pub fn new(heap: Heap) -> Self {
+        Spans(
+            list: Vec.new(heap),
+            pieces: Vec.new(heap),
+            cuts: Vec.new(heap),
+            parts: Vec.new(heap),
+            code: Vec.new(heap),
+        )
+    }
+
+    /// Of a variable of `function`, whose scopes are `scopes`. Between two spans that say the same is
+    /// code of the scope, and none starts or ends outside of that.
+    pub fn fill(
+        self: &mut Self,
+        object: &Object,
+        function: &Function,
+        variable: Variable,
+        scopes: &ScopeTree,
+    ) {
+        self.list.clear()
+        self.pieces.clear()
+        self.code.clear()
+        let first = function.code.start()
+        if variable.scope is Some(scope) {
+            for run in scopes.runs_of(function, scope) {
+                self.code.push((start: run.start - first, end: run.end - first))
+            }
+        } else {
+            self.code.push((start: 0, end: function.code.len()))
+        }
+
+        let shown = &object.shown[variable.shown.start()..variable.shown.end()]
+        self.cuts.clear()
+        self.parts.clear()
+        for nth in 0..shown.len() {
+            if self.parts.last_mut() is Some(part) && shown[nth - 1].bytes == shown[nth].bytes {
+                *part = Run.new(part.start(), nth + 1)
+            } else {
+                self.parts.push(Run.new(nth, nth + 1))
+            }
+            self.cuts.push(shown[nth].start)
+            self.cuts.push(shown[nth].end)
+        }
+        self.cuts.as_mut_slice().sort()
+        mut next_code = 0_usize
+        for nth in 1..self.cuts.len() {
+            let start = self.cuts[nth - 1]
+            let end = self.cuts[nth]
+            if start == end {
+                continue
+            }
+            while next_code < self.code.len() && self.code[next_code].end <= start {
+                next_code += 1
+            }
+            if next_code == self.code.len() {
+                break
+            }
+            if self.code[next_code].start < end {
+                self.push(shown, start, end)
+            }
+        }
+        self.clip()
+    }
+
+    /// Adds the code from `start` to `end`, in which no place starts or ends.
+    fn push(self: &mut Self, shown: &[ShownSpan], start: usize, end: usize) {
+        let from = self.pieces.len()
+        mut past = 0_usize
+        for part in &mut self.parts {
+            mut at = part.start()
+            while at < part.end() && shown[at].end <= start {
+                at += 1
+            }
+            *part = Run.new(at, part.end())
+            if at == part.end() {
+                continue
+            }
+            // Of two that have a byte both, the first says where it is.
+            let ShownSpan(start: since, bytes:, place:, ..) = shown[at]
+            if since <= start && bytes.offset >= past {
+                self.pieces.push(Piece(bytes:, place:))
+                past = bytes.offset + bytes.size
+            }
+        }
+        let to = self.pieces.len()
+        if from == to {
+            return
+        }
+        if self.list.last() is Some(last) &&
+                !self.has_code(last.end, start) &&
+                self.pieces[last.pieces.start()..last.pieces.end()] == self.pieces[from..to] {
+            let nth = self.list.len() - 1
+            self.list[nth].end = end
+            self.pieces.truncate(from)
+            return
+        }
+        self.list.push(Span(start:, end:, pieces: Run.new(from, to)))
+    }
+
+    fn has_code(self: &Self, start: usize, end: usize) -> bool {
+        let next = self.code.as_slice().count_before(|run| run.end <= start)
+        start < end && next < self.code.len() && self.code[next].start < end
+    }
+
+    /// Has each span start and end in code of the scope.
+    fn clip(self: &mut Self) {
+        mut first = 0_usize
+        for span in &mut self.list {
+            while self.code[first].end <= span.start {
+                first += 1
+            }
+            mut last = first
+            while last + 1 < self.code.len() && self.code[last + 1].start < span.end {
+                last += 1
+            }
+            span.start = max(span.start, self.code[first].start)
+            span.end = min(span.end, self.code[last].end)
+            first = last
+        }
+    }
+
+    /// The pieces of a variable that stays in one place, wherever its scope's code runs.
+    pub fn whole(self: &Self) -> Option[&[Piece]] {
+        if self.list.len() != 1 {
+            return None
+        }
+        let Span(start:, end:, pieces:) = self.list[0]
+        let is_whole = start <= self.code[0].start && self.code.last()?.end <= end
+        if !is_whole {
+            return None
+        }
+        Some(&self.pieces[pieces.start()..pieces.end()])
+    }
+}
+
+test "a variable's spans are those of its parts, in the code of its scope" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    let source = object.add_source("src/main.hype")
+    let place = Some(SourcePlace(source:, line: 1, col: 1))
+    let block = object.add_scope(Scope(kind: ScopeKind.Block, above: None))
+    // The block has the bytes 10 to 40 and 60 to 70 of 80.
+    for (offset:, scope:) in &[
+        (offset: 0_usize, scope: None),
+        (offset: 10, scope: Some(block)),
+        (offset: 40, scope: None),
+        (offset: 60, scope: Some(block)),
+        (offset: 70, scope: None),
+    ] {
+        object.add_row(Row(offset: *offset, place:, scope: *scope, is_prologue_end: false))
+    }
+    let ty = object.add_type("Pair", 16)
+    let name = object.add_name("pair")
+    let low = Bytes(offset: 0, size: 8)
+    let high = Bytes(offset: 8, size: 8)
+    let one = Place.Const(1)
+    let two = Place.Const(2)
+    let shown = |start: usize, end: usize, bytes: Bytes, place: Place| {
+        ShownSpan(start:, end:, bytes:, place:)
+    }
+    let cases = [
+        // In one place from before the scope to after it.
+        (spans: Vec.from(heap, [shown(0, 80, low, one)]), of: Some(block)),
+        // Its two parts, of which one is gone sooner: apart where the other is alone.
+        (
+            spans: Vec.from(heap, [shown(20, 40, low, one), shown(0, 30, high, two)]),
+            of: Some(block),
+        ),
+        // Two spans that say the same, with code of others alone between them.
+        (
+            spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)]),
+            of: Some(block),
+        ),
+        // The same of the function itself, whose code is there too.
+        (spans: Vec.from(heap, [shown(10, 45, low, one), shown(55, 80, low, one)]), of: None),
+        // One that has no code, and one in none of the scope's.
+        (
+            spans: Vec.from(heap, [shown(20, 20, low, one), shown(40, 60, low, one)]),
+            of: Some(block),
+        ),
+    ]
+    mut shown_end = 0_usize
+    // Those of the function itself stand first.
+    for is_block in &[false, true] {
+        for (spans:, of:) in &cases {
+            if (*of is Some(_)) != *is_block {
+                continue
+            }
+            object.add_shown(spans.as_slice())
+            shown_end += spans.len()
+            object.add_variable(name, ty, VariableKind.Local, *of, shown_end)
+        }
+    }
+    object.add_function("main.main", Vec.filled(heap, 80, 0_u8).as_slice(), Caller.OfRecord).drop()
+
+    mut scopes = ScopeTree.new(heap)
+    mut spans = Spans.new(heap)
+    mut found: Vec[(start: usize, end: usize, pieces: Vec[(offset: usize, place: Place)])] =
+        Vec.new(heap)
+    mut counts: Vec[usize] = Vec.new(heap)
+    mut wholes: Vec[bool] = Vec.new(heap)
+    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
+        scopes.fill(&object, function, rows)
+        for scope in &[None, Some(block)] {
+            for variable in object.variables_of(function, *scope) {
+                spans.fill(&object, function, *variable, &scopes)
+                for span in &spans.list {
+                    mut pieces = Vec.new(heap)
+                    for piece in items_of(spans.pieces.as_slice(), span.pieces) {
+                        pieces.push((offset: piece.bytes.offset, place: piece.place))
+                    }
+                    found.push((start: span.start, end: span.end, pieces: pieces.move()))
+                }
+                counts.push(spans.list.len())
+                wholes.push(spans.whole() is Some(_))
+            }
+        }
+    }
+    assert(counts.as_slice() == [2_usize, 1, 3, 1, 0].as_slice())
+    assert(wholes.as_slice() == [false, true, false, true, false].as_slice())
+    let expected = [
+        // The function's own.
+        (start: 10_usize, end: 45_usize, low: Some(one), high: None),
+        (start: 55, end: 80, low: Some(one), high: None),
+        (start: 10, end: 70, low: Some(one), high: None),
+        (start: 10, end: 20, low: None, high: Some(two)),
+        (start: 20, end: 30, low: Some(one), high: Some(two)),
+        (start: 30, end: 40, low: Some(one), high: None),
+        (start: 10, end: 70, low: Some(one), high: None),
+    ]
+    assert(found.len() == expected.len())
+    for nth in 0..expected.len() {
+        let (start:, end:, low:, high:) = expected[nth]
+        assert(found[nth].start == start)
+        assert(found[nth].end == end)
+        mut pieces = Vec.new(heap)
+        if low is Some(place) {
+            pieces.push((offset: 0_usize, place:))
+        }
+        if high is Some(place) {
+            pieces.push((offset: 8, place:))
+        }
+        assert(found[nth].pieces.len() == pieces.len())
+        for piece in 0..pieces.len() {
+            assert(found[nth].pieces[piece].offset == pieces[piece].offset)
+            assert(found[nth].pieces[piece].place == pieces[piece].place)
+        }
+    }
+}

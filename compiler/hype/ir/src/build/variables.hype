@@ -1,0 +1,144 @@
+//! The locals of a function that a debugger shows, as it is built: each in its slot.
+
+use build.{Building, layout_of}
+use collections.id.Id
+use core.marker.Copy
+use core.panic.panic
+use function.{ENTRY, Slot}
+use inst.{Access, Op, ValueId}
+use sema.mir.{Place, Projection}
+use sema.program.layouts.field_slot
+use sema.program.ty.TyId
+use sema.value.bin_op.BinOp
+use simplify
+use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
+
+/// A part of a parameter, and where in a slot it is stored.
+@derive(Copy)
+pub struct Given { pub slot: Id[Slot], pub bytes: Bytes, pub value: ValueId }
+
+/// Adds them, once each local has its memory.
+pub(parent) fn add(b: &mut Building) {
+    let mir = b.mir
+    for id in mir.locals.ids() {
+        let local = mir.locals[id]
+        if local.known is Some(_) {
+            let place = Place.whole(id)
+            if reached(b, place) is Some(at) {
+                push(b, Named.Local(id), at)
+            }
+        }
+    }
+    for nth in 0..mir.captured.len() {
+        if reached(b, mir.captured[nth].place) is Some(at) {
+            push(b, Named.Captured(nth), at)
+        }
+    }
+    let variables = &b.out.variables
+    b.by.in_slots.fill(b.out.slots.len(), Id.new(0), |give| {
+        for id in variables.ids() {
+            if variables[id].home is Some(Home(base: .Slot(slot), ..)) {
+                give(slot.index(), id)
+            }
+        }
+    })
+}
+
+/// A place as a variable has it.
+@derive(Copy)
+struct Reached { home: Home, reach: Reach, ty: TyId }
+
+fn push(b: &mut Building, named: Named, at: Reached) {
+    let Reached(home:, reach:, ty:) = at
+    let size = layout_of(b.program, ty).size
+    b.out.variables
+        .push(Variable(instance: b.instance, call: None, named:, size:, reach:, home: Some(home)))
+        .drop()
+}
+
+/// How a place is reached, but for one behind more references than a variable has.
+fn reached(b: &Building, place: Place) -> Option[Reached] {
+    let program = b.program
+    let (home:, reach: of_home) = home(b, b.by.homes[place.local.index()])
+    mut home = home
+    mut reach = of_home
+    mut ty = b.mir.locals[place.local].ty
+    for projection in b.mir.projection(place) {
+        match *projection {
+            .Field(field) => {
+                let field = field_slot(program, ty, field)
+                ty = field.ty
+                match reach {
+                    .Own => home.offset += field.offset,
+                    .Through(offset) => reach = Reach.Through(offset + field.offset),
+                    .Lent(_) => return None,
+                }
+            },
+            .Deref => {
+                ty = program.pointee(ty)
+                reach = match reach {
+                    .Own => Reach.Through(0),
+                    .Through(offset) => Reach.Lent(offset),
+                    .Lent(_) => return None,
+                }
+            },
+            _ => panic("a capture is a field of what its closure is given"),
+        }
+    }
+    Some(Reached(home:, reach:, ty:))
+}
+
+/// The memory of a local, by its address.
+fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
+    match b.out.insts[address].op {
+        .Slot(slot) => (home: Home(base: Base.Slot(slot), offset: 0), reach: Reach.Own),
+        .Int(op: BinOp.AddWrapping, lhs:, rhs:, ..) => {
+            let offset = simplify.constant(&b.out, rhs) else {
+                panic("a local is a known way into the frame of a run")
+            }
+            (home: Home(base: Base.Value(lhs), offset:), reach: Reach.Own)
+        },
+        // What a run was lent.
+        .Load(access: Access.Word, from:) => {
+            let offset = u64.wrapping_from(i64.from(from.offset))
+            (home: Home(base: Base.Value(from.base), offset:), reach: Reach.Through(0))
+        },
+        _ => (home: Home(base: Base.Value(address), offset: 0), reach: Reach.Own),
+    }
+}
+
+/// Says from the instruction `before` on what those bytes of a slot are to the variables in it.
+fn mark(b: &mut Building, before: usize, slot: Id[Slot], bytes: Bytes, shown: Shown) {
+    // One added since is of no variable.
+    if slot.index() >= b.by.in_slots.count() {
+        return
+    }
+    for variable in b.by.in_slots.of(slot.index()) {
+        let variable = *variable
+        if b.out.variables[variable].in_slot(slot, bytes, shown) is Some(Told(bytes:, shown:)) {
+            b.out.marks.push(Mark(before:, variable:, bytes:, shown:))
+        }
+    }
+}
+
+/// What the function is given is in its slots only once the block that stores it there ends.
+pub(parent) fn mark_given(b: &mut Building) {
+    let start = b.out.blocks[ENTRY].insts.start()
+    let end = b.out.insts.len()
+    for nth in 0..b.by.given.len() {
+        let Given(slot:, bytes:, value:) = b.by.given[nth]
+        mark(b, start, slot, bytes, Shown.Value(value))
+    }
+    for nth in 0..b.by.given.len() {
+        let Given(slot:, bytes:, ..) = b.by.given[nth]
+        mark(b, end, slot, bytes, Shown.Home)
+    }
+}
+
+/// Says from the next instruction on what all of a local is, whose memory is at `address`.
+pub(parent) fn mark_whole(b: &mut Building, address: ValueId, shown: Shown) {
+    if b.out.insts[address].op is .Slot(slot) {
+        let bytes = Bytes(offset: 0, size: b.out.slots[slot].size)
+        mark(b, b.out.insts.len(), slot, bytes, shown)
+    }
+}

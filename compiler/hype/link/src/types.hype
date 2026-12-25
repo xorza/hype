@@ -1,0 +1,55 @@
+//! The types of what a debugger shows, with no format in them.
+
+use collections.id.{Id, Run}
+use core.cmp.Eq
+use core.marker.Copy
+
+@derive(Copy, Eq)
+export struct Type {
+    /// In the object's names.
+    export name: Run,
+    /// In bytes.
+    export size: usize,
+    export kind: TypeKind,
+}
+
+@derive(Copy, Eq)
+export enum TypeKind {
+    /// One that the program knows by its name alone, as it holds none and only points to it.
+    Unknown,
+    Number(encoding: Encoding),
+    /// To a value of a type, or `None` for an address of what no type of Hype is, as code.
+    Pointer(to: Option[Id[Type]]),
+    /// So many values, one after another.
+    Values(of: Id[Type], count: usize),
+    /// These of the object's fields.
+    Struct(fields: Run),
+    /// These of the object's variants, one of which it is by its tag, where it has more than one.
+    Enum(tag: Option[Tag], variants: Run),
+}
+
+@derive(Copy, Eq)
+export enum Encoding { Bool, Char, Signed, Unsigned, Float }
+
+@derive(Copy, Eq)
+export struct Field {
+    /// In the object's names.
+    export name: Run,
+    export ty: Id[Type],
+    export offset: usize,
+}
+
+/// The number in an enum that says which variant it is.
+@derive(Copy, Eq)
+export struct Tag { export ty: Id[Type], export offset: usize }
+
+@derive(Copy, Eq)
+export struct Variant {
+    /// In the object's names.
+    export name: Run,
+    /// Those of the object's fields it has, each from the start of the enum.
+    export fields: Run,
+    /// The number the tag has where it is this one, or `None` for the variant it is where the tag has
+    /// the number of no other.
+    export number: Option[u64],
+}

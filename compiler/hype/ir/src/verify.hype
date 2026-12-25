@@ -8,13 +8,14 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use dominators.Dominators
-use function.{BlockId, ENTRY, End, Function, Origin}
+use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use lanes.Lanes
 use sema.value.bin_op.BinOp
 use sema.value.un_op.UnOp
 use syntax.node.NodeId
 use syntax.number_type.{IntType, U8}
+use variable.Mark
 
 /// What is wrong with a function.
 @derive(Copy, Eq, Show)
@@ -35,6 +36,9 @@ export enum Fault {
     NoCall(value: ValueId),
     /// The class an instruction is said to give is not what it does.
     WrongResult(value: ValueId),
+    /// A mark tells of a value that is not given on every way to it, of bytes that its variable has not, or
+    /// stands before the one before it.
+    WrongMark(block: BlockId, nth: usize),
 }
 
 /// Whether each function is held to be well formed, and what is read of each register to be what was
@@ -129,6 +133,7 @@ impl Checked {
                 }
             }
         }
+        self.marks(id, block)?
         let operands = block.end.operands()
         self.are_given(id, block.insts.end(), operands.own())?
         self.are_given(id, block.insts.end(), function.list(operands.listed))?
@@ -151,6 +156,26 @@ impl Checked {
             },
             .Branch(test:, ..) => self.test(id, test)?,
             .Return(..) | .Stop => { },
+        }
+        Ok(())
+    }
+
+    fn marks(self: &Self, id: BlockId, block: Block) -> Result[(), Fault] {
+        let function = self.function
+        mut last = block.insts.start()
+        for nth in block.marks {
+            let Mark(before:, variable:, bytes:, shown:) = function.marks[nth]
+            let is_known = match shown {
+                .Value(value) => self.are_given(id, before, &[value]) is Ok(_),
+                .Address(slot:, ..) => slot.index() < function.slots.len(),
+                .Home => function.variables[variable].home is Some(_),
+                .Const(..) | .Name(..) | .Nowhere => true,
+            }
+            let is_inside = last <= before && before <= block.insts.end()
+            if !is_known || !is_inside || bytes.end() > function.variables[variable].told() {
+                fail Fault.WrongMark(block: id, nth:)
+            }
+            last = before
         }
         Ok(())
     }

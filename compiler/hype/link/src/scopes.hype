@@ -1,5 +1,4 @@
-//! The calls of a function that what they call stands in the place of, as the tree that debug info
-//! has them in, whatever its form.
+//! The scopes of a function's code, as the tree that debug info has them in, whatever its form.
 
 use collections.id.Id
 use core.alloc.Heap
@@ -10,32 +9,35 @@ use core.panic.assert
 use core.vec.Vec
 use frame.Caller
 use object.{Function, Object}
-use row.{InlinedCall, Row, Source, SourcePlace}
+use row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 
 /// Those of one function, filled anew for each.
-pub struct CallTree {
+pub struct ScopeTree {
     /// A walk down the tree and back up.
     pub steps: Vec[Step],
-    /// By their calls, and then by where they are.
-    runs: Vec[CallRun],
-    /// Where the runs of each call start, and past the last one.
+    /// By their scopes, and then by where they are.
+    runs: Vec[ScopeRun],
+    /// Where the runs of each scope start, and past the last one.
     starts: Vec[usize],
-    /// The run of each call that is the last so far.
+    /// The run of each scope that is the last so far.
     lasts: Vec[Option[usize]],
-    /// The first call inside each one, and the next in the same one.
+    /// The first scope inside each one, and the next in the same one.
     inside: Vec[Option[usize]],
     next: Vec[Option[usize]],
     open: Vec[usize],
 }
 
 @derive(Copy, Eq)
-pub enum Step { Open(call: Id[InlinedCall], has_calls: bool), Close }
+pub enum Step {
+    Open(scope: Id[Scope], has_inside: bool),
+    Close(scope: Id[Scope], has_inside: bool),
+}
 
-/// Code that runs for a call, that of the calls inside it too.
+/// Code that runs for a scope, that of the scopes inside it too.
 @derive(Copy)
-pub struct CallRun {
-    /// Its place among the function's calls.
-    call: usize,
+pub struct ScopeRun {
+    /// Its place among the function's scopes.
+    scope: usize,
     /// The rows of the function whose code it is.
     pub rows: (from: usize, to: usize),
     /// In the object's code.
@@ -43,9 +45,9 @@ pub struct CallRun {
     pub end: usize,
 }
 
-impl CallTree {
+impl ScopeTree {
     pub fn new(heap: Heap) -> Self {
-        CallTree(
+        ScopeTree(
             steps: Vec.new(heap),
             runs: Vec.new(heap),
             starts: Vec.new(heap),
@@ -56,34 +58,34 @@ impl CallTree {
         )
     }
 
-    /// Of a function by its rows. A call with no code left is in none of it.
+    /// Of a function by its rows. A scope with no code left is in none of it.
     pub fn fill(self: &mut Self, object: &Object, function: &Function, rows: &[Row]) {
-        let count = function.calls.len()
-        let first = function.calls.start()
+        let count = function.scopes.len()
+        let first = function.scopes.start()
         self.runs.clear()
         self.lasts.clear()
         self.lasts.resize(count, None)
         for nth in 0..rows.len() {
             let start = rows[nth].offset
             let end = if nth + 1 == rows.len() { function.code.end() } else { rows[nth + 1].offset }
-            mut at = rows[nth].call
-            // A call is added after the one it is in, so this ends.
+            mut at = rows[nth].scope
+            // A scope is added after the one it is in, so this ends.
             while at is Some(id) {
                 self.extend(id.index() - first, nth, start, end)
-                at = object.calls[id].above
+                at = object.scopes[id].above
             }
         }
         self.runs.as_mut_slice().sort_by(|a, b| {
-            match a.call.cmp(&b.call) {
+            match a.scope.cmp(&b.scope) {
                 .Equal => a.start.cmp(&b.start),
                 order => order,
             }
         })
         self.starts.clear()
         mut run = 0_usize
-        for call in 0..count {
+        for scope in 0..count {
             self.starts.push(run)
-            while run < self.runs.len() && self.runs[run].call == call {
+            while run < self.runs.len() && self.runs[run].scope == scope {
                 run += 1
             }
         }
@@ -91,65 +93,67 @@ impl CallTree {
         self.walk(object, function)
     }
 
-    fn extend(self: &mut Self, call: usize, row: usize, start: usize, end: usize) {
-        if self.lasts[call] is Some(last) && self.runs[last].end == start {
+    fn extend(self: &mut Self, scope: usize, row: usize, start: usize, end: usize) {
+        if self.lasts[scope] is Some(last) && self.runs[last].end == start {
             self.runs[last].end = end
             self.runs[last].rows.to = row + 1
         } else {
-            self.lasts[call] = Some(self.runs.len())
-            self.runs.push(CallRun(call:, rows: (from: row, to: row + 1), start:, end:))
+            self.lasts[scope] = Some(self.runs.len())
+            self.runs.push(ScopeRun(scope:, rows: (from: row, to: row + 1), start:, end:))
         }
     }
 
     fn walk(self: &mut Self, object: &Object, function: &Function) {
-        let first = function.calls.start()
-        let count = function.calls.len()
+        let first = function.scopes.start()
+        let count = function.scopes.len()
         self.inside.clear()
         self.inside.resize(count, None)
         self.next.clear()
         self.next.resize(count, None)
         mut at: Option[usize] = None
         // From the last on, so each is put before those after it.
-        for call in (0..count).rev() {
-            if self.lasts[call] is None {
+        for scope in (0..count).rev() {
+            if self.lasts[scope] is None {
                 continue
             }
-            if object.calls[Id[InlinedCall].new(first + call)].above is Some(above) {
+            if object.scopes[Id[Scope].new(first + scope)].above is Some(above) {
                 let above = above.index() - first
                 let after = self.inside[above]
-                self.next[call] = after
-                self.inside[above] = Some(call)
+                self.next[scope] = after
+                self.inside[above] = Some(scope)
             } else {
-                self.next[call] = at
-                at = Some(call)
+                self.next[scope] = at
+                at = Some(scope)
             }
         }
         self.steps.clear()
-        // Each call is opened once and closed once.
+        // Each scope is opened once and closed once.
         loop {
-            if at is Some(call) {
-                let inside = self.inside[call]
+            if at is Some(scope) {
+                let inside = self.inside[scope]
                 self.steps.push(
-                    Step.Open(
-                        call: Id[InlinedCall].new(first + call),
-                        has_calls: inside is Some(_),
+                    Step.Open(scope: Id[Scope].new(first + scope), has_inside: inside is Some(_)),
+                )
+                self.open.push(scope)
+                at = inside
+            } else if self.open.pop() is Some(scope) {
+                self.steps.push(
+                    Step.Close(
+                        scope: Id[Scope].new(first + scope),
+                        has_inside: self.inside[scope] is Some(_),
                     ),
                 )
-                self.open.push(call)
-                at = inside
-            } else if self.open.pop() is Some(call) {
-                self.steps.push(Step.Close)
-                at = self.next[call]
+                at = self.next[scope]
             } else {
                 break
             }
         }
     }
 
-    /// The code of a call of the function, in order.
-    pub fn runs_of(self: &Self, function: &Function, call: Id[InlinedCall]) -> &[CallRun] {
-        let call = call.index() - function.calls.start()
-        &self.runs[self.starts[call]..self.starts[call + 1]]
+    /// The code of a scope of the function, in order.
+    pub fn runs_of(self: &Self, function: &Function, scope: Id[Scope]) -> &[ScopeRun] {
+        let scope = scope.index() - function.scopes.start()
+        &self.runs[self.starts[scope]..self.starts[scope + 1]]
     }
 }
 
@@ -157,28 +161,33 @@ fn at(source: Id[Source], line: usize) -> SourcePlace {
     SourcePlace(source:, line:, col: 1)
 }
 
+@when(test)
+fn in_call(function: Id[Inlinee], above: Option[Id[Scope]], place: SourcePlace) -> Scope {
+    Scope(kind: ScopeKind.Call(InlinedCall(function:, place:)), above:)
+}
+
 test "a call has the code of those inside it" fn(heap: Heap) {
     mut object = Object.new(heap)
     let source = object.add_source("src/main.hype")
     // A function before it, with a call of its own.
     let callee = object.add_inlinee("main.callee", at(source, 20))
-    let other = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 1)))
+    let other = object.add_scope(in_call(callee, None, at(source, 1)))
     object.add_row(
-        Row(offset: 0, place: Some(at(source, 20)), call: Some(other), is_prologue_end: false),
+        Row(offset: 0, place: Some(at(source, 20)), scope: Some(other), is_prologue_end: false),
     )
     object.add_function("first", &[0, 0], Caller.OfRecord).drop()
 
     // `a` holds `b`, `c` has no code, and `d` is after `a`.
-    let a = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 3)))
-    let b = object.add_call(InlinedCall(function: callee, above: Some(a), place: at(source, 21)))
-    let c = object.add_call(InlinedCall(function: callee, above: Some(a), place: at(source, 22)))
-    let d = object.add_call(InlinedCall(function: callee, above: None, place: at(source, 4)))
-    let calls = [None, Some(a), Some(b), Some(a), Some(d), None, Some(b)]
-    for nth in 0..calls.len() {
+    let a = object.add_scope(in_call(callee, None, at(source, 3)))
+    let b = object.add_scope(in_call(callee, Some(a), at(source, 21)))
+    let c = object.add_scope(in_call(callee, Some(a), at(source, 22)))
+    let d = object.add_scope(in_call(callee, None, at(source, 4)))
+    let scopes = [None, Some(a), Some(b), Some(a), Some(d), None, Some(b)]
+    for nth in 0..scopes.len() {
         let row = Row(
             offset: 2 + nth * 2,
             place: Some(at(source, 30 + nth)),
-            call: calls[nth],
+            scope: scopes[nth],
             is_prologue_end: false,
         )
         object.add_row(row)
@@ -186,8 +195,8 @@ test "a call has the code of those inside it" fn(heap: Heap) {
     let code = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     object.add_function("second", &code, Caller.OfRecord).drop()
 
-    mut tree = CallTree.new(heap)
-    for (function:, rows:) in object.functions_with_rows() {
+    mut tree = ScopeTree.new(heap)
+    for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         tree.fill(&object, function, rows)
         if function.code.start() == 0 {
             assert(tree.steps.len() == 2)
@@ -195,12 +204,12 @@ test "a call has the code of those inside it" fn(heap: Heap) {
             continue
         }
         let steps = [
-            Step.Open(call: a, has_calls: true),
-            Step.Open(call: b, has_calls: false),
-            Step.Close,
-            Step.Close,
-            Step.Open(call: d, has_calls: false),
-            Step.Close,
+            Step.Open(scope: a, has_inside: true),
+            Step.Open(scope: b, has_inside: false),
+            Step.Close(scope: b, has_inside: false),
+            Step.Close(scope: a, has_inside: true),
+            Step.Open(scope: d, has_inside: false),
+            Step.Close(scope: d, has_inside: false),
         ]
         assert(tree.steps.as_slice() == steps.as_slice())
         // The rows 1 to 3 and 6, of two bytes each, from 2 on.

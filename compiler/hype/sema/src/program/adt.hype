@@ -153,7 +153,7 @@ pub fn variant_name(program: &Program, ty: TyId, variant: usize) -> &Str {
     program.symbols.text(variant_symbol(program, ty, variant))
 }
 
-pub fn variant_symbol(program: &Program, ty: TyId, variant: usize) -> Symbol {
+export fn variant_symbol(program: &Program, ty: TyId, variant: usize) -> Symbol {
     variants_of(program, ty)[variant].name
 }
 
@@ -193,7 +193,7 @@ pub fn field_name(program: &Program, ty: TyId, field: usize) -> &Str {
 
 /// The name of the field at a position in a struct whose fields are read, a tuple, or a
 /// closure: the name of what it captures there.
-pub fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
+export fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
     match program.types[ty] {
         .Tuple(fields) => program.types.tuples.get(fields)[field].name,
         .Closure(..) => field_symbol(program, captures(program, ty), field),

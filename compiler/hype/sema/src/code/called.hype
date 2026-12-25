@@ -120,7 +120,7 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
             ty: hir.tys[found?],
             args: args.move(),
             moved: moved.move(),
-            bound: of.body.binding_tokens.as_slice(),
+            bound: of.body.hir.binding_tokens.as_slice(),
             is_of_one_type:,
         ),
     )
@@ -168,7 +168,7 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     }
     Some(
         Argument(
-            token: of.body.binding_tokens[nth],
+            token: of.body.hir.binding_tokens[nth],
             ty: hir.tys[given],
             mutability: param.mutability,
             node:,

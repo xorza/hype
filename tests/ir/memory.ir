@@ -5,6 +5,10 @@ main.main
     s3: 12 align 1
     s4: 12 align 1
     s5: 12 align 1
+    ; byte in s0
+    ; rows in s1
+    ; odd in s4
+    ; other in s5
 b0:
     Store[u8](s0, 7)
     Store[u16](s1 + 8, 1)
@@ -49,6 +53,8 @@ b0:
     return
 main.set
 b0(v0: word, v1: word):
+    ; row = v0
+    ; x = v1
     Check(v1 <u 4, "index out of bounds")
     v7: word = AddWrapping[usize](v0, 8)
     v8: word = Shl[usize](v1, 1)
@@ -59,6 +65,10 @@ b0(v0: word, v1: word):
     return
 main.cell
 b0(v0: word, v1: word, v2: word, v3: word):
+    ; rows[0..8] = v0
+    ; rows[8..16] = v1
+    ; y = v2
+    ; x = v3
     Check(v1 >u v2, "index out of bounds")
     Check(v3 <u 4, "index out of bounds")
     v9: word = Shl[usize](v2, 4)
@@ -70,6 +80,9 @@ b0(v0: word, v1: word, v2: word, v3: word):
     return v15
 main.part
 b0(v0: word, v1: word, v2: word):
+    ; rows[0..8] = v0
+    ; rows[8..16] = v1
+    ; from = v2
     Check(v1 >=u v2, "slice bounds out of range")
     v6: word = SubWrapping[usize](v1, v2)
     v8: word = Shl[usize](v2, 4)
@@ -77,27 +90,36 @@ b0(v0: word, v1: word, v2: word):
     return v9, v6
 main.next
 b0(v0: word):
+    ; row = v0
     v1: word = Load[word](v0)
     v2: word = Load[word](v1)
     v3: word = Load[u8](v2)
     return v3
 main.past
 b0(v0: word, v1: word):
+    ; at = v0
+    ; count = v1
     v3: word = MulWrapping[usize](v1, 12)
     v4: word = AddWrapping[usize](v0, v3)
     return v4
 main.between
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v2: word = SubWrapping[usize](v0, v1)
     v4: word = Shr[isize](v2, 2)
     v6: word = MulWrapping[usize](v4, -6148914691236517205)
     return v6
 main.bytes_between
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v2: word = SubWrapping[usize](v0, v1)
     return v2
 main.copied
 b0(v0: word, v1: word):
+    ; from = v0
+    ; to = v1
     v2: word = Load[word](v0)
     Store[word](v1, v2)
     v4: word = Load[u16](v0)

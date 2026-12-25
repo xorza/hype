@@ -24,6 +24,7 @@ use program.ownership.is_unsized
 use program.package.Symbol
 use program.subst.{subst, subst_args, subst_value}
 use program.ty.{ArgsId, FnTy, TyId, TysId}
+use source.span.Span
 use syntax.node.{Asyncness, NodeId}
 use value.{ValueId, int}
 use value.bin_op.BinOp
@@ -51,6 +52,8 @@ export struct Mir {
     pub operands: SliceInterner[Operand],
     pub cases: SliceInterner[Case],
     export param_count: usize,
+    /// What a closure's body reads of its captures, whose names no local has.
+    export captured: Vec[Captured],
 }
 
 /// Statements that run one after another, then one way on.
@@ -69,6 +72,22 @@ export struct Local {
     export ty: TyId,
     /// The binding it is, where the source declares it.
     pub name: Option[LocalName],
+    /// Where in the source its name stands for it. `None` for one that no name there does.
+    export known: Option[Span],
+}
+
+impl Local {
+    export fn symbol(self: Self) -> Option[Symbol] {
+        Some(self.name?.text())
+    }
+}
+
+/// A binding that a closure captures.
+@derive(Copy, Eq)
+export struct Captured {
+    export name: Symbol,
+    /// In what the closure is given.
+    export place: Place,
 }
 
 /// What the source calls a local.
@@ -304,6 +323,12 @@ export comptime RESULT: LocalId = LocalId.new(0)
 export comptime ENTRY: BlockId = BlockId.new(0)
 
 impl Mir {
+    /// The type of what a closure captured as the `nth` of its names.
+    export fn captured_ty(self: &Self, program: &Program, nth: usize) -> TyId {
+        let place = self.captured[nth].place
+        Projection.ty_of(program, self.locals[place.local].ty, self.projection(place))
+    }
+
     /// The local of the parameter at a position.
     export fn param(nth: usize) -> LocalId {
         LocalId.new(nth + 1)
@@ -318,7 +343,7 @@ impl Mir {
 
     /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
     pub fn push_local(self: &mut Self, ty: TyId) -> Place {
-        Place.whole(self.locals.push(Local(ty:, name: None)))
+        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
     }
 
     /// A block of `statements` and `terminator`, all written at `node`, after the body's
@@ -548,6 +573,7 @@ impl Mir {
             operands: self.operands.copied(heap),
             cases: self.cases.copied(heap),
             param_count: self.param_count,
+            captured: Vec.from_slice(heap, self.captured.as_slice()),
         )
     }
 

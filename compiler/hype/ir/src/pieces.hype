@@ -7,6 +7,7 @@ use core.vec.Vec
 use function.{BlockId, Function, Slot}
 use inst.{Access, Address, ValueId}
 use live.Live
+use variable.Bytes
 
 /// The parts of a function's slots that its loads and stores take whole: one whose address goes
 /// nowhere else is a value, and needs no memory.
@@ -27,8 +28,8 @@ comptime PIECES_MAX: usize = 64
 
 @derive(Copy)
 pub struct Piece {
-    slot: Id[Slot],
-    offset: u64,
+    pub slot: Id[Slot],
+    pub offset: u64,
     /// How the value is held: as each load and store of it does, or else as its bytes.
     pub access: Access,
     /// It and another lie in part on each other.
@@ -248,6 +249,24 @@ impl Pieces {
         let at = self.sums[sum.index()] else { return false }
         let slot = self.slots[at.slot.index()]
         !slot.is_lent && !slot.is_shared
+    }
+
+    /// Whether all of a slot is memory still, or none of it is taken by parts.
+    pub fn is_whole(self: &Self, slot: Id[Slot]) -> bool {
+        self.slots[slot.index()].is_lent
+    }
+
+    /// Runs `each` with the bytes of each piece of a slot that is memory still.
+    pub fn each_left(self: &Self, slot: Id[Slot], each: &mut fn(Bytes)) {
+        mut next = self.slots[slot.index()].first
+        // At most `PIECES_MAX`.
+        while next is Some(id) {
+            let piece = self.list[id]
+            if !self.is_value(id) {
+                each(Bytes(offset: piece.offset, size: piece.access.bytes()))
+            }
+            next = piece.next
+        }
     }
 
     /// The blocks that write a piece.

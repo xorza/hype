@@ -1,6 +1,8 @@
 main.main
     s0: 32 align 8
     s1: 8 align 8
+    ; row in s0
+    ; number in s1
 b0:
     Store[word](s0, 1)
     Store[word](s0 + 8, 2)
@@ -28,33 +30,44 @@ b0:
     return
 main.twice
 b0(v0: word):
+    ; row = v0
     v1: word = Load[word](v0 + 8)
     return v1
 main.written
 b0(v0: word, v1: word):
+    ; row = v0
+    ; to = v1
     Store[word](v0, v1)
     Store[word](v0 + 8, 7)
     v5: word = BitXor[i64](v1, 7)
     return v5
 main.other
 b0(v0: word, v1: word):
+    ; row = v0
+    ; from = v1
     v2: word = Load[word](v0)
+    ; before = v2
     Store[word](v1, 1)
     v5: word = Load[word](v0)
     v6: word = BitXor[i64](v2, v5)
     return v6
 main.called
 b0(v0: word):
+    ; row = v0
     v1: word = Load[word](v0)
+    ; before = v1
     Call main.changed(v0)
     v3: word = Load[word](v0)
     v4: word = BitXor[i64](v1, v3)
     return v4
 main.met
 b0(v0: word, v1: word):
+    ; row = v0
+    ; is_first = v1
     v2: word = Load[word](v0)
     v3: word = Load[word](v0 + 8)
     v4: word = BitXor[i64](v2, v3)
+    ; before = v4
     branch v1 == 0, b2, b1
 b1:
     Store[word](v0 + 8, 1)
@@ -66,29 +79,45 @@ b2:
     return v10
 main.turned
 b0(v0: word, v1: word):
+    ; row = v0
+    ; to = v1
     v2: word = Load[word](v0)
+    ; last = v2
+    ; i = 0
     jump b1(0, v2)
 b1(v4: word, v5: word):
+    ; i = v4
+    ; last = v5
     branch v1 <= v4, b2, b3
 b2:
     return v5
 b3:
     v8: word = Load[word](v0)
     v9: word = BitXor[i64](v5, v8)
+    ; last = v9
     Store[word](v0, v4)
     v11: word = Add[i64](v4, 1)
+    ; i = v11
     jump b1(v11, v9)
 main.copied
     s0: 80 align 8
+    ; one in s0
 b0(v0: word, v1: word):
+    ; rows = v0
+    ; at = v1
     Check(v1 <u 2, "index out of bounds")
     v7: word = MulWrapping[usize](v1, 80)
     v8: word = AddWrapping[usize](v0, v7)
     Copy[80](s0, v8)
+    ; two = gone
     v11: word = Load[word](v8 + 56)
     return v11
 main.threaded
 b0(v0: word):
+    ; at = v0
+    ; at of is_inside = v0
+    ; from of is_inside = 3
+    ; to of is_inside = 9
     branch v0 < 3, b1, b2
 b1:
     jump b4
@@ -103,16 +132,21 @@ b5(v9: word):
     return v9
 main.asked
 b0(v0: word):
+    ; kind = v0
     branch v0 == 1, b1, b2
 b1:
+    ; first = 10
     jump b5(10)
 b2:
     branch v0 == 2, b3, b4
 b3:
+    ; first = 20
     jump b5(20)
 b4:
+    ; first = 30
     jump b5(30)
 b5(v8: word):
+    ; first = v8
     branch v0 == 1, b6, b7
 b6:
     v10: word = BitXor[u8](v8, 1)
@@ -128,6 +162,8 @@ b10(v14: word):
     return v14
 main.pair
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     branch v0 == 0, b1, b5
 b1:
     branch v1 == 3, b2, b3
@@ -153,6 +189,7 @@ b11(v11: word):
     return v11
 main.searched
 b0(v0: word):
+    ; of = v0
     branch v0 <u 8, b1, b5
 b1:
     branch v0 == 0, b2, b3
@@ -178,6 +215,7 @@ b11(v14: word):
     return v14
 main.in_turn
 b0(v0: word):
+    ; of = v0
     branch v0 == 1, b1, b2
 b1:
     jump b11(9)
@@ -203,6 +241,10 @@ b11(v13: word):
     return v13
 main.alike
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
+    ; a of is_same = gone
+    ; b of is_same = gone
     branch v0 <u 3, b1, b4
 b1:
     branch v0 == v1, b2, b3
@@ -220,8 +262,14 @@ b7(v7: word):
     return v7
 main.summed
 b0(v0: word, v1: word):
+    ; values[0..8] = v0
+    ; values[8..16] = v1
+    ; i = 0
+    ; total = 0
     jump b1(0, 0)
 b1(v3: word, v4: word):
+    ; total = v3
+    ; i = v4
     branch v1 <=u v4, b2, b3
 b2:
     return v3
@@ -230,10 +278,14 @@ b3:
     v9: word = AddWrapping[usize](v0, v8)
     v10: word = Load[word](v9)
     v11: word = BitXor[i64](v3, v10)
+    ; total = v11
     v12: word = AddWrapping[usize](v4, 1)
+    ; i = v12
     jump b1(v11, v12)
 main.left
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     branch v0 <u v1, b1, b2
 b1:
     jump b3(0)
@@ -244,6 +296,8 @@ b3(v7: word):
     return v7
 main.shifted
 b0(v0: word, v1: word):
+    ; a = v0
+    ; by = v1
     v3: word = BitAnd[u32](v1, 7)
     v4: word = Shr[u32](v0, v3)
     v6: word = BitAnd[u32](v1, 63)
@@ -252,12 +306,15 @@ b0(v0: word, v1: word):
     return v8
 main.undone
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v3: word = Add[u32](v0, 1)
     v5: word = Sub[u32](v1, 4)
     v6: word = BitXor[u32](v0, v1)
     return v6
 main.never
 b0(v0: word):
+    ; a = v0
     branch v0 <=u 300, b1, b2
 b1:
     jump b3(v0)
@@ -268,5 +325,6 @@ b3(v7: word):
     return v7
 main.changed
 b0(v0: word):
+    ; row = v0
     Store[word](v0, 5)
     return

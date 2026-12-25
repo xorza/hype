@@ -1,0 +1,199 @@
+//! What a debugger shows of a function's locals. It stands beside the instructions and uses no value,
+//! so the code is the same with it as without.
+
+use collections.id.Id
+use core.cmp.{Eq, max, min}
+use core.marker.Copy
+use core.panic.assert
+use function.{Origin, Slot}
+use inst.ValueId
+use name.Name
+use sema.mir.LocalId
+use sema.program.instance.InstanceId
+
+/// A local that has a name in the source.
+@derive(Copy, Eq)
+export struct Variable {
+    /// Of which function it is.
+    export instance: InstanceId,
+    /// The call that this function stands in the place of, or `None` for the function's own.
+    export call: Option[Id[Origin]],
+    export named: Named,
+    /// How many bytes it has.
+    export size: u64,
+    export reach: Reach,
+    /// The memory that holds what is reached first, but for what a mark says of it. `None` for no memory.
+    export home: Option[Home],
+}
+
+/// Which local of its function.
+@derive(Copy, Eq)
+export enum Named {
+    Local(id: LocalId),
+    /// One that its closure captures, by its place among those.
+    Captured(nth: usize),
+}
+
+/// How a local is reached.
+@derive(Copy, Eq)
+export enum Reach {
+    Own,
+    /// By an address, which is what the home and the marks tell of: it lies so many bytes past that.
+    Through(offset: u64),
+    /// By an address that lies so many bytes past the one they tell of.
+    Lent(offset: u64),
+}
+
+@derive(Copy, Eq)
+export struct Home { export base: Base, export offset: u64 }
+
+@derive(Copy, Eq)
+export enum Base {
+    Slot(slot: Id[Slot]),
+    /// Where an address points that a value is.
+    Value(value: ValueId),
+    Name(name: Name),
+}
+
+/// What some bytes of a variable are from an instruction on, up to the next mark of any of them.
+/// Where ways come together, it is what all of them say.
+@derive(Copy, Eq)
+export struct Mark {
+    /// The instruction, or one past the last of its block for the block's end.
+    export before: usize,
+    export variable: Id[Variable],
+    export bytes: Bytes,
+    export shown: Shown,
+}
+
+@derive(Copy, Eq)
+export enum Shown {
+    /// What is in its home.
+    Home,
+    /// The first bytes of a value.
+    Value(value: ValueId),
+    Const(bits: u64),
+    Name(name: Name),
+    /// The address of a place in a slot.
+    Address(slot: Id[Slot], offset: u64),
+    /// It is gone.
+    Nowhere,
+}
+
+/// The bytes an address has.
+export comptime ADDRESS_SIZE: u64 = 8
+
+/// Bytes of a variable.
+@derive(Copy, Eq)
+export struct Bytes { export offset: u64, export size: u64 }
+
+/// What some bytes of a variable are.
+@derive(Copy, Eq)
+pub struct Told { pub bytes: Bytes, pub shown: Shown }
+
+impl Bytes {
+    export fn end(self: Self) -> u64 {
+        self.offset + self.size
+    }
+
+    /// Those that both have.
+    export fn common(self: Self, other: Self) -> Option[Self] {
+        let offset = max(self.offset, other.offset)
+        let end = min(self.end(), other.end())
+        (offset < end).then(|| Bytes(offset:, size: end - offset))
+    }
+
+    export fn holds(self: Self, other: Self) -> bool {
+        self.offset <= other.offset && other.end() <= self.end()
+    }
+}
+
+impl Variable {
+    /// How many bytes the home and the marks tell of.
+    export fn told(self: Self) -> u64 {
+        if self.reach == Reach.Own { self.size } else { ADDRESS_SIZE }
+    }
+
+    /// Which of those are among the bytes `written` of a slot, and what they are where those are `shown`.
+    pub fn in_slot(self: Self, slot: Id[Slot], written: Bytes, shown: Shown) -> Option[Told] {
+        let home = self.home?
+        if home.base != Base.Slot(slot) {
+            return None
+        }
+        let common = written.common(Bytes(offset: home.offset, size: self.told()))?
+        // A value is told of by its first bytes.
+        let is_whole = common.offset == written.offset || shown is .Home | .Nowhere
+        let bytes = Bytes(offset: common.offset - home.offset, size: common.size)
+        Some(Told(bytes:, shown: if is_whole { shown } else { Shown.Nowhere }))
+    }
+
+    /// The same variable where the address is known that it is reached by: the one `offset` bytes past
+    /// the start of a slot.
+    pub fn reached(self: Self, slot: Id[Slot], offset: u64) -> Self {
+        let (reach:, past:) = match self.reach {
+            .Own => return self,
+            .Through(past) => (reach: Reach.Own, past:),
+            .Lent(past) => (reach: Reach.Through(0), past:),
+        }
+        mut variable = self
+        variable.reach = reach
+        variable.home = Some(Home(base: Base.Slot(slot), offset: offset + past))
+        variable
+    }
+}
+
+@when(test)
+fn within(home: Home, reach: Reach) -> Variable {
+    let instance = InstanceId.new(0)
+    let named = Named.Captured(0)
+    Variable(instance:, call: None, named:, size: 24, reach:, home: Some(home))
+}
+
+test "a write to a slot is told of the bytes of a variable that it writes" {
+    let slot: Id[Slot] = Id.new(1)
+    let variable = within(Home(base: Base.Slot(slot), offset: 8), Reach.Own)
+    let value = Shown.Value(ValueId.new(5))
+    let gone = Shown.Nowhere
+    // The variable is the bytes 8 to 32 of its slot.
+    let cases = [
+        (from: 0_u64, size: 8_u64, shown: value, told: None),
+        (from: 8, size: 8, shown: value, told: Some((offset: 0_u64, size: 8_u64, shown: value))),
+        (from: 24, size: 8, shown: value, told: Some((offset: 16, size: 8, shown: value))),
+        // The last bytes of what it knows by its first alone.
+        (from: 4, size: 8, shown: value, told: Some((offset: 0, size: 4, shown: gone))),
+        // And the first ones.
+        (from: 28, size: 8, shown: value, told: Some((offset: 20, size: 4, shown: value))),
+        (
+            from: 0,
+            size: 64,
+            shown: Shown.Home,
+            told: Some((offset: 0, size: 24, shown: Shown.Home)),
+        ),
+        (from: 32, size: 8, shown: value, told: None),
+    ]
+    for (from:, size:, shown:, told:) in &cases {
+        let expected = match *told {
+            Some((offset:, size:, shown:)) => Some(Told(bytes: Bytes(offset:, size:), shown:)),
+            None => None,
+        }
+        assert(variable.in_slot(slot, Bytes(offset: *from, size: *size), *shown) == expected)
+    }
+    assert(variable.in_slot(Id.new(0), Bytes(offset: 8, size: 8), value) is None)
+    // One reached by an address is told of by the 8 bytes of that.
+    let through = within(Home(base: Base.Slot(slot), offset: 8), Reach.Through(16))
+    assert(through.in_slot(slot, Bytes(offset: 16, size: 8), value) is None)
+}
+
+test "a variable is in the slot its address is known to be in" {
+    let from = Home(base: Base.Value(ValueId.new(3)), offset: 0)
+    let slot: Id[Slot] = Id.new(1)
+    let through = within(from, Reach.Through(16)).reached(slot, 8)
+    assert(through.reach == Reach.Own)
+    assert(through.home == Some(Home(base: Base.Slot(slot), offset: 24)))
+    // What is there is an address itself.
+    let lent = within(from, Reach.Lent(16)).reached(slot, 8)
+    assert(lent.reach == Reach.Through(0))
+    assert(lent.home == Some(Home(base: Base.Slot(slot), offset: 24)))
+    let own = within(from, Reach.Own)
+    assert(own.reached(slot, 8) == own)
+}

@@ -46,8 +46,6 @@ export struct Holds { export ty: TyId, export mutability: Mutability }
 /// A body as it is checked.
 pub struct CheckedBody {
     pub hir: Hir,
-    /// The name that declares each of its bindings.
-    pub binding_tokens: Vec[TokenId],
     /// The types of its expressions whose values are copied where they are given.
     pub copied: Set[TyId],
 }

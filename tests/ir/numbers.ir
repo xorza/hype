@@ -15,11 +15,15 @@ b0:
     return
 main.sums
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v3: word = Mul[i32](v1, 2)
     v4: word = Add[i32](v0, v3)
     return v4
 main.narrow
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v3: word = Sub[i7](0, v0)
     branch v3 >= 3, b1, b2
 b1:
@@ -32,26 +36,35 @@ b3(v11: word):
     return v11
 main.shifts
 b0(v0: word, v1: word):
+    ; a = v0
+    ; by = v1
     v2: word = Shl[u64](v0, v1)
     v4: word = Shr[u64](v0, 3)
     v5: word = BitOr[u64](v2, v4)
     return v5
 main.floats
 b0(v0: f32, v1: f32):
+    ; a = v0
+    ; b = v1
     v2: f32 = Neg(v0)
     v3: f32 = Div(v2, v1)
     v5: word = v3 >= 0.5
     return v5
 main.both
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v3: word = v0 == 0
     v4: word = v1 == v3
     return v4
 main.wider
 b0(v0: word):
+    ; a = v0
     return v0
 main.checked
 b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
     v2: word = Extend[i8](v0)
     Check(v0 == v2, "integer overflow")
     Check(v0 <=u 255, "integer overflow")
@@ -60,16 +73,20 @@ b0(v0: word, v1: word):
     return v0, v0, v0, v1
 main.wrapped
 b0(v0: word):
+    ; a = v0
     v1: word = Extend[u8](v0)
     return v1
 main.characters
 b0(v0: word):
+    ; a = v0
     v2: word = AddWrapping[usize](v0, -55296)
     Check(v0 <=u 1114111, "number is not a character")
     Check(v2 >=u 2048, "number is not a character")
     return v0
 main.fits
 b0(v0: word):
+    ; a = v0
+    ; checked_from = v0
     v2: word = AddWrapping[usize](v0, -55296)
     v4: word = v0 <=u 1114111
     v6: word = v2 >=u 2048
@@ -87,6 +104,7 @@ b4(v14: word):
     return v14
 main.from_floats
 b0(v0: f64):
+    ; a = v0
     Check(v0 < 9.223372036854776e18, "integer overflow")
     Check(v0 >= -9.223372036854776e18, "integer overflow")
     v6: word = FloatToInt[i64](v0)
@@ -101,5 +119,6 @@ b0(v0: f64):
     return v6, v11, v19
 main.to_floats
 b0(v0: word):
+    ; a = v0
     v1: f64 = IntToFloat[u64](v0)
     return v1

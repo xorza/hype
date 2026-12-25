@@ -1,16 +1,17 @@
 //! The debug info of an executable as [DWARF 5](https://dwarfstd.org/dwarf5std.html): one unit
 //! for the program, an entry a function, with one for each call that a function stands in the place
-//! of, the table of lines, and how each function finds its [caller](frames). Every string stands where it is used, so there is no table of strings.
+//! of and each block with names of its own, its [variables](variables), the [types](types) of these, the table of lines, and how each function finds its [caller](frames). Every string stands where it is used, so there is no table of strings.
 
-use calls.{CallTree, Step}
 use core.alloc.Heap
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.vec.Vec
-use dwarf.frames
+use dwarf.{frames, functions, types, variables}
+use dwarf.functions.{Named, Written}
+use dwarf.places.Placed
 use error.LinkError
 use file.File
-use object.{Function, Object}
-use row.SourcePlace
+use object.{Addresses, DataLayout, Object}
+use std.threads.Threads
 use target.platform.Arch
 
 /// A section of debug info, which each format names in its own way.
@@ -20,41 +21,31 @@ pub struct DebugSection {
     pub bytes: Vec[u8],
 }
 
-comptime VERSION: usize = 5
+pub comptime VERSION: usize = 5
 
 comptime DW_UT_COMPILE: u8 = 1
 
-comptime ADDRESS_LEN: u8 = 8
+pub comptime ADDRESS_LEN: u8 = 8
 
 /// The kinds of entry, as the unit names them.
 comptime UNIT: usize = 1
 
-comptime FUNCTION: usize = 2
-
-comptime FUNCTION_WITH_CALLS: usize = 3
-
-comptime RUNTIME_FUNCTION: usize = 4
-
 /// A function that calls are replaced by, wherever that is.
 comptime INLINEE: usize = 5
 
-comptime CALL: usize = 6
-
-comptime CALL_WITH_CALLS: usize = 7
-
-comptime DW_TAG_INLINED_SUBROUTINE: usize = 0x1d
-
 comptime DW_TAG_COMPILE_UNIT: usize = 0x11
 
-comptime DW_TAG_SUBPROGRAM: usize = 0x2e
+pub comptime DW_TAG_SUBPROGRAM: usize = 0x2e
 
-comptime DW_AT_NAME: usize = 0x03
+pub comptime DW_AT_NAME: usize = 0x03
 
 comptime DW_AT_STMT_LIST: usize = 0x10
 
-comptime DW_AT_LOW_PC: usize = 0x11
+pub comptime DW_AT_LOW_PC: usize = 0x11
 
-comptime DW_AT_HIGH_PC: usize = 0x12
+pub comptime DW_AT_HIGH_PC: usize = 0x12
+
+comptime DW_AT_LANGUAGE: usize = 0x13
 
 comptime DW_AT_COMP_DIR: usize = 0x1b
 
@@ -62,44 +53,51 @@ comptime DW_AT_INLINE: usize = 0x20
 
 comptime DW_AT_PRODUCER: usize = 0x25
 
-comptime DW_AT_ABSTRACT_ORIGIN: usize = 0x31
+pub comptime DW_AT_ABSTRACT_ORIGIN: usize = 0x31
 
-comptime DW_AT_DECL_FILE: usize = 0x3a
+pub comptime DW_AT_DECL_FILE: usize = 0x3a
 
-comptime DW_AT_DECL_LINE: usize = 0x3b
+pub comptime DW_AT_DECL_LINE: usize = 0x3b
 
-comptime DW_AT_EXTERNAL: usize = 0x3f
+pub comptime DW_AT_EXTERNAL: usize = 0x3f
 
-comptime DW_AT_RANGES: usize = 0x55
+pub comptime DW_AT_FRAME_BASE: usize = 0x40
 
-comptime DW_AT_CALL_COLUMN: usize = 0x57
+pub comptime DW_AT_TYPE: usize = 0x49
 
-comptime DW_AT_CALL_FILE: usize = 0x58
+pub comptime DW_AT_RANGES: usize = 0x55
 
-comptime DW_AT_CALL_LINE: usize = 0x59
+pub comptime DW_AT_CALL_COLUMN: usize = 0x57
 
-comptime DW_FORM_ADDR: usize = 0x01
+pub comptime DW_AT_CALL_FILE: usize = 0x58
 
-comptime DW_FORM_DATA4: usize = 0x06
+pub comptime DW_AT_CALL_LINE: usize = 0x59
 
-comptime DW_FORM_STRING: usize = 0x08
+pub comptime DW_FORM_ADDR: usize = 0x01
 
-comptime DW_FORM_DATA1: usize = 0x0b
+pub comptime DW_FORM_DATA4: usize = 0x06
 
-comptime DW_FORM_UDATA: usize = 0x0f
+pub comptime DW_FORM_STRING: usize = 0x08
 
-comptime DW_FORM_REF4: usize = 0x13
+pub comptime DW_FORM_DATA1: usize = 0x0b
 
-comptime DW_FORM_SEC_OFFSET: usize = 0x17
+pub comptime DW_FORM_UDATA: usize = 0x0f
 
-comptime DW_FORM_FLAG_PRESENT: usize = 0x19
+pub comptime DW_FORM_REF4: usize = 0x13
+
+pub comptime DW_FORM_REF_UDATA: usize = 0x15
+
+pub comptime DW_FORM_SEC_OFFSET: usize = 0x17
+
+pub comptime DW_FORM_EXPRLOC: usize = 0x18
+
+pub comptime DW_FORM_FLAG_PRESENT: usize = 0x19
+
+/// By which gdb and LLDB show an enum as its variant and a text as a text.
+comptime DW_LANG_RUST: u8 = 0x1c
 
 /// The function is inlined, and was not said to be.
 comptime DW_INL_INLINED: u8 = 1
-
-comptime DW_RLE_END_OF_LIST: u8 = 0
-
-comptime DW_RLE_OFFSET_PAIR: u8 = 4
 
 comptime DW_LNCT_PATH: usize = 1
 
@@ -130,16 +128,20 @@ comptime LINE_BASE: i64 = -5
 
 comptime LINE_RANGE: i64 = 14
 
-/// The debug info of the object, whose code is at `text` in memory.
+/// The debug info of the object, whose code and data, laid out as `data`, are at `addrs`.
 pub fn sections(
     heap: Heap,
     object: &Object,
     arch: Arch,
-    text: usize,
-) -> Result[Vec[DebugSection], LinkError] from static {
-    let unit = Unit.new(heap, object, text)
+    data: &DataLayout,
+    addrs: Addresses,
+) -> Result[Vec[DebugSection], LinkError] from static
+        uses Threads {
+    let text = addrs.text
+    let unit = unit(heap, Placed(object:, arch:, data:, addrs:))
     let info = with_len(heap, &unit.entries)?
     let ranges = with_len(heap, &unit.ranges)?
+    let lists = with_len(heap, &unit.places)?
     let lines = with_len(heap, &line_table(heap, object, text)?)?
     mut sections = Vec.new(heap)
     sections.push(DebugSection(name: "debug_abbrev", bytes: abbreviations(heap)))
@@ -148,6 +150,7 @@ pub fn sections(
     sections.push(DebugSection(name: "debug_frame", bytes: frames.move()))
     sections.push(DebugSection(name: "debug_info", bytes: info.move()))
     sections.push(DebugSection(name: "debug_line", bytes: lines.move()))
+    sections.push(DebugSection(name: "debug_loclists", bytes: lists.move()))
     sections.push(DebugSection(name: "debug_rnglists", bytes: ranges.move()))
     Ok(sections.move())
 }
@@ -189,19 +192,12 @@ fn with_len(heap: Heap, bytes: &File) -> Result[Vec[u8], LinkError] {
 fn abbreviations(heap: Heap) -> Vec[u8] {
     let unit = [
         (name: DW_AT_PRODUCER, form: DW_FORM_STRING),
+        (name: DW_AT_LANGUAGE, form: DW_FORM_DATA1),
         (name: DW_AT_NAME, form: DW_FORM_STRING),
         (name: DW_AT_COMP_DIR, form: DW_FORM_STRING),
         (name: DW_AT_STMT_LIST, form: DW_FORM_SEC_OFFSET),
         (name: DW_AT_LOW_PC, form: DW_FORM_ADDR),
         (name: DW_AT_HIGH_PC, form: DW_FORM_DATA4),
-    ]
-    let function = [
-        (name: DW_AT_NAME, form: DW_FORM_STRING),
-        (name: DW_AT_EXTERNAL, form: DW_FORM_FLAG_PRESENT),
-        (name: DW_AT_LOW_PC, form: DW_FORM_ADDR),
-        (name: DW_AT_HIGH_PC, form: DW_FORM_DATA4),
-        (name: DW_AT_DECL_FILE, form: DW_FORM_UDATA),
-        (name: DW_AT_DECL_LINE, form: DW_FORM_UDATA),
     ]
     let inlinee = [
         (name: DW_AT_NAME, form: DW_FORM_STRING),
@@ -210,28 +206,17 @@ fn abbreviations(heap: Heap) -> Vec[u8] {
         (name: DW_AT_DECL_FILE, form: DW_FORM_UDATA),
         (name: DW_AT_DECL_LINE, form: DW_FORM_UDATA),
     ]
-    let call = [
-        (name: DW_AT_ABSTRACT_ORIGIN, form: DW_FORM_REF4),
-        (name: DW_AT_RANGES, form: DW_FORM_SEC_OFFSET),
-        (name: DW_AT_CALL_FILE, form: DW_FORM_UDATA),
-        (name: DW_AT_CALL_LINE, form: DW_FORM_UDATA),
-        (name: DW_AT_CALL_COLUMN, form: DW_FORM_UDATA),
-    ]
     mut file = File.new(heap)
     abbreviation(&mut file, UNIT, DW_TAG_COMPILE_UNIT, 1, unit.as_slice())
-    abbreviation(&mut file, FUNCTION, DW_TAG_SUBPROGRAM, 0, function.as_slice())
-    abbreviation(&mut file, FUNCTION_WITH_CALLS, DW_TAG_SUBPROGRAM, 1, function.as_slice())
     abbreviation(&mut file, INLINEE, DW_TAG_SUBPROGRAM, 0, inlinee.as_slice())
-    abbreviation(&mut file, CALL, DW_TAG_INLINED_SUBROUTINE, 0, call.as_slice())
-    abbreviation(&mut file, CALL_WITH_CALLS, DW_TAG_INLINED_SUBROUTINE, 1, call.as_slice())
-    // No file declares it.
-    let of_no_file = &function[..4]
-    abbreviation(&mut file, RUNTIME_FUNCTION, DW_TAG_SUBPROGRAM, 0, of_no_file)
+    functions.put_abbreviations(&mut file)
+    types.put_abbreviations(&mut file)
+    variables.put_abbreviations(&mut file)
     file.put_uleb(0)
     file.bytes.move()
 }
 
-fn abbreviation(
+pub fn abbreviation(
     file: &mut File,
     kind: usize,
     tag: usize,
@@ -249,120 +234,59 @@ fn abbreviation(
     file.put_uleb(0)
 }
 
-/// The program's one unit, whose children are its functions, and the lists of code its entries name:
-/// each section but for its length.
-struct Unit { entries: File, ranges: File }
-
 /// The bytes of a section's length.
-comptime LEN_LEN: usize = 4
+pub comptime LEN_LEN: usize = 4
 
-impl Unit {
-    fn new(heap: Heap, object: &Object, text: usize) -> Self {
-        mut unit = Unit(entries: File.new(heap), ranges: File.new(heap))
-        let ranges = &mut unit.ranges
-        ranges.put_u16(VERSION)
-        ranges.put_u8(ADDRESS_LEN)
+/// The program's one unit, whose children are its functions, and the lists that its entries name: each section
+/// but for its length.
+fn unit(heap: Heap, placed: Placed) -> Written
+        uses Threads {
+    let object = placed.object
+    mut written = Written.new(heap)
+    for lists in &mut [&mut written.ranges, &mut written.places] {
+        lists.put_u16(VERSION)
+        lists.put_u8(ADDRESS_LEN)
         // No segments, and no table of the lists: each is named by its offset.
-        ranges.put_u8(0)
-        ranges.put_u32(0)
-
-        let file = &mut unit.entries
-        file.put_u16(VERSION)
-        file.put_u8(DW_UT_COMPILE)
-        file.put_u8(ADDRESS_LEN)
-        // The first abbreviations of their section.
-        file.put_u32(0)
-
-        file.put_uleb(UNIT)
-        file.put_text("hype")
-        // A unit is named after its main file: the first one, as a program starts in it.
-        file.put_text(object.main_source())
-        // The paths of the files start at the folder a debugger runs in, and so no folder of the
-        // machine that built it is in an executable.
-        file.put_text(".")
-        // The first line table of its section.
-        file.put_u32(0)
-        file.put_u64(text)
-        file.put_u32(object.code_len())
-
-        // Where each starts in the section, by its index.
-        mut inlinees = Vec.new(heap)
-        for inlinee in &object.inlinees {
-            inlinees.push(LEN_LEN + file.len())
-            file.put_uleb(INLINEE)
-            file.put_text(object.text(inlinee.name))
-            file.put_u8(DW_INL_INLINED)
-            file.put_uleb(inlinee.declared.source.index())
-            file.put_uleb(inlinee.declared.line)
-        }
-        mut calls = CallTree.new(heap)
-        for (function:, rows:) in object.functions_with_rows() {
-            calls.fill(object, function, rows)
-            unit.function(object, text, function, rows[0].place, &calls, inlinees.as_slice())
-        }
-        // The end of the unit's children.
-        unit.entries.put_uleb(0)
-        unit
+        lists.put_u8(0)
+        lists.put_u32(0)
     }
 
-    fn function(
-        self: &mut Self,
-        object: &Object,
-        text: usize,
-        function: &Function,
-        declared: Option[SourcePlace],
-        calls: &CallTree,
-        inlinees: &[usize],
-    ) {
-        let file = &mut self.entries
-        let has_calls = !calls.steps.is_empty()
-        file.put_uleb(
-            if declared is None {
-                assert(!has_calls)
-                RUNTIME_FUNCTION
-            } else if has_calls {
-                FUNCTION_WITH_CALLS
-            } else {
-                FUNCTION
-            },
-        )
-        file.put_text(object.text(function.name))
-        file.put_u64(text + function.code.start())
-        file.put_u32(function.code.len())
-        if declared is Some(place) {
-            file.put_uleb(place.source.index())
-            file.put_uleb(place.line)
-        }
-        for nth in 0..calls.steps.len() {
-            match calls.steps[nth] {
-                .Open(call: id, has_calls:) => {
-                    let call = object.calls[id]
-                    file.put_uleb(if has_calls { CALL_WITH_CALLS } else { CALL })
-                    file.put_u32(inlinees[call.function.index()])
-                    file.put_u32(LEN_LEN + self.ranges.len())
-                    file.put_uleb(call.place.source.index())
-                    file.put_uleb(call.place.line)
-                    file.put_uleb(call.place.col)
-                    // Each run by its distance from the unit's code.
-                    for run in calls.runs_of(function, id) {
-                        self.ranges.put_u8(DW_RLE_OFFSET_PAIR)
-                        self.ranges.put_uleb(run.start)
-                        self.ranges.put_uleb(run.end)
-                    }
-                    self.ranges.put_u8(DW_RLE_END_OF_LIST)
-                },
-                .Close => {
-                    // Of a call that had one inside, which closed right before.
-                    if calls.steps[nth - 1] == Step.Close {
-                        file.put_uleb(0)
-                    }
-                },
-            }
-        }
-        if has_calls {
-            file.put_uleb(0)
-        }
+    let file = &mut written.entries
+    file.put_u16(VERSION)
+    file.put_u8(DW_UT_COMPILE)
+    file.put_u8(ADDRESS_LEN)
+    // The first abbreviations of their section.
+    file.put_u32(0)
+
+    file.put_uleb(UNIT)
+    file.put_text("hype")
+    file.put_u8(DW_LANG_RUST)
+    // A unit is named after its main file: the first one, as a program starts in it.
+    file.put_text(object.main_source())
+    // The paths of the files start at the folder a debugger runs in, and so no folder of the
+    // machine that built it is in an executable.
+    file.put_text(".")
+    // The first line table of its section.
+    file.put_u32(0)
+    file.put_u64(placed.addrs.text)
+    file.put_u32(object.code_len())
+
+    let types = types.put(heap, object, file)
+    // Where each starts in the section, by its index.
+    mut inlinees = Vec.new(heap)
+    for inlinee in &object.inlinees {
+        inlinees.push(LEN_LEN + file.len())
+        file.put_uleb(INLINEE)
+        file.put_text(object.text(inlinee.name))
+        file.put_u8(DW_INL_INLINED)
+        file.put_uleb(inlinee.declared.source.index())
+        file.put_uleb(inlinee.declared.line)
     }
+    let named = Named(types: types.as_slice(), inlinees: inlinees.as_slice())
+    functions.put(heap, placed, named, LEN_LEN, &mut written)
+    // The end of the unit's children.
+    written.entries.put_uleb(0)
+    written
 }
 
 fn line_table(heap: Heap, object: &Object, text: usize) -> Result[File, LinkError] {
