@@ -143,13 +143,27 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
                          .syntax = &item->module->syntax,
                          .type_depth = c->type_depth + 1,
                          .exposure = tag_of(item->node, R_VISIBILITY),
+                         .alias = name,
                          .indirect = true};
         name->type = type_expression(&inner, required(item->node, R_VALUE));
         name->state = EVALUATED;
     }
+    if (name->names_value) {
+        if (c->reading_header) {
+            value_in_header(c, span_of(at));
+            return (Type){.name = "?"};
+        }
+        if (c->alias) {
+            c->alias->names_value = true;
+        }
+    }
     Type type = name->type;
-    if (type.record && type.record->item && !c->indirect &&
-        declared_type(c, type.record->item, at).kind == UNKNOWN) {
+    Type element = type;
+    while (element.kind == ARRAY_TYPE) {
+        element = *element_of(element);
+    }
+    if (record_if_any(element) && record_of(element)->item && !c->indirect &&
+        declared_type(c, record_of(element)->item, at).kind == UNKNOWN) {
         return (Type){.name = "?"};
     }
     return type;

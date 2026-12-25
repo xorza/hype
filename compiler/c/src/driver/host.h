@@ -19,6 +19,7 @@ FILE *open_input(Arena *arena, const char *path);
 PathKind path_kind(Arena *arena, const char *path);
 void directory_add(Arena *arena, Directory *dir, const char *name);
 bool directory_entries(Arena *arena, const char *path, Directory *dir);
+const char *absolute_path(Arena *arena, const char *path);
 const char *canonical(Arena *arena, const char *path);
 bool directory_read(Arena *arena, const char *path, Directory *dir);
 void system_error(Buffer *out, int number);

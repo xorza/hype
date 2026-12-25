@@ -62,6 +62,12 @@ uint32_t scalar(const char *input, size_t *offset) {
     return value;
 }
 
+// Unicode White_Space, as in core.character.
+bool white_space(uint32_t ch) {
+    return (ch >= '\t' && ch <= '\r') || ch == ' ' || ch == 0x85 || ch == 0xa0 || ch == 0x1680 ||
+           (ch >= 0x2000 && ch <= 0x200a) || ch == 0x2028 || ch == 0x2029 || ch == 0x202f ||
+           ch == 0x205f || ch == 0x3000;
+}
 bool direction(uint32_t code) {
     return (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069);
 }
@@ -75,7 +81,7 @@ static char *extend(Buffer *out, size_t n) {
     }
     const size_t end = out->length + n;
     if (end > out->capacity) {
-        size_t cap = out->capacity ? out->capacity : 256;
+        size_t cap = out->capacity ? out->capacity : 32;
         while (cap < end && cap <= SIZE_MAX / 2) {
             cap *= 2;
         }
@@ -138,10 +144,14 @@ void hex_code(Buffer *out, uint32_t code) {
 }
 
 const char *combine(Arena *arena, const char *a, const char *b, const char *c) {
-    Buffer out = {.arena = arena};
-    write_string(&out, a);
-    write_string(&out, b);
-    write_string(&out, c);
-    repeat(&out, 0, 1);
-    return out.data;
+    const size_t first = strlen(a), second = strlen(b), last = strlen(c) + 1;
+    if (second > SIZE_MAX - first || last > SIZE_MAX - first - second) {
+        longjmp(*arena->exhausted, 1);
+    }
+    const size_t size = first + second + last;
+    Buffer joined = {.arena = arena, .data = NEW(arena, char, size), .capacity = size};
+    append(&joined, (Text){a, first});
+    append(&joined, (Text){b, second});
+    append(&joined, (Text){c, last});
+    return joined.data;
 }

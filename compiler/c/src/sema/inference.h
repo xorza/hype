@@ -1,0 +1,32 @@
+#pragma once
+#include "check.h"
+
+Type number_variable(Checker *c, const Node *n, Type type);
+bool infer_missing(Checker *c, const Node *n, Generics args);
+Argument resolve_value(Argument arg);
+Variable *argument_variable(Argument arg);
+Variable *open_argument(Generics args);
+Type resolve_type(Arena *arena, Type type);
+Type open_impl_owner(Arena *arena, const Implementation *impl);
+bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
+bool written_alike(Type a, Type b);
+bool could_be(Type expected, Type found);
+bool equate(Type left, Type right);
+void abandon_inference(Type type);
+bool known_for(Checker *c, Type type, Lang trait, const Node *at);
+void type_needed(Checker *c, Type type, const Node *at);
+bool contains_projection(Type type);
+bool unresolved_projection(Type type);
+typedef enum {
+    GIVE_VALUE,
+    GIVE_RESULT,
+    WRAP_RESULT,
+    CONVERT_ERROR,
+    CAPTURE_VALUE,
+    DISCARD_VALUE
+} LateUse;
+void delay_use(Checker *c, LateUse use, Expr *value, Type want);
+void delay_type(Checker *c, const Node *n, Type want, Type found);
+void settle_numbers(Checker *c, const Variable *mark);
+void cannot_infer(Checker *c, const Node *site, const char *name);
+void settle_body(Checker *c);

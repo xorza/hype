@@ -1,9 +1,7 @@
 # Tests
 
-The cases the compilers of Hype are held to, the one in Rust and the one in Hype. They belong to no
-crate. A folder is a suite, a case a `.hype`
-file in it, and what the case gives stands beside it, in a file whose extension says what is
-promised.
+The compilers in Rust, C and Hype share these cases. A folder is a suite and a `.hype` file in it
+is a case. The file beside it holds the expected result, with its extension naming what is checked.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
   it does not parse, its errors as they print and the tree recovered, `.err`.
@@ -18,8 +16,8 @@ promised.
   what is said of how it ended, and the status.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
-- **`interpret/`** — what `bootstrap interpret` alone meets, as the bound of its stack, `.out`, for
-  `aarch64-linux`, whose system calls' numbers a case holds.
+- **`interpret/`** — what the two bootstraps meet in `interpret`, such as the stack limit, `.out`,
+  for `aarch64-linux`, whose system call numbers a case holds.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
@@ -37,9 +35,9 @@ language itself, as those of their shapes and their errors do.
 Decisions:
 
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
-  the program gives it. `.err` is the one text of an error or a warning, the same from both.
-  `.ast`, `.hir` and `.mir` are the forms of the compiler in Rust, which the one in Hype gives too.
-- **A case with a file that the one in Rust leaves out is the one in Hype's alone**, and so is one with a manifest that has
+  the program gives it. `.err` is the same diagnostic from each compiler that reads the case.
+  C and Hype match the Rust reference's `.ast`, `.hir` and `.mir` dumps.
+- **A case with a file the bootstraps leave out belongs to Hype alone**, as does a case with a manifest that has
   `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
   [`AGENTS.md`](../compiler/rust/AGENTS.md) says.
 - **One folder at the root, a suite a stage**, as rustc keeps

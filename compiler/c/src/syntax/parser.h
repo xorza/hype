@@ -11,8 +11,10 @@ typedef struct {
     Lost *lost;
     const Token *end;
 } Cut;
+typedef enum { PLAIN_PATTERN, EACH_WORD, COVERED_LET, COVERED_MUT } Naming;
 typedef struct {
     Syntax *s;
+    Naming naming;
     const Token *block_end;
     const Token *at, *limit, *last_error, *sure_end, *cut_at;
     Cut *cuts;
@@ -48,7 +50,7 @@ void problem(Parser *p, const Token *at, SyntaxError error);
 const Token *name(Parser *p);
 bool at_word(const Parser *p, const char *word);
 void newlines(Parser *p);
-void recover(Parser *p, Recovery mode);
+void recover(Parser *p, Recovery mode, Kind close);
 Node *error_line(Parser *p, const Token *start);
 void end_line(Parser *p, const Token *before);
 Node *docs(Parser *p, Kind kind);
@@ -61,6 +63,7 @@ void find_unclosed(Parser *p);
 bool at_item(const Parser *p);
 bool at_constant(const Parser *p);
 Node *item(Parser *p);
+Node *parse_local_constant(Parser *p);
 Node *param(Parser *p);
 Node *member(Parser *p);
 Node *borrowed(Parser *p, const Node *ret);

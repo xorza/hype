@@ -4,9 +4,12 @@
 typedef struct ArmFix ArmFix;
 typedef struct {
     Buffer *code;
+    const ImageData *values;
     const Function *function;
     size_t *entries, *blocks;
-    size_t data, imports;
+    size_t data, imports, state;
+    const size_t *external;
+    const Function *panic_lock;
     Os os;
     ArmFix *fixes;
 } Arm;

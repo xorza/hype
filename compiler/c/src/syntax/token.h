@@ -140,6 +140,7 @@ typedef enum {
     ERR_WORD_ORDER,
     ERR_PUB_OF_OTHER,
     ERR_TEST_NAME,
+    ERR_BENCH_NAME,
     ERR_LIBRARY_NAME,
     ERR_UNCLOSED,
     ERR_ITEM_IN_BODY,
@@ -156,6 +157,8 @@ typedef enum {
     ERR_AWAIT_OF_NO_CALL,
     ERR_CHAINED_COMPARISON,
     ERR_LET_MUT,
+    ERR_NAME_WITHOUT_WORD,
+    ERR_SECOND_WORD,
     ERR_ARM_GOES_ON,
     ERR_CHAINED_RANGE,
     ERR_MINUS_BEFORE_NUMBER,
@@ -198,6 +201,7 @@ typedef struct {
     const char *note;
     const Note *more_notes;
     size_t note_count, order;
+    Text warning;
     bool after_inference;
     enum { AT_SPAN, AT_FILE } place;
 } Problem;
@@ -207,10 +211,11 @@ typedef struct {
     Token *tokens;
     size_t count;
     Problem *problems;
-    size_t problem_count, capacity;
+    size_t problem_count, error_count, capacity;
 } Syntax;
 
 void diagnose(Syntax *s, Problem problem);
+Text span_text(const Syntax *s, Span span);
 Text spelling(const Syntax *s, const Token *token);
 Kind keyword(Text word);
 Kind punctuation(Text rest, size_t *length);

@@ -1,0 +1,59 @@
+#pragma once
+#include "check.h"
+
+typedef struct {
+    enum {
+        NOT_REFLECTED,
+        INVALID_REFLECTION,
+        REFLECT_TYPE,
+        REFLECT_FIELD,
+        REFLECT_VARIANT,
+        REFLECT_FIELDS,
+        REFLECT_VARIANTS,
+        REFLECT_TEXT,
+        REFLECT_BOOL,
+        REFLECT_INDEX
+    } kind;
+    Type owner;
+    union {
+        const Member *field;
+        const Variant *variant;
+        const char *text;
+        size_t number;
+    } part;
+} Reflected;
+struct Turn {
+    const Node *loop;
+    const Turn *outer;
+    const char *name;
+    Reflected value;
+};
+typedef struct {
+    Turn *first;
+    size_t count;
+} Turns;
+typedef struct Expansion Expansion;
+struct Expansion {
+    const Node *node;
+    const Turn *turn;
+    bool selected, original;
+    size_t prefix;
+    Expansion *next;
+};
+bool type_property(Text name);
+bool reflects(Checker *c, const Node *node);
+Reflected read_reflected(Checker *c, const Node *n);
+Type reflected_type(Checker *c, const Node *node);
+const Turn *turn_named(Checker *c, const Node *node);
+const Turn *variant_call(Checker *c, const Node *call);
+Turns turns(Checker *c, const Node *loop);
+Expr *turns_block(Checker *c, const Node *n, const Node *loop);
+void collect_markers(Checked *checked);
+void validate_markers(Checker *c);
+Expr *marker_call(Checker *c, const Node *n, const Node *callee, const Node *arg);
+Expr *reflected_value(Checker *c, const Node *n);
+Expr *field_by_name(Checker *c, const Node *n, Expr *value);
+Expr *reflected_call(Checker *c, const Node *n, const Node *callee);
+const char *reflected_name(Checker *c, const Node *n);
+void advance(Expansion *item);
+Expansion expand_list(Checker *c, const Node *list, Role role);

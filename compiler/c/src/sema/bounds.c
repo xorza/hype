@@ -11,16 +11,18 @@ static void binary(Builder *b, Operand dest, Tag op, Operand left, Operand right
                           .at = at,
                           .op = op,
                           .dest = dest.slot,
-                          .left = left,
-                          .right = right});
+                          .args = (Operand[2]){left, right}});
 }
 static void check_bound(Builder *b, const Expr *at, Tag op, Operand left, Operand right,
                         Trap trap) {
     Operand test = temp(b, primitive("bool"));
     binary(b, test, op, left, right, at);
     BasicBlock *next = fresh(b);
-    emit(b,
-         (Instruction){.kind = ASSERT_VALUE, .left = test, .trap = trap, .target = next, .at = at});
+    emit(b, (Instruction){.kind = ASSERT_VALUE,
+                          .args = (Operand[1]){test},
+                          .data.trap = trap,
+                          .target = next,
+                          .at = at});
     place(b, next);
 }
 static Operand part(Builder *b, Operand base, size_t start, size_t end, const Expr *at) {
@@ -40,23 +42,29 @@ static void check_edge(Builder *b, const Expr *at, Operand base, Operand pos, Op
     Operand valid = temp(b, primitive("bool"));
     binary(b, done, V_EQ, pos, length, at);
     BasicBlock *inside = fresh(b), *next = fresh(b);
-    emit(b, (Instruction){
-                .kind = SWITCH, .case_value = 1, .left = done, .target = next, .other = inside});
+    emit(b, (Instruction){.kind = SWITCH,
+                          .args = (Operand[1]){done},
+                          .target = next,
+                          .data.branch = &(Branch){.value = 1, .other = inside}});
     place(b, inside);
     Operand value = part(b, base, pos.slot, SIZE_MAX, at);
     value.type = byte;
     value.use = NULL;
     binary(b, high, V_BIT_AND, value, constant(byte, 0xc0), at);
     binary(b, valid, V_NE, high, constant(byte, 0x80), at);
-    emit(b, (Instruction){
-                .kind = ASSERT_VALUE, .left = valid, .trap = CHAR_EDGE, .target = next, .at = at});
+    emit(b, (Instruction){.kind = ASSERT_VALUE,
+                          .args = (Operand[1]){valid},
+                          .data.trap = CHAR_EDGE,
+                          .target = next,
+                          .at = at});
     place(b, next);
 }
 static Operand length_of(Builder *b, Operand base, const Expr *at) {
     base.moving = false;
     base.use = base.use ? at : NULL;
     Operand length = temp(b, primitive("usize"));
-    emit(b, (Instruction){.kind = LENGTH, .dest = length.slot, .left = base, .at = at});
+    emit(b,
+         (Instruction){.kind = LENGTH, .dest = length.slot, .args = (Operand[1]){base}, .at = at});
     return length;
 }
 static void check_range(Builder *b, const Expr *at, Operand base, Operand start, Operand end,
@@ -112,8 +120,10 @@ Operand indexed(Builder *b, const Expr *e) {
     check_range(b, e, base, start, end, length);
     if (start.slot == SIZE_MAX) {
         start = temp(b, position);
-        emit(b, (Instruction){
-                    .kind = COPY, .dest = start.slot, .left = constant(position, 0), .at = e});
+        emit(b, (Instruction){.kind = COPY,
+                              .dest = start.slot,
+                              .args = (Operand[1]){constant(position, 0)},
+                              .at = e});
     }
     const size_t last = end.slot == SIZE_MAX ? length.slot : end.slot;
     return part(b, base, start.slot, last, e);

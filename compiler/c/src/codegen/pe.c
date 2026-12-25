@@ -62,29 +62,37 @@ static void headers(Buffer *image, size_t sections, size_t code, size_t code_siz
     patch(image, OPTIONAL + 108, 16, 4);
 }
 
-static WindowsImports imports(Buffer *image) {
+static WindowsImage imports(Buffer *image, const Checked *checked, const bool *reachable) {
     static const char *const names[] = {"ExitProcess", "GetStdHandle", "WriteFile"};
+    const Imports api = system_imports(checked, reachable, names, sizeof(names) / sizeof(*names));
     const size_t table = image->length;
     repeat(image, 0, 40);
     const size_t lookup = image->length;
-    const size_t width = (sizeof names / sizeof *names + 1) * 8;
+    const size_t width = (api.count + 1) * 8;
     repeat(image, 0, width * 2);
     const size_t slots = lookup + width;
     patch(image, table, lookup, 4);
     patch(image, table + 12, image->length, 4);
     patch(image, table + 16, slots, 4);
     append(image, (Text){"kernel32.dll", sizeof "kernel32.dll"});
-    for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
+    for (size_t i = 0; i < api.count; ++i) {
         repeat(image, 0, image->length % 2);
         patch(image, lookup + i * 8, image->length, 8);
         patch(image, slots + i * 8, image->length, 8);
         little(image, 0, 2);
-        append(image, (Text){names[i], strlen(names[i]) + 1});
+        append(image, (Text){api.names[i], strlen(api.names[i]) + 1});
     }
     directory(image, 1, table, 40);
     directory(image, 12, slots, width);
-    return (WindowsImports){
-        .exit_process = slots, .std_handle = slots + 8, .write_file = slots + 16};
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (reachable[f->index] && external_function(f)) {
+            api.by_index[f->index] = slots + api.by_index[f->index] * 8;
+        }
+    }
+    return (WindowsImage){.exit_process = slots,
+                          .std_handle = slots + 8,
+                          .write_file = slots + 16,
+                          .external = api.by_index};
 }
 
 static void relocations(Buffer *image, const Relocation *first, size_t data) {
@@ -108,50 +116,80 @@ static void relocations(Buffer *image, const Relocation *first, size_t data) {
     directory(image, 5, table, image->length - table);
 }
 
-// Every internal prologue saves RBP and sets it to the stack pointer before
-// reserving locals. Unwinding restores that pointer even in a call's arguments.
-static void unwind_info(Buffer *image, const Checked *checked, const bool *reachable,
-                        const Emitter *e, size_t info, size_t start, size_t end) {
+static void unwind_info(Buffer *image, const WindowsImage *api) {
     const size_t table = image->length;
-    little(image, start, 4);
-    little(image, end, 4);
-    little(image, info, 4);
-    for (const Function *f = checked->functions; f; f = f->next) {
-        if (reachable[f->index]) {
-            patch(image, image->length - 8, e->entries[f->index], 4);
-            little(image, e->entries[f->index], 4);
-            little(image, end, 4);
-            little(image, info + 8, 4);
-        }
+    for (size_t i = 0; i < api->frame_count; ++i) {
+        const WindowsFrame *f = &api->frames[i];
+        little(image, f->start, 4);
+        little(image, f->end, 4);
+        little(image, f->info, 4);
     }
     directory(image, 3, table, image->length - table);
 }
 
-bool pe_executable(const Checked *checked, const bool *reachable, Buffer *image) {
+static void coff_symbols(Buffer *image, const Checked *checked, const bool *reachable,
+                         const Emitter *e, size_t code) {
+    Buffer names = {.arena = image->arena};
+    repeat(&names, 0, 4);
+    const size_t start = image->length;
+    size_t count = 0;
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (!reachable[f->index]) {
+            continue;
+        }
+        little(image, 0, 4);
+        little(image, names.length, 4);
+        append(&names, (Text){f->qualified, strlen(f->qualified) + 1});
+        little(image, e->entries[f->index] - code, 4);
+        little(image, 3, 2);
+        little(image, 0x20, 2);
+        little(image, 2, 1);
+        little(image, 0, 1);
+        count++;
+    }
+    patch(&names, 0, names.length, 4);
+    append(image, (Text){names.data, names.length});
+    patch(image, DOS + 12, start, 4);
+    patch(image, DOS + 16, count, 4);
+}
+bool pe_executable(const Checked *checked, const bool *reachable, const ImageData *values,
+                   Buffer *image) {
     repeat(image, 0, PAGE);
-    const WindowsImports api = imports(image);
+    const size_t state = image->length;
+    repeat(image, 0, STATE_SIZE);
+    section(image, 0, ".data", state, image->length, 0xc0000040U);
+    align_page(image);
+    const size_t read_only = image->length;
+    WindowsImage api = imports(image, checked, reachable);
     repeat(image, 0, align_up(image->length, 4) - image->length);
-    const size_t info = image->length;
-    append(image, (Text){"\1\4\1\0\4\102\0\0\1\4\2\5\4\3\1\120", 16});
-    const size_t data = emit_data(checked, image, base);
-    section(image, 0, ".rdata", PAGE, image->length, 0x40000040);
+    // x64 UNWIND_INFO lists prologue operations in reverse order. The entry reserves
+    // 40 bytes, normal calls establish RBP, and the thread callback saves RSI and RDI.
+    api.entry_info = image->length;
+    append(image, (Text){"\1\4\1\0\4\102\0\0", 8});
+    api.frame_info = image->length;
+    append(image, (Text){"\1\4\2\5\4\3\1\120", 8});
+    api.thread_info = image->length;
+    append(image, (Text){"\1\3\3\0\3\2\2\160\1\140\0\0", 12});
+    api.frames = NEW(image->arena, WindowsFrame, checked->count + 1);
+    const size_t data = emit_data(values, image, base);
+    section(image, 1, ".rdata", read_only, image->length, 0x40000040);
     align_page(image);
     const size_t code = image->length;
-    Emitter e = {.code = image, .data = data, .windows = &api};
+    Emitter e = {.code = image, .values = values, .data = data, .state = state, .windows = &api};
     if (!x86_code(&e, checked, reachable)) {
         return false;
     }
     const size_t end = image->length;
-    section(image, 1, ".text", code, end, 0x60000020);
+    section(image, 2, ".text", code, end, 0x60000020);
     align_page(image);
     const size_t pdata = image->length;
-    unwind_info(image, checked, reachable, &e, info, code, end);
-    section(image, 2, ".pdata", pdata, image->length, 0x40000040);
+    unwind_info(image, &api);
+    section(image, 3, ".pdata", pdata, image->length, 0x40000040);
     align_page(image);
-    size_t count = 3;
-    if (checked->relocations) {
+    size_t count = 4;
+    if (data_relocations(values)) {
         const size_t start = image->length;
-        relocations(image, checked->relocations, data);
+        relocations(image, data_relocations(values), data);
         section(image, count++, ".reloc", start, image->length, 0x42000040);
         align_page(image);
     }
@@ -159,5 +197,6 @@ bool pe_executable(const Checked *checked, const bool *reachable, Buffer *image)
         return false;
     }
     headers(image, count, code, pdata - code);
-    return true;
+    coff_symbols(image, checked, reachable, &e, code);
+    return image->length <= INT32_MAX;
 }

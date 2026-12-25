@@ -1,3 +1,5 @@
+#include "condition.h"
+#include "reflection.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -10,25 +12,57 @@ static const char *text(Syntax *s, const Token *t) {
 static void named(Syntax *s, const Token *at, const char *name, const char *reason) {
     diagnose(s, (Problem){.span = at->span, .text = combine(s->arena, "`", name, reason)});
 }
-void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
+void redeclared_in(Syntax *s, const Token *at, const char *name, const Syntax *other,
+                   const Token *previous) {
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, "`", name, "` is already declared"),
-                          .note_file = &s->file,
+                          .note_file = &other->file,
                           .note_span = previous->span,
                           .note = "declared here"});
 }
-void check_name(Syntax *s, const Token *at, const char *name) {
-    if (primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
-        implicit_type(name) != LI_NONE || implicit_variant((Text){name, strlen(name)}) != LI_NONE) {
-        named(s, at, name, "` is the language's name, and a program cannot declare it");
+void redeclared(Syntax *s, const Token *at, const char *name, const Token *previous) {
+    redeclared_in(s, at, name, s, previous);
+}
+void check_unsafe(Module *module, Span at) {
+    if (unsafe_refused(&module->scope->package->manifest)) {
+        diagnose(&module->syntax, (Problem){.span = at,
+                                            .text = "this package does not allow unsafe code: its "
+                                                    "manifest has no `unsafe = true`"});
     }
 }
-static Item *slot(const Scope *scope, const char *name) {
+bool reserved_name(const char *name) {
+    return primitive(name).kind != UNKNOWN || !strcmp(name, "Array") || !strcmp(name, "Self") ||
+           implicit_type(name) != LI_NONE ||
+           implicit_variant((Text){name, strlen(name)}) != LI_NONE;
+}
+bool check_name(Syntax *s, const Token *at, const char *name) {
+    if (reserved_name(name)) {
+        named(s, at, name, "` is the language's name, and a program cannot declare it");
+        return false;
+    }
+    return true;
+}
+bool reserved_member_name(const char *name) {
+    return reserved_name(name) || !strcmp(name, "drop");
+}
+bool check_member_name(Syntax *s, const Node *n, const char *name) {
+    const Token *token = token_of(n, R_NAME);
+    if (reserved_member_name(name) ||
+        (n->kind == N_COMPTIME_LET && type_property(spelling(s, token)))) {
+        named(s, token, name, "` is the language's name, and a program cannot declare it");
+        return false;
+    }
+    return true;
+}
+size_t name_hash(const char *name) {
     size_t hash = 0;
     for (const char *s = name; *s; s++) {
         hash = hash * 31U + (unsigned char)*s;
     }
-    size_t i = hash % scope->capacity;
+    return hash;
+}
+static Item *slot(const Scope *scope, const char *name) {
+    size_t i = name_hash(name) % scope->capacity;
     const size_t start = i;
     while (scope->slots[i].name && strcmp(scope->slots[i].name, name) != 0) {
         i = i + 1 == scope->capacity ? 0 : i + 1;
@@ -49,9 +83,8 @@ const Item *item_named(const Module *module, const char *name) {
     }
     return item->name ? item : NULL;
 }
-static Item *insert(Module *m, const Token *at) {
+static Item *insert(Module *m, const Token *at, const char *name) {
     Syntax *s = &m->syntax;
-    const char *name = text(s, at);
     Item *item = slot(m->scope, name);
     if (item->name) {
         redeclared(s, at, name, item->at);
@@ -95,6 +128,44 @@ static const char *privacy(Arena *arena, const Module *owner, Tag visible) {
     }
     return "` is private to its module";
 }
+static Tag with_item(const Item *item, Tag outer) {
+    const Tag visible = tag_of(item->node, R_VISIBILITY);
+    return visible < outer ? visible : outer;
+}
+static Tag exposure_of_type(Type type, Tag outer) {
+    if (element_if_any(type)) {
+        return exposure_of_type(*element_of(type), outer);
+    }
+    if (bound_if_any(type)) {
+        return exposure_of_args(trait_arguments(object_bound(type)),
+                                with_item(object_bound(type)->trait->item, outer));
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = signature_of(type);
+        outer = exposure_of_type(f->result, outer);
+        for (size_t i = 0; i < f->arity; i++) {
+            outer = exposure_of_type(f->params[i].type, outer);
+        }
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            outer = exposure_of_type(record_of(type)->members[i].type, outer);
+        }
+    } else if (record_if_any(type) && record_of(type)->item) {
+        return exposure_of_args(record_of(type)->generics, with_item(record_of(type)->item, outer));
+    }
+    return outer;
+}
+Tag exposure_of_args(Generics args, Tag outer) {
+    for (size_t i = 0; i < args.count && outer > V_PRIVATE; i++) {
+        outer = exposure_of_type(args.args[i].type, outer);
+    }
+    return outer;
+}
+Tag exposure_of_member(const Function *function) {
+    return function->effect_owner ? with_item(function->effect_owner->item, V_EXPORTED)
+                                  : exposure_of_type(function->owner, V_EXPORTED);
+}
 Tag exposed_by(Module *module, const Node *item, Tag outer) {
     Tag visible = tag_of(item, R_VISIBILITY);
     if (visible == V_PARENT && !parent(module).length) {
@@ -133,7 +204,7 @@ void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item
                           .text = combine(s->arena, start, ", and what is `",
                                           combine(s->arena, name, "` names it", "")),
                           .note_file = &item->module->syntax.file,
-                          .note_span = item->at->span,
+                          .note_span = token_of(item->node, R_NAME)->span,
                           .note = "declared here"});
 }
 bool visible_from(const Module *from, const Module *owner, const Node *item) {
@@ -148,10 +219,32 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
     }
     return false;
 }
-void check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
+bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
+                            FieldAccess access) {
+    const Module *owner = record_of(type)->item->module;
+    const Module *from = c->module;
+    const Function *body = c->function;
+    if (body && body->default_of && same_type(type, body->owner)) {
+        from = body->default_of->module;
+    }
+    if (!visible_from(from, owner, field->declaration)) {
+        Syntax *s = c->syntax;
+        const Tag visible = tag_of(field->declaration, R_VISIBILITY);
+        const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
+        diagnose(s, (Problem){.span = at,
+                              .text = combine(s->arena, prefix, field->name,
+                                              privacy(s->arena, owner, visible)),
+                              .note_file = &owner->syntax.file,
+                              .note_span = field->at->span,
+                              .note = "declared here"});
+        return false;
+    }
+    return true;
+}
+bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared) {
     if (visible_from(from, owner, item)) {
-        return;
+        return true;
     }
     const Tag visible = tag_of(item, R_VISIBILITY);
     Syntax *s = &from->syntax;
@@ -161,6 +254,7 @@ void check_visibility(Module *from, const Token *at, const Module *owner, const 
                      .note_file = &owner->syntax.file,
                      .note_span = declared->span,
                      .note = "declared here"});
+    return false;
 }
 static const Item *item_of(Module *from, Module *module, const Token *at) {
     Syntax *s = &from->syntax;
@@ -170,9 +264,9 @@ static const Item *item_of(Module *from, Module *module, const Token *at) {
         named(s, at, name, "` is not declared");
         return NULL;
     }
-    const size_t before = s->problem_count;
+    const size_t before = s->error_count;
     check_visibility(from, at, module, item->node, item->at);
-    return before == s->problem_count ? item : NULL;
+    return before == s->error_count ? item : NULL;
 }
 const Item *lookup_item(Module *here, const Node *path) {
     Syntax *s = &here->syntax;
@@ -182,21 +276,25 @@ const Item *lookup_item(Module *here, const Node *path) {
         return require_lang(s, here->scope->lang, implicit_type(name), path->first->span,
                             "this names");
     }
-    if (!item) {
+    if (!item && (path->kind != N_FIELD || !reserved_name(name))) {
         named(s, path->first, name, "` is not declared");
         return NULL;
     }
-    if (path->kind == N_NAME || !item->node) {
+    if (item && (path->kind == N_NAME || !item->node)) {
+        check_available(here, path->last, item->module, item->node);
         return item;
     }
-    if (path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
+    if (item && path->kind == N_FIELD && required(path, R_BASE)->kind == N_NAME &&
         item->node->kind == N_FILE) {
-        return item_of(here, item->module, token_of(path, R_NAME));
+        const Item *member = item_of(here, item->module, token_of(path, R_NAME));
+        if (member) {
+            check_available(here, path->last, member->module, member->node);
+        }
+        return member;
     }
     const Node *root = path->kind == N_FIELD ? required(path, R_BASE) : path;
     const Span span = span_of(root);
-    const char *prefix =
-        copy_text(s->arena, (Text){s->file.text.data + span.start, span.end - span.start});
+    const char *prefix = copy_text(s->arena, span_text(s, span));
     diagnose(s,
              (Problem){.span = span,
                        .text = combine(s->arena, "`", prefix,
@@ -237,8 +335,9 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
             diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
         }
     }
-    check_name(s, at, text(s, at));
-    Item *use = insert(m, at);
+    const char *imported = text(s, at);
+    check_name(s, at, imported);
+    Item *use = insert(m, at, imported);
     if (!use) {
         return;
     }
@@ -311,42 +410,55 @@ static void collect(LangItems *lang, Package *package, Module *m) {
     Scope *scope = NEW(arena, Scope, 1);
     m->scope = scope;
     *scope = (Scope){.package = package, .lang = lang, .capacity = names * 2 + 1};
+    scope->marker_tail = &scope->markers;
     scope->slots = NEW(arena, Item, scope->capacity);
     memset(scope->slots, 0, scope->capacity * sizeof(Item));
     Item **next = &scope->first;
-    if (child(m->root, R_WHEN)) {
-        diagnose(s, (Problem){.span = span_of(m->root),
-                              .text = "the C bootstrap does not check this yet"});
-    }
     for (const Node *n = nodes; n; n = n->next) {
         if (n->kind == N_USE || n->kind == N_IMPL || n->kind == N_TEST) {
+            if (!package->embedded) {
+                check_markers(m, m->root, n);
+            }
             continue;
         }
-        if (n->kind != N_FN && n->kind != N_STRUCT && n->kind != N_ENUM && n->kind != N_TRAIT &&
-            n->kind != N_COMPTIME_LET) {
-            if (!package->embedded) {
-                diagnose(s, (Problem){.span = span_of(n),
-                                      .text = "the C bootstrap does not check this yet"});
-            }
-            if (n->kind != N_EFFECT) {
+        if (n->kind == N_LET) {
+            diagnose(s, (Problem){.span = span_of(n),
+                                  .text = "a binding outside a function is `comptime`: a program "
+                                          "has no global state"});
+            continue;
+        }
+        if (n->kind == N_ASSOC_TYPE) {
+            diagnose(s, (Problem){.span = span_of(n),
+                                  .text = "an associated type is a trait's or an impl's of one: "
+                                          "`comptime Name = …` names a type"});
+            continue;
+        }
+        if (n->kind == N_TRAIT && tag_of(n, R_SAFETY) == V_UNSAFE) {
+            check_unsafe(m, token_of(n, R_NAME)->span);
+        }
+        const Token *at = token_of(n, R_NAME);
+        const char *name = text(s, at);
+        const size_t before = s->error_count;
+        const Lang kind = read_lang(s, n);
+        if (kind != LI_NONE) {
+            const Item *first = lang->items[kind];
+            if (first) {
+                redeclared_in(s, at, name, &first->module->syntax, first->at);
                 continue;
             }
+        } else if (before == s->error_count && !check_name(s, at, name)) {
+            continue;
         }
-        Item *item = insert(m, token_of(n, R_NAME));
+        Item *item = insert(m, at, name);
         if (!item) {
             continue;
         }
         item->node = n;
-        const size_t before = s->problem_count;
-        const Lang kind = read_lang(s, n);
         if (kind != LI_NONE) {
-            register_lang(lang, kind, item);
-        } else if (before == s->problem_count) {
-            check_name(s, item->at, item->name);
-            if (before != s->problem_count) {
-                *item = (Item){0};
-                continue;
-            }
+            lang->items[kind] = item;
+        }
+        if (!package->embedded) {
+            check_markers(m, m->root, n);
         }
         *next = item;
         next = &item->next;
@@ -358,7 +470,7 @@ static void collect(LangItems *lang, Package *package, Module *m) {
             Constant *value = NEW(arena, Constant, 1);
             *value = (Constant){.item = item};
             item->value.constant = value;
-        } else if (n->kind == N_TRAIT) {
+        } else if (n->kind == N_TRAIT || n->kind == N_EFFECT) {
             item->value.trait = declare_trait(arena, item, kind);
         } else if (n->kind == N_STRUCT || n->kind == N_ENUM) {
             Record *record = NEW(arena, Record, 1);
@@ -372,11 +484,16 @@ void resolve(Checked *checked) {
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             collect(&checked->lang, p, m);
+            m->scope->checked = checked;
         }
     }
+    set_options(program);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             imports(program, m);
+            if (p->built) {
+                deprecated_blocks(m);
+            }
         }
         Module *main_module = module_at(p, "main");
         const Item *entry = main_module ? item_named(main_module, "main") : NULL;
@@ -391,25 +508,11 @@ void resolve(Checked *checked) {
     }
 }
 
-void register_lang(LangItems *items, Lang kind, const Item *item) {
-    assert(kind != LI_NONE);
-    const Item *first = items->items[kind];
-    if (!first) {
-        items->items[kind] = item;
-        return;
-    }
-    Syntax *s = &item->module->syntax;
-    diagnose(s, (Problem){.span = item->at->span,
-                          .text = combine(s->arena, "`", item->name, "` is already declared"),
-                          .note_file = &first->module->syntax.file,
-                          .note_span = first->at->span,
-                          .note = "declared here"});
-}
 bool is_lang(Type type, Lang kind) {
-    if (!type.record || !type.record->item) {
+    if (!record_if_any(type) || !record_of(type)->item) {
         return false;
     }
-    const Item *item = type.record->item;
+    const Item *item = record_of(type)->item;
     const Scope *scope = item->module->scope;
     return scope->lang->items[kind] == item;
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include "driver/command.h"
 #include "hir.h"
 
 typedef struct Projection Projection;
@@ -37,10 +38,14 @@ typedef enum {
     COPY,
     ADDRESS,
     TO_SLICE,
+    MAKE_SLICE,
+    ERASE_TYPE,
+    UPCAST_TYPE,
     CAST,
     LENGTH,
     REPEAT_VALUE,
     QUERY_LAYOUT,
+    DYNAMIC_LAYOUT,
     OFFSET,
     ASSEMBLE,
     CALCULATE,
@@ -64,26 +69,51 @@ typedef enum {
     UNIMPLEMENTED,
     REACHED_UNREACHABLE,
     ASSERT_FAILED,
+    FINISH_PANIC,
     CHAR_EDGE
 } Trap;
 typedef struct Instruction Instruction;
 typedef struct BasicBlock BasicBlock;
+typedef struct SwitchCase SwitchCase;
+struct SwitchCase {
+    uint64_t value;
+    BasicBlock *target;
+    SwitchCase *next;
+};
+typedef struct {
+    Function *callee;
+    const Function *contract;
+    size_t arity, method_slot;
+} Invocation;
+typedef struct {
+    uint64_t value;
+    SwitchCase *more;
+    BasicBlock *other;
+} Branch;
 struct Instruction {
     InstructionKind kind;
+    Tag op;
     const Expr *at;
     size_t dest;
     const Projection *field;
-    Operand left, right, third;
-    Tag op;
-    Function *callee;
     Operand *args;
-    size_t arity;
-    size_t constant;
-    Trap trap;
-    uint64_t case_value;
-    BasicBlock *target, *other;
     Instruction *next;
+    BasicBlock *target;
+    union {
+        Invocation *call;
+        Branch *branch;
+        size_t constant;
+        const VTable *table;
+        Trap trap;
+    } data;
 };
+static inline BasicBlock *other_target(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->other : NULL;
+}
+static inline const SwitchCase *more_cases(const Instruction *i) {
+    return i->kind == SWITCH ? i->data.branch->more : NULL;
+}
+SwitchCase first_case(const Instruction *i);
 struct BasicBlock {
     size_t id;
     Instruction *first, *last;
@@ -91,8 +121,12 @@ struct BasicBlock {
 };
 struct Mir {
     size_t count, block_count;
-    bool has_moves;
+    bool has_moves, constant_ready, queued;
+    Mir *all_branches;
+    Function *next_reached;
+    const Function *preparing;
     size_t *offsets, frame_size;
+    Layout *layouts;
     Local *locals, *last;
     BasicBlock *blocks, *end;
 };
@@ -106,18 +140,33 @@ size_t field_count(const Expr *e);
 size_t field_start(const Expr *e);
 size_t field_offset(Type type, size_t index);
 size_t input_count(const Instruction *i);
-Operand input_at(const Instruction *i, size_t index);
+size_t operand_count(const Instruction *i);
+Instruction *copy_instruction(Arena *arena, const Instruction *source);
+Instruction *make_instruction(Arena *arena, BasicBlock *block, Instruction value);
 size_t layout_value(const Instruction *i);
+typedef struct {
+    enum { FIXED_LAYOUT, SLICE_SIZE, TABLE_LAYOUT } kind;
+    size_t bytes;
+} LayoutQuery;
+void measure_pointee(Instruction *i);
+LayoutQuery value_layout(const Instruction *i);
 Type written_type(const Instruction *i);
 size_t offset_of(const Mir *mir, size_t slot, const Projection *field);
 void lower_body(Checked *checked, Function *f);
 void lower(Checked *checked, Function *first);
+bool lower_show(Checked *checked, Mir *mir, Instruction *call);
+void operator_method_body(Checked *checked, Function *f);
 bool lower_operator(Checked *checked, Mir *mir, Instruction *call);
+void note_instance(const Function *f, size_t first);
 void instantiate_body(Checked *checked, Function *f);
-void check_flow(Function *f, Arena *arena);
+void finalize_mir(Checked *checked, Function *f);
+size_t first_method(const Checked *checked);
+Layout table_layout(Type object);
+void drop_method(Checked *checked, Function *drop);
+void expand_destructors(Checked *checked, Function *f);
 const char *trap_message(Trap trap);
 void specialize(Checked *checked);
-void check_loans(Function *f, Arena *arena);
 void dump_mir(const Checked *checked, Buffer *out);
+void write_location(Buffer *out, const Function *f, const Expr *at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);
-int interpret(const Checked *checked, Buffer *diagnostics);
+int interpret(const Checked *checked, ProgramArguments arguments);

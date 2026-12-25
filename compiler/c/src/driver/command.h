@@ -5,16 +5,17 @@
 typedef enum { COMMAND_HELP, COMMAND_CHECK, COMMAND_BUILD, COMMAND_INTERPRET } CommandKind;
 typedef enum { DUMP_NONE, DUMP_HIR, DUMP_MIR } Dump;
 typedef struct {
+    int count;
+    char *const *values;
+} ProgramArguments;
+typedef struct {
     CommandKind kind;
     const char *package;
     Target target;
     union {
         Dump dump;
         const char *output;
-        struct {
-            int count;
-            char *const *values;
-        } arguments;
+        ProgramArguments arguments;
     } options;
 } Command;
 

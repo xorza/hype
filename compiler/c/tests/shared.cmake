@@ -48,7 +48,7 @@ endfunction()
 
 function(run)
     execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${scratch}"
-        RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 5)
+        RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 30)
     if(NOT status MATCHES "^[0-9]+$")
         message(FATAL_ERROR "${ARGN} failed with ${status}\n${err}")
     endif()

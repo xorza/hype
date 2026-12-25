@@ -1,4 +1,4 @@
-#include "hir.h"
+#include "check.h"
 #include <string.h>
 
 typedef enum {
@@ -18,7 +18,7 @@ typedef enum {
     SIGNED_WORD,
     U64_ARG,
     BOOL_ARG,
-    WORD_PTR,
+    START_PTR,
     BYTE_PTR,
     BYTE_MUT_PTR,
     U64_PTR,
@@ -28,6 +28,7 @@ typedef enum {
     NEVER_RESULT,
     FMT_ARG,
     OPTION_PTR,
+    OPTION_T_PTR,
     OS_ARG,
     ARCH_ARG,
     SELF_ARG,
@@ -98,7 +99,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
                         V_UNSAFE,
                         T_SLICE_MUT,
                         {{"pointer", T_MUT_PTR}, {"len", WORD}}},
-    [FROM_ADDRESS] = {"from_address", FREE_FUNCTION, 1, V_SAFE, T_MUT_PTR, {{"address", WORD}}},
+    [FROM_ADDRESS] = {"from_address", FREE_FUNCTION, 1, V_SAFE, OPTION_T_PTR, {{"address", WORD}}},
     [SYSCALL] = {"syscall", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [ATOMIC_LOAD] = {"atomic_load", FREE_FUNCTION, 0, V_UNSAFE, U64_ARG, {{"from", U64_PTR}}},
     [ATOMIC_STORE] = {"atomic_store",
@@ -126,6 +127,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
     [CLONE] = {"clone", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [CLONE_CHILD] = {"clone_child", FREE_FUNCTION, 0, V_UNSAFE, SIGNED_WORD, SYSTEM_WORDS},
     [THREAD_ENTRY] = {"thread_entry", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
+    [SIGNAL_RETURN] = {"signal_return", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
     [FAULT_ENTRY] = {"fault_entry", FREE_FUNCTION, 0, V_SAFE, WORD, {{0}}},
     [HEAP_ALLOC] =
         {"heap_alloc", FREE_FUNCTION, 0, V_UNSAFE, OPTION_PTR, {{"size", WORD}, {"align", WORD}}},
@@ -144,7 +146,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
     [RANDOM_WORD] = {"random_word", FREE_FUNCTION, 0, V_SAFE, U64_ARG, {{0}}},
     [ARRAY_FILLED] = {"filled", ARRAY_METHOD, 0, V_SAFE, ARRAY_ARG, {{"value", T_ARG}}},
     [FORGET] = {"forget", FREE_FUNCTION, 1, V_SAFE, VOID_RESULT, {{"value", T_ARG}}},
-    [START_DATA] = {"start_data", FREE_FUNCTION, 0, V_UNSAFE, WORD_PTR, {{0}}},
+    [START_DATA] = {"start_data", FREE_FUNCTION, 0, V_UNSAFE, START_PTR, {{0}}},
     [OUT_OF_MEMORY] = {"out_of_memory", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
     [UNREACHABLE_CODE] = {"unreachable", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
     [NOT_IMPLEMENTED] = {"not_implemented", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
@@ -156,17 +158,34 @@ static const Signature signatures[INTRINSIC_COUNT] = {
 };
 #undef SYSTEM_WORDS
 
-static const char *const spellings[] = {
-    [VOID_RESULT] = "()",     [WORD] = "usize",           [SIGNED_WORD] = "isize",
-    [U64_ARG] = "u64",        [BOOL_ARG] = "bool",        [WORD_PTR] = "*mut usize",
-    [BYTE_PTR] = "*u8",       [BYTE_MUT_PTR] = "*mut u8", [U64_PTR] = "*mut u64",
-    [TEXT] = "&Str",          [BYTES] = "&[u8]",          [TEXTS] = "&[&Str]",
-    [NEVER_RESULT] = "Never", [FMT_ARG] = "Fmt",          [OPTION_PTR] = "Option[*mut u8]",
-    [OS_ARG] = "Os",          [ARCH_ARG] = "Arch",        [SELF_ARG] = "Self",
-    [SELF_REF] = "&Self",     [SELF_MUT] = "&mut Self",   [T_ARG] = "T",
-    [T_PTR] = "*T",           [T_MUT_PTR] = "*mut T",     [ARRAY_ARG] = "Array[T, N]",
-    [T_SLICE] = "&[T]",       [T_SLICE_MUT] = "&mut [T]", [OFFSET_RESULT] = "*T",
-    [CAST_RESULT] = "*U"};
+static const char *const spellings[] = {[VOID_RESULT] = "()",
+                                        [WORD] = "usize",
+                                        [SIGNED_WORD] = "isize",
+                                        [U64_ARG] = "u64",
+                                        [BOOL_ARG] = "bool",
+                                        [BYTE_PTR] = "*u8",
+                                        [BYTE_MUT_PTR] = "*mut u8",
+                                        [U64_PTR] = "*mut u64",
+                                        [TEXT] = "&Str",
+                                        [BYTES] = "&[u8]",
+                                        [TEXTS] = "&[&Str]",
+                                        [NEVER_RESULT] = "Never",
+                                        [FMT_ARG] = "Fmt",
+                                        [OPTION_PTR] = "Option[*mut u8]",
+                                        [OPTION_T_PTR] = "Option[*mut T]",
+                                        [OS_ARG] = "Os",
+                                        [ARCH_ARG] = "Arch",
+                                        [SELF_ARG] = "Self",
+                                        [SELF_REF] = "&Self",
+                                        [SELF_MUT] = "&mut Self",
+                                        [T_ARG] = "T",
+                                        [T_PTR] = "*T",
+                                        [T_MUT_PTR] = "*mut T",
+                                        [ARRAY_ARG] = "Array[T, N]",
+                                        [T_SLICE] = "&[T]",
+                                        [T_SLICE_MUT] = "&mut [T]",
+                                        [OFFSET_RESULT] = "*T",
+                                        [CAST_RESULT] = "*U"};
 static bool owner_matches(Owner owner, Type type) {
     switch (owner) {
     case FREE_FUNCTION:
@@ -197,22 +216,23 @@ static bool matches(const Function *f, Form form, Type actual) {
     case SELF_REF:
     case SELF_MUT:
         return actual.kind == (form == SELF_REF ? SHARED_REF : MUT_REF) &&
-               same_type(f->owner, *actual.element);
+               same_type(f->owner, *element_of(actual));
     case T_PTR:
     case T_MUT_PTR:
         return actual.kind == (form == T_PTR ? RAW_PTR : MUT_PTR) &&
-               matches(f, T_ARG, *actual.element);
+               matches(f, T_ARG, *element_of(actual));
     case T_ARG:
         return actual.kind == TYPE_PARAM && f->generics.count &&
-               actual.parameter == f->generics.params[0];
+               parameter_if_any(actual) == f->generics.params[0];
     case CAST_RESULT:
         return f->generics.count == 2 && actual.kind == f->owner.kind &&
-               actual.element->kind == TYPE_PARAM &&
-               actual.element->parameter == f->generics.params[1];
+               element_of(actual)->kind == TYPE_PARAM &&
+               parameter_if_any(*element_of(actual)) == f->generics.params[1];
     case T_SLICE:
     case T_SLICE_MUT:
         return actual.kind == (form == T_SLICE ? SHARED_REF : MUT_REF) &&
-               actual.element->kind == SLICE_TYPE && matches(f, T_ARG, *actual.element->element);
+               element_of(actual)->kind == SLICE_TYPE &&
+               matches(f, T_ARG, *element_of(*element_of(actual)));
     case ARCH_ARG:
         return is_lang(actual, LI_ARCH);
     case OS_ARG:
@@ -220,31 +240,35 @@ static bool matches(const Function *f, Form form, Type actual) {
     case FMT_ARG:
         return is_lang(actual, LI_FMT);
     case OPTION_PTR:
-        return is_lang(actual, LI_OPTION) && actual.record->generics.count == 1 &&
-               matches(f, BYTE_MUT_PTR, actual.record->generics.args[0].type);
+    case OPTION_T_PTR:
+        return is_lang(actual, LI_OPTION) && record_of(actual)->generics.count == 1 &&
+               matches(f, form == OPTION_PTR ? BYTE_MUT_PTR : T_MUT_PTR,
+                       record_of(actual)->generics.args[0].type);
     case WORD:
     case SIGNED_WORD:
     case U64_ARG:
     case BOOL_ARG:
     case NEVER_RESULT:
         return same_type(actual, primitive(spellings[form]));
-    case WORD_PTR:
+    case START_PTR:
+        return actual.kind == MUT_PTR && element_of(actual)->kind == ARRAY_TYPE &&
+               !parameter_if_any(*element_of(actual)) &&
+               array_length(*element_of(actual)) == START_WORDS &&
+               matches(f, WORD, *element_of(*element_of(actual)));
     case BYTE_MUT_PTR:
     case BYTE_PTR:
     case U64_PTR:
         return actual.kind == (form == BYTE_PTR ? RAW_PTR : MUT_PTR) &&
-               same_type(*actual.element, primitive(form == WORD_PTR  ? "usize"
-                                                    : form == U64_PTR ? "u64"
-                                                                      : "u8"));
+               same_type(*element_of(actual), primitive(form == U64_PTR ? "u64" : "u8"));
     case VOID_RESULT:
         return actual.kind == UNIT;
     case TEXT:
-        return actual.kind == SHARED_REF && actual.element->kind == STR_TYPE;
+        return actual.kind == SHARED_REF && element_of(actual)->kind == STR_TYPE;
     case BYTES:
     case TEXTS:
-        return actual.kind == SHARED_REF && actual.element->kind == SLICE_TYPE &&
-               (form == BYTES ? same_type(*actual.element->element, primitive("u8"))
-                              : matches(f, TEXT, *actual.element->element));
+        return actual.kind == SHARED_REF && element_of(actual)->kind == SLICE_TYPE &&
+               (form == BYTES ? same_type(*element_of(*element_of(actual)), primitive("u8"))
+                              : matches(f, TEXT, *element_of(*element_of(actual))));
     }
     return false;
 }
@@ -256,15 +280,16 @@ static size_t arity(const Signature *spec) {
     return count;
 }
 static bool accepts(const Function *f, const Signature *spec) {
+    const bool receiver = spec->parameters[0].name && !strcmp(spec->parameters[0].name, "self");
     if (tag_of(f->node, R_SAFETY) != spec->safety || f->arity != arity(spec) ||
-        f->generics.count != f->impl_count + spec->generics ||
+        has_receiver(f) != receiver || f->generics.count != f->impl_count + spec->generics ||
         !matches(f, spec->result, f->result)) {
         return false;
     }
     if (spec->generics && f->generics.params[f->impl_count]->node->kind != N_TYPE_PARAM) {
         return false;
     }
-    if (spec->owner == ARRAY_METHOD && !f->owner.element->parameter->copyable) {
+    if (spec->owner == ARRAY_METHOD && !type_parameter(*element_of(f->owner))->copyable) {
         return false;
     }
     for (size_t i = 0; i < f->arity; i++) {
@@ -294,28 +319,45 @@ static const char *expected(Arena *arena, const Signature *spec) {
     write_string(&b, ")");
     if (spec->result != VOID_RESULT) {
         write_string(&b, " -> ");
-        write_string(&b, spellings[spec->result]);
+        if (spec->result == START_PTR) {
+            write_string(&b, "*mut Array[usize, ");
+            decimal(&b, START_WORDS);
+            write_string(&b, "]");
+        } else {
+            write_string(&b, spellings[spec->result]);
+        }
     }
     repeat(&b, 0, 1);
     return b.data;
 }
-void check_intrinsic(Function *f) {
+static Intrinsic supplied(Type owner, const char *name) {
+    for (Intrinsic i = TARGET_OS; i < INTRINSIC_COUNT; ++i) {
+        const Signature *spec = &signatures[i];
+        if (owner_matches(spec->owner, owner) && !strcmp(spec->name, name)) {
+            return i;
+        }
+    }
+    return NO_INTRINSIC;
+}
+void check_intrinsic(Function *f, const Package *core) {
     Syntax *s = &f->module->syntax;
     const Token *at = token_of(f->node, R_NAME);
     const char *name = copy_text(s->arena, spelling(s, at));
     const Node *body = child(f->node, R_BODY);
+    const Intrinsic i = supplied(f->owner, name);
+    if (body && i == NO_INTRINSIC && !f->owner.name && f->package == core) {
+        return;
+    }
     if (body) {
         diagnose(
             s, (Problem){
                    .span = span_of(body),
                    .text = "a function marked `@intrinsic` has no body: the compiler supplies it"});
     }
-    for (Intrinsic i = TARGET_OS; i < INTRINSIC_COUNT; ++i) {
+    if (i != NO_INTRINSIC) {
         const Signature *spec = &signatures[i];
-        if (!owner_matches(spec->owner, f->owner) || strcmp(spec->name, name) != 0) {
-            continue;
-        }
         if (!accepts(f, spec)) {
+            f->unread_signature = true;
             const char *prefix = combine(s->arena, "the compiler supplies `", name, "` as `");
             diagnose(s,
                      (Problem){.span = at->span,
@@ -325,6 +367,7 @@ void check_intrinsic(Function *f) {
         }
         return;
     }
+    f->unread_signature = true;
     diagnose(s, (Problem){.span = at->span,
                           .text = combine(s->arena, "the compiler supplies no function `", name,
                                           "` here: `@intrinsic` marks one it does")});

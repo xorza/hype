@@ -40,7 +40,8 @@ bool arm_finish(const Arm *a) {
     for (const ArmFix *f = a->fixes; f; f = f->next) {
         const size_t to = (f->base ? *f->base : 0) + f->offset;
         if (f->kind == ADDRESS_FIX) {
-            const size_t delta = to / 4096 - f->at / 4096;
+            const size_t from = f->at + (f->base == &a->data ? code_delta(a->values) : 0);
+            const size_t delta = to / 4096 - from / 4096;
             if (delta + 0x100000 > 0x1fffff) {
                 return false;
             }
@@ -57,6 +58,7 @@ bool arm_finish(const Arm *a) {
             patch(out, f->at, op | ((delta >> 2U) & 0x3ffffffU), 4);
         }
     }
+    patch_tables(out, a->values, a->data, a->entries);
     return true;
 }
 
@@ -69,7 +71,7 @@ static void call(Arm *a, size_t index) {
 
 static void service(Arm *a, size_t index) {
     if (a->os == OS_LINUX) {
-        immediate(a, 8, index == 0 ? 93 : 64);
+        immediate(a, 8, index == 0 ? 94 : 64);
         inst(a, 0xd4000001);
     } else {
         fix(a, (ArmFix){.base = &a->imports, .offset = index * 8, .kind = ADDRESS_FIX, .reg = 16});
@@ -87,6 +89,9 @@ void arm_trap(Arm *a, const Instruction *i, Condition condition, Trap trap) {
     Buffer *out = a->code;
     const size_t at = out->length;
     inst(a, 0);
+    if (a->panic_lock && trap != FINISH_PANIC) {
+        call(a, a->panic_lock->index);
+    }
     immediate(a, 0, 2);
     size_t *message = NEW(out->arena, size_t, 1);
     fix(a, (ArmFix){.base = message, .kind = ADDRESS_FIX, .reg = 1});
@@ -138,7 +143,10 @@ static void address(Arm *a, size_t slot, const Projection *field) {
 }
 
 static void data_address(Arm *a, size_t offset) {
-    fix(a, (ArmFix){.base = &a->data, .offset = offset, .kind = ADDRESS_FIX, .reg = 9});
+    fix(a, (ArmFix){.base = &a->data,
+                    .offset = data_offset(a->values, offset),
+                    .kind = ADDRESS_FIX,
+                    .reg = 9});
 }
 void arm_operand_address(Arm *a, Operand value) {
     if (value.literal) {
@@ -172,7 +180,7 @@ void arm_load(Arm *a, unsigned reg, Operand value) {
     const Type type = value.type;
     const size_t size = layout_of(type).size;
     if (value.slot == SIZE_MAX || !size) {
-        immediate(a, reg, negative(type, value.value) ? value.value | ~mask_of(type) : value.value);
+        immediate(a, reg, stored_bits(type, value.value));
         return;
     }
     address(a, value.slot, value.field);
@@ -181,16 +189,41 @@ void arm_load(Arm *a, unsigned reg, Operand value) {
         arm_narrow(a, reg, type);
     }
 }
-static void destination(Arm *a, const Instruction *i, size_t offset) {
-    address(a, i->dest, i->field);
+static void adjusted(Arm *a, size_t slot, const Projection *field, size_t offset) {
+    address(a, slot, field);
     if (offset) {
         immediate(a, 12, offset);
         inst(a, 0x8b0c0129);
     }
 }
+static void discriminant(Arm *a, Operand of) {
+    const Record *r = record_of(of.type);
+    const EnumTag tag = r->tag;
+    adjusted(a, of.slot, of.field, tag.offset);
+    inst(a, 0x39400120U | size_code(tag.width));
+    if (tag.holder == SIZE_MAX) {
+        return;
+    }
+    immediate(a, 1, tag.first);
+    if (r->variant_count == 2) {
+        inst(a, 0xeb01001f);
+        inst(a, tag.holder == 0 ? 0x9a9f17e0U : 0x9a9f07e0U);
+        return;
+    }
+    // Clamp to the holder, then rotate back to declaration order as in variant_index.
+    inst(a, 0xcb010000);
+    immediate(a, 1, r->variant_count - 1);
+    inst(a, 0xeb01001f);
+    inst(a, 0x9a813000);
+    immediate(a, 1, tag.holder + 1);
+    inst(a, 0x8b010000);
+    immediate(a, 1, r->variant_count);
+    inst(a, 0xeb010002);
+    inst(a, 0x9a802040);
+}
 static void store(Arm *a, const Instruction *i, size_t offset, size_t size) {
     if (i->dest != SIZE_MAX && size) {
-        destination(a, i, offset);
+        adjusted(a, i->dest, i->field, offset);
         inst(a, 0x39000120U | size_code(size));
     }
 }
@@ -198,7 +231,7 @@ static void store_result(Arm *a, const Instruction *i) {
     store(a, i, 0, layout_of(written_type(i)).size);
 }
 static bool indirect(Type type) {
-    return type.record || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
+    return record_if_any(type) || type.kind == ARRAY_TYPE || layout_of(type).size > 8;
 }
 
 // X9 holds the destination and X10 the source. No alignment is required.
@@ -229,7 +262,7 @@ static void copy_value(Arm *a, const Instruction *i, size_t offset, Operand arg)
     if (indirect(arg.type)) {
         arm_operand_address(a, arg);
         inst(a, 0xaa0903ea);
-        destination(a, i, offset);
+        adjusted(a, i->dest, i->field, offset);
         copy_bytes(a, bytes);
     } else {
         arm_load(a, 0, arg);
@@ -238,7 +271,7 @@ static void copy_value(Arm *a, const Instruction *i, size_t offset, Operand arg)
 }
 static void length(Arm *a, Operand of) {
     if (of.type.kind == ARRAY_TYPE) {
-        immediate(a, 0, of.type.count);
+        immediate(a, 0, array_length(of.type));
     } else if (of.field->kind == RANGE_PATH) {
         local_address(a, 9, of.field->end);
         inst(a, 0xf9400120);
@@ -259,20 +292,94 @@ static void argument_slot(Arm *a, size_t index, unsigned reg) {
         inst(a, 0xf82c6be0U | reg);
     }
 }
+
+typedef struct {
+    unsigned integers, floats;
+    size_t stack;
+} MacArgs;
+typedef struct {
+    enum { INTEGER_ARG, FLOAT_ARG, STACK_ARG } kind;
+    unsigned reg;
+    size_t offset, size;
+} MacLocation;
+static MacLocation mac_location(MacArgs *args, const Instruction *i, size_t index) {
+    const Type type = i->args[index].type;
+    const bool variadic = index >= i->data.call->callee->arity;
+    if (!variadic) {
+        if (type.kind == FLOAT && args->floats < 8) {
+            return (MacLocation){.kind = FLOAT_ARG, .reg = args->floats++};
+        }
+        if (type.kind != FLOAT && args->integers < 8) {
+            return (MacLocation){.kind = INTEGER_ARG, .reg = args->integers++};
+        }
+    }
+    // Darwin packs fixed stack arguments at their own width. Each variadic argument gets a word.
+    const size_t size = variadic ? 8 : layout_of(type).size;
+    const size_t offset = align_up(args->stack, size);
+    args->stack = offset + size;
+    return (MacLocation){.kind = STACK_ARG, .offset = offset, .size = size};
+}
+static void external_call(Arm *a, const Instruction *i) {
+    MacArgs args = {0};
+    for (size_t k = 0; k < i->data.call->arity; k++) {
+        (void)mac_location(&args, i, k);
+    }
+    const size_t size = align_up(args.stack, 16);
+    if (size) {
+        immediate(a, 12, size);
+        inst(a, 0xcb2c63ff);
+    }
+    args = (MacArgs){0};
+    for (size_t k = 0; k < i->data.call->arity; k++) {
+        const Operand arg = i->args[k];
+        const MacLocation at = mac_location(&args, i, k);
+        switch (at.kind) {
+        case INTEGER_ARG:
+            arm_load(a, at.reg, arg);
+            break;
+        case FLOAT_ARG:
+            arm_load(a, 10, arg);
+            inst(a, (arg.type.bits == 32 ? 0x1e270140U : 0x9e670140U) | at.reg);
+            break;
+        case STACK_ARG:
+            arm_load(a, 10, arg);
+            immediate(a, 12, at.offset);
+            inst(a, 0x382c6beaU | size_code(at.size));
+            break;
+        }
+    }
+    call(a, i->data.call->callee->index);
+    if (size) {
+        immediate(a, 12, size);
+        inst(a, 0x8b2c63ff);
+    }
+    if (i->data.call->callee->result.kind == FLOAT) {
+        inst(a, i->data.call->callee->result.bits == 32 ? 0x1e260000U : 0x9e660000U);
+    }
+    store_result(a, i);
+    jump(a, i->target);
+}
 static void invoke(Arm *a, const Instruction *i) {
-    const bool via = indirect(i->callee->result);
-    const size_t count = i->arity + (via ? 1U : 0U);
+    if (!i->data.call->method_slot && external_function(i->data.call->callee)) {
+        external_call(a, i);
+        return;
+    }
+    const bool via = indirect(i->data.call->callee->result);
+    const size_t count = i->data.call->arity + (via ? 1U : 0U);
     const size_t size = align_up(count * 8, 16);
     if (size) {
         immediate(a, 12, size);
         inst(a, 0xcb2c63ff);
     }
     if (via) {
-        destination(a, i, 0);
+        adjusted(a, i->dest, i->field, 0);
         argument_slot(a, 0, 9);
     }
-    for (size_t k = 0; k < i->arity; k++) {
-        const Operand arg = i->args[k];
+    for (size_t k = 0; k < i->data.call->arity; k++) {
+        Operand arg = i->args[k];
+        if (!k && i->data.call->method_slot) {
+            arg.type = primitive("usize");
+        }
         if (indirect(arg.type)) {
             arm_operand_address(a, arg);
             argument_slot(a, k + (via ? 1U : 0U), 9);
@@ -281,7 +388,16 @@ static void invoke(Arm *a, const Instruction *i) {
             argument_slot(a, k + (via ? 1U : 0U), 0);
         }
     }
-    call(a, i->callee->index);
+    if (i->data.call->method_slot) {
+        arm_operand_address(a, i->args[0]);
+        inst(a, 0xf940052a);
+        immediate(a, 12, i->data.call->method_slot * 8);
+        inst(a, 0xf86c694c);
+        inst(a, 0x8b0c014c);
+        inst(a, 0xd63f0180);
+    } else {
+        call(a, i->data.call->callee->index);
+    }
     if (size) {
         immediate(a, 12, size);
         inst(a, 0x8b2c63ff);
@@ -312,16 +428,20 @@ static void emit(Arm *a, const Instruction *i) {
     case DEAD:
     case DEINIT:
         break;
+    case MAKE_SLICE:
+        copy_value(a, i, 0, i->args[0]);
+        copy_value(a, i, 8, i->args[1]);
+        break;
     case COPY:
     case CAST:
-        copy_value(a, i, 0, i->left);
+        copy_value(a, i, 0, i->args[0]);
         break;
     case REPEAT_VALUE: {
-        const size_t size = layout_of(i->left.type).size, total = layout_of(i->at->type).size;
+        const size_t size = layout_of(i->args[0].type).size, total = layout_of(i->at->type).size;
         if (i->dest != SIZE_MAX && total) {
-            copy_value(a, i, 0, i->left);
+            copy_value(a, i, 0, i->args[0]);
             if (total > size) {
-                destination(a, i, 0);
+                adjusted(a, i->dest, i->field, 0);
                 inst(a, 0xaa0903ea);
                 immediate(a, 12, size);
                 inst(a, 0x8b0c0129);
@@ -330,15 +450,32 @@ static void emit(Arm *a, const Instruction *i) {
         }
         break;
     }
+    case DYNAMIC_LAYOUT: {
+        const LayoutQuery query = value_layout(i);
+        if (query.kind == FIXED_LAYOUT) {
+            immediate(a, 0, query.bytes);
+        } else {
+            arm_operand_address(a, i->args[0]);
+            inst(a, 0xf9400520);
+            if (query.kind == TABLE_LAYOUT) {
+                inst(a, 0xf9400000U | ((uint32_t)i->data.constant << 10U));
+            } else if (query.bytes != 1) {
+                immediate(a, 1, query.bytes);
+                inst(a, 0x9b017c00);
+            }
+        }
+        store_result(a, i);
+        break;
+    }
     case QUERY_LAYOUT:
         immediate(a, 0, layout_value(i));
         store_result(a, i);
         break;
     case OFFSET: {
         const Intrinsic op = i->at->value.callee->intrinsic;
-        arm_load(a, 1, i->right);
-        arm_load(a, 0, i->left);
-        immediate(a, 2, layout_of(*i->left.type.element).size);
+        arm_load(a, 1, i->args[1]);
+        arm_load(a, 0, i->args[0]);
+        immediate(a, 2, layout_of(*element_of(i->args[0].type)).size);
         if (op == PTR_DISTANCE) {
             inst(a, 0xcb010000);
             inst(a, 0x9ac20c00);
@@ -349,41 +486,66 @@ static void emit(Arm *a, const Instruction *i) {
         break;
     }
     case LENGTH:
-        length(a, i->left);
+        length(a, i->args[0]);
         store_result(a, i);
         break;
-    case TO_SLICE:
-        arm_load(a, 0, i->left);
+    case UPCAST_TYPE:
+        arm_operand_address(a, i->args[0]);
+        inst(a, 0xf9400120);
         store(a, i, 0, 8);
-        immediate(a, 0, i->left.type.element->count);
+        arm_operand_address(a, i->args[0]);
+        inst(a, 0xf940052a);
+        immediate(a, 12, i->data.constant);
+        inst(a, 0xf86c694c);
+        inst(a, 0x8b0c0140);
+        store(a, i, 8, 8);
+        break;
+    case ERASE_TYPE:
+        if (i->at->kind == OWN) {
+            arm_operand_address(a, i->args[0]);
+            inst(a, 0xaa0903e0);
+        } else {
+            arm_load(a, 0, i->args[0]);
+        }
+        store(a, i, 0, 8);
+        data_address(a, i->data.table->offset);
+        inst(a, 0xaa0903e0);
+        store(a, i, 8, 8);
+        break;
+    case TO_SLICE:
+        arm_load(a, 0, i->args[0]);
+        store(a, i, 0, 8);
+        immediate(a, 0, array_length(*element_of(i->args[0].type)));
         store(a, i, 8, 8);
         break;
     case ADDRESS:
-        if (unsized(i->left.type)) {
-            length(a, i->left);
+        if (unsized(i->args[0].type)) {
+            length(a, i->args[0]);
             store(a, i, 8, 8);
         }
-        if (i->left.slot == SIZE_MAX) {
-            data_address(a, i->constant);
+        if (i->args[0].slot == SIZE_MAX) {
+            data_address(a, i->data.constant);
         } else {
-            address(a, i->left.slot, i->left.field);
+            address(a, i->args[0].slot, i->args[0].field);
         }
         inst(a, 0xaa0903e0);
         store(a, i, 0, 8);
         break;
     case ASSEMBLE:
         if (i->at->kind == VARIANT) {
-            immediate(a, 0, i->at->value.variant->index);
-            store(a, i, 0, layout_of(tag_type(i->at->type.record)).size);
+            const Record *r = record_of(i->at->type);
+            uint64_t tag = 0;
+            if (tag_bits(r, i->at->value.variant->index, &tag)) {
+                immediate(a, 0, tag);
+                store(a, i, r->tag.offset, r->tag.width);
+            }
         }
         for (size_t k = 0; k < input_count(i); ++k) {
             copy_value(a, i, field_offset(i->at->type, field_start(i->at) + k), i->args[k]);
         }
         break;
     case DISCRIMINANT: {
-        Operand tag = i->left;
-        tag.type = written_type(i);
-        arm_load(a, 0, tag);
+        discriminant(a, i->args[0]);
         store_result(a, i);
         break;
     }
@@ -402,20 +564,24 @@ static void emit(Arm *a, const Instruction *i) {
     case GOTO:
         jump(a, i->target);
         break;
-    case SWITCH:
-        arm_load(a, 0, i->left);
-        immediate(a, 1,
-                  negative(i->left.type, i->case_value) ? i->case_value | ~mask_of(i->left.type)
-                                                        : i->case_value);
-        inst(a, 0xeb01001f);
-        inst(a, 0x54000041);
-        jump(a, i->target);
-        jump(a, i->other);
+    case SWITCH: {
+        arm_load(a, 0, i->args[0]);
+        const SwitchCase first_arm = first_case(i);
+        for (const SwitchCase *arm = &first_arm; arm; arm = arm->next) {
+            immediate(a, 1,
+                      negative(i->args[0].type, arm->value) ? arm->value | ~mask_of(i->args[0].type)
+                                                            : arm->value);
+            inst(a, 0xeb01001f);
+            inst(a, 0x54000041);
+            jump(a, arm->target);
+        }
+        jump(a, i->data.branch->other);
         break;
+    }
     case ASSERT_VALUE:
-        arm_load(a, 0, i->left);
+        arm_load(a, 0, i->args[0]);
         inst(a, 0xf100001f);
-        arm_trap(a, i, EQ, i->trap);
+        arm_trap(a, i, EQ, i->data.trap);
         jump(a, i->target);
         break;
     case RET:
@@ -434,7 +600,7 @@ static void prologue(Arm *a, const Function *f) {
     const size_t first = indirect(f->result) ? 3 : 2;
     for (size_t j = 0; j < f->arity; j++) {
         const Type type = f->params[j].type;
-        const unsigned reg = indirect(type) ? 10 : 0;
+        const unsigned reg = indirect(type) || (!j && f->enclosing && !reference(type)) ? 10 : 0;
         if (j + first < 4096) {
             inst(a, 0xf94003a0U | ((uint32_t)(j + first) << 10U) | reg);
         } else {
@@ -451,18 +617,180 @@ static void prologue(Arm *a, const Function *f) {
     }
 }
 
+static void state_address(Arm *a, unsigned reg, size_t offset) {
+    fix(a, (ArmFix){.base = &a->state, .offset = offset, .kind = ADDRESS_FIX, .reg = reg});
+}
+static void heap_call(Arm *a, const Function *f, const Function *runtime) {
+    const size_t hidden = indirect(f->result) ? 1U : 0U;
+    const size_t count = f->arity + hidden;
+    const size_t size = align_up((count + 1) * 8, 16);
+    inst(a, 0xa9bf7bfd);
+    inst(a, 0x910003fd);
+    immediate(a, 12, size);
+    inst(a, 0xcb2c63ff);
+    if (hidden) {
+        inst(a, 0xf9400baa);
+        argument_slot(a, 0, 10);
+    }
+    state_address(a, 9, HEAP_OFFSET);
+    argument_slot(a, hidden, 9);
+    for (size_t i = hidden; i < count; i++) {
+        inst(a, 0xf94003aaU | ((uint32_t)(i + 2) << 10U));
+        argument_slot(a, i + 1, 10);
+    }
+    call(a, runtime->index);
+    inst(a, 0x910003bf);
+    inst(a, 0xa8c17bfd);
+    inst(a, 0xd65f03c0);
+}
+static void linux_syscall(Arm *a, const Function *runtime) {
+    inst(a, 0xf94003e8);
+    inst(a, 0xa94087e0);
+    inst(a, 0xa9418fe2);
+    inst(a, 0xa94297e4);
+    inst(a, 0xd4000001);
+    if (runtime) {
+        inst(a, 0xb4000040);
+    }
+    inst(a, 0xd65f03c0);
+    if (runtime) {
+        // The child already has its argument at the top of its own stack.
+        inst(a, 0xaa1f03fd);
+        call(a, runtime->index);
+        immediate(a, 0, 0);
+        immediate(a, 8, 93);
+        inst(a, 0xd4000001);
+        inst(a, 0xd4200000);
+    }
+}
+static void arm_atomic(Arm *a, Intrinsic op) {
+    if (op == ATOMIC_LOAD) {
+        inst(a, 0xf94003e9);
+        inst(a, 0xc8dffd20);
+        return;
+    }
+    inst(a, 0xa94007e9);
+    if (op == ATOMIC_STORE) {
+        inst(a, 0xc89ffd21);
+        return;
+    }
+    if (op == ATOMIC_SWAP) {
+        inst(a, 0xc85ffd20);
+        inst(a, 0xc803fd21);
+        inst(a, 0x35ffffc3);
+        return;
+    }
+    // On a mismatch clear the reservation. A lost reservation retries the load.
+    inst(a, 0xf9400be2);
+    inst(a, 0xc85ffd20);
+    inst(a, 0xeb01001f);
+    inst(a, 0x54000081);
+    inst(a, 0xc803fd22);
+    inst(a, 0x35ffff83);
+    inst(a, 0xd65f03c0);
+    inst(a, 0xd5033f5f);
+}
+static bool primitive_body(Arm *a, const Checked *checked, const Function *f) {
+    const Function *runtime = runtime_function(checked, f->intrinsic);
+    switch (f->intrinsic) {
+    case NO_INTRINSIC:
+        if (!a->external) {
+            abort();
+        }
+        fix(a, (ArmFix){.base = &a->imports,
+                        .offset = a->external[f->index] * 8,
+                        .kind = ADDRESS_FIX,
+                        .reg = 16});
+        inst(a, 0xf9400210);
+        inst(a, 0xd61f0200);
+        return true;
+    case THREAD_ENTRY:
+        inst(a, 0x10000040);
+        inst(a, 0xd65f03c0);
+        inst(a, 0xa9bf7bfd);
+        inst(a, 0x910003fd);
+        inst(a, 0xf81f0fe0);
+        call(a, runtime->index);
+        immediate(a, 0, 0);
+        inst(a, 0x910003bf);
+        inst(a, 0xa8c17bfd);
+        break;
+    case CLONE:
+    case CLONE_CHILD:
+    case SYSCALL:
+        linux_syscall(a, runtime);
+        return true;
+    case ATOMIC_LOAD:
+    case ATOMIC_STORE:
+    case ATOMIC_SWAP:
+    case ATOMIC_COMPARE_SWAP:
+        arm_atomic(a, f->intrinsic);
+        break;
+    case RANDOM_WORD:
+        immediate(a, 0, RANDOM_BITS);
+        break;
+    case SIGNAL_RETURN:
+    case FAULT_ENTRY:
+        immediate(a, 0, 0);
+        break;
+    case START_DATA:
+        state_address(a, 0, 0);
+        break;
+    case HEAP_ALLOC:
+    case HEAP_FREE:
+        heap_call(a, f, runtime);
+        return true;
+    case COPY_BYTES:
+    case LOCK:
+    case UNLOCK:
+    case PANIC_TEXT:
+    case START_THREAD:
+        fix(a, (ArmFix){.base = &a->entries[runtime->index], .kind = JUMP_FIX});
+        return true;
+    default:
+        write_string(&checked->program->diagnostics, "error: no native implementation for `");
+        write_string(&checked->program->diagnostics, f->name);
+        write_string(&checked->program->diagnostics, "`\n");
+        return false;
+    }
+    inst(a, 0xd65f03c0);
+    return true;
+}
+static void startup(Arm *a, const Checked *checked) {
+    if (a->os == OS_LINUX) {
+        inst(a, 0xf94003e0);
+        inst(a, 0x910023e1);
+        inst(a, 0x8b000c22);
+        inst(a, 0x91002042);
+    }
+    state_address(a, 9, 0);
+    inst(a, 0xb9000120);
+    inst(a, 0xa9008921);
+    const Function *start = language_function(checked, LI_RUNTIME_START);
+    if (start) {
+        call(a, start->index);
+    }
+    call(a, checked->entry->index);
+    service(a, 0);
+}
 bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
     Buffer *image = a->code;
     assert(image->length % 4 == 0);
     a->entries = NEW(image->arena, size_t, checked->count);
-    call(a, checked->entry->index);
-    service(a, 0);
+    a->panic_lock = language_function(checked, LI_RUNTIME_PANIC_LOCK);
+    startup(a, checked);
     for (const Function *f = checked->functions; f; f = f->next) {
         if (!reachable[f->index]) {
             continue;
         }
         a->function = f;
         a->entries[f->index] = image->length;
+        if (!f->mir) {
+            if (!primitive_body(a, checked, f)) {
+                return false;
+            }
+            continue;
+        }
         a->blocks = NEW(image->arena, size_t, f->mir->block_count);
         prologue(a, f);
         for (const BasicBlock *block = f->mir->blocks; block; block = block->next) {
@@ -474,6 +802,9 @@ bool arm_code(Arm *a, const Checked *checked, const bool *reachable) {
                 return false;
             }
         }
+    }
+    if (a->os == OS_LINUX) {
+        a->state = align_up(image->length, SEGMENT_ALIGN);
     }
     return true;
 }

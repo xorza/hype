@@ -1,5 +1,6 @@
 #pragma once
 #include "syntax/node.h"
+#include <stdlib.h>
 
 typedef enum {
     UNKNOWN,
@@ -15,6 +16,8 @@ typedef enum {
     ENUM_TYPE,
     TUPLE_TYPE,
     STR_TYPE,
+    DYN_TYPE,
+    FUNCTION_TYPE,
     ARRAY_TYPE,
     SLICE_TYPE,
     SHARED_REF,
@@ -22,6 +25,7 @@ typedef enum {
     RAW_PTR,
     MUT_PTR,
     UNBOUND_INT,
+    INFER_TYPE,
     UNBOUND_FLOAT
 } TypeKind;
 enum { TYPE_LIMIT = 65536 };
@@ -31,6 +35,7 @@ typedef struct Variant Variant;
 typedef struct Item Item;
 typedef struct Function Function;
 typedef struct Type Type;
+typedef struct Variable Variable;
 typedef struct Parameter Parameter;
 typedef struct Bound Bound;
 typedef struct Trait Trait;
@@ -39,15 +44,112 @@ typedef struct Associated Associated;
 typedef struct {
     size_t size, alignment;
 } Layout;
+typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
+typedef struct ArrayType ArrayType;
 struct Type {
     TypeKind kind;
     unsigned bits;
     const char *name;
-    const Record *record;
-    const Type *element;
-    size_t count, nested;
+    Variable *variable;
+    uint32_t nested;
+    ThreadMarks threads;
+    union {
+        const Record *record;
+        const Type *element;
+        const ArrayType *array;
+        const Parameter *parameter;
+        const Bound *dynamic;
+        Function *signature;
+    } data;
+};
+
+// A type at the limit can be a full argument list, but cannot have a parent.
+static inline uint32_t count_nested(uint32_t total, Type child) {
+    return total >= TYPE_LIMIT || child.nested >= TYPE_LIMIT - total ? TYPE_LIMIT + 1U
+                                                                     : total + child.nested + 1U;
+}
+
+struct ArrayType {
+    Type element;
+    size_t count;
     const Parameter *parameter;
 };
+
+static inline const Record *record_if_any(Type type) {
+    switch (type.kind) {
+    case STRUCT_TYPE:
+    case ENUM_TYPE:
+    case TUPLE_TYPE:
+        return type.data.record;
+    default:
+        return NULL;
+    }
+}
+static inline const Record *record_of(Type type) {
+    const Record *record = record_if_any(type);
+    if (!record) {
+        abort();
+    }
+    return record;
+}
+static inline const Type *element_if_any(Type type) {
+    switch (type.kind) {
+    case ARRAY_TYPE:
+        return type.data.array ? &type.data.array->element : NULL;
+    case SLICE_TYPE:
+    case SHARED_REF:
+    case MUT_REF:
+    case RAW_PTR:
+    case MUT_PTR:
+        return type.data.element;
+    default:
+        return NULL;
+    }
+}
+static inline const Type *element_of(Type type) {
+    const Type *element = element_if_any(type);
+    if (!element) {
+        abort();
+    }
+    return element;
+}
+static inline size_t array_length(Type type) {
+    return type.kind == ARRAY_TYPE && type.data.array ? type.data.array->count : 0;
+}
+static inline const Parameter *parameter_if_any(Type type) {
+    if (type.kind == ARRAY_TYPE && type.data.array) {
+        return type.data.array->parameter;
+    }
+    return type.kind == TYPE_PARAM ? type.data.parameter : NULL;
+}
+static inline const Parameter *type_parameter(Type type) {
+    const Parameter *parameter = parameter_if_any(type);
+    if (!parameter) {
+        abort();
+    }
+    return parameter;
+}
+static inline const Bound *bound_if_any(Type type) {
+    return type.kind == DYN_TYPE ? type.data.dynamic : NULL;
+}
+static inline const Bound *object_bound(Type type) {
+    const Bound *bound = bound_if_any(type);
+    if (!bound) {
+        abort();
+    }
+    return bound;
+}
+static inline Function *signature_of(Type type) {
+    if (type.kind != FUNCTION_TYPE || !type.data.signature) {
+        abort();
+    }
+    return type.data.signature;
+}
+
+typedef struct {
+    const Parameter *owner;
+    const Node *loop;
+} ReflectedParameter;
 
 struct Parameter {
     const char *name;
@@ -56,8 +158,12 @@ struct Parameter {
     Type value_type, fallback;
     Bound *bounds;
     const Associated *projection;
-    bool reading_default;
-    bool copyable, unsized, must_close, exact;
+    const ReflectedParameter *reflected;
+    Variable *inferred;
+    bool reading_default, invalid_bound;
+    bool copyable, unsized, must_close, indirect;
+    const Node *exact;
+    bool used, lent, invariant, by_value;
 };
 
 typedef struct {
@@ -77,6 +183,9 @@ struct Member {
     Type type;
     const Token *at;
     const Node *declaration;
+    struct Constant *fallback;
+    const struct Binding *capture;
+    bool captured_by_value, cycle_reported;
     size_t offset, index;
     const Variant *variant;
 };
@@ -86,37 +195,76 @@ struct Variant {
     const Token *at;
     size_t index, start, count;
 };
+typedef struct {
+    size_t offset, width;
+    uint64_t first, count;
+} Spare;
+typedef struct {
+    size_t offset, width, holder;
+    uint64_t first;
+} EnumTag;
+typedef struct {
+    size_t count;
+    Member *members;
+    const size_t *offsets, *positions;
+} DerivedFields;
 struct Record {
-    size_t count, depth, expanding;
+    size_t count, expanding;
     Layout layout;
-    bool needs_drop, holds_ref, must_close, non_exhaustive, c_layout;
+    Spare spare;
+    EnumTag tag;
+    bool needs_drop, has_destructor, holds_destructor, holds_ref, must_close, holds_open,
+        non_exhaustive, c_layout;
+    DerivedFields *derived;
+    bool recursive, incomplete, invalid_fields, invariant, hides;
     Member *members;
     Variant *variants;
     size_t variant_count;
     const Item *item;
-    Function *methods;
+    Item *defaults;
+    Function *methods, *closure;
     const char *name;
     Generics generics;
     Record *instances;
-    enum { UNREAD, READING, COMPLETE } state;
+    enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
 };
 
 Type primitive(const char *name);
+const char *type_phrase(Arena *arena, Type type);
+bool depends_on_arguments(Type type);
+bool abstract_arguments(Generics args);
 bool reference(Type type);
+static inline Type without_reference(Type type) {
+    return reference(type) ? *element_of(type) : type;
+}
 bool pointer(Type type);
 bool holds_reference(Type type);
 Type slice_of(Arena *arena, Type element);
 Type array_of(Arena *arena, Type element, Argument length);
 Type reference_to(Arena *arena, TypeKind kind, Type target);
+static inline bool is_closure(Type type) {
+    const Record *record = record_if_any(type);
+    return record && record->closure;
+}
 bool copyable(Type type);
 bool record_copy(Type type);
 bool needs_drop(Type type);
+bool must_close(Type type);
+bool has_destructor(Type type);
+bool may_destroy(Type type);
+bool unbound_number(Type type);
+const char *nested_type_name(Type type);
+typedef enum { TYPE_ARGUMENT, FUNCTION_RESULT } TypePosition;
+void write_type_part(Buffer *out, Type type, TypePosition position);
 bool same_type(Type a, Type b);
 Layout layout_of(Type type);
 bool unsized(Type type);
 size_t align_up(size_t size, size_t alignment);
+bool incomplete_layout(Type type);
 bool layout_fields(Record *record);
 Type tag_type(const Record *record);
+bool tag_bits(const Record *record, size_t variant, uint64_t *out);
+size_t variant_index(const Record *record, const unsigned char *bytes);
 const Variant *variant_named(const Record *record, const char *name);
 const Member *variant_field(const Record *record, const Variant *variant, const char *name);
 const Member *member_of(Type type, const char *name);

@@ -252,6 +252,72 @@ static Node *index_arg(Parser *p) {
     return MAKE(p, start, RANGE, CHILD_OF(START, value), CHILD_OF(END, NULL),
                 TAG_OF(LIMITS, V_HALF_OPEN));
 }
+static bool worded_pattern(const Parser *p) {
+    if (peek(p) != T_IDENT && peek(p) != T_LP) {
+        return false;
+    }
+    size_t depth = 0;
+    bool word = false;
+    Kind previous = T_NL;
+    for (const Token *it = p->at; it < p->limit; ++it) {
+        const Kind k = it->kind;
+        if (k == T_LP || k == T_LB) {
+            ++depth;
+        } else if ((k == T_RP || k == T_RB) && depth) {
+            --depth;
+        } else if (!depth) {
+            if (k == T_EQ || k == T_COLON) {
+                return word;
+            }
+            if (k != T_IDENT && k != T_DOT && k != T_PIPE) {
+                return false;
+            }
+        } else if (k == T_LC || k == T_RC || k == T_EOF) {
+            return false;
+        } else if (k == T_LET ||
+                   (k == T_MUT && previous != T_AMP && previous != T_AND && previous != T_STAR)) {
+            word = true;
+        }
+        previous = k;
+    }
+    return false;
+}
+static Node *name_pattern(Parser *p, Naming naming, ParseOne read) {
+    const Naming around = p->naming;
+    p->naming = naming;
+    Node *node = read(p);
+    p->naming = around;
+    return node;
+}
+static bool own_word(const Parser *p) {
+    return peek(p) == T_MUT || (peek(p) == T_LET && p->naming != PLAIN_PATTERN);
+}
+static Naming take_word(Parser *p) {
+    if (p->naming == COVERED_LET || p->naming == COVERED_MUT) {
+        problem(p, p->at, ERR_SECOND_WORD);
+    }
+    return bump(p)->kind == T_MUT ? COVERED_MUT : COVERED_LET;
+}
+static Node *covered(Parser *p, const Token *word, Naming naming, ParseOne read) {
+    const Kind k = peek(p);
+    const Kind next = nth(p, 1);
+    const bool brackets = k == T_LP || k == T_DOT ||
+                          (k == T_IDENT && (next == T_LP || next == T_LB || next == T_DOT));
+    if (naming == COVERED_MUT && !brackets) {
+        const Token *id = name(p);
+        return id ? MAKE(p, word, MUT_BIND, TOKEN_OF(NAME, id)) : NULL;
+    }
+    return name_pattern(p, naming, read);
+}
+static Node *new_name(Parser *p, Naming naming, const Token *id) {
+    if (naming == COVERED_MUT) {
+        return MAKE(p, id, MUT_BIND, TOKEN_OF(NAME, id));
+    }
+    if (naming == EACH_WORD) {
+        problem(p, id, ERR_NAME_WITHOUT_WORD);
+    }
+    return leaf(p, id, N_NAME);
+}
 static bool arg_end(const Parser *p) {
     return nth(p, 1) == T_COMMA || nth(p, 1) == T_RP;
 }
@@ -261,11 +327,19 @@ static Node *argument(Parser *p) {
         bump(p);
         return leaf(p, start, N_REST);
     }
+    if (own_word(p) && nth(p, 1) == T_IDENT && nth(p, 2) == T_COLON &&
+        (nth(p, 3) == T_COMMA || nth(p, 3) == T_RP)) {
+        const Naming naming = take_word(p);
+        const Token *id = bump(p);
+        Node *value = new_name(p, naming, id);
+        bump(p);
+        return MAKE(p, start, LABELED, TOKEN_OF(NAME, id), CHILD_OF(VALUE, value));
+    }
     if (peek(p) != T_IDENT || nth(p, 1) != T_COLON) {
         return expression(p);
     }
     bump(p);
-    Node *value = arg_end(p) ? leaf(p, start, N_NAME) : NULL;
+    Node *value = arg_end(p) ? new_name(p, p->naming, start) : NULL;
     bump(p);
     if (!value) {
         value = expression(p);
@@ -294,7 +368,10 @@ Node *postfix(Parser *p) {
                 problem(p, p->at, ERR_EMPTY_BRACKETS);
             }
             bump(p);
+            const Naming around = p->naming;
+            p->naming = PLAIN_PATTERN;
             Node *args = commas(p, T_RB, index_arg);
+            p->naming = around;
             node = MAKE(p, start, BRACKET, CHILD_OF(BASE, node), LIST_OF(ARGS, args));
         } else if (eat(p, T_DOT)) {
             if (peek(p) == T_AWAIT) {
@@ -342,7 +419,7 @@ Node *string_literal(Parser *p) {
             if (!eat(p, T_CLOSE) && after != T_NL && after != T_EOF && after != T_BLOCK_LINE &&
                 after != T_BLOCK_END) {
                 expected(p, EXPECT_TOKEN, T_CLOSE);
-                recover(p, SKIP_SUBST);
+                recover(p, SKIP_SUBST, T_CLOSE);
                 eat(p, T_CLOSE);
             }
             add(&pieces, MAKE(p, at, SUBST, CHILD_OF(VALUE, value), TOKEN_OF(SPEC, spec)));
@@ -364,28 +441,27 @@ Node *statement(Parser *p) {
         return item(p);
     }
     if (at_constant(p)) {
-        return item(p);
+        return parse_local_constant(p);
     }
     if (eat(p, T_DEFER)) {
         Node *value = action(p);
         return MAKE(p, start, DEFER, CHILD_OF(VALUE, value));
     }
-    if (k != T_LET && k != T_MUT) {
-        return action(p);
-    }
-    bump(p);
     Node *binding = NULL;
-    if (k == T_MUT) {
-        const Token *id = name(p);
-        if (!id) {
+    if (k == T_LET || k == T_MUT) {
+        const Token *word = bump(p);
+        if (k == T_LET && peek(p) == T_MUT) {
+            problem(p, p->at, ERR_LET_MUT);
+            word = bump(p);
+        }
+        binding = covered(p, word, word->kind == T_MUT ? COVERED_MUT : COVERED_LET, pattern);
+        if (!binding) {
             return error_line(p, start);
         }
-        binding = MAKE(p, start, MUT_BIND, TOKEN_OF(NAME, id));
+    } else if (worded_pattern(p)) {
+        binding = name_pattern(p, EACH_WORD, pattern);
     } else {
-        if (peek(p) == T_MUT) {
-            problem(p, p->at, ERR_LET_MUT);
-        }
-        binding = pattern(p);
+        return action(p);
     }
     Node *type = eat(p, T_COLON) ? ty(p) : NULL;
     expect(p, T_EQ);
@@ -611,6 +687,7 @@ static bool starts(Kind k) {
     case T_OR:
     case T_MOVE:
     case T_ASYNC:
+    case T_EXTERN:
     case T_FN:
     case T_RETURN:
     case T_FAIL:
@@ -629,6 +706,10 @@ static bool starts(Kind k) {
 static Node *primary(Parser *p) {
     const Token *start = p->at;
     const Kind k = peek(p);
+    if (p->naming != PLAIN_PATTERN && k == T_IDENT && (arg_end(p) || nth(p, 1) == T_PIPE) &&
+        !at_word(p, "None")) {
+        return new_name(p, p->naming, bump(p));
+    }
     if (atoms[k] != N_FILE) {
         bump(p);
         return leaf(p, start, atoms[k]);
@@ -647,6 +728,16 @@ static Node *primary(Parser *p) {
         return comptime(p, STATEMENTS);
     case T_MATCH:
         return match_expression(p, arm);
+    case T_EXTERN: {
+        bump(p);
+        if (!expect(p, T_FN)) {
+            return leaf(p, start, N_ERROR);
+        }
+        Node *params = expect(p, T_LP) ? commas(p, T_RP, ty) : NULL;
+        Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
+        refuse_unit(p, ret);
+        return MAKE(p, start, EXTERN_FN_TYPE, LIST_OF(PARAMS, params), CHILD_OF(RET, ret));
+    }
     case T_FN:
     case T_ASYNC:
     case T_PIPE:
@@ -716,13 +807,23 @@ static Node *primary(Parser *p) {
         }
         return MAKE(p, start, RETURN, CHILD_OF(VALUE, value));
     }
-    case T_MUT: {
-        bump(p);
-        const Token *id = name(p);
-        if (!id) {
-            return leaf(p, start, N_ERROR);
+    case T_MUT:
+    case T_LET: {
+        if (p->naming == PLAIN_PATTERN) {
+            if (k == T_LET) {
+                break;
+            }
+            bump(p);
+            const Token *id = name(p);
+            return id ? MAKE(p, start, MUT_BIND, TOKEN_OF(NAME, id)) : leaf(p, start, N_ERROR);
         }
-        return MAKE(p, start, MUT_BIND, TOKEN_OF(NAME, id));
+        const Naming naming = take_word(p);
+        if (!enter(p)) {
+            return leaf(p, p->at, N_ERROR);
+        }
+        Node *value = covered(p, start, naming, postfix);
+        --p->depth;
+        return value ? value : leaf(p, start, N_ERROR);
     }
     default:
         break;

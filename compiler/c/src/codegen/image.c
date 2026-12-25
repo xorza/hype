@@ -1,6 +1,6 @@
 #include "image.h"
-#include "arm.h"
 #include "base/bytes.h"
+#include "sema/scope.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,34 +14,6 @@ void little(Buffer *out, uint64_t value, size_t bytes) {
     const size_t at = out->length;
     repeat(out, 0, bytes);
     patch(out, at, value, bytes);
-}
-
-static void elf(Buffer *out, Arch arch) {
-    enum { HEADER = 64, PROGRAM = 56, ENTRY = HEADER + 2 * PROGRAM };
-    append(out, (Text){"\177ELF\2\1\1", 7});
-    repeat(out, 0, 9);
-    little(out, 2, 2);
-    little(out, arch == ARCH_X86_64 ? 62U : 183U, 2);
-    little(out, 1, 4);
-    little(out, 0, 8);
-    little(out, HEADER, 8);
-    repeat(out, 0, 12);
-    little(out, HEADER, 2);
-    little(out, PROGRAM, 2);
-    little(out, 2, 2);
-    repeat(out, 0, 6);
-    assert(out->length == HEADER);
-    little(out, 1, 4);
-    little(out, 5, 4);
-    little(out, 0, 8);
-    little(out, ELF_BASE, 8);
-    little(out, ELF_BASE, 8);
-    repeat(out, 0, 16);
-    little(out, 65536, 8);
-    little(out, 0x6474e551, 4);
-    little(out, 6, 4);
-    repeat(out, 0, PROGRAM - 8);
-    assert(out->length == ENTRY);
 }
 
 static int by_offset(const void *a, const void *b) {
@@ -64,16 +36,80 @@ Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data) 
     return (Offsets){offsets, count};
 }
 
-size_t emit_data(const Checked *checked, Buffer *image, uint64_t base) {
-    const size_t start = align_up(image->length, 8);
-    repeat(image, 0, start - image->length);
-    append(image, (Text){checked->constants.data, checked->constants.length});
-    for (const Relocation *r = checked->relocations; r; r = r->next) {
-        patch(image, start + r->offset, base + start + r->target, 8);
-    }
-    return start;
+const Function *language_function(const Checked *checked, Lang item) {
+    const Item *decl = checked->lang.items[item];
+    return decl ? decl->value.function : NULL;
 }
-
+static Lang runtime_item(Intrinsic op) {
+    switch (op) {
+    case LOCK:
+        return LI_RUNTIME_LOCK;
+    case UNLOCK:
+        return LI_RUNTIME_UNLOCK;
+    case HEAP_ALLOC:
+        return LI_RUNTIME_ALLOC;
+    case HEAP_FREE:
+        return LI_RUNTIME_FREE;
+    case COPY_BYTES:
+        return LI_RUNTIME_COPY;
+    case START_THREAD:
+        return LI_RUNTIME_START_THREAD;
+    case CLONE:
+    case THREAD_ENTRY:
+        return LI_RUNTIME_THREAD;
+    case CLONE_CHILD:
+        return LI_RUNTIME_CHILD;
+    case PANIC_TEXT:
+        return LI_RUNTIME_PANIC;
+    default:
+        return LI_NONE;
+    }
+}
+const Function *runtime_function(const Checked *checked, Intrinsic op) {
+    return language_function(checked, runtime_item(op));
+}
+Imports system_imports(const Checked *checked, const bool *reachable, const char *const *builtins,
+                       size_t count) {
+    Arena *arena = checked->program->arena;
+    const char **names = (const char **)NEW(arena, const char *, checked->count + count);
+    for (size_t i = 0; i < count; i++) {
+        names[i] = builtins[i];
+    }
+    size_t *by_index = NEW(arena, size_t, checked->count);
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (!reachable[f->index] || !external_function(f)) {
+            continue;
+        }
+        size_t index = 0;
+        while (index < count && strcmp(names[index], f->name) != 0) {
+            index++;
+        }
+        if (index == count) {
+            names[count++] = f->name;
+        }
+        by_index[f->index] = index;
+    }
+    return (Imports){names, count, by_index};
+}
+static bool supported_call(Program *p, const Function *caller, Intrinsic op) {
+    Buffer *error = &p->diagnostics;
+    if ((op == SYSCALL || op == CLONE || op == CLONE_CHILD) && p->target.os != OS_LINUX) {
+        write_string(error, "error: `");
+        write_string(error, caller->qualified);
+        write_string(error, "` makes a system call, which an executable for ");
+        write_string(error, p->target.os == OS_MACOS ? "macOS" : "Windows");
+        write_string(error, " asks through its library\n");
+        return false;
+    }
+    if (op == THREAD_ENTRY && p->target.os == OS_LINUX) {
+        write_string(error, "error: `");
+        write_string(error, caller->qualified);
+        write_string(error, "` asks for `thread_entry`, and Linux starts a thread by a system call "
+                            "that takes no function\n");
+        return false;
+    }
+    return true;
+}
 static const bool *reachable_functions(const Checked *checked) {
     Arena *arena = checked->program->arena;
     bool *seen = NEW(arena, bool, checked->count);
@@ -82,7 +118,32 @@ static const bool *reachable_functions(const Checked *checked) {
     size_t count = 1;
     queue[0] = checked->entry;
     seen[checked->entry->index] = true;
+    const Lang roots[] = {LI_RUNTIME_START, LI_RUNTIME_PANIC_LOCK};
+    for (size_t j = 0; j < sizeof(roots) / sizeof(*roots); j++) {
+        const Function *root = language_function(checked, roots[j]);
+        if (root && root->index < checked->count && !seen[root->index]) {
+            queue[count++] = root;
+            seen[root->index] = true;
+        }
+    }
     for (size_t i = 0; i < count; ++i) {
+        const Intrinsic op_kind = queue[i]->intrinsic;
+        if (runtime_item(op_kind) != LI_NONE) {
+            const Function *runtime = runtime_function(checked, op_kind);
+            if (!runtime || runtime->index >= checked->count) {
+                Buffer *error = &checked->program->diagnostics;
+                write_string(error, "error: an executable's `");
+                write_string(error, queue[i]->name);
+                write_string(
+                    error,
+                    "` calls a function of the standard library, which no package declares\n");
+                return NULL;
+            }
+            if (!seen[runtime->index]) {
+                queue[count++] = runtime;
+                seen[runtime->index] = true;
+            }
+        }
         const Mir *mir = queue[i]->mir;
         if (mir && mir->frame_size >= (size_t)16 * 1024 * 1024) {
             Buffer *error = &checked->program->diagnostics;
@@ -92,11 +153,37 @@ static const bool *reachable_functions(const Checked *checked) {
             return NULL;
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
-            const Function *called = b->last->callee;
-            if (called && !seen[called->index]) {
-                assert(count < checked->count);
-                seen[called->index] = true;
-                queue[count++] = called;
+            for (const Instruction *op = b->first; op; op = op->next) {
+                const VTable *table = op->kind == ERASE_TYPE ? op->data.table : NULL;
+                if (!table && (op->kind != INVOKE || op->data.call->method_slot)) {
+                    continue;
+                }
+                const size_t end = table ? table->count : 1;
+                for (size_t k = table ? first_method(checked) : 0; k < end; k++) {
+                    const Function *called = table ? table->methods[k] : op->data.call->callee;
+                    if (!called || called->index >= checked->count ||
+                        (called->body && !called->mir)) {
+                        Buffer *error = &checked->program->diagnostics;
+                        write_string(error, "error: `");
+                        write_string(error, queue[i]->qualified);
+                        write_string(error, "` calls a function with no generated body");
+                        if (called && called->qualified) {
+                            write_string(error, ": `");
+                            write_string(error, called->qualified);
+                            write_string(error, "`");
+                        }
+                        repeat(error, '\n', 1);
+                        return NULL;
+                    }
+                    if (!supported_call(checked->program, queue[i], called->intrinsic)) {
+                        return NULL;
+                    }
+                    if (!seen[called->index]) {
+                        assert(count < checked->count);
+                        seen[called->index] = true;
+                        queue[count++] = called;
+                    }
+                }
             }
         }
     }
@@ -121,7 +208,7 @@ bool executable(const Checked *checked, Buffer *image) {
         return false;
     }
     for (const Function *f = checked->functions; f; f = f->next) {
-        if (reachable[f->index] && !f->body) {
+        if (t.os == OS_LINUX && reachable[f->index] && external_function(f)) {
             write_string(error, "error: an external function names its library on Linux, as "
                                 "`extern \"libc.so.6\"`, and `");
             write_string(error, f->name);
@@ -129,31 +216,21 @@ bool executable(const Checked *checked, Buffer *image) {
             return false;
         }
     }
-    if (t.os != OS_LINUX) {
-        if (t.os == OS_WINDOWS ? pe_executable(checked, reachable, image)
-                               : macho_executable(checked, reachable, image)) {
-            return true;
-        }
-        write_string(error, "error: the executable is too large\n");
-        return false;
-    }
-    elf(image, t.arch);
-    const size_t data = emit_data(checked, image, ELF_BASE);
-    repeat(image, 0, align_up(image->length, 4) - image->length);
-    patch(image, 24, ELF_BASE + image->length, 8);
+    const ImageData *values = link_data(checked, reachable, t.os == OS_LINUX ? SEGMENT_ALIGN : 0);
     bool ok = false;
-    if (t.arch == ARCH_X86_64) {
-        Emitter e = {.code = image, .data = data};
-        ok = x86_code(&e, checked, reachable);
-    } else {
-        Arm a = {.code = image, .data = data, .os = OS_LINUX};
-        ok = arm_code(&a, checked, reachable) && arm_finish(&a);
+    switch (t.os) {
+    case OS_WINDOWS:
+        ok = pe_executable(checked, reachable, values, image);
+        break;
+    case OS_MACOS:
+        ok = macho_executable(checked, reachable, values, image);
+        break;
+    case OS_LINUX:
+        ok = elf_executable(checked, reachable, values, image);
+        break;
     }
-    if (!ok) {
+    if (!ok && !error->length) {
         write_string(error, "error: the executable is too large\n");
-        return false;
     }
-    patch(image, 64 + 32, image->length, 8);
-    patch(image, 64 + 40, image->length, 8);
-    return true;
+    return ok;
 }

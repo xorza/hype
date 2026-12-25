@@ -45,7 +45,8 @@ typedef struct {
 } Head;
 
 static bool wild(const Shape *s) {
-    return !s || s->pattern->kind == WILD || s->pattern->kind == BOUND;
+    return !s || s->pattern->kind == WILD || s->pattern->kind == BOUND ||
+           s->pattern->type.kind == NEVER;
 }
 static Head constructor_of(const Shape *s) {
     const Expr *p = s->pattern;
@@ -53,7 +54,7 @@ static Head constructor_of(const Shape *s) {
         return (Head){.bits = p->value.variant->index};
     }
     if (p->kind == LITERAL) {
-        if (reference(p->type)) {
+        if (p->type.kind == STR_TYPE) {
             return (Head){.literal = p};
         }
         uint64_t bits = p->value.bits;
@@ -73,15 +74,15 @@ static bool same_head(Head a, Head b) {
 }
 static size_t field_total(const Type *type, Head head) {
     if (type->kind == ENUM_TYPE) {
-        return type->record->variants[head.bits].count;
+        return record_of(*type)->variants[head.bits].count;
     }
     if (type->kind == TUPLE_TYPE || type->kind == STRUCT_TYPE) {
-        return type->record->count;
+        return record_of(*type)->count;
     }
-    return !head.literal && reference(*type) ? 1 : 0;
+    return reference(*type) ? 1 : 0;
 }
 static const Member *members(const Type *type, uint64_t index) {
-    const Record *r = type->record;
+    const Record *r = record_of(*type);
     return type->kind == ENUM_TYPE ? r->members + r->variants[index].start : r->members;
 }
 static bool seen(Matrix m, Head h) {
@@ -107,12 +108,11 @@ static size_t choices(const Type *type, size_t rows) {
     case UNIT:
     case TUPLE_TYPE:
     case STRUCT_TYPE:
-        return 1;
     case SHARED_REF:
     case MUT_REF:
-        return type->element->kind == STR_TYPE ? 0 : 1;
+        return 1;
     case ENUM_TYPE:
-        return type->record->variant_count;
+        return record_of(*type)->variant_count;
     case BOOLEAN:
         return 2;
     case SIGNED:
@@ -134,7 +134,7 @@ static Outcome select_head(Query *q, Matrix m, const Head *head, Witness *out) {
     Matrix inner = {.rows = NEW(a, Row, m.height), .width = count + rest};
     inner.columns = NEW(a, Column, inner.width);
     for (size_t i = 0; i < count; ++i) {
-        const Type *field = reference(*ty) ? ty->element : &members(ty, head->bits)[i].type;
+        const Type *field = reference(*ty) ? element_of(*ty) : &members(ty, head->bits)[i].type;
         inner.columns[i] = (Column){field, wild(first.pattern) ? NULL : &first.pattern->fields[i]};
     }
     memcpy(inner.columns + count, m.columns + 1, rest * sizeof(Column));
@@ -186,6 +186,9 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
         return COVERED;
     }
     const Column first = m.columns[0];
+    if (first.type->kind == UNKNOWN) {
+        return out ? COVERED : REACHED;
+    }
     if (!wild(first.pattern)) {
         Head head = constructor_of(first.pattern);
         return select_head(q, m, &head, out);
@@ -199,8 +202,8 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             break;
         }
     }
-    const bool grows = ty->kind == ENUM_TYPE && ty->record->non_exhaustive &&
-                       ty->record->item->module->scope->package != q->c->function->package;
+    const bool grows = ty->kind == ENUM_TYPE && record_of(*ty)->non_exhaustive &&
+                       record_of(*ty)->item->module->scope->package != q->c->function->package;
     size_t seen_count = 0;
     while (seen_count < total && seen(m, (Head){.bits = candidate(ty, seen_count)})) {
         ++seen_count;
@@ -211,7 +214,7 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             if (any && seen_count < total) {
                 *out = (Witness){.type = ty, .bits = candidate(ty, seen_count)};
             } else if (grows && seen_count == total) {
-                out->growing = ty->record->item;
+                out->growing = record_of(*ty)->item;
             }
         }
         return select_head(q, m, NULL, out);
@@ -239,11 +242,11 @@ static void describe(Buffer *out, const Witness *w, const Item **growth) {
         describe(out, w->fields, growth);
         return;
     }
-    if (!type->record) {
+    if (!record_if_any(*type)) {
         show_literal(out, *type, w->bits);
         return;
     }
-    const Record *r = type->record;
+    const Record *r = record_of(*type);
     const size_t count = field_total(type, (Head){.bits = w->bits});
     if (r->item) {
         write_string(out, r->item->name);
@@ -344,17 +347,22 @@ static void check_reached(Checker *c, const Case *cases, size_t start, size_t en
     }
 }
 
-void check_cases(Checker *c, Expr *expr) {
+static void check_cases(Checker *c, Expr *expr) {
     const bool many = expr->kind == MATCH;
     const size_t arity = many ? expr->value.arity : 1;
-    const Span span = many ? list_span(required(expr->node, R_SCRUTINEES)) : arm_span(expr);
     Expr *first = many ? expr->first : expr;
-    Expr *values = many ? first : expr->first->next;
+    Expr *values = many ? first : expr->first;
     if (many) {
         while (values && values->kind == ARM) {
             values = values->next;
         }
     }
+    if (arity) {
+        assert(values);
+    }
+    const Span span = !many        ? arm_span(expr)
+                      : arity == 1 ? span_of(values->node)
+                                   : list_span(required(expr->node, R_SCRUTINEES));
     const Problem complex = {.span = span, .text = "these patterns have too many cases to check"};
     size_t count = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
@@ -370,11 +378,18 @@ void check_cases(Checker *c, Expr *expr) {
     const Expr *v = values;
     for (size_t j = 0; j < arity; ++j, v = v->next) {
         assert(v);
+        Type type = v->type;
+        while (reference(type)) {
+            type = *element_of(type);
+        }
+        if (type.kind == NEVER || type.kind == UNKNOWN) {
+            return;
+        }
         m.columns[j] = (Column){.type = &v->type};
     }
     size_t index = 0;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
-        const size_t start = index, before = m.height;
+        const size_t before = m.height;
         for (size_t i = 0; i < arm->value.arm.count; ++i) {
             const Shape *patterns = arm->value.arm.rows[i];
             const Shape **cells = (const Shape **)NEW(c->arena, const Shape *, arity);
@@ -397,7 +412,6 @@ void check_cases(Checker *c, Expr *expr) {
             m.rows[m.height++] = (Row){row, cells};
             index++;
         }
-        check_reached(c, cases, start, index);
         if (arm->value.arm.guard) {
             m.height = before;
         }
@@ -410,8 +424,19 @@ void check_cases(Checker *c, Expr *expr) {
     const Outcome missing = useful(&q, m, out);
     if (missing == TOO_COMPLEX) {
         diagnose(c->syntax, complex);
-    } else if (expr->kind == IS) {
-        if (missing == COVERED) {
+        return;
+    }
+    // A partial search cannot report the reachability of individual arms.
+    size_t start = 0;
+    for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
+        const size_t end = start + arm->value.arm.count;
+        if (!arm->value.arm.looped) {
+            check_reached(c, cases, start, end);
+        }
+        start = end;
+    }
+    if (expr->kind == IS) {
+        if (missing == COVERED && !expr->value.arm.looped) {
             diagnose(c->syntax,
                      (Problem){.span = span,
                                .text = "every value matches this pattern, so `is` tests nothing"});
@@ -438,5 +463,36 @@ void check_cases(Checker *c, Expr *expr) {
                            "may gain by `_`";
         }
         diagnose(c->syntax, problem);
+    }
+}
+
+typedef struct Matched Matched;
+struct Matched {
+    Expr *expr;
+    Matched *next;
+};
+
+void record_match(Checker *c, Expr *expr) {
+    Function *f = c->function;
+    Matched *entry = NEW(c->arena, Matched, 1);
+    *entry = (Matched){.expr = expr, .next = f->matched};
+    f->matched = entry;
+}
+
+static void check_matches(Checker *c, Function *f) {
+    // A body with an unread pattern cannot say which values a match missed.
+    if (!f->invalid) {
+        for (const Matched *entry = f->matched; entry; entry = entry->next) {
+            check_cases(c, entry->expr);
+        }
+    }
+    f->matched = NULL;
+}
+
+void check_coverage(Checker *c) {
+    Function *root = c->function;
+    check_matches(c, root);
+    for (Function *inner = root->first_closure; inner; inner = inner->next_closure) {
+        check_matches(c, inner);
     }
 }

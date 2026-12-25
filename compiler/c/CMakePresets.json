@@ -89,7 +89,12 @@
     { "name": "native", "inherits": "base", "configurePreset": "native", "configuration": "Debug" },
     { "name": "tcc", "inherits": "base", "configurePreset": "tcc" },
     { "name": "gcc", "inherits": "base", "configurePreset": "gcc" },
-    { "name": "debug", "inherits": "base", "configurePreset": "debug" },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "configurePreset": "debug",
+      "environment": { "MALLOC_PERTURB_": "165" }
+    },
     { "name": "asan", "inherits": "base", "configurePreset": "asan" },
     { "name": "tsan", "inherits": "base", "configurePreset": "tsan" },
     { "name": "release-dev", "inherits": "base", "configurePreset": "release-dev", "configuration": "Release" },

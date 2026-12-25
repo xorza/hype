@@ -1,6 +1,9 @@
 #pragma once
 #include "type.h"
 
+#define RANDOM_BITS UINT64_C(0x243f6a8885a308d3)
+enum { START_WORDS = 9 };
+
 typedef enum {
     NO_INTRINSIC,
     TARGET_OS,
@@ -38,6 +41,7 @@ typedef enum {
     CLONE_CHILD,
     THREAD_ENTRY,
     FAULT_ENTRY,
+    SIGNAL_RETURN,
     HEAP_ALLOC,
     HEAP_FREE,
     COPY_BYTES,
@@ -55,4 +59,5 @@ typedef enum {
     PANIC_END,
     INTRINSIC_COUNT
 } Intrinsic;
-void check_intrinsic(Function *f);
+struct Package;
+void check_intrinsic(Function *f, const struct Package *core);

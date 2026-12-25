@@ -6,38 +6,39 @@ A safe, strictly typed, compiled programming language with effects in every sign
 state and comptime metaprogramming. Its compiler, `hype`, is one executable with its own backend.
 
 [`DESIGN.md`](docs/DESIGN.md) is the language, [`compiler/rust/ARCHITECTURE.md`](compiler/rust/ARCHITECTURE.md) the shape
-its two compilers share, and the [roadmap](docs/roadmap.md) what comes next.
+its compilers share, and the [roadmap](docs/roadmap.md) what comes next.
 
 ## Build
 
-The compiler is written in Hype. The one in Rust, `bootstrap`, builds a first one, whose code is slow,
-and that builds the one to keep:
+The compiler is written in Hype. Start with either C or Rust, then have the first `hype` build
+itself. Both routes produce the same optimized `hype` in `build/<arch>-<os>/`. Run one set of
+commands from the repository root.
 
-```
-cd compiler/rust
-cargo run --bin bootstrap -- build ../hype/driver --output ../../build/first.exe
-../../build/first.exe build ../hype/driver
-```
+### From C
 
-writes `hype` to `build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
-compiler; rustup installs it on first use.
-
-### Experimental C bootstrap
-
-Development of the [C bootstrap](compiler/c/AGENTS.md) happens on the `bootstrap-c` branch.
-The copy on `master` can lag behind the language and its library.
-It checks and interprets a subset of Hype and writes
-standalone executables for Linux on x86-64 and AArch64, macOS on AArch64 and Windows on
-x86-64. It cannot build the compiler in Hype yet. Rust still builds the first `hype`.
-To build and test it with TinyCC, CMake 4.5 or newer and Make, run these commands from the
-repository root.
+The [C bootstrap](compiler/c/AGENTS.md) uses only the host C library and system APIs. With
+CMake 4.5 or newer, TinyCC and Make, run
 
 ```sh
 cd compiler/c
-cmake --workflow tcc
-build/tcc/bootstrap-c help
-build/tcc/bootstrap-c check ../../tests/packages/clean
-build/tcc/bootstrap-c interpret ../../tests/packages/clean
+cmake --preset tcc
+cmake --build --preset tcc --target bootstrap-c
+build/tcc/bootstrap-c build ../hype/driver --output ../../build/first.exe
+../../build/first.exe build ../hype/driver
+```
+
+On Windows, use `cmake --preset tcc -G Ninja` for the configure step. The `native` preset
+uses the platform compiler instead. See the [C workflows](compiler/c/AGENTS.md#verification)
+for other compilers and tests.
+
+### From Rust
+
+`rust-toolchain.toml` pins the Rust compiler. Rustup installs it on first use.
+
+```sh
+cd compiler/rust
+cargo run --bin bootstrap -- build ../hype/driver --output ../../build/first.exe
+../../build/first.exe build ../hype/driver
 ```
 
 ## Use

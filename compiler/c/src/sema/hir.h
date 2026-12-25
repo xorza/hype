@@ -24,18 +24,23 @@ const char *builtin_name(Builtin op);
 size_t method_arity(Builtin op);
 typedef struct Machine Machine;
 typedef struct Constant Constant;
+typedef struct BuildCondition BuildCondition;
+typedef struct Turn Turn;
 typedef struct Binding Binding;
 struct Binding {
     const char *name;
     Type type;
     const Token *at;
-    bool mutable, guarded;
+    bool mutable, guarded, invalid_name;
+    enum { IMPLICIT_NAME, UNREAD_NAME, READ_NAME } usage;
     enum { NO_BORROW, BORROW_PARAM, BORROW_INNER } source;
     const Node *from;
     size_t slot, guard_slot;
     size_t occurrence;
     Constant *constant;
     Function *function;
+    Trait *effect;
+    const struct Expr *payload;
     Binding *outer, *previous;
 };
 typedef struct Expr Expr;
@@ -56,6 +61,11 @@ typedef enum {
     SEQUENCE_LENGTH,
     SLICE,
     UNSIZE,
+    IMPLEMENTATION,
+    ERASE,
+    OWN,
+    CLOSURE,
+    UNMARK,
     TO_POINTER,
     STRUCT,
     VARIANT,
@@ -67,6 +77,7 @@ typedef enum {
     BOUND,
     ALTERNATIVE,
     MATCH,
+    CHOSEN,
     ARM,
     IS,
     BLOCK,
@@ -74,6 +85,7 @@ typedef enum {
     UNARY,
     BUILTIN,
     CALL,
+    CALL_FN,
     TAKE,
     DROP,
     IF,
@@ -93,7 +105,12 @@ struct Expr {
     const Constant *named;
     union {
         uint64_t bits;
+        bool statements_only;
         Text text;
+        struct {
+            Text digits;
+            unsigned radix;
+        } number;
         const Parameter *parameter;
         Binding *binding;
         const Member *member;
@@ -108,12 +125,36 @@ struct Expr {
         struct {
             Expr *guard;
             Shape **rows;
-            size_t count;
+            uint32_t count;
+            bool looped;
         } arm;
         size_t arity;
+        size_t chosen;
     } value;
 };
 typedef struct Mir Mir;
+typedef struct VTable VTable;
+enum { TABLE_SIZE, TABLE_ALIGNMENT, TABLE_DROP, TABLE_METHODS };
+struct VTable {
+    Type owner, object;
+    size_t offset, count;
+    Function **methods;
+    VTable *next;
+};
+typedef struct {
+    Trait *trait;
+    const Node *at;
+    enum { DIRECT_EFFECT, TABLE_EFFECT, EXTERNAL_EFFECT } passing;
+} UsedEffect;
+typedef struct {
+    UsedEffect *items;
+    size_t count, direct, passed;
+} Effects;
+typedef struct {
+    const Function *declaration;
+    Generics arguments;
+} Contract;
+
 struct Function {
     const char *name, *qualified;
     Package *package;
@@ -122,48 +163,91 @@ struct Function {
     Type result, owner;
     Generics generics;
     Function *origin, *instances;
+    const Contract *contract;
     size_t depth;
     const Node *called_at;
     Function *caller;
+    Function *enclosing, *first_closure, *last_closure, *next_closure;
+    size_t closure_count;
+    Type callable;
+    const struct ClosureUse *asks;
+    // Positions introduced by type arguments, counting the result before the parameters.
+    size_t given_count;
+    const size_t *given;
+    Variable *variables;
+    struct Matched *matched;
+    struct Obligation *obligations;
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
-    Trait *trait;
-    const Implementation *implementation;
+    Trait *trait, *effect_owner;
+    Effects effects;
+    const Implementation *implementation, *default_of;
     Intrinsic intrinsic;
-    bool invalid, checking;
+    bool invalid, invalid_signature, invalid_value, unread_signature, invalid_fn_type, missing_body,
+        checking, reflecting;
     Constant *constant;
     Mir *mir;
     Function *next, *next_method, *next_body;
 };
+typedef struct {
+    Syntax *syntax;
+    const Node *field;
+} OptionSetting;
 struct Constant {
+    const OptionSetting *setting;
+    const BuildCondition *condition;
     const Item *item;
     Function *function;
     Constant *previous;
     Binding *scope;
+    Function *enclosing;
+    const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
+    bool names_value, layout_ordered;
     Type type;
     Expr *value;
     size_t offset;
 };
 
+typedef struct {
+    enum { HEAP_BYTES, TEXT_BYTES, GLOBAL_BYTES } kind;
+    const Expr *expr;
+} DataSource;
 typedef struct Relocation Relocation;
 struct Relocation {
-    size_t offset, target;
-    const Expr *referent;
+    size_t offset, target, addend;
+    DataSource source;
+    Layout layout;
     Relocation *next;
+};
+
+typedef struct DefaultTaken DefaultTaken;
+struct DefaultTaken {
+    const Implementation *impl;
+    Function *method;
+    DefaultTaken *next;
 };
 
 typedef struct {
     Program *program;
+    DefaultTaken *defaults, **default_tail;
+    Implementation *blocks, **block_tail;
+    struct TypeUse *uses;
+    bool headers_ready;
     LangItems lang;
-    Function *functions, *entry, **tail, *builtin_methods, *text_eq;
+    Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
-    size_t built, constant_depth;
+    size_t built, constant_depth, effect_count;
+    size_t projection_depth;
+    bool endless_projection;
+    const struct FieldValue *reading;
+    struct FieldCycle *cycles;
     Machine *machine;
     Buffer constants;
     Relocation *relocations;
+    VTable *tables;
     size_t count;
 } Checked;
 Type converted_type(const Expr *expr);
@@ -171,9 +255,10 @@ void show_text(Buffer *out, Text text);
 void show_literal(Buffer *out, Type type, uint64_t bits);
 uint64_t mask_of(Type type);
 bool negative(Type type, uint64_t value);
+uint64_t stored_bits(Type type, uint64_t value);
 bool is_place(const Expr *value);
 Tag assignment_op(Tag op);
-void check_packages(Program *program);
-void check(Checked *checked);
+bool check_packages(Program *program);
+bool check(Checked *checked);
 const char *op_name(Tag op);
 void dump_hir(const Checked *checked, Buffer *out);

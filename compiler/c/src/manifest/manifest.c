@@ -213,7 +213,7 @@ static Entry *options(Syntax *s, const Node *value) {
             wrong(s, v, "expected `true`, `false` or a number, as `8_usize`");
             break;
         }
-        tail = push(s, tail, name, v);
+        tail = push(s, tail, name, it);
     }
     return entries;
 }
@@ -319,6 +319,11 @@ bool manifest_valid(const Manifest *manifest) {
     return !manifest->missing && !manifest->syntax.problem_count;
 }
 
+bool unsafe_refused(const Manifest *manifest) {
+    // An invalid manifest has no name or policy. Its own error refuses the build.
+    return manifest->name && !manifest->unsafe_code;
+}
+
 bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
     Syntax *s = &m->syntax;
     const Node *root = parse(s, MANIFEST);
@@ -403,5 +408,11 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
             break;
         }
     }
-    return manifest_valid(m);
+    if (!manifest_valid(m)) {
+        // A file with syntax errors stops checking the program. A well-formed
+        // manifest with invalid entries contributes no package settings.
+        *m = (Manifest){.syntax = *s, .missing = m->missing, .parse_failed = !parsed};
+        return false;
+    }
+    return true;
 }

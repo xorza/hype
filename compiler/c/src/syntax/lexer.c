@@ -1,6 +1,13 @@
 #include "token.h"
 #include <string.h>
 
+enum { PAGE_TOKENS = 512 };
+typedef struct TokenPage TokenPage;
+struct TokenPage {
+    TokenPage *previous;
+    Token tokens[PAGE_TOKENS];
+};
+
 typedef struct Quote Quote;
 struct Quote {
     Quote *outer;
@@ -9,6 +16,9 @@ struct Quote {
 };
 typedef struct {
     Syntax *syntax;
+    Arena scratch;
+    TokenPage *page;
+    size_t count;
     Text text;
     size_t pos;
     Quote *quote;
@@ -25,11 +35,32 @@ static bool pair(const Lexer *l, char a, char b) {
     return current(l) == a && byte(l, l->pos + 1) == b;
 }
 static void error(const Lexer *l, SyntaxError kind, size_t start, size_t end) {
-    diagnose(l->syntax, (Problem){.span = {start, end}, .error = kind});
+    diagnose(l->syntax, (Problem){.span = {(uint32_t)start, (uint32_t)end}, .error = kind});
 }
-static void emit(const Lexer *l, Kind kind, size_t start, size_t end) {
+static void emit(Lexer *l, Kind kind, size_t start, size_t end) {
+    const size_t at = l->count++ % PAGE_TOKENS;
+    if (!at) {
+        TokenPage *page = NEW(&l->scratch, TokenPage, 1);
+        page->previous = l->page;
+        l->page = page;
+    }
+    l->page->tokens[at] =
+        (Token){kind, kind == T_CHAR ? l->character : 0, {(uint32_t)start, (uint32_t)end}};
+}
+
+// The parser keeps pointers into one contiguous array. Only the tokens emitted
+// need to stay live, even for a file of mostly comments or a long literal.
+static void finish(Lexer *l) {
     Syntax *s = l->syntax;
-    s->tokens[s->count++] = (Token){kind, kind == T_CHAR ? l->character : 0, {start, end}};
+    s->count = l->count;
+    s->tokens = NEW(s->arena, Token, s->count);
+    size_t end = s->count;
+    for (const TokenPage *page = l->page; page; page = page->previous) {
+        const size_t start = (end - 1) / PAGE_TOKENS * PAGE_TOKENS;
+        memcpy(&s->tokens[start], page->tokens, (end - start) * sizeof(Token));
+        end = start;
+    }
+    arena_clear(&l->scratch);
 }
 static bool digit(char c) {
     return c >= '0' && c <= '9';
@@ -323,7 +354,7 @@ static bool begin_string(Lexer *l) {
         triple(l, start + count);
         return false;
     }
-    Quote *q = NEW(l->syntax->arena, Quote, 1);
+    Quote *q = NEW(&l->scratch, Quote, 1);
     *q = (Quote){.outer = l->quote, .start = start, .indent = SIZE_MAX};
     l->quote = q;
     ++l->pos;
@@ -519,10 +550,10 @@ static void substitution(Lexer *l) {
 }
 
 void lex(Syntax *s) {
-    Lexer lexer = {.syntax = s, .text = s->file.text};
+    Lexer lexer = {
+        .syntax = s, .text = s->file.text, .scratch = {.exhausted = s->arena->exhausted}};
     Lexer *const l = &lexer;
     const size_t length = l->text.length;
-    s->tokens = NEW(s->arena, Token, length + 1);
     for (size_t i = 0; i < length;) {
         const size_t start = i;
         const uint32_t c = scalar(l->text.data, &i);
@@ -574,13 +605,14 @@ void lex(Syntax *s) {
             }
             cut = true;
         }
-        const Kind last = s->count ? s->tokens[s->count - 1].kind : T_EOF;
+        const Kind last = l->page ? l->page->tokens[(l->count - 1) % PAGE_TOKENS].kind : T_EOF;
         if (nl != SIZE_MAX && (cut || (ends(last) && !continues(l)))) {
             emit(l, T_NL, nl, nl + 1);
         }
         cut = false;
         if (l->pos == length) {
             emit(l, T_EOF, length, length);
+            finish(l);
             return;
         }
         const size_t start = l->pos;

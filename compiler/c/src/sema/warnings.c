@@ -1,0 +1,215 @@
+#include "condition.h"
+#include <string.h>
+
+struct Deprecation {
+    const Token *name;
+    Text message;
+    Span extent;
+    Deprecation *next;
+};
+
+static void remember(Module *m, const Node *n, const Token *name, Text message) {
+    Deprecation *d = NEW(m->syntax.arena, Deprecation, 1);
+    *d = (Deprecation){
+        .name = name, .message = message, .extent = span_of(n), .next = m->scope->deprecated};
+    m->scope->deprecated = d;
+}
+static const Deprecation *lookup(const Module *m, const Token *name) {
+    for (const Deprecation *d = m->scope->deprecated; d; d = d->next) {
+        if (name && name == d->name) {
+            return d;
+        }
+    }
+    return NULL;
+}
+
+static Text message(Syntax *s, const Node *attr) {
+    const Node *value = required(attr, R_VALUE);
+    const Node *arg = child(value, R_ARGS);
+    if (!arg || arg->next || arg->kind != N_STR) {
+        return (Text){0};
+    }
+    Buffer text = {.arena = s->arena};
+    for (const Node *piece = child(arg, R_PIECES); piece; piece = piece->next) {
+        if (piece->kind == N_SUBST) {
+            return (Text){0};
+        }
+        decode_piece(s, piece->first, &text);
+    }
+    size_t i = 0;
+    while (i < text.length) {
+        if (!white_space(scalar(text.data, &i))) {
+            return (Text){text.data, text.length};
+        }
+    }
+    return (Text){0};
+}
+
+bool deprecated_marker(const Syntax *s, const Node *attr) {
+    const Node *v = required(attr, R_VALUE);
+    const Node *name = v->kind == N_CALL ? required(v, R_CALLEE) : v;
+    return name->kind == N_NAME && equals(spelling(s, name->first), "deprecated");
+}
+static bool named(const Node *n, const Node *parent) {
+    if (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED)) {
+        return false;
+    }
+    return n->kind == N_FN || n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_TRAIT ||
+           n->kind == N_EFFECT || n->kind == N_FIELD_DECL || n->kind == N_VARIANT ||
+           n->kind == N_COMPTIME_LET;
+}
+void check_markers(Module *m, const Node *parent, const Node *n) {
+    if (n->kind == N_TEST) {
+        return;
+    }
+    Syntax *s = &m->syntax;
+    const Node *first = NULL;
+    if (n->kind != N_FN) {
+        check_hints(s, n);
+    }
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        if (!deprecated_marker(s, a)) {
+            if ((n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_FIELD_DECL ||
+                 n->kind == N_VARIANT || n->kind == N_FN) &&
+                program_marker(s, a)) {
+                attach_marker(m, n, a);
+                continue;
+            }
+            if (n->kind == N_COMPTIME_LET && !lang_marker(s, a) && !speed_hint(s, a)) {
+                refuse_marker(s, a);
+            }
+            continue;
+        }
+        const Span span = span_of(a);
+        if (!named(n, parent)) {
+            diagnose(s, (Problem){.span = span,
+                                  .text = "`@deprecated` stands on what the package names: a "
+                                          "function, a type, a trait, an effect, a `comptime` "
+                                          "binding of a module, a field or a variant"});
+        } else if (first) {
+            const char *mark = copy_text(s->arena, span_text(s, span));
+            diagnose(s, (Problem){.span = span,
+                                  .text = combine(s->arena, "`", mark, "` is written twice"),
+                                  .note_file = &s->file,
+                                  .note_span = span_of(first),
+                                  .note = "the first is here"});
+        } else {
+            first = a;
+            const Text text = message(s, a);
+            if (!text.length) {
+                diagnose(s,
+                         (Problem){.span = span,
+                                   .text = "`@deprecated` takes one text, which says what to use "
+                                           "and has no `${}`: `@deprecated(\"use `push`\")`"});
+            } else {
+                const Token *name =
+                    n->kind == N_FIELD_DECL ? required(n, R_NAME)->first : token_of(n, R_NAME);
+                remember(m, n, name, text);
+            }
+        }
+    }
+    // A marker can make the fields or variants unreadable until their type is resolved.
+    if (n->kind == N_STRUCT || n->kind == N_ENUM) {
+        return;
+    }
+    for (size_t i = 0; i < n->count; ++i) {
+        const Field field = n->fields[i];
+        if ((field.kind == LIST && field.role != R_ATTRIBUTES) ||
+            (field.kind == CHILD &&
+             (n->kind == N_COMPTIME || n->kind == N_IF || n->kind == N_FOR))) {
+            for (const Node *part = field.value.node; part; part = part->next) {
+                check_markers(m, n, part);
+            }
+        }
+    }
+}
+
+void deprecated_blocks(Module *m) {
+    for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
+        if (n->kind != N_IMPL) {
+            continue;
+        }
+        const Node *ty = required(n, R_TY);
+        const Item *item = path_item(m, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
+        if (item &&
+            (item->node->kind == N_STRUCT || item->node->kind == N_ENUM ||
+             item->node->kind == N_EFFECT) &&
+            lookup(item->module, token_of(item->node, R_NAME))) {
+            remember(m, n, NULL, (Text){0});
+        }
+    }
+}
+static void warn(Module *m, Span at, Text text) {
+    if (!m->scope->package->built) {
+        return;
+    }
+    for (const Deprecation *d = m->scope->deprecated; d; d = d->next) {
+        if (d->extent.start <= at.start && at.end <= d->extent.end) {
+            return;
+        }
+    }
+    Syntax *s = &m->syntax;
+    for (size_t i = 0; i < s->problem_count; ++i) {
+        const Problem *prior = &s->problems[i];
+        if (prior->warning.length && prior->span.start == at.start && prior->span.end == at.end &&
+            prior->warning.length == text.length &&
+            !memcmp(prior->warning.data, text.data, text.length)) {
+            return;
+        }
+    }
+    diagnose(s, (Problem){.span = at, .warning = text});
+}
+void note_use(Module *from, const Token *at, const Module *owner, const Token *name) {
+    const Deprecation *d = lookup(owner, name);
+    if (d) {
+        Buffer text = {.arena = from->syntax.arena};
+        write_string(&text, "`");
+        append(&text, spelling(&owner->syntax, name));
+        write_string(&text, "` is deprecated: ");
+        append(&text, d->message);
+        warn(from, at->span, (Text){text.data, text.length});
+    }
+}
+void warn_unimplemented(Module *m, const Node *call) {
+    static const char text[] = "`not_implemented` is called: a run that comes here ends";
+    warn(m, span_of(call), (Text){text, sizeof(text) - 1});
+}
+static void mark_reads(const Expr *expr) {
+    if (expr->kind == BINDING && expr->value.binding->usage == UNREAD_NAME) {
+        expr->value.binding->usage = READ_NAME;
+    }
+    const Expr *part = expr->first;
+    if (expr->kind == BINARY && expr->value.op == V_ASSIGN && part->kind == BINDING) {
+        part = part->next;
+    }
+    for (; part; part = part->next) {
+        mark_reads(part);
+    }
+    if (expr->kind == ARM && expr->value.arm.guard) {
+        mark_reads(expr->value.arm.guard);
+    }
+}
+void warn_unread_results(Checker *c) {
+    const Binding *first = c->history;
+    while (first && (first->usage != UNREAD_NAME || !is_lang(first->type, LI_RESULT))) {
+        first = first->previous;
+    }
+    if (!first) {
+        return;
+    }
+    mark_reads(c->function->body);
+    for (const Function *f = c->function->first_closure; f; f = f->next_closure) {
+        if (f->body) {
+            mark_reads(f->body);
+        }
+    }
+    for (const Binding *b = first; b; b = b->previous) {
+        if (b->usage == UNREAD_NAME && is_lang(b->type, LI_RESULT) &&
+            equals(spelling(c->syntax, b->at), b->name)) {
+            const char *text =
+                combine(c->arena, "nothing reads the `Result` in `", b->name,
+                        "`, so an error in it is lost: `_` in its place loses it on purpose");
+            warn(c->module, b->at->span, (Text){text, strlen(text)});
+        }
+    }
+}

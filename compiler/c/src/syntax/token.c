@@ -89,8 +89,11 @@ static const char *const symbols[] = {
     [T_CARET] = "^",
 };
 
+Text span_text(const Syntax *s, Span span) {
+    return (Text){s->file.text.data + span.start, span.end - span.start};
+}
 Text spelling(const Syntax *s, const Token *token) {
-    return (Text){s->file.text.data + token->span.start, token->span.end - token->span.start};
+    return span_text(s, token->span);
 }
 
 Kind keyword(Text word) {
@@ -125,6 +128,9 @@ void diagnose(Syntax *s, Problem problem) {
             memcpy(next, s->problems, sizeof(Problem) * s->problem_count);
         }
         s->problems = next;
+    }
+    if (!problem.warning.length) {
+        s->error_count++;
     }
     problem.order = s->problem_count;
     s->problems[s->problem_count++] = problem;
@@ -201,6 +207,8 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
                               "package, and `export` in every one"),
         [ERR_TEST_NAME] = ("a test is named by a text of one line, which is not empty and has no "
                            "`${}` and no `\\`"),
+        [ERR_BENCH_NAME] = ("a bench is named by a text of one line, which is not empty and has no "
+                            "`${}` and no `\\`"),
         [ERR_LIBRARY_NAME] =
             ("a library is named by a text of one line, which is not empty and has "
              "no `${}` and no `\\`"),
@@ -227,6 +235,11 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
             "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
         [ERR_CHAINED_COMPARISON] = "comparisons do not chain: put one of them in parentheses",
         [ERR_LET_MUT] = "a variable is declared by `mut` alone, as `mut n = 1`",
+        [ERR_NAME_WITHOUT_WORD] =
+            "a new name takes a `let` or a `mut`, before it or before the brackets around it",
+        [ERR_SECOND_WORD] =
+            ("this name has its `let` or `mut` already, before the brackets: where only some "
+             "change, each name takes its own and the brackets none"),
         [ERR_ARM_GOES_ON] =
             "an arm ends with a `,`: with none, a line below that starts with `.` goes on with it",
         [ERR_CHAINED_RANGE] = "ranges do not chain: put one of them in parentheses",
@@ -313,6 +326,26 @@ static int by_place(const void *a, const void *b) {
     return (x.end > y.end) - (x.end < y.end);
 }
 
+static bool repeated(const Problem *first, const Problem *issue) {
+    for (const Problem *other = issue; other != first;) {
+        --other;
+        if (other->span.start != issue->span.start || other->span.end != issue->span.end) {
+            break;
+        }
+        if (other->place != issue->place) {
+            continue;
+        }
+        if (issue->text && other->text && !strcmp(issue->text, other->text)) {
+            return true;
+        }
+        if (issue->warning.length && issue->warning.length == other->warning.length &&
+            !memcmp(issue->warning.data, other->warning.data, issue->warning.length)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void report(Syntax *s, Buffer *out) {
     if (!s->problem_count) {
         return;
@@ -320,33 +353,39 @@ void report(Syntax *s, Buffer *out) {
     qsort(s->problems, s->problem_count, sizeof(Problem), by_place);
     Buffer text = {.arena = s->arena};
     for (size_t i = 0; i < s->problem_count; i++) {
+        const Problem *issue = &s->problems[i];
+        if (repeated(s->problems, issue)) {
+            continue;
+        }
         text.length = 0;
-        if (s->problems[i].text) {
+        if (s->problems[i].warning.length) {
+            append(&text, s->problems[i].warning);
+        } else if (s->problems[i].text) {
             write_string(&text, s->problems[i].text);
         } else {
             message(s, s->problems[i], &text);
         }
-        const Problem *issue = &s->problems[i];
         if (issue->place == AT_FILE) {
             write_string(out, s->file.path);
-            write_string(out, ": error: ");
+            write_string(out, issue->warning.length ? ": warning: " : ": error: ");
             append(out, (Text){text.data, text.length});
             repeat(out, '\n', 1);
         } else {
-            render(&s->file, issue->span, "error", (Text){text.data, text.length}, out);
+            render(&s->file, issue->span, issue->warning.length ? "warning" : "error",
+                   (Text){text.data, text.length}, out);
         }
         if (issue->note) {
             const Text note = {issue->note, strlen(issue->note)};
             render(issue->note_file, issue->note_span, "note", note, out);
-            for (size_t j = 0; j < issue->note_count; j++) {
-                const Note next = issue->more_notes[j];
-                if (next.file) {
-                    render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
-                } else {
-                    write_string(out, "note: ");
-                    write_string(out, next.text);
-                    repeat(out, '\n', 1);
-                }
+        }
+        for (size_t j = 0; j < issue->note_count; j++) {
+            const Note next = issue->more_notes[j];
+            if (next.file) {
+                render(next.file, next.span, "note", (Text){next.text, strlen(next.text)}, out);
+            } else {
+                write_string(out, "note: ");
+                write_string(out, next.text);
+                repeat(out, '\n', 1);
             }
         }
     }

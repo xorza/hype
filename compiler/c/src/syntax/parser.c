@@ -140,7 +140,7 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) 
         count = 0;
     }
     Node *node = arena_take(p->s->arena, 1, sizeof(Node) + count * sizeof(Field));
-    *node = (Node){kind, height, start, last, NULL, count};
+    *node = (Node){kind, (uint16_t)height, (uint16_t)count, start, last, NULL};
     if (count) {
         memcpy(node->fields, fields, count * sizeof(Field));
     }
@@ -204,17 +204,17 @@ static void skip_string(Parser *p) {
         bump(p);
     } while (open);
 }
-void recover(Parser *p, Recovery mode) {
+void recover(Parser *p, Recovery mode, Kind close) {
     size_t depth = 0;
     for (;;) {
         const Kind k = peek(p);
         if (k == T_EOF || k == T_BLOCK_LINE || k == T_BLOCK_END) {
             return;
         }
-        if (!depth && (k == T_NL || (mode == SKIP_STATEMENT && statement_start(k)) ||
+        if (!depth && (k == T_NL || k == close || (mode == SKIP_STATEMENT && statement_start(k)) ||
                        (mode == SKIP_BRACE && k == T_COMMA) ||
                        (mode == SKIP_COMMA && (k == T_COMMA || k == T_LC)) ||
-                       (mode == SKIP_SUBST && (k == T_CLOSE || k == T_STR_END)))) {
+                       (mode == SKIP_SUBST && k == T_STR_END))) {
             return;
         }
         if (k == T_STR_START || k == T_BLOCK_START) {
@@ -234,7 +234,7 @@ void recover(Parser *p, Recovery mode) {
     }
 }
 Node *error_line(Parser *p, const Token *start) {
-    recover(p, SKIP_LINE);
+    recover(p, SKIP_LINE, T_EOF);
     return leaf(p, start, N_ERROR);
 }
 static void progress(Parser *p, const Token *before) {
@@ -247,7 +247,7 @@ void end_line(Parser *p, const Token *before) {
     const Kind k = peek(p);
     if (p->at != p->cut_at && k != T_NL && k != T_RC && k != T_EOF) {
         expected(p, EXPECT_LINE_END, T_NL);
-        recover(p, SKIP_STATEMENT);
+        recover(p, SKIP_STATEMENT, T_EOF);
     }
     progress(p, before);
 }
@@ -311,7 +311,7 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
                 } else {
                     expected(p, EXPECT_COMMA_OR, close);
                 }
-                recover(p, SKIP_BRACE);
+                recover(p, SKIP_BRACE, close);
                 eat(p, T_COMMA);
             }
             progress(p, before);
@@ -322,7 +322,7 @@ Node *sequence(Parser *p, Delimiter mode, Kind close, ParseOne one, const Token 
             }
             if (peek(p) != close) {
                 expected(p, EXPECT_COMMA_OR, close);
-                recover(p, SKIP_COMMA);
+                recover(p, SKIP_COMMA, close);
                 if (eat(p, T_COMMA)) {
                     continue;
                 }
