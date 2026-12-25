@@ -6,7 +6,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use fixes.{end_list, impl_at, mut_of, value_at, write_effect, write_fields, write_functions}
+use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
 use rewrite.Rewrite
 use sema.program.Program
 use sema.program.audience.sees
@@ -266,60 +266,4 @@ impl Action {
         let trial = Trial.written(program, name, message.as_str())
         Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
     }
-}
-
-/// Writes the arms that the `match` of what is at `at` lacks after those it has.
-fn write_arms(
-    program: &Program,
-    file: FileId,
-    at: Span,
-    rewrite: &mut Rewrite,
-) -> Result[(), String] {
-    let heap = program.heap
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
-    let record = program.record.as_ref() else { panic("an editor's program has one") }
-    let arms = record.missing_arms.get(Location(file:, span: at)) else {
-        panic("they were offered")
-    }
-    for nth in 0..ast.node_count() {
-        let id = NodeId.new(nth)
-        let (scrutinees:, arms: written) = match ast.node(id) {
-            .Match(scrutinees:, arms:) => (scrutinees: ast.list(scrutinees), arms:),
-            _ => { continue },
-        }
-        if ast.span(text, scrutinees[0]).start() != at.start() {
-            continue
-        }
-        end_list(program, file, ast.list(written), rewrite)
-        mut lines = String.new(heap)
-        for pattern in &arms.patterns {
-            lines.append("${pattern} => not_implemented(),\n")
-        }
-        let close = ast.tokens().get(ast.last_token(id)).start
-        rewrite.put(Span.new(close, close), lines.move())
-        for def in &arms.named {
-            rewrite.name(*def)?
-        }
-        return rewrite.name(not_implemented(program)?)
-    }
-    panic("the check found the match")
-}
-
-/// The function of `core` that stands where something is still to be written, or that this one has none.
-pub fn not_implemented(program: &Program) -> Result[DefId, String] {
-    if program.core is Some(core) {
-        for (key: path, value: module) in &program.package(core).modules {
-            let names = program.paths.get(*path)
-            if names.len() != 1 || program.text(names[0]) != "panic" {
-                continue
-            }
-            for (key: name, value: def) in &program.module(*module).items {
-                if program.text(*name) == "not_implemented" {
-                    return *def
-                }
-            }
-        }
-    }
-    fail String.from(program.heap, "`core` has no `not_implemented` to write")
 }
