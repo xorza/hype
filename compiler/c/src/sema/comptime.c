@@ -717,7 +717,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
     const Function *f = associated_item(c->checked, owner, member);
     return (MemberConstant){.kind = TYPE_OWNER, .owner = owner, .constant = f ? f->constant : NULL};
 }
-const Item *pattern_constant(Checker *c, const Node *n) {
+const Item *qualified_constant(Checker *c, const Node *n) {
     const Item *item = constant_item(c, n);
     if (item) {
         return item;

@@ -363,7 +363,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
         return patterns_alone(p, n);
     }
     if (n->kind == N_FIELD) {
-        const Item *item = pattern_constant(c, n);
+        const Item *item = qualified_constant(c, n);
         if (item) {
             constant_pattern(c, span_of(n), item->module, token_of(item->node, R_NAME)->span);
             return make_expr(c, n, WILD, (Type){.name = "?"}, NULL);

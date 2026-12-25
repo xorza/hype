@@ -226,7 +226,7 @@ struct Record {
     const char *name;
     Generics generics;
     Record *instances;
-    enum { UNREAD, READING, COMPLETE } state;
+    enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
 };
 
 Type primitive(const char *name);

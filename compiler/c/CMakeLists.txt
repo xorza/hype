@@ -103,6 +103,7 @@ add_library(compiler OBJECT
     src/sema/overload.c
     src/sema/intrinsic.c
     src/sema/primitives.c
+    src/sema/layout_order.c
     src/sema/record.c
     src/sema/variant.c
     src/sema/specialize.c

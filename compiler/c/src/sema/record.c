@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "instance.h"
+#include "layout_order.h"
 #include "reflection.h"
 #include "regions.h"
 #include "traits.h"
@@ -83,80 +84,9 @@ static bool member_markers(Syntax *syntax, const Node *member) {
     }
     return valid;
 }
-typedef struct Needed Needed;
-struct Needed {
-    Record *record;
-    const Node *arguments;
-    Needed *next;
-};
-
-static Needed **require_layout(Checker *c, const Node *n, Needed **tail);
-
-static Needed **argument_layouts(Checker *c, Generics g, const Node *arg, Needed **tail) {
-    for (size_t i = 0; arg && i < g.count; ++i, arg = arg->next) {
-        if (g.params[i]->node->kind == N_TYPE_PARAM && !g.params[i]->indirect) {
-            tail = require_layout(c, arg, tail);
-        }
-    }
-    return tail;
-}
-
-// Only order declarations here. Reading the field checks the path, its visibility and its
-// arguments.
-static Record *field_record(Checker *c, const Node *base) {
-    if (base->kind != N_NAME && (base->kind != N_FIELD || required(base, R_BASE)->kind != N_NAME)) {
-        return NULL;
-    }
-    const ArenaMark mark = arena_mark(c->arena);
-    const char *name = copy_text(c->arena, spelling(c->syntax, base->first));
-    const Item *item = parameter_named(c->generics, name) ? NULL : item_named(c->module, name);
-    if (base->kind == N_FIELD) {
-        if (item && item->node && item->node->kind == N_FILE) {
-            const char *member = copy_text(c->arena, spelling(c->syntax, token_of(base, R_NAME)));
-            item = item_named(item->module, member);
-        } else {
-            item = NULL;
-        }
-    }
-    arena_rewind(c->arena, mark);
-    if (item && item->node && (item->node->kind == N_STRUCT || item->node->kind == N_ENUM)) {
-        return item->value.record;
-    }
-    return NULL;
-}
-static Needed **require_layout(Checker *c, const Node *n, Needed **tail) {
-    while (n->kind == N_PAREN) {
-        n = required(n, R_INNER);
-    }
-    if (n->kind == N_TUPLE) {
-        for (const Node *field = child(n, R_FIELDS); field; field = field->next) {
-            if (field->kind == N_LABELED) {
-                tail = require_layout(c, required(field, R_VALUE), tail);
-            }
-        }
-        return tail;
-    }
-    const Node *base = n->kind == N_BRACKET ? required(n, R_BASE) : n;
-    const Node *args = n->kind == N_BRACKET ? child(n, R_ARGS) : NULL;
-    if (args && base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Array")) {
-        return require_layout(c, args, tail);
-    }
-    Record *record = field_record(c, base);
-    if (!record || record->state == READING) {
-        return tail;
-    }
-    if (record->state == COMPLETE) {
-        return argument_layouts(c, record->generics, args, tail);
-    }
-    Needed *need = NEW(c->arena, Needed, 1);
-    *need = (Needed){.record = record, .arguments = args};
-    *tail = need;
-    return &need->next;
-}
-
 typedef struct FieldRequest FieldRequest;
 struct FieldRequest {
-    Needed *needed;
+    LayoutNeed *needed;
     Member *member;
     Tag exposure;
     FieldRequest *next;
@@ -270,10 +200,7 @@ static void read_fields(Declaration *declaration, Variant *variant, const Node *
         Member *member = &record->members[i];
         *member =
             (Member){.name = name, .at = token, .declaration = d, .index = i, .variant = variant};
-        Needed *needed = NULL;
-        if (!record->derived) {
-            (void)require_layout(c, c->field, &needed);
-        }
+        LayoutNeed *needed = record->derived ? NULL : field_layouts(c);
         if (needed) {
             FieldRequest *request = NEW(c->arena, FieldRequest, 1);
             *request = (FieldRequest){.needed = needed, .member = member, .exposure = c->exposure};
@@ -572,18 +499,11 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
             continue;
         }
         Checker *inner = &top->checker;
-        Needed *need = request->needed;
-        if (need) {
-            if (need->record->state == UNREAD) {
-                Declaration *nested = NEW(c->arena, Declaration, 1);
-                start_declaration(nested, top, c, need->record);
-                top = nested;
-            } else {
-                // Only the fields of the generic declaration say which arguments it holds by value.
-                Needed **tail = argument_layouts(inner, need->record->generics, need->arguments,
-                                                 &request->needed);
-                *tail = need->next;
-            }
+        Record *next = next_layout(top->record, &request->needed);
+        if (next) {
+            Declaration *nested = NEW(c->arena, Declaration, 1);
+            start_declaration(nested, top, c, next);
+            top = nested;
             continue;
         }
         inner->exposure = request->exposure;

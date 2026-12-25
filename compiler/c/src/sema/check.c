@@ -7,6 +7,7 @@
 #include "float.h"
 #include "inference.h"
 #include "instance.h"
+#include "layout_order.h"
 #include "names.h"
 #include "reflection.h"
 #include "regions.h"
@@ -2802,6 +2803,7 @@ bool check(Checked *checked) {
     checked->constants.arena = c->arena;
     resolve(checked);
     read_conditions(checked);
+    size_t records = 0;
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->syntax = &m->syntax;
@@ -2809,6 +2811,7 @@ bool check(Checked *checked) {
             for (Item *item = m->scope->first; item; item = item->next) {
                 if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
                     Record *r = item->value.record;
+                    ++records;
                     r->generics = parameters(c, (Generics){0}, item->node);
                     r->name = instance_name(c->arena, item->name, r->generics);
                 } else if (item->node->kind == N_TRAIT || item->node->kind == N_EFFECT) {
@@ -2851,18 +2854,7 @@ bool check(Checked *checked) {
             checked->drop_in_place = drop;
         }
     }
-    // As in the reference's settle_values, concrete layouts need the constants of their
-    // fields before the remaining generic declarations do.
-    for (Package *p = program->first; p; p = p->following) {
-        for (Module *m = p->modules; m; m = m->next) {
-            for (Item *item = m->scope->first; item; item = item->next) {
-                if ((item->node->kind == N_STRUCT || item->node->kind == N_ENUM) &&
-                    !item->value.record->generics.count) {
-                    (void)declared_type(c, item, item->node);
-                }
-            }
-        }
-    }
+    concrete_layouts(c, records);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->syntax = &m->syntax;
