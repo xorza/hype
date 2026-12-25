@@ -185,6 +185,7 @@ impl Writer {
             },
             // What another thread did before is seen after an atomic operation.
             .Hidden(..) |
+            .EvenTiming(..) |
             .AtomicLoad(..) |
             .AtomicStore(..) |
             .AtomicSwap(..) |

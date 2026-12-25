@@ -1,0 +1,35 @@
+//! The functions of `core` that a backend may have instructions for.
+
+use core.cmp.Eq
+use core.marker.Copy
+use program.vector_intrinsic.VectorIntrinsic
+
+/// A function of `core` marked `@intrinsic` that has a body, which says what it gives: a backend may write
+/// instructions in place of a call of it.
+@derive(Copy, Eq)
+export enum BodiedIntrinsic {
+    /// Of `core.simd`.
+    Vector(intrinsic: VectorIntrinsic),
+    /// `fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64)` of `core.number`: the product.
+    MulWide,
+    /// `fn hidden_address(at: *mut u8) -> *mut u8` of `core.mem`: `at`, of which the backend knows nothing,
+    /// nor of what is there: whoever reads it may find anything. No safety rests on it.
+    HiddenAddress,
+    /// `fn set_even_timing(is_on: bool) -> bool` of `core.timing`: whether the thread's instructions took the
+    /// same time for all data, as they do from now on where `is_on`.
+    SetEvenTiming,
+}
+
+impl BodiedIntrinsic {
+    pub fn find(name: &Str) -> Option[Self] {
+        Some(match name {
+            "mul_wide" => BodiedIntrinsic.MulWide,
+            "hidden_address" => BodiedIntrinsic.HiddenAddress,
+            "set_even_timing" => BodiedIntrinsic.SetEvenTiming,
+            _ => match VectorIntrinsic.find(name) {
+                Some(vector) => BodiedIntrinsic.Vector(vector),
+                None => return None,
+            },
+        })
+    }
+}

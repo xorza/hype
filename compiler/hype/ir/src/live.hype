@@ -139,6 +139,7 @@ export fn has_effect(function: &Function, op: Op) -> bool {
         .Copy(..) |
         // It counts as read and written.
         .Hidden(..) |
+        .EvenTiming(..) |
         // It is ordered with what other threads do.
         .AtomicLoad(..) |
         .AtomicStore(..) |
@@ -146,7 +147,8 @@ export fn has_effect(function: &Function, op: Op) -> bool {
         .AtomicCompareSwap(..) |
         .Check(..) |
         .Call(..) |
-        // A row after its call.
+        // A row after its call or product.
+        .MulWide(..) |
         .Given(..) |
         .Syscall(..) => true,
         _ => false,

@@ -1,7 +1,7 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
-use build.{float, vector}
+use build.{bodied, float}
 use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use c_rules.{CRules, Way, words}
 use collections.id.{Id, NO_RUN, Run}
@@ -765,8 +765,8 @@ impl Building {
         Test(cond: Cond.BelowEq, lhs: others, rhs: nth)
     }
 
-    /// Writes a reference of two words to a place.
-    fn write_pair(self: &mut Self, to: Place, first: ValueId, second: ValueId) {
+    /// Writes a value of two words to a place, as a reference or a pair of numbers is.
+    pub fn write_pair(self: &mut Self, to: Place, first: ValueId, second: ValueId) {
         let to = self.place(to)
         self.store_at(to.base, to.offset, Access.Word, first)
         self.store_at(to.base, to.offset + PAIR_SECOND, Access.Word, second)
@@ -1329,7 +1329,7 @@ impl Building {
                 (callee: Callee.Pointer(function:, ty:), state: None)
             },
             .Instance(called) => match program.intrinsic_of(called) {
-                None => if vector.call(self, called, args, dest) {
+                None => if bodied.call(self, called, args, dest) {
                     return Ok(())
                 } else if program.is_extern(called) {
                     let def = program.instances[called].def
@@ -1450,10 +1450,6 @@ impl Building {
                 return Ok(true)
             },
             .CurrentTask => TASK,
-            .HiddenAddress => {
-                let at = self.scalar(args[0]).value
-                self.push(Op.Hidden(at), Class.Word)
-            },
             .AtomicLoad => {
                 let at = self.scalar(args[0]).value
                 self.push(Op.AtomicLoad(at), Class.Word)

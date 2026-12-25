@@ -1,10 +1,9 @@
-//! The functions of `core` a backend may have an instruction for.
+//! The functions of `core.simd` that a backend may have an instruction for.
 
 use core.cmp.Eq
 use core.marker.Copy
 
-/// A function of `core` over a `Simd` marked `@intrinsic`, whose body says what it gives: a backend may
-/// write instructions in place of a call of it.
+/// One of the [functions with a body](program.bodied_intrinsic.BodiedIntrinsic), over a `Simd`.
 @derive(Copy, Eq)
 export enum VectorIntrinsic {
     Filled,

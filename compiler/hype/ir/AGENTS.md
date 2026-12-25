@@ -33,6 +33,16 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   branch to a block that panics, two more blocks for each `a + b`, which every step walks.
 - **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
   form have one result each. Refused: a run of results for each instruction, an index more to every use.
+- **The product of two words in 128 bits is one instruction on x86-64, `MulWide`, whose halves are `Given` too, and two on aarch64**, as
+  [Go](https://github.com/golang/go/blob/master/src/cmd/compile/internal/ssa/_gen/ARM64.rules) has it, since `mul` gives both and `umulh` one. Refused: `MulHigh`
+  on both, a second product on x86-64, which has one unit for them.
+- **No branch and no address is made of `wrapping_` arithmetic, `& | ^`, a shift by a constant, `mul_wide`, an operation of `Simd` that is an instruction or a comparison kept as
+  a value**, a promise to code that keeps a secret, held by `a_secret_is_branched_by_nowhere`, which reads the machine code of a choice, a comparison, a sum
+  and a swap on both processors. `+`, `-`, `*`, `from` and a shift by an unknown count end in a jump to a panic, and `if`, `&&`, `||`, `==` of slices, an index
+  and `/` are what they say, so such code has none of them.
+- **A function that sets `EvenTiming` stays a call**, as what is computed between two of them could be computed before the first in a caller. On Linux the
+  processor is asked each time by `mrs`, which the kernel [answers](https://www.kernel.org/doc/html/latest/arch/arm64/cpu-feature-registers.html) in 0.2 µs. Refused:
+  what it says kept from the start, one more word of the runtime.
 - **A `Simd` is taken apart into values of a register's size as the form is built**, 32 bytes on x86-64 and 16 on aarch64, so nothing after
   knows one that is larger. Refused: a value of any size that `codegen` splits, by which a value is in several registers.
 - **An operation of `Simd` is one instruction of the form where the target has instructions for it, and else the call of its body in

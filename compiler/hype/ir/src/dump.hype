@@ -213,6 +213,21 @@ impl Dump {
                 self.pair(to, from)
             },
             .Hidden(at) => self.unary("Hidden", at),
+            .EvenTiming(is_on:, by:) => {
+                let name = match by {
+                    .Asked => "EvenTiming[asked]",
+                    .WithBarrier => "EvenTiming[barrier]",
+                }
+                self.unary(name, is_on)
+            },
+            .MulWide(lhs:, rhs:) => {
+                self.out.append("MulWide(")
+                self.pair(lhs, rhs)
+            },
+            .MulHigh(lhs:, rhs:) => {
+                self.out.append("MulHigh(")
+                self.pair(lhs, rhs)
+            },
             .AtomicLoad(at) => self.unary("AtomicLoad", at),
             .AtomicStore(at:, value:) => {
                 self.out.append("AtomicStore(")

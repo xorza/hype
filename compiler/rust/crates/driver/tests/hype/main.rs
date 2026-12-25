@@ -31,6 +31,7 @@ mod random_program;
 mod releases;
 mod run;
 mod run_and_test;
+mod secrets;
 mod self_hosted;
 
 use host::{HOST, TARGETS, executable, executable_name, mark};

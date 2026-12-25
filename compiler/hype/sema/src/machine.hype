@@ -1149,11 +1149,6 @@ impl Machine {
                 }
                 self.memory.copy(from, to, size)
             },
-            .HiddenAddress => {
-                let at = self.pointer(program, mir, locals, args[0])?
-                let to = self.place(program, mir, locals, dest)?
-                self.memory.write_pointer(to.at, at)
-            },
             .RandomWord => {
                 let to = self.place(program, mir, locals, dest)?
                 self.memory.write(to.at, 8, FIXED_WORD)

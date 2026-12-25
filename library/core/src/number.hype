@@ -77,6 +77,28 @@ impl[T: Copy + Neg + Ord] T {
     }
 }
 
+@lang(integer)
+impl[T: Copy] T {
+    /// The product of two `u64`, which has up to 128 bits: `high` is how often 2^64 goes into it, and `low`
+    /// what remains. It takes the same time for all numbers.
+    export fn mul_wide(self: Self, by: T) -> (high: u64, low: u64) {
+        comptime HELD: () = assert(T.name == "u64")
+        HELD
+        mul_wide(u64.from(self), u64.from(by))
+    }
+}
+
+@intrinsic
+fn mul_wide(a: u64, b: u64) -> (high: u64, low: u64) {
+    let half = 0xffff_ffff_u64
+    let (a_high:, a_low:) = (a_high: a >> 32, a_low: a & half)
+    let (b_high:, b_low:) = (b_high: b >> 32, b_low: b & half)
+    // Each is a product of two numbers below 2^32, and at the most two numbers below 2^32 more.
+    let middle = a_high * b_low + (a_low * b_low >> 32)
+    let other = a_low * b_high + (middle & half)
+    (high: a_high * b_high + (middle >> 32) + (other >> 32), low: a.wrapping_mul(b))
+}
+
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
 /// case, with no sign.
 export fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {

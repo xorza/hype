@@ -3,11 +3,7 @@ name = "corpus.hidden"
 unsafe = true
 //- main
 // An address that is hidden: nothing is known of it, nor of what is there after.
-@intrinsic
-fn hidden_address(at: *mut u8) -> *mut u8
-
-@intrinsic
-fn forget[T](value: T)
+use core.mem.{forget, hidden_address}
 
 @inline
 fn hidden[T](value: T) -> T {

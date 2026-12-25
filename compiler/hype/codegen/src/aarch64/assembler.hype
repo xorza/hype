@@ -1,8 +1,9 @@
 //! aarch64: what its instructions ask of the registers, and the instructions of each step.
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, IMM_END, ImmOp, Inst,
-    LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END,
+    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov,
+    sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux, write_main}
@@ -22,7 +23,7 @@ use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst
-use ir.inst.{Access, Class, Op, Test, ValueId}
+use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
@@ -411,7 +412,12 @@ impl Machine for A64Assembler {
             .Load(access:, from:) => self.load_from(access, from, places, result),
             .Store(access:, to:, ..) => self.store_to(access, to, places),
             .Copy(size:, ..) => self.copy(places[0], places[1], size),
+            .MulHigh(..) => {
+                self.arith(BinaryOp.Umulh, given(result), word(places[0]), word(places[1]))
+            },
+            .MulWide(..) => panic("the halves are two instructions"),
             .Hidden(..) => self.push(mov(given(result), word(places[0]))),
+            .EvenTiming(by:, ..) => self.set_even_timing(given(result), word(places[0]), by),
             .AtomicLoad(..) => self.push(Inst.Ldar(rt: given(result), base: word(places[0]))),
             .AtomicStore(..) => {
                 self.push(Inst.Stlr(rt: word(places[1]), base: word(places[0])))
@@ -1030,6 +1036,40 @@ impl A64Assembler {
             .BitOr => self.logical(LogicalOp.Orr, rd, lhs, rhs),
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => panic("a comparison is a test"),
         }
+    }
+
+    /// Leaves in `was` whether instructions took the same time for all data, and has them do as `is_on` says.
+    fn set_even_timing(self: &mut Self, was: Reg, is_on: Reg, by: EvenTiming) {
+        let done = self.code.label()
+        // A shift to the left.
+        self.push(
+            Inst.Bitfield(
+                extension: Extension.Zero,
+                rd: TEMP2,
+                rn: is_on,
+                immr: 64 - DIT_BIT,
+                imms: 63 - DIT_BIT,
+            ),
+        )
+        if by == EvenTiming.Asked {
+            self.push(Inst.ReadSystem(rt: TEMP, from: SystemReg.Features))
+            self.field(was, TEMP, HAS_DIT_BIT, 4)
+            self.branch_when(When.Zero(is_zero: true, reg: was), done)
+        }
+        self.push(Inst.ReadSystem(rt: TEMP, from: SystemReg.Dit))
+        self.field(was, TEMP, DIT_BIT, 1)
+        self.push(Inst.WriteSystem(to: SystemReg.Dit, rt: TEMP2))
+        if by == EvenTiming.WithBarrier {
+            self.push(Inst.Dsb)
+            self.push(Inst.Isb)
+        }
+        self.code.bind(done)
+    }
+
+    /// The `count` bits of `from` from the bit `first` on, the rest zero.
+    fn field(self: &mut Self, to: Reg, from: Reg, first: u64, count: u64) {
+        let imms = first + count - 1
+        self.push(Inst.Bitfield(extension: Extension.Zero, rd: to, rn: from, immr: first, imms:))
     }
 
     fn multiply(self: &mut Self, ty: IntType, rd: Reg, lhs: Reg, rhs: Reg, site: &mut Site) {

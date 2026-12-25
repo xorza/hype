@@ -2,7 +2,7 @@
 
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, ImmOp, Inst, LogicalOp, Mask,
-    MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X16, X2, X9, ZR}
 use core.panic.{assert, panic}
@@ -337,6 +337,15 @@ test "a word changes at once" {
     encodes(Inst.Swpal(rs: LR, rt: ZR, base: SP), 0xf8fe_83ff)
     encodes(Inst.Casal(rs: X1, rt: X2, base: X16), 0xc8e1_fe02)
     encodes(Inst.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
+}
+
+test "a register of the system is read and written" {
+    // The words of LLVM's assembler.
+    encodes(Inst.ReadSystem(rt: X0, from: SystemReg.Dit), 0xd53b_42a0)
+    encodes(Inst.ReadSystem(rt: X9, from: SystemReg.Features), 0xd538_0409)
+    encodes(Inst.WriteSystem(to: SystemReg.Dit, rt: X16), 0xd51b_42b0)
+    encodes(Inst.Dsb, 0xd503_379f)
+    encodes(Inst.Isb, 0xd503_3fdf)
 }
 
 fn logical(op: LogicalOp, rd: Reg, rn: Reg, bits: u64) -> Inst {

@@ -1,6 +1,3 @@
 src/main.hype:2:8: error: what times a bench is made by the item marked `@lang(bench_of)`, which no package of the program declares
 bench "is timed by nobody" { }
        ^^^^^^^^^^^^^^^^^^
-src/main.hype:7:4: error: the compiler supplies `hidden_address` as `fn hidden_address(at: *mut u8) -> *mut u8`
-fn hidden_address(at: *u8) -> *mut u8
-   ^^^^^^^^^^^^^^

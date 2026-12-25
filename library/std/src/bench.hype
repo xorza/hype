@@ -4,7 +4,7 @@ use clock.{Clock, Duration, Instant, SystemClock}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.forget
+use core.mem.{forget, hidden_address}
 use core.panic.assert
 use core.string.String
 use core.sync.Atomic
@@ -81,10 +81,6 @@ export fn hidden[T](value: T) -> T {
     forget(value.move())
     given.move()
 }
-
-/// `at`, of which the backend knows nothing, nor of what is there.
-@intrinsic
-fn hidden_address(at: *mut u8) -> *mut u8
 
 /// What a run took, all its calls together.
 @derive(Copy)

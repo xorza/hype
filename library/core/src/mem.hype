@@ -13,6 +13,22 @@ export fn align_of[@must_close T]() -> usize
 @intrinsic
 export fn forget[T](value: T)
 
+/// `at`, of which the compiler knows nothing, nor of what is there: it may have been read and written. For
+/// what the compiler is not to leave out; no safety may rest on it.
+@intrinsic
+export fn hidden_address(at: *mut u8) -> *mut u8 {
+    at
+}
+
+/// Makes each byte zero, also where nothing reads them after, as of a key that is not needed any more. A
+/// copy that was made of them stays, as a value leaves one where it moves from or is in a register.
+export fn wipe(bytes: &mut [u8]) {
+    for byte in &mut *bytes {
+        *byte = 0
+    }
+    hidden_address(bytes.as_mut_ptr()).drop()
+}
+
 /// Puts `value` at `at` and gives what was there.
 export fn replace[@must_close T](at: &mut T, value: T) -> T {
     let at: *mut T = at

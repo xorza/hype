@@ -6,6 +6,7 @@ use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.option_inner
 use program.audience.audience_of_member
+use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
@@ -26,7 +27,6 @@ use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects}
-use program.vector_intrinsic.VectorIntrinsic
 use resolve.{Resolver, SelfOf}
 use resolve.adts.is_c_field
 use resolve.borrowed_from.{
@@ -295,8 +295,8 @@ pub(parent) fn intrinsic(
     }
     let package = resolver.program.modules[resolver.module].package
     if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
-        if VectorIntrinsic.find(name) is Some(vector) {
-            resolver.program.vector_intrinsics.insert(def, vector).drop()
+        if BodiedIntrinsic.find(name) is Some(bodied) {
+            resolver.program.bodied_intrinsics.insert(def, bodied).drop()
         }
         return Ok(())
     }
@@ -535,9 +535,6 @@ pub(parent) fn intrinsic(
                 params.is_empty() &&
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
-        },
-        .HiddenAddress, None => {
-            generics.is_empty() && params == &[bytes] && ret == bytes && safety == Safety.Safe
         },
         .AtomicLoad, None => {
             generics.is_empty() && params == &[word_ptr] && ret == word && safety == Safety.Unsafe

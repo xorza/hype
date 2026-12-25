@@ -8,6 +8,29 @@ use ir.inst
 use reg.{FpReg, Reg}
 use width.Width
 
+/// A register of the system that code reads or writes.
+@derive(Copy, Eq)
+pub(parent) enum SystemReg {
+    /// Whether instructions take the same time for all data: its bit [`DIT_BIT`].
+    Dit,
+    /// What the processor has, whose four bits from [`HAS_DIT_BIT`] on are not zero where that is `Dit`. Linux
+    /// [gives it to programs](https://www.kernel.org/doc/html/latest/arch/arm64/cpu-feature-registers.html).
+    Features,
+}
+
+pub(parent) comptime DIT_BIT: u64 = 24
+
+pub(parent) comptime HAS_DIT_BIT: u64 = 48
+
+impl SystemReg {
+    fn field(self: Self) -> u64 {
+        match self {
+            .Dit => 0xb_42a0,
+            .Features => 0x8_0400,
+        }
+    }
+}
+
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise.
 @derive(Copy, Eq)
@@ -89,6 +112,12 @@ pub(parent) enum Inst {
     Adrp(rd: Reg),
     /// `svc #0`: a system call.
     Svc,
+    /// `mrs`: a register of the system, one of [`SystemReg`], to a general one, and `msr`, the other way.
+    ReadSystem(rt: Reg, from: SystemReg),
+    WriteSystem(to: SystemReg, rt: Reg),
+    /// `dsb nsh` and `isb`: what comes after is done as all before it says.
+    Dsb,
+    Isb,
     /// `fmov` of a general register's bits to a floating-point one.
     FmovToFp(size: FloatSize, rd: FpReg, rn: Reg),
     /// `fmov` of a floating-point register's bits to a general one, the rest of it zero.
@@ -605,6 +634,10 @@ impl Inst {
             .Udf => 0,
             .Adrp(rd) => 0x9000_0000 | or_zr(rd),
             .Svc => 0xd400_0001,
+            .ReadSystem(rt:, from:) => 0xd530_0000 | from.field() | or_zr(rt),
+            .WriteSystem(to:, rt:) => 0xd510_0000 | to.field() | or_zr(rt),
+            .Dsb => 0xd503_379f,
+            .Isb => 0xd503_3fdf,
             .FmovToFp(size:, rd:, rn:) => {
                 let word: u64 = match size {
                     .S => 0x1e27_0000,

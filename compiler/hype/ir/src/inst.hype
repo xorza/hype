@@ -116,6 +116,9 @@ export enum Op {
     /// The address itself, of which nothing is known, nor of what is there: who hides it may have written
     /// anything.
     Hidden(at: ValueId),
+    /// Whether the thread's instructions took the same time for all data, as they do from here on where `is_on`.
+    /// It counts as written memory.
+    EvenTiming(is_on: ValueId, by: EvenTiming),
     /// The word at an address, read at once. It and the two after it run in one order for every
     /// thread.
     AtomicLoad(at: ValueId),
@@ -129,11 +132,24 @@ export enum Op {
     Check(test: Test, kind: PanicKind),
     /// A call, whose results are the instructions after it.
     Call(callee: Callee, args: Run),
-    /// What a call gives, by its position among its results.
+    /// The product of two words, whose lower half and then the upper are the instructions after it.
+    MulWide(lhs: ValueId, rhs: ValueId),
+    /// The upper half of the product of two words.
+    MulHigh(lhs: ValueId, rhs: ValueId),
+    /// What a call gives, or a `MulWide`, by its position among its results.
     Given(call: ValueId, nth: u32),
     /// A system call of Linux: its number, then its words. Where there is a function to run, the
     /// call starts a thread or a child, which runs it.
     Syscall(args: Run, run: Option[InstanceId]),
+}
+
+/// How aarch64 is told that instructions are to take the same time for all data.
+@derive(Copy, Eq, Hash)
+export enum EvenTiming {
+    /// The processor is asked first, as one before ARMv8.4 has no such bit: it gives `false` then.
+    Asked,
+    /// Each has it, and [Apple's](https://github.com/golang/go/issues/77776) goes by it after a barrier alone.
+    WithBarrier,
 }
 
 /// The function a call runs.
@@ -549,6 +565,7 @@ impl Op {
             .Narrowed(low: value, high: None) |
             .LaneBits(mask: value, ..) |
             .Hidden(value) |
+            .EvenTiming(is_on: value, ..) |
             .AtomicLoad(value) => Operands.one(value),
             .Load(from:, ..) => Operands.address(from),
             .Store(to:, value:, ..) => {
@@ -556,6 +573,7 @@ impl Op {
                 operands.push(value)
                 operands
             },
+            .MulWide(lhs:, rhs:) | .MulHigh(lhs:, rhs:) => Operands.two(lhs, rhs),
             .Copy(to:, from:, ..) => Operands.two(to, from),
             .AtomicStore(at:, value:) | .AtomicSwap(at:, new: value) => Operands.two(at, value),
             .AtomicCompareSwap(at:, old:, new:) => Operands.three(at, old, new),
@@ -613,7 +631,10 @@ impl Op {
                 Op.Store(access:, to: to.by(now), value: now(value))
             },
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
+            .MulWide(lhs:, rhs:) => Op.MulWide(lhs: now(lhs), rhs: now(rhs)),
+            .MulHigh(lhs:, rhs:) => Op.MulHigh(lhs: now(lhs), rhs: now(rhs)),
             .Hidden(at) => Op.Hidden(now(at)),
+            .EvenTiming(is_on:, by:) => Op.EvenTiming(is_on: now(is_on), by:),
             .AtomicLoad(at) => Op.AtomicLoad(now(at)),
             .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
             .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),

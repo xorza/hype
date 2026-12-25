@@ -15,10 +15,15 @@ use vectors.{Vectors, vectors}
 /// The bytes of the smallest register.
 comptime LEAST = 16_u64
 
-/// Builds a call of `called` where the compiler has instructions for it: whether it does.
-pub(parent) fn call(b: &mut Building, called: InstanceId, args: &[Operand], dest: Place) -> bool {
+/// Builds a call of `called`, which `intrinsic` is, where the compiler has instructions for it: whether it does.
+pub(parent) fn call(
+    b: &mut Building,
+    intrinsic: VectorIntrinsic,
+    called: InstanceId,
+    args: &[Operand],
+    dest: Place,
+) -> bool {
     let program = b.program
-    let intrinsic = program.vector_intrinsic_of(called) else { return false }
     let types = program.signature_types(called)
     let of = if intrinsic is .Filled { types.ret } else { types.params[0] }
     let from = vectors(program, of) else { return false }

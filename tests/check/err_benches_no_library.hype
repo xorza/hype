@@ -6,6 +6,3 @@ unsafe = true
 bench "is timed by nobody" { }
 
 bench "nor is this" { }
-
-@intrinsic
-fn hidden_address(at: *u8) -> *mut u8
