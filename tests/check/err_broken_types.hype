@@ -88,6 +88,16 @@ fn from_log(log: Log, side: Side) {
     let Side.Left(n) = side.move()
     file.close()
 }
+
+struct View { text: &Missing }
+fn made(text: &Str) -> View { View(text:) }
+
+fn invalid(pair: (a: i32, b: Missing)) -> (a: i32, b: i32) {
+    let (a: b, b: a) = pair
+    (a:, b:)
+}
+fn call() { invalid((a: 1, b: 2)).drop() }
+
 //- package
 name = "hype.core"
 unsafe = true

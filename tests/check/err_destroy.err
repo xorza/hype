@@ -34,3 +34,6 @@ src/main.hype:62:9: error: `x` is lent, and the loan is still used: this assigns
 src/main.hype:61:22: note: lent here
     let w = Watch(r: &x)
                      ^^
+src/main.hype:83:33: error: `Missing` is not declared
+fn incomplete(h: Holder, other: Missing) {
+                                ^^^^^^^

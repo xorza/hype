@@ -61,3 +61,18 @@ fn arguments(f: &fn(i32)) {
 impl[T] Self[T] { }
 
 fn unknown_type() { Missing[i32, u32].make() }
+
+fn value() -> i32 { 1 }
+
+fn invalid(f: Missing) { }
+
+fn wrongly_named(i32: i32) {
+    let closure: bool = value.move()
+    let b = i32.move()
+    let c = value[u8].go(absent)
+    let d = |arg| Unknown
+    let u8 = 4_i32
+    u8.drop()
+    invalid(|n| absent)
+    let copy = |u16: u16| u16.move()
+}

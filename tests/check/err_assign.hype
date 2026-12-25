@@ -23,3 +23,12 @@ fn assign(count: i32, mut total: i32) {
     (q.y) = 9
     assign = 10_i32
 }
+
+struct Broken { x: Missing }
+fn broken() -> Broken { loop { } }
+fn broken_field() {
+    let p = broken()
+    p.x = 5
+    broken().x = 7
+    p.absent = 9
+}

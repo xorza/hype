@@ -52,6 +52,8 @@ struct Held { fake: Fake }
 comptime ALIAS = Fake
 
 // A condition is a `bool` that is known as the program is compiled.
+@when(test.move()) fn moved_word() { }
+@when(bench == true) fn compared_word() { }
 @when(missing) fn a() { }
 @when(16) fn b() { }
 @when(divide(1, 0) == 1) fn c() { }

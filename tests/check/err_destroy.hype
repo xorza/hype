@@ -82,3 +82,7 @@ fn ended() {
 }
 
 fn main() { }
+
+fn incomplete(h: Holder, other: Missing) {
+    let guard = h.guard.move()
+}

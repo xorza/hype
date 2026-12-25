@@ -244,3 +244,6 @@ src/main.hype:312:5: error: `xs[a].first` is lent, and the loan is still used: t
 src/main.hype:311:16: note: lent here
     let held = &xs[a].first
                ^^^^^^^^^^^^
+src/main.hype:318:5: error: `missing` is not declared
+    missing()
+    ^^^^^^^

@@ -160,3 +160,36 @@ export trait Ord: Eq {
 src/main.hype:162:19: error: expected a closure, found an integer
     if compared < 1 { }
                   ^
+src/main.hype:165:14: error: `Missing` is not declared
+fn broken(n: Missing) -> i32 { n }
+             ^^^^^^^
+src/main.hype:168:21: error: a `fn` takes no closure and gives none, as each is of a type of its own: a `Box[fn]` holds any
+    let made = call(|| |y: i32| absent)
+                    ^^^^^^^^^^^^^^^^^^
+src/main.hype:168:33: error: `absent` is not declared
+    let made = call(|| |y: i32| absent)
+                                ^^^^^^
+src/main.hype:171:9: error: this value is not used: `.drop()` discards it
+        x
+        ^
+src/main.hype:174:10: error: expected `fn(i32) -> i32 + Send`, found `fn(i32)`
+    sent(&say)
+         ^^^^
+src/main.hype:174:10: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+    sent(&say)
+         ^^^^
+src/main.hype:175:5: error: a closure that uses `Log` does not implement `Send`: an operation of the effect changes what implements it
+    need(&say)
+    ^^^^^^^^^^
+src/main.hype:21:12: note: required by this bound
+fn need[T: Send](x: &T) { }
+           ^^^^
+src/main.hype:176:11: error: expected `fn(i32) -> i32`, found `fn({error}) -> i32`
+    apply(broken).drop()
+          ^^^^^^
+src/main.hype:180:18: error: `Missing` is not declared
+    let a = |hp: Missing| hp
+                 ^^^^^^^
+src/main.hype:183:32: error: `absent` is not declared
+    let wrong = move |n: bool| absent
+                               ^^^^^^

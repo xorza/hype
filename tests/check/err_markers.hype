@@ -34,6 +34,7 @@ enum Marked {
     @skip C,
     D(@skip a: i32),
 }
+fn invalid_variant() -> Marked { Marked.B(1) }
 enum Asked { @Skip Named, Bare(a: i32) }
 fn asks_variants[T]() {
     comptime for v in T.variants {
@@ -83,3 +84,6 @@ enum Choice { A, B }
 @derive(Same)
 struct Pair[T] { a: T, b: Opaque }
 fn uses_pair(p: &Pair[i32]) { let is_same = p.same(p) }
+
+@Str(name)
+fn primitive_marker() { }

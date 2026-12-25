@@ -22,4 +22,7 @@ fn main() {
     true.x.drop()
     1.x.drop()
     (loop { }).x.drop()
+    Twice(1, true).drop()
+    number(..)
+    true() = p
 }

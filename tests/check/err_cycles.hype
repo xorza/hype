@@ -19,3 +19,7 @@ use main.A
 
 pub struct Outer { a: A, inner: Inner }
 struct Inner { outer: Outer }
+
+struct Unread { child: Child, a.move(): i32 }
+struct Child { parent: Unread }
+struct TwiceNamed { n: i32, n: i32, other: TwiceNamed }

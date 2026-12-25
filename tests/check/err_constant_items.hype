@@ -54,6 +54,14 @@ impl Keep for Shown {
     fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
 }
 
+struct Invalid { }
+
+impl Keep for Invalid {
+    type Item = &dyn i32
+
+    fn pick(self: &Self, item: &dyn Show) -> &dyn Show { item }
+}
+
 fn pick[K: Keep](keep: &K, item: K.Item) -> K.Item { keep.pick(item) }
 
 fn fill[K: Keep](keep: &K, slot: &mut K.Item, item: K.Item) { *slot = keep.pick(item) }

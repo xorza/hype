@@ -21,6 +21,12 @@ fn invalid_constructor(shape: Shape, p: Point) {
     let Never(x:) = p
     let Missing(value:) = absent
     match p { Point.Absent => {}, _ => {} }
+    match shape { Shape.Absent | Missing(w:, h:) => {}, _ => {} }
+    match shape { Shape.Absent.x, Shape.Empty => {}, _ => {} }
+}
+
+fn unknown_source(item: Missing) {
+    match item.move() { Wrapped.Full(shape) => shape.drop(), Wrapped.Hollow => {} }
 }
 
 fn missing(shape: Shape, wrapped: Wrapped, n: u8, flag: bool) -> i32 {
@@ -192,4 +198,22 @@ fn alternatives(p: Shape) {
     match p { .Circle(i32) | .Rect(w: i32, h: _) => {}, _ => {} }
     match p { .Circle(n) | .Rect(w: i32, h: _) => {}, _ => {} }
     match p { Missing.Circle(n) | Shape.Circle(n) => {}, _ => {} }
+}
+
+fn count(p: Message) {
+    if p.move() is Message.Carry(Pack(weight: all | 2)) { all.drop() }
+}
+
+fn labels(value: (a: i32, b: i32)) {
+    (mut extra:, let b:) = value
+    (let a:, mut a:) = value
+}
+struct Keep { n: i32 }
+enum Owned { One(keep: Keep), Empty }
+enum Unknown { Given(value: &mut Missing), Other }
+fn together(x: Unknown) {
+    match x { Unknown.Given(Owned.One(keep)) => keep.drop(), _ => {} }
+}
+fn invalid(x: Missing) {
+    match x { Owned.One(p) => p.drop(), _ => {} }
 }

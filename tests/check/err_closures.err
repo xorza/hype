@@ -207,3 +207,6 @@ src/main.hype:244:14: error: the result refers to `b`, and a closure's result de
 src/main.hype:245:66: error: the result refers to `(key:, value: _)`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let b = apply((key: 1_i32, value: 2_i32), |(key:, value: _)| key)
                                                                  ^^^
+src/main.hype:250:12: error: an `unsafe fn` is called in an `unsafe` block
+    run(|| tell(2))
+           ^^^^^^^

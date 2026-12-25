@@ -152,6 +152,23 @@ fn both(a: &File) -> i64 {
         n + a.read()
     }
 }
+
+fn in_unused_branch(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        comptime if false { run(|| file.read()) } else { 0 }
+    }
+}
+
+fn in_unused_closure_branch(file: &File) -> i64 {
+    with Fs = Disk(base: 1) {
+        run(|| { comptime if false { file.read() } else { 0 } })
+    }
+}
+
+fn given_twice(file: &File, other: &File) -> i64 uses Fs {
+    let f = |given: &File| given.read()
+    over(file, &f) + over(other, &f)
+}
 //- files
 pub effect Fs {
     fn close(self: &Self, number: i64) -> i64

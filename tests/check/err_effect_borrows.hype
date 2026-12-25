@@ -125,3 +125,7 @@ fn hold(f: &mut fn()) { f() }
 fn stored_by_a_closure(rule: &mut Rule) uses Fs {
     hold(|| rule.check = || Fs.read())
 }
+
+effect Unread { fn named(first: &mut Self, value: &dyn Named) }
+
+fn incomplete[T: Named](value: &T) uses Unread { Unread.named(value) }

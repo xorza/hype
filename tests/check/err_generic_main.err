@@ -1,6 +1,9 @@
-src/main.hype:2:4: error: `main` takes no generic parameters
+src/main.hype:2:1: error: the compiler has no marker `@fn(test)` here, and one of the program's own is a struct, named with a capital
+@fn(test)
+^^^^^^^^^
+src/main.hype:3:4: error: `main` takes no generic parameters
 fn main[T, Never]() { }
    ^^^^
-src/main.hype:2:12: error: `Never` is the language's name, and a program cannot declare it
+src/main.hype:3:12: error: `Never` is the language's name, and a program cannot declare it
 fn main[T, Never]() { }
            ^^^^^
